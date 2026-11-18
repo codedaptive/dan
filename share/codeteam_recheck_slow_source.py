@@ -1,8 +1,9 @@
 """What R-26's slow-tests report says about a Stage 5 recheck (rule 13, Bob 2026-11-17; D553, creator #4628).
 
 Rule 13 runs one recheck for a batch of landings, so its slow-tests report is made once for the batch: the head names
-every work order of the batch and its M, and the follow-up's source is the newest work order with its own landed
-zone (D548 sends the follow-up to that zone when the slowest step's zone holds no file the landings changed).
+every work order of the batch and its M, and the follow-up's source is row["wo"] with its own landed zone
+(recheck_slow_report passes the newest work order whose Stage 2 was over the limit, D566; D548 sends the follow-up to
+that zone when the slowest step's zone holds no file the landings changed).
 """
 
 from collections.abc import Callable

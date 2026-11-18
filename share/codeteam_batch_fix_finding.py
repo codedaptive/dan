@@ -13,18 +13,22 @@ undo a landing that already happened, so an error is logged, never raised.
 
 from pathlib import Path
 
+from codeteam_callees_incomplete_clause import callees_incomplete_clause
 from codeteam_open_test_findings import open_test_findings
 from codeteam_step_zone import step_zone
 
 
 def _what(team, result: dict, commit: str) -> str:
-    """The finding's text: where the step failed, why the batch landed, its failing tests and log."""
+    """The finding's text: where the step failed, why the batch landed, its failing tests and log, and which failing
+    tests were matched on their stack alone because CodeGraph's callees were incomplete."""
     what = (f"{result['name']} fails in Stage 2's batch run at {commit[:10]} on {team.integration}'s tip; no work "
             "order of the batch changed a file on the failure's path, so they landed")
     if result.get("failing"):
         what += f"; failing tests: {', '.join(result['failing'])}"
     if result.get("log"):
         what += f"; log: {result['log']}"
+    if clause := callees_incomplete_clause(result):
+        what += f"; {clause}"
     return what
 
 

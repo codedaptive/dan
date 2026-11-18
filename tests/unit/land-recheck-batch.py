@@ -93,7 +93,7 @@ def test_ready_takes_move_first():
             assert cl.recheck_ready(team) == [move]
 
 
-def test_one_recheck_union_result_completion_and_slow_report():
+def test_one_recheck_union_result_completion_without_slow_flag_report():
     with tempfile.TemporaryDirectory() as tmp:
         team = setup(Path(tmp))
         with environment(team) as stack:
@@ -121,9 +121,28 @@ def test_one_recheck_union_result_completion_and_slow_report():
         assert [saved[i].get("done") for i in (1, 2, 4)] == ["finished", "finished", "finished"]
         assert "done" not in saved[3]
         assert [[r["wo"] for r in c.args[1]] for c in after.call_args_list] == [["one", "member"], ["two"], ["three"]]
-        slow.assert_called_once()
-        assert slow.call_args.args[-2:] == ({"wo": "three", "zone": "C", "stage": 5, "commit": "cccccccccccc"},
-                                          ["a", "shared", "b", "c"])
+        slow.assert_not_called()
+
+
+def test_slow_batch_reports_only_slow_stage2_source_and_files():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup(Path(tmp))
+        with environment(team) as stack:
+            rows = [cl.read_recheck(team)[i] for i in (1, 2, 4)]
+            records = {"one": {"zone": "A", "stage2_tests_s": 1000, "files": ["a", "shared"]},
+                       "two": {"zone": "B", "stage2_tests_s": 100, "files": ["b"]},
+                       "three": {"zone": "C"}}
+            stack.enter_context(patch.object(cl, "landed_rec", side_effect=lambda team, wo: records.get(wo, {})))
+            stack.enter_context(patch.object(cl, "itest_checkout", return_value=team.dir / "itest"))
+            flag = {"total_s": 960.0}
+            stack.enter_context(patch.object(cl, "recheck_result", return_value={
+                "time": "finished", "M": "cccccccccccc", "tests": [], "slow_tests": flag}))
+            slow = stack.enter_context(patch.object(cl, "report_slow_tests"))
+            stack.enter_context(patch.object(cl, "apply_recheck_findings"))
+            stack.enter_context(patch.object(cl, "after_landing"))
+            cl.recheck_one(team, rows)
+        slow.assert_called_once_with(team, flag, "one, two, three recheck at M cccccccccc", "Stage 5",
+            {"wo": "one", "zone": "A", "stage": 5, "commit": "cccccccccccc"}, ["a", "shared"])
 
 
 def test_checkout_failure_keeps_batch_pending_and_notifies_once():
