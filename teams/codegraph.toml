@@ -131,5 +131,5 @@ prepare = "npm ci --prefer-offline --no-audit --no-fund"   # node_modules in the
 [land.validate]
 local = true
 path = "~/devlop/team-codegraph/land/validate"
-suite = "npm ci --prefer-offline --no-audit --no-fund && npx --no-install tsc --noEmit -p . && npx --no-install vitest run"   # the whole suite is vitest's; zone folders cover only __tests__/extensions
+suite = "npm ci --prefer-offline --no-audit --no-fund && npx --no-install tsc --noEmit -p . && npx --no-install vitest run && CODEGRAPH_TEST_GROUP=integration npx --no-install vitest run"   # the unit group, then the integration group: validation runs all the integration tests again (rule 11; creator #4708, Orc-Codegraph #4669)
 toolchain = ["true"]
