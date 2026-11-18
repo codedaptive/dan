@@ -1,0 +1,33 @@
+"""Land the entries of a tested batch that stand (rule 13, Bob 2026-11-17; D554, creator #4663).
+
+Rule 13: "the rest of the batch stands." Every member of each entry gets the batch run's Stage 2 rows (run["rows"],
+pointing at the test records kept for the run) before Stage 4, so a landed record says which run proved it. Under the
+queue lock, each entry still ready when read again lands through land_entry in queue order; a Stage 4 conflict sends
+that entry back and the next goes on, and any other refusal stops the landing.
+"""
+
+import json
+from pathlib import Path
+
+
+def _still_ready(path: Path) -> bool:
+    """Read under Lock: the entry is still queued, not held and reviewed "land"."""
+    if not path.exists():
+        return False
+    entry = json.loads(path.read_text())
+    return not entry.get("hold") and entry.get("review") == "land"
+
+
+def batch_landed(team, land, items: list[tuple[Path, dict]], run: dict) -> bool:
+    """Record run["rows"] on every member of items, then land each entry still ready; False when land_entry refuses
+    one for anything but a conflict. `land`: codeteam-land's names."""
+    for _, entry in items:
+        for wo, _ in land.entry_members(entry):
+            rec = team.wo(wo)
+            rec.setdefault("stage2", []).extend(run["rows"])
+            team.save_wo(rec)
+    with land.Lock(team):
+        for path, _ in items:
+            if _still_ready(path) and land.land_entry(team, path) not in (0, land.CONFLICT):
+                return False
+    return True

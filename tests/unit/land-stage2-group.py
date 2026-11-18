@@ -59,10 +59,8 @@ def test_check_integration_records_batch_groups_and_keeps_compile_environment():
         assert cl.check_integration(team, rec, False) == ["A"]
     assert rec["stage2"] == [
         {"step": "compile", "result": "pass", "seconds": 1, "group": "compile"},
-        {"step": "units", "result": "pass", "seconds": 1, "group": "unit"},
-        {"step": "zone integration", "result": "pass", "seconds": 1, "group": "integration"},
-        {"step": "repo integration", "result": "pass", "seconds": 1, "group": "integration"}]
-    assert env.call_args_list == [call(team, "integration"), call(team, "unit"), call(team, "integration")]
+        {"step": "units", "result": "pass", "seconds": 1, "group": "unit"}]
+    assert env.call_args_list == [call(team, "integration"), call(team, "unit")]
 
 
 def test_stale_lock_row_uses_batch_kind():
@@ -86,19 +84,41 @@ def test_integration_result_copies_group_only_when_present():
         {"name": "legacy", "result": "fail", "seconds": 2, "tail": ["bad"]}]
 
 
+def test_stage2_rows_preserve_timing_and_record_paths():
+    result = {"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5,
+              "records": ["/p/.test-record.json"]}
+    assert cl.stage2_record([result]) == [{"step": "tests A", "result": "pass", "seconds": 2.4,
+                                         "start": 100.1, "end": 102.5, "records": ["/p/.test-record.json"]}]
+
+
+def test_stage2_rows_keep_individually_present_zero_timestamps():
+    results = [{"name": "start", "outcome": "PASS", "seconds": 1, "start": 0.0},
+               {"name": "end", "outcome": "PASS", "seconds": 1, "end": 0.0}]
+    assert cl.stage2_record(results) == [{"step": "start", "result": "pass", "seconds": 1, "start": 0.0},
+                                          {"step": "end", "result": "pass", "seconds": 1, "end": 0.0}]
+
+
+def test_recheck_rows_preserve_timing():
+    row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
+    result = {"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5}
+    assert cl.integration_result(row, [result], "now")["tests"] == [
+        {"name": "tests A", "result": "pass", "seconds": 2.4, "start": 100.1, "end": 102.5}]
+
+
 def test_recheck_one_records_compile_then_integration_groups():
     team = SimpleNamespace(dir=Path("fake"))
-    row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
+    row = {"time": "then", "M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
     batches = [[{"name": "compile", "outcome": "PASS", "seconds": 1}],
                [{"name": "tests A", "outcome": "PASS", "seconds": 2}]]
-    with patch.object(cl, "itest_checkout", return_value="tree"), \
+    with patch.object(cl, "itest_lock", return_value=contextlib.nullcontext(), create=True), \
+            patch.object(cl, "itest_checkout", return_value="tree"), \
             patch.object(cl, "recheck_steps", return_value=([("compile", "c")], [("tests A", "t")])), \
             patch.object(cl, "team_env", return_value={}), patch.object(cl, "step_results", side_effect=stamped(batches)), \
             patch.object(cl, "keep_recheck_logs"), patch.object(cl, "now", return_value="now"), \
             patch.object(cl, "report_slow_tests"), patch.object(cl, "landed_rec", return_value={}), \
             patch.object(cl, "apply_recheck_findings"), patch.object(cl, "complete_recheck"), \
             patch.object(Path, "open", mock_open()):
-        result = cl.recheck_one(team, row)
+        result = cl.recheck_one(team, [row])
     assert result["tests"] == [{"name": "compile", "result": "pass", "seconds": 1, "group": "compile"},
                                {"name": "tests A", "result": "pass", "seconds": 2, "group": "integration"}]
 

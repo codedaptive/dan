@@ -127,7 +127,7 @@ def test_recheck_one_open_add_close():
         team = make_team(Path(tmp))
         rec = {"wo": "work", "zone": "A", "feature": "feature", "fixes": ["prior#1"]}
         (team.dir / "wo" / "work.landed.json").write_text(json.dumps(rec))
-        rows = [{"M": m, "wo": "work", "overlapping": ["other"], "zones": ["A"]} for m in ("merge11111111", "merge22222222", "merge33333333")]
+        rows = [{"time": "then", "M": m, "wo": "work", "overlapping": ["other"], "zones": ["A"]} for m in ("merge11111111", "merge22222222", "merge33333333")]
         path = team.dir / "recheck.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows))
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest", create=True), \
@@ -140,7 +140,7 @@ def test_recheck_one_open_add_close():
                     [{"name": "type check", "outcome": "PASS", "seconds": 1, "tail": []}],
                     [{"name": "tests A", "outcome": "PASS", "seconds": 2, "tail": []}]]), create=True), \
                 patch.object(cl, "after_landing") as after, patch.object(cl, "now", return_value="now"):
-            cl.recheck_one(team, rows[0])
+            cl.recheck_one(team, [rows[0]])
             results = [json.loads(x) for x in (team.dir / "integration-results.jsonl").read_text().splitlines()]
             assert len(results) == 1 and results[0]["tests"][-1]["result"] == "fail"
             [finding] = cl.load_findings(team, "feature")
@@ -151,10 +151,10 @@ def test_recheck_one_open_add_close():
             assert (to, kind) == ("Coord-A", "REQUEST") and "feature#1" in message and "--fixes feature#1" in message
             assert cl.read_recheck(team)[0]["done"] == "now"
             assert after.call_count == 1 and "fixes" not in after.call_args.args[1][0]
-            cl.recheck_one(team, rows[1])
+            cl.recheck_one(team, [rows[1]])
             [finding] = cl.load_findings(team, "feature")
             assert finding["Ms"] == ["merge11111111", "merge22222222"] and team.notify.call_count == 1
-            cl.recheck_one(team, rows[2])
+            cl.recheck_one(team, [rows[2]])
             assert cl.find_finding(team, "feature#1")["state"] == "closed"
             cl.update_finding(team, "feature#1", reason="verified")
             assert cl.find_finding(team, "feature#1")["reason"] == "verified"
@@ -166,7 +166,7 @@ def test_recheck_close_records_full_closing_commit():
         finding = {"id": "feat#1", "state": "open", "by": "recheck", "test": "a", "Ms": ["11111111111111111111"]}
         (team.dir / "findings").mkdir(exist_ok=True)
         cl.save_findings(team, "feat", [finding])
-        cl.apply_recheck_findings(team, {"M": "abcdef0123456789abcd"}, {}, [{"name": "a", "result": "pass"}], "t2")
+        cl.apply_recheck_findings(team, {"M": "abcdef0123456789abcd"}, lambda test: ({}, {}), [{"name": "a", "result": "pass"}], "t2")
         finding = cl.find_finding(team, "feat#1")
         assert finding.get("closed_at") == "abcdef0123456789abcd"
         assert (finding["state"], finding["closed"], finding["fixed_by"], finding["reason"]) == (
@@ -176,14 +176,14 @@ def test_recheck_close_records_full_closing_commit():
 def test_recheck_one_compile_failure_skips_tests():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
+        row = {"time": "then", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
         (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "A"}))
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest", create=True), \
                 patch.object(cl, "recheck_steps", return_value=([("type check", "check")], [("tests A", "test")]), create=True), \
                 patch.object(cl, "step_results", side_effect=stamped([[{"name": "type check", "outcome": "FAIL", "seconds": 1, "tail": []}]]), create=True) as steps, \
                 patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
-            result = cl.recheck_one(team, row)
+            result = cl.recheck_one(team, [row])
         assert steps.call_count == 1
         assert result["tests"] == [{"name": "type check", "result": "fail", "seconds": 1.0, "group": "compile"}]
 
@@ -191,14 +191,14 @@ def test_recheck_one_compile_failure_skips_tests():
 def test_recheck_one_orc_notifies_orchestrator():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["orc"]}
+        row = {"time": "then", "M": "merge", "wo": "work", "overlapping": [], "zones": ["orc"]}
         (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "orc"}))
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest", create=True), \
                 patch.object(cl, "recheck_steps", return_value=([], [("tests orc", "test")]), create=True), \
                 patch.object(cl, "step_results", side_effect=stamped([[{"name": "tests orc", "outcome": "FAIL", "seconds": 1, "tail": []}]]), create=True), \
                 patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
-            cl.recheck_one(team, row)
+            cl.recheck_one(team, [row])
         assert team.notify.call_args.args[0:2] == ("Skippy", "REQUEST")
 
 
@@ -206,7 +206,7 @@ def test_recheck_checkout_failure_records_notifies_once_and_stays_pending():
     # D371 (codeteam-jj #4022): a recheck that ran nothing is not done, for an ordinary row as for a move.
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        row = {"M": "0123456789abcdef", "wo": "work-a", "set": ["work-a", "work-b"],
+        row = {"time": "then", "M": "0123456789abcdef", "wo": "work-a", "set": ["work-a", "work-b"],
                "overlapping": ["prior"], "zones": ["A"]}
         recs = [{"wo": "work-a", "zone": "A"}, {"wo": "work-b", "zone": "B"}]
         for rec in recs:
@@ -220,10 +220,11 @@ def test_recheck_checkout_failure_records_notifies_once_and_stays_pending():
         with patch.object(cl, "git", side_effect=failed_git), \
                 patch.object(cl, "step_results") as steps, patch.object(cl, "apply_recheck_findings") as findings, \
                 patch.object(cl, "after_landing") as after, patch.object(cl, "now", return_value="now"):
-            result = cl.recheck_one(team, row)
-            again = cl.recheck_one(team, cl.read_recheck(team)[0])      # the next poll rereads the row and fails again
+            result = cl.recheck_one(team, [row])
+            again = cl.recheck_one(team, [cl.read_recheck(team)[0]])      # the next poll rereads the row and fails again
         expected = {"time": "now", "M": "0123456789abcdef", "wo": "work-a", "set": ["work-a", "work-b"],
-                    "overlapping": ["prior"], "zones": ["A"], "tests": [], "checkout": "failed", "error": "checkout refused"}
+                    "overlapping": ["prior"], "zones": ["A"], "tests": [], "checkout": "failed", "error": "checkout refused",
+                    "batch": ["work-a"]}
         assert result == expected
         assert again["checkout"] == "failed"
         assert [json.loads(line) for line in (team.dir / "integration-results.jsonl").read_text().splitlines()] == [expected]
@@ -241,7 +242,7 @@ def test_recheck_findings_exception_keeps_result_and_marks_done():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         team.log = Mock()
-        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
+        row = {"time": "then", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
         (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "A"}))
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest"), \
@@ -249,9 +250,9 @@ def test_recheck_findings_exception_keeps_result_and_marks_done():
                 patch.object(cl, "step_results", return_value=[]), \
                 patch.object(cl, "apply_recheck_findings", side_effect=ValueError("bad finding")), \
                 patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
-            result = cl.recheck_one(team, row)
+            result = cl.recheck_one(team, [row])
         assert [json.loads(line) for line in (team.dir / "integration-results.jsonl").read_text().splitlines()] == [
-            {"time": "now", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"], "tests": []}]
+            {"time": "now", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"], "tests": [], "batch": ["work"]}]
         assert result["M"] == "merge"
         team.log.assert_called_once_with({"time": "now", "wos": ["work"], "recheck_findings_error": "ValueError: bad finding"})
         assert cl.read_recheck(team) == [{**row, "done": "now"}]
@@ -260,7 +261,7 @@ def test_recheck_findings_exception_keeps_result_and_marks_done():
 def test_recheck_after_landing_holds_land_lock():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
+        row = {"time": "then", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
         (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "A"}))
         blocked = []
@@ -281,7 +282,7 @@ def test_recheck_after_landing_holds_land_lock():
                 patch.object(cl, "apply_recheck_findings"), \
                 patch.object(cl, "after_landing", side_effect=check_lock) as after, \
                 patch.object(cl, "now", return_value="now"):
-            cl.recheck_one(team, row)
+            cl.recheck_one(team, [row])
         assert cl.read_recheck(team) == [{**row, "done": "now"}]
         assert after.call_count == 1
         assert blocked == [True], "after_landing ran without the landing lock"
@@ -301,11 +302,13 @@ def test_recheck_runner_halted_does_not_process_pending():
 def test_recheck_runner_once_and_empty():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        rows = [{"wo": "w1", "M": "first"}, {"wo": "w2", "M": "second"}]
+        rows = [{"time": "t1", "wo": "w1", "M": "first", "zones": ["A"], "overlapping": []},
+                {"time": "t2", "wo": "w2", "M": "second", "zones": ["A"], "overlapping": []}]
         with patch.object(cl, "halted", return_value=False), patch.object(cl, "read_recheck", return_value=rows, create=True), \
+                patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
                 patch.object(cl, "recheck_one", create=True) as one:
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-            one.assert_called_once_with(team, rows[0])
+            one.assert_called_once_with(team, rows)
         with patch.object(cl, "halted", return_value=False), patch.object(cl, "read_recheck", return_value=[], create=True), \
                 patch.object(cl, "recheck_one", create=True) as one:
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))

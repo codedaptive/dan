@@ -1,4 +1,5 @@
-"""Rule 12 through the real v5.4 review and finding records."""
+"""Rule 12 through the real v5.4 review and finding records: a security finding is raised to the orchestrator as a
+fix-forward when it is filed (notify_finding, D552) and holds nothing; other findings still hold."""
 import importlib.machinery
 import importlib.util
 import json
@@ -66,7 +67,7 @@ def review(tmp_path, monkeypatch):
     return SimpleNamespace(cl=cl, team=team, entry=entry, mail=mail, file=file, finish=finish)
 
 
-def test_security_finding_lands_and_notifies_both_owners(review):
+def test_security_finding_lands_and_is_raised_to_the_orchestrator(review):
     review.file("security")
     review.finish()
     row = json.loads((review.team.dir / "reviews/W1.json").read_text())
@@ -74,9 +75,9 @@ def test_security_finding_lands_and_notifies_both_owners(review):
     assert json.loads(review.entry.read_text())["review"] == "land"
     assert review.cl.find_finding(review.team, "W1#1")["state"] == "open"
     lines = review.mail.read_text().splitlines()
-    assert len(lines) == 2
-    assert lines[0].startswith("Coord-app REQUEST FIX-FORWARD W1#1 | zone app | work orders W1 | sev 2 security")
-    assert lines[1].startswith("Skippy NOTE SECURITY W1#1 | zone app | work orders W1 | sev 2")
+    assert len(lines) == 1
+    assert lines[0].startswith("Skippy REQUEST FIX-FORWARD W1#1 | zone app | work orders W1 | sev 2 security")
+    assert "holds nothing (rule 12)" in lines[0] and "Route to Coord-app as a fix-forward work order" in lines[0]
 
 
 def test_security_and_spec_finding_still_hold(review):
@@ -87,5 +88,5 @@ def test_security_and_spec_finding_still_hold(review):
     assert row["state"] == "findings"
     assert review.cl.find_finding(review.team, "W1#1")["state"] == "open"
     lines = review.mail.read_text().splitlines()
-    assert any(line.startswith("Skippy NOTE SECURITY W1#1") for line in lines)
+    assert any(line.startswith("Skippy REQUEST FIX-FORWARD W1#1") for line in lines)
     assert any("Stage 3 findings" in line and "W1#2" in line and "W1#1" not in line for line in lines)

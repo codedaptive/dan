@@ -40,47 +40,48 @@ def make_team(root):
 
 
 def test_runner_keeps_a_failed_checkout_pending_and_retries_it():
-    # D371 (codeteam-jj #4022): a recheck that ran nothing is not done. Its row stays pending, the failure is recorded
-    # and told once, and the next poll tries the same row again; the rows after it wait their turn.
+    # A failed checkout holds every ancestor in the batch; a later successful poll completes them together.
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        rows = [{"M": "first123456789", "wo": "one", "zones": ["A"], "overlapping": []},
-                {"M": "second12345678", "wo": "two", "zones": ["A"], "overlapping": []}]
+        rows = [{"time": "t1", "M": "first123456789", "wo": "one", "zones": ["A"], "overlapping": []},
+                {"time": "t2", "M": "second12345678", "wo": "two", "zones": ["A"], "overlapping": []}]
         for wo in ("one", "two"):
             (team.dir / "wo" / f"{wo}.landed.json").write_text(json.dumps({"wo": wo, "zone": "A"}))
         (team.dir / "recheck.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
-        failed, worked = SimpleNamespace(returncode=1, stderr="failed"), SimpleNamespace(returncode=0, stderr="")
         results = team.dir / "integration-results.jsonl"
-        with patch.object(cl, "git", side_effect=[failed, failed, worked, worked]) as git, \
-                patch.object(cl, "halted", return_value=False), patch.object(cl.codeteam_tm, "exclude"), \
+        failure = cl.CheckoutFailed("second12345678", "failed")
+        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(cl, "itest_checkout", side_effect=[failure, failure, team.dir / "itest"]) as checkout, \
+                patch.object(cl, "halted", return_value=False), \
                 patch.object(cl, "recheck_steps", return_value=([], [])), patch.object(cl, "step_results", return_value=[]), \
-                patch.object(cl, "apply_recheck_findings"), patch.object(cl, "after_landing"), \
+                patch.object(cl, "apply_recheck_findings"), patch.object(cl, "after_landing") as after, \
                 patch.object(cl, "now", return_value="now"):
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-            assert cl.read_recheck(team) == [{**rows[0], "checkout_failed": "now"}, rows[1]]
+            assert cl.read_recheck(team) == [rows[0], {**rows[1], "checkout_failed": "now"}]
             assert [json.loads(line).get("checkout") for line in results.read_text().splitlines()] == ["failed"]
             assert team.notify.call_count == 1
-            assert "stays pending" in team.notify.call_args.args[2]
-            cl.cmd_recheck_run(team, SimpleNamespace(once=True))          # still failing: no new row, no new notice
-            assert cl.read_recheck(team) == [{**rows[0], "checkout_failed": "now"}, rows[1]]
-            assert len(results.read_text().splitlines()) == 1 and team.notify.call_count == 1
-            assert git.call_args_list[1].args[-1] == "first123456789"      # the same row was tried again
-            cl.cmd_recheck_run(team, SimpleNamespace(once=True))          # the checkout works: the row completes
-            assert cl.read_recheck(team) == [{**rows[0], "checkout_failed": "now", "done": "now"}, rows[1]]
+            assert all(s in team.notify.call_args.args[2] for s in ("one", "two", "stays pending"))
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-        assert cl.read_recheck(team) == [{**rows[0], "checkout_failed": "now", "done": "now"}, {**rows[1], "done": "now"}]
-        assert [json.loads(line).get("checkout") for line in results.read_text().splitlines()] == ["failed", None, None]
+            assert cl.read_recheck(team) == [rows[0], {**rows[1], "checkout_failed": "now"}]
+            assert len(results.read_text().splitlines()) == 1 and team.notify.call_count == 1
+            cl.cmd_recheck_run(team, SimpleNamespace(once=True))
+        assert [c.args[1] for c in checkout.call_args_list] == ["second12345678"] * 3
+        assert cl.read_recheck(team) == [{**rows[0], "done": "now"},
+                                        {**rows[1], "checkout_failed": "now", "done": "now"}]
+        assert [json.loads(line).get("checkout") for line in results.read_text().splitlines()] == ["failed", None]
+        assert json.loads(results.read_text().splitlines()[1])["batch"] == ["one", "two"]
+        assert after.call_count == 2
 
 
 def test_run_recheck_tick_returns_none_after_a_failed_checkout():
     # The runner sleeps a poll only when the tick returns None; a pending row that returned a job would spin.
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        row = {"M": "first123456789", "wo": "one", "zones": ["A"], "overlapping": []}
+        row = {"time": "t1", "M": "first123456789", "wo": "one", "zones": ["A"], "overlapping": []}
         with patch.object(cl, "recheck_one", return_value={"checkout": "failed"}):
-            assert cl.run_recheck_tick(team, row) is None
+            assert cl.run_recheck_tick(team, [row]) is None
         with patch.object(cl, "recheck_one", return_value={"tests": []}):
-            assert cl.run_recheck_tick(team, row) is not None
+            assert cl.run_recheck_tick(team, [row]) is not None
 
 
 failed = 0
