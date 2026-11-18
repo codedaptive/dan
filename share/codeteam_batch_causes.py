@@ -1,8 +1,8 @@
 """The cause, inside a queue-run batch, of an entry's merge conflict (rule 13; D554, creator #4628).
 
-batch_tree merges a batch's entries in queue order, so an entry can conflict with one merged ahead of it in the same
-batch, which has not landed yet and which conflicting_landings therefore cannot name. The conflict NOTE names those
-entries' work orders too.
+batch_tree merges a batch's entries in the order queue-run gives (priority, then queue order, D575), so an entry
+can conflict with one merged ahead of it in the same batch, which has not landed yet and which conflicting_landings
+therefore cannot name. The conflict NOTE names those entries' work orders too.
 """
 
 from collections.abc import Callable, Hashable

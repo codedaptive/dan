@@ -1,13 +1,13 @@
 """Stage 2's integration step once for every ready entry that owes it, then Stage 4 (rule 13; D554, creators #4628,
-#4663). In the itest tree, under its lock: integration's tip with each entry's members merged in queue order
-(batch_tree), the compile steps, then, only when all pass, the integration steps for the batch's zones and files
-(integration's tip: every work order tree is cut from it, so no entry fails for landed code it did not write; Stage 5
-tests landed work, D553). The batch is tested once; no part of it is run again (Bob, #4663). A pass lands each entry
-still ready (batch_landed); a failure is decided from the run's record (batch_verdict): each failing step's repo
-frames and its tests' CodeGraph callees, kept on the result as "frames" while the tree is still under the lock, and
-the tests whose callees answer was incomplete, as "callees_incomplete" when there are any. A failed checkout lands
-nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`: codeteam-land's names, the team-bound
-parts.
+#4663). In the itest tree, under its lock: integration's tip with each entry's members merged in the order queue-run
+gives (priority, then queue order, D575; batch_tree), the compile steps, then, only when all pass, the integration steps
+for the batch's zones and files (integration's tip: every work order tree is cut from it, so no entry fails for landed
+code it did not write; Stage 5 tests landed work, D553). The batch is tested once; no part of it is run again (Bob,
+#4663). A pass lands each entry still ready (batch_landed); a failure is decided from the run's record (batch_verdict):
+each failing step's repo frames and its tests' CodeGraph callees, kept on the result as "frames" while the tree is still
+under the lock, and the tests whose callees answer was incomplete, as "callees_incomplete" when there are any. A failed
+checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`: codeteam-land's names,
+the team-bound parts.
 """
 
 import json
@@ -116,9 +116,9 @@ def _report_first(team, land, items: list[tuple[Path, dict]], run: dict) -> None
 
 
 def queue_batch(team, paths: list[Path], land) -> bool:
-    """Test the ready queue files paths (queue order) as one batch, once, and land or send back each entry; False
-    when a build-queue restart is pending, the itest checkout failed (the entries stay queued) or land_entry refused
-    an entry."""
+    """Test the ready queue files paths (queue-run's order: priority, then queue order, D575) as one batch, once, and
+    land or send back each entry; False when a build-queue restart is pending, the itest checkout failed (the entries
+    stay queued) or land_entry refused an entry."""
     items = [(path, json.loads(path.read_text())) for path in paths]
     run = {}
     label = ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry))
