@@ -374,8 +374,8 @@ def commit_state(root: Path) -> tuple[str | None, bool]:
     gives (None, False). In a plain git worktree, clean means git status shows no tracked change and no untracked
     file. In a jj workspace, clean means the same over only the paths jj's working copy sees (jj_git_noise): files
     outside the sparse paths, which git reports deleted, and untracked cargo-target/ output do not count. jj is only
-    asked for its sparse paths, never to snapshot. In both, the run's own files (the test record, ledger, review
-    mark) and .codegraph/ never count as untracked."""
+    asked for its sparse paths, never to snapshot. In both, the run's own files (the test record and names starting
+    .test-record, the ledger and its closed mark, the review mark) and .codegraph/ never count as untracked."""
     try:
         commit = git("rev-parse", "--verify", "HEAD^{commit}", cwd=root).strip()
     except subprocess.CalledProcessError:

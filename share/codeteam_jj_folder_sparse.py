@@ -9,7 +9,7 @@ import subprocess
 import codeteam_jj
 from team_jj_config import team_jj_config
 
-# jj sparse list reads one small file and finishes well under a second; the bound only ends a jj that never returns.
+# The bound only ends a jj that never returns.
 JJ_DEADLINE = 30
 
 
