@@ -34,7 +34,10 @@ def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_pa
     team.m.setdefault("env", {})["ZONE_CHECK_CMD"] = command
     team.m["land"]["seed_index"] = False
     team.m["land"]["notify"] = "true"
-    text = manifest.read_text().replace("v55 = true", 'v55 = true\nseed_index = false\nnotify = "true"')
+    text = manifest.read_text()
+    # The batch fixture may already write seed_index; a TOML table takes each key once.
+    land = 'notify = "true"' if "seed_index = false" in text else 'seed_index = false\nnotify = "true"'
+    text = text.replace("v55 = true", f"v55 = true\n{land}")
     manifest.write_text(text)
     capsys.readouterr()
     assert _batch.invoke(cl, manifest, "land-change") == 0
