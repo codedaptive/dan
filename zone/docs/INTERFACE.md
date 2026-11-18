@@ -877,6 +877,41 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **No public step.** No step in `codeteam-land` or `bin/land_v55` makes code public: the publish of G8 moves the
     team's private base. The public gate, when one is built, reads the open security findings in
     `land/findings/<change>.json`.
+- **Tool findings (tatertot 2.3 and 2.5; S-55).** This entry applies on v5.4 and v5.5 alike.
+  - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo) -> list[str]`**, bound into
+    `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
+    findings on work order `<wo>`. `report` is the stdout of `tm check --json` (Temperare's contract: team-temperare
+    Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command (WO
+    tatertot-check-command), hands it the report of every `tm` run that exits 1 or 4; exit 1's report also holds any
+    security errors. Each finding's `path` must be relative to the repository top (`tm` run at the git top level with
+    the top-level `temperare.toml`); it is used as given.
+  - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
+  - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock. The id is
+    `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`Temperare`), `also` (`[]`),
+    `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`), `severity` (2), `kind` (`tm`'s
+    kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
+    `reason`. `zone` is the zone owning the path, by `owning_zone` with the guard's matcher, as G7 and the publish
+    NOTEs pick it; `orc` when no zone owns it.
+  - **Severity 2.** On the 1|2|3 scale a 1 is a reviewer's "exploitable now, or secrets exposed" (perkins-land), which
+    a rule hit cannot judge.
+  - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
+    and the same path (`where` without its last `:<line>`), from an earlier call or earlier in the same report: the
+    same rule, path and message on the same work order count once; the line does not count. A deduped finding sends
+    nothing again.
+  - **Kind `security`.** `state` `open`, `closed` and `reason` null. After the lock is released it is raised through
+    `security_fix_forward` with about `work orders <wo>` and fix `codeteam-land <m> squash <zone> --fixes <id>` under
+    `[land] v55`, else `codeteam-land <m> land <wo> --fixes <id>`: one FIX-FORWARD REQUEST to the zone's coordinator,
+    and a SECURITY NOTE to the orchestrator when that coordinator is not the orchestrator. It holds nothing (rule 12).
+  - **Any other kind (quality).** `state` `refused`, `closed` its time, `reason` `refused by the check slot; sent back
+    to the lead`. No message: the slot's refusal already sent the work back, and no reader that acts on open findings
+    acts on it.
+  - It returns the ids it recorded, in report order.
+  - **Errors.** `ValueError`, with nothing written and nothing sent, when the report is not JSON, is not an object, its
+    `findings` is not a list, a finding is not an object, or an error finding lacks a str `rule`, `kind`, `path` or
+    `what` or an int `line` (a bool is not one).
+  - **Readers.** `findings-count` counts these rows with the reviewers' (kind `quality` or `security`, raiser
+    `Temperare`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
+    tool row on a work order like any finding not dropped, so that work order is not first-time right.
 - **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
@@ -893,7 +928,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   prints four lines: `findings <total>: land/findings <n>, sent-back <m>`,
   `by kind: ...`, `by Reason: ...` and `by raiser: ...`, each `<name> <count>` ordered by count descending, then name.
   Kind and raiser are a findings record's `kind` and `by` (`also` is not counted); a sent-back finding counts as kind
-  `(none)` and raiser Kong. Reason is the first `Reason: <tag>` in the finding's `what`, `(none)` when there is none.
+  `(none)` and raiser Kong. The rows `record_tool_findings` files are counted with the rest, raiser `Temperare`.
+  Reason is the first `Reason: <tag>` in the finding's `what`, the tag a leading letter followed by letters, digits,
+  `_` and `-` (so a rule id such as `secret2_x` counts whole); `(none)` when there is none.
   `--zone` keeps one zone's; `--until` keeps records dated at or before an ISO 8601 time (no offset is local time; one
   that does not parse is refused); a sent-back round is filtered by its own zone and time. No findings prints `no findings`; `--json` prints `{"total", "findings",
   "sent_back", "kind", "reason", "by"}`. It writes nothing (no cache, index or lock) and loads the team without
@@ -977,4 +1014,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-record_tool_findings.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_tool_findings.py`.
