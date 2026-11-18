@@ -5,6 +5,7 @@ Prints one line per check, PASS / FIX / INFO, and exits 1 if anything needs fixi
 writes into a product repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target,
 the whole-zone test rows and more; run it before unhalting a new team, and after any change to the harness.
 """
+import importlib.util
 import json
 import os
 import re
@@ -58,6 +59,13 @@ def check(team):
     home = root / "team"
     rust, swift = has_file(repo, "Cargo.toml"), has_file(repo, "Package.swift")
     say(None, f"repo {repo} ({'rust ' if rust else ''}{'swift' if swift else ''}".strip() + ")")
+    # R-41's package rows, loaded by path here rather than at import: loading this script must run nothing.
+    spec = importlib.util.spec_from_file_location(
+        "package_checks", Path(__file__).resolve().parent / "land_v55" / "session" / "package_checks.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for row in module.package_checks(repo, m.get("lanes", [])):
+        say(*row)
 
     # remotes
     for line in git(repo, "remote", "-v").splitlines():

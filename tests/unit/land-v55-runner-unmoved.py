@@ -63,7 +63,7 @@ def test_v55_recheck_ready_reads_pending_without_move_notice():
                 patch.object(cl, "pending_recheck", return_value=0):
             result = cl.recheck_ready(team)
         read.assert_called_once_with(team)
-        assert result == {"M": "T", "wo": "w"}
+        assert result == [{"M": "T", "wo": "w"}]
         assert NOT_MOVED not in stderr.getvalue(), stderr.getvalue()
         assert not (team.dir / "recheck-run-not-moved.json").exists()
 

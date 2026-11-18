@@ -5,7 +5,7 @@ import importlib.util
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -38,7 +38,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="a.py\n", returncode=0)))
     monkeypatch.setattr(cl, "now", lambda: "TIME")
     saves = []
-    monkeypatch.setattr(cl, "save_record", lambda path, rec: saves.append(copy.deepcopy(rec)))
+    monkeypatch.setattr(cl, "save_record", lambda path, rec: saves.append((path, copy.deepcopy(rec))))
     return team, saves
 
 
@@ -46,11 +46,15 @@ def test_landed_members_write_progressive_single_and_batch_records(setup):
     team, saves = setup
     folder, rec = cl.land_batch(team, ["A", "B"], Path("/cfg"))
     assert folder == Path("/integration")
-    assert saves[0]["change_id"] == "A" and "batch" not in saves[0]
-    assert saves[0].get("changed") == ["a.py", "shared.py"]
-    assert [m["change_id"] for m in saves[1]["batch"]] == ["A", "B"]
-    assert saves[1]["position"] == "P2"
-    assert saves[1].get("changed") == ["a.py", "shared.py", "b.py"]
+    assert saves == [
+        (team.dir / cl.LANDING_FILE, {"change_id": "A", "commit": "CA", "zone": "app", "position": "P1",
+                                     "base": "BASE", "changed": ["a.py", "shared.py"], "time": "TIME"}),
+        (team.dir / cl.LANDING_FILE, {"batch": [
+            {"change_id": "A", "commit": "CA", "zone": "app", "position": "P1", "changed": ["a.py", "shared.py"]},
+            {"change_id": "B", "commit": "CB", "zone": "lib", "position": "P2", "changed": ["shared.py", "b.py"]}],
+            "position": "P2", "base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "time": "TIME"})]
+    assert cl.land_under_zit_lock.call_args_list == [
+        call(team, "A", "A", "app", Path("/cfg")), call(team, "B", "B", "lib", Path("/cfg"))]
     assert rec["changed"] == ["final.py"]
     cl.landing_list.assert_called_once_with(team, folder, "BASE", "P2")
     assert [c.args[1] for c in cl.record_positions.call_args_list] == [{"refs/heads/integration": "P1"}, {"refs/heads/integration": "P2"}]
@@ -60,7 +64,9 @@ def test_refused_and_conflicted_members_do_not_stop_the_batch(setup, capsys):
     team, saves = setup
     folder, rec = cl.land_batch(team, ["D", "C", "A"], Path("/cfg"))
     assert rec["change_id"] == "A" and "batch" not in rec
-    assert len(saves) == 1
+    assert saves == [(team.dir / cl.LANDING_FILE, {
+        "change_id": "A", "commit": "CA", "zone": "app", "position": "P1", "base": "BASE",
+        "changed": ["a.py", "shared.py"], "time": "TIME"})]
     assert "skipped D: it waits for the next batch" in capsys.readouterr().out
     assert cl.refuse_conflicted_landing.call_args.kwargs["go_on"] is True
 

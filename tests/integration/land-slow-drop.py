@@ -47,20 +47,20 @@ def drop(team, ident, reason="measured lock waits"):
 def test_drop_frees_the_zone_for_the_next_followup():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); source = {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}
-        first, opened = cl.open_slow_followup(team, flag(), source, "THEN")
+        first, opened = cl.open_slow_followup(team, flag(), source, "THEN", [])
         assert opened and first["id"] == "slow#1"
         assert drop(team, "slow#1") == (0, "slow#1: dropped\n", "")
         saved = json.loads((team.dir / "slow-tests.json").read_text())
         assert saved == [first | {"state": "dropped", "closed": "NOW", "reason": "measured lock waits",
                                   "dropped_by": "Orc-Tessera"}]
-        second, opened = cl.open_slow_followup(team, flag(), source, "LATER")
+        second, opened = cl.open_slow_followup(team, flag(), source, "LATER", [])
         assert opened and second["id"] == "slow#2" and second["zone"] == "cli"
 
 
 def test_a_dropped_followup_cannot_be_fixed():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
-        cl.open_slow_followup(team, flag(), {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}, "THEN")
+        cl.open_slow_followup(team, flag(), {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}, "THEN", [])
         drop(team, "slow#1")
         err = io.StringIO()
         with contextlib.redirect_stderr(err):

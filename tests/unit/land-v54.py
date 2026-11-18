@@ -386,15 +386,17 @@ def test_a3_at_or_before_C_by_ancestry_never_clock():
         assert cl.unfixed_failures("C", findings, {"fix": "F"}, ancestor) == ["late-fix"]
 
 
-def test_a5_perkins_only_with_security_paths():
+def test_a5_stage3_is_kong_only():
+    import inspect
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
-        assert cl.stage3_reviewers(team, ["A/auth.py"]) == ["Kong"]
         team.cfg["security_paths"] = ["A/auth*", "secrets/**"]
-        assert cl.stage3_reviewers(team, ["A/auth.py"]) == ["Kong", "Perkins"]
-        assert cl.stage3_reviewers(team, ["B/value"]) == ["Kong"]
+        assert list(inspect.signature(cl.stage3_reviewers).parameters) == ["team"]
+        assert cl.stage3_reviewers(team) == ["Kong"]
+        team.cfg["security_paths"] = []
+        assert cl.stage3_reviewers(team) == ["Kong"]
         team.m["assistants"] = []
-        assert cl.stage3_reviewers(team, ["A/auth.py"]) == ["Kong"]
+        assert cl.stage3_reviewers(team) == ["Kong"]
 
 
 def test_a6_docs_stamp_queued_on_landing_without_waiting():

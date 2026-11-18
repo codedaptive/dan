@@ -657,6 +657,20 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             self.rt.tick()
         self.assertEqual(calls, [("deliver", "a"), ("alert", "a")])
 
+    def test_tick_starve_note_runs_after_action(self):
+        # D550: like the blocked alert, the starve note types nothing into a pane, so it needs no fresh observation.
+        from unittest.mock import patch
+        self.track_actions()
+        calls = []
+        def deliver(s, ids, st):
+            calls.append(("deliver", s.key))
+            self.herdr.agent_prompt(s.agent, "message")
+        self.rt.deliver = deliver
+        self.rt.starve = lambda s, minutes, holders, st: calls.append(("starve", s.key, minutes, holders))
+        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (1,)), ("starve", "b", 61, ("a",))]):
+            self.rt.tick()
+        self.assertEqual(calls, [("deliver", "a"), ("starve", "b", 61, ("a",))])
+
     def test_tick_without_last_action_runs_all_deliveries(self):
         from unittest.mock import patch
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
@@ -2198,6 +2212,39 @@ class BackgroundWorkTests(unittest.TestCase):
         later = P(status={"a": "idle", "b": "absent"}, st={"a": {**st["a"], "state_since": NOW - 3600}},
                   pending={"b": [(1, NOW - 60)]}, cap=1, now=NOW + 601)
         self.assertIn(("stop", "a", "swap"), later)        # after it: swapped for the lane with mail
+
+    def test_a_lane_starved_behind_a_cancelled_exit_is_named_once(self):
+        # D550 (Orc-Tessera #4616): Coord-sync waited 17 h at the cap while Coord-tools' /exit was cancelled, round
+        # after round, for a stuck background command.
+        sessions = S + [("c", "lane")]
+        st = {"a": {"state_since": NOW - 3600, "bg_until": NOW + 300}, "b": {"state_since": NOW - 60}}
+        args = dict(sessions=sessions, status={"a": "idle", "b": "working", "c": "absent"},
+                    pending={"c": [(3, NOW - 61 * 60)]}, cap=2)
+        acts = P(st=st, **args)
+        self.assertIn(("starve", "c", 61, ("a",)), acts)
+        self.assertNotIn(("start", "c"), acts)
+        self.assertFalse([x for x in P(st={**st, "c": {"starve_alerted": True}}, **args) if x[0] == "starve"])
+        # a swap is made this tick (b idle long enough): the slot is coming, so nothing is said
+        st["b"] = {"state_since": NOW - 25 * 60}
+        acts = P(st=st, **{**args, "status": {"a": "idle", "b": "idle", "c": "absent"}})
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse([x for x in acts if x[0] == "starve"])
+
+    def test_the_starve_note_goes_to_the_orchestrator_and_marks_the_wait(self):
+        notes, logs = [], []
+        names = {"a": "Coord-a", "b": "Coord-b"}
+        team = SimpleNamespace(cap=4, session=lambda k: SimpleNamespace(display=names[k]),
+                               t=SimpleNamespace(orc_name=lambda: "Orc-Test"))
+        rt = SimpleNamespace(team=team, log=logs.append,
+                             store=SimpleNamespace(add=lambda *a: notes.append(a)))
+        st = {}
+        Runtime.starve(rt, SimpleNamespace(key="c", display="Coord-c"), 61, ("a", "b"), st)
+        self.assertTrue(st["c"]["starve_alerted"])
+        self.assertEqual(len(notes), 1)
+        channel, sender, kind, to, key, text = notes[0]
+        self.assertEqual((channel, sender, kind, to, key), ("general", "codeteam", "NOTE", "Orc-Test", "orc"))
+        self.assertIn("Coord-c has waited 61 min for one of the 4 lane slots", text)
+        self.assertIn("each /exit of Coord-a, Coord-b was cancelled for background work", text)
 
 
 class PatrolTests(unittest.TestCase):

@@ -131,7 +131,7 @@ kn = [line for line in n.splitlines() if "REQUEST Kong Stage 3 review" in line]
 t("Kong gets one Stage 3 request for w1's own changes",
   len(kn) == 1 and "w1" in kn[0] and "--not refs/heads/landing refs/heads/integration" in kn[0] and " show " not in kn[0], kn)
 t("Nagatha's request names the layer check", "layers" in n.split("REQUEST Nagatha", 1)[-1].split("\n")[0])
-t("security review is not requested without security_paths", "REQUEST Perkins Stage 3" not in n)
+t("Perkins gets no Stage 3 request", "REQUEST Perkins Stage 3" not in n)
 
 print("== a tagged feature is reviewed when its last work order lands")
 wo("f1", "A/f1.py", tag=("--feature", "feat-x"))
@@ -174,10 +174,7 @@ r = land("finding", "feat-x", "--wo", "f1", "--zone", "A", "--where", "A/f1.py:1
          "--kind", "security", "--what", "another issue", session="Perkins")
 pid = r.stdout.strip()
 n = notes()
-# Rule 12: a security finding holds nothing; it goes to its zone as a fix-forward, and the orchestrator is told.
-t("Perkins security finding is a fix-forward to Coord-A, with a NOTE to the orchestrator",
-  pid == "feat-x#2" and n.count(f"REQUEST Coord-A FIX-FORWARD {pid}") == 1 and n.count(f"NOTE orc SECURITY {pid}") == 1,
-  n[-500:])
+t("Perkins finding goes to the orchestrator", pid == "feat-x#2" and n.count(f"REQUEST orc FIX-FORWARD {pid}") == 1, n[-500:])
 
 print("== a fix-forward closes its finding when it lands")
 wo("fix1", "A/f1.py", "fixed\n", tag=("--fixes", fid))

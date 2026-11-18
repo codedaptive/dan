@@ -11,7 +11,8 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     at integration, its recorded position), so it writes the member's PUBLISHED_FILE row, removes LANDING_FILE,
     prints `published <id> ...`, runs §9 for the member and moves the zones (a repeat move is a no-op). A member whose
     publish_landing exits (the zone moves failed after the publish, exit 1) does not stop the rest, so every member
-    gets its row; the first such exit code is then raised. Each member's call names its own change ID."""
+    gets its row; the first such exit code is then raised. Each member's call names its own change ID, and its record
+    carries review_commit, its own squash commit, so the review request reads that member's diff, not the batch's."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
@@ -24,7 +25,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     host.record_positions(team, {base_ref: target}, "publish")
     exit_code = None
     for member in host.landing_members(rec):
-        record = {**member, "base": rec["base"], "time": rec["time"]}
+        record = {**member, "base": rec["base"], "time": rec["time"], "review_commit": member["commit"]}
         host.save_record(team.dir / host.LANDING_FILE, record)
         try:
             host.publish_landing(team, member["change_id"], record, folder, cfg, step)

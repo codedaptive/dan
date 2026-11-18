@@ -17,7 +17,10 @@ def zone_steps(team, tree, zones: Iterable[str], files: Iterable[str], *, in_sco
                test_folders: Callable, rit_roots: Callable, lane_rec: Callable, lane_test_key: Callable,
                repo_integration_steps: Callable, zone_tool: str, test_template: str) -> list[tuple[str, str]]:
     """The reached zones' steps (mode (a) or (b) above), then the repo integration folder's scripts that reach a
-    changed file; with no files, all of them."""
+    changed file; with no files, all of them. Each distinct command runs once, under the first step's name: two
+    reached zones can own one folder (moot's PersistenceKit owns packages/libs/SQLCipher, D269, which the
+    packages/libs/* glob makes a zone too), and the same command on the same tree is the same run, as
+    zone_check_steps already does for the compile check (Orc-Moot #4590, D545)."""
     files = list(files)
     selector = team.c("rit_selector", None) if files else None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
@@ -29,5 +32,9 @@ def zone_steps(team, tree, zones: Iterable[str], files: Iterable[str], *, in_sco
                             rit_roots=rit_roots, lane_rec=lane_rec, lane_test_key=lane_test_key,
                             zone_tool=zone_tool, test_template=test_template))
     folder = team.c("integration_tests", "tests/integration")
-    return steps + (repo_integration_steps(tree, folder, "land", zone_tool, files=files, docs=docs) if files
-                    else repo_integration_steps(tree, folder, "land", zone_tool))
+    steps += (repo_integration_steps(tree, folder, "land", zone_tool, files=files, docs=docs) if files
+              else repo_integration_steps(tree, folder, "land", zone_tool))
+    once = {}
+    for name, command in steps:
+        once.setdefault(command, (name, command))
+    return list(once.values())

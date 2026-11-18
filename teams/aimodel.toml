@@ -33,7 +33,7 @@ links = ["moot", "bench"]
 # Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
 [env]
 ZONE_CHECK_CMD = "/Users/bob/devlop/codeteam/bin/py-syntax-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06)
-ZONE_PYTHON = "/Users/bob/devlop/coreai-torch/.venv/bin/python"   # zone-tool test runs use the lab venv (numpy, pytest) (Bob Q-33 "Fix it", S-46)
+ZONE_PYTHON = "/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python"   # zone-tool test runs use the lab venv (numpy, pytest) (Bob Q-33 "Fix it", S-46); Apple's venv-coreai-1.0.0 since S-271
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # 2026-10-30: nothing in this team may fall back to a Claude model (quota out).
 ANTHROPIC_DEFAULT_OPUS_MODEL = "gpt-6.1-sol(xhigh)"
@@ -168,5 +168,5 @@ local = true
 path = "~/devlop/team-aimodel/land/validate"
 # The failing modules are listed again on the last line, which Stage 6 reads as its per-test result (FAILED MODULES:,
 # D323; Orc-Aimodel #2271).
-suite = 'py=${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python}; failed=""; for f in tests/test_*.py; do m=$(basename "$f" .py); "$py" -m unittest "tests.$m" || { echo "FAIL tests.$m"; failed="$failed tests.$m"; }; done; if [ -n "$failed" ]; then echo "FAILED MODULES:$failed"; exit 1; fi'
-toolchain = ["${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python} -m pip freeze"]
+suite = 'py=${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python}; failed=""; for f in tests/test_*.py; do m=$(basename "$f" .py); "$py" -m unittest "tests.$m" || { echo "FAIL tests.$m"; failed="$failed tests.$m"; }; done; if [ -n "$failed" ]; then echo "FAILED MODULES:$failed"; exit 1; fi'
+toolchain = ["${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} -m pip freeze"]

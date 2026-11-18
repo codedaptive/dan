@@ -26,7 +26,9 @@ def setup(tmp_path, monkeypatch):
     ranges = {"tests/test.py": [("test_x", 1, 20)], "app/a.py": [("first", 1, 9), ("run", 10, 30)], "lib/b.py": [("work", 1, 40)]}
     hunks = {"CA": {"app/a.py": [(25, 26)]}, "CB": {"lib/b.py": [(35, 35)]}, "CC": {"lib/b.py": [(39, 40)]}}
     monkeypatch.setattr(cl, "landing_members", lambda rec: rec["batch"])
-    monkeypatch.setattr(cl, "function_ranges", Mock(side_effect=lambda team, folder, path: ranges[path]), raising=False)
+    monkeypatch.setattr(cl, "function_ranges", Mock(side_effect=lambda team, folder, path, line: [
+        (name, first, last) for name, first, last in ranges[path] if first <= line <= last
+    ]), raising=False)
     monkeypatch.setattr(cl, "failing_test_callees", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "squash_hunks", Mock(side_effect=lambda team, commit: hunks[commit]), raising=False)
     monkeypatch.setattr(cl, "owning_zone", Mock(return_value=None))
@@ -116,6 +118,44 @@ def test_frame_on_function_first_line_selects_function(setup):
 def test_frame_on_function_last_line_selects_function(setup):
     team, folder, rec = setup
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:30") == ["A"]
+
+
+def test_callee_inner_range_excludes_outer_only_hunk(setup):
+    team, folder, _ = setup
+    cl.failing_test_callees.return_value = [("app/a.py", 3)]
+    def ranges(team, folder, path, line=None):
+        if path == "tests/test.py":
+            return [("test_x", 1, 20)]
+        if line is None:
+            return [("outer", 1, 10), ("inner", 3, 4)]
+        return [("inner", 3, 4)]
+    cl.function_ranges.side_effect = ranges
+    path_ranges = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)])
+    assert path_ranges == {"tests/test.py": [(1, 20)], "app/a.py": [(3, 4)]}
+    assert not cl.unowned_failure.__globals__["_overlaps"]({"app/a.py": [(8, 8)]}, path_ranges)
+
+
+def test_outer_frame_after_inner_uses_outer_range_and_queries_each_point(setup):
+    team, folder, _ = setup
+    cl.failing_test_callees.return_value = [("app/a.py", 3)]
+    def ranges(team, folder, path, line=None):
+        if line is None:
+            return [("outer", 1, 10), ("inner", 3, 4)]
+        return [("outer", 1, 10)] if line == 8 else [("inner", 3, 4)]
+    cl.function_ranges.side_effect = ranges
+    path_ranges = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("app/a.py", 8)])
+    assert path_ranges == {"app/a.py": [(1, 10), (3, 4)]}
+    assert cl.function_ranges.call_args_list == [
+        ((team, folder, "app/a.py", 8), {}),
+        ((team, folder, "app/a.py", 3), {}),
+    ]
+
+
+def test_unavailable_second_point_returns_none(setup):
+    team, folder, _ = setup
+    cl.failing_test_callees.return_value = [("app/a.py", 3)]
+    cl.function_ranges.side_effect = lambda team, folder, path, line: [("outer", 1, 10)] if line == 8 else None
+    assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("app/a.py", 8)]) is None
 
 
 if __name__ == "__main__":
