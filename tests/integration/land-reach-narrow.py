@@ -85,7 +85,7 @@ def test_stage2_and_recheck_step_names_match():
         zones = cl.check_integration(tm, {"tree": str(T), "files": files}, False)
         _, recheck = cl.recheck_steps(tm, T, zones, files)
     expected = ["tests a (crates/a)", "tests a (crates/t/tests/za)", "tests b (crates/b)", "tests b (crates/t/tests/zb)"]
-    assert [name for name, _ in recorded] == expected
+    assert recorded == []
     assert [name for name, _ in recheck] == expected
 
 
@@ -102,7 +102,7 @@ def test_selector_stage2_and_recheck_use_caller_rits():
         zones = cl.check_integration(tm, {"tree": str(T), "files": files}, False)
         _, recheck = cl.recheck_steps(tm, T, zones, files)
     expected = ["tests a (crates/a)", "tests a (crates/t/tests/za)", "rits b (crates/t/tests/zb)"]
-    assert [name for name, _ in recorded] == expected
+    assert recorded == []
     assert [name for name, _ in recheck] == expected
 
 

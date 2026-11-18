@@ -603,7 +603,7 @@ once the runner marks it running.
 | `command` [str] | argv: after `--` for a run job; `[tool, *args]` for a slot job |
 | `worktree` str or null | the git top level of the submitter's folder |
 | `env` {str: str} | run: the submitter's whole environment, kept in every state (queued, running, done, broken), adopted and fallback jobs included, so a job can be re-run exactly (Bob, Q-18); slot: `{}`. The deck never shows it (S-16) |
-| `team` str or null | the first `team-<x>` folder in `worktree` |
+| `team` str or null | the first `team-<x>` folder in `worktree`. The runner takes a job's team from this field when it is a non-empty string, else from that folder; a job with neither has no team |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
 | `pid` int or null | run: the `zone-tool test` child (null from marking to spawn); slot: the waiting `codeteam-slot` process, which execs the tool and keeps the pid |
@@ -611,7 +611,7 @@ once the runner marks it running.
 | `record` str or null | run: absolute path of the record `zone-tool test` writes; slot: null |
 | `cost` float or null | CPU units against the budget; see build-queue.md |
 | `estimated_start` float or null | refreshed at each decision, for queued jobs |
-| `position` int or null | 1-based place among the queued jobs of the same class, in start order; null once not queued |
+| `position` int or null | 1-based place among the queued jobs of the same class, in the class's start order; null once not queued. The team guarantee may start a job ahead of its place |
 | `hold` str or null | why a queued job is not starting, written at each decision: `"warm"` (its `warm_lock` is flock-held) or `"swap"` (the guard holds its class); null otherwise and once not queued |
 | `warm_lock` str or null | `<git dir>/codeteam-warm.lock`; null when `CODETEAM_WARMING` is set. A held lock keeps the job queued |
 | `test_flags` [str] | run: the `zone-tool test` options (`--key`, `--salt`, `--scope`, `--timeout`, `--cached`, `--single`); slot: `[]` |
@@ -622,6 +622,7 @@ once the runner marks it running.
 | `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, or `"hung: ..."` for a run job the backstop stopped |
 | `fallback` bool | the submitter ran it itself because the queue was unavailable |
 | `answered` bool | only on a `done` run job that `zone-tool test` answered from an existing record instead of running (`--cached` or `--single` found one): true. Its `result` and `exit` are that record's, and the history gets no line |
+| `guarantee` str | only on a job the team guarantee started: `"team"`, written with its `running` mark (a team with a startable job waiting and nothing running starts its first job ahead of the classes, over the budget if need be; see build-queue.md). A job the classes started has no such key |
 | `stopped` float | only after a hung run job's stop: monotonic seconds when SIGTERM was sent (SIGKILL follows on a later decision at least 10 s later) |
 
 States. A submitter writes `queued`. The runner marks `running` (a run job gets its `pid` a moment later), then `done`
@@ -655,7 +656,9 @@ silence under the full hang rule. A slot job settles done only when its pid is g
 
 **The runner's state: `Q/../queue-runner.json`** (not in Q, so every `Q/*.json` is a job). Rewritten
 atomically at every decision:
-`{"pid", "beat" (epoch), "budget", "used" (sum of running costs), "swap", "swap_max", "swap_hold"}`. A `beat` older than `CODETEAM_BUILDQ_STALE` (60 s) while the runner lock is held means a hung runner.
+`{"pid", "beat" (epoch), "budget", "used" (sum of running costs), "swap", "swap_max", "swap_hold", "teams"}`. `teams` is
+`{<team without its "team-" prefix>: {"running": n, "waiting": n}}` for every team with a running or queued job; jobs
+with no team count under `"-"`, and `waiting` counts every queued job, held or not. A `beat` older than `CODETEAM_BUILDQ_STALE` (60 s) while the runner lock is held means a hung runner.
 What each client does with a hung or missing runner:
 
 - `codeteam-slot`: runs the build itself on any exception on the queue path, with no runner (none alive within
@@ -723,7 +726,7 @@ decision is seen at the next (one tick later).
   exits 4. It never runs the test.
 - `job status [<ticket>]`: exit 0. First line `budget <used>/<budget> swap <s>/<max>[ HOLD dev]`
   (`runner: not running` without a runner), then one line per queued and running job (with a ticket: that job in any
-  state): `<ticket> <class> <state> <team|-> <session|-> <worktree|-> cost=<c> <queued N s|running N s|done exit N|broken: why>`.
+  state): `<ticket> <class> <state> <team|-> <session|-> <worktree|-> cost=<c> <queued N s|running N s|done exit N|broken: why>`, then ` guarantee=<g>` when the job file has a `guarantee`.
 
 **zone.mk.** `make zone-test` submits class `$(or $(CLASS),full)`, `make zone-test-one` class `$(or $(CLASS),dev)`, each with
 `--wait $(ZONE_JOB_WAIT)`. `ZONE_JOB_WAIT` is `auto` by default: the session's own shell limit minus a minute (1740 s
@@ -795,7 +798,9 @@ so a reader can see an empty file or the previous holder's record for a moment; 
 means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
-Tests: `zone/tests/test_buildq_launch.py` (kickstart, queue guard, override and errors), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
+Tests: `zone/tests/test_buildq_launch.py` (kickstart, queue guard, override and errors), `zone/tests/test_buildq_team_slot.py`
+(the team guarantee and the heartbeat's `teams`), `zone/tests/test_zone_tool_job_line.py` (the status line's `guarantee`),
+`tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Validation group (a full drive: R-29, R-33 item 1): 22 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
+# Validation group (a full drive: R-29, R-33 item 1): 23 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
 # scratch dir with its own queue, load file, worktree and records. The stub marks its start, waits for a duration
@@ -31,8 +31,9 @@
 # 20. queue.toml's budget beats CODETEAM_BUILD_BUDGET.
 # 21. CODETEAM_BUILD_BUDGET sets the budget when queue.toml has none.
 # 22. The budget is 6 when neither is set.
-# 23. Round-robin: after a team-a start, the next place is team-b's (positions 1, 2, 3).
-# 24. Round-robin: the starts run a1, b1, a2, a3.
+# 23. Round-robin among teams that already run (A1 and B1 held, budget 2, no room): the queued dev jobs' places
+#     are A2 1, B2 2, A3 3 (team-a's last start is older, then team-b's turn), not submission order.
+# 24. Round-robin: at budget 4 the two free units go to A2 and B2; A3 waits for room.
 # 25. Cost is the median of the last 5 cpu/wall ratios: 3.0, not the 4.0 of all seven lines.
 # 26. A cost below 1 clamps up to 1.
 # 27. A cost above the budget clamps down to the budget.
@@ -75,6 +76,9 @@
 # 62. A child whose log has the restamp line, and whose record is fresh, is done: answered, PASS, no history line.
 # 63. The runner makes no tmutil call, including the one that creates the queue folder (the stub's log stays empty).
 # 64. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
+# 65. Budget 2 filled by team-a's two held dev jobs: team-b's one dev job starts while they still run, over the
+#     budget, and its job file has guarantee "team" (the team guarantee, D555).
+# 66. In the same scenario the heartbeat's teams reads a: 2 running, b: 1 running, none waiting.
 # The stub tmutil (below) records its argv in $tmp/tmutil.log; check 63 reads that log. No check reaches the real Time Machine.
 set -u
 # Validation only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq: `once` is capped at 60 s, `loop`
@@ -82,10 +86,10 @@ set -u
 # other checks read those snapshots; checks 31 and 32 join the real Runner, Queue and History on scratch files.
 # Outside the validation group it prints one skip line per check.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
-  for n in $(seq 1 64); do
+  for n in $(seq 1 66); do
     echo "skip $n validation group only (R-29): every scenario runs a real codeteam-buildq; checks 31 and 32 join the real Runner, Queue and History; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-sched.sh"
   done
-  echo "buildq-sched: all 64 checks skipped: validation group only (R-29)" >&2
+  echo "buildq-sched: all 66 checks skipped: validation group only (R-29)" >&2
   exit 0
 fi
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
@@ -477,14 +481,15 @@ def c22():
 
 def c23():
     s = S("rr-1")
-    got = (job(s, "B1")["position"], job(s, "A2")["position"], job(s, "A3")["position"])
-    need(got == (1, 2, 3), "positions B1, A2, A3 are %r" % (got,))
+    need(running(s) == ["A1", "B1"], "running %r" % running(s))
+    got = (job(s, "A2")["position"], job(s, "B2")["position"], job(s, "A3")["position"])
+    need(got == (1, 2, 3), "positions A2, B2, A3 are %r" % (got,))
 
 
 def c24():
     s = S("rr-final")
-    order = sorted(s["jobs"], key=lambda t: job(s, t)["started"])
-    need(order == ["A1", "B1", "A2", "A3"], "start order %r" % order)
+    need(running(s) == ["A1", "A2", "B1", "B2"] and job(s, "A3")["state"] == "queued",
+         "running %r, A3 %r" % (running(s), job(s, "A3")["state"]))
 
 
 def c25():
@@ -757,6 +762,19 @@ def c64():
     need(running(s) == ["Q1", "Q2"] and len(done) == 50, "running %r, done %d" % (running(s), len(done)))
 
 
+def c65():
+    s = S("team-2")
+    b = job(s, "B1")
+    need(running(s) == ["A1", "A2", "B1"] and b.get("guarantee") == "team",
+         "running %r, B1 guarantee %r" % (running(s), b.get("guarantee")))
+
+
+def c66():
+    hb = S("team-2")["hb"]
+    want = {"a": {"running": 2, "waiting": 0}, "b": {"running": 1, "waiting": 0}}
+    need(isinstance(hb, dict) and hb.get("teams") == want, "heartbeat teams %r" % ((hb or {}).get("teams"),))
+
+
 CHECKS = [
     (1, "a finished run job has every S-16 field, env included, and env as submitted", c01),
     (2, "a finished run job reads done, exit 0, result PASS from its record; no record at its start", c02),
@@ -780,8 +798,8 @@ CHECKS = [
     (20, "queue.toml's budget beats CODETEAM_BUILD_BUDGET", c20),
     (21, "CODETEAM_BUILD_BUDGET is the budget when queue.toml has none", c21),
     (22, "the budget is 6 when neither is set", c22),
-    (23, "round-robin: after a team-a start, the team-b job is next (positions 1, 2, 3)", c23),
-    (24, "round-robin: the starts run a1, b1, a2, a3", c24),
+    (23, "round-robin among running teams: places A2 1, B2 2, A3 3, not submission order", c23),
+    (24, "round-robin among running teams: A2 and B2 take the room, A3 waits", c24),
     (25, "cost is the median of the last 5 cpu/wall ratios (3.0)", c25),
     (26, "cost clamps up to 1 below a ratio of 1", c26),
     (27, "cost clamps down to the budget above it", c27),
@@ -822,6 +840,8 @@ CHECKS = [
     (62, "a child answering with a restamp is done: answered, PASS, no history line", c62),
     (63, "the runner makes no tmutil call, including the one that creates the queue folder", c63),
     (64, "fifty finished job files and two queued dev jobs: one --once starts both", c64),
+    (65, "budget 2 filled by team-a: team-b's job starts over it, with guarantee team", c65),
+    (66, "the heartbeat's teams counts each team's running and waiting jobs", c66),
 ]
 
 
@@ -847,8 +867,8 @@ def check(scenarios):
             print("FAIL %d %s: %s: %s" % (num, label, type(e).__name__, e))
             continue
         print("ok   %d %s" % (num, label))
-    summary = ("buildq-sched: %d of 64 checks failed: %s" % (len(bad), "; ".join(bad + failed_scenarios))
-               if bad or failed_scenarios else "buildq-sched: all 64 checks ok")
+    summary = ("buildq-sched: %d of 66 checks failed: %s" % (len(bad), "; ".join(bad + failed_scenarios))
+               if bad or failed_scenarios else "buildq-sched: all 66 checks ok")
     with open(os.path.join(root, "summary"), "w") as f:
         f.write(summary + "\n")
     return 1 if bad or failed_scenarios else 0
@@ -999,7 +1019,9 @@ sc_order() {
   newsc "$sc"
   pyl mkjobs "$sc" '[{"ticket":"D1","team":"team-a","submitted":1000,"sleep":"hold"}]'
   RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
-  pyl mkjobs "$sc" '[{"ticket":"P1","class":"post","team":"team-b","submitted":1001,"sleep":0.2},{"ticket":"D2","team":"team-c","submitted":1002,"sleep":0.2}]'
+  # One team throughout: a team with nothing running would start at once under the team guarantee (D555), and
+  # this scenario is about the class order and the budget.
+  pyl mkjobs "$sc" '[{"ticket":"P1","class":"post","team":"team-a","submitted":1001,"sleep":0.2},{"ticket":"D2","team":"team-a","submitted":1002,"sleep":0.2}]'
   RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
   snap order-2 "$sc"
   touch "$sc/release/D1"
@@ -1073,11 +1095,16 @@ sc_rr() {
   trap - EXIT
   local sc="$tmp/rr"
   newsc "$sc"
-  pyl mkjobs "$sc" '[{"ticket":"A1","team":"team-a","submitted":1000,"sleep":1},{"ticket":"A2","team":"team-a","submitted":1001,"sleep":0.2},{"ticket":"A3","team":"team-a","submitted":1002,"sleep":0.2},{"ticket":"B1","team":"team-b","submitted":1003,"sleep":0.2}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
+  # Round robin decides only among teams that already run a job: a team with nothing running starts at once under
+  # the team guarantee (D555). A1 and B1 start that way (A1 first, so team-a's last start is the older one).
+  pyl mkjobs "$sc" '[{"ticket":"A1","team":"team-a","submitted":1000,"sleep":"hold"},{"ticket":"B1","team":"team-b","submitted":1001,"sleep":"hold"}]'
+  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
+  pyl mkjobs "$sc" '[{"ticket":"A2","team":"team-a","submitted":1002,"sleep":"hold"},{"ticket":"A3","team":"team-a","submitted":1003,"sleep":"hold"},{"ticket":"B2","team":"team-b","submitted":1004,"sleep":"hold"}]'
+  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
   snap rr-1 "$sc"
-  RUNENV="CODETEAM_BUILD_BUDGET=1" loop "$sc"
+  RUNENV="CODETEAM_BUILD_BUDGET=4" once "$sc"
   snap rr-final "$sc"
+  touch "$sc/release/A1" "$sc/release/A2" "$sc/release/A3" "$sc/release/B1" "$sc/release/B2"
 }
 
 sc_cost() {
@@ -1260,6 +1287,18 @@ sc_done50() {
   snap done50 "$sc"
 }
 
+sc_team() {
+  trap - EXIT
+  local sc="$tmp/team"
+  newsc "$sc"
+  pyl mkjobs "$sc" '[{"ticket":"A1","team":"team-a","submitted":1000,"sleep":"hold"},{"ticket":"A2","team":"team-a","submitted":1001,"sleep":"hold"}]'
+  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
+  pyl mkjobs "$sc" '[{"ticket":"B1","team":"team-b","submitted":1002,"sleep":"hold"}]'
+  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
+  snap team-2 "$sc"
+  touch "$sc/release/A1" "$sc/release/A2" "$sc/release/B1"
+}
+
 # ERR inheritance keeps a failed intermediate step (including a command substitution) from being masked by
 # a later successful snapshot. Expected failures, such as waiting for a killed child, are explicitly ignored.
 run_scenario() {
@@ -1279,7 +1318,7 @@ run_scenario() {
 
 scenarios=(sc_basic sc_order sc_cfg sc_full sc_six sc_ceiling sc_budget_toml sc_budget_env
            sc_budget_default sc_rr sc_cost sc_load sc_swap sc_warm sc_one sc_mode sc_env
-           sc_settle sc_noenv sc_bigbudget sc_bigclass sc_done50)
+           sc_settle sc_noenv sc_bigbudget sc_bigclass sc_done50 sc_team)
 mkdir -p "$tmp/status"
 for scenario in "${scenarios[@]}"; do
   run_scenario "$scenario" &

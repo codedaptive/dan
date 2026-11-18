@@ -197,6 +197,36 @@ def test_finding_accepts_landed_record_without_feature_review():
                 raise AssertionError(f"landed work order was refused: {exc}") from exc
         assert cl.find_finding(team, "feat#1")["state"] == "open"
 
+def test_nonowner_nonperkins_cannot_finish_feature_round():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        cl.save_feature(team, {"feature": "feat", "landed": [], "rounds": [{"n": 1, "reviewed": {}}]})
+        with patch.dict(os.environ, CODETEAM_SESSION="Someone"), contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                cl.cmd_reviewed(team, SimpleNamespace(feature="feat"))
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError("non-reviewer was accepted")
+        assert "is not a feature reviewer" in err.getvalue()
+        assert cl.load_feature(team, "feat")["rounds"][0]["reviewed"] == {}
+
+
+def test_perkins_cannot_finish_feature_round():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        cl.save_feature(team, {"feature": "feat", "landed": [], "rounds": [{"n": 1, "reviewed": {}}]})
+        with patch.dict(os.environ, CODETEAM_SESSION="Perkins"), contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                cl.cmd_reviewed(team, SimpleNamespace(feature="feat"))
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError("Perkins on the team was accepted as a feature reviewer")
+        assert "is not a feature reviewer" in err.getvalue()
+        assert cl.load_feature(team, "feat")["rounds"][0]["reviewed"] == {}
+
+
 failed = 0
 for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
     try:

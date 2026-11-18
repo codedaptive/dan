@@ -40,6 +40,7 @@
 #  21 a stale heartbeat (a runner holds the lock and does not beat): the same as 20, the env check included.
 #  22 fallback compare-and-swap: a runner that already marked the job running runs it; the submitter
 #     does not run it again (exit 0, one run, fallback false).
+#     Integration group only (CODETEAM_TEST_GROUP=integration, D542), skipped otherwise.
 #  23 zone-test --cached on unchanged code: answered from the record, not run again. This is zone-tool
 #     test's behaviour; the check guards that the shared record check did not change it.
 #  24 zone-test --scope: a change outside the scope restamps the record, and covered reads it as current.
@@ -301,6 +302,13 @@ runse() { local n=$1; shift; "$@" > "$c/$n.out" 2> "$c/$n.err"; rc=$?; }
 ck()    { local l=$1; shift; if "$@" 2>/dev/null; then echo "ok   $cn $l"; else echo "FAIL $cn $l"; fi >> "$res/$cn"; }
 eq()    { if [ "$2" = "$3" ]; then echo "ok   $cn $1"; else echo "FAIL $cn $1: got [$2], want [$3]"; fi >> "$res/$cn"; }
 jcheck() { "$PY" -I "$JCHECK" "$cn" "$@" >> "$res/$cn"; }  # the checks on stdin, one Python run for all of them
+# A case whose answer turns on how fast a real runner process gets going is an integration test (rule 11; D281,
+# D542): it runs when CODETEAM_TEST_GROUP is integration and is skipped, with one skip line, otherwise.
+integration_only() {
+  [ "${CODETEAM_TEST_GROUP:-unit}" = integration ] && return 0
+  echo "skip $cn $1: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
+  return 1
+}
 jx()    { "$PY" -I -c 'import hashlib,json,os,sys; d=json.load(open(sys.argv[1])); a=sys.argv[3:]; sys.exit(0 if eval(sys.argv[2]) else 1)' "$@"; }
 count() { [ -e "$1" ] && wc -l < "$1" | tr -d ' ' || echo 0; }
 lastline() { tail -n 1 "$1"; }

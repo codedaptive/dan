@@ -23,6 +23,16 @@ def test_non_test_names():
         assert not is_test_file(path), path
 
 
+def test_rust_out_of_line_test_module():
+    for path in ("rust/src/tests.rs", "crates/x/src/foo/tests.rs"):
+        assert is_test_file(path), path
+
+
+def test_rust_names_that_only_contain_tests():
+    for path in ("rust/src/attests.rs", "rust/src/tests_util.rs", "rust/src/lib.rs"):
+        assert not is_test_file(path), path
+
+
 def test_configured_glob():
     assert is_test_file("spec/x.rb", ["spec/**"])
     assert not is_test_file("other/x.rb", ["spec/**"])
