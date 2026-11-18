@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 
@@ -46,6 +47,23 @@ def test_non_ascii_folder_reports_unowned_package(unowned_packages, repo):
     commit(repo, "café/Cargo.toml")
     assert unowned_packages(repo, "main", []) == [
         "café has no lane; its code would fall to the orc zone"
+    ]
+
+
+def test_non_utf8_folder_reports_escaped_unowned_package(unowned_packages, repo):
+    blob = subprocess.run(
+        ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
+        input=b"fixture\n", capture_output=True, check=True,
+    ).stdout.strip()
+    subprocess.run(
+        [b"git", b"-C", os.fsencode(repo), b"update-index", b"--add", b"--cacheinfo",
+         b"100644," + blob + b",caf\xe9/Cargo.toml"],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c",
+                    "user.email=test@example.invalid", "commit", "-qm", "fixture"], check=True)
+    assert unowned_packages(repo, "main", [{"path": "docs"}]) == [
+        "caf\\xe9 has no lane; its code would fall to the orc zone"
     ]
 
 
