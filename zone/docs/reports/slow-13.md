@@ -95,9 +95,12 @@ Cause, from reading the file at 8e85f321b0:
 - Each build loads bin/codeteam-land fresh (:47-51), makes a bare git remote (:54) and a git repo with 4 zone seeds
   that it commits and pushes (:55-64), creates a jj repo (:75-76), then for each of 3 zones adds a zone folder
   (:82), records a change (:84), makes a jj squash (:85) and approves it (:88).
-- The landing tool runs in-process (`cl.main` through `invoke`, :28-33), so the only subprocesses are git and jj,
-  run through `Sandbox` from zone/tests/validation/test_codeteam_jj_real.py (:75, :86, :94 there). Same as
-  slow-8.md section 3 on test_land_v55_real.py.
+- The landing tool runs in-process (`cl.main` through `invoke`, :28-33), as in slow-8.md section 3 on
+  test_land_v55_real.py. The fixture's own git and jj calls (`box.git`, `box.jj`; :54-64, :76, :81) run through
+  `Sandbox.run` from zone/tests/validation/test_codeteam_jj_real.py (:73, :86, :94 there; `_real._record`, :84 here,
+  is :376-379 there). `add_zone_folder` (:82) and `squash` (:85) take no `run=`, so share/codeteam_jj.py `_run`
+  (:67-79, `(run or subprocess.run)`) starts jj itself; the landing commands run through `cl.main` start jj
+  (codeteam_jj, no `run=`) and git (bin/codeteam-land `run`, :179-182) processes directly.
 - Each test then runs `land-change` and, in most, `land-verdict` on top (:100, :114, :167, :208, :249).
 
 I did not time the fixture apart from the test bodies, so how much of the 103 s is setup is not known. CPU was 43.5 s

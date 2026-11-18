@@ -943,8 +943,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`. The NOTE goes to every zone `reach` names for the landing's
   changed list from the recorded base, as G7 selects them (the zones that hold a changed file and every zone whose
-  package depends on one by path, or that names it in `deps`; a changed test file that a zone owns only that zone), except the
-  publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`, and the publish goes on.
+  package depends on one by path, or that names it in `deps`; by path a changed test file that a zone owns reaches
+  only that zone, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
+  consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
+  and the publish goes on.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
@@ -958,7 +960,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   REQUEST text.
 - **G7's commands (R-39).** `codeteam-land <m> land-change` lists the landing's files with
   `bin/land_v55/landing_list.py`: the changed files plus the CodeGraph blast dependents that are not test files
-  (production's `is_test_file` with `[land] test_globs`); a changed test file reaches only its own zone.
+  (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches only its own zone, and a
+  changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` selects the integration steps those files
   reach with production's reach and `share/codeteam_zone_steps.py` `zone_steps` (D491, called, not copied, S-12).
   It prints `G7: run these commands in <folder>, and only these:` and one line per command, each prefixed
