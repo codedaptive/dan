@@ -152,6 +152,22 @@ def refusal_case(name, path, content):
     check(f"{name}: files, real index and HEAD stay unchanged", snapshot(tree) == before)
 
 
+def stale_entry_case():
+    name = "stale-entry"
+    tree = cut_and_queue(name)
+    entry_path = queued(name)
+    entry = json.loads(entry_path.read_text())
+    entry_path.write_text(json.dumps(dict(entry, tip="0" * 40), indent=1) + "\n")
+    (tree / "A/README.md").write_text("# Documentation fix\n")
+    branch = f"refs/heads/{record(name)['branch']}"
+    before = snapshot(tree), git(tree, "rev-parse", branch)
+    result = land("doc-fix", name, "-m", "Fix documentation", session="Kong")
+    output = result.stdout + result.stderr
+    check(f"{name}: a queue entry not at the tip is refused", result.returncode != 0, output)
+    check(f"{name}: files, real index, HEAD and branch stay unchanged",
+          (snapshot(tree), git(tree, "rev-parse", branch)) == before)
+
+
 def reviewer_case(name, session, approve_first=False):
     tree = cut_and_queue(name)
     if approve_first:
@@ -207,6 +223,7 @@ def main():
         ("Rust code", lambda: refusal_case("rust-code", "A/src/lib.rs", LIB.replace("    1 //", "    3 //"))),
         ("Python docstring", lambda: refusal_case("docstring", "A/tool.py", TOOL.replace("Original", "Changed"))),
         ("new code", lambda: refusal_case("new-code", "A/src/new.rs", "pub fn new() {}\n")),
+        ("queue entry not at the tip", stale_entry_case),
         ("wrong reviewer", lambda: reviewer_case("wrong-reviewer", "Coord-A")),
         ("no pending review", lambda: reviewer_case("no-review", "Kong", approve_first=True)),
     ]
