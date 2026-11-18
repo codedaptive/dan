@@ -29,6 +29,10 @@ short-lived workers, settings, CPU-time parsing, tree exclusions and the wait lo
 CPU readers; it makes no real waits. `zone/tests/integration/test_commit_record.py` checks clean-commit unit proof, dirty tracked
 and untracked files, failed results, per-key newest results, group filtering and cached answers at a new commit;
 these integration cases use scratch git repos, the real `bin/zone-tool` and stub test commands, with no real waits (v52-zone Ruling 1).
+`zone/tests/integration/test_commit_record_jj.py` runs the real `bin/zone-tool` and `/opt/homebrew/bin/jj` in a scratch
+sparse jj workspace with untracked `cargo-target/` output: a passing run is logged as unit evidence at git HEAD, which
+equals jj's `@-` and is unchanged by the run; an edit inside the sparse paths is not logged; with no team jj config
+(`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is not logged.
 `zone/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
 fresh watches after restart, slot jobs never being killed and spawn not adding a time limit, using fake CPU samples
 and signals with no real clock waits.
