@@ -97,7 +97,8 @@ def test_v55_orchestrator_harness_bullets(codeteam, role_team):
 def test_v55_promotion_text_describes_landing_without_promotion(codeteam, role_team):
     text = codeteam.promotion_text(role_team)
     for command in ("wo-cut orc <name> --paths", "join <name>", "zit orc", "squash orc",
-                    "approve <change>", "land-change <change>", "land-verdict <change>"):
+                    "approve <change>", "land-change` (or `--all`)", "land-verdict pass",
+                    "land-verdict fail --failure"):
         assert f"{L} {command}" in text
     assert " land <name>" not in text
     assert "promote" not in text.lower()

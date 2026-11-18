@@ -19,7 +19,10 @@ def landing_promotion_v55(t) -> str:
             f"4. `{L} squash orc [-m <message>]` (exit 2: conflicted), then message Kong \"ready for approval\" with "
             "the squash's change ID.\n"
             f"5. Kong reviews it and approves it (`{L} approve <change> <commit>`); his findings come back to you.\n"
-            f"6. Nagatha lands it with `{L} land-change <change>` and `{L} land-verdict <change> pass|fail`; a "
-            "conflict or a failure comes back to you with the same change ID.\n\n"
+            f"6. Nagatha lands it with the next batch: `{L} land-change` (or `--all`) lands every approved, waiting "
+            f"squash together, then `{L} land-verdict pass` or `{L} land-verdict fail --failure \"<file:line what>\"` "
+            "gives the batch one verdict. Before landing a single squash she checks whether another is about to be "
+            "approved and may wait for it. A conflict or a failure in your code comes back to you with the same "
+            "change ID.\n\n"
             "The designer cuts and joins its own request folders; the orc zone's `zit`, `squash` and the message to "
             f"Kong are yours. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.")
