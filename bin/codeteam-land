@@ -97,6 +97,7 @@ from codeteam_recheck_owner import recheck_owner
 from codeteam_recheck_slow_report import recheck_slow_report
 from codeteam_recheck_at import recheck_at
 from codeteam_ready_batch import ready_batch
+from codeteam_entry_priority import entry_priority
 from codeteam_batch_tree import batch_tree
 from codeteam_integration_send_back import integration_send_back
 from codeteam_queue_batch import queue_batch
@@ -1110,6 +1111,25 @@ def entries(team):
     return sorted(p for p in (team.dir / "queue").iterdir() if p.suffix == ".json")
 
 
+def queue_priorities(team, queued: dict[Path, dict]) -> dict[Path, int]:
+    """Each queued entry's priority (entry_priority, D575), from one read of the findings: land-next's "0-" entries
+    get -1, ahead of every class. A work order record that cannot be read, or is not an object, fixes nothing."""
+    severity = {f["id"]: f["severity"] for f in all_findings(team)
+                if f.get("id") and isinstance(f.get("severity"), int)}
+    priorities = {}
+    for path, entry in queued.items():
+        recs = []
+        for w in entry.get("wos") or []:
+            try:
+                rec = json.loads((team.dir / "wo" / f"{w}.json").read_text())
+            except (OSError, ValueError, TypeError):
+                continue
+            if isinstance(rec, dict):
+                recs.append(rec)
+        priorities[path] = -1 if path.name.startswith("0-") else entry_priority(recs, severity)
+    return priorities
+
+
 def entry_current(e: dict) -> bool:
     """Check for the fields queue_entry writes after Stage 2 and Stage 3 needs; this checks presence, not values."""
     return all(key in e for key in ("wo", "tip", "base", "zones", "review"))
@@ -2045,13 +2065,15 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
 
 
 def cmd_queue(team, a):
+    """List the queue in the order queue-run takes it (D575): land-next's entries, then priority, then queue order."""
     prune_queue(team)
-    es = entries(team)
-    if not es:
+    queued = {p: json.loads(p.read_text()) for p in entries(team)}
+    if not queued:
         print("queue empty")
-    for p in es:
-        e = json.loads(p.read_text())
-        print(f"{p.stem}  {'HELD ' if e.get('hold') else ''}{e['queued']}  {'  '.join(e['wos'])}")
+    priorities = queue_priorities(team, queued)
+    for p, e in sorted(queued.items(), key=lambda item: priorities[item[0]]):
+        prio = "next" if priorities[p] < 0 else priorities[p]
+        print(f"{p.stem}  prio {prio}  {'HELD ' if e.get('hold') else ''}{e['queued']}  {'  '.join(e['wos'])}")
 
 
 def cmd_land_hold(team, a):
@@ -2130,6 +2152,7 @@ def cmd_land_next(team, a):
         die(f"{a.wo} has landed or has no record: nothing to move")
     p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
     # Queue order is filename order and stamps start with the year; "0-<decreasing>" sorts first, latest first.
+    # queue-run's priority order (queue_priorities, D575) gives a "0-" entry -1, so it stays ahead of every class.
     p.rename(p.with_name(f"0-{10**13 - int(time.time() * 1000):013d}-{a.wo}.json"))
     print(f"{a.wo}: moved to the front")
 
@@ -4640,17 +4663,20 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 
 def advance_queue(team: Team) -> bool:
-    """One step of queue-run, its identity retained for the runner's restart notice. A ready entry queued without the
-    owed integration step lands alone under Lock (ready_batch). Otherwise every ready entry that owes it goes to
-    queue_batch as one batch: its integration step once, then Stage 4. On a failure, the entries whose diff holds
-    code on the failure's path, from the run's record, go back to their zones and the rest land (rule 13, D554).
+    """One step of queue-run, its identity retained for the runner's restart notice. The queue is taken in priority
+    order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). The
+    first ready entry queued without the owed integration step lands alone under Lock (ready_batch). Otherwise every
+    ready entry that owes it goes to queue_batch as one batch, in that order: its integration step once, then Stage 4.
+    On a failure, the entries whose diff holds code on the failure's path, from the run's record, go back to their
+    zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
             return False
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
-        alone, batch = ready_batch(list(queued.items()))
+        priorities = queue_priorities(team, queued)
+        alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
         if alone is not None:
             # land_entry consumes the queue file, so retain its contents until the boundary check.
             team._restart_job = (time.time(), lambda: f"Stage 4 landing of {queued[alone]['wo']}")
