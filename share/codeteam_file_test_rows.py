@@ -23,7 +23,8 @@ def _failing_files(text: str) -> dict[str, list[str]]:
 
 def file_test_rows(res: dict, open_names: list[str]) -> list[dict]:
     """One fail entry per failing file vitest's summary in res["tail"] names, in order, then a pass for each open name
-    not among them, then on a hung run the `suite` entry; [] for a run that passed or names no vitest failure."""
+    not among them (a hung run's open `suite` aside), then on a hung run the `suite` entry; [] for a run that passed
+    or names no vitest failure."""
     if res["result"] not in ("fail", "hung"):
         return []
     files = _failing_files(res.get("tail", ""))
