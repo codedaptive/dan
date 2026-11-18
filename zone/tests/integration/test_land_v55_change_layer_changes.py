@@ -1,6 +1,7 @@
-"""`layers --change` with the real `manifest_at` and `layer_violations` working together (only git and the published
-change are faked), and `manifest_at`'s real `die` on a real git commit holding invalid TOML. This is integration, not
-unit, because code that is not pure runs for real; the test's own git calls carry timeouts, the product's git has none."""
+"""`layers --change` with the real `manifest_at` and `layer_violations` working together (only git, out and the
+published change are faked), and `manifest_at`'s real `die` on a real git commit holding invalid TOML. This is
+integration, not unit, because code that is not pure runs for real; the test's own git calls carry timeouts, the
+product's git has none."""
 import importlib.machinery
 import importlib.util
 import os
@@ -32,6 +33,9 @@ def isolated_environment(monkeypatch, tmp_path):
     home.mkdir()
     queue = tmp_path / "queue"
     queue.mkdir()
+    for key in list(os.environ):
+        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
+            monkeypatch.delenv(key)
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(queue))
     monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
