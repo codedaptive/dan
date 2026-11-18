@@ -23,8 +23,6 @@ def tmp_path():
 
 @pytest.fixture
 def run_callees(monkeypatch, tmp_path):
-    monkeypatch.setattr(Path, "exists", lambda self: True)
-    monkeypatch.setattr(Path, "is_symlink", lambda self: False)
     monkeypatch.setattr(cl, "index_root", Mock(return_value=tmp_path), raising=False)
     monkeypatch.setattr(cl, "function_ranges", Mock(return_value=[("test_it", 10, 30)]), raising=False)
     run = Mock()

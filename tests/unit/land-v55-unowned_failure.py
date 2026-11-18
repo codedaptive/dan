@@ -22,8 +22,6 @@ def tmp_path():
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
-    monkeypatch.setattr(Path, "exists", lambda self: True)
-    monkeypatch.setattr(Path, "is_symlink", lambda self: False)
     monkeypatch.setattr(cl.os.path, "lexists", Mock(return_value=True))
     monkeypatch.setattr(cl, "index_root", Mock(return_value=tmp_path), raising=False)
     monkeypatch.setattr(cl.shutil, "which", lambda name: "/fake/codegraph")
@@ -83,7 +81,6 @@ def test_no_codegraph_falls_back_to_frame_files(setup, missing, capsys, monkeypa
     team, folder, rec = setup
     if missing == "index":
         cl.os.path.lexists.return_value = False
-        monkeypatch.setattr(Path, "exists", lambda self: False)
     elif missing == "executable":
         monkeypatch.setattr(cl.shutil, "which", lambda name: None)
     elif missing == "ranges":
@@ -194,7 +191,6 @@ def test_repo_index_attributes_by_hunk_not_frame_file(setup, capsys):
 def test_path_ranges_without_either_index_skips_callees(setup, monkeypatch):
     team, folder, _ = setup
     cl.os.path.lexists.return_value = False
-    monkeypatch.setattr(Path, "exists", lambda self: False)
     assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)]) is None
     cl.failing_test_callees.assert_not_called()
 
