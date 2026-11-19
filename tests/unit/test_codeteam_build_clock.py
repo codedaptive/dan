@@ -19,6 +19,27 @@ def test_cargo_finished_durations_add(clock):
     assert clock.seconds(200) == 65.5
 
 
+def test_cargo_ignores_finished_lines_without_targets(clock):
+    clock.line(1, "Finished upload in 2.0s")
+    assert clock.seconds(2) == 0.0
+
+
+def test_cargo_counts_finished_target_duration(clock):
+    clock.line(1, "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.0s")
+    assert clock.seconds(2) == 2.0
+
+
+def test_record_rounds_build_seconds(clock):
+    clock.line(1.0, "Command line invocation:")
+    clock.line(2.0, "    xcodebuild build-for-testing")
+    clock.line(161.04, "** TEST BUILD SUCCEEDED **")
+    assert clock.record(200.0) == {"build_seconds": 160.0}
+
+
+def test_record_empty_run_has_zero_build_seconds(clock):
+    assert clock.record(30.0) == {"build_seconds": 0.0}
+
+
 def test_cargo_hours_minutes_and_seconds(clock):
     clock.line(1, "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1h 2m 3s")
     assert clock.seconds(2) == 3723.0

@@ -68,9 +68,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 import codeteam_program_modules
-import codeteam_build_seconds
-import codeteam_ran
 import codeteam_runner_jobs
+import codeteam_step_timing
 import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
@@ -2422,7 +2421,7 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
     """Run every step, concurrently by default, and time each through its output closing: "seconds", and "start"
     and "end" in epoch seconds to 0.1 (D564). A step whose output names zone-test records carries their paths as
     "records" (record_paths, D554). zone-tool's own run of the step's jobs is "ran" (R-26) and the build within it
-    "build" (D585), each when the output gives it. keep_text keeps each
+    "build" (D585), each when the output gives it (step_timing). keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A step that did not pass and
     whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
     it as "group" (D486)."""
@@ -2444,10 +2443,7 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
             result["records"] = paths
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
-        if (ran := codeteam_ran.ran_seconds(text)) is not None:
-            result["ran"] = ran
-        if (built := codeteam_build_seconds.build_seconds(text)) is not None:
-            result["build"] = built
+        result |= codeteam_step_timing.step_timing(text)
         if kind := stopped_by(outcome, text):
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result

@@ -89,9 +89,8 @@ def test_stage2_and_recheck_rows_carry_the_wait_only_when_there_was_one():
                      {"name": "v2", "result": "pass", "seconds": 3.0}]
 
 
-def test_landing_exposes_ran_parser():
-    assert hasattr(cl, "codeteam_ran")
-    assert callable(cl.codeteam_ran.ran_seconds)
+def test_landing_reads_step_timing():
+    assert callable(cl.codeteam_step_timing.step_timing)
 
 
 def test_stage2_rows_carry_ran_independently_of_queued():
@@ -120,7 +119,7 @@ if __name__ == "__main__":
                test_a_job_with_no_start_time_prints_no_wait, test_the_wait_is_read_from_the_line_before_a_summary,
                test_two_jobs_in_one_step_add_up, test_a_wait_line_not_followed_by_a_summary_is_not_counted,
                test_stage2_and_recheck_rows_carry_the_wait_only_when_there_was_one,
-               test_landing_exposes_ran_parser, test_stage2_rows_carry_ran_independently_of_queued,
+               test_landing_reads_step_timing, test_stage2_rows_carry_ran_independently_of_queued,
                test_integration_rows_carry_ran_independently_of_queued):
         fn()
     print("all passed")

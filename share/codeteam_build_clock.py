@@ -6,14 +6,17 @@ passes each line with its time and the run's end time, and it keeps a few number
 can print millions of them.
 
 What counts as building:
-- cargo's `Finished ... in [Nh ][Nm ]X[.Y]s` and SwiftPM's `Build complete! (X.Ys)` report their own duration;
-- an xcodebuild build phase opens at a `Command line invocation:` line whose next non-blank line names the action
-  `build`, `build-for-testing` or `test`, and closes at the first later build verdict or `Testing started` line;
-  a phase still open when the run ends runs to its end.
+- cargo's `Finished ... target(s) in [Nh ][Nm ]X[.Y]s` and SwiftPM's `Build complete! (X.Ys)` report their own
+  duration; a `Finished` line without `target(s) in` (another tool's) adds nothing;
+- an xcodebuild build phase opens at a `Command line invocation:` line whose next non-blank line has `build`,
+  `build-for-testing` or `test` among its words, and closes at the first later build verdict or `Testing started`
+  line; a phase still open when the run ends runs to its end.
+
+record(end) is the record's part, {"build_seconds": seconds rounded to 0.1}.
 """
 import re
 
-_CARGO = re.compile(r"\bFinished\b.* in (?:(\d+)h )?(?:(\d+)m )?(\d+(?:\.\d+)?)s$")
+_CARGO = re.compile(r"\bFinished\b.* target\(s\) in (?:(\d+)h )?(?:(\d+)m )?(\d+(?:\.\d+)?)s$")
 _SWIFTPM = re.compile(r"\bBuild complete! \((\d+(?:\.\d+)?)s\)")
 _INVOCATION = "Command line invocation:"
 # `test-without-building` is absent on purpose: it builds nothing.
@@ -50,6 +53,9 @@ class BuildClock:
 
     def seconds(self, end: float) -> float:
         return float(self._total + (end - self._phase_start if self._phase_start is not None else 0.0))
+
+    def record(self, end: float) -> dict:
+        return {"build_seconds": round(self.seconds(end), 1)}
 
 
 def _reported(stripped: str) -> float:
