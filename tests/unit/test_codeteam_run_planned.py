@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))  # run_planned imports codeteam_pytest_only_skipped from share/
-spec =importlib.util.spec_from_file_location("codeteam_run_planned", ROOT / "share" / "codeteam_run_planned.py")
+spec = importlib.util.spec_from_file_location("codeteam_run_planned", ROOT / "share" / "codeteam_run_planned.py")
 module = importlib.util.module_from_spec(spec)
 dont_write_bytecode = sys.dont_write_bytecode
 try:
