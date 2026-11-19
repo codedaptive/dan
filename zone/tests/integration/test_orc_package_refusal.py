@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-HOOKS = Path(__file__).resolve().parents[2] / "share" / "claude-hooks"
+HOOKS = Path(__file__).resolve().parents[3] / "share" / "claude-hooks"
 sys.path.insert(0, str(HOOKS))
 import orc_package_refusal
 

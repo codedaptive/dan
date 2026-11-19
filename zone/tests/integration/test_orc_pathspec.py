@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
 import orc_pathspec as orc_pathspec_module
 from orc_pathspec import orc_pathspec
 

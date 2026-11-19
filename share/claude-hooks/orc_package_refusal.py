@@ -4,11 +4,11 @@ docs, manifests and scripts, and its guard refuses an edit inside a code package
 the lane that should own it).
 
 zone-guard.py asks it, for the orchestrator's session (ORC_ZONE), before each edit, each shell
-write the guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...), each path git rm, mv,
-restore, checkout and stash push write (orc_pathspec.py reads the pathspec) and the repository
+write the guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...), each path git add, rm,
+mv, restore, checkout and stash push name (orc_pathspec.py reads the pathspec) and the repository
 top of git clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with
-no pathspec (so a bare `git stash` in a tree holding a package is refused), and rm, restore (not
---staged alone), checkout or stash push with --pathspec-from-file. Only the team's trees count:
+no pathspec (so a bare `git stash` in a tree holding a package is refused), and add, rm, mv,
+restore (not --staged alone), checkout or stash push with --pathspec-from-file. Only the team's trees count:
 the team root (the manifest's worktree_root) and the repo checkout (its `repo`). A folder is
 refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
 characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or
@@ -23,11 +23,12 @@ named for the lane that covers it.
 
 What is checked:
 - IN: any write or removal that would change a file inside a code package folder, including
-  removing a folder that contains a package. A pathspec file is not read: a git command that
+  removing a folder that contains a package, and staging one with git add. A pathspec file is not read: a git command that
   writes the worktree from --pathspec-from-file is judged by the whole repository top.
 - OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, xargs, find -exec and
-  similar), interpreter writes (python -c, perl -e), git aliases, git add and merge (they
-  bring reviewed content, and the orchestrator's merges need them; D587, after codeteam-jj's S-43), and exclude pathspecs (`:!`,
+  similar), interpreter writes (python -c, perl -e), git aliases, git merge (it brings
+  reviewed content, and the orchestrator's merges need it; D587), git add -A, -u or --all with
+  no pathspec and git commit -a (they name no path), and exclude pathspecs (`:!`,
   `:^`, `:(exclude)`), which are not writes and are skipped. Also, by construction of the
   search: a WALK_SKIP folder is checked for a marker directly inside it but not walked into, so
   a package deeper inside one is not found from above (an edit inside it is still caught).
