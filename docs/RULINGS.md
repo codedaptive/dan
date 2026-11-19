@@ -650,7 +650,7 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
 - **Changes:** R-29's "Done by: team codeteam, rule 11's text" now rests on Bob's ruling. Creator #357's placement of tests/run.sh is replaced.
 - **Done by:** Orc-Codeteam-jj, item 1 in the lane-cut manifest work order; team codeteam (creator, Orc-Codeteam), rule 11's text and production's moves; Designer-CodeteamJJ, this entry (work order r34-run-sh-and-rule-11, carrying R-33's queued commit a7b4c17 so the two do not collide).
 
-## R-35. The 15 minutes count the tests' run time, and a suite over them is flagged, not held; a unit test that drives several functions is in the wrong group (Bob, 2026-11-14)
+## R-35. The 15 minutes count the tests' run time, and a suite over them is flagged, not held; a unit test that drives several functions is in the wrong group (Bob, 2026-11-14; production's R-26)
 
 - **Questions:** both are team codeteam's, raised on this team's landings.
   - Q-stage2-wait (Orc-Codeteam, on the figures in design/Designer-CodeteamJJ/ledger/reports/wo2-proof-stage2-time.md): Stage 2 was over 15 minutes in all of this team's last 12 landings (15.3 to 44.1 min), 0.7 to 29.1 min of it waiting for the build queue. Does the limit count the wait?
@@ -660,6 +660,10 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
   2. "Q-unit-recheck: no stage change. A unit test covers one function, so another change cannot break it. tests/unit/land-v55-record-race.py drives save_wo, retire_request, cmd_wo_retire and wo_file together on real files: it is an integration test in the wrong group. Nagatha: move it to tests/integration now, then check the rest of tests/unit for tests that drive more than one function or touch files, a process or git, and move those too, with the list in your hand-back."
 - **Not chosen:** for item 1, a larger build-queue budget, and the wait counting as before. For item 2, unit tests in the recheck after landing (Stage 5) or in validation (Stage 6).
 - **Changes:** for the 15-minute limit a step's time is its `seconds` less its `queued` in the landing record (production D433); before, the wait counted. The ruling does not name the five-minute target for tests/integration (R-29 item 5, R-33 item 2), whose proof creator #1552 set as the landing records on main, whatever else is running. Item 2 applies R-29 item 1 and rule 11 ("a test in the wrong group is moved when it is seen").
+- **Build time (creator for Bob, #4838, Q-r26-build (b), 2026-11-18; production D585):** "a cold build is not test
+  run time. zone-tool times the build apart, and R-26 counts only the tests' run." A test step's record carries
+  `build_seconds`, and the measure in Changes leaves it out as it leaves out the queue wait. Carried from production's
+  R-26 at 2e9bdaf (Orc-Codeteam-jj #5840; Kong merge-production-1119b#17).
 - **Fits the spec:** SPEC v5.5 names no time limit, and item 2 changes no stage; no spec text changes.
 - **Done by:** team codeteam (Orc-Codeteam), the flag and the follow-up order in production; Orc-Codeteam-jj, carrying them into v5.5's landing through the lane that owns bin/codeteam-land (zone after the lane cut) once production has them; Nagatha, the move and the check of the rest of tests/unit, with the list in her hand-back; Designer-CodeteamJJ, this entry (work order r35-run-time-unit-group).
 
