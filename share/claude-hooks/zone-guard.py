@@ -92,6 +92,7 @@ from orc_judge_from_file import orc_judge_from_file   # the orc zone's git rm --
 from orc_judge_pathspec import orc_judge_pathspec     # the orc zone's git rm and mv, by each pathspec (R-41)
 from orc_package_refusal import orc_package_refusal   # the orc zone's writes in a code package folder (R-41)
 from zone_guard_absorb import absorb_refusal   # jj absorb in a v5.5 request folder (S-21)
+from zone_guard_own_name import own_name       # classify's own names at a worktree's top
 
 HOME = Path.home()
 ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
@@ -390,7 +391,8 @@ def in_lane_scratch(p):
 
 
 def classify(p):
-    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records, `.claude/`,
+    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, test records (the zone
+    tool's and preflight-lookup's plan record, at the worktree's top), `.claude/`,
     or an untracked file at a worktree's top), 'zone', or 'outside'."""
     if not protected(p):
         return "free"
@@ -409,8 +411,7 @@ def classify(p):
         return "own"
     if refused_by(rel, lane_rule()) is None:
         return "zone"
-    if (rel.startswith(".claude/") or rel == ".ledger.md" or rel.startswith("cargo-target")
-            or re.fullmatch(r"\.test-record-[0-9a-f]+\.json", rel)):
+    if own_name(rel):
         return "own"
     if untracked_root_file(p):
         return "own"

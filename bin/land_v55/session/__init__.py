@@ -1,5 +1,6 @@
 """land_v55.session: bin/codeteam's [land] v55 session, role-text, branch-audit, teardown, init, status,
-preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings, plan_check),
+preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
+land_module, its load of codeteam-land for filing findings, and plan_check),
 package-ownership (R-41) and branch-sweep functions (its backup read and its GitHub-copy delete), one public function
 per file named after it.
 
@@ -10,7 +11,8 @@ names. bind sets each file's `host` before the file runs, to an object that read
 bin/codeteam reaches these functions, and two loads of bin/codeteam never share one.
 
 bin/codeteam loads this file by path and binds these names into its own globals; codeteam-land never binds them.
-package_checks.py is not in FILES: codeteam-check-team loads it by path, and it reads no host.
+package_checks.py and record_ignore_checks.py are not in FILES: codeteam-check-team loads each by path.
+package_checks.py reads no host.
 """
 import importlib.util
 from pathlib import Path
@@ -21,8 +23,7 @@ FILES = ("session_path_head", "session_env", "ensure_jj_config", "land_template"
          "remote_backup_warning", "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run",
          "seed_index_enabled", "seed_index", "preflight_lookup_cli", "lane_start", "status_summary",
          "unowned_packages", "refuse_unowned_packages", "sweep_backups", "delete_github_copies",
-         "plan_record_path", "record_plan",
-         "plan_findings", "plan_check")
+         "plan_record_path", "record_plan", "plan_findings", "land_module", "plan_check")
 
 
 class _Host:

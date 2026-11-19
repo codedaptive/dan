@@ -9,7 +9,7 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 2. Each kind of test runs at exactly one level.
 3. Work moves up only when it passes. A failure goes back to whoever owns it. Origin is never rolled back.
 4. One landing at a time onto integration. A landing may carry several approved squashes as one batch (§8).
-5. Kong and Nagatha never work in a zone's folder. Kong reads; Nagatha lands through a script.
+5. Kong and Nagatha never work in a zone's folder. Kong reads, and his helpers fix only docs and comments and move misfiled tests, each in a folder of its own (§7 step 3); Nagatha lands through a script.
 6. jj replaces our own branch and worktree handling. We keep only what jj does not do: tests, review, landing order, and the guard on integration and origin.
 
 ## 2. Terms
@@ -72,7 +72,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 ## 7. Stage 4: Approval
 
-**Who:** the zone coordinator makes the squash; Kong reviews. **Where:** the shared repository; Kong uses no folder.
+**Who:** the zone coordinator makes the squash; Kong reviews, his comment-integrity subagent fixes doc and comment findings, and his test-mover helper moves misfiled tests (step 3). **Where:** the shared repository; Kong reads with no folder, and each of his fixes is made in a folder of its own (step 3).
 
 1. Make the squash on the current origin from the zone's own changes:
    - `jj new <origin> --no-edit`
@@ -81,11 +81,18 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    Then the zone's bookmark is set on the squash and the ZWT is put on it (`jj bookmark set <zone> -r <squash>`, `jj new <squash>`), so the zone keeps its work until it is published (Stage 6 step 2).
    A zone is squashed, and its squash reworked, only when none of its request folders is open (the same wait as Stage 6 step 3).
 2. Message Kong "ready for approval" with the squash's change ID.
-3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration.
+3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration. His first review is the whole review (Bob, 2026-11-18, creator #5182): his finding graders grade his findings and list what he missed, and he sends one full list.
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
-   - Findings: back to the zone coordinator. Nothing lands.
-4. A squash that comes back after findings is reviewed only for what changed since his last review (`jj interdiff`). Any edit to an approved squash needs a new approval: the change ID survives edits, the commit ID does not. A squash moved by Stage 6 step 3 whose `jj interdiff` against the approved commit is empty keeps its approval; Kong re-records it against the new commit ID without a review.
-5. Approved: Kong gives Nagatha the change ID at once (S-24). It waits for her next batch (Stage 5).
+   - Code findings: back to the zone coordinator. Nothing lands.
+   - Doc and comment findings never send the squash back. Bob, 2026-11-18 (`v2/DECISIONS.md` D574, production's record of creator #4750; sent here as creator #5157): "Only changes to code go back through the entire process." Kong's comment-integrity subagent fixes them in the same review. The fix must pass Stage 5 step 5's comment-only test, applied to the fix alone; a finding whose fix does not (a doc test, a Python docstring, a compiled snippet) is a code finding.
+   - Misfiled tests never send the squash back either. Bob, 2026-11-18 (`v2/DECISIONS.md` D576, production's record of creator #4751 (A); sent here as creator #5181 and #5182): "Kong's test-mover helper moves a test Kong found in the wrong group during the same review, as a commit that only renames, moves or changes the group marker of test files. That delta keeps the work order's Stage 2 pass except for the moved tests, which run once in their new group. No rebuild of the rest, no second full review." Rule 11 carries the same rule: "Kong's test-mover moves a misfiled one during his review, and only the moved tests run again; the change is not sent back for it (Bob, 2026-11-18)". Kong's test-mover helper moves each to the group whose kind rule 11 gives it, in the same review, changing no assertion. Only the moved tests run again, in their new group, before Kong records his approval; a moved test that fails is a code finding.
+   - Each of these fixes is a change on top of the squash, made in a folder of its own on the squash (made as an RWT is, Stage 1 step 1). Kong re-reads only his fix and, in the same review, records his approval against the change ID, the commit he reviewed and that fix. The fix is then folded in (`jj squash --from <fix> --into <squash>`), keeping the change ID, and the folder is removed (`jj workspace remove`, as Stage 2 step 4 removes an RWT). The fold edits the squash, so like a rework it waits until none of the zone's request folders is open (step 1).
+   - The approval holds through the fold. The landing script keeps it when the squash differs from the commit Kong reviewed by exactly his recorded fix (`jj interdiff`), whatever the fix's kind, and re-records it against the new commit ID, as an unchanged move keeps its approval (step 4); it decides this from the commits, never from a flag. Any other difference voids the approval, as now. A squash whose fix is not yet folded in waits for the fold before Nagatha takes it.
+   - No rebuild follows: G1 and G4 do not run again (beyond the moved tests), G7 runs once at landing as for every squash, and Kong does not review the squash again in full.
+   - If the review also has code findings, the squash goes back with those alone. Kong holds his doc, comment and misfiled-test findings and fixes the ones still standing at the re-review after the rework (step 4), the same way; the rework may have moved or removed their lines.
+   - Each finding Kong fixes is still recorded where the findings count reads it: fixed by Kong, or gone when a rework removed its lines.
+4. A squash that comes back after findings is reviewed only for what changed since his last review (`jj interdiff`). Any edit to an approved squash needs a new approval, except the two below: the change ID survives edits, the commit ID does not. The fold of Kong's own recorded fix keeps its approval (step 3). A squash moved by Stage 6 step 3 keeps its approval when its `jj interdiff` is empty against the approved commit, or is exactly Kong's recorded fix against the commit Kong reviewed (step 3); the landing script re-records it against the new commit ID on the move, without a review.
+5. Approved: Kong gives Nagatha the change ID once the squash is folded (at once when no fix is pending; step 3) (S-24). It waits for her next batch (Stage 5).
 6. A zone may withdraw a squash that is out and is not on integration. The squash is abandoned and its approval ends; Kong is told, and Nagatha too if it was approved. The zone's next squash is a new change. A published squash is never withdrawn (Stage 7 step 4).
 
 ## 8. Stage 5: Landing and integration tests
@@ -151,7 +158,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G2 | Change review | change reviewer | RWT | lead reworks, 3 tries |
 | G3 | Join the zone | request lead | RWT onto zone | back to the coders |
 | G4 | ZITs | zone coordinator | ZWT | same lead resumed |
-| G5 | Approval | Kong | squash, read-only | back to the zone |
+| G5 | Approval; the first review is the whole review | Kong | squash, read-only; each fix in its own folder (§7 step 3) | code findings back to the zone; doc and comment findings fixed, misfiled tests moved, by Kong's helpers |
 | G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone; the rest go on |
 | G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone; integration back to origin; the rest land through G8 |
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |

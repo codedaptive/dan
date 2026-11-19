@@ -1,4 +1,4 @@
-"""Unit tests for v2's v5.5 launch environment and script compatibility."""
+"""Integration tests for v2's v5.5 launch environment and script compatibility."""
 import sys
 import tempfile
 import unittest
@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from codeteam2 import team as team_module  # noqa: E402
 from codeteam2.team import Session, Team  # noqa: E402
 
@@ -133,6 +133,7 @@ export MAKEFILES=<CT_HOME>/zone/zone.mk
 case "${SSH_AUTH_SOCK:-}" in *herdr*|"") s=$(launchctl getenv SSH_AUTH_SOCK 2>/dev/null); [ -n "$s" ] && export SSH_AUTH_SOCK="$s";; esac
 export GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes'
 export PATH="<CT_HOME>/bin:<V2_DIR>/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+unset CLAUDE_CODE_TASK_LIST_ID
 exec claude-test --settings '{}' --add-dir <TEMP> --name Orc-Test --append-system-prompt-file <TEMP>/role.md --session-id 00000000-0000-0000-0000-000000000001 'You are Orc-Test, part of team Test, running on codeteam v2 (herdr). Your role file is appended to your system prompt. Messages from the team arrive only as prompts that begin with [codeteam], delivered when your turn ends; you need no watcher, and `watch` only says whether mail is waiting. You reply and report with the say command your role file names. When the work is done, or waiting on someone else, end your turn.'
 """
         expected = (expected.replace("<TEMP>", str(self.root))

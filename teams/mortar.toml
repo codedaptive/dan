@@ -36,7 +36,7 @@ CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
 RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"   # codeteam-jj, not production (Bob, creator #382, #492)
 SCCACHE_CACHE_SIZE = "80G"   # Bob 2026-11-11: one machine-wide cache; 200G could fill a disk with ~120 GB free
-ZONE_CHECK_CMD = "f() { make --no-print-directory check || return; for d; do case $d in crates/?*) p=${d#crates/}; p=${p%%/*}; ${CARGO:-cargo} clippy -q -p \"$p\" --all-targets -- -D warnings -A clippy::result_large_err -A clippy::module_inception || return;; esac; done; }; f"   # tatertot 1.1 (S-48, 12-OBJECTIVE-tatertot.md): clippy on the zone folders the check gets; mortar clippy-clean on c3562fce (Orc-Mortar #4443)
+ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/mortar.toml tool-check"   # tatertot 2.1: the checking tool (tm, rules in temperare.toml) replaces clippy in the check slot; zone check-command 12027a4e, promoted f5f9d22f; our checkout, which mortar runs
 
 [[lanes]]
 name = "gitio"
@@ -115,8 +115,9 @@ enabled = true   # new team (Bob, 2026-11-11)
 v55 = true
 test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
-# The root build files every zone and request folder needs: the workspace Cargo.toml (members = crates/*), its
+# The root files every zone and request folder needs: the workspace Cargo.toml (members = crates/*), its
 # Cargo.lock, the Makefile and the scripts/ its test-one runs (Bob via creator #1379; S-19; Orc-Mortar #4158).
 # crates: the whole workspace, so cargo never rewrites Cargo.lock for a partial one; the zone guard still walls
 # edits to the zone's own crate (Bob via creator #1517).
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates"]
+# temperare.toml is not a build file: it is the rule file tool-check's tm reads at the folder's git top (tatertot 2.1).
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml"]

@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,10 +26,10 @@ def git(repo, *args):
     return result.stdout.strip()
 
 
-@contextlib.contextmanager
-def queued_team(root, owed=True, urgent_severity=2):
-    repo = root / "repo"
-    repo.mkdir()
+def seed_repo(repo):
+    """The repo every case starts from, built once and copied per case: base on main, landing and integration, and one
+    commit each for minor, new and urgent on base. Returns (base, tips)."""
+    repo.mkdir(parents=True)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
@@ -46,6 +47,19 @@ def queued_team(root, owed=True, urgent_severity=2):
         git(repo, "commit", "-qm", wo)
         tips[wo] = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "-q", "main")
+    return base, tips
+
+
+SEED = tempfile.TemporaryDirectory(prefix="queue-priority-seed-")
+SEED_REPO = Path(SEED.name) / "repo"
+SEED_BASE, SEED_TIPS = seed_repo(SEED_REPO)
+
+
+@contextlib.contextmanager
+def queued_team(root, owed=True, urgent_severity=2):
+    repo = root / "repo"
+    shutil.copytree(SEED_REPO, repo)
+    base, tips = SEED_BASE, dict(SEED_TIPS)
     manifest = root / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
                         '[[lanes]]\nname = "A"\npath = "."\n'
