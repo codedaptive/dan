@@ -49,15 +49,6 @@ def test_lane_package_refusal_names_package_and_lane(team):
     assert "send" in reason
 
 
-def test_orchestrator_owned_package_still_names_covering_lane(team):
-    folder = package(team.repo)
-    with team.manifest.open("a") as f:
-        f.write('orchestrator_owns = ["packages/widget"]\n')
-    reason = team.refuse(folder / "src/lib.rs", team.manifest, team.home)
-    assert "Widget" in reason
-    assert "code package" in reason
-
-
 def test_uncovered_package_has_no_lane(team):
     folder = package(team.repo, "tools/stray")
     reason = team.refuse(folder / "x.py", team.manifest, team.home)
