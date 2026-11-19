@@ -513,11 +513,30 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
   waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
-  folder lock is released, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing zone folder is
+  folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing zone folder is
   first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's ZIT lock tried
   without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on.
 - Both seed on every use, not only on creation, so a folder made without an index gets one the next time it is
   used. `wo-cut`'s git path keeps its own seed in `bin/codeteam-land`.
+
+## bin/codeteam-land prepare: [land] prepare in v5.5's jj folders
+
+- `prepare(team, tree) -> None` (`bin/codeteam-land`) does nothing without `[land] prepare`. Otherwise it hashes
+  `<tree>/<[land] prepare_key>` (default `package-lock.json`; `none` when the file is absent) and, when the digest
+  differs from the mark `codeteam-prepared`, runs the command (shell, cwd the tree, the team's environment), then
+  writes the digest to the mark. The mark lives in `<tree>/.jj/` for a jj folder (each jj workspace has its own
+  `.jj`, while its git dir may be absent or shared), else in the tree's git dir (`rev-parse --git-dir`), as for
+  v5.4's trees. An exclusive lock on `codeteam-prepare.lock` beside the mark covers the check, the run and the
+  write, so two cuts never run it in one folder at once. A failed command exits 1 with
+  `prepare failed in <tree>: <last 500 characters of its output>` and writes no mark.
+- `ensure_zone_folder` runs prepare in `<root>/zwt/<zone>` on every call, after its jj folder lock is released and
+  before the Time Machine mark and the seed: once when the folder is made, again whenever the prepare_key file has
+  changed. A failure refuses the cut before its record is written.
+- `wo_cut_folder` (v5.5's `wo-cut`) runs prepare in the new request folder after the jj add and before the Time
+  Machine mark. A failure exits 1 with the record and folder left in place;
+  `codeteam-land <m> folder-remove <wo> --force` retires them.
+- Not run by `widen_request_folder` (zone-tool's folder-widen is cut off after 60 s) or `integration_folder`.
+  `wo-cut`'s git path calls prepare as before.
 
 ## bin/codeteam-land folder-widen: a v5.5 request folder widened on use
 

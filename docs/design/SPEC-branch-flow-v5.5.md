@@ -16,7 +16,7 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 
 | Term | Meaning |
 |---|---|
-| origin | Proven code. The team's base branch (moot `develop/1.1.x`, codeteam `main`). Only Nagatha's landing script moves it |
+| origin | Proven code. The team's base branch (moot `develop/1.1.x`; a tool repo's `develop`, once its Backporter is set up, else `main`). Only Nagatha's landing script moves it. In a tool repo, `develop` is "a hive of scum and villainy": only we base work on it, and its history may be squashed or deleted; the Backporter alone moves `candidate` (where the next `main` is prepared) and `main` (clean and public facing) (Bob, 2026-11-19, creator #6024 and #6034) |
 | integration | Where one squash at a time is landed and tested. Only the landing script moves it |
 | ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC). `orc` (the orchestrator's, designer's and Nagatha's own work) is a zone like the others: its folder is the whole repository, Kong reviews its squash, the landing script lands it. Its walls hold only root files, docs, manifests and scripts, never a code package (a folder with a Cargo.toml, Package.swift or pyproject.toml): every code package is in a lane, and the orchestrator runs no coders (Bob, 2026-11-14; R-41) |
 | RWT | A request folder. One per request lead, cut from its zone's ZWT |
@@ -34,7 +34,7 @@ One jj repository per team on this Mac, colocated with the existing git reposito
 |---|---|---|---|
 | integration | Full | Full, used for Nagatha's blast radius | Permanently, one per team |
 | ZWT | The zone, its in-repo dependencies, and the root build files (sparse) | The zone's checkout only | Permanently, one per zone |
-| RWT | Sparse, as narrow as the request needs | None. Its queries go to its ZWT's index | Until its work joins the zone |
+| RWT | Sparse, as narrow as the request needs | Its own, seeded (lazily today), never the ZWT's, so a lead's own edits answer right; removed with the folder (Bob, 2026-11-19, creator #4873) | Until its work joins the zone |
 
 alphaLLM keeps its own plain git clone and does not use jj.
 
@@ -164,7 +164,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |
 | G9 | Full build and test | alphaLLM | its clone | fix forward |
 
-A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin, which is private. The only security gate is the step that makes code public (a release or a push to a public remote): it refuses a change that still carries an open security finding. No v5.5 step makes code public today: G8 moves the private origin, and the backups push only to the team's private remote. The refusal belongs to the step that makes code public, when one is added (zone's audit, Orc-Codeteam-jj #4630).
+A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The Backporter's move from `candidate` to `main` refuses a change that still carries an open security finding. Whether G8's move of a public `develop` is also a publish step under rule 12, and so refuses while one is open, is open with Bob (Q-develop-publish-gate).
 
 ## 13. What jj removes from our code
 
@@ -184,9 +184,9 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
 1. **The guard.** Settled (Bob, 2026-11-11). The landing script is the only thing that moves integration or origin. Before each landing it checks both are where it last put them; anything else stops landings and goes to the orchestrator. The git hook stays for plain git.
 2. **Git attributes.** jj ignores them. codeteam's `DECISIONS.md`, `CHANGELOG.md` and `*_CHANGELOG.md` files, and moot's `CHANGELOG.md` files, merge without conflict only because of `merge=union` rules; codeteam's are in `.git/info/attributes`, not `.gitattributes`. Settled (Bob, 2026-11-11): the landing script and the Stage 6 move run a jj merge tool `union` (`git merge-file -p --union`) on each conflicted path that `git check-attr merge` reports as `union`, and only those; any other conflict goes back to the zone. Still open: moot's audio and video use LFS, and its scripts use `eol=lf`.
 3. **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
-   - rule 3: an index may cover a sparse folder's paths only;
-   - rule 7: the hook sends an RWT's queries to its ZWT;
-   - rule 11: an RWT never gets an index copied in.
+   - rule 3: an index always covers the whole repo of its worktree. v5.5 departs from it for zone folders, whose indexes cover the zone's sparse paths only; integration's folder is full, so its index follows rule 3;
+   - rule 7: the hook sends a folder's queries to its own git root, so an RWT queries its own index, never its ZWT's;
+   - rule 11: an RWT's first query copies in an index from a sibling (the nearest complete one, which may be the full integration index), and that copy is kept. That copy is a sibling's whole index, so it may cover paths outside the RWT's sparse set; that is allowed while CodeGraph is the code index, as our CodeGraph server build needs, and stops happening once Tessera lands (Bob, 2026-11-19, Q-rwt-seed-scope). The index is unregistered and deleted when the folder goes (Bob, 2026-11-19, creator #4873: each tree keeps its own seeded index; creator #5970: lazy seeding works).
 4. **Not tested:** making several folders at the same moment (jj bug, closed 16 October; fix in 0.47.1 not confirmed); moving a ZWT whose files have changed since its last jj command; Watchman on moot's size.
 5. jj 0.47.1 is installed; team mortar runs this flow live.
 
