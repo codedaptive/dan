@@ -52,7 +52,8 @@ t('reach = "chain" follows through again: A too', r == ["A", "B", "R", "X"], r)
 D = W / "docscope-tree"
 for f in ("packages/other/Package.swift", "packages/other/Sources/a.swift",
           "packages/owner/Package.swift", "docs/specs/z/nested/plan.md", "PLUGIN_X.md", "scripts/run.sh",
-          "notes/guide.txt"):
+          "notes/guide.txt", "mixed/plan.md", "mixed/run.sh", "mixed-deep/plan.md", "mixed-deep/sub/run.sh",
+          "mixed-hidden/plan.md", "mixed-hidden/.gitkeep"):
     (D / f).parent.mkdir(parents=True, exist_ok=True)
     (D / f).write_text("x\n")
 (D / "docs" / "empty").mkdir(parents=True)
@@ -60,6 +61,9 @@ for label, owned, changed, expected, land in (
     ("docs-only folder does not reach another package", "docs/specs/z", "packages/other/Sources/a.swift", ["other"], ""),
     ("owned document file does not reach another package", "PLUGIN_X.md", "packages/other/Sources/a.swift", ["other"], ""),
     ("manifestless code folder reaches another package", "scripts", "packages/other/Sources/a.swift", ["other", "owner"], ""),
+    ("mixed folder reaches another package", "mixed", "packages/other/Sources/a.swift", ["other", "owner"], ""),
+    ("mixed folder with nested code reaches another package", "mixed-deep", "packages/other/Sources/a.swift", ["other", "owner"], ""),
+    ("mixed folder with hidden file reaches another package", "mixed-hidden", "packages/other/Sources/a.swift", ["other", "owner"], ""),
     ("nested document change reaches folder owner", "docs/specs/z", "docs/specs/z/nested/plan.md", ["owner"], ""),
     ("owned document change reaches file owner", "PLUGIN_X.md", "PLUGIN_X.md", ["owner"], ""),
     ("empty docs folder does not reach another package", "docs/empty", "packages/other/Sources/a.swift", ["other"], ""),

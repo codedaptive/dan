@@ -828,8 +828,12 @@ def reach(team, tree, files, base: str | None = None):
 
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
 
-    def documents(p):
-        """p is a document file, or a folder whose every file (outside .git) is one; an empty folder counts."""
+    def documents(d):
+        """Zone entry d is a document file, or a folder whose every file (outside .git) is one; an empty folder
+        counts. The tree root ("." or "") never counts, so it is never walked."""
+        if d in (".", ""):
+            return False
+        p = root / d
         if p.is_file():
             return p.name.endswith(docs)
         for _, subdirs, names in os.walk(p):
@@ -853,7 +857,7 @@ def reach(team, tree, files, base: str | None = None):
                                                                      or (c / "Cargo.toml").exists())) \
             if d not in (".", "") and p.is_dir() else []
         if not kids:
-            return [d] if d not in (".", "") and documents(p) else ["."]
+            return [d] if documents(d) else ["."]
         return [d] + [x for k in kids for x in (zt.scope_dirs(root, f"{d}/{k}", depth=depth) or [])]
     def deps_of(z):
         """The zones z names; under reach = "chain" also the zones they name, and so on."""
