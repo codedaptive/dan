@@ -7,8 +7,10 @@ files, Claude home and v2 state, Claude Code's own settings, and herdr's config.
 session codeteam started (CODETEAM_MANIFEST set), except team-codeteam's, whose product the harness is.
 Reads are always fine. Sessions outside codeteam (Bob's own) are never touched.
 
-Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that name a harness path together with
-something that writes (a redirect, tee, cp, mv, rm, ln, sed -i, git commit/add/push/checkout/reset...).
+Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write (a redirect, tee, cp, mv, rm, ln,
+sed -i, git commit/add/push/checkout/reset...) and either name a harness path or run in a harness folder. A write runs
+in its git command's `-C <dir>` when given, else in the folder of the latest `cd <dir>` earlier in the same command,
+else in the session's cwd.
 """
 import json
 import os
@@ -65,7 +67,7 @@ def in_harness(p, roots):
 
 
 WRITES = re.compile(r"(^|[\s;&|(])(>>?|tee|cp|mv|rm|rmdir|ln|install|touch|mkdir|chmod|truncate|"
-                    r"sed\s+(-[a-zA-Z]*\s+)*-i|perl\s+-[a-z]*i|git\s+(-C\s+\S+\s+)?(commit|add|push|checkout|reset|"
+                    r"sed\s+(-[a-zA-Z]*\s+)*-i|perl\s+-[a-z]*i|git\s+(-C\s+\S+\s+)*(commit|add|push|checkout|reset|"
                     r"restore|rm|mv|merge|rebase|stash|apply|am|cherry-pick|switch|branch|tag|worktree))(\s|$)")
 PATHS = re.compile(r"""(?:^|[\s='"(>])((?:~|/)[^\s'";|&<>()]+)""")
 
@@ -128,8 +130,8 @@ def refusal(tool, inp, cwd, roots):
         p = inp.get("file_path") or inp.get("notebook_path")
         return f"{tool} of `{p}`" if p and in_harness(resolve(p, cwd), roots) else None
     if tool == "Bash":
-        hit = next((t for seg, words in segments(inp.get("command") or "")
-                    if (t := part_target(seg, words, cwd, roots))), None)
+        hit = next((t for seg, words, folder in part_folders(inp.get("command") or "", cwd)
+                    if (t := part_target(seg, words, folder, roots))), None)
         return f"a command that writes and names `{hit}`" if hit else None
     return None
 
@@ -140,19 +142,51 @@ def command_words(words):
     return words[start:]
 
 
-def part_target(seg, words, cwd, roots):
+def part_folders(cmd, cwd):
+    """Each part of a compound command with the folder it runs in: the session's cwd until a `cd <dir>` part, then
+    that dir (resolved against the folder before it) for the parts after it. Bare `cd` goes to HOME; `cd -` and
+    options alone leave the folder as it is."""
+    folder = cwd
+    for seg, words in segments(cmd):
+        yield seg, words, folder
+        args = command_words(words)
+        if not args or args[0] != "cd":
+            continue
+        dirs = [a for a in args[1:] if a == "-" or not a.startswith("-")]
+        if not args[1:]:
+            folder = str(HOME)
+        elif dirs and dirs[-1] != "-":
+            folder = resolve(dirs[-1], folder)
+
+
+def git_folder(words, folder):
+    """The folder a git command writes in: each leading `-C <dir>` in turn, resolved against the one before it.
+    Any other command, or git without -C, runs in `folder`."""
+    if not words or os.path.basename(words[0]) != "git":
+        return folder
+    i = 1
+    while i + 1 < len(words) and words[i] == "-C":
+        folder = resolve(words[i + 1], folder)
+        i += 2
+    return folder
+
+
+def part_target(seg, words, folder, roots):
     """The harness path one part of a Bash command writes to, or None. A part that runs one of codeteam's own tools
     (say, watch, push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it: its arguments
     (the manifest path, a message's words) are never read as writes. The program a part runs is not what it writes
     either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644), so only the
-    part's arguments and redirects can name a write target."""
+    part's arguments and redirects can name a write target. A harness path among the arguments is refused whatever
+    the folder. Otherwise the write lands where it runs: `folder` is the part's folder (the session's cwd, or the
+    latest `cd` before it), and a git `-C <dir>` overrides it; that folder inside the harness is refused."""
     words = command_words(words)
     if not words or os.path.basename(words[0]) in TOOLS or not WRITES.search(seg):
         return None
-    hits = [m.group(1) for m in PATHS.finditer(" ".join(words[1:])) if in_harness(resolve(m.group(1), cwd), roots)]
+    hits = [m.group(1) for m in PATHS.finditer(" ".join(words[1:])) if in_harness(resolve(m.group(1), folder), roots)]
     if hits:
         return hits[0]
-    return cwd if in_harness(resolve(cwd, cwd), roots) else None    # a write run from inside the harness
+    where = git_folder(words, folder)
+    return where if in_harness(resolve(where, where), roots) else None
 
 
 if __name__ == "__main__":
