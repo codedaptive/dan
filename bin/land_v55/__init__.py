@@ -18,7 +18,7 @@ Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinato
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
-change's current commit. An approval holds at a later commit of the change while
+change's current commit, holding the paths of the zone whose squash it is. An approval holds at a later commit of the change while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
 (kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which

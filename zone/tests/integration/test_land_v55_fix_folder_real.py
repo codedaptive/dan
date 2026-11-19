@@ -55,14 +55,15 @@ def visible(box, change):
 def test_moved_squash_fix_folder_has_one_visible_commit(moved, revision):
     box, zone, made, current = moved
     ref = made.change_id if revision == "change" else made.commit_id
-    change, commit, folder, name = jj.fix_folder(box.repo, box.root, ref, config=box.config)
+    change, commit, folder, name = jj.fix_folder(box.repo, box.root, ref, ["zone"], config=box.config)
     assert change == made.change_id
     assert commit == current
     assert folder == box.root / ("fix-" + made.change_id[:12])
     assert name == folder.name
     assert folder.is_dir()
     assert box.commit_id("@-", cwd=folder) == current
-    assert (folder / "other/hidden.txt").is_file()
+    assert (folder / "zone/src/widget.py").read_text() == "VALUE = 'first work'\n"
+    assert not (folder / "other/hidden.txt").exists()
     assert visible(box, made.change_id) == [current]
 
 
@@ -73,7 +74,7 @@ def test_divergent_squash_is_refused_without_workspace(moved):
     assert set(before) == {made.commit_id, current}
     workspaces = box.jj("workspace", "list")
     with pytest.raises(jj.Divergent) as caught:
-        jj.fix_folder(box.repo, box.root, made.change_id, config=box.config)
+        jj.fix_folder(box.repo, box.root, made.change_id, ["zone"], config=box.config)
     assert all(part in str(caught.value) for part in (made.change_id, made.commit_id, current, "fix-folder"))
     assert not (box.root / ("fix-" + made.change_id[:12])).exists()
     assert box.jj("workspace", "list") == workspaces
@@ -87,11 +88,19 @@ def test_command_cuts_folder_at_moved_change(moved, monkeypatch, capsys):
     with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
         loader.exec_module(cl)
     monkeypatch.setattr(cl, "jj_config", lambda team: box.config)
+    monkeypatch.setattr(cl, "guard_ledger", lambda team: None)
+    monkeypatch.setattr(cl, "v55_zones", lambda team: ["test"])
+    monkeypatch.setattr(cl, "zone_squash", lambda team, zone_name, cfg: made.change_id)
+    monkeypatch.setattr(cl, "zone_folder_paths", lambda team, zone_name: ["zone"])
+    (box.root / "zwt").mkdir()
+    (box.root / "zwt/test").symlink_to(zone, target_is_directory=True)
     team = SimpleNamespace(repo=box.repo, root=box.root, m={"guard": "Kong"}, v55=True,
                            c=lambda key, default: default)
     cl.cmd_fix_folder(team, SimpleNamespace(change=made.change_id))
     folder = box.root / "exchange/Kong" / ("fix-" + made.change_id[:12])
     assert folder.is_dir()
     assert box.commit_id("@-", cwd=folder) == current
+    assert (folder / "zone/src/widget.py").is_file()
+    assert not (folder / "other/hidden.txt").exists()
     assert visible(box, made.change_id) == [current]
     assert str(folder) in capsys.readouterr().out
