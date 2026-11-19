@@ -390,7 +390,8 @@ def in_lane_scratch(p):
 
 
 def classify(p):
-    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records, `.claude/`,
+    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, test records (the zone
+    tool's and preflight-lookup's plan record, at the worktree's top), `.claude/`,
     or an untracked file at a worktree's top), 'zone', or 'outside'."""
     if not protected(p):
         return "free"
@@ -410,7 +411,7 @@ def classify(p):
     if refused_by(rel, lane_rule()) is None:
         return "zone"
     if (rel.startswith(".claude/") or rel == ".ledger.md" or rel.startswith("cargo-target")
-            or re.fullmatch(r"\.test-record-[0-9a-f]+\.json", rel)):
+            or re.fullmatch(r"\.test-record-[0-9a-f]+\.json", rel) or rel == ".test-record-preflight-plan.jsonl"):
         return "own"
     if untracked_root_file(p):
         return "own"
