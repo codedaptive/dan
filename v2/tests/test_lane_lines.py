@@ -65,6 +65,20 @@ class LaneLinesTests(unittest.TestCase):
                          ["alpha: IDLE WITH WORK, idle 30 min, 0 queued ()",
                           "alpha: DEAD LEAD on d1, its worktree untouched 45+ min and nothing running in it"])
 
+    def test_serial_comes_before_parked_rows(self):
+        self.assertEqual(self.lines((["row"], [], [], 1, ["q1", "q2"]), {"alpha": "working"}, landing=True),
+                         ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+                          'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+                          'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
+                          'names its tree)'])
+
+    def test_parked_rows_come_before_asleep(self):
+        self.assertEqual(self.lines((["row"], [], [], 3, ["q1"]), {}, landing=True),
+                         ['alpha: 3 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+                          'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
+                          'names its tree)',
+                          "alpha: ASLEEP WITH WORK, 1 queued and no mail to wake it"])
+
 
 if __name__ == "__main__":
     unittest.main()

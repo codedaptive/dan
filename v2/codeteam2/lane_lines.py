@@ -11,23 +11,46 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min) -> list[str]:
     rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
     if not rows:
         return []
-    out = []
-    s = status.get(n, "absent")
-    awake = s != "absent"
-    quiet = (now - (st.get(n, {}).get("state_since") or now)) / 60 if s in READY else 0
-    if awake and quiet >= idle_min and not active and (queued or dead) and not pending.get(n):
-        out.append(f"{n}: IDLE WITH WORK, idle {quiet:.0f} min, {len(queued)} queued ({', '.join(queued[:3])})")
+    awake, quiet = _state(n, status, st, now)
+    mailed = bool(pending.get(n))
+    out = _idle(n, awake, quiet, idle_min, active, dead, queued, mailed)
     for d in dead:
         out.append(f"{n}: DEAD LEAD on {d}, its worktree untouched {v1.PATROL_DEAD_MIN}+ min and nothing running in it")
-    if awake and len(queued) >= 2 and len(active) <= 1 and quiet < idle_min:
-        out.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
+    out += _serial(n, awake, quiet, idle_min, active, queued)
     if parked:
-        # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
-        # feature the stage names (lane_work).
-        hint = ('stage it "waits for <what>"' if v1.landing(t)
-                else 'await its feature and stage it "waiting <feature>"')
-        out.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
-                   f"requeue them (a row that waits on purpose: {hint}; a running lead's row names its tree)")
-    if not awake and queued and not pending.get(n):
-        out.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it")
+        out.append(_parked(n, parked, v1.landing(t)))
+    out += _asleep(n, awake, queued, mailed)
     return out
+
+
+def _state(n, status, st, now) -> tuple[bool, float]:
+    s = status.get(n, "absent")
+    quiet = (now - (st.get(n, {}).get("state_since") or now)) / 60 if s in READY else 0
+    return s != "absent", quiet
+
+
+def _idle(n, awake, quiet, idle_min, active, dead, queued, mailed) -> list[str]:
+    if awake and quiet >= idle_min and not active and (queued or dead) and not mailed:
+        return [f"{n}: IDLE WITH WORK, idle {quiet:.0f} min, {len(queued)} queued ({', '.join(queued[:3])})"]
+    return []
+
+
+def _serial(n, awake, quiet, idle_min, active, queued) -> list[str]:
+    if awake and len(queued) >= 2 and len(active) <= 1 and quiet < idle_min:
+        return [f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})"]
+    return []
+
+
+def _parked(n, parked, landing) -> str:
+    # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
+    # feature the stage names (lane_work).
+    hint = ('stage it "waits for <what>"' if landing
+            else 'await its feature and stage it "waiting <feature>"')
+    return (f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
+            f"requeue them (a row that waits on purpose: {hint}; a running lead's row names its tree)")
+
+
+def _asleep(n, awake, queued, mailed) -> list[str]:
+    if not awake and queued and not mailed:
+        return [f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it"]
+    return []
