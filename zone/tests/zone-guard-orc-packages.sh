@@ -3,10 +3,9 @@
 # no CODETEAM_SWT) a write in or on a code package folder (a folder below the repo root holding
 # Cargo.toml, Package.swift or pyproject.toml), naming the lane that covers it or saying it has no
 # lane, even where the manifest's orchestrator_owns lists the path. Refused: an edit, shell writes,
-# git add, rm, mv, restore, checkout, stash push, clean and reset --hard. Allowed: root files (a
-# root Cargo.toml too), docs, manifests, git add of a doc, git add -A, commit, restore --staged,
-# make and cargo; a lane
-# session and a staff session are unaffected.
+# git rm, mv, restore, checkout, stash push, clean and reset --hard. Allowed: root files (a
+# root Cargo.toml too), docs, manifests, git add, commit, restore --staged, make and cargo;
+# a lane session and a staff session are unaffected.
 # The throwaway team (team-x: a repo with packages/widget under lane Widget and tools/stray under
 # no lane, a copy as the lane's worktree, a team.json, and two manifests, one with
 # orchestrator_owns) lives in scratchpad/zone-guard-orc-packages-$$ under a fake HOME, so nothing
@@ -58,10 +57,10 @@ for command in 'echo x > packages/widget/a.rs' 'rm -rf packages' 'cp README.md p
   expect 2 Bash "{\"command\":\"$command\"}" "$R" "orc shell $command"
 done
 expect 0 Bash '{"command":"echo x > docs/y.md"}' "$R" 'orc shell docs write'
-for command in 'git add packages/widget/src/lib.rs' 'git rm packages/widget/Cargo.toml' 'git mv README.md packages/widget/R.md' 'git checkout -- packages/widget' 'git restore packages/widget/src/lib.rs' 'git stash push -- packages/widget' 'git clean -fd' 'git reset --hard'; do
+for command in 'git rm packages/widget/Cargo.toml' 'git mv README.md packages/widget/R.md' 'git checkout -- packages/widget' 'git restore packages/widget/src/lib.rs' 'git stash push -- packages/widget' 'git clean -fd' 'git reset --hard'; do
   expect 2 Bash "{\"command\":\"$command\"}" "$R" "orc $command"
 done
-for command in 'git add docs/x.md' 'git add -A' 'git commit -m x' 'git restore --staged packages/widget/src/lib.rs' 'git rm docs/x.md' 'make build' 'cargo test'; do
+for command in 'git add packages/widget/src/lib.rs' 'git add .' 'git add docs/x.md' 'git add -A' 'git commit -m x' 'git restore --staged packages/widget/src/lib.rs' 'git rm docs/x.md' 'make build' 'cargo test'; do
   expect 0 Bash "{\"command\":\"$command\"}" "$R" "orc $command"
 done
 export CODETEAM_SESSION=Widget CODETEAM_ZONE=packages/widget CODETEAM_SWT="$W"

@@ -41,14 +41,20 @@ def test_worktree_subcommands_give_orc_git_worktree_reason(calls, sub):
     assert calls == [("worktree", sub, ["--hard"], "/cwd", ["/cwd"], "manifest", "home")]
 
 
-@pytest.mark.parametrize("sub", ["add", "rm", "mv"])
+@pytest.mark.parametrize("rest", [["packages/widget"], ["."], ["--pathspec-from-file=list"]])
+def test_add_is_not_judged(calls, rest):
+    assert refuse("add", rest) is None
+    assert calls == []
+
+
+@pytest.mark.parametrize("sub", ["rm", "mv"])
 def test_first_package_pathspec_refuses(calls, sub):
     assert refuse(sub, ["docs/x.md", "packages/a", "packages/b"]) == "PKG packages/a"
     assert [c for c in calls if c[0] == "pathspec"] == [("pathspec", sub, "docs/x.md"), ("pathspec", sub, "packages/a")]
 
 
 def test_dash_a_is_skipped(calls):
-    assert refuse("add", ["--", "-A", "docs/x.md"]) is None
+    assert refuse("rm", ["--", "-A", "docs/x.md"]) is None
     assert [c[2] for c in calls if c[0] == "pathspec"] == ["docs/x.md"]
 
 
@@ -58,10 +64,10 @@ def test_words_after_double_dash_are_the_pathspecs(calls):
 
 
 def test_options_are_skipped(calls):
-    assert refuse("add", ["-f", "--intent-to-add", "docs/x.md"]) is None
+    assert refuse("rm", ["-f", "--cached", "docs/x.md"]) is None
     assert [c[2] for c in calls if c[0] == "pathspec"] == ["docs/x.md"]
 
 
 def test_from_file_reason_wins_first(calls):
-    assert refuse("add", ["--pathspec-from-file=list", "packages/widget"]) == "FROM FILE WHY"
+    assert refuse("rm", ["--pathspec-from-file=list", "packages/widget"]) == "FROM FILE WHY"
     assert [c[0] for c in calls] == ["from_file"]

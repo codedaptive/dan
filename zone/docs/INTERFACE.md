@@ -66,6 +66,10 @@ for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's
 changes such a path. Nothing else is refused for that lane: no zone fence, no test-route, make or build refusal. The
 refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without the key makes
 the pretool hook return early for such a lane. Zoned and walled lanes are unchanged.
+The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
+differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
+code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
+`orchestrator_owns` is not read for it, and `git add` is not judged.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`

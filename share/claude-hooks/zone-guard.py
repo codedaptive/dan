@@ -7,14 +7,14 @@ to edit, build alone, test or run.
 Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
 orchestrator's session (ORC_ZONE: CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT; D587:
 the orchestrator holds no code package and runs no coders). The orchestrator's writes (edits,
-shell writes, git add, rm, mv, restore, checkout, clean, reset --hard/--merge/--keep, stash
+shell writes, git rm, mv, restore, checkout, clean, reset --hard/--merge/--keep, stash
 push/save/pop/apply/branch) inside a code package folder, or on a folder holding one, are
 refused with the lane that should own it (orc_package_refusal.py, orc_git_refusal.py), so a
-bare `git stash` or `git add .` in a tree holding a package is refused; its git merge, its
-other git commands, make, test and build commands are not checked, and the manifest's
+bare `git stash` in a tree holding a package is refused; its git merge, its other git
+commands, make, test and build commands are not checked, and the manifest's
 orchestrator_owns is never read for it. The check refuses what it recognises; its accepted
 limits (the fail-open forms below, interpreter writes, git aliases, exclude pathspecs, git
-merge, git add -A/-u with no pathspec) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. A lane on a
+merge, git add, git checkout <branch> and git switch) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. A lane on a
 zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
@@ -63,7 +63,7 @@ from pathlib import Path
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
-from orc_git_refusal import orc_git_refusal                      # the orchestrator's git add, rm, mv and worktree writes
+from orc_git_refusal import orc_git_refusal                      # the orchestrator's git rm, mv and worktree writes
 from orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
 
 HOME = Path.home()
@@ -86,7 +86,7 @@ PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
 ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
 MOOT = PRODUCT == "moot"
 # The orchestrator's own session, as codeteam launches it (D587): its writes in or on a code
-# package folder are refused (git add and the git worktree writes too, not merge), nothing else.
+# package folder are refused (git rm, mv and the worktree writes too, not merge), nothing else.
 ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"))
 
 # Unconditionally listed lane targets at the repo root; scoped targets and the
@@ -753,7 +753,7 @@ def check_git(args, cwd, envs=None):
     # For the orchestrator SWT is "", so with gcwd None (a variable -C or cd) where[0] is "";
     # the orc_* helpers take gcwd None as an unknown folder and pass, never resolving it.
     where = [gcwd or SWT] + [resolve(o, gcwd or SWT) for o in others if "$" not in o]
-    if ORC_ZONE:   # D587: add, rm, mv and the worktree writes, in or on a code package folder
+    if ORC_ZONE:   # D587: rm, mv and the worktree writes, in or on a code package folder
         why = orc_git_refusal(args[i], args[i + 1:], gcwd, where, manifest(), str(CT_HOME))
         if why:
             deny(why)

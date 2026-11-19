@@ -10,15 +10,15 @@ ORC_WORKTREE_GIT = ("restore", "checkout", "clean", "reset", "stash")
 def orc_git_refusal(sub: str, rest: list[str], gcwd: str | None, where: list[str], manifest: str,
                     codeteam_home: str) -> str | None:
     """D587 for the orchestrator's git sub with the words after it (rest): the first refusal,
-    else None. restore, checkout, clean, reset and stash are judged by orc_git_worktree. add, rm
-    and mv are judged first by the repository top when they read --pathspec-from-file, then by
-    each pathspec in order (the words after `--`, else the words that are not options), -A
-    skipped; so `git add .` at the top of a repository holding a package is refused. Staging
-    writes no file, but a staged package change would ride with the orchestrator's commit.
-    Every other subcommand (merge, commit, push, ...) is not judged."""
+    else None. restore, checkout, clean, reset and stash are judged by orc_git_worktree. rm and
+    mv are judged first by the repository top when they read --pathspec-from-file, then by each
+    pathspec in order (the words after `--`, else the words that are not options), -A skipped.
+    add is not judged, as in codeteam-jj: staging writes no file, and the edit-time and shell-write
+    checks already guard the files. Every other subcommand (merge, commit, push, ...) is not
+    judged either."""
     if sub in ORC_WORKTREE_GIT:
         return orc_git_worktree(sub, rest, gcwd, where, manifest, codeteam_home)
-    if sub not in ("add", "rm", "mv"):
+    if sub not in ("rm", "mv"):
         return None
     why = orc_judge_from_file(sub, rest, gcwd, where, manifest, codeteam_home)
     if why:
