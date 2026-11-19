@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from .lane_lines import READY, lane_lines
+from .own_since import own_since
 from .own_work_time import own_work_time
 from .patrol_squash_held import patrol_squash_held
 from .team_idle import team_idle
@@ -107,22 +108,6 @@ def last_promote(land_dir):
         except (ValueError, KeyError, TypeError):
             continue
     return 0.0
-
-
-def own_since(rec, zone):
-    """The ref a tree's commits of its own are counted from: under v5.5 (record "v55" exactly true) its zone bookmark
-    (the record's bookmark, else zone/<zone>), so work joined into the zone is not stalled work; a v5.4 record, its
-    base ("" without one)."""
-    if rec.get("v55") is True:
-        return rec.get("bookmark") or f"zone/{zone}"
-    return rec.get("base") or ""
-
-
-def own_commits(rec, zone, git):
-    """The count of the tree's commits of its own, as git prints it: those on HEAD past own_since ("0" when that is
-    empty)."""
-    since = own_since(rec, zone)
-    return git("rev-list", "--count", f"{since}..HEAD").strip() if since else "0"
 
 
 def landing_work_orders(listing, manifest):
