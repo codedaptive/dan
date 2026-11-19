@@ -1,21 +1,35 @@
 import importlib
-from pathlib import Path
+import posixpath
+from pathlib import Path, PurePosixPath
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(posixpath.normpath(__file__)).parents[2]
 FOLDER = Path("/virtual/request-42")
 MANIFEST = "/virtual/team.toml"
+
+
+class VirtualPath(PurePosixPath):
+    """A path whose resolve is lexical and whose only directory is FOLDER/.jj, so the module's path checks (resolve,
+    is_dir) touch no file system."""
+
+    def resolve(self):
+        return VirtualPath(posixpath.normpath(self))
+
+    def is_dir(self):
+        return self == VirtualPath(FOLDER) / ".jj"
 
 
 @pytest.fixture
 def widen_module(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "share"))
+    monkeypatch.delitem(sys.modules, "codeteam_jj_widen_request", raising=False)
     module = importlib.import_module("codeteam_jj_widen_request")
-    monkeypatch.setattr(type(FOLDER), "is_dir", lambda path: path == FOLDER / ".jj")
+    monkeypatch.setattr(module, "Path", VirtualPath)
     return module
 
 
@@ -93,3 +107,55 @@ def test_run_errors_are_reported_without_raising(widen_module, capsys, error, de
     assert len(lines) == 1
     assert lines[0].startswith("zone-tool: request folder not widened")
     assert detail in lines[0]
+
+
+def test_skipped_when_jj_directory_missing(widen_module):
+    assert widen_module._skipped(Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST}) is True
+
+
+def test_skipped_when_manifest_missing(widen_module):
+    assert widen_module._skipped(FOLDER, {}) is True
+
+
+def test_skipped_when_manifest_empty(widen_module):
+    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": ""}) is True
+
+
+def test_skipped_when_landing_is_one(widen_module):
+    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"}) is True
+
+
+def test_skipped_when_build_ticket_present_even_if_empty(widen_module):
+    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}) is True
+
+
+def test_not_skipped_with_manifest_and_jj_directory(widen_module):
+    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}) is False
+
+
+def test_not_skipped_when_landing_is_zero(widen_module):
+    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "0"}) is False
+
+
+def test_report_failure_uses_last_nonblank_stderr_line(widen_module, capsys):
+    result = SimpleNamespace(returncode=7, stderr="first line\nlast failure\n  \n")
+    assert widen_module._report_failure(result) is None
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "zone-tool: request folder not widened: exit 7: last failure\n"
+
+
+def test_report_failure_with_empty_stderr(widen_module, capsys):
+    result = SimpleNamespace(returncode=3, stderr="")
+    assert widen_module._report_failure(result) is None
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "zone-tool: request folder not widened: exit 3\n"
+
+
+def test_report_failure_with_blank_stderr_lines(widen_module, capsys):
+    result = SimpleNamespace(returncode=3, stderr="  \n\n")
+    assert widen_module._report_failure(result) is None
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "zone-tool: request folder not widened: exit 3\n"
