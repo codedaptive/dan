@@ -19,6 +19,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from .task_list_env import task_list_env
+
 V2_DIR = Path(__file__).resolve().parent.parent
 CT_HOME = V2_DIR.parent
 CODETEAM2 = V2_DIR / "bin" / "codeteam2"
@@ -291,7 +293,7 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
     def session_env(self, key):
         """`[v2.session_env.<session>]`: environment for one session only, added after the team's [env]
         (2026-10-29: CLAUDE_AUTO_BACKGROUND_TASKS tried on one lane before the team). The session is named
-        by its key or its display name; a value of "" removes a team variable for that session."""
+        by its key or its display name; a value of "" removes a team variable (or the task list id) for that session."""
         tab = self.cfg.get("session_env", {})
         s = self.session(key)
         names = {key} | ({s.display, s.agent} if s else set())
@@ -445,6 +447,8 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
             # herdr: the launcher execs claude, but say which agent this is anyway.
             "HERDR_AGENT": "claude",
         })
+        # The task list goes in before the [v2.session_env] overlay, so a session's "" there removes it; off adds nothing.
+        env.update(task_list_env(self.cfg, self.product, s.key, s.kind, t))
         for k, v in self.session_env(s.key).items():
             if v == "":
                 env.pop(k, None)

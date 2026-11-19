@@ -17,15 +17,25 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
 
 
 @pytest.fixture
-def run_callees(monkeypatch):
+def tmp_path():
+    return Path("/virtual/folder")
+
+
+@pytest.fixture
+def run_callees(monkeypatch, tmp_path):
+    monkeypatch.setattr(cl, "index_root", Mock(return_value=tmp_path), raising=False)
     monkeypatch.setattr(cl, "function_ranges", Mock(return_value=[("test_it", 10, 30)]), raising=False)
     run = Mock()
     monkeypatch.setattr(cl.subprocess, "run", run)
     return run
 
 
-def answer(run, definitions, returncode=0):
-    run.return_value = SimpleNamespace(returncode=returncode, stdout=json.dumps({"definitions": definitions}))
+def answer(run, definitions, returncode=0, **overrides):
+    callees = [callee for definition in definitions for callee in definition.get("callees", [])]
+    payload = {"definitions": definitions, "callees": callees, "total": len(callees),
+               "limit": 10000, "truncated": False}
+    payload.update(overrides)
+    run.return_value = SimpleNamespace(returncode=returncode, stdout=json.dumps(payload))
 
 
 def test_requests_large_callee_limit_and_passes_point(run_callees, tmp_path):
@@ -73,6 +83,31 @@ def test_all_definitions_contribute_callees(run_callees, tmp_path):
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) == [("app/a.py", 12), ("lib/b.py", 30)]
 
 
+def test_top_level_truncated_returns_none(run_callees, tmp_path):
+    answer(run_callees, [
+        {"callees": [{"filePath": "app/a.py", "startLine": 12}], "total": 1, "truncated": False},
+    ], truncated=True)
+    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
+
+
+def test_top_level_fewer_callees_than_total_returns_none(run_callees, tmp_path):
+    answer(run_callees, [
+        {"callees": [{"filePath": "app/b.py", "startLine": 23}], "total": 1, "truncated": False},
+    ], total=2)
+    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
+
+
+def test_whole_answer_returns_definition_callees_in_order(run_callees, tmp_path):
+    answer(run_callees, [
+        {"callees": [{"filePath": "app/first.py", "startLine": "12"},
+                     {"filePath": "app/second.py", "startLine": 25}], "total": 2, "truncated": False},
+        {"callees": [{"filePath": "lib/third.py", "startLine": "34"}], "total": 1, "truncated": False},
+    ])
+    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) == [
+        ("app/first.py", 12), ("app/second.py", 25), ("lib/third.py", 34),
+    ]
+
+
 def test_later_incomplete_definition_invalidates_result(run_callees, tmp_path):
     answer(run_callees, [
         {"callees": [], "total": 0, "truncated": False},
@@ -104,6 +139,16 @@ def test_nonzero_exit_returns_none(run_callees, tmp_path):
 def test_command_failure_returns_none(run_callees, tmp_path, error):
     run_callees.side_effect = error
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
+
+
+def test_selected_root_is_passed_to_cli(run_callees, tmp_path):
+    team = SimpleNamespace(repo=Path("/virtual/repo"))
+    cl.index_root.return_value = Path("/virtual/selected")
+    answer(run_callees, [{"callees": [], "total": 0, "truncated": False}])
+    assert cl.failing_test_callees(team, tmp_path, "tests/test.py", 17) == []
+    cl.function_ranges.assert_called_once_with(team, tmp_path, "tests/test.py", 17)
+    cl.index_root.assert_called_once_with(team, tmp_path)
+    assert run_callees.call_args.args[0][-2:] == ["-p", "/virtual/selected"]
 
 
 if __name__ == "__main__":

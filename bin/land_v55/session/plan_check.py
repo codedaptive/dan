@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
+
+import fcntl
+
+# The findings lock, file name and row shape are codeteam-land's (FindingsLock, findings_path, load_findings and
+# save_findings): both tools write land/findings/<wo>.json, so they take the one lock and keep the one schema.
+BY = "plan-check"
+# Severity 1|2|3, as roles/assistants/perkins-land.md:9 files it; 1 there is "exploitable now, or secrets exposed" (line
+# 11), and a gap in the plan is not that.
+SEVERITY = 2
+REFUSED = "refused by plan-check at G1; sent back to the lead"
+
+
+def plan_check(t: Team, wo: str) -> int:
+    """`codeteam plan-check`: compare the files request wo's folder changed since its zone bookmark (`jj diff
+    --name-only`) with the plan preflight-lookup recorded for that folder, print one line per finding and file each
+    new one in land/findings/<wo>.json as refused (sent back to the lead). Exit 1 with findings, 0 without, and 2,
+    with nothing checked, off [land] v55, without a good request record, or when jj diff fails."""
+    if not host.land_v55(t):
+        print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
+        return 2
+    path = host.Path(t.root, "land", "wo", f"{wo}.json")
+    record = _record(path)
+    if record is None:
+        print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
+        return 2
+    tree = record["tree"]
+    diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{record['bookmark']}..@", "--name-only"],
+                               capture_output=True, text=True)
+    if diff.returncode != 0:
+        print(f"plan-check: jj diff exited {diff.returncode}: {(diff.stderr.splitlines() or [''])[0]}",
+              file=host.sys.stderr)
+        return 2
+    changed = [line for line in diff.stdout.splitlines() if line]
+    rows = host.plan_findings(changed, _plan(tree), tree)
+    _file(t, wo, record.get("zone"), rows)
+    for row in rows:
+        print(f"{row['kind']} {row['where']}: {row['what']}", file=host.sys.stdout)
+    if rows:
+        return 1
+    print(f"plan-check {wo}: every changed file is in the plan ({len(changed)} files)", file=host.sys.stdout)
+    return 0
+
+
+def _record(path: Path) -> dict | None:
+    """The request folder record at path, or None when it is missing, not JSON, or lacks a str tree and bookmark."""
+    try:
+        record = host.json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or not all(isinstance(record.get(k), str) for k in ("tree", "bookmark")):
+        return None
+    return record
+
+
+def _plan(tree: str) -> set[str] | None:
+    """The union of the files on the good lines of tree's plan record (a JSON object whose "files" is a list of str);
+    None when the record is missing or unreadable or has no good line."""
+    try:
+        text = host.Path(host.plan_record_path(tree)).read_text()
+    except OSError:
+        return None
+    plan = None
+    for line in text.splitlines():
+        try:
+            entry = host.json.loads(line)
+        except ValueError:
+            continue
+        files = entry.get("files") if isinstance(entry, dict) else None
+        if isinstance(files, list) and all(isinstance(f, str) for f in files):
+            plan = (plan or set()) | set(files)
+    return plan
+
+
+def _file(t: Team, wo: str, zone: str | None, rows: list[dict]) -> None:
+    """Append each row not already filed (a plan-check row of the same kind and where) to land/findings/<wo>.json as
+    <wo>#<n>, refused and closed at once, under the findings lock; the file is rewritten only when a row is new."""
+    folder = host.Path(t.root, "land", "findings")
+    folder.mkdir(exist_ok=True)
+    fd = host.os.open(folder / ".lock", host.os.O_RDWR | host.os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        name = f"{host.re.sub(r'[^A-Za-z0-9._-]', '_', wo)}.json"
+        store = folder / name
+        try:
+            items = host.json.loads(store.read_text())
+        except (OSError, ValueError):
+            items = []
+        time = host.datetime.now().astimezone().isoformat(timespec="seconds")
+        count = len(items)
+        for row in rows:
+            if any(i.get("by") == BY and i.get("kind") == row["kind"] and i.get("where") == row["where"] for i in items):
+                continue
+            items.append({"id": f"{wo}#{len(items) + 1}", "time": time, "by": BY, "also": [], "feature": wo,
+                          "wos": [wo], "zone": zone, "where": row["where"], "severity": SEVERITY, "kind": row["kind"],
+                          "what": row["what"], "belongs": None, "fixed_by": None, "state": "refused", "closed": time,
+                          "reason": REFUSED})
+        if len(items) > count:
+            tmp = folder / f".{name}.tmp"
+            tmp.write_text(host.json.dumps(items, indent=1) + "\n")
+            host.os.replace(tmp, store)
+    finally:
+        host.os.close(fd)

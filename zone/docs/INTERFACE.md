@@ -98,7 +98,11 @@ may name the lane itself for such a path. A whole-repo lane with no other lane's
 Not in it, and still the guard's alone (classify's "own" rules): the lane's scratchpad and ledger, `/.claude/`
 and `.claude/`, `.ledger.md`, `cargo-target*`, `.test-record-*.json`, a path outside any worktree, and an untracked
 file at a worktree's top (one that matches no tracked top entry even with case ignored). They are worktree
-housekeeping, not what a push may change. Nor does it say what a push may change: it answers only who owns a path.
+housekeeping, not what a push may change. `codeteam preflight-lookup`'s plan record
+`<tree>/.test-record-preflight-plan.jsonl` (one JSON line per call: time and files; the plan is the union of its
+lines) is not matched by the `.test-record-*.json` rule: `.gitignore`'s `.test-record*` ignores it, but it is outside
+the `.test-record-*.json` globs (the guard's own rule for it is only the untracked-file-at-the-top one). Nor does
+classify say what a push may change: it answers only who owns a path.
 
 ## share/codeteam_launchd.py: reinstalling a launchd job
 
@@ -155,10 +159,11 @@ importing it runs no command.
   and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
   returning a context manager.
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
-  `paths` it lacks. Runs `require_version` in `folder`, then `sparse list` in `folder`; both its lines and `paths`
-  compare stripped of spaces and a trailing `/`. The missing paths, in the given order, get one
-  `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no `sparse set` and
-  returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock.
+  `paths` it lacks. Runs `require_version` in `folder`, then `jj --ignore-working-copy sparse list` in `folder`
+  (no snapshot); both its lines and `paths` compare stripped of spaces and a trailing `/`. The missing paths, in the
+  given order, get one `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no
+  `sparse set` and returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock. Its callers:
+  `zit`, `ensure_zone_folder` and `widen_request_folder` (`bin/land_v55`).
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
@@ -470,9 +475,24 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
   waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
-  folder lock is released, with the wait: its caller, v5.5's `wo-cut`, holds no lock.
+  folder lock is released, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing zone folder is
+  first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's ZIT lock tried
+  without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on.
 - Both seed on every use, not only on creation, so a folder made without an index gets one the next time it is
   used. `wo-cut`'s git path keeps its own seed in `bin/codeteam-land`.
+
+## bin/codeteam-land folder-widen: a v5.5 request folder widened on use
+
+- **`codeteam-land <m> folder-widen <wo> --tree <path>`** (`bin/land_v55/cmd_folder_widen.py`) exits 0 with no
+  output and no jj call unless the team is `[land] v55`, `<wo>`'s record exists, has a `workspace`, and its `tree`
+  resolves to `<path>`. Then, with the team's jj config, it calls `widen_request_folder` and prints
+  `<wo>: folder widened: <path>, ...` when paths were added; a jj failure is `folder-widen <wo>: <error>` on stderr,
+  exit 1. It makes no `land/` folders and takes no lock (the folder is its lead's own, and the widen only adds).
+- **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
+  `rec["tree"]` to `zone_folder_paths(team, rec["zone"], rec["paths"])`: the record's own paths plus the zone's
+  current deps' paths and root_files (orc: its own as given), so a request folder never gains more than root_files
+  and deps entries added since its cut. It returns the paths added. When those paths differ from `rec["paths"]`,
+  the record takes them and is saved after the widen returns; a failed widen saves nothing.
 
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
@@ -727,7 +747,8 @@ decision is seen at the next (one tick later).
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
   with its ticket. `--wait S` then waits like `job wait`: exit 0 when the test passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
-  Inside a running job (`CODETEAM_BUILDQ_TICKET` set) it runs `zone-tool test` in-process, with no job file. When the
+  Inside a running job (`CODETEAM_BUILDQ_TICKET` set) it runs `zone-tool test` in-process, with no job file. Otherwise
+  a jj request folder is first widened (`jj_widen_request`, below). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
   the test itself, after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
@@ -770,6 +791,12 @@ after `one DIR` other than `owns=`, `group=`, `test-group=` or `env:` metadata a
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off.
+
+**Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder is widened:
+`share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
+name> --tree <root>` and prints its output. It is skipped for a root with no `.jj`, without `CODETEAM_MANIFEST`, under
+`CODETEAM_LANDING=1` and inside a build-queue job (`CODETEAM_BUILDQ_TICKET`). Best effort: a failure is one stderr
+line and the check or submit goes on.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
 `sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after
@@ -908,7 +935,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     security errors. Each finding's `path` must be relative to the repository top (`tm` run at the git top level with
     the top-level `temperare.toml`); it is used as given.
   - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
-  - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock. The id is
+  - **`bin/land_v55/append_findings.py` `append_findings(team, f, build) -> list[dict]`**, bound into
+    `codeteam-land`: under the findings lock (`FindingsLock`) it loads `land/findings/<f>.json` (`load_findings`),
+    calls `build` once with a copy of the loaded rows, and when `build` returns rows saves the loaded rows followed by
+    them, in order (`save_findings`), and returns them. `build` runs under the lock, so ids numbered from the rows it
+    is handed (`<f>#<n>`) are unique. A raise from loading or from `build` propagates with nothing saved; no rows, no
+    write. `record_tool_findings` and `change_finding` file their rows through it. A caller outside `codeteam-land`
+    can reach it by loading `bin/codeteam-land` as a module and calling
+    `append_findings(Team(<manifest>, create=False), <wo>, build)`.
+  - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock only when a
+    row is new. The id is
     `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`Temperare`), `also` (`[]`),
     `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
@@ -1115,14 +1151,21 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
     `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
     every `<file>:<line>` in the failure text (the test's file:line first, then its stack) plus, with a CodeGraph
-    index in the folder, the innermost function enclosing each frame and each CodeGraph callee of the test's function
-    (`_path_ranges`). `bin/land_v55/function_ranges.py` `function_ranges(team, folder, path, line)` reads
-    `<folder>/.codegraph/codegraph.db` read-only and gives the innermost function or method whose start..end lines
-    (inclusive) enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked
-    `.codegraph`, no db, a sqlite error, or the file not indexed). `bin/land_v55/failing_test_callees.py`
-    `failing_test_callees` asks `codegraph callees` with a large `-l`, and is `None` when an answer is truncated or
-    lists fewer callees than its total. A member is on the path when one of its diff hunks
-    (`bin/land_v55/squash_hunks.py` `squash_hunks`) overlaps one of those functions. Without a CodeGraph index, or
+    index in the folder, or in `team.repo` when the folder has no `.codegraph` (a symlink, broken or not, counts as
+    one; the repo's index is read with the same relative paths), the innermost function enclosing each frame and each
+    CodeGraph callee of the test's function (`_path_ranges`). The root is chosen in one place,
+    `bin/land_v55/index_root.py` `index_root(team, folder)`: the folder when it has a `.codegraph` and `team.repo`
+    otherwise (a `.codegraph` in the folder that cannot answer never falls through to the repo's).
+    `bin/land_v55/function_ranges.py` `function_ranges(team, folder, path, line)` reads
+    `<root>/.codegraph/codegraph.db` read-only and gives the innermost function or method whose start..end lines
+    (inclusive) enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked `.codegraph`,
+    no db, a `.codegraph` or db that cannot be checked, such as on a permission error, since `host.os.path` answers
+    False then, a sqlite error, or the file not indexed). `bin/land_v55/failing_test_callees.py`
+    `failing_test_callees` asks `codegraph callees -p <root>` with a large `-l`, and is `None` unless the answer is
+    whole by `share/codeteam_codegraph_complete.py` `codegraph_complete`: at its top level and in every definition,
+    not truncated and listing at least its total. A member is on the path when one of its diff hunks
+    (`bin/land_v55/squash_hunks.py`
+    `squash_hunks`) overlaps one of those functions. Without a CodeGraph index in either place, or
     when a CodeGraph call cannot answer, the frames alone decide, by file, and it prints `no CodeGraph index in
     <folder>: matched on the failure's stack frames alone`. Every member on the path goes back with the failure by
     file:line. None on the path: nothing goes back for it, the coordinator of the
@@ -1140,4 +1183,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-index_root.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`.

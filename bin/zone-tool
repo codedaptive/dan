@@ -39,6 +39,7 @@ from codeteam_child_command import child_command
 from codeteam_dir_paths import dir_paths
 from codeteam_jj_folder_sparse import jj_folder_sparse
 from codeteam_jj_seen_changes import jj_seen_changes
+from codeteam_jj_widen_request import jj_widen_request
 from codeteam_kinds_mode import kinds_mode
 from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
@@ -1697,9 +1698,12 @@ def cmd_check(args):
 
     ZONE_CHECK_CMD gets DIR's paths (root forms mean CODETEAM_OWNS matches); `make check`
     gets DIR in its environment. For ZONE_CHECK_CMD, empty root owns passes no paths and
-    unmatched owns skips the command.
+    unmatched owns skips the command. A jj request folder is widened first (jj_widen_request).
     """
     root = top()
+    # A v5.5 request folder cut under an older manifest gains new root_files and deps entries here
+    # (codeteam-land folder-widen), before ZONE_CHECK_CMD runs.
+    jj_widen_request(root, os.environ)
     g = _guards_load(root)
     ok, tail, shown = run_check(root, args[0] if args and args[0] else _zone_dir(), code_hash(root, None, snapshot(root)), g)
     _guards_save(root, g)
@@ -1720,13 +1724,17 @@ def cmd_job_submit(args):
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
     not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
-    Inside a running job (CODETEAM_BUILDQ_TICKET) the test just runs here.
+    Inside a running job (CODETEAM_BUILDQ_TICKET) the test just runs here. Otherwise a jj request folder is
+    widened first (jj_widen_request), so the record and the run see the widened tree.
     --timeout S and --timeout=S pass through unchanged and have no effect since v5.2."""
     o = parse_submit(args)
     test_args = [*o["flags"], "--", *o["cmd"]]
     if os.environ.get("CODETEAM_BUILDQ_TICKET"):
         return cmd_test(test_args)
     root = top()
+    # A v5.5 request folder cut under an older manifest gains new root_files and deps entries here
+    # (codeteam-land folder-widen), before its tests run.
+    jj_widen_request(root, os.environ)
     if o["cached"] or o["single"]:
         hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"], " ".join(o["cmd"]))
         if hit:

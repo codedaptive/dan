@@ -187,3 +187,68 @@ def test_identifiers_only_keep_missing_identifier_incomplete(tmp_path):
         "src/b.test.ts > suite > works", "tests/x.py::test_gone",
     ], run) == ([], ["tests/x.py::test_gone"])
     run.assert_called_once_with(["codegraph", "callees", "test_gone", "-p", str(tmp_path), "-j", "-l", "10000"])
+
+
+@pytest.mark.parametrize("name", [
+    "tests/x.py::test_y[case]",
+    "tests/x.py::C::test_y[1.5]",
+    "tests/x.py::test_y[a/b]",
+])
+def test_paramnames_case_id_is_removed_before_symbol_split(tmp_path, name):
+    (tmp_path / ".codegraph").mkdir()
+    (tmp_path / "callee.py").touch()
+    run = Mock(return_value=json.dumps(complete_answer(callees=[{"filePath": "callee.py"}])))
+
+    assert failing_test_callees(tmp_path, [name], run) == ([["callee.py", None]], [])
+    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
+
+
+@pytest.mark.parametrize("name", [
+    "tests/x[1].py::test_y[case]",
+    "tests/x.py::test_y[a::b]",
+    "tests/x.py::test_y[a[1]]",
+])
+def test_paramnames_cut_starts_at_the_bracket_opening_the_trailing_case_id(tmp_path, name):
+    (tmp_path / ".codegraph").mkdir()
+    (tmp_path / "callee.py").touch()
+    run = Mock(return_value=json.dumps(complete_answer(callees=[{"filePath": "callee.py"}])))
+
+    assert failing_test_callees(tmp_path, [name], run) == ([["callee.py", None]], [])
+    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
+
+
+def test_paramnames_cases_share_query_and_return_callee_once(tmp_path):
+    (tmp_path / ".codegraph").mkdir()
+    (tmp_path / "callee.py").touch()
+    run = Mock(return_value=json.dumps(complete_answer(callees=[{"filePath": "callee.py"}])))
+
+    assert failing_test_callees(tmp_path, [
+        "tests/x.py::test_y[first]", "tests/x.py::test_y[second]",
+    ], run) == ([["callee.py", None]], [])
+    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
+
+
+@pytest.mark.parametrize("answer", [
+    'ℹ Symbol "test_y" not found\n',
+    json.dumps({"truncated": True}),
+])
+def test_paramnames_incomplete_query_names_each_case_once_in_order(tmp_path, answer):
+    (tmp_path / ".codegraph").mkdir()
+    run = Mock(return_value=answer)
+
+    assert failing_test_callees(tmp_path, [
+        "tests/x.py::test_y[first]", "tests/x.py::test_y[second]", "tests/x.py::test_y[first]",
+    ], run) == ([], ["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"])
+    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
+
+
+def test_paramnames_skip_vitest_and_spaced_names_alongside_case(tmp_path):
+    (tmp_path / ".codegraph").mkdir()
+    (tmp_path / "callee.py").touch()
+    answer = json.dumps(complete_answer(callees=[{"filePath": "callee.py"}]))
+    run = Mock(side_effect=lambda cmd: answer if cmd[2] == "test_y" else None)
+
+    assert failing_test_callees(tmp_path, [
+        "__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y[case]",
+    ], run) == ([["callee.py", None]], [])
+    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])

@@ -116,8 +116,13 @@ FILES = (
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
+    "index_root",
     # folder index seed (S-59)
     "seed_folder",
+    # findings store
+    "append_findings",
+    # request folder widened on use
+    "widen_request_folder", "cmd_folder_widen",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"

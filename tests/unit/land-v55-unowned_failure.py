@@ -16,8 +16,14 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
 
 
 @pytest.fixture
+def tmp_path():
+    return Path("/virtual/folder")
+
+
+@pytest.fixture
 def setup(tmp_path, monkeypatch):
-    (tmp_path / ".codegraph").mkdir()
+    monkeypatch.setattr(cl.os.path, "lexists", Mock(return_value=True))
+    monkeypatch.setattr(cl, "index_root", Mock(return_value=tmp_path), raising=False)
     monkeypatch.setattr(cl.shutil, "which", lambda name: "/fake/codegraph")
     rec = {"base": "BASE", "batch": [
         {"change_id": "A", "commit": "CA", "changed": ["app/a.py"]},
@@ -34,7 +40,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "owning_zone", Mock(return_value=None))
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}")
     monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
-    return SimpleNamespace(zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
+    return SimpleNamespace(repo=tmp_path / "repo", zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
 
 
 def test_frame_function_overlaps_member_hunk(setup):
@@ -74,7 +80,7 @@ def test_multiple_frames_and_callees_return_batch_order(setup):
 def test_no_codegraph_falls_back_to_frame_files(setup, missing, capsys, monkeypatch):
     team, folder, rec = setup
     if missing == "index":
-        (folder / ".codegraph").rmdir()
+        cl.os.path.lexists.return_value = False
     elif missing == "executable":
         monkeypatch.setattr(cl.shutil, "which", lambda name: None)
     elif missing == "ranges":
@@ -156,6 +162,56 @@ def test_unavailable_second_point_returns_none(setup):
     cl.failing_test_callees.return_value = [("app/a.py", 3)]
     cl.function_ranges.side_effect = lambda team, folder, path, line: [("outer", 1, 10)] if line == 8 else None
     assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("app/a.py", 8)]) is None
+
+
+def test_path_ranges_with_folder_index_and_no_team(setup):
+    _, folder, _ = setup
+    result = cl.unowned_failure.__globals__["_path_ranges"](None, folder, [("tests/test.py", 3)])
+    assert result == {"tests/test.py": [(1, 20)]}
+    cl.failing_test_callees.assert_called_once_with(None, folder, "tests/test.py", 3)
+
+
+def test_path_ranges_with_repo_index_when_folder_has_none(setup):
+    team, folder, _ = setup
+    cl.index_root.return_value = team.repo
+    cl.failing_test_callees.return_value = [("lib/b.py", 2)]
+    result = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)])
+    assert result == {"tests/test.py": [(1, 20)], "lib/b.py": [(1, 40)]}
+    cl.failing_test_callees.assert_called_once_with(team, folder, "tests/test.py", 3)
+
+
+def test_repo_index_attributes_by_hunk_not_frame_file(setup, capsys):
+    team, folder, rec = setup
+    cl.index_root.return_value = team.repo
+    cl.failing_test_callees.return_value = [("lib/b.py", 2)]
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:2") == ["B", "C"]
+    assert "stack frames alone" not in capsys.readouterr().out
+
+
+def test_path_ranges_without_either_index_skips_callees(setup, monkeypatch):
+    team, folder, _ = setup
+    cl.os.path.lexists.return_value = False
+    assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)]) is None
+    cl.failing_test_callees.assert_not_called()
+
+
+def test_path_ranges_without_cli_skips_callees_with_repo_index(setup, monkeypatch):
+    team, folder, _ = setup
+    cl.index_root.return_value = team.repo
+    monkeypatch.setattr(cl.shutil, "which", lambda name: None)
+    assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)]) is None
+    cl.failing_test_callees.assert_not_called()
+
+
+def test_path_ranges_checks_selected_root_before_reading(setup):
+    team, folder, _ = setup
+    selected = Path("/virtual/selected")
+    cl.index_root.return_value = selected
+    result = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)])
+    assert result == {"tests/test.py": [(1, 20)]}
+    cl.index_root.assert_called_once_with(team, folder)
+    cl.os.path.lexists.assert_called_once_with(selected / ".codegraph")
+    cl.failing_test_callees.assert_called_once_with(team, folder, "tests/test.py", 3)
 
 
 if __name__ == "__main__":
