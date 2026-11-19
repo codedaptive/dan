@@ -1,4 +1,8 @@
-"""Local validation FIFO and flock interoperability with independent processes."""
+"""share/codeteam_fifo_lock.py and run_land_check's local tier with real processes on a temp lock (D592): waiters take
+the lock in arrival order, a killed waiter's ticket is removed and does not block the rest, a plain-flock holder (older
+code) and a ticket holder exclude each other, and an error inside the hold removes the ticket. Real processes, flock and
+files are not pure, and the subject is their interplay, so these are zone integration tests (rule 11); the turn rule
+itself is unit-tested in tests/unit/test_codeteam_lock_turn.py. Skipped unless CODETEAM_TEST_GROUP=integration."""
 import fcntl
 import os
 import subprocess
