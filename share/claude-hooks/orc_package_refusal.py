@@ -1,33 +1,36 @@
-"""Why the orc zone may not write a path, or None when it may (R-41: "The orc zone's walls hold
-only root files, docs, manifests and scripts. Its guard refuses an edit inside a code package
-folder and names the lane that should own it.").
+"""Why the orchestrator may not write a path, or None when it may (D587, Bob's rule R-41,
+2026-11-14: the orchestrator holds no code package and runs no coders; it holds only root files,
+docs, manifests and scripts, and its guard refuses an edit inside a code package folder and names
+the lane that should own it).
 
-zone-guard.py asks it, for the orchestrator's session, before each edit, each shell write the
-guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...), each path git rm, mv, restore,
-checkout and stash push write (orc_pathspec.py reads the pathspec) and the repository top of git
-clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with no pathspec
-(so a bare `git stash` in a tree holding a package is refused), and rm, restore (not --staged
-alone), checkout or stash push with --pathspec-from-file. Only the team's trees count: the team
-root (the manifest's worktree_root) and the repo checkout (its `repo`). A folder is refused when a code package
-folder lies inside it (`rm -rf crates`), and a path with glob characters in any part is judged
-by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or as written when it matches
-nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package is judged against its
-tree top: the nearest .git or .jj at or above it, else by position <team>/wo/<lane>/<name> or
-<team>/zwt/<lane>; a marker folder that is its own tree top is no package. Inside the team root
-a path with no tree top is still searched, and a package found there has no lane. The lanes and
-their areas come from lane_walls, read as the orc's walls (lane "orc", zone "."), so the owner
-it names is the lane whose area covers the path; the orc itself is never named.
+zone-guard.py asks it, for the orchestrator's session (ORC_ZONE), before each edit, each shell
+write the guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...), each path git rm, mv,
+restore, checkout and stash push name (orc_pathspec.py reads the pathspec) and the repository
+top of git clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with
+no pathspec (so a bare `git stash` in a tree holding a package is refused), and rm, mv,
+restore (not --staged alone), checkout or stash push with --pathspec-from-file. Only the team's trees count:
+the team root (the manifest's worktree_root) and the repo checkout (its `repo`). A folder is
+refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
+characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or
+as written when it matches nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package
+is judged against its tree top: the nearest .git or .jj at or above it, else by position
+<team>/wo/<lane>/<name> or <team>/zwt/<lane>; a marker folder that is its own tree top is no package. Inside the team
+root a path with no tree top is still searched, and a package found there has no lane. The lanes
+and their areas come from lane_walls, read as the orchestrator's walls (lane "orc", zone "."), so
+the owner it names is the lane whose area covers the path; the orc itself is never named.
 orchestrator_owns is not read, so an orchestrator_owns path inside a package is refused too and
-named for the lane that covers it (R-41).
+named for the lane that covers it.
 
-The coordinator's contract for R-41 item 2:
+What is checked:
 - IN: any write or removal that would change a file inside a code package folder, including
   removing a folder that contains a package. A pathspec file is not read: a git command that
   writes the worktree from --pathspec-from-file is judged by the whole repository top.
 - OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, xargs, find -exec and
-  similar), interpreter writes (python -c, perl -e), git aliases, git merge (S-43: it brings
-  reviewed content, and the orc's production merges need it), and exclude pathspecs (`:!`,
-  `:^`, `:(exclude)`), which are not writes and are skipped. Also, by construction of the
+  similar), interpreter writes (python -c, perl -e), git aliases, git merge (it brings
+  reviewed content, and the orchestrator's merges need it; D587), git add (staging writes no
+  file), a branch switch (git switch; git checkout <branch>, whose name is judged as a path and
+  passes unless it names a package folder), and exclude pathspecs (`:!`, `:^`,
+  `:(exclude)`), which are not writes and are skipped. Also, by construction of the
   search: a WALK_SKIP folder is checked for a marker directly inside it but not walked into, so
   a package deeper inside one is not found from above (an edit inside it is still caught).
 """
@@ -49,7 +52,8 @@ GLOB_CHARS = frozenset("*?[")
 # Not walked into when searching for a package below a folder: version control and build
 # output, which can be huge (the guard runs before every orc write).
 WALK_SKIP = frozenset({".git", ".jj", "target", "cargo-target", ".build", "node_modules", "DerivedData"})
-# A tree's top by position below the team root: wo/<lane>/<name> (3 parts) and zwt/<lane> (2).
+# A tree's top by position below the team root: a work order tree, wo/<lane>/<name> (3 parts),
+# and a lane's zone folder, zwt/<lane> (2).
 TREE_DEPTH = {"wo": 3, "zwt": 2}
 
 
@@ -129,8 +133,8 @@ def _refusal(real: str, m: dict, codeteam_home: str | Path) -> str | None:
 
 def orc_package_refusal(path: str | Path, manifest: str | Path, codeteam_home: str | Path) -> str | None:
     """The refusal for an orc write to path, naming the package and its lane, or None when the
-    path is outside the team's trees, outside both any tree and the team root, neither in nor
-    holding a code package folder. A missing, unreadable or bad-TOML manifest gives None. A path
+    path is outside the team root and the repo checkout, or in no tree and outside the team root,
+    or neither in nor holding a code package folder. A missing, unreadable or bad-TOML manifest gives None. A path
     with glob characters anywhere is judged by each match in sorted order, the first refusal
     returned, or as written when it matches nothing."""
     try:

@@ -96,6 +96,29 @@ def test_batch_tree_has_both_files_and_pass_lands_both_in_order():
                 assert parents[2] == tips[row["wos"][0]]
 
 
+def test_batch_lands_while_buildq_restart_pending():
+    # D584: a pending build-queue restart does not hold a batch.
+    real_stage_admit = cl.stage_admit
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        restart = root / "restart"
+        stages = restart / "stages"
+        stages.mkdir(parents=True)
+        (stages / "live.json").write_text(json.dumps({"pid": os.getpid()}))
+        request = restart / "buildq.json"
+        request.write_text(json.dumps({"tip": "pending"}))
+        with patch.dict(os.environ, CODETEAM_QUEUE_DIR=str(root / "queue")):
+            with queued_team(root) as (team, _, _, _):
+                with patch.object(cl, "stage_admit", real_stage_admit):
+                    assert cl.queue_batch(team, cl.entries(team), cl) is True
+                assert cl.entries(team) == []
+                rows = [json.loads(line) for line in (team.dir / "landed.log").read_text().splitlines()]
+                assert [row["wos"] for row in rows] == [["a"], ["b"]]
+                assert git(team.repo, "show", "landing:a") == "a"
+                assert git(team.repo, "show", "landing:b") == "b"
+                assert request.is_file()
+
+
 def test_failing_entry_is_sent_back_and_other_lands():
     with tempfile.TemporaryDirectory() as tmp:
         with queued_team(Path(tmp), fail_b=True) as (team, base, _, seen):

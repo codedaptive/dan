@@ -97,27 +97,90 @@ job = "Research: explores new models as we learn of them. Copy each DONE, NOTE o
 [[lanes]]
 name = "Model-Finder"
 path = "finders"
+# Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
+owns = [
+    "tests/test_baseline_rules_contract.py",
+    "tests/test_e5_arctic_contract.py",
+    "tests/test_e5_group_contract.py",
+    "tests/test_e5_metrics_contract.py",
+    "tests/test_finder_kind_checkpoints.py",
+    "tests/test_gliclass_ft_contract.py",
+    "tests/test_gliclass_ft_free_gb.py",
+    "tests/test_gliclass_ft_selector_gli.py",
+    "tests/test_gliclass_init.py",
+    "tests/test_gliclass_lengths.py",
+    "tests/test_gliclass_windows.py",
+    "tests/test_lingua_chain_contract.py",
+    "tests/test_lingua_compress_contract.py",
+    "tests/test_p2_router.py",
+]
 job = "Model-Finder: the Finders classifier (GLiClass FG and Arctic FA), the finder loop, router and exports, in finders/. Took over the Model-Finders coordinator's job: start from design/Model-Finders/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 [[lanes]]
 name = "Model-NCM"
 path = "."
-owns = ["ncm"]   # ncm/ is not on main yet; a path lane needs the folder (codeteam init skips it). Its first work order makes it.
+# Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
+owns = ["ncm", "tests/test_ncm_*.py"]
 job = "Model-NCM: the Next-Concept Model, in ncm/ (new; the folder is made by this lane's first work order). Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 [[lanes]]
 name = "Model-Oracle"
 path = "oracle"
+# Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
+owns = [
+    "tests/test_oracle_*.py",
+]
 job = "Model-Oracle: the Oracle model (derive, heads, grade, answer), in oracle/. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 [[lanes]]
 name = "Model-Extractor"
 path = "extractor"
+# Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
+owns = [
+    "tests/test_acceptance_compare_contract.py",
+    "tests/test_acceptance_reference_contract.py",
+    "tests/test_adapters_contract.py",
+    "tests/test_chain_report_contract.py",
+    "tests/test_chain_score_contract.py",
+    "tests/test_claim_sentences.py",
+    "tests/test_dataluck_contract.py",
+    "tests/test_json_guarantee.py",
+    "tests/test_layer_importance.py",
+    "tests/test_measured_receipt.py",
+    "tests/test_memo_check.py",
+    "tests/test_pipeline_compare_contract.py",
+    "tests/test_pipeline_log_contract.py",
+    "tests/test_pipeline_splice_contract.py",
+    "tests/test_stale_defaults.py",
+    "tests/test_tiny_chain_select_contract.py",
+    "tests/test_tiny_distill_contract.py",
+    "tests/test_tiny_ft_free_gb.py",
+    "tests/test_tiny_receipt_contract.py",
+    "tests/test_tiny_selection.py",
+    "tests/test_token_f1.py",
+    "tests/test_shipped_weights.py",
+    "tests/test_tiny_roundtrip.py",
+]
 job = "Model-Extractor: the Tiny, C7 data, F8 training and packaging, in extractor/. Took over the Model-Extractor coordinator's job: start from design/Model-Extractor/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 [[lanes]]
 name = "Model-Judge"
 path = "judge"
+# Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
+owns = [
+    "tests/test_bonsai_tf32.py",
+    "tests/test_fact_judge_data_contract.py",
+    "tests/test_judge_heads_multi_contract.py",
+    "tests/test_judge_kind_weights.py",
+    "tests/test_judge_pick_contract.py",
+    "tests/test_judge_real_output_contract.py",
+    "tests/test_judge_rows_fp_tf32.py",
+    "tests/test_judge_text.py",
+    "tests/test_judge_translate.py",
+    "tests/test_laya_ft_contract.py",
+    "tests/test_laya_ft_free_gb.py",
+    "tests/test_xtrain_laya_contract.py",
+]
 job = "Model-Judge: the checker auditions, the pick and the judge package, in judge/. Took over the Model-Judge coordinator's job: start from design/Model-Judge/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 # codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.

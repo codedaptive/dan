@@ -1,4 +1,4 @@
-"""Whether the orc's git command reads its pathspecs from a file (R-41)."""
+"""Whether the orc's git command reads its pathspecs from a file (D587)."""
 
 
 def orc_from_file(rest: list[str]) -> bool:

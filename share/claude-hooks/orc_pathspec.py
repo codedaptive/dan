@@ -1,14 +1,14 @@
-"""The folder or file a git pathspec names, for the orc zone's check of git rm, mv, restore,
-checkout and stash push (the coordinator's contract for R-41 item 2: any write or removal that would change a file inside a
-code package folder is refused; exclude pathspecs are not writes).
+"""The folder or file a git pathspec names, for the orchestrator's check of git rm, mv, restore,
+checkout and stash push (D587: any write or removal that would change a file inside a code package
+folder is refused; exclude pathspecs are not writes).
 
 Magic is read in its long form (`:(top,glob)crates/*`) and its short form (`:/crates`, `:!x`,
 `:^x`). `top` makes the base the repository top. A pattern with a glob character, plain or with
 `glob` magic, is cut to its literal folder prefix, which holds everything it can match (git's
 default matching lets `*` cross `/`, so `crates/*/main.rs` can name crates/cli/src/main.rs);
 `literal` paths and paths with no glob character are taken as written.
-Other magic words (icase, attr) do not change which folder is named. Pure: reads only whether
-.git or .jj exists at or above cwd.
+Other magic words (icase, attr) do not change which folder is named. Reads only the filesystem: symlinks
+and whether .git or .jj exists at or above cwd.
 """
 import os
 

@@ -1,4 +1,4 @@
-"""Whether the orc's git clean or reset rewrites the worktree as a whole (R-41)."""
+"""Whether the orc's git clean or reset rewrites the worktree as a whole (D587)."""
 
 
 def orc_rewrites_worktree(sub: str, rest: list[str]) -> bool:

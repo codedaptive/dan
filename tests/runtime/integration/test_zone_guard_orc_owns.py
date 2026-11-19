@@ -81,9 +81,8 @@ def refused_by(rel, walls):
 ''')
     unused = {
         "lane_own_owns": (share, "lane_own_owns"),
-        "orc_git_worktree": (hooks, "orc_git_worktree"),
-        "orc_judge_from_file": (hooks, "orc_judge_from_file"),
-        "orc_judge_pathspec": (hooks, "orc_judge_pathspec"),
+        "make_dir_refusal": (hooks, "make_dir_refusal"),
+        "orc_git_refusal": (hooks, "orc_git_refusal"),
         "zone_guard_absorb": (hooks, "absorb_refusal"),
     }
     for module, (folder, function) in unused.items():

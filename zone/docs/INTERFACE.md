@@ -89,6 +89,10 @@ for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's
 changes such a path. Nothing else is refused for that lane: no zone fence, no test-route, make or build refusal. The
 refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without the key makes
 the pretool hook return early for such a lane. Zoned and walled lanes are unchanged.
+The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
+differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
+code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
+`orchestrator_owns` is not read for it, and `git add` is not judged.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`
@@ -768,7 +772,8 @@ decision is seen at the next (one tick later).
   `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,
-  `zone-tool: queued N s, ran M s (job <ticket>)` (D433), then `zone-test: <result> (exit N); record <path>`, or
+  `zone-tool: queued N s, ran M s (job <ticket>)` (D433; `(job <ticket>, build B s)` when the job's record holds a
+  numeric `build_seconds`, D585), then `zone-test: <result> (exit N); record <path>`, or
   `zone-test: <result> (exit N); answered from record <path>` for an `answered` job; a FAIL is still 0), 4 WAITING
   (`WAITING: queued, number N in class C, estimated start HH:MM` or `unknown`, with `, held: <hold>` added when
   `hold` is set, or `WAITING: running for M min`;

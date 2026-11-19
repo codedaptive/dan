@@ -32,9 +32,9 @@ def run_guard(tmp_path, monkeypatch, capsys):
     hooks.mkdir(parents=True)
     ORC_HELPERS = ("orc_from_file.py", "orc_index_only.py", "orc_git_paths.py", "orc_stash_words.py",
                    "orc_rewrites_worktree.py", "orc_judge_pathspec.py", "orc_judge_top.py",
-                   "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
+                   "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py", "orc_git_refusal.py")
     for name in ("zone-guard.py", "zone_guard_absorb.py", "zone_guard_own_name.py", "orc_pathspec.py", "git_top.py",
-                 *ORC_HELPERS):
+                 "make_dir_refusal.py", *ORC_HELPERS):
         shutil.copyfile(HOOKS / name, hooks / name)
     (share / "lane_own_owns.py").write_text(
         "def lane_own_owns(*args, **kwargs):\n    raise AssertionError('unexpected lane_own_owns')\n"
@@ -68,7 +68,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
     for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_top",
                    "orc_pathspec", "orc_from_file", "orc_index_only", "orc_git_paths", "orc_stash_words",
                    "orc_rewrites_worktree", "orc_judge_pathspec", "orc_judge_top", "orc_judge_from_file",
-                   "orc_git_stash", "orc_git_worktree", "zone_guard_own_name"):
+                   "orc_git_stash", "orc_git_worktree", "orc_git_refusal", "make_dir_refusal", "zone_guard_own_name"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):
@@ -258,6 +258,7 @@ def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
 @pytest.mark.parametrize("command,subdir", [
     ("git rm --pathspec-from-file=list.txt", False),
     ("git rm --pathspec-from-file list.txt", False),
+    ("git mv --pathspec-from-file=list.txt", False),
     ("git restore --pathspec-from-file=list.txt", False),
     ("git restore --pathspec-from-file list.txt", False),
     ("git checkout HEAD --pathspec-from-file=list.txt", False),

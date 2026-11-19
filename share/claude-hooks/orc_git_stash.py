@@ -1,4 +1,4 @@
-"""The orc's git stash, judged by its pathspecs or its repository top (R-41)."""
+"""The orc's git stash, judged by its pathspecs or its repository top (D587)."""
 from orc_from_file import orc_from_file
 from orc_judge_pathspec import orc_judge_pathspec
 from orc_judge_top import orc_judge_top
@@ -10,7 +10,7 @@ STASH_APPLIES = ("pop", "apply", "branch")
 
 def orc_git_stash(rest: list[str], gcwd: str | None, where: list[str], manifest: str,
                   codeteam_home: str) -> str | None:
-    """R-41 for the orc's git stash: the first refusal, else None. pop, apply and branch are judged
+    """D587 for the orc's git stash: the first refusal, else None. pop, apply and branch are judged
     by the repository top. The push forms (no action, push, save) judge each pathspec in order, and
     the repository top when there is none or they come from --pathspec-from-file, so a bare
     `git stash` in a tree holding a package is refused. list, show, drop, clear, create and store

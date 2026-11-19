@@ -211,7 +211,8 @@ unit-only run and the records per group. Not built: anything that runs the other
   directly by path (Cargo `path =`, `[patch]`, Package.swift `path:`), plus `scripts/`. Dependencies are not followed
   further: change X, and B which calls X is tested, but not A which calls B (Bob, D277). A zone folder with no
   manifest but packages one folder down takes those packages' scopes. A zone with no manifest anywhere is reached by
-  every change, and a zone with nothing in the tree is not reached. A changed file in no zone's scope runs every zone
+  every change (but an owned entry of documents alone, a document file or a folder of nothing else, is its own
+  scope, D589), and a zone with nothing in the tree is not reached. A changed file in no zone's scope runs every zone
   that has something in the tree, except a document (`docs_only_suffixes`), which runs nothing, and a `Cargo.lock`,
   which runs the zones holding the crates it changes when the landing knows its base (D486). `[land] reach = "chain"`
   restores the old rule (every path dependency followed through). zone-tool's record staleness still uses the full

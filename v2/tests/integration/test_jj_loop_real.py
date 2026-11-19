@@ -15,7 +15,9 @@ import tempfile
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from codeteam2.patrol import own_commits, stalled_work_orders  # noqa: E402
+from codeteam2.own_since import own_since  # noqa: E402
+from codeteam2.own_work_time import own_work_time  # noqa: E402
+from codeteam2.patrol import stalled_work_orders  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.team import Team  # noqa: E402
 
@@ -177,7 +179,8 @@ def test_patrol_joins_real_request_commit_and_join_to_git_own_work(sandbox):
     def request_git(*args):
         return box.git(*args, cwd=tree).stdout
 
-    assert own_commits(rec, "app", request_git) == "0"
+    assert own_since(rec, "app") == "zone/app"
+    assert own_work_time(tree, own_since(rec, "app")) is None
     (tree / "app/work.txt").write_text("request outcome\n")
     box.jj("commit", "-m", "request outcome", cwd=tree)
     head = request_git("rev-parse", "HEAD").strip()
@@ -187,7 +190,7 @@ def test_patrol_joins_real_request_commit_and_join_to_git_own_work(sandbox):
     assert head != empty_child
     assert request_git("show", "HEAD:app/work.txt") == "request outcome\n"
     assert request_git("rev-list", "--count", "zone/app..HEAD").strip() == "1"
-    assert own_commits(rec, "app", request_git) == "1"
+    assert own_work_time(tree, own_since(rec, "app")) == float(request_git("log", "-1", "--format=%ct").strip())
 
     # A literal two-hour age tests the stalled outcome, not elapsed runtime.
     now = int(request_git("log", "-1", "--format=%ct").strip()) + 7200
@@ -199,7 +202,8 @@ def test_patrol_joins_real_request_commit_and_join_to_git_own_work(sandbox):
     joined = box.record()
     assert joined["joined"]
     assert request_git("rev-list", "--count", "zone/app..HEAD").strip() == "0"
-    assert own_commits(joined, "app", request_git) == "0"
+    assert own_since(joined, "app") == "zone/app"
+    assert own_work_time(tree, own_since(joined, "app")) is None
     assert stalled_work_orders(box.land_dir, {"app": "absent"}, {}, {}, now) == []
     assert box.git("show", "zone/app:app/work.txt").stdout == "request outcome\n"
     assert box.git("rev-parse", "integration").stdout.strip() == box.seed
