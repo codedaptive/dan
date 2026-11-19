@@ -1,4 +1,5 @@
-"""Unit tests for the work-order record reader (D590)."""
+"""Tests for the work-order record reader (D590). Integration (rule 11): reads real files it creates under pytest's
+tmp_path, since reading land/wo files is the reader's subject."""
 import json
 import sys
 from pathlib import Path
@@ -7,6 +8,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.work_order_records import work_order_records  # noqa: E402
+from conftest import integration_module  # noqa: E402
+
+pytestmark = integration_module
 
 
 def write_record(folder, filename, value):
@@ -65,6 +69,17 @@ def test_record_missing_required_field_is_skipped(tmp_path, missing):
     del value[missing]
     write_record(folder, "one.json", value)
     assert work_order_records(tmp_path) == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("tree", None), ("tree", 17), ("wo", None), ("wo", 17), ("zone", None), ("zone", ["alpha"]),
+])
+def test_record_with_non_string_field_is_skipped_without_losing_valid_records(tmp_path, field, value):
+    folder = tmp_path / "wo"
+    folder.mkdir()
+    write_record(folder, "bad.json", {"tree": "/bad", "zone": "alpha", "wo": "bad", field: value})
+    write_record(folder, "good.json", {"tree": "/one", "zone": "alpha", "wo": "one"})
+    assert work_order_records(tmp_path) == [{"tree": "/one", "zone": "alpha", "wo": "one"}]
 
 
 def test_unreadable_record_is_skipped_without_losing_valid_records(tmp_path):

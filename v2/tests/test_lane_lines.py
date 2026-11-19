@@ -1,10 +1,10 @@
 """lane_lines: the patrol's lines for one lane (D580's extraction from patrol.findings). Unit tests: v1's lane_work,
-landing and PATROL_DEAD_MIN are faked (and, for the live-tree cases, its tree helpers); the lines are the contract's
-literal strings."""
+landing and PATROL_DEAD_MIN are faked; for the live-tree cases (PatrolLiveLaneLinesTests) so are its tree helpers and
+Path.is_dir and Path.resolve, with literal paths and no tree on disk. The lines are the contract's literal strings."""
+import os
 import sys
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -13,6 +13,8 @@ from codeteam2.team import v1  # noqa: E402
 
 NOW = 1_000_000.0
 T = object()
+ONE, TWO = Path("/wo/alpha/one"), Path("/wo/alpha/two")
+EXISTING = {"/wo/alpha/one", "/wo/alpha/two"}
 
 
 class LaneLinesTests(unittest.TestCase):
@@ -83,6 +85,8 @@ class LaneLinesTests(unittest.TestCase):
 
 
 class PatrolLiveLaneLinesTests(unittest.TestCase):
+    """Pure: no tree exists on disk. Path.is_dir answers True only for the trees in EXISTING, and Path.resolve only
+    normalizes the path's spelling (os.path.normpath)."""
     def patrol(self, trees, active=(), records=None, state="working", activity=NOW - 180):
         rows = [[name, "building", "tree-id,-,"] for name in active]
         rows += [[name, "queued", "-"] for name in ("q1", "q2", "q3")]
@@ -90,7 +94,9 @@ class PatrolLiveLaneLinesTests(unittest.TestCase):
         if records is None:
             records = [{"wo": f"wo-{i}", "zone": "alpha", "tree": str(tree)}
                        for i, tree in enumerate(trees)]
-        with patch.object(v1, "lane_work", return_value=work), \
+        with patch.object(Path, "is_dir", lambda self: os.path.normpath(self) in EXISTING), \
+                patch.object(Path, "resolve", lambda self: Path(os.path.normpath(self))), \
+                patch.object(v1, "lane_work", return_value=work), \
                 patch.object(v1, "_lead_paths", return_value=trees[:1]), \
                 patch.object(v1, "_landing_holds", return_value=False), \
                 patch.object(v1, "_someone_inside", return_value=False), \
@@ -100,34 +106,24 @@ class PatrolLiveLaneLinesTests(unittest.TestCase):
                               {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20, records=records)
 
     def test_patrollive_two_live_open_trees_suppress_serial(self):
-        with TemporaryDirectory() as d:
-            trees = [Path(d) / "one", Path(d) / "two"]
-            for tree in trees:
-                tree.mkdir()
-            self.assertEqual(self.patrol(trees), [])
+        self.assertEqual(self.patrol([ONE, TWO]), [])
 
     def test_patrollive_two_quiet_open_trees_still_report_serial(self):
-        with TemporaryDirectory() as d:
-            trees = [Path(d) / "one", Path(d) / "two"]
-            for tree in trees:
-                tree.mkdir()
-            self.assertEqual(self.patrol(trees, activity=NOW - 7200),
-                             ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3)"])
+        self.assertEqual(self.patrol([ONE, TWO], activity=NOW - 7200),
+                         ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3)"])
 
     def test_patrollive_queued_work_order_does_not_count(self):
-        with TemporaryDirectory() as d:
-            records = [{"wo": "wo-one", "zone": "alpha", "tree": d, "queued": True}]
-            self.assertEqual(self.patrol([Path(d)], records=records),
-                             ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3)"])
+        records = [{"wo": "wo-one", "zone": "alpha", "tree": str(ONE), "queued": True}]
+        self.assertEqual(self.patrol([ONE], records=records),
+                         ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3)"])
 
     def test_patrollive_ledger_tree_and_work_order_count_once(self):
-        with TemporaryDirectory() as d:
-            self.assertEqual(self.patrol([Path(d)], active=["ledger-lead"]),
-                             ["alpha: SERIAL, 1 lead running and 3 queued (q1, q2, q3)"])
+        records = [{"wo": "wo-one", "zone": "alpha", "tree": "/wo/alpha/two/../one"}]
+        self.assertEqual(self.patrol([ONE], active=["ledger-lead"], records=records),
+                         ["alpha: SERIAL, 1 lead running and 3 queued (q1, q2, q3)"])
 
     def test_patrollive_idle_lane_with_open_tree_is_not_idle_with_work(self):
-        with TemporaryDirectory() as d:
-            self.assertEqual(self.patrol([Path(d)], state="idle"), [])
+        self.assertEqual(self.patrol([ONE], state="idle"), [])
 
 
 if __name__ == "__main__":
