@@ -105,5 +105,6 @@ test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-o
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # The root build files every zone and request folder needs, as mortar's (S-19): the workspace Cargo.toml (members =
 # crates/*), its Cargo.lock, the Makefile and the scripts/ its test-one runs; crates whole, so cargo never rewrites
-# Cargo.lock for a partial workspace. The zone guard still walls edits to the zone's own crate.
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml"]
+# Cargo.lock for a partial workspace. The zone guard still walls edits to the zone's own crate. temperare.toml and the
+# rules/ it names (check = "rules/...yml") so tool-check's tm finds its rules in every folder (tatertot 2.1).
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules"]
