@@ -2,7 +2,7 @@
 # Mortar writes version-control history for agent teams with plain git. One crate per lane (mission, Layout).
 product = "mortar"
 repo = "/Users/bob/devlop/mortar"
-base = "develop"   # Bob 2026-11-19 (Orc-Codeteam #5906): develop is the team's base; main is the Backporter's
+base = "develop"   # Bob 2026-11-19 (Orc-Codeteam #5906): develop is the team's base; the public main is the Backporter's, in its release clone
 guard = "Kong"
 exchange = "exchange"
 integration = "integration"
