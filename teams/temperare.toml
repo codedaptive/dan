@@ -3,7 +3,7 @@
 # beside mortar (S-49), set up by docs/new-team.md; mortar's manifest is the model. One crate per lane (mission, Layout).
 product = "temperare"
 repo = "/Users/bob/devlop/temperare"
-base = "main"
+base = "develop"   # Bob 2026-11-19 (Designer-Temperare #5899): develop is the team's base; only the Backporter moves main
 guard = "Kong"
 exchange = "exchange"
 integration = "integration"
@@ -24,6 +24,7 @@ orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 5
 backup = true
 branch_allow = ["unit/*"]
+branch_keep = ["main", "candidate"]   # the Backporter's stable branch and its working branch (BACKPORTER.md)
 gate = "test ! -f Cargo.toml || cargo check --all-targets"
 
 [env]
