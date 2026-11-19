@@ -1094,7 +1094,7 @@ def cmd_test_one(args):
 
     A folder runs pytest once over it when it holds test_*.py or *_test.py anywhere below
     (dot folders, __pycache__, node_modules, cargo-target and .build are not searched;
-    pytest's exit 5, no tests collected, is not a failure), then each *.sh, sorted, in the
+    pytest's exit 5, no tests collected, or exit 0 with a summary counting only skipped tests, is not a failure), then each *.sh, sorted, in the
     folder itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
     tests/unit, tests/integration and tests/validation (REPO_TEST_FOLDERS), as a folder or inside
     one, and the same kind folders in the folder's own tests folder (zone/tests/integration for
@@ -1106,7 +1106,7 @@ def cmd_test_one(args):
     run.sh is never run:
     by convention it is a manual runner for the folder's other tests (codeteam's
     tests/run.sh is slow and makes worktrees).
-    A missing path, or one with no tests, prints "no tests" and exits 0.
+    A missing path, or one with no tests (or whose only pytest run skipped every test), prints "no tests" and exits 0.
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
     the root; an owned file runs only if it is a test by name or a script in a repo test

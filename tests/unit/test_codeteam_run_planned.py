@@ -1,6 +1,6 @@
 """share/codeteam_run_planned.py alone (D526): each planned test runs by its kind from the repo root with the
-children's environment, one ok or FAIL line each and the totals; pytest's exit 5 counts as neither. subprocess is a
-fake; nothing runs. cmd_test_one with it: the zone-tool test-one tests (tests/unit/test_zone_tool_*.py).
+children's environment, one ok or FAIL line each and the totals; pytest's exit 5, or exit 0 with a summary counting
+only skipped tests, counts as neither. subprocess is a fake; nothing runs. cmd_test_one with it: the zone-tool test-one tests (tests/unit/test_zone_tool_*.py).
 """
 import importlib.util
 import sys
