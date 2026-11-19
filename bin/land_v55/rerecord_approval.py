@@ -15,7 +15,4 @@ def rerecord_approval(team: Team, change: str, change_id: str, current: str, pre
     if kept is None:
         host.die(f"approve {change}: changed since its approval at {previous}; review show --since-approval, then "
             f"approve {change} {current}", host.GATE)
-    how, since = kept
-    host.save_approval(team, change_id, current, how, previous)
-    print(f"re-recorded {change_id} {current} ({'no change' if how == 're-record' else 'only the recorded fix'} since "
-          f"{since})")
+    host.save_kept_approval(team, change_id, current, kept, previous)

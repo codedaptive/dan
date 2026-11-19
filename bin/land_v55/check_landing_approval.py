@@ -22,7 +22,4 @@ def check_landing_approval(team: Team, change: str, change_id: str, current: str
     kept = host.kept_approval(team, change_id, approved, current, cfg)
     if kept is None:
         host.die(f"land-change {change}: changed since its approval at {approved}; Kong reviews it again", host.GATE)
-    how, since = kept
-    host.save_approval(team, change_id, current, how, approved)
-    print(f"re-recorded {change_id} {current} ({'no change' if how == 're-record' else 'only the recorded fix'} since "
-          f"{since})")
+    host.save_kept_approval(team, change_id, current, kept, approved)

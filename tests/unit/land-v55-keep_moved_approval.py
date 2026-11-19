@@ -27,6 +27,7 @@ def state(monkeypatch):
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="webold"))
     monkeypatch.setattr(cl, "kept_approval", Mock())
     monkeypatch.setattr(cl, "save_approval", Mock())
+    monkeypatch.setattr(cl, "save_kept_approval", Mock(), raising=False)
     return team, move, jj
 
 
@@ -36,9 +37,10 @@ def test_keep_moved_approval_unchanged_rerecords(state, capsys):
     cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", Path("cfg"))
     cl.approved_commit.assert_called_once_with(team, "webchange")
     cl.kept_approval.assert_called_once_with(team, "webchange", "webold", "webnew", Path("cfg"))
-    cl.save_approval.assert_called_once_with(team, "webchange", "webnew", "re-record", "webold")
+    cl.save_kept_approval.assert_called_once_with(team, "webchange", "webnew", ("re-record", "webold"), "webold", moved=True)
+    cl.save_approval.assert_not_called()
     team.notify.assert_not_called()
-    assert capsys.readouterr() == ("re-recorded webchange webnew (moved, no change since webold)\n", "")
+    assert capsys.readouterr() == ("", "")
 
 
 def test_keep_moved_approval_recorded_fix_rerecords(state, capsys):
@@ -47,9 +49,10 @@ def test_keep_moved_approval_recorded_fix_rerecords(state, capsys):
     cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", Path("cfg"))
     cl.approved_commit.assert_called_once_with(team, "webchange")
     cl.kept_approval.assert_called_once_with(team, "webchange", "webold", "webnew", Path("cfg"))
-    cl.save_approval.assert_called_once_with(team, "webchange", "webnew", "re-record-fix", "webold")
+    cl.save_kept_approval.assert_called_once_with(team, "webchange", "webnew", ("re-record-fix", "R"), "webold", moved=True)
+    cl.save_approval.assert_not_called()
     team.notify.assert_not_called()
-    assert capsys.readouterr() == ("re-recorded webchange webnew (moved, only the recorded fix since R)\n", "")
+    assert capsys.readouterr() == ("", "")
 
 
 def test_keep_moved_approval_not_kept_requests_review(state, capsys):
@@ -59,6 +62,7 @@ def test_keep_moved_approval_not_kept_requests_review(state, capsys):
     cl.approved_commit.assert_called_once_with(team, "webchange")
     cl.kept_approval.assert_called_once_with(team, "webchange", "webold", "webnew", Path("cfg"))
     cl.save_approval.assert_not_called()
+    cl.save_kept_approval.assert_not_called()
     team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
     assert capsys.readouterr() == ("", "")
 
@@ -70,6 +74,7 @@ def test_keep_moved_approval_jj_error_requests_review(state, capsys):
     cl.approved_commit.assert_called_once_with(team, "webchange")
     cl.kept_approval.assert_called_once_with(team, "webchange", "webold", "webnew", Path("cfg"))
     cl.save_approval.assert_not_called()
+    cl.save_kept_approval.assert_not_called()
     team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
     assert capsys.readouterr() == ("", "")
 
@@ -81,6 +86,7 @@ def test_keep_moved_approval_no_approval_requests_review(state, capsys):
     cl.approved_commit.assert_called_once_with(team, "webchange")
     cl.kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
+    cl.save_kept_approval.assert_not_called()
     team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
     assert capsys.readouterr() == ("", "")
 

@@ -129,7 +129,7 @@ FILES = (
     # findings store
     "append_findings",
     # the approval and its recorded fix (S-3, S-64)
-    "approval_record", "kept_approval",
+    "approval_record", "kept_approval", "save_kept_approval",
     # request folder widened on use
     "widen_request_folder", "cmd_folder_widen",
 )

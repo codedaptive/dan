@@ -18,7 +18,4 @@ def keep_moved_approval(team: Team, key: str, move: codeteam_jj.ZoneMove, base: 
         team.notify(team.c("kong", team.m.get("guard", "Kong")), "REQUEST",
                     f"{change_id} of {key} changed in the move onto {base}; review it: show {change_id} --since-approval")
         return
-    how, since = kept
-    host.save_approval(team, change_id, move.squash_commit, how, approved)
-    print(f"re-recorded {change_id} {move.squash_commit} "
-          f"(moved, {'no change' if how == 're-record' else 'only the recorded fix'} since {since})")
+    host.save_kept_approval(team, change_id, move.squash_commit, kept, approved, moved=True)
