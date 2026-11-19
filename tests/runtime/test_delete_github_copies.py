@@ -1,12 +1,8 @@
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 HEADS_CALL = (
     ["git", "-C", "/repo", "push", "-q", "origin", "--delete", "wo/cli/x"],
     {"capture_output": True, "text": True},
@@ -18,25 +14,18 @@ BACKUP_CALL = (
 
 
 @pytest.fixture
-def setup(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "delete_github_copies",
-        ROOT / "bin" / "land_v55" / "session" / "delete_github_copies.py",
-    )
-    module = importlib.util.module_from_spec(spec)
+def setup(load_session_module):
     calls, messages, failing_refs = [], [], set()
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
         return SimpleNamespace(returncode=1 if argv[-1] in failing_refs else 0)
 
-    module.host = SimpleNamespace(
+    module = load_session_module("delete_github_copies", SimpleNamespace(
         subprocess=SimpleNamespace(run=run),
         say_line=messages.append,
         git_error_line=lambda r: "fatal: denied",
-    )
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
+    ))
     return module, calls, messages, failing_refs
 
 
