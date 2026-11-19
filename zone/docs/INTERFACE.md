@@ -329,7 +329,8 @@ decision is seen at the next (one tick later).
   `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,
-  `zone-tool: queued N s, ran M s (job <ticket>)` (D433), then `zone-test: <result> (exit N); record <path>`, or
+  `zone-tool: queued N s, ran M s (job <ticket>)` (D433; `(job <ticket>, build B s)` when the job's record holds a
+  numeric `build_seconds`, D585), then `zone-test: <result> (exit N); record <path>`, or
   `zone-test: <result> (exit N); answered from record <path>` for an `answered` job; a FAIL is still 0), 4 WAITING
   (`WAITING: queued, number N in class C, estimated start HH:MM` or `unknown`, with `, held: <hold>` added when
   `hold` is set, or `WAITING: running for M min`;
