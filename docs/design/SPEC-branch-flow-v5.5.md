@@ -34,7 +34,7 @@ One jj repository per team on this Mac, colocated with the existing git reposito
 |---|---|---|---|
 | integration | Full | Full, used for Nagatha's blast radius | Permanently, one per team |
 | ZWT | The zone, its in-repo dependencies, and the root build files (sparse) | The zone's checkout only | Permanently, one per zone |
-| RWT | Sparse, as narrow as the request needs | None. Its queries go to its ZWT's index | Until its work joins the zone |
+| RWT | Sparse, as narrow as the request needs | Its own, seeded (lazily today), never the ZWT's, so a lead's own edits answer right; removed with the folder (Bob, 2026-11-19, creator #4873) | Until its work joins the zone |
 
 alphaLLM keeps its own plain git clone and does not use jj.
 
@@ -185,8 +185,8 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
 2. **Git attributes.** jj ignores them. codeteam's `DECISIONS.md`, `CHANGELOG.md` and `*_CHANGELOG.md` files, and moot's `CHANGELOG.md` files, merge without conflict only because of `merge=union` rules; codeteam's are in `.git/info/attributes`, not `.gitattributes`. Settled (Bob, 2026-11-11): the landing script and the Stage 6 move run a jj merge tool `union` (`git merge-file -p --union`) on each conflicted path that `git check-attr merge` reports as `union`, and only those; any other conflict goes back to the zone. Still open: moot's audio and video use LFS, and its scripts use `eol=lf`.
 3. **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
    - rule 3: an index may cover a sparse folder's paths only;
-   - rule 7: the hook sends an RWT's queries to its ZWT;
-   - rule 11: an RWT never gets an index copied in.
+   - rule 7: the hook sends a folder's queries to its own git root, so an RWT queries its own index, never its ZWT's;
+   - rule 11: an RWT's first query copies in an index from a sibling (the nearest complete one, which may be the full integration index), and that copy is kept. That copy is a sibling's whole index, so it may cover paths outside the RWT's sparse set; whether that is allowed is open with Bob (Q-rwt-seed-scope). The index is unregistered and deleted when the folder goes (Bob, 2026-11-19, creator #4873: each tree keeps its own seeded index; creator #5970: lazy seeding works).
 4. **Not tested:** making several folders at the same moment (jj bug, closed 16 October; fix in 0.47.1 not confirmed); moving a ZWT whose files have changed since its last jj command; Watchman on moot's size.
 5. jj 0.47.1 is installed; team mortar runs this flow live.
 
