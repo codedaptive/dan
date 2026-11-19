@@ -15,6 +15,7 @@ import math
 from .build_shown import build_shown
 from .class_chips import class_chips
 from .job_strip import job_strip
+from .milestone_rows import milestone_rows
 from .teams_chips import teams_chips
 
 SPARK = "▁▂▃▄▅▆▇█"
@@ -456,6 +457,7 @@ def _team_box(t, now, current, width, motion, flash):
         # Padded here whether it flashes or not: the flash then covers the row's closing `…`, and motion on and
         # off keep the same segments.
         rows.append(_tag(_pad(row, width - 4), f"~flash:{name}:{max(ids)}" if ids else None))
+    rows += [_pad(row, width - 4) for row in milestone_rows(t, width - 4)]
     beat = _num(t.get("heartbeat_age_s"))
     right = (_c("● up", "green") + _c(" · loop ", "dim")
              + _c(_dur(beat), "amber" if beat is None else "salmon" if beat > HEARTBEAT_RED_S else "dim")) if t.get("state") == "up" else _c(_team_state(t), "salmon")
