@@ -8,8 +8,8 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
     """A moved zone's conflicts go to its coordinator; its squash out (change_id, read before the move) keeps its
     approval when unchanged (settled S-3). A changed squash keeps its approval when kept_approval keeps it (only
     Kong's recorded fix since the commit he reviewed, S-64), else goes to Kong; a jj failure in that check
-    goes to Kong too, rather than raising and stopping the later zones' moves. A pending squash (not approved yet)
-    needs nothing."""
+    goes to Kong too, rather than raising and stopping the later zones' reports and the moves record. A pending
+    squash (not approved yet) needs nothing."""
     if move.squash == "conflicted" or move.conflicts:
         where = "; ".join(f"{commit} {', '.join(paths)}" for commit, paths in move.conflicts.items()) or move.squash_commit
         team.notify(host.zone_coordinator(team, key.removeprefix("zone/")), "REQUEST",
