@@ -6,8 +6,9 @@ lock file. Only the oldest ticket whose process is alive may take the lock; a de
 removed. The holder's ticket stays while it holds the lock and goes when the block ends.
 
 The flock remains the exclusion: a holder that dies still frees it, and a runner on older code that only flocks can
-never run beside one using this lock. Limit: a dead waiter whose pid is reused by a live process keeps its ticket,
-and so its place, until that process ends.
+never run beside one using this lock. Limits: liveness is os.kill(pid, 0), so a dead waiter whose pid is reused by a
+live process keeps its ticket, and so its place, until that process ends; and a killed waiter its living parent has
+not reaped (a zombie) counts as alive until it is reaped.
 """
 
 import fcntl
