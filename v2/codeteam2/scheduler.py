@@ -759,8 +759,8 @@ class Runtime:
         """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
         that agent, not the session): then False. plan passes over a lane recorded in a subagent's view or with a
         draft until the tick clears the record (its screen read, or the session no longer running; DECISIONS 104).
-        reason: "asked" (sleep, down) stops background work too; "idle" and "swap" leave a session that has
-        background work running (see confirm_exit)."""
+        reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle" and "swap" leave a
+        session whose background work runs (see confirm_exit)."""
         if self.screen_hold(s, st, esc_ok=True):
             return False
         try:
@@ -774,7 +774,9 @@ class Runtime:
 
     def confirm_exit(self, s: Session, st):
         """Claude asks before /exit when background work runs (a lane's mail watcher): the first
-        choice is "Exit and stop tasks". Answer it only when that is the dialog on screen."""
+        choice is "Exit and stop tasks". Answer it only when that is the dialog on screen. A stop_reason of
+        "asked" answers it (the work stops with the session); "sleep", "idle" and "swap" cancel the exit and leave
+        the session alone for BG_HOLD_S."""
         st.setdefault(s.key, {})["exit_confirmed"] = True
         try:
             screen = self.herdr.agent_read(s.agent, lines=20)
@@ -783,8 +785,8 @@ class Runtime:
             return
         if "Background work is running" in screen and "Exit and stop tasks" in screen:
             rec = st.setdefault(s.key, {})
-            if rec.get("stop_reason") in ("idle", "swap"):
-                # Ended only for idleness: its background work (a run, a build, its own land) matters more.
+            if rec.get("stop_reason") in ("sleep", "idle", "swap"):
+                # Not a forced end: its background work (a run, a build, its own land) matters more.
                 # Cancel the exit and leave it for BG_HOLD_S.
                 self.herdr.agent_send_keys(s.agent, "esc")
                 rec.update({"stopping_at": None, "bg_until": ts() + BG_HOLD_S})
