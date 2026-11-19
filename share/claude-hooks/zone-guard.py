@@ -51,7 +51,7 @@ import time
 from pathlib import Path
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
-from make_dir_modules import make_dir_modules                    # the module files a dotted DIR names (D577)
+from make_dir_modules import make_dir_modules                    # the paths a relative DIR names (D577)
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
 
 HOME = Path.home()
@@ -573,8 +573,8 @@ def check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: st
     """Check DIR against lane boundaries; return True for a DIR containing '$'.
 
     True makes the caller skip the own-Makefile and target checks as well. A relative
-    DIR with no '/' that is no path under the base folder and is a comma list of dotted
-    Python names is judged item by item by the module file each names (make_dir_modules).
+    DIR is judged by the paths make_dir_modules gives: the DIR itself, or for a comma
+    list of dotted Python names the module file each item names, refused item by item.
     """
     if "DIR" in vars_:
         d = vars_["DIR"].strip().rstrip("/") or "."
@@ -584,20 +584,11 @@ def check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: st
             if classify(resolve(d, root)) == "outside":
                 deny(f"make DIR={d}")
         else:
-            check_make_dir_rel(d, mdir if (rel_m and in_zone_rel(rel_m)) else root, root)
+            base = mdir if (rel_m and in_zone_rel(rel_m)) else root
+            for item, f in make_dir_modules(d, base):
+                if f is None or not in_zone_rel(os.path.relpath(resolve(f, base), root)):
+                    deny(f"make DIR={item}")
     return False
-
-
-def check_make_dir_rel(d: str, base: str, root: str) -> None:
-    """Refuse a relative DIR outside the zone: a path, or each dotted module it names."""
-    modules = None if "/" in d or os.path.exists(os.path.join(base, d)) else make_dir_modules(d, base)
-    if modules is None:
-        if not in_zone_rel(os.path.relpath(resolve(d, base), root)):
-            deny(f"make DIR={d}")
-        return
-    for item, f in modules:
-        if f is None or not in_zone_rel(os.path.relpath(resolve(f, base), root)):
-            deny(f"make DIR={item}")
 
 
 def check_make(args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
