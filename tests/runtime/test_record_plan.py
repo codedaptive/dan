@@ -1,24 +1,13 @@
-import importlib.util
 import io
-import sys
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def module(monkeypatch):
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec = importlib.util.spec_from_file_location(
-        "record_plan", ROOT / "bin" / "land_v55" / "session" / "record_plan.py",
-    )
-    module = importlib.util.module_from_spec(spec)
+def module(load_session_module):
     writer = io.StringIO()
     opened = MagicMock()
     opened.__enter__.return_value = writer
@@ -28,12 +17,11 @@ def module(monkeypatch):
     clock.now.return_value.astimezone.return_value = datetime(
         2026, 11, 18, 8, 0, tzinfo=timezone(timedelta(hours=-6)),
     )
-    module.host = SimpleNamespace(
+    module = load_session_module("record_plan", SimpleNamespace(
         Path=Mock(return_value=path),
         datetime=clock,
         plan_record_path=Mock(return_value="/w/t/.test-record-preflight-plan.jsonl"),
-    )
-    spec.loader.exec_module(module)
+    ))
     module.writer = writer
     module.path = path
     return module

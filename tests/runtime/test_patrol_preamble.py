@@ -26,15 +26,8 @@ V55 = (
 
 
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "patrol_preamble", ROOT / "bin" / "land_v55" / "session" / "patrol_preamble.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(land_v55=lambda t: False)
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(load_session_module):
+    return load_session_module("patrol_preamble", SimpleNamespace(land_v55=lambda t: False))
 
 
 @pytest.fixture(scope="module")

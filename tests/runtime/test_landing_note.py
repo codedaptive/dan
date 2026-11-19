@@ -1,12 +1,9 @@
-import importlib.util
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 V55_NOTE = (
     "\n\nOn a team that lands with codeteam-land (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
     "`main` holds proven code and moves only when the landing script publishes a squash (G8); "
@@ -35,14 +32,9 @@ def team():
 
 
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location("landing_note", ROOT / "bin" / "land_v55" / "session" / "landing_note.py")
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(landing=lambda t: True, land_v55=lambda t: True,
-                                  landing_branch=lambda t: "landed-x")
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(load_session_module):
+    return load_session_module("landing_note", SimpleNamespace(
+        landing=lambda t: True, land_v55=lambda t: True, landing_branch=lambda t: "landed-x"))
 
 
 def test_non_landing_team_has_no_note(module, team):

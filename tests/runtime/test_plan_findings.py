@@ -1,22 +1,11 @@
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def findings():
-    spec = importlib.util.spec_from_file_location(
-        "plan_findings", ROOT / "bin/land_v55/session/plan_findings.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace()
-    spec.loader.exec_module(module)
-    return module.plan_findings
+def findings(load_session_module):
+    return load_session_module("plan_findings", SimpleNamespace()).plan_findings
 
 
 MISSING = {"kind": "missing-plan", "where": "/tree", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}

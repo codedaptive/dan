@@ -1,28 +1,15 @@
-import importlib.util
 import subprocess
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "codegraph_run", ROOT / "bin" / "land_v55" / "session" / "codegraph_run.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(
+def module(load_session_module):
+    return load_session_module("codegraph_run", SimpleNamespace(
         subprocess=SimpleNamespace(run=Mock(), TimeoutExpired=subprocess.TimeoutExpired)
-    )
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+    ))
 
 
 def test_run_passes_argv_and_returns_process_result(module):

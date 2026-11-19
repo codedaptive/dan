@@ -1,16 +1,13 @@
-import importlib.util
 import io
 import json
 import posixpath
 import re
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 RECORD = "/team/land/wo/job.json"
 STORE = "/team/land/findings/job.json"
 TEMP = "/team/land/findings/.job.json.tmp"
@@ -21,7 +18,7 @@ Y = {"kind": "unplanned-file", "where": "y", "what": "y is unplanned"}
 
 
 @pytest.fixture
-def env():
+def env(load_session_module):
     files = {RECORD: json.dumps({"tree": "/tree", "bookmark": "base", "zone": "cli"})}
     writes = []
     events = []
@@ -89,10 +86,7 @@ def env():
         plan_record_path=Mock(return_value=PLAN), plan_findings=rows, re=re,
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
-    spec = importlib.util.spec_from_file_location("plan_check", ROOT / "bin/land_v55/session/plan_check.py")
-    module = importlib.util.module_from_spec(spec)
-    module.host = host
-    spec.loader.exec_module(module)
+    module = load_session_module("plan_check", host)
     module.fcntl = SimpleNamespace(flock=flock, LOCK_EX=8)
     return SimpleNamespace(module=module, host=host, files=files, writes=writes,
                            events=events, out=out, err=err, t=SimpleNamespace(root="/team", product="demo"))

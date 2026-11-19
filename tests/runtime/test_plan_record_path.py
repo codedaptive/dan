@@ -1,24 +1,11 @@
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def module(monkeypatch):
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec = importlib.util.spec_from_file_location(
-        "plan_record_path", ROOT / "bin" / "land_v55" / "session" / "plan_record_path.py",
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace()
-    spec.loader.exec_module(module)
-    return module
+def module(load_session_module):
+    return load_session_module("plan_record_path", SimpleNamespace())
 
 
 @pytest.mark.parametrize(
