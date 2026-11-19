@@ -55,6 +55,8 @@ def setup(monkeypatch):
     add = Mock(side_effect=lambda *args, **kwargs: events.append("add"))
     flock = Mock(side_effect=lambda *args: events.append("flock"))
     monkeypatch.setitem(cl.ensure_zone_folder.__globals__, "open", Mock(return_value=Lock()))
+    prepare = Mock(side_effect=lambda *args: events.append("prepare"))
+    monkeypatch.setattr(cl, "prepare", prepare)
     monkeypatch.setattr(cl, "seed_folder", seed)
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
@@ -81,8 +83,8 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder", add)
     monkeypatch.setattr(cl, "fcntl", SimpleNamespace(flock=flock, LOCK_EX=fcntl.LOCK_EX))
     monkeypatch.setattr(cl, "nullcontext", nullcontext)
-    monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(), exclude=Mock()))
-    return SimpleNamespace(team=team, folder=folder, seed=seed, add=add, events=events,
+    monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(), exclude=Mock(side_effect=lambda *args: events.append("exclude"))))
+    return SimpleNamespace(team=team, folder=folder, seed=seed, add=add, prepare=prepare, events=events,
                            calls=calls, current=current, zit=zit)
 
 
@@ -103,7 +105,15 @@ def test_missing_zone_is_seeded_after_lock_exit(setup):
     assert folder is setup.folder
     assert bookmark == "zone/app"
     setup.seed.assert_called_once_with(setup.team, setup.folder)
-    assert setup.events == ["flock", "add", "exit", "seed"]
+    setup.prepare.assert_called_once_with(setup.team, setup.folder)
+    assert setup.events == ["flock", "add", "exit", "prepare", "exclude", "seed"]
+
+
+def test_existing_folder_is_prepared_after_lock_exit_before_seed(setup):
+    setup.folder.present = True
+    cl.ensure_zone_folder(setup.team, "app", sentinel.cfg)
+    setup.prepare.assert_called_once_with(setup.team, setup.folder)
+    assert setup.events.index("exit") < setup.events.index("prepare") < setup.events.index("seed")
 
 
 def test_existing_folder_adds_only_missing_paths_under_both_locks(setup):

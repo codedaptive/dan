@@ -4,7 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
-    """A request folder from the zone's folder, and its record. No warm clone, prepare or index: §3."""
+    """A request folder from the zone's folder, and its record. No warm clone or index (§3); the manifest's [land]
+    prepare runs in it."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
@@ -23,6 +24,9 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
         if not path.exists():
             team.wo_file(wo).unlink()
         raise
+    # Before the exclude, as the git cut does, so the build output prepare brings is marked. A failed prepare exits
+    # through die and leaves the folder and its record, which folder-remove --force retires.
+    host.prepare(team, path)
     # Q-58, S-11: marks, best effort, the request folder's build output that exists now;
     # the hourly sweep marks what builds make later.
     host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(path))
