@@ -1,8 +1,9 @@
 """share/codeteam_fifo_lock.py and run_land_check's local tier with real processes on a temp lock (D592): waiters take
 the lock in arrival order, a killed waiter's ticket is removed and does not block the rest, a plain-flock holder (older
-code) and a ticket holder exclude each other, and an error inside the hold removes the ticket. Real processes, flock and
-files are not pure, and the subject is their interplay, so these are zone integration tests (rule 11); the turn rule
-itself is unit-tested in tests/unit/test_codeteam_lock_turn.py. Skipped unless CODETEAM_TEST_GROUP=integration."""
+code) and a ticket holder exclude each other, a file in the tickets folder that is not a ticket is ignored and kept,
+and an error inside the hold removes the ticket. Real processes, flock and files are not pure, and the subject is
+their interplay, so these are zone integration tests (rule 11); the turn rule itself is unit-tested in
+tests/unit/test_codeteam_lock_turn.py. Skipped unless CODETEAM_TEST_GROUP=integration."""
 import fcntl
 import os
 import subprocess
@@ -179,6 +180,22 @@ def test_new_holder_excludes_old_plain_flock_and_keeps_its_ticket(tmp_path, chil
     go.touch()
     finish(child)
     assert not ticket.exists()
+
+
+def test_foreign_files_in_tickets_folder_are_ignored_and_kept(tmp_path):
+    from codeteam_fifo_lock import fifo_lock
+
+    lock = tmp_path / "lock"
+    tickets = tmp_path / "lock.tickets"
+    tickets.mkdir()
+    foreign = [".DS_Store", "1-2.swp", "abc-123", "1-2-3"]
+    for name in foreign:
+        (tickets / name).touch()
+    entered = []
+    with fifo_lock(lock, poll=0.05):
+        entered.append(True)
+    assert entered == [True]
+    assert sorted(p.name for p in tickets.iterdir()) == sorted(foreign)
 
 
 def test_exception_in_critical_section_removes_ticket(tmp_path):

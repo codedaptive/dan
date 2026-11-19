@@ -2,8 +2,9 @@
 
 fcntl.flock alone does not serve waiters in order, so a team could wait hours behind others' repeated suites. Each
 waiter leaves a ticket: an empty file named `<arrival time_ns>-<pid>` in the folder `<lock name>.tickets` beside the
-lock file. Only the oldest ticket whose process is alive may take the lock; a dead waiter's ticket is skipped and
-removed. The holder's ticket stays while it holds the lock and goes when the block ends.
+lock file; any other name in that folder is ignored and kept. Only the oldest ticket whose process is alive may take
+the lock; a dead waiter's ticket is skipped and removed. The holder's ticket stays while it holds the lock and goes
+when the block ends.
 
 The flock remains the exclusion: a holder that dies still frees it, and a runner on older code that only flocks can
 never run beside one using this lock. Limits: liveness is os.kill(pid, 0), so a dead waiter whose pid is reused by a
@@ -13,12 +14,17 @@ not reaped (a zombie) counts as alive until it is reaped.
 
 import fcntl
 import os
+import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from codeteam_lock_turn import lock_turn
+
+# The folder is shared state on a live machine: a name that is not a ticket (.DS_Store, an editor's swap file) is
+# ignored and left in place, never parsed into an error and never removed, since it is not ours.
+_TICKET = re.compile(r"([0-9]+)-([0-9]+)")
 
 
 def _alive(pid: int) -> bool:
@@ -42,7 +48,7 @@ def fifo_lock(lockf: Path, poll: float = 3.0) -> Iterator[None]:
     try:
         ticket.touch()
         while True:
-            tickets = [(int(t), int(pid)) for t, pid in (p.name.split("-") for p in folder.iterdir())]
+            tickets = [(int(m[1]), int(m[2])) for m in (_TICKET.fullmatch(p.name) for p in folder.iterdir()) if m]
             head, dead = lock_turn(tickets, {pid for _, pid in tickets if _alive(pid)})
             for t, pid in dead:
                 (folder / f"{t}-{pid}").unlink(missing_ok=True)
