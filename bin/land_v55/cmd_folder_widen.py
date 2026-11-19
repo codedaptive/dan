@@ -15,6 +15,7 @@ def cmd_folder_widen(team, a):
     rec = team.wo(a.wo)
     if "workspace" not in rec or host.Path(rec["tree"]).resolve() != host.Path(a.tree).resolve():
         return
+    # Outside jj_failures: a ValueError from writing the config (an empty base) is not a folder-widen failure.
     cfg = host.jj_config(team)
     with host.jj_failures(f"folder-widen {a.wo}"):
         added = host.widen_request_folder(team, rec, cfg)

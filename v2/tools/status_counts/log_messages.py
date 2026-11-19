@@ -42,5 +42,4 @@ def _parse(line: str, local_tz: tzinfo) -> tuple[datetime, str, str, set[str]] |
     address = parts[2].split(None, 1)
     if moment is None or len(address) < 2:
         return None
-    recipients = {name.strip() for name in address[1].split(",")}
-    return moment, parts[1].strip(), address[0], recipients
+    return moment, parts[1].strip(), address[0], {name.strip() for name in address[1].split(",")}

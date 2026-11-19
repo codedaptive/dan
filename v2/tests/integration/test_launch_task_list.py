@@ -1,4 +1,6 @@
 """Launch scripts carry only the task list selected for their session."""
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -58,6 +60,41 @@ class LaunchTaskListTests(unittest.TestCase):
         self.team.session = lambda name: session if name == key else None
         path, _ = self.team.write_launch_script(session)
         return path.read_text().splitlines()
+
+    def launched_task_list(self, key, kind):
+        fake = self.root / "fake-claude"
+        fake.write_text('#!/bin/bash\nprintf "%s" "${CLAUDE_CODE_TASK_LIST_ID-UNSET}"\n')
+        fake.chmod(0o755)
+        session = Session(key, "Test", kind, key, self.root)
+        self.team.session = lambda name: session if name == key else None
+        with patch.object(team_module.v1, "CLAUDE_BIN", str(fake)), patch.dict(
+            os.environ, {"CLAUDE_CODE_TASK_LIST_ID": "loop-inherited", "SSH_AUTH_SOCK": "/tmp/dummy-sock"}
+        ):
+            path, _ = self.team.write_launch_script(session)
+            return subprocess.run(["bash", str(path)], env=os.environ.copy(),
+                                  capture_output=True, text=True, check=True).stdout
+
+    def test_on_guard_clears_inherited_task_list(self):
+        self.team.cfg["status_lists"] = True
+        self.t.assistants = {"kong": {"role": "guard"}}
+        self.assertEqual(self.launched_task_list("kong", "staff"), "UNSET")
+
+    def test_on_orchestrator_replaces_inherited_task_list(self):
+        self.team.cfg["status_lists"] = True
+        self.t.assistants = {}
+        self.assertEqual(self.launched_task_list("orc", "staff"), "mortar-milestones")
+
+    def test_off_orchestrator_clears_inherited_task_list(self):
+        self.assertEqual(self.launched_task_list("orc", "staff"), "UNSET")
+
+    def test_empty_overlay_clears_inherited_task_list(self):
+        self.team.cfg.update(status_lists=True, session_env={"orc": {"CLAUDE_CODE_TASK_LIST_ID": ""}})
+        self.t.assistants = {}
+        self.assertEqual(self.launched_task_list("orc", "staff"), "UNSET")
+
+    def test_off_overlay_replaces_inherited_task_list(self):
+        self.team.cfg["session_env"] = {"orc": {"CLAUDE_CODE_TASK_LIST_ID": "own-list"}}
+        self.assertEqual(self.launched_task_list("orc", "staff"), "own-list")
 
     def test_on_orchestrator_exports_milestones(self):
         self.team.cfg["status_lists"] = True
