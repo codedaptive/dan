@@ -115,7 +115,7 @@ home = "/Users/bob/devlop/mortar-backporter"
 
 [v2]
 herdr_session = "codeteam"
-status_lists = true   # the status-lists trial, one day (Bob's objective, 15-OBJECTIVE-status-lists.md:34: "Launch scripts set the two levels for mortar")
+status_lists = true   # the status-lists trial, one day (Bob's objective, ~/dev_docs/forge-design/15-OBJECTIVE-status-lists.md:34: "Launch scripts set the two levels for mortar")
 
 [land]
 enabled = true   # new team (Bob, 2026-11-11)
