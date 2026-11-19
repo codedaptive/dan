@@ -266,7 +266,14 @@ importing it runs no command.
 - `unchanged_since(cwd, change_id, approved, *, config, run=None) -> bool`: the S-3 test (team/settled.md). Runs
   `require_version`, then `interdiff --from <approved> --to <change_id>`; True when it prints nothing, so a squash
   moved by a rebase with no change in content keeps its approval. Empty `change_id` or `approved` raises
-  `ValueError` before any call.
+  `ValueError` before any call. For `land-change` and `approve` it is the first of two keeps; the second is the
+  approval's recorded fix (`kept_approval`; see "The approval and its recorded fix" under bin/codeteam-land).
+  `land-change` also uses it from an approval's `reviewed` commit to hold the landing while Kong's fix is not folded.
+- `fix_diff(cwd, reviewed, fix, *, config, run=None) -> str`: the text of Kong's fix before he folds it. Runs
+  `require_version`, then `diff --from <reviewed> --to <fix>`, and returns jj's output unchanged. With `fix` a change
+  whose parent is `reviewed`, this is the text `interdiff --from <reviewed> --to <change_id>` prints once `fix` is
+  folded into the change. Empty `reviewed` or `fix` raises `ValueError("a reviewed commit and a fix revision are
+  required")` before any call. Defined in share/codeteam_jj_fix_diff.py, loaded by codeteam_jj like `sparse_list`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
   commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
   in `cwd`, then `log --no-graph -r <revision> -T 'change_id ++ " " ++ commit_id ++ "\n"'` in `cwd`. Returns
@@ -410,7 +417,10 @@ importing it runs no command.
   "\n"'`, and when empty `bookmark move <zone> --to <origin>`; then, when `<repo>/.jj/codeteam-squash-<zone>` holds a
   change ID, `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'commit_id ++ " " ++ if(conflict, "conflicted",
   "clean") ++ "\n"'` (empty: `squash` None), and for a clean squash of a zone in `approved`,
-  `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`). A `JjError` in these steps gives
+  `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`; this compares from the approved
+  commit only: before Kong's fix is folded, an approval recorded with `--with-fix` sits at the reviewed commit, so a
+  move gives `"unchanged"` and its re-record carries `reviewed` and `fix`; after the fold `land-change` keeps an
+  approval whose interdiff from its reviewed commit is exactly its recorded fix). A `JjError` in these steps gives
   `"failed"`, releases the lock and goes on to the next zone.
 
 Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=jj_env(config, os.environ, CONFIG_HOME),
@@ -1108,6 +1118,43 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   limit, logs `{"time", "g7": <change>, "commit", "slow_tests"}` to `land/landed.log` and calls
   `report_slow_tests` with stage `G7` and `slow_squash_request`, the same follow-up as G4 (closed by
   `codeteam-land <m> squash <zone> --fixes slow#N`). It is a flag, never a hold, and never raises.
+- **The approval and its recorded fix (SPEC v5.5 §7.3-7.4, S-3, S-64).**
+  - **`codeteam-land <m> approve CHANGE [COMMIT]`** records Kong's approval of CHANGE at COMMIT, which must be its
+    current commit (`how` `review`); without COMMIT it re-records the approval at the current commit when it is kept
+    (below), else exits 3 with `approve <change>: changed since its approval at <commit>; review show
+    --since-approval, then approve <change> <current>`.
+  - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix FIX`** is run by Kong in the same review, before the
+    fold, while his fix is its own jj change FIX on top of the squash. REVIEWED is the squash's current commit, the
+    one he reviewed. It records the approval at REVIEWED, `how` `review-fix`, with `reviewed` REVIEWED and `fix` the
+    text of `codeteam_jj.fix_diff` (`jj diff --from REVIEWED --to FIX`), and prints `approved <id> <reviewed> with
+    the fix <fix>; land-change holds it until the fix is folded`. FIX's tree is the squash's tree after the fold and
+    its parent is REVIEWED, so this text is what `jj interdiff --from REVIEWED --to CHANGE` prints once FIX is
+    folded. The fix is stored as that text because it is exactly what the keep compares and it stays readable after
+    later rewrites of the change. Its refusals, each recording nothing: no REVIEWED, `approve <change>: --with-fix
+    needs the reviewed COMMIT`; REVIEWED not the squash's current commit, `approve <change>: it is at <current>, not
+    <reviewed>; review it again`; FIX's parent not REVIEWED, `approve <change>: fix <fix> is not on <reviewed>; make
+    it a change on top of the squash`; an empty fix text, `approve <change>: <fix> changes nothing since <reviewed>;
+    approve <change> <reviewed>`.
+  - **The record** is `approvals/<change_id>.json`, read by `bin/land_v55/approval_record.py` `approval_record(team,
+    change_id)` (None when missing, unreadable or not a JSON object): `{change_id, commit_id, approved, how,
+    previous}`, plus `reviewed` and `fix` when recorded with `--with-fix`. `save_approval` writes them; a re-record
+    (`re-record`, `re-record-fix`, and S-3's re-record after a zone move) carries the replaced record's `reviewed`
+    and `fix`, and a plain `review` clears them.
+  - **The hold.** While the record has a `reviewed` and a non-empty `fix` and the change is unchanged since
+    `reviewed` (`unchanged_since`: the fix is not folded in yet), `land-change`'s approval check exits 3 with
+    `land-change <change>: held: the fix approved with it at <reviewed> is not folded in yet; fold it into
+    <change_id>, then land it again`, writing nothing (the approval stays recorded). In a batch this is a member
+    refusal: `land_batch` prints `skipped <id>: it waits for the next batch` and lands the rest, so the batch never
+    lands it. Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
+    commit, carrying `reviewed` and `fix`, and the hold still applies.
+  - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, change_id, approved, current, cfg)`, called
+    by `land-change`'s approval check and by `approve CHANGE`, keeps an approval in two ways: S-3, `unchanged_since`
+    from the approved commit (`re-record`, printing `re-recorded <id> <commit> (no change since <approved>)`); or
+    the record has a `reviewed` and a non-empty `fix` and `jj interdiff --from <reviewed> --to <change>` is still
+    exactly that fix (`re-record-fix`, printing `re-recorded <id> <commit> (only the recorded fix since
+    <reviewed>)`). Either way it is re-recorded at the current commit; so after the fold, `land-change` or `approve
+    CHANGE` re-records the approval at the folded commit. Any other change voids it as before: exit 3 with the same
+    text, and Kong reviews it again.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
@@ -1183,4 +1230,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-index_root.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`, `tests/unit/land-v55-kept_approval.py`, `tests/unit/land-v55-check_landing_approval.py`, `tests/unit/land-v55-rerecord_approval.py`, `tests/unit/land-v55-save_approval.py`, `tests/unit/land-v55-approval_record.py`, `tests/unit/land-v55-cmd_approve.py`, `tests/unit/land-v55-index_root.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`, `zone/tests/integration/test_land_v55_kong_fix_real.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`.
