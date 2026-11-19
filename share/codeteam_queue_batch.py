@@ -16,6 +16,7 @@ from pathlib import Path
 
 from codeteam_batch_causes import batch_causes
 from codeteam_batch_landed import batch_landed
+from codeteam_batch_slow_entry import batch_slow_entry
 from codeteam_batch_verdict import batch_verdict
 from codeteam_checkout_notice import checkout_notice
 from codeteam_failing_test_callees import failing_test_callees
@@ -106,12 +107,14 @@ def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool
     return all(result["outcome"] == "PASS" for result in run["results"]), kept
 
 
-def _report_first(team, land, items: list[tuple[Path, dict]], run: dict) -> None:
-    """R-26: the whole batch's slow-tests flag, with the first entry's work order and zone and the batch's files."""
-    first = items[0][1]
-    land.report_slow_tests(team, land.slow_tests_flag(run["results"]),
+def _report_slow(team, land, items: list[tuple[Path, dict]], run: dict) -> None:
+    """R-26: the whole batch's slow-tests flag, every work order in the head, the batch's files, and as source the
+    work order and zone of the entry that brought the slowest step into the run (batch_slow_entry, D583)."""
+    flag = land.slow_tests_flag(run["results"])
+    chosen = batch_slow_entry(flag, [entry for _, entry in items], lambda name: land.step_owner(team, name))
+    land.report_slow_tests(team, flag,
                            ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry)), "Stage 2",
-                           {"wo": first["wo"], "zone": team.wo(first["wo"])["zone"], "stage": 2,
+                           {"wo": chosen["wo"], "zone": team.wo(chosen["wo"])["zone"], "stage": 2,
                             "commit": run["commit"]}, _union(items, "files"))
 
 
@@ -127,7 +130,7 @@ def queue_batch(team, paths: list[Path], land) -> bool:
             passed, kept = _tested(team, land, items, run)
             if not kept:
                 return not run.get("checkout_failed")
-            _report_first(team, land, items, run)
+            _report_slow(team, land, items, run)
             return (batch_landed if passed else batch_verdict)(team, land, kept, run)
     except land.RestartPending:
         return False
