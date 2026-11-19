@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .task_list_env import task_list_env
+from .task_list_unset import task_list_unset
 
 V2_DIR = Path(__file__).resolve().parent.parent
 CT_HOME = V2_DIR.parent
@@ -494,8 +495,7 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
         # task list, so a session given none unsets it.
         # Under v55 an inherited JJ_CONFIG is unset after it, so only the jj wrapper sets it (SPEC v5.5 §11).
         lines.append(f'export PATH="{":".join(v1.session_path_head(t))}:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"')
-        if "CLAUDE_CODE_TASK_LIST_ID" not in env:
-            lines.append("unset CLAUDE_CODE_TASK_LIST_ID")
+        lines += task_list_unset(env)
         if v55:
             lines.append("unset JJ_CONFIG")
         lines.append("exec " + " ".join(shlex.quote(x) for x in [v1.CLAUDE_BIN, *flags]))

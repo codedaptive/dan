@@ -1,4 +1,4 @@
-"""Unit tests for v2's v5.5 launch environment and script compatibility."""
+"""Integration tests for v2's v5.5 launch environment and script compatibility."""
 import sys
 import tempfile
 import unittest
@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from codeteam2 import team as team_module  # noqa: E402
 from codeteam2.team import Session, Team  # noqa: E402
 
