@@ -97,7 +97,7 @@ permission_mode = "bypassPermissions"
 [[assistants]]
 name = "Backporter"
 permission_mode = "auto"   # it pushes to GitHub, as moot's Backporter (moot.toml:146)
-job = "Publisher: releases Temperare from develop: takes a promoted commit once 'findings --open' is empty (rule 12), builds candidate in its release clone, removes the publish-exclude paths, cleans private-terms hits, proves make accept, gets Kong's CLEAR, commits one release on main whose only parent is the previous release, tags it, and pushes main alone to the public repo once one is named"
+job = "Publisher: releases Temperare from develop: takes a promoted commit once 'findings --open' lists nothing, builds candidate on main's tip in its release clone of origin, removes the publish-exclude paths, cleans private-terms hits, proves make accept, gets Kong's CLEAR, commits candidate with main's tip as its only parent, fast-forwards main to it and tags it, pushes main and the tag to origin, and after the first release makes codedaptive/temperare public, develop included (Bob 2026-11-19, Designer-CodeteamJJ #5920)"
 home = "/Users/bob/devlop/temperare-backporter"
 # Bob, 2026-11-19, TM-PUBLISH-PATH (b): "ask codeteam to add you a backporter lane" (Designer-Temperare #4923,
 # Orc-Codeteam #5897). Its standing orders are BACKPORTER.md in its home; roles/assistants/backporter.md names them as its standing orders; on CE work they govern.
