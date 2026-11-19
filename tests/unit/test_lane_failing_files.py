@@ -18,6 +18,17 @@ def test_vitest_failing_files(text, expected):
     assert lane_failing_files(text) == expected
 
 
+@pytest.mark.parametrize('text, expected', [
+    ('\x1b[>4;2m FAIL  src/a.test.ts > g > t\x1b[0m', ['src/a.test.ts']),
+    ('\x1b[38:5:196m FAIL  src/b.test.ts > g > t\x1b[0m', ['src/b.test.ts']),
+    ('\x1b[<1m FAIL  src/c.test.ts > g > t\x1b[0m', ['src/c.test.ts']),
+    ('\x1b[=1m FAIL  src/d.test.ts > g > t\x1b[0m', ['src/d.test.ts']),
+], ids=['greater-than', 'colon', 'less-than', 'equals'])
+def test_vitest_failing_files_strips_full_ecma48_parameters(text, expected):
+    from lane_failing_files import lane_failing_files
+    assert lane_failing_files(text) == expected
+
+
 def test_vitest_failing_files_recorded_pass_has_none():
     from lane_failing_files import lane_failing_files
     # f579c5f62c29c71f4ba75a077fe9b8d729e30322.log:566-567.
