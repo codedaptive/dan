@@ -1,8 +1,9 @@
 #!/opt/homebrew/bin/python3 -u
 """Reach from declared lane deps in a repo with no package manifests (D422, Orc-Codeteam-jj #4183): a lane that
 declares `deps` is reached by its own folders, files and globs and by the zones it names, not by every change; a lane
-without deps, or naming a zone that does not exist, keeps the whole tree. A throwaway tree with no Package.swift or
-Cargo.toml anywhere, as codeteam-jj's."""
+without deps, or naming a zone that does not exist, keeps the whole tree for a code entry; an entry of documents
+alone is its own scope either way (D589). A throwaway tree with no Package.swift or Cargo.toml anywhere, as
+codeteam-jj's, and a second tree of two packages for the documents cases."""
 import importlib.machinery
 import importlib.util
 import shutil
