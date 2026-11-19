@@ -9,12 +9,14 @@ Reads are always fine. Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write (a redirect, tee, cp, mv, rm, ln,
 sed -i, git commit/add/push/checkout/reset...) and either name a harness path or run in a harness folder. A write runs
-in its git command's `-C <dir>` when given, else in the folder of the latest `cd <dir>` earlier in the same command
-(a cd in a pipeline or the background runs in a subshell, so it is not followed), else in the session's cwd.
+in its git command's `-C <dir>` when given, else in the folder part_folders follows the command's `cd`s to (each cd
+taken to succeed; one in a pipeline, a background list or after `cd X ||` moves nothing), else in the session's cwd.
+A redirect's write target is checked in every part, a part running one of codeteam's own tools included.
 
-Its helpers command_words, part_folders and git_folder live in command_words.py, part_folders.py and git_folder.py
-beside this hook: a hyphenated hook can't be imported, so part_folders takes its HOME folder, and both part_folders and
-git_folder take its cwd resolver, as arguments.
+Its helpers live beside this hook, one per file: segments.py (the command's parts; an `&` or `|` of a redirect
+operator such as `2>&1` does not split), redirects.py (a part's words apart from its redirects, and the files those
+write), command_words.py, part_folders.py and git_folder.py. A hyphenated hook can't be imported, so part_folders
+takes its HOME folder, and both part_folders and git_folder take its cwd resolver, as arguments.
 """
 import json
 import os
@@ -27,6 +29,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from command_words import command_words
 from git_folder import git_folder
 from part_folders import part_folders
+from redirects import redirects
+from segments import segments
 
 HOME = Path.home()
 MANIFEST = os.environ.get("CODETEAM_MANIFEST", "")
@@ -84,33 +88,6 @@ PATHS = re.compile(r"""(?:^|[\s='"(>])((?:~|/)[^\s'";|&<>()]+)""")
 
 TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", "codeteam-slot", "codeteam-statusline",
          "make", "cd"}
-SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
-
-
-def segments(cmd):
-    """The parts of a compound command as (seg, words, sep), `sep` the separator after the part ("" for the last),
-    split where the shell splits it: a separator inside quotes (a finding's --what text quoting code, such as
-    `a > b; c | d`) stays in its part (moot #3838, 2026-11-11). Unbalanced quotes: split on every `&&`, `||`, `;`
-    and `|`, quoted or not."""
-    import shlex
-    try:
-        lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|")
-        lex.whitespace_split = True
-        lex.commenters = ""             # a mid-word '#' must not hide what follows (Nagatha, codeteam-jj #3849)
-        tokens = list(lex)
-    except ValueError:
-        pieces = re.split(r"(&&|\|\||;|\|)", cmd)
-        return [(seg, seg.split(), sep) for seg, sep in zip(pieces[::2], pieces[1::2] + [""])]
-    out, words, raw = [], [], []
-    for tok in tokens:
-        if tok in SEPARATORS:
-            out.append((" ".join(raw), words, tok))
-            words, raw = [], []
-        else:
-            words.append(tok)
-            raw.append(shlex.quote(tok) if tok != tok.strip() or " " in tok else tok)
-    out.append((" ".join(raw), words, ""))
-    return out
 
 
 def deny(what):
@@ -150,21 +127,23 @@ def refusal(tool, inp, cwd, roots):
 
 
 def part_target(seg, words, folder, roots):
-    """The harness path one part of a Bash command writes to, or None. A part that runs one of codeteam's own tools
-    (say, watch, push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it: its arguments
-    (the manifest path, a message's words) are never read as writes. The program a part runs is not what it writes
-    either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644), so only the
-    part's arguments and redirects can name a write target. The write runs where the part runs: `folder` (the
-    session's cwd, or that of a `cd` before it, as part_folders follows them), or a git `-C <dir>` in its place. An
-    argument that names a harness path is refused: an absolute or `~` path, or a relative word (not an option; a
-    leading `>` or `>>` dropped) resolved against where the write runs. A write that runs inside the harness is
-    refused too."""
-    words = command_words(words)
-    if not words or os.path.basename(words[0]) in TOOLS or not WRITES.search(seg):
-        return None
-    where = git_folder(words, folder, resolve)
-    named = [m.group(1) for m in PATHS.finditer(" ".join(words[1:]))] + [where]   # the folder before plain words,
-    named += filter(None, (w.lstrip(">") for w in words[1:] if not w.startswith("-")))  # so a refusal names it
+    """The harness path one part of a Bash command writes to, or None. Its redirects come first: each file a redirect
+    writes is checked against `folder`, the folder the part runs in (the session's cwd, or that of a `cd` before it,
+    as part_folders follows them), whatever the part runs. Then the part's other words: a part that runs one of
+    codeteam's own tools (say, watch, push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change
+    to it, so its arguments (the manifest path, a message's words) are never read as writes, nor are those of a part
+    WRITES does not match. The program a part runs is not what it writes either: `~/.local/bin/uv pip install --python
+    <venv>/bin/python` writes into the venv (aimodel #4644). A write runs in `folder`, or a git `-C <dir>` in its
+    place; an argument that names a harness path is refused (an absolute or `~` path, or a relative word that is not
+    an option, resolved against where the write runs), and so is a write that runs inside the harness."""
+    plain, targets = redirects(words)
+    hit = next((t for t in targets if in_harness(resolve(t, folder), roots)), None)
+    plain = command_words(plain)
+    if hit or not plain or os.path.basename(plain[0]) in TOOLS or not WRITES.search(seg):
+        return hit
+    where = git_folder(plain, folder, resolve)
+    named = [m.group(1) for m in PATHS.finditer(" ".join(plain[1:]))] + [where]   # the folder before plain words,
+    named += (w for w in plain[1:] if not w.startswith("-"))                     # so a refusal names it
     return next((p for p in named if in_harness(resolve(p, where), roots)), None)
 
 

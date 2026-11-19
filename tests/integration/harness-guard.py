@@ -128,7 +128,7 @@ def test_git_commit_after_cd_dash_from_harness_is_refused():
 
 
 def test_relative_harness_path_after_cd_outside_is_refused():
-    assert decide("cd {OUT} && rm ../codeteam/teams/moot.toml", cwd="{CT}") == "deny"
+    assert decide("cd {OUT} && rm ../codeteam/teams/moot.toml") == "deny"
 
 
 def test_relative_harness_path_from_outside_cwd_is_refused():
@@ -141,6 +141,66 @@ def test_relative_outside_path_after_cd_outside_is_allowed():
 
 def test_git_commit_after_cd_with_only_options_from_harness_is_allowed():
     assert decide("cd -P && git commit -m x", cwd="{CT}") == "allow"
+
+
+def test_cd_harness_or_cd_outside_keeps_harness_for_commit():
+    assert decide("cd {CT} || cd {OUT}; git commit -m x") == "deny"
+
+
+def test_cd_outside_or_cd_harness_keeps_outside_for_commit():
+    assert decide("cd {OUT} || cd {CT}; git commit -m x", cwd="{CT}") == "allow"
+
+
+def test_cd_outside_or_commit_judges_commit_from_harness():
+    assert decide("cd {OUT} || git commit -m x", cwd="{CT}") == "deny"
+
+
+def test_cd_outside_or_pipeline_judges_commit_from_harness():
+    assert decide("cd {OUT} || true | git commit -m x", cwd="{CT}") == "deny"
+
+
+def test_cd_harness_or_commit_judges_commit_from_outside():
+    assert decide("cd {CT} || git commit -m x") == "allow"
+
+
+def test_cd_in_pipeline_does_not_move_commit_outside():
+    assert decide("cd {OUT} | git commit -m x", cwd="{CT}") == "deny"
+
+
+def test_background_cd_does_not_move_commit_outside():
+    assert decide("cd {OUT} & git commit -m x", cwd="{CT}") == "deny"
+
+
+def test_background_and_list_does_not_move_commit_outside():
+    assert decide("cd {OUT} && true & git commit -m x", cwd="{CT}") == "deny"
+
+
+def test_cd_harness_with_fd_duplication_refuses_commit():
+    assert decide("cd {CT} 2>&1 && git commit -m x") == "deny"
+
+
+def test_cd_outside_with_fd_duplication_allows_commit():
+    assert decide("cd {OUT} 2>&1 && git commit -m x", cwd="{CT}") == "allow"
+
+
+def test_cd_harness_with_write_redirect_refuses_commit():
+    assert decide("cd {CT} >/dev/null && git commit -m x") == "deny"
+
+
+def test_clobber_redirect_into_harness_is_refused():
+    assert decide("echo x >| {CT}/teams/out.txt") == "deny"
+
+
+def test_tool_combined_redirect_into_harness_is_refused():
+    assert decide("{CT}/bin/codeteam-land {M} queue &> {CT}/teams/out.txt") == "deny"
+
+
+def test_tool_fd_duplication_and_pipe_without_write_is_allowed():
+    assert decide("{CT}/bin/codeteam-land {M} queue 2>&1 | tail -3") == "allow"
+
+
+def test_background_cd_then_spaced_redirect_keeps_harness_cwd():
+    assert decide("cd {OUT} & >/dev/null && git commit -m x", cwd="{CT}") == "deny"
 
 
 if __name__ == "__main__":

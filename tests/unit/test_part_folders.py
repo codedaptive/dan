@@ -110,7 +110,7 @@ def test_background_command_after_cd_runs_in_changed_folder():
     assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
         ("cd one", ["cd", "one"], "/work"),
         ("git commit", ["git", "commit"], "/work/one"),
-        ("", [], "/work/one"),
+        ("", [], "/work"),
     ]
 
 
@@ -132,3 +132,100 @@ def test_pipeline_after_cd_runs_both_parts_in_changed_folder():
         ("git a", ["git", "a"], "/work/one"),
         ("git b", ["git", "b"], "/work/one"),
     ]
+
+
+def test_cd_after_stderr_pipe_does_not_carry():
+    parts = [("a", ["a"], "|&"), ("cd one", ["cd", "one"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("a", ["a"], "/work"), ("cd one", ["cd", "one"], "/work"), ("cmd", ["cmd"], "/work")]
+
+
+def test_cd_or_cd_keeps_first_folder():
+    parts = [("cd one", ["cd", "one"], "||"), ("cd two", ["cd", "two"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("cd two", ["cd", "two"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_cd_or_two_cds_keeps_first_folder():
+    parts = [("cd one", ["cd", "one"], "||"), ("cd two", ["cd", "two"], "||"),
+             ("cd three", ["cd", "three"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("cd two", ["cd", "two"], "/work"),
+        ("cd three", ["cd", "three"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_cd_or_cd_or_commit_judges_commit_before_first_cd():
+    parts = [("cd one", ["cd", "one"], "||"), ("cd two", ["cd", "two"], "||"),
+             ("git commit", ["git", "commit"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("cd two", ["cd", "two"], "/work"),
+        ("git commit", ["git", "commit"], "/work")]
+
+
+def test_cd_or_pipeline_judges_both_parts_before_cd_then_carries_cd():
+    parts = [("cd one", ["cd", "one"], "||"), ("a", ["a"], "|"), ("b", ["b"], ";"),
+             ("git commit", ["git", "commit"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("a", ["a"], "/work"), ("b", ["b"], "/work"),
+        ("git commit", ["git", "commit"], "/work/one")]
+
+
+def test_cd_or_command_and_command_carries_first_cd():
+    parts = [("cd one", ["cd", "one"], "||"), ("a", ["a"], "&&"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("a", ["a"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_command_or_cd_carries_cd():
+    parts = [("a", ["a"], "||"), ("cd one", ["cd", "one"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("a", ["a"], "/work"), ("cd one", ["cd", "one"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_command_and_cd_carries_cd():
+    parts = [("a", ["a"], "&&"), ("cd one", ["cd", "one"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("a", ["a"], "/work"), ("cd one", ["cd", "one"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_cd_and_background_command_restores_list_start():
+    parts = [("cd one", ["cd", "one"], "&&"), ("a", ["a"], "&"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("a", ["a"], "/work/one"), ("cmd", ["cmd"], "/work")]
+
+
+def test_background_after_semicolon_keeps_earlier_cd():
+    parts = [("cd one", ["cd", "one"], ";"), ("a", ["a"], "&"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("a", ["a"], "/work/one"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_cd_or_background_restores_list_start():
+    parts = [("cd one", ["cd", "one"], "||"), ("a", ["a"], "&"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one", ["cd", "one"], "/work"), ("a", ["a"], "/work"), ("cmd", ["cmd"], "/work")]
+
+
+def test_cd_skips_fd_duplication():
+    parts = [("cd one 2>&1", ["cd", "one", "2>&1"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one 2>&1", ["cd", "one", "2>&1"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_cd_skips_glued_write_redirect():
+    parts = [("cd one >/dev/null", ["cd", "one", ">/dev/null"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one >/dev/null", ["cd", "one", ">/dev/null"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_cd_skips_separate_write_redirect_operand():
+    parts = [("cd one 2> /dev/null", ["cd", "one", "2>", "/dev/null"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd one 2> /dev/null", ["cd", "one", "2>", "/dev/null"], "/work"), ("cmd", ["cmd"], "/work/one")]
+
+
+def test_cd_with_only_redirect_goes_home():
+    parts = [("cd 2>/dev/null", ["cd", "2>/dev/null"], ";"), ("cmd", ["cmd"], "")]
+    assert list(part_folders(parts, "/work", "/home/user", resolve)) == [
+        ("cd 2>/dev/null", ["cd", "2>/dev/null"], "/work"), ("cmd", ["cmd"], "/home/user")]
+
