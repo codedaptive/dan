@@ -1,4 +1,4 @@
-"""Route package writes under the coordinator contract for R-41 item 2."""
+"""Route package writes under the coordinator contract for R-41 item 2; a ZIT: real folders and a manifest."""
 import importlib.util
 import json
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 
-HOOKS = Path(__file__).resolve().parents[2] / "share/claude-hooks"
+HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 
 
 @pytest.fixture

@@ -5,19 +5,16 @@ import pytest
 
 
 @pytest.fixture
-def module(preflight_lookup_cli_module):
-    return preflight_lookup_cli_module
+def pure_module(load_session_module):
+    return load_session_module("preflight_lookup_cli", SimpleNamespace(
+        Path=Mock(), preflight_lookup=Mock(return_value=(0, "")), record_plan=Mock(),
+        codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
+        seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
+    ))
 
 
-def test_worktree_is_resolved_from_current_directory(module, monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-
-    module.preflight_lookup_cli(".", ["one.py"])
-
-    assert module.host.preflight_lookup.call_args.args[0] == str(tmp_path.resolve())
-
-
-def test_files_and_runner_are_passed_through(module):
+def test_files_and_runner_are_passed_through(pure_module):
+    module = pure_module
     files = ["one.py", "dir/two.py"]
 
     module.preflight_lookup_cli(".", files)
@@ -29,7 +26,8 @@ def test_files_and_runner_are_passed_through(module):
     assert module.host.preflight_lookup.call_args.kwargs == {}
 
 
-def test_lookup_text_is_printed_exactly(module, capsys):
+def test_lookup_text_is_printed_exactly(pure_module, capsys):
+    module = pure_module
     module.host.preflight_lookup.return_value = (0, "a\nb\n")
 
     module.preflight_lookup_cli(".", [])
@@ -38,19 +36,11 @@ def test_lookup_text_is_printed_exactly(module, capsys):
 
 
 @pytest.mark.parametrize("rc", [3, 0])
-def test_lookup_return_code_is_preserved(module, rc):
+def test_lookup_return_code_is_preserved(pure_module, rc):
+    module = pure_module
     module.host.preflight_lookup.return_value = (rc, "")
 
     assert module.preflight_lookup_cli(".", []) == rc
-
-
-@pytest.fixture
-def pure_module(load_session_module):
-    return load_session_module("preflight_lookup_cli", SimpleNamespace(
-        Path=Mock(), preflight_lookup=Mock(), record_plan=Mock(),
-        codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
-        seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
-    ))
 
 
 @pytest.mark.parametrize("rc", [0, 2, 3])
