@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope="module")
@@ -63,3 +63,7 @@ def test_one_children_keep_the_rit_selector_and_drop_team_variables(zt, tmp_path
     assert cmd == ["fixed-python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "pkg"]
     assert env["CODETEAM_RIT_SELECTOR"] == "rit_"
     assert "CODETEAM_MANIFEST" not in env
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
