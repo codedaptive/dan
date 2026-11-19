@@ -74,6 +74,7 @@ import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
+from codeteam_documents_only import documents_only
 from codeteam_carried_check import carried_check
 from codeteam_finding_holds import finding_holds
 from codeteam_reached_roots import doc_entries, reached_roots
@@ -828,21 +829,6 @@ def reach(team, tree, files, base: str | None = None):
 
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
 
-    def manifestless_scope(d):
-        """The scope of zone entry d with no manifest: [d] when d is a document file, or a folder whose every file
-        (outside .git) is one, an empty folder included (D589); else the whole tree. The tree root ("." or "") is
-        never walked."""
-        if d in (".", ""):
-            return ["."]
-        p = root / d
-        if p.is_file():
-            return [d] if p.name.endswith(docs) else ["."]
-        for _, subdirs, names in os.walk(p):
-            subdirs[:] = [x for x in subdirs if x != ".git"]
-            if not all(n.endswith(docs) for n in names if n != ".git"):
-                return ["."]
-        return [d]
-
     def scope(d):
         """A zone folder's scope. Not in this tree: nothing to test. No manifest at the folder but packages one
         folder down (a Rust-only lib's rust/, an app's rust-bench/ and swift-bench/): the folder and each of
@@ -858,7 +844,7 @@ def reach(team, tree, files, base: str | None = None):
                                                                      or (c / "Cargo.toml").exists())) \
             if d not in (".", "") and p.is_dir() else []
         if not kids:
-            return manifestless_scope(d)
+            return documents_only(d, p, docs, Path.is_file, os.walk)
         return [d] + [x for k in kids for x in (zt.scope_dirs(root, f"{d}/{k}", depth=depth) or [])]
     def deps_of(z):
         """The zones z names; under reach = "chain" also the zones they name, and so on."""
@@ -4148,8 +4134,9 @@ def tell_dependents(team, rec, landed, docs):
     A lab never promotes, so there every dependent zone gets the line, open work order or not (D468).
     No message; nothing is woken (Bob, 2026-11-09). Its coordinator reads the file at start-up and empties it.
     The dependents are what the zone's own owned folders and files reach (its globs left out), in the work order's
-    tree while it is there, else the repo: a SPEC or INTERFACE under docs/ is in no zone's scope and reaches nothing
-    (D486), so the work order's recorded reach cannot name them. A zone that owns only globs uses that reach."""
+    tree while it is there, else the repo: a SPEC or INTERFACE under docs/ outside an owned documents-only entry
+    (D589) is in no zone's scope and reaches nothing (D486), so the work order's recorded reach cannot name them. A
+    zone that owns only globs uses that reach."""
     if not docs:
         return
     open_zones = set() if team.lab else {rec.get("zone") for _, rec in open_records(team)}

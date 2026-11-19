@@ -2664,6 +2664,6 @@ Options not taken: running only the moved test, by name (needs a per-language fi
 - Code folders with no manifest keep the whole tree, and any other file in a folder (a hidden one such as .gitkeep included) makes it code. "." is never walked. A zone's other entries are unchanged. With declared deps nothing changes, as that path already gave such an entry [d].
 - Callers that follow reach (tell_dependents, promotion_coordinators) no longer name a zone for a change it only reached through a documents-only entry.
 - docs/design/SPEC-branch-flow-v5.1.md (its section on reach, "A zone with no manifest anywhere is reached by every change") still states the old rule; that line is the designer's to clarify.
-- Files: bin/codeteam-land (`reach`, its nested `scope` and `manifestless_scope`).
-- Tests: tests/integration/land-reach-direct.py, tests/integration/land-reach-declared.py (integration).
+- Files: bin/codeteam-land (`reach` and its nested `scope`), share/codeteam_documents_only.py (`documents_only`, called from reach's nested `scope`).
+- Tests: tests/integration/land-reach-direct.py, tests/integration/land-reach-declared.py (integration); tests/unit/test_codeteam_documents_only.py (unit).
 Options not taken: (a) leave it and have each team declare `deps` (D422) for every lane that owns a document (it works, but every team pays for a rule that documents should not need); (b) give a documents-only entry no scope at all (a change to the document itself would then not reach its zone's doc checks, if any).
