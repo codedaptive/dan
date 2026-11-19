@@ -1,5 +1,6 @@
 """lane_lines: the patrol's lines for one lane (D580's extraction from patrol.findings). Unit tests: v1's lane_work,
-landing and PATROL_DEAD_MIN are faked; the lines are the contract's literal strings."""
+landing and PATROL_DEAD_MIN are faked (and, for the live-tree cases, its tree helpers); the lines are the contract's
+literal strings."""
 import sys
 import unittest
 from pathlib import Path
