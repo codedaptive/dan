@@ -660,10 +660,19 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
   2. "Q-unit-recheck: no stage change. A unit test covers one function, so another change cannot break it. tests/unit/land-v55-record-race.py drives save_wo, retire_request, cmd_wo_retire and wo_file together on real files: it is an integration test in the wrong group. Nagatha: move it to tests/integration now, then check the rest of tests/unit for tests that drive more than one function or touch files, a process or git, and move those too, with the list in your hand-back."
 - **Not chosen:** for item 1, a larger build-queue budget, and the wait counting as before. For item 2, unit tests in the recheck after landing (Stage 5) or in validation (Stage 6).
 - **Changes:** for the 15-minute limit a step's time is its `seconds` less its `queued` in the landing record (production D433); before, the wait counted. The ruling does not name the five-minute target for tests/integration (R-29 item 5, R-33 item 2), whose proof creator #1552 set as the landing records on main, whatever else is running. Item 2 applies R-29 item 1 and rule 11 ("a test in the wrong group is moved when it is seen").
+- **Follow-up owner (Bob's Q-slow-owner (b), via the creator, #4612, 2026-11-17; production D548):** when the slowest
+  tests' zone holds no file the landing changed, the follow-up goes to the work order's own zone, whose change made the
+  landing wide.
+- **As built at production 929dd2c (D553-D565):** the 15 minutes count the union of the test steps' run intervals
+  (D564): steps that ran side by side count once, serial ones add, and queue waits are still left out. The flag is
+  made at `land`, once per batch at queue-run, and once per Stage 5 recheck batch.
+- **Recheck follow-up (creator #4708, deciding Orc-Codeteam #4684 under Bob's rules, 2026-11-17; production D566):**
+  "A recheck opens a slow follow-up only if the same work order's Stage 2 was also over 15 minutes; otherwise the
+  flag line says load."
 - **Build time (creator for Bob, #4838, Q-r26-build (b), 2026-11-18; production D585):** "a cold build is not test
-  run time. zone-tool times the build apart, and R-26 counts only the tests' run." Once merge-production-1119b lands, a test step's record carries
-  `build_seconds`, and the 15-minute measure (`step_run_seconds`, bin/codeteam-land) leaves it out as it leaves out the queue wait. Carried from production's
-  R-26 at 2e9bdaf (Orc-Codeteam-jj #5840; Kong merge-production-1119b#17).
+  run time. zone-tool times the build apart, and R-26 counts only the tests' run." A test step's record carries
+  `build_seconds`, and the 15-minute measure (`step_run_seconds`, bin/codeteam-land) leaves it out as it leaves out the queue wait. This item and the three above
+  are carried from production's R-26 at 2e9bdaf (Orc-Codeteam-jj #5840 and #5844; Kong merge-production-1119b#17).
 - **Fits the spec:** SPEC v5.5 names no time limit, and item 2 changes no stage; no spec text changes.
 - **Done by:** team codeteam (Orc-Codeteam), the flag and the follow-up order in production; Orc-Codeteam-jj, carrying them into v5.5's landing through the lane that owns bin/codeteam-land (zone after the lane cut) once production has them; Nagatha, the move and the check of the rest of tests/unit, with the list in her hand-back; Designer-CodeteamJJ, this entry (work order r35-run-time-unit-group).
 
