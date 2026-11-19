@@ -11,12 +11,22 @@ Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that w
 sed -i, git commit/add/push/checkout/reset...) and either name a harness path or run in a harness folder. A write runs
 in its git command's `-C <dir>` when given, else in the folder of the latest `cd <dir>` earlier in the same command,
 else in the session's cwd.
+
+Its helpers command_words, part_folders and git_folder live in command_words.py, part_folders.py and git_folder.py
+beside this hook: a hyphenated hook can't be imported, so the helpers take its HOME folder and its cwd resolver as
+arguments.
 """
 import json
 import os
 import re
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from command_words import command_words
+from git_folder import git_folder
+from part_folders import part_folders
 
 HOME = Path.home()
 MANIFEST = os.environ.get("CODETEAM_MANIFEST", "")
@@ -130,45 +140,11 @@ def refusal(tool, inp, cwd, roots):
         p = inp.get("file_path") or inp.get("notebook_path")
         return f"{tool} of `{p}`" if p and in_harness(resolve(p, cwd), roots) else None
     if tool == "Bash":
-        hit = next((t for seg, words, folder in part_folders(inp.get("command") or "", cwd)
+        hit = next((t for seg, words, folder
+                    in part_folders(segments(inp.get("command") or ""), cwd, str(HOME), resolve)
                     if (t := part_target(seg, words, folder, roots))), None)
         return f"a command that writes and names `{hit}`" if hit else None
     return None
-
-
-def command_words(words):
-    """One part's words from the program it runs on: its VAR=value prefixes dropped."""
-    start = next((i for i, w in enumerate(words) if "=" not in w or w.startswith(("/", "~", "."))), len(words))
-    return words[start:]
-
-
-def part_folders(cmd, cwd):
-    """Each part of a compound command with the folder it runs in: the session's cwd until a `cd <dir>` part, then
-    that dir (resolved against the folder before it) for the parts after it. A `cd` with no dir (bare, or options
-    only) goes to HOME, as the shell does; `cd -` (OLDPWD) is not tracked and leaves the folder as it is."""
-    folder = cwd
-    for seg, words in segments(cmd):
-        yield seg, words, folder
-        args = command_words(words)
-        if not args or args[0] != "cd":
-            continue
-        dirs = [a for a in args[1:] if a == "-" or not a.startswith("-")]
-        if not dirs:
-            folder = str(HOME)
-        elif dirs[-1] != "-":
-            folder = resolve(dirs[-1], folder)
-
-
-def git_folder(words, folder):
-    """The folder a git command writes in: each leading `-C <dir>` in turn, resolved against the one before it.
-    Any other command, or git without -C, runs in `folder`."""
-    if not words or os.path.basename(words[0]) != "git":
-        return folder
-    i = 1
-    while i + 1 < len(words) and words[i] == "-C":
-        folder = resolve(words[i + 1], folder)
-        i += 2
-    return folder
 
 
 def part_target(seg, words, folder, roots):
@@ -183,7 +159,7 @@ def part_target(seg, words, folder, roots):
     words = command_words(words)
     if not words or os.path.basename(words[0]) in TOOLS or not WRITES.search(seg):
         return None
-    where = git_folder(words, folder)
+    where = git_folder(words, folder, resolve)
     named = [m.group(1) for m in PATHS.finditer(" ".join(words[1:]))] + [where]   # the folder before plain words,
     named += filter(None, (w.lstrip(">") for w in words[1:] if not w.startswith("-")))  # so a refusal names it
     return next((p for p in named if in_harness(resolve(p, where), roots)), None)
