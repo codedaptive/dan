@@ -128,14 +128,14 @@ def test_orc_delivery_failed_landing(monkeypatch):
 def test_orc_delivery_moved_zone_conflicts():
     team = SimpleNamespace(notify=Mock(), c=lambda key, default: default)
     move = SimpleNamespace(squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
-    cl.report_moved_zone(team, "zone/orc", move, "main", None)
+    cl.report_moved_zone(team, "zone/orc", move, "main", None, Path("cfg"))
     team.notify.assert_called_once_with("orc", "REQUEST", "zone/orc has conflicts after the move onto main: c1 a.py")
 
 
 def test_orc_delivery_moved_zone_conflicts_configured():
     team = SimpleNamespace(notify=Mock(), c=lambda key, default: {"orchestrator": "Orc-X"}.get(key, default))
     move = SimpleNamespace(squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
-    cl.report_moved_zone(team, "zone/orc", move, "main", None)
+    cl.report_moved_zone(team, "zone/orc", move, "main", None, Path("cfg"))
     team.notify.assert_called_once_with("Orc-X", "REQUEST", "zone/orc has conflicts after the move onto main: c1 a.py")
 
 
