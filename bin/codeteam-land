@@ -828,19 +828,20 @@ def reach(team, tree, files, base: str | None = None):
 
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
 
-    def documents(d):
-        """Zone entry d is a document file, or a folder whose every file (outside .git) is one; an empty folder
-        counts. The tree root ("." or "") never counts, so it is never walked."""
+    def manifestless_scope(d):
+        """The scope of zone entry d with no manifest: [d] when d is a document file, or a folder whose every file
+        (outside .git) is one, an empty folder included (D589); else the whole tree. The tree root ("." or "") is
+        never walked."""
         if d in (".", ""):
-            return False
+            return ["."]
         p = root / d
         if p.is_file():
-            return p.name.endswith(docs)
+            return [d] if p.name.endswith(docs) else ["."]
         for _, subdirs, names in os.walk(p):
             subdirs[:] = [x for x in subdirs if x != ".git"]
             if not all(n.endswith(docs) for n in names if n != ".git"):
-                return False
-        return True
+                return ["."]
+        return [d]
 
     def scope(d):
         """A zone folder's scope. Not in this tree: nothing to test. No manifest at the folder but packages one
@@ -857,7 +858,7 @@ def reach(team, tree, files, base: str | None = None):
                                                                      or (c / "Cargo.toml").exists())) \
             if d not in (".", "") and p.is_dir() else []
         if not kids:
-            return [d] if documents(d) else ["."]
+            return manifestless_scope(d)
         return [d] + [x for k in kids for x in (zt.scope_dirs(root, f"{d}/{k}", depth=depth) or [])]
     def deps_of(z):
         """The zones z names; under reach = "chain" also the zones they name, and so on."""
