@@ -12,7 +12,7 @@ _LINE = re.compile(r"(Test Files|Tests)\s+(\d+ [A-Za-z]+(?: [A-Za-z]+)*(?: \| \d
 
 
 def lane_vitest_summary(line: str) -> tuple[str, dict[str, int]] | None:
-    """(label, {words: count}) when line, colour stripped and stripped, is a whole vitest summary line; else None."""
+    """(label, {words: count}) when line, colour stripped and whitespace stripped, is a whole vitest summary line; else None."""
     m = _LINE.fullmatch(lane_strip_colour(line).strip())
     if m is None:
         return None
