@@ -24,7 +24,7 @@ orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 5
 backup = true
 branch_allow = ["unit/*"]
-branch_keep = ["main", "candidate"]   # the Backporter's stable branch and its working branch (BACKPORTER.md)
+branch_keep = ["main"]   # the Backporter's release line (BACKPORTER.md); its candidate branch lives in its release clone
 gate = "test ! -f Cargo.toml || cargo check --all-targets"
 
 [env]
