@@ -34,7 +34,9 @@ def run_guard(tmp_path, monkeypatch, capsys):
                    "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
     for name in ORC_HELPERS:
         shutil.copyfile(HOOKS / name, hooks / name)
-    shutil.copyfile(HOOKS.parent / "lane_own_owns.py", share / "lane_own_owns.py")
+    (share / "lane_own_owns.py").write_text(
+        "def lane_own_owns(*args, **kwargs):\n    raise AssertionError('unexpected lane_own_owns')\n"
+    )
     (share / "lane_walls.py").write_text(
         "OWNED_DOC_DIRS = ()\n"
         "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"
