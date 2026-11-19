@@ -1,4 +1,4 @@
-"""Unit tests for v2's v5.5 launch environment and script compatibility."""
+"""Integration tests for v2's v5.5 launch environment and script compatibility."""
 import sys
 import tempfile
 import unittest
