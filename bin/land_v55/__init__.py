@@ -20,9 +20,10 @@ squashes (§7.1) and withdraws a squash still out, with its reason (squash-withd
 squash, or sends its findings back to the zone (§7.3-7.4). An approval holds at a later commit of the change while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
-(kept_approval, over approval_record; land-change, approve and a zone move's report_moved_zone keep it this way);
-land-change holds the change until the fix is folded; anything else voids it. Each command writes the team's jj config first
-(S-4) and gives its path to the library's jj calls (zit_lock takes none). The library keys a zone's ZIT lock and its
+(kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
+report_moved_zone calls, keep it this way); land-change holds the change until the fix is folded; anything else voids
+it. Each command writes the team's jj config first (S-4) and gives its path to the library's jj calls (zit_lock takes
+none). The library keys a zone's ZIT lock and its
 S-2 squash record by the zone string it is given, so zit, squash and squash-withdraw, which name a zone, give it as its
 bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
