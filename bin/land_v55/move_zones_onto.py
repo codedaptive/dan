@@ -21,7 +21,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
             team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {move.error}")
         else:
             print(f"{key}: {move.status}")
-            host.report_moved_zone(team, key, move, base, squashes.get(key))
+            host.report_moved_zone(team, key, move, base, squashes.get(key), cfg)
     path = team.dir / host.MOVES_FILE
     if later:
         host.save_record(path, later)

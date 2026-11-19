@@ -264,6 +264,8 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     pending(landing, [])
     squash(landing, "web", "webchange", "webold")
     path = approve(landing, "webold", "webchange")
+    if state == "changed":
+        landing.answers[("interdiff", "--from", "webold", "--to", "webchange")] = "changed\n"
     publish_fake(monkeypatch)
     conflicts = {"badcommit": ("web/b.py",)} if state == "conflicted" else {}
     moves = Mock(return_value={"zone/web": jj.ZoneMove("moved", conflicts, state, "webnew", None)})
