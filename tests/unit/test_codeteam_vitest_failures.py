@@ -21,6 +21,12 @@ def test_test_failure_with_color_or_optional_project(line, expected):
     assert vitest_failures(line) == expected
 
 
+@pytest.mark.parametrize("code", ["\x1b[38:5:196m", "\x1b[<1m", "\x1b[=3h", "\x1b[>4;2m"])
+def test_colour_codes_with_any_parameter_byte_are_stripped(code):
+    line = f"{code} FAIL \x1b[0m {code}src/a.test.ts\x1b[0m > group > case one"
+    assert vitest_failures(line) == [("src/a.test.ts", "src/a.test.ts > group > case one")]
+
+
 @pytest.mark.parametrize("line", [
     " FAIL  src/broken.test.ts [ src/broken.test.ts ]",
     " FAIL   engine  src/broken.test.ts [ src/broken.test.ts ]",
