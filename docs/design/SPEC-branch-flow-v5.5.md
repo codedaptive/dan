@@ -186,7 +186,7 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
 3. **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
    - rule 3: an index may cover a sparse folder's paths only;
    - rule 7: the hook sends a folder's queries to its own git root, so an RWT queries its own index, never its ZWT's;
-   - rule 11: an RWT's first query copies in an index from a sibling (the nearest complete one, which may be the full integration index), and that copy is kept; rule 3's sparse-only line binds the indexes v5.5 seeds (integration and zone folders), not an RWT's copied one. The index is unregistered and deleted when the folder goes (Bob, 2026-11-19, creator #4873: each tree keeps its own seeded index; creator #5970: lazy seeding works).
+   - rule 11: an RWT's first query copies in an index from a sibling (the nearest complete one, which may be the full integration index), and that copy is kept. That copy is a sibling's whole index, so it may cover paths outside the RWT's sparse set; whether that is allowed is open with Bob (Q-rwt-seed-scope). The index is unregistered and deleted when the folder goes (Bob, 2026-11-19, creator #4873: each tree keeps its own seeded index; creator #5970: lazy seeding works).
 4. **Not tested:** making several folders at the same moment (jj bug, closed 16 October; fix in 0.47.1 not confirmed); moving a ZWT whose files have changed since its last jj command; Watchman on moot's size.
 5. jj 0.47.1 is installed; team mortar runs this flow live.
 
