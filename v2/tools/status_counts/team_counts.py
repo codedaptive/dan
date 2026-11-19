@@ -7,6 +7,7 @@ import tomllib
 
 from status_counts.lead_traffic import lead_traffic
 from status_counts.log_messages import log_messages
+from status_counts.manifest_roles import manifest_roles
 from status_counts.project_folder import project_folder
 from status_counts.read_records import read_records
 from status_counts.session_name import session_name
@@ -21,33 +22,23 @@ _TOKEN_KEYS = ("input", "output", "cache_read", "cache_write", "calls")
 def team_counts(team: str, team_root: Path, manifest: Path, projects_root: Path,
                 start: datetime, end: datetime, local_tz: tzinfo, home: Path) -> dict:
     config = tomllib.loads(manifest.read_text())
-    product = config["product"]
-    orc = {"orc", "Orc-" + product[:1].upper() + product[1:]}
-    designers = sorted((entry for entry in config.get("assistants", []) if entry.get("role") == "designer"),
-                       key=lambda entry: entry["name"])
-    designer = {entry["name"] for entry in designers}
+    orc, designer, log_paths = manifest_roles(config, team_root)
     sources = [str(manifest)]
-    store = _store_counts(team_root / "team" / "v2" / "messages.db", start, end, orc, designer, sources)
-    log_paths = [team_root / "team" / "general.log", *(_channel_log(team_root, entry) for entry in designers)]
-    lines = [line for path in log_paths if path.is_file() for line in _read_lines(path, sources)]
     transcripts = team_transcripts(projects_root, team, config["repo"], start.timestamp(), home=home)
     lead_ids = {agent["agent_id"] for entry in transcripts for agent in entry["subagents"]
                 if agent["agent_type"] == "request-lead"}
     team_prefix = project_folder(str(home / "devlop" / f"team-{team}")) + "-"
-    sessions = [_session(entry, start, end, lead_ids, team_prefix, sources) for entry in transcripts]
+    # Dict values are built in order, so sources lists the manifest, the store, the log files, then the transcripts.
     return {
         "window": [start, end], "sources": sources, "orc": sorted(orc), "designer": sorted(designer),
-        "messages": {"store": store, "logs": log_messages(lines, start, end, local_tz, orc, designer)},
-        "sessions": [session for session in sessions if session is not None],
+        "messages": {
+            "store": _store_counts(team_root / "team" / "v2" / "messages.db", start, end, orc, designer, sources),
+            "logs": log_messages([line for path in log_paths if path.is_file() for line in _read_lines(path, sources)],
+                                 start, end, local_tz, orc, designer),
+        },
+        "sessions": [session for session in (_session(entry, start, end, lead_ids, team_prefix, sources)
+                                             for entry in transcripts) if session is not None],
     }
-
-
-def _channel_log(team_root: Path, assistant: dict) -> Path:
-    """The assistant's channel log as bin/codeteam's assistant_channel resolves it: a managed assistant with a
-    tier keeps it in its ledger under that tier; an external one, or one with its own home, in team/<name>.log."""
-    if assistant.get("external", False) or not assistant.get("tier"):
-        return team_root / "team" / f"{assistant['name']}.log"
-    return team_root / assistant["tier"] / assistant["name"] / "ledger" / "channel.log"
 
 
 def _store_counts(db: Path, start: datetime, end: datetime, orc: set[str], designer: set[str],
@@ -57,11 +48,12 @@ def _store_counts(db: Path, start: datetime, end: datetime, orc: set[str], desig
     sources.append(str(db))
     connection = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
     try:
-        rows = connection.execute("SELECT ts, sender, target, kind FROM messages").fetchall()
+        return store_messages([{"ts": ts, "sender": sender, "target": target, "kind": kind}
+                               for ts, sender, target, kind
+                               in connection.execute("SELECT ts, sender, target, kind FROM messages").fetchall()],
+                              start, end, orc, designer)
     finally:
         connection.close()
-    keyed = [{"ts": ts, "sender": sender, "target": target, "kind": kind} for ts, sender, target, kind in rows]
-    return store_messages(keyed, start, end, orc, designer)
 
 
 def _read_lines(path: Path, sources: list[str]) -> list[str]:
@@ -85,9 +77,9 @@ def _session(entry: dict, start: datetime, end: datetime, lead_ids: set[str], te
     # session is kept when its subagents were active even if its own transcript was quiet.
     if not subagents and not _any_in_window(records, start, end):
         return None
-    name = session_name(records) or Path(entry["folder"]).name.removeprefix(team_prefix)
     return {
-        "label": f"{name} {entry['session_id'][:8]}", "path": str(entry["path"]),
+        "label": f"{session_name(records) or Path(entry['folder']).name.removeprefix(team_prefix)} "
+                 f"{entry['session_id'][:8]}", "path": str(entry["path"]),
         "lead": lead_traffic(records, start, end, lead_ids),
         "tokens": usage_totals(records, start, end), "subagents": subagents,
     }

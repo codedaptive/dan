@@ -44,7 +44,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
     share = tmp_path / "share"
     hooks = share / "claude-hooks"
     hooks.mkdir(parents=True)
-    for name in ("zone-guard.py", "orc_package_refusal.py", "code_package_folder.py"):
+    for name in ("zone-guard.py", "zone_guard_own_name.py", "orc_package_refusal.py", "code_package_folder.py"):
         shutil.copyfile(HOOKS / name, hooks / name)
     (share / "lane_walls.py").write_text('''\
 import fnmatch
@@ -103,7 +103,7 @@ def refused_by(rel, walls):
     monkeypatch.delenv("CODETEAM_ZONE", raising=False)
     monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.syspath_prepend(str(hooks))
-    for module in (*unused, "lane_walls", "orc_package_refusal", "code_package_folder"):
+    for module in (*unused, "lane_walls", "orc_package_refusal", "code_package_folder", "zone_guard_own_name"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(path):

@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """Contracts for landing rechecks and commit evidence on real boundaries: integration tests (ZIT, rule 11) that run
-tmutil for real (team_env with no TMPDIR in the manifest, itest_checkout's new tree), the real step_results thread pool,
+team_env with no TMPDIR in the manifest, which makes the team's tmp folder (tmutil there is a stub first on PATH: Time
+Machine is a live OS service, S-33), the real step_results thread pool,
 the real landing and findings locks and the recheck runner's flock (the recheck file, recheck_one, cmd_recheck_run), and
 share/codeteam_launchd.py for the service install. The unit tests are in tests/unit/land-v52-recheck.py
 (Orc-Codeteam-jj #4332, D479)."""
@@ -19,8 +20,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from stub_tmutil import stub_tmutil
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+STUB_PATH = f"{stub_tmutil(Path(tempfile.mkdtemp(prefix='land-recheck-stub-')))}:{os.environ.get('PATH', os.defpath)}"
+os.environ["PATH"] = STUB_PATH
 
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_recheck", str(ROOT / "bin" / "codeteam-land"))
@@ -45,7 +50,7 @@ def make_team(root):
 
 
 def test_environment_hang_window():
-    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PATH": STUB_PATH}, clear=True):
         env = cl.team_env(make_team(Path(tmp)), "integration")
     assert env["CODETEAM_HANG_WINDOW"] == "600"
     assert "CODETEAM_HANG_MIN" not in env
@@ -57,11 +62,11 @@ def test_explicit_env_hang_settings_are_kept():
         team = SimpleNamespace(root=Path(tmp) / "root", dir=Path(tmp) / "land", manifest=Path(tmp) / "team.toml",
                                cfg={"hang_min": 7},
                                m={"env": {"CODETEAM_HANG_WINDOW": "2", "CODETEAM_HANG_CPU_PCT": "4"}})
-        with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
+        with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900", "PATH": STUB_PATH}, clear=True):
             env = cl.team_env(team, "unit")
         assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("2", "4")
         team.m = {"env": {"CODETEAM_HANG_CPU_PCT": "4"}}
-        with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
+        with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900", "PATH": STUB_PATH}, clear=True):
             env = cl.team_env(team, "unit")
         assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("420", "4")
 

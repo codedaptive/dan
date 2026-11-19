@@ -1,8 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """Contracts for a recheck whose checkout fails. Integration tests (ZIT, rule 11): the recheck runner and its tick
 take the real stage-admission lock in a temp queue folder, and the runner its own lock and the real Lock on the
-recheck rows; git and the steps are faked. The unit tests are in tests/unit/land-v52-fixes.py
-(Orc-Codeteam-jj #4332, D479)."""
+recheck rows; git and the steps are faked. team_env makes the team's tmp folder with a stub tmutil first on PATH (Time
+Machine is a live OS service, S-33). The unit tests are in tests/unit/land-v52-fixes.py (Orc-Codeteam-jj #4332, D479)."""
 import importlib.machinery
 import importlib.util
 import json
@@ -14,8 +14,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from stub_tmutil import stub_tmutil
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+STUB_BIN = stub_tmutil(Path(tempfile.mkdtemp(prefix="land-v52-fixes-stub-")))
+os.environ["PATH"] = f"{STUB_BIN}:{os.environ.get('PATH', os.defpath)}"
 
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_fixes", str(ROOT / "bin" / "codeteam-land"))

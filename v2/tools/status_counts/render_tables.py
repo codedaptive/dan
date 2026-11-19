@@ -27,31 +27,31 @@ def _messages(messages: dict) -> str:
 
 def _leads(sessions: list[dict]) -> str:
     keys = ("briefs", "handbacks", "rework")
-    rows = [[session["label"], *(session["lead"][key] for key in keys)]
-            for session in sessions if any(session["lead"][key] for key in keys)]
-    return _table("Coordinator <-> lead", ["Session", "Briefs", "Hand-backs", "Rework"], _with_total(rows, 1))
+    return _table("Coordinator <-> lead", ["Session", "Briefs", "Hand-backs", "Rework"], _with_total(
+        [[session["label"], *(session["lead"][key] for key in keys)]
+         for session in sessions if any(session["lead"][key] for key in keys)], 1))
 
 
 def _session_tokens(sessions: list[dict]) -> str:
     keys = (*_TOKENS, "calls")
-    rows = [[session["label"], *(session["tokens"][key] for key in keys)] for session in sessions]
     return _table("Main-session tokens", ["Session", "Input", "Output", "Cache read", "Cache write", "Calls"],
-                  _with_total(rows, 1))
+                  _with_total([[session["label"], *(session["tokens"][key] for key in keys)] for session in sessions],
+                              1))
 
 
 def _subagent_tokens(sessions: list[dict]) -> str:
-    rows = [[session["label"], agent_type, entry["count"], *(entry["tokens"][key] for key in _TOKENS)]
-            for session in sessions for agent_type, entry in sorted(session["subagents"].items())]
     return _table("Subagent tokens", ["Parent session", "Agent type", "Count", "Input", "Output", "Cache read",
-                                      "Cache write"], _with_total(rows, 2))
+                                      "Cache write"], _with_total(
+        [[session["label"], agent_type, entry["count"], *(entry["tokens"][key] for key in _TOKENS)]
+         for session in sessions for agent_type, entry in sorted(session["subagents"].items())], 2))
 
 
 def _with_total(rows: list[list], labels: int) -> list[list]:
     """Appends a Total row summing every column after the first `labels` text columns."""
     if not rows:
         return rows
-    sums = [sum(row[column] for row in rows) for column in range(labels, len(rows[0]))]
-    return [*rows, ["Total", *[""] * (labels - 1), *sums]]
+    return [*rows, ["Total", *[""] * (labels - 1),
+                    *[sum(row[column] for row in rows) for column in range(labels, len(rows[0]))]]]
 
 
 def _table(title: str, header: list[str], rows: list[list]) -> str:
