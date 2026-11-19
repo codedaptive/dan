@@ -140,7 +140,7 @@ def running_lands(manifest):
 
 
 def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN, landing=frozenset(),
-                        lab=False):
+                        lab=False, held=frozenset()):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
     its own), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`, moot #3921), has not changed
@@ -148,7 +148,9 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
     line carries no changing number, so it is new once. A work order sent back by a landing conflict waits for the next
     promote and is not stalled before it (D363), except in a lab, which never promotes: there the landing tool tells it
     to merge the base at once, so it is judged as any other (D468). A work order a live land names (`landing`, from running_lands) is not
-    stalled: Stage 2 changes nothing in its tree for the whole run (Orc-Moot #4070, D387)."""
+    stalled: Stage 2 changes nothing in its tree for the whole run (Orc-Moot #4070, D387). Nor is one whose zone is in
+    `held`, the lanes the user holds (team/held/<lane>, D580): that stops the whole lane, where wo-hold stops one work
+    order."""
     import json
     import subprocess
     from pathlib import Path
@@ -162,8 +164,8 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
             tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
         except (OSError, ValueError, KeyError):
             continue
-        if (rec.get("queued") or rec.get("held") or wo in landing or not tree.is_dir() or zone == "orc"
-                or wo.startswith(("docs-", "revert-"))):
+        if (rec.get("queued") or rec.get("held") or zone in held or wo in landing or not tree.is_dir()
+                or zone == "orc" or wo.startswith(("docs-", "revert-"))):
             continue
         s = status.get(zone, "absent")
         quiet = (now - (st.get(zone, {}).get("state_since") or now)) / 60
@@ -203,7 +205,9 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
 
 
 def findings(team, status, st, store, now=None):
-    """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session."""
+    """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
+    holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
+    nor as the team's open work."""
     from .team import v1
     now = now or time.time()
     t, tj = team.t, team.team_json()
@@ -211,8 +215,11 @@ def findings(team, status, st, store, now=None):
     for m in store.pending(held=True):
         pending[m["target"]] = pending.get(m["target"], 0) + 1
     idle_min = v1.PATROL_IDLE_MIN
+    held = frozenset(n for n in tj["lanes"] if team.held(n))
     flags = []
     for n, r in sorted(tj["lanes"].items()):
+        if n in held:
+            continue
         rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
         if not rows:
             continue
@@ -237,7 +244,8 @@ def findings(team, status, st, store, now=None):
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
-                                         landing=running_lands(team.manifest), lab=bool(getattr(t, "lab", False)))
+                                         landing=running_lands(team.manifest), lab=bool(getattr(t, "lab", False)),
+                                         held=held)
     except Exception:      # a patrol never fails on one check
         pass
     try:
@@ -248,7 +256,7 @@ def findings(team, status, st, store, now=None):
         # A halted or ending team is idle on purpose (team/HALTED, `codeteam2 down`).
         if (t.root / "land" / "wo").is_dir() and not getattr(team, "halted", lambda: False)() \
                 and not (team.dir / "down").exists():
-            line = team_idle(status, st, now, t.root / "land")
+            line = team_idle(status, st, now, t.root / "land", held=held)
             if line:
                 flags.append(line)
     except Exception:      # a patrol never fails on one check
