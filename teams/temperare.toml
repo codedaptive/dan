@@ -24,7 +24,7 @@ orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 5
 backup = true
 branch_allow = ["unit/*"]
-branch_keep = ["main"]   # the Backporter's release line (BACKPORTER.md); its candidate branch lives in its release clone
+branch_keep = ["main", "candidate"]   # the Backporter's stable branch and its working branch (BACKPORTER.md)
 gate = "test ! -f Cargo.toml || cargo check --all-targets"
 
 [env]
@@ -98,7 +98,7 @@ permission_mode = "bypassPermissions"
 [[assistants]]
 name = "Backporter"
 permission_mode = "auto"   # it pushes to GitHub, as moot's Backporter (moot.toml:146)
-job = "Publisher: releases Temperare from develop: takes a promoted commit once 'findings --open' lists nothing, builds candidate on main's tip in its release clone of origin, removes the publish-exclude paths, cleans private-terms hits, proves make accept, gets Kong's CLEAR, commits candidate with main's tip as its only parent, fast-forwards main to it and tags it, pushes main and the tag to origin, and after the first release makes codedaptive/temperare public, develop included (Bob 2026-11-19, Designer-CodeteamJJ #5920)"
+job = "Publisher (Bob 11-19, Designer-Temperare #6015, #6020; creator #6025): makes codedaptive/temperare public as it is and owns its GitHub settings; releases a promoted develop commit as one tidied commit on main (prepared on candidate, make accept, Kong's CLEAR), only parent the previous release; plans a periodic cleanup of develop's tree, never its history"
 home = "/Users/bob/devlop/temperare-backporter"
 # Bob, 2026-11-19, TM-PUBLISH-PATH (b): "ask codeteam to add you a backporter lane" (Designer-Temperare #4923,
 # Orc-Codeteam #5897). Its standing orders are BACKPORTER.md in its home; roles/assistants/backporter.md names them as its standing orders; on CE work they govern.
