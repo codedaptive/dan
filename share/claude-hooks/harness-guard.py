@@ -9,12 +9,12 @@ Reads are always fine. Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write (a redirect, tee, cp, mv, rm, ln,
 sed -i, git commit/add/push/checkout/reset...) and either name a harness path or run in a harness folder. A write runs
-in its git command's `-C <dir>` when given, else in the folder of the latest `cd <dir>` earlier in the same command,
-else in the session's cwd.
+in its git command's `-C <dir>` when given, else in the folder of the latest `cd <dir>` earlier in the same command
+(a cd in a pipeline or the background runs in a subshell, so it is not followed), else in the session's cwd.
 
 Its helpers command_words, part_folders and git_folder live in command_words.py, part_folders.py and git_folder.py
-beside this hook: a hyphenated hook can't be imported, so part_folders and git_folder take its HOME folder and its cwd
-resolver as arguments.
+beside this hook: a hyphenated hook can't be imported, so part_folders takes its HOME folder, and both part_folders and
+git_folder take its cwd resolver, as arguments.
 """
 import json
 import os
@@ -88,9 +88,10 @@ SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
 
 
 def segments(cmd):
-    """The parts of a compound command, split where the shell splits it: a separator inside quotes (a finding's
-    --what text quoting code, such as `a > b; c | d`) stays in its part (moot #3838, 2026-11-11). Unbalanced
-    quotes: split on every separator, as before."""
+    """The parts of a compound command as (seg, words, sep), `sep` the separator after the part ("" for the last),
+    split where the shell splits it: a separator inside quotes (a finding's --what text quoting code, such as
+    `a > b; c | d`) stays in its part (moot #3838, 2026-11-11). Unbalanced quotes: split on every `&&`, `||`, `;`
+    and `|`, quoted or not."""
     import shlex
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|")
@@ -98,16 +99,17 @@ def segments(cmd):
         lex.commenters = ""             # a mid-word '#' must not hide what follows (Nagatha, codeteam-jj #3849)
         tokens = list(lex)
     except ValueError:
-        return [(seg, seg.split()) for seg in re.split(r"&&|\|\||;|\|", cmd)]
+        pieces = re.split(r"(&&|\|\||;|\|)", cmd)
+        return [(seg, seg.split(), sep) for seg, sep in zip(pieces[::2], pieces[1::2] + [""])]
     out, words, raw = [], [], []
     for tok in tokens:
         if tok in SEPARATORS:
-            out.append((" ".join(raw), words))
+            out.append((" ".join(raw), words, tok))
             words, raw = [], []
         else:
             words.append(tok)
             raw.append(shlex.quote(tok) if tok != tok.strip() or " " in tok else tok)
-    out.append((" ".join(raw), words))
+    out.append((" ".join(raw), words, ""))
     return out
 
 
@@ -153,9 +155,10 @@ def part_target(seg, words, folder, roots):
     (the manifest path, a message's words) are never read as writes. The program a part runs is not what it writes
     either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644), so only the
     part's arguments and redirects can name a write target. The write runs where the part runs: `folder` (the
-    session's cwd, or the latest `cd` before it), or a git `-C <dir>` in its place. An argument that names a harness
-    path is refused: an absolute or `~` path, or a relative word (not an option; a leading `>` or `>>` dropped)
-    resolved against where the write runs. A write that runs inside the harness is refused too."""
+    session's cwd, or that of a `cd` before it, as part_folders follows them), or a git `-C <dir>` in its place. An
+    argument that names a harness path is refused: an absolute or `~` path, or a relative word (not an option; a
+    leading `>` or `>>` dropped) resolved against where the write runs. A write that runs inside the harness is
+    refused too."""
     words = command_words(words)
     if not words or os.path.basename(words[0]) in TOOLS or not WRITES.search(seg):
         return None
