@@ -5,16 +5,16 @@ lane's worktree only so its zone can build; nothing outside the zone is the lane
 to edit, build alone, test or run.
 
 Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
-orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT),
-whose writes (edits, shell writes, git rm, mv, restore, checkout, clean, reset --hard/--merge/
---keep, stash push/save/pop/apply/branch) inside a code package folder, or on a folder holding
-one, are refused with the lane that should own it (R-41, orc_package_refusal.py), so a bare
-`git stash` in a tree holding a package is refused; its git merge and add, its other
-git commands, jj, make, test and build commands are not checked. The orc check refuses
-what it recognises; its accepted limits (the fail-open forms below, interpreter writes, git
-aliases, exclude pathspecs, git merge per S-43) are the coordinator's contract in
-orc_package_refusal.py.
-The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
+orchestrator's session (ORC_ZONE: CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT; D587:
+the orchestrator holds no code package and runs no coders). The orchestrator's writes (edits,
+shell writes, git rm, mv, restore, checkout, clean, reset --hard/--merge/--keep, stash
+push/save/pop/apply/branch) inside a code package folder, or on a folder holding one, are
+refused with the lane that should own it (orc_package_refusal.py, orc_git_refusal.py), so a
+bare `git stash` in a tree holding a package is refused; its git merge, its other git
+commands, jj, make, test and build commands are not checked, and the manifest's
+orchestrator_owns is never read for it. The check refuses what it recognises; its accepted
+limits (the fail-open forms below, interpreter writes, git aliases, exclude pathspecs, git
+merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
@@ -40,15 +40,15 @@ event (argv[1]):
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
-            For the orc zone only an edit, a shell write or a git command that
+            For the orchestrator only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
-            one, is refused (R-41). git rm, mv, restore, checkout and stash push
+            one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push
             judge each pathspec by the path it names (orc_pathspec.py: `.`, `:/`,
             `:(top)`, `:(glob)`, `:(literal)`; exclude pathspecs and `-A` are
             skipped); clean, reset --hard/--merge/--keep, stash pop/apply/branch
             and a stash push or save with no pathspec judge the repository top
             they run in, so a bare `git stash` in a tree holding a package is
-            refused. rm, restore (not --staged alone), checkout and stash push
+            refused. rm, mv, restore (not --staged alone), checkout and stash push
             with --pathspec-from-file also judge that top. git merge and add are
             not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to write
@@ -86,12 +86,11 @@ if _SHARE not in sys.path:
     sys.path.append(_SHARE)
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
+from make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
-from orc_git_worktree import orc_git_worktree         # the orc zone's git restore, checkout, clean, reset and stash (R-41)
-from orc_judge_from_file import orc_judge_from_file   # the orc zone's git rm --pathspec-from-file (R-41)
-from orc_judge_pathspec import orc_judge_pathspec     # the orc zone's git rm and mv, by each pathspec (R-41)
-from orc_package_refusal import orc_package_refusal   # the orc zone's writes in a code package folder (R-41)
-from zone_guard_absorb import absorb_refusal   # jj absorb in a v5.5 request folder (S-21)
+from orc_git_refusal import orc_git_refusal                      # the orchestrator's git rm, mv and worktree writes
+from orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
+from zone_guard_absorb import absorb_refusal                     # jj absorb in a v5.5 request folder (S-21)
 
 HOME = Path.home()
 ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
@@ -112,7 +111,8 @@ ENV_OWNS = os.environ.get("CODETEAM_OWNS", "").split(":")
 PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
 ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
 MOOT = PRODUCT == "moot"
-# The orchestrator's own session (R-41): its writes (git worktree writes too, not merge or add) in a code package folder are refused, nothing else.
+# The orchestrator's own session, as codeteam launches it (D587): its writes in or on a code
+# package folder are refused (git rm, mv and the worktree writes too, not merge), nothing else.
 ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"))
 
 # Unconditionally listed lane targets at the repo root; scoped targets and the
@@ -157,8 +157,8 @@ def walls():
 
 
 def orc_only():
-    """An unwalled whole-repo lane (zone ".", a lane session; not the orchestrator, whose session
-    is ORC_ZONE) on a team whose manifest sets orchestrator_owns:
+    """An unwalled whole-repo lane session (zone ".", with its own worktree) on a team whose
+    manifest sets orchestrator_owns; not the orchestrator's own session, which is ORC_ZONE:
     it is refused only writes to those paths (R-3, S-8): edits, shell writes and git add, rm
     and mv. git restore, checkout, commit, push and other git subcommands are not checked, and
     no zone fence, test route, make or build check applies to it."""
@@ -443,8 +443,8 @@ def refuses_write(p):
     (orc_only) is refused only an orchestrator_owns path that classify calls "outside", so its
     "own" carve-outs (scratchpad, ledger, .claude, untracked top files, ...) and its "free"
     (outside ~/devlop and ~/dev_docs) hold as for any lane. Any other lane is refused what
-    classify calls "outside". The orc zone (ORC_ZONE) is judged in check_write and check_git
-    instead (R-41)."""
+    classify calls "outside". The orchestrator (ORC_ZONE) is judged in check_write and
+    check_git instead (D587)."""
     if orc_only():
         return orchestrator_owned_path(p) and classify(p) == "outside"
     return classify(p) == "outside"
@@ -456,7 +456,7 @@ def check_write(path, cwd, how):
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
     p = resolve(path, cwd)
-    if ORC_ZONE:   # R-41: refused only in or on a code package folder, with the lane that should own it
+    if ORC_ZONE:   # D587: refused only in or on a code package folder, with the lane that should own it
         why = orc_package_refusal(p, manifest(), str(CT_HOME))
         if why:
             deny(f"{how} `{p}`: {why}")
@@ -627,7 +627,9 @@ def check_make_vars(vars_: dict[str, str]) -> None:
 def check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> bool:
     """Check DIR against lane boundaries; return True for a DIR containing '$'.
 
-    True makes the caller skip the own-Makefile and target checks as well.
+    True makes the caller skip the own-Makefile and target checks as well. A relative
+    DIR is refused at the first item make_dir_refusal names: the DIR itself, or for a
+    comma list of dotted Python names an item whose module file is missing or outside.
     """
     if "DIR" in vars_:
         d = vars_["DIR"].strip().rstrip("/") or "."
@@ -638,9 +640,9 @@ def check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: st
                 deny(f"make DIR={d}")
         else:
             base = mdir if (rel_m and in_zone_rel(rel_m)) else root
-            rel = os.path.relpath(resolve(d, base), root)
-            if not in_zone_rel(rel):
-                deny(f"make DIR={d}")
+            item = make_dir_refusal(d, base, root, in_zone_rel)
+            if item is not None:
+                deny(f"make DIR={item}")
     return False
 
 
@@ -751,8 +753,6 @@ def check_sed_perl(cmd, args, cwd):
 
 
 def check_git(args, cwd, envs=None):
-    if ORC_ZONE and git_subcommand(args) not in ("rm", "mv", *ORC_WORKTREE_GIT):
-        return   # merge and add stay unjudged: a merge brings content already reviewed and the orc's production merges need it, a known limit (S-43)
     gcwd, i = cwd, 0
     # Folders git may act on besides gcwd: --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE.
     others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
@@ -785,8 +785,15 @@ def check_git(args, cwd, envs=None):
     # find -exec. Other ways to make or move commits (merge, cherry-pick,
     # commit-tree, send-pack, a pull from the clone into the worktree) are
     # outside R-1's text and not refused here. An unwalled whole-repo lane is not
-    # checked for R-1.
+    # checked for R-1, nor is the orchestrator, judged by orc_git_refusal below instead.
+    # For the orchestrator SWT is "", so with gcwd None (a variable -C or cd) where[0] is "";
+    # the orc_* helpers take gcwd None as an unknown folder and pass, never resolving it.
     where = [gcwd or SWT] + [resolve(o, gcwd or SWT) for o in others if "$" not in o]
+    if ORC_ZONE:   # D587: rm, mv and the worktree writes, in or on a code package folder
+        why = orc_git_refusal(args[i], args[i + 1:], gcwd, where, manifest(), str(CT_HOME))
+        if why:
+            deny(why)
+        return
     if not orc_only() and any(in_lane_scratch(w) for w in where):
         sub = args[i]
         if sub == "config":
@@ -819,26 +826,12 @@ def check_git(args, cwd, envs=None):
             except (ValueError, IndexError):
                 break
         return
-    if ORC_ZONE and args[i] in ORC_WORKTREE_GIT:
-        why = orc_git_worktree(args[i], args[i + 1:], gcwd, where, manifest(), str(CT_HOME))
-        if why:
-            deny(why)
-        return
     if args[i] not in ("add", "rm", "mv"):
         return
     sub, rest = args[i], args[i + 1:]
-    if ORC_ZONE and sub == "rm":
-        why = orc_judge_from_file(sub, rest, gcwd, where, manifest(), str(CT_HOME))
-        if why:
-            deny(why)
     after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
     cands = after_dd if after_dd is not None else path_args(rest)
     for a in cands:
-        if ORC_ZONE:
-            why = a != "-A" and orc_judge_pathspec(sub, a, gcwd, manifest(), str(CT_HOME))
-            if why:
-                deny(why)
-            continue
         if a in (".", ":/", "-A") or a.startswith(":") or a.startswith("$"):
             continue
         if gcwd is None and not os.path.isabs(a):
@@ -854,10 +847,6 @@ def check_git(args, cwd, envs=None):
             continue
         if refuses_write(p):
             deny(f"git {sub} on `{a}`")
-
-
-# The orc's git subcommands that rewrite worktree files without staging them (R-41).
-ORC_WORKTREE_GIT = ("restore", "checkout", "clean", "reset", "stash")
 
 
 # jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
@@ -945,7 +934,7 @@ def check_segment(seg, cwd):
         check_command(" ".join(args), cwd)
     elif (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
                                                   or words[0].endswith("/moot-test") or cmd.startswith("python")):
-        pass        # the orc and a whole-repo lane run and build anything; only their writes are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
+        pass        # the orchestrator and a whole-repo lane run and build anything; only their writes are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
     elif cmd in ("cargo", "swift", "xcodebuild"):
@@ -1084,7 +1073,7 @@ def mode_pretool(d):
         sys.exit(2)
     if why:
         log("block", why)
-        if ORC_ZONE:   # why carries orc_package_refusal's reason and the lane (R-41)
+        if ORC_ZONE:   # why carries orc_package_refusal's reason and the lane (D587)
             print(f"Zone guard: {why}", file=sys.stderr)
             sys.exit(2)
         if orc_only():
@@ -1363,10 +1352,11 @@ def mode_subagent(d):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     # walls() already builds lane_rule() (team.json, zone-docs.json, the manifest TOML, cached in
-    # _WALLS) for every "." lane session, so orc_only() adds no reads; on a manifest without
-    # orchestrator_owns it is False and the pretool hook returns early. ORC_ZONE reads only the environment.
+    # _WALLS) for every "." lane session, so orc_only() adds no reads; an unwalled "." lane
+    # session on a manifest without orchestrator_owns gets no pretool hook. ORC_ZONE (the
+    # orchestrator's session) reads only the environment and gets the pretool hook.
     if not (active() or (walls() and mode in ("pretool", "subagent"))
-            or (orc_only() and mode == "pretool") or (ORC_ZONE and mode == "pretool")
+            or ((orc_only() or ORC_ZONE) and mode == "pretool")
             or (lane_session() and mode in ("context", "stop", "start"))
             or (staff_session() and mode in ("context", "stop"))):
         return

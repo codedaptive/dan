@@ -2265,7 +2265,8 @@ class PatrolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             def parked(land):
                 t = SimpleNamespace(root=Path(d), m={"land": {"enabled": True}} if land else {})
-                team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml")
+                team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml",
+                                       held=lambda k: False)
                 store = SimpleNamespace(pending=lambda held: [])
                 with mock.patch.object(v1, "lane_work", return_value=([["r", "x", "-"]], [], [], 2, [])), \
                         mock.patch.object(v1, "branch_leftovers", return_value=([], [], [], 0, 0, 0)):

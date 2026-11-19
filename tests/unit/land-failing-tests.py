@@ -16,25 +16,18 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
-LOG = ("   Compiling ariamcpkit\n"
-       "test dreaming::dreaming_pump_emits_think_events ... FAILED\n"
-       + "test dreaming::passes ... ok\n" * 500 +
-       "test intake::encode_intake_parity ... FAILED\n"
-       "FAILED ZONES: AriaMcpKit GeniusLocusKit\n")
 TEAM = SimpleNamespace()
 
 
-def rows(res, log, local=False, findings=()):
-    calls = []
+def rows(res, local=False, findings=()):
     with patch.object(cl, "ssh", side_effect=AssertionError("pass ssh")), \
             patch.object(cl, "all_findings", return_value=list(findings)):
-        out = cl.validation_test_rows(TEAM, {"local": local, "host": "val"}, "c" * 40, res)
-    return out, calls
+        return cl.validation_test_rows(TEAM, {"local": local, "host": "val"}, "c" * 40, res)
 
 
 def test_a_pass_reads_no_remote_log():
-    out, calls = rows({"result": "pass", "tail": ""}, LOG)
-    assert calls == [] and [t["name"] for t in out] == ["suite"]
+    out = rows({"result": "pass", "tail": ""})
+    assert [t["name"] for t in out] == ["suite"]
 
 
 def test_a_local_tier_reads_no_remote_log():

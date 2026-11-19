@@ -8,7 +8,7 @@
     codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
                                             push-up of that feature sends the lane a NOTE
     codeteam2 launch <manifest> <name...>   start sessions now (the loop also starts them for mail)
-    codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle
+    codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle; one with background work is left running unless --force
     codeteam2 status <manifest>             every session's real state and its mail
     codeteam2 tail <manifest>               follow the team's messages live
     codeteam2 compact-now <manifest> <name> [transcript]   /compact, then the resume line, when idle
@@ -379,8 +379,13 @@ def cmd_sleep(team, rt, a):
     if status == "absent":
         print(f"{s.display}: not running")
     elif status in READY or a.force:
-        if not rt.stop(s, st):
+        if not rt.stop(s, st, "asked" if a.force else "sleep"):
             print(f"{s.display}: not ended (unsent text in its input box, its pane shows a subagent's view, or herdr refused); try again")
+        elif a.force:
+            print(f"{s.display}: /exit sent; it ends with its background work")
+        else:
+            print(f"{s.display}: /exit sent; it ends, or is left running if background work is running "
+                  f"(--force ends it with its work)")
         team.save_state(st)
     else:
         # Nothing is recorded: the loop ends a lane only by its swap and idle-exit rules (D373, Orc-Tessera #4027).

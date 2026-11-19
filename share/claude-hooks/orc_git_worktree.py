@@ -1,4 +1,4 @@
-"""The orc's git restore, checkout, clean, reset and stash, judged for code package folders (R-41)."""
+"""The orc's git restore, checkout, clean, reset and stash, judged for code package folders (D587)."""
 from orc_git_paths import orc_git_paths
 from orc_git_stash import orc_git_stash
 from orc_judge_from_file import orc_judge_from_file
@@ -9,7 +9,7 @@ from orc_rewrites_worktree import orc_rewrites_worktree
 
 def orc_git_worktree(sub: str, rest: list[str], gcwd: str | None, where: list[str], manifest: str,
                      codeteam_home: str) -> str | None:
-    """R-41 for the orc's git restore, checkout, clean, reset and stash: the first refusal, else
+    """D587 for the orc's git restore, checkout, clean, reset and stash: the first refusal, else
     None. restore and checkout are judged by each pathspec they write, in order, then with
     --pathspec-from-file (not for restore writing only the index) by the repository top of each
     folder git acts on (where); clean and reset by that top when they rewrite the worktree; stash

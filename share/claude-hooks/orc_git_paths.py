@@ -1,4 +1,4 @@
-"""The pathspecs the orc's git restore or checkout writes (R-41)."""
+"""The pathspecs the orc's git restore or checkout writes (D587)."""
 from orc_index_only import orc_index_only
 
 # restore's and checkout's options whose next word is a value, not a pathspec (stash has

@@ -1,6 +1,6 @@
 """Guard writes under the coordinator contract for R-41 item 2.
 
-The ten orc_* git helpers are the real ones; orc_pathspec, git_top and zone_guard_absorb are fakes
+The eleven orc_* git helpers and make_dir_refusal are the real ones; orc_pathspec, git_top and zone_guard_absorb are fakes
 that fail any call. The git cases that reach the real orc_pathspec.py and git_top.py are in
 integration/test_zone_guard_orc_git.py.
 """
@@ -31,7 +31,8 @@ def run_guard(tmp_path, monkeypatch, capsys):
     shutil.copyfile(HOOKS / "zone-guard.py", hooks / "zone-guard.py")
     ORC_HELPERS = ("orc_from_file.py", "orc_index_only.py", "orc_git_paths.py", "orc_stash_words.py",
                    "orc_rewrites_worktree.py", "orc_judge_pathspec.py", "orc_judge_top.py",
-                   "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
+                   "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py", "orc_git_refusal.py",
+                   "make_dir_refusal.py")
     for name in ORC_HELPERS:
         shutil.copyfile(HOOKS / name, hooks / name)
     shutil.copyfile(HOOKS.parent / "lane_own_owns.py", share / "lane_own_owns.py")
@@ -73,7 +74,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
     for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_top",
                    "orc_pathspec", "orc_from_file", "orc_index_only", "orc_git_paths", "orc_stash_words",
                    "orc_rewrites_worktree", "orc_judge_pathspec", "orc_judge_top", "orc_judge_from_file",
-                   "orc_git_stash", "orc_git_worktree"):
+                   "orc_git_stash", "orc_git_worktree", "orc_git_refusal", "make_dir_refusal"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):
@@ -200,7 +201,6 @@ def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
     "git reset --pathspec-from-file=list.txt",
     "git add --pathspec-from-file=list.txt",
     "git commit --trailer 'Agent: port-coder-1' --trailer 'Model: claude-opus-5-5' --trailer 'Effort: medium' --trailer 'Worktree: wo/cli/agent-a281f88e72316a9ad' --pathspec-from-file=list.txt",
-    "git mv --pathspec-from-file=list.txt",
 ])
 def test_git_index_only_or_unjudged_pathspec_from_file_allowed(run_guard, command):
     run, _, _, _, _ = run_guard

@@ -1,4 +1,4 @@
-"""The action and pathspecs of the orc's git stash (R-41)."""
+"""The action and pathspecs of the orc's git stash (D587)."""
 
 # git stash's options whose next word is a value, not its action or a pathspec.
 STASH_VALUE_OPTIONS = {"-m", "--message", "--pathspec-from-file"}

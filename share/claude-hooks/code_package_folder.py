@@ -1,10 +1,10 @@
-"""The code package folder a path lies in (R-41: the orc zone holds only root files, docs,
+"""The code package folder a path lies in (D587: the orchestrator holds only root files, docs,
 manifests and scripts, so its guard asks which package an edit falls in, and unowned_packages which
 packages a manifest leaves under no lane).
 
 A code package folder is a folder below the repository root holding one of PACKAGE_MARKERS.
 The repository root is never one, even with a marker of its own: a root Cargo.toml is a
-workspace manifest, which the orc zone keeps. Pure stdlib; reads only the folders it walks.
+workspace manifest, which the orchestrator keeps. Pure stdlib; reads only the folders it walks.
 """
 import os
 from pathlib import Path

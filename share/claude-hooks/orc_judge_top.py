@@ -1,10 +1,10 @@
-"""The orc's git command judged by the repository top it acts on (R-41)."""
+"""The orc's git command judged by the repository top it acts on (D587)."""
 from git_top import git_top
 from orc_package_refusal import orc_package_refusal
 
 
 def orc_judge_top(sub: str, gcwd: str | None, where: list[str], manifest: str, codeteam_home: str) -> str | None:
-    """R-41: the refusal of the orc's git sub when the repository top of a folder git acts on
+    """D587: the refusal of the orc's git sub when the repository top of a folder git acts on
     (where, in order; the first refusal is returned) holds a code package folder, else None. An
     unknown folder (gcwd None) passes."""
     if gcwd is None:

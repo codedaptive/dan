@@ -152,6 +152,30 @@ def refusal_case(name, path, content):
     check(f"{name}: files, real index and HEAD stay unchanged", snapshot(tree) == before)
 
 
+def git_facts_refusal_case(name, wording, state):
+    tree = cut_and_queue(name)
+    branch = f"refs/heads/{record(name)['branch']}"
+    if state == "ahead":
+        (tree / "A/README.md").write_text("# Committed after review\n")
+        git(tree, "add", "A/README.md")
+        git(tree, "commit", "-qm", "Commit after review")
+    elif state == "detached":
+        git(tree, "checkout", "--detach")
+    (tree / "A/README.md").write_text("# Staged documentation\n")
+    git(tree, "add", "A/README.md")
+    if state == "outside":
+        (tree / "B/x.md").write_text("# Outside the zone\n")
+    else:
+        (tree / "A/README.md").write_text("# Unstaged documentation\n")
+    before = snapshot(tree), git(tree, "rev-parse", branch)
+    result = land("doc-fix", name, "-m", "Fix documentation", session="Kong")
+    output = result.stdout + result.stderr
+    check(f"{name}: refusal explains {wording}", result.returncode != 0
+          and wording in output and (state != "outside" or "B/x.md" in output), output)
+    check(f"{name}: files, real index, HEAD and branch stay unchanged",
+          (snapshot(tree), git(tree, "rev-parse", branch)) == before)
+
+
 def stale_entry_case():
     name = "stale-entry"
     tree = cut_and_queue(name)
@@ -188,7 +212,8 @@ def setup():
     REPO.mkdir()
     BUILD_QUEUE.mkdir()
     for path, text in {"A/src/lib.rs": LIB, "A/tool.py": TOOL, "A/README.md": "# Documentation\n",
-                       "A/Cargo.toml": '[package]\nname = "a"\nversion = "0.1.0"\n'}.items():
+                       "A/Cargo.toml": '[package]\nname = "a"\nversion = "0.1.0"\n',
+                       "B/README.md": "# Lane B\n"}.items():
         (REPO / path).parent.mkdir(parents=True, exist_ok=True)
         (REPO / path).write_text(text)
     git(REPO, "init", "-q", "-b", "main")
@@ -202,6 +227,9 @@ worktree_root = "{ROOT}"
 [[lanes]]
 name = "A"
 path = "A"
+[[lanes]]
+name = "B"
+path = "B"
 [land]
 guard_ledger = "{W / 'ledger'}"
 check = ""
@@ -223,6 +251,9 @@ def main():
         ("Rust code", lambda: refusal_case("rust-code", "A/src/lib.rs", LIB.replace("    1 //", "    3 //"))),
         ("Python docstring", lambda: refusal_case("docstring", "A/tool.py", TOOL.replace("Original", "Changed"))),
         ("new code", lambda: refusal_case("new-code", "A/src/new.rs", "pub fn new() {}\n")),
+        ("HEAD past the reviewed tip", lambda: git_facts_refusal_case("head-ahead", "not its reviewed tip", "ahead")),
+        ("tree detached", lambda: git_facts_refusal_case("tree-detached", "not on its branch", "detached")),
+        ("outside the zone", lambda: git_facts_refusal_case("outside-zone", "outside its zone", "outside")),
         ("queue entry not at the tip", stale_entry_case),
         ("wrong reviewer", lambda: reviewer_case("wrong-reviewer", "Coord-A")),
         ("no pending review", lambda: reviewer_case("no-review", "Kong", approve_first=True)),

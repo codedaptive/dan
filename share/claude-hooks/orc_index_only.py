@@ -1,4 +1,4 @@
-"""Whether the orc's git command writes only the index, not the worktree (R-41)."""
+"""Whether the orc's git command writes only the index, not the worktree (D587)."""
 
 
 def orc_index_only(sub: str, rest: list[str]) -> bool:

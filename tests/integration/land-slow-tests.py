@@ -335,6 +335,18 @@ def test_step_results_extracts_job_and_cached_run_times():
     assert "ran" not in results["plain"]
 
 
+def test_job_build_time_flows_through_stage2_and_is_excluded_from_test_run():
+    command = ("printf '%s\\n' 'zone-tool: queued 12 s, ran 7 s (job abc, build 5 s)' "
+               "'zone-test: PASS (exit 0); record /tmp/x.json'")
+    with tempfile.TemporaryDirectory() as tmp:
+        [result] = cl.step_results(tmp, [("tests cli (bin)", command)], os.environ.copy())
+    assert result["build"] == 5
+    assert result["ran"] == 7
+    [row] = cl.stage2_record([result])
+    assert row["build"] == 5
+    assert cl.step_run_seconds(row) == 2
+
+
 def test_real_step_results_and_stage2_record_keep_timing_and_records():
     with tempfile.TemporaryDirectory() as tmp:
         record = Path(tmp) / ".test-record.json"
