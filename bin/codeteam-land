@@ -67,8 +67,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 import codeteam_program_modules
-import codeteam_ran
 import codeteam_runner_jobs
+import codeteam_step_timing
 import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
@@ -1416,11 +1416,12 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
 def stage2_record(results: list[dict], group: str | None = None) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
     #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
-    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26); its
-    "start" and "end" place that run on the clock (D564). Each row carries its batch as "group" ("compile", "unit"
-    or "integration") when one is given, so a zone's unit run and its integration run of the same folders read as
-    two batches, not one step run twice (D486). A step whose output named test records carries their paths as
-    "records", which the landing copies into land/ (keep_stage2_records, D554)."""
+    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26) and the
+    build within that run as "build" (D585); its "start" and "end" place that run on the clock (D564). Each row
+    carries its batch as "group" ("compile", "unit" or "integration") when one is given, so a zone's unit run and
+    its integration run of the same folders read as two batches, not one step run twice (D486). A step whose output
+    named test records carries their paths as "records", which the landing copies into land/ (keep_stage2_records,
+    D554)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
              "seconds": round(result["seconds"], 1)} | queue_fields(result)
             | ({"records": result["records"]} if result.get("records") else {})
@@ -1428,9 +1429,10 @@ def stage2_record(results: list[dict], group: str | None = None) -> list[dict]:
 
 
 def queue_fields(result: dict) -> dict:
-    """A step result's "queued" (its build-queue wait, D433), "ran" (zone-tool's run, R-26), and "start" and "end"
-    (epoch seconds, D564), each only when the result has it; a value of 0 is kept."""
-    return {key: result[key] for key in ("queued", "ran", "start", "end") if result.get(key) is not None}
+    """A step result's "queued" (its build-queue wait, D433), "ran" (zone-tool's run, R-26), "build" (the build
+    within that run, D585), and "start" and "end" (epoch seconds, D564), each only when the result has it; a value
+    of 0 is kept. Stage 2 rows (stage2_record) and recheck rows (integration_result) carry them all."""
+    return {key: result[key] for key in ("queued", "ran", "build", "start", "end") if result.get(key) is not None}
 
 
 SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, waits excluded
@@ -1438,10 +1440,11 @@ SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, wa
 
 def step_run_seconds(row: dict) -> float:
     """A step's run time (R-26): its own run as zone-tool gave it ("ran"), else its seconds less its build-queue
-    wait, never below 0."""
+    wait; less its build either way, never below 0. A row without "build" counts its whole run (D585)."""
+    build = row.get("build") or 0
     if "ran" in row:
-        return row["ran"]
-    return max(0.0, row["seconds"] - (row.get("queued") or 0))
+        return max(0.0, row["ran"] - build)
+    return max(0.0, row["seconds"] - (row.get("queued") or 0) - build)
 
 
 ZONE_TEST_PREFIXES = ("tests ", "rits ")     # a zone's test step; a calling zone's RIT step (codeteam_rit_steps)
@@ -1463,12 +1466,14 @@ def step_owner(team, name: str) -> str:
 def slow_tests_flag(rows: list[dict]) -> dict | None:
     """The flag when the test steps ran over SLOW_TESTS_LIMIT_S, with every test step slowest first; else None
     (R-26). Their run time is the union of their run intervals (test_run_s, D564): steps side by side count once and
-    serial steps add. Takes Stage 2 rows ("step") and recheck rows ("name")."""
+    serial steps add. Takes Stage 2 rows ("step") and recheck rows ("name"). A step's build is not counted
+    (step_run_seconds); a row that carries it shows it apart as "build_s" (D585)."""
     total = test_run_s(rows, is_test_step, step_run_seconds)
     if total <= SLOW_TESTS_LIMIT_S:
         return None
     tests = [(row.get("step") or row.get("name"), row) for row in rows]
     steps = [{"step": name, "run_s": round(step_run_seconds(row), 1), "queued_s": round(row.get("queued") or 0, 1)}
+             | ({"build_s": round(row["build"], 1)} if "build" in row else {})
              for name, row in tests if is_test_step(name)]
     return {"total_s": round(total, 1), "limit_s": SLOW_TESTS_LIMIT_S,
             "steps": sorted(steps, key=lambda step: -step["run_s"])}
@@ -2404,7 +2409,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
                  keep_text: bool = False, group: str | None = None) -> list[dict]:
     """Run every step, concurrently by default, and time each through its output closing: "seconds", and "start"
     and "end" in epoch seconds to 0.1 (D564). A step whose output names zone-test records carries their paths as
-    "records" (record_paths, D554). keep_text keeps each
+    "records" (record_paths, D554). zone-tool's own run of the step's jobs is "ran" (R-26) and the build within it
+    "build" (D585), each when the output gives it (step_timing). keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A step that did not pass and
     whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
     it as "group" (D486)."""
@@ -2426,8 +2432,7 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
             result["records"] = paths
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
-        if (ran := codeteam_ran.ran_seconds(text)) is not None:
-            result["ran"] = ran
+        result |= codeteam_step_timing.step_timing(text)
         if kind := stopped_by(outcome, text):
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result

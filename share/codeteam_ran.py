@@ -3,8 +3,9 @@
 R-26 limits a landing's tests by their run time, not their waiting time. A step's wall-clock seconds include every
 wait before its zone-tool jobs ran: the build queue, and any lock a team's test command takes before it submits a
 job (Tessera's lockf serializes the steps started together, slow#2). zone-tool prints each queue job's own run time
-on the line just before that job's summary (print_done), so the sum of those is the step's run. A step that zone-tool
-answered from its record ran nothing.
+on the line just before that job's summary (print_done), so the sum of those is the step's run, which includes any
+build the jobs did (D585: the landing takes that out, codeteam_build_seconds). A step that zone-tool answered from
+its record ran nothing.
 """
 import re
 
@@ -19,8 +20,8 @@ RAN_NOTHING = re.compile(r"^zone-test: \S+ at \d\d:\d\d already recorded(?: for 
 
 
 def ran_seconds(text: str) -> int | None:
-    """The run seconds of a step's zone-tool jobs, summed; 0 when zone-tool answered from a record and ran no job;
-    None when the output shows neither."""
+    """The run seconds of a step's zone-tool jobs, build included, summed; 0 when zone-tool answered from a record and
+    ran no job; None when the output shows neither."""
     runs = JOB_RAN.findall(text)
     if runs:
         return sum(int(run) for run in runs)
