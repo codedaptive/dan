@@ -1155,15 +1155,17 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     from the approved commit (`re-record`, printing `re-recorded <id> <commit> (no change since <approved>)`); or
     the record has a `reviewed` and a non-empty `fix` and `jj interdiff --from <reviewed> --to <change>` is still
     exactly that fix (`re-record-fix`, printing `re-recorded <id> <commit> (only the recorded fix since
-    <reviewed>)`). Either way it is re-recorded at the current commit; so after the fold, `land-change` or `approve
+    <reviewed>)`). Either way the caller re-records it at the current commit through `bin/land_v55/save_kept_approval.py`
+    `save_kept_approval(team, change_id, current, kept, approved, *, moved=False)`, which saves it (`save_approval`) and
+    prints that line; so after the fold, `land-change` or `approve
     CHANGE` re-records the approval at the folded commit. Any other change voids it as before: exit 3 with the same
     text, and Kong reviews it again.
   - **The keep after a zone move.** `bin/land_v55/report_moved_zone.py` `report_moved_zone(team, key, move, base,
     change_id, cfg)`, called by `move_zones_onto` with its `cfg`, hands a squash a move reports `"changed"` to
     `bin/land_v55/keep_moved_approval.py` `keep_moved_approval(team, key, move, base, change_id, cfg)`, which calls
     `kept_approval(team, change_id, approved, squash_commit, cfg)` when an approved commit is recorded
-    (`approved_commit`). Kept: it saves the approval at the moved commit (`save_approval`, how `re-record` or
-    `re-record-fix`), prints `re-recorded <id> <commit> (moved, no change since <approved>)` or `re-recorded <id>
+    (`approved_commit`). Kept: it calls `bin/land_v55/save_kept_approval.py` `save_kept_approval(..., moved=True)`, which saves the approval
+    at the moved commit (`save_approval`, how `re-record` or `re-record-fix`) and prints `re-recorded <id> <commit> (moved, no change since <approved>)` or `re-recorded <id>
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
     --since-approval`.
