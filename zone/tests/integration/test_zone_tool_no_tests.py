@@ -60,6 +60,24 @@ def test_test_one_real_pytest_record(repo, filename, source, target, expected):
     assert record["result"] == expected
 
 
+@pytest.mark.parametrize("source,expected", [
+    ("import pytest\ndef test_skip(): pytest.skip('skip')\n", "NO TESTS"),
+    ("import pytest\ndef test_pass(): pass\ndef test_skip(): pytest.skip('skip')\n", "PASS"),
+], ids=["all-skipped", "mixed"])
+def test_raw_pytest_record(repo, source, expected):
+    root, inherited = repo
+    (root / "test_raw.py").write_text(source)
+    env = {k: v for k, v in inherited.items()
+           if not k.startswith(("CODETEAM_", "HERDR_")) and k not in ("MAKEFILES", "PYTEST_ADDOPTS")}
+    env["ZONE_PYTHON"] = sys.executable
+    run = subprocess.run([sys.executable, str(TOOL), "test", "--key", "raw-pytest", "--",
+                          sys.executable, "-m", "pytest", "-q", "test_raw.py"],
+                         cwd=root, env=env, text=True, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    record = json.loads(next(root.glob(".test-record-*.json")).read_text())
+    assert record["result"] == expected
+
+
 def test_test_one_empty_records_no_tests_with_zero_exit(repo):
     run, record = run_and_record(repo, 'echo "test-one: x: no tests"')
     assert run.returncode == 0, run.stderr

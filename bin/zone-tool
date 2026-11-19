@@ -41,6 +41,7 @@ from codeteam_jj_folder_sparse import jj_folder_sparse
 from codeteam_jj_seen_changes import jj_seen_changes
 from codeteam_jj_widen_request import jj_widen_request
 from codeteam_kinds_mode import kinds_mode
+from codeteam_pytest_only_skipped import pytest_only_skipped
 from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
 
@@ -84,14 +85,14 @@ CARGO_ZERO = _re.compile(r"\b0 passed; 0 failed\b")
 def _ran_no_tests(lines: list[str]) -> bool:
     """The run's output says no test ran: no line shows a test ran, and at least one line is a no-tests signal
     (test-one's "<dir>: no tests", a cargo "test result:" line reading "0 passed; 0 failed", pytest's "no tests
-    ran"). A test ran wherever any leg says so: a count above 0 passed or failed (cargo's and pytest's summaries),
+    ran", or a pytest summary that counts only skipped tests, pytest_only_skipped). A test ran wherever any leg says so: a count above 0 passed or failed (cargo's and pytest's summaries),
     XCTest's "Executed N tests" with N of 1 or more, or any test-one summary. One run holds several legs (zone.mk's
     ZONE_TEST runs test-one on $(ZONE), then on $(ZONE)/rust, which usually finds no tests), so one empty leg never
     outweighs another that ran."""
     ran = _re.compile(r"\b[1-9]\d* (passed|failed)\b|\bExecuted [1-9]\d* tests?\b")
     if any(ran.search(line) or TEST_ONE_RAN.fullmatch(line.strip()) for line in lines):
         return False
-    return any(TEST_ONE_EMPTY.fullmatch(line.strip()) or "no tests ran" in line
+    return any(TEST_ONE_EMPTY.fullmatch(line.strip()) or "no tests ran" in line or pytest_only_skipped(line)
                or ("test result:" in line and CARGO_ZERO.search(line)) for line in lines)
 
 
