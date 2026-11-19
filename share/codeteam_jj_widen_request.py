@@ -34,11 +34,12 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     worked without it must still run."""
     if _skipped(root, environ):
         return
+    # Before the try: an OSError resolving this file is not a widen failure, so the except below must not catch it.
+    land = Path(__file__).resolve().parent.parent / "bin" / "codeteam-land"
     try:
-        result = (run or subprocess.run)(
-            [str(Path(__file__).resolve().parent.parent / "bin" / "codeteam-land"), environ["CODETEAM_MANIFEST"],
-             "folder-widen", Path(root).name, "--tree", str(root)],
-            capture_output=True, text=True, timeout=LAND_DEADLINE, env=dict(environ))
+        result = (run or subprocess.run)([str(land), environ["CODETEAM_MANIFEST"], "folder-widen", Path(root).name,
+                                          "--tree", str(root)],
+                                         capture_output=True, text=True, timeout=LAND_DEADLINE, env=dict(environ))
     except (subprocess.TimeoutExpired, OSError) as error:
         print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
         return
