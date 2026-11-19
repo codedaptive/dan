@@ -51,6 +51,7 @@ import time
 from pathlib import Path
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
+from make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
 
 HOME = Path.home()
@@ -571,7 +572,9 @@ def check_make_vars(vars_: dict[str, str]) -> None:
 def check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> bool:
     """Check DIR against lane boundaries; return True for a DIR containing '$'.
 
-    True makes the caller skip the own-Makefile and target checks as well.
+    True makes the caller skip the own-Makefile and target checks as well. A relative
+    DIR is refused at the first item make_dir_refusal names: the DIR itself, or for a
+    comma list of dotted Python names an item whose module file is missing or outside.
     """
     if "DIR" in vars_:
         d = vars_["DIR"].strip().rstrip("/") or "."
@@ -582,9 +585,9 @@ def check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: st
                 deny(f"make DIR={d}")
         else:
             base = mdir if (rel_m and in_zone_rel(rel_m)) else root
-            rel = os.path.relpath(resolve(d, base), root)
-            if not in_zone_rel(rel):
-                deny(f"make DIR={d}")
+            item = make_dir_refusal(d, base, root, in_zone_rel)
+            if item is not None:
+                deny(f"make DIR={item}")
     return False
 
 
