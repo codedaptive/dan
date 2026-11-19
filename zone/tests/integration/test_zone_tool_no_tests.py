@@ -78,6 +78,23 @@ def test_raw_pytest_record(repo, source, expected):
     assert record["result"] == expected
 
 
+def test_test_one_skipped_with_atexit_output_records_no_tests(repo):
+    root, inherited = repo
+    tests = root / "pkg"
+    tests.mkdir()
+    (tests / "test_skipped.py").write_text("import pytest\ndef test_skip(): pytest.skip('skip')\n")
+    (tests / "conftest.py").write_text("import atexit\natexit.register(print, 'bye from atexit')\n")
+    env = {k: v for k, v in inherited.items()
+           if not k.startswith(("CODETEAM_", "HERDR_")) and k not in ("MAKEFILES", "PYTEST_ADDOPTS")}
+    env["ZONE_PYTHON"] = sys.executable
+    run = subprocess.run([sys.executable, str(TOOL), "test", "--key", "atexit", "--",
+                          sys.executable, str(TOOL), "test-one", "pkg"],
+                         cwd=root, env=env, text=True, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    record = json.loads(next(root.glob(".test-record-*.json")).read_text())
+    assert record["result"] == "NO TESTS"
+
+
 def test_test_one_empty_records_no_tests_with_zero_exit(repo):
     run, record = run_and_record(repo, 'echo "test-one: x: no tests"')
     assert run.returncode == 0, run.stderr

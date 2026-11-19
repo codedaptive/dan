@@ -43,7 +43,7 @@ from codeteam_jj_widen_request import jj_widen_request
 from codeteam_kinds_mode import kinds_mode
 from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
-from lane_only_skipped import lane_only_skipped
+from lane_ran_no_tests import lane_ran_no_tests
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -75,25 +75,6 @@ SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for i
 # fails only a run that could not start (S-34). It is a result of its own because a zone folder missing its crates
 # recorded PASS with no test run (wo-zone-v55-zit-runs-zits).
 PASSING = ("PASS", "NO TESTS")
-# test-one's own lines (cmd_test_one): its target held no test, or its summary after at least one test file ran.
-TEST_ONE_EMPTY = _re.compile(r"test-one: .+: no tests")
-TEST_ONE_RAN = _re.compile(r"test-one: \d+ passed, \d+ failed\b.*")
-# cargo's summary of a test binary that ran nothing.
-CARGO_ZERO = _re.compile(r"\b0 passed; 0 failed\b")
-
-
-def _ran_no_tests(lines: list[str]) -> bool:
-    """The run's output says no test ran: no line shows a test ran, and at least one line is a no-tests signal
-    (test-one's "<dir>: no tests", a cargo "test result:" line reading "0 passed; 0 failed", pytest's "no tests
-    ran", or a pytest summary that counts only skipped tests, lane_only_skipped). A test ran wherever any leg says so: a count above 0 passed or failed (cargo's and pytest's summaries),
-    XCTest's "Executed N tests" with N of 1 or more, or any test-one summary. One run holds several legs (zone.mk's
-    ZONE_TEST runs test-one on $(ZONE), then on $(ZONE)/rust, which usually finds no tests), so one empty leg never
-    outweighs another that ran."""
-    ran = _re.compile(r"\b[1-9]\d* (passed|failed)\b|\bExecuted [1-9]\d* tests?\b")
-    if any(ran.search(line) or TEST_ONE_RAN.fullmatch(line.strip()) for line in lines):
-        return False
-    return any(TEST_ONE_EMPTY.fullmatch(line.strip()) or "no tests ran" in line or lane_only_skipped(line)
-               or ("test result:" in line and CARGO_ZERO.search(line)) for line in lines)
 
 
 def git(*args, cwd="."):
@@ -542,7 +523,7 @@ def cmd_test(args):
                no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE, package-resolution or build-database phrase is BROKEN unless
                it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
                Any other run is FAIL when it exits nonzero, else NO TESTS when its whole output says no test
-               ran (_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
+               ran (lane_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
                --single, so it runs again.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
@@ -650,7 +631,7 @@ def cmd_test(args):
         if rc != 0:
             return rc, "FAIL", None
         # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
-        return rc, "NO TESTS" if _ran_no_tests(log_path.read_text(errors="replace").splitlines()) else "PASS", None
+        return rc, "NO TESTS" if lane_ran_no_tests(log_path.read_text(errors="replace").splitlines()) else "PASS", None
 
     rc, result, reason = run_result()
     ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -1107,7 +1088,7 @@ def cmd_test_one(args):
     run.sh is never run:
     by convention it is a manual runner for the folder's other tests (codeteam's
     tests/run.sh is slow and makes worktrees).
-    A missing path, or one with no tests (or whose only pytest run skipped every test), prints "no tests" and exits 0.
+    A missing path, or one with no tests (or whose runs all skipped every test), prints "no tests" and exits 0.
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
     the root; an owned file runs only if it is a test by name or a script in a repo test

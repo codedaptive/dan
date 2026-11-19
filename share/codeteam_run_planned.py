@@ -1,32 +1,30 @@
 """run_planned: zone-tool test-one runs its planned tests from the repo root and reports them (D526).
 
 A "py" run is pytest over the path, a "script" run `<python> <path>`, anything else `bash <path>`. A pytest run that
-ran no test is not a failure and not a pass: exit 5 (no tests collected), or exit 0 with a last output line that
-lane_only_skipped reads as all skipped. pytest's output is echoed line by line as it
-arrives, so the parent's hang watch sees it move.
+ran no test (lane_leg_ran: exit 5, or exit 0 with output that says no test ran, such as every test skipped) is not a
+failure and not a pass. pytest's output is echoed line by line as it arrives, so the parent's hang watch sees it move.
 """
 import shlex
 import subprocess
 from pathlib import Path
 
-from lane_only_skipped import lane_only_skipped
+from lane_leg_ran import lane_leg_ran
 
 
-def _run_pytest(cmd: list[str], root: Path, env: dict[str, str]) -> tuple[int, str | None]:
-    """Run pytest, echoing its output as it arrives; its exit code and last non-blank output line (None if none)."""
-    last = None
+def _run_pytest(cmd: list[str], root: Path, env: dict[str, str]) -> tuple[int, list[str]]:
+    """Run pytest, echoing its output as it arrives; its exit code and every line it printed."""
+    lines = []
     with subprocess.Popen(cmd, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                           errors="replace", bufsize=1) as proc:
         try:
             for line in proc.stdout:
                 print(line, end="", flush=True)
-                if line.strip():
-                    last = line
-        except KeyboardInterrupt:
-            proc.kill()  # before the block exits, or __exit__ waits for pytest to finish
+                lines.append(line)
+        except BaseException:
+            proc.kill()  # first, so the exception does not wait on a running pytest in Popen.__exit__
             raise
         rc = proc.wait()
-    return rc, last
+    return rc, lines
 
 
 def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: Path, env: dict[str, str],
@@ -38,9 +36,8 @@ def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: P
         cmd = {"py": [*pytest, rel], "script": [py, rel]}.get(kind, ["bash", rel])
         print(f"test-one: run {shlex.join(cmd)}", flush=True)
         if kind == "py":
-            rc, last = _run_pytest(cmd, root, env)
-            # pytest ran no test (none collected, or all skipped): no tests, not a failure
-            if rc == 5 or (rc == 0 and last is not None and lane_only_skipped(last)):
+            rc, lines = _run_pytest(cmd, root, env)
+            if not lane_leg_ran(rc, lines):
                 continue
         else:
             rc = subprocess.run(cmd, cwd=root, env=env).returncode

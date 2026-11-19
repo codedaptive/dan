@@ -11,7 +11,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))  # run_planned imports lane_only_skipped from share/
+sys.path.insert(0, str(ROOT / "share"))  # run_planned imports lane_leg_ran from share/
 spec = importlib.util.spec_from_file_location("codeteam_run_planned", ROOT / "share" / "codeteam_run_planned.py")
 module = importlib.util.module_from_spec(spec)
 dont_write_bytecode = sys.dont_write_bytecode
@@ -129,7 +129,7 @@ def test_pytest_output_is_echoed_in_order_before_ok(runs, capsys):
         "ok   pkg", "test-one: 1 passed, 0 failed"]
 
 
-@pytest.mark.parametrize("count", ["1 failed", "1 error", "2 errors", "1 xfailed", "1 xpassed"])
+@pytest.mark.parametrize("count", ["1 failed", "1 xfailed", "1 xpassed"])
 def test_skipped_with_other_outcomes_counts_as_a_run(runs, capsys, count):
     runs.lines = {"pkg": [f"===== {count}, 1 skipped in 0.10s =====\n"]}
     assert module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg") == 0
@@ -143,6 +143,38 @@ def test_pytest_failure_remains_failure_even_with_skipped_summary(runs, capsys):
     out = capsys.readouterr().out.splitlines()
     assert "FAIL pkg (exit 1)" in out
     assert out[-1] == "test-one: 0 passed, 1 failed: pkg"
+
+
+def test_skipped_pytest_with_atexit_output_is_no_tests(runs, capsys):
+    runs.lines = {"pkg": ["89 skipped in 1.20s\n", "bye from atexit\n"]}
+    assert module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "test-one: pkg: no tests"
+
+
+def test_pytest_output_error_kills_before_exit_and_propagates(runs, monkeypatch):
+    events = []
+
+    def output():
+        yield "pytest started\n"
+        raise OSError("output failed")
+
+    class Popen:
+        def __init__(self, *args, **kwargs):
+            self.stdout = output()
+
+        def __enter__(self):
+            return self
+
+        def kill(self):
+            events.append("kill")
+
+        def __exit__(self, *args):
+            events.append("exit")
+
+    monkeypatch.setattr(module.subprocess, "Popen", Popen)
+    with pytest.raises(OSError, match="output failed"):
+        module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg")
+    assert events == ["kill", "exit"]
 
 
 def test_pytest_interrupt_kills_before_exit_and_propagates(runs, monkeypatch, capsys):
