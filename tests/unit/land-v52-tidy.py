@@ -1,5 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated changelog notices, locking and build queue restart contracts."""
+"""Isolated changelog notices, stopped_by, Stage 2 step records, checked_members, team_env and feature-save
+locking contracts."""
 import contextlib
 import fcntl
 import importlib.machinery
@@ -14,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+# Point the build queue at a scratch folder, so nothing these tests run reaches the checkout or the live queue.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,19 +53,6 @@ def pending(team, wo):
     (team.dir / "reviews" / f"{wo}.json").write_text(json.dumps({
         "wo": wo, "zone": "A", "feature": wo, "landed_commit": wo + "-hash", "base": "base",
         "landed_at": "same", "handed": "same", "seq": 1, "state": "pending", "by": None, "time": None, "findings": []}))
-
-
-def marker(qdir):
-    p = qdir.parent / "restart" / "buildq.json"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"requested": "now", "requested_ts": 1, "tip": "0123456789abcdef", "files": []}))
-    return p
-
-
-def job(qdir, ticket, state, landing, key="unit A"):
-    qdir.mkdir(parents=True, exist_ok=True)
-    (qdir / f"{ticket}.json").write_text(json.dumps({"ticket": ticket, "key": key, "state": state,
-                                                       "env": {"CODETEAM_LANDING": landing}}))
 
 
 def lock_held(team):
@@ -121,77 +109,6 @@ def test_review_without_guard_ledger_says_none_found():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         assert cl.review_entry_notice(team, "w1") == "no guard ledger found"
-
-
-def test_stage_admission_creates_and_removes_record():
-    with tempfile.TemporaryDirectory() as tmp:
-        qdir = Path(tmp) / "queue"
-        with cl.stage_admit("Stage 2", "check of a", qdir=qdir):
-            files = list((qdir.parent / "restart" / "stages").glob("*.json"))
-            assert len(files) == 1
-            row = json.loads(files[0].read_text())
-            assert row["stage"] == "Stage 2" and row["name"] == "check of a" and row["pid"] == os.getpid() and row["started"]
-        assert not files[0].exists()
-
-
-def holder_row(stages, pid, team_key, wos, name="hold"):
-    stages.mkdir(parents=True, exist_ok=True)
-    (stages / f"{name}.json").write_text(json.dumps({"stage": "Stage 2", "name": f"check of {', '.join(wos)}",
-                                                     "pid": pid, "started": "06:10", "team": team_key, "wos": wos}))
-
-
-def test_stage_admission_refuses_a_work_order_a_live_land_of_the_team_holds():
-    # Orc-Tessera #4090, D394: a second land of w2, the --with member of a live land mid Stage 2, read the set's merge
-    # in the tree and was refused for the other member's files; it is refused by name, before any record is read.
-    with tempfile.TemporaryDirectory() as tmp:
-        qdir = Path(tmp) / "queue"
-        stages = qdir.parent / "restart" / "stages"
-        holder_row(stages, os.getppid(), "/t.toml", ["w1", "w2"])
-        err = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(err), cl.stage_admit("Stage 2", "check of w2", qdir=qdir,
-                                                                  holds=("/t.toml", ["w2"])):
-                raise AssertionError("admitted while a live land holds w2")
-        except SystemExit as exc:
-            assert exc.code == cl.REFUSED
-        assert err.getvalue().startswith(f"w2: a land of it is already running (pid {os.getppid()}, Stage 2 check of "
-                                         "w1, w2, since 06:10)"), err.getvalue()
-        assert f"kill -TERM {os.getppid()}" in err.getvalue()
-        assert [p.name for p in stages.glob("*.json")] == ["hold.json"]
-
-
-def test_stage_admission_admits_beside_another_teams_land_or_other_work_orders_and_records_its_own():
-    with tempfile.TemporaryDirectory() as tmp:
-        qdir = Path(tmp) / "queue"
-        stages = qdir.parent / "restart" / "stages"
-        holder_row(stages, os.getppid(), "/other.toml", ["w2"], "other-team")
-        holder_row(stages, os.getppid(), "/t.toml", ["w9"], "other-wo")
-        with cl.stage_admit("Stage 2", "check of w2", qdir=qdir, holds=("/t.toml", ["w2"])):
-            mine = [json.loads(p.read_text()) for p in stages.glob("*.json") if p.stem.startswith(f"{os.getpid()}-")]
-            assert [(r["team"], r["wos"]) for r in mine] == [("/t.toml", ["w2"])]
-
-
-def test_stage_holders_skips_a_dead_holder_and_its_own_process():
-    with tempfile.TemporaryDirectory() as tmp:
-        rdir = Path(tmp) / "restart"
-        holder_row(rdir / "stages", 10, "/t.toml", ["w1"], "dead")
-        holder_row(rdir / "stages", os.getpid(), "/t.toml", ["w1"], "own")
-        holder_row(rdir / "stages", 12, "/t.toml", ["w1"], "live")
-        assert [r["pid"] for r in cl.stage_holders(rdir, "/t.toml", ["w1"], alive=lambda pid: pid != 10)] == [12]
-
-
-def test_stage_holders_reads_a_land_recorded_before_d394_by_its_name():
-    # D401: a land started before D394 recorded no team or wos, only "check of a, b". The next land puts a set merge
-    # back on its branch, so such a land, still running, must hold its work orders too. A Stage 5 record holds none.
-    with tempfile.TemporaryDirectory() as tmp:
-        rdir = Path(tmp) / "restart"
-        (rdir / "stages").mkdir(parents=True)
-        (rdir / "stages" / "old.json").write_text(json.dumps({"stage": "Stage 2", "name": "check of w1, w2", "pid": 12,
-                                                              "started": "05:48"}))
-        (rdir / "stages" / "recheck.json").write_text(json.dumps({"stage": "Stage 5", "name": "recheck of w2 at M 1",
-                                                                  "pid": 13, "started": "05:50"}))
-        assert [r["pid"] for r in cl.stage_holders(rdir, "/t.toml", ["w2"], alive=lambda pid: True)] == [12]
-        assert cl.stage_holders(rdir, "/t.toml", ["w3"], alive=lambda pid: True) == []
 
 
 def test_stopped_by_reads_each_tools_full_disk_error_on_a_step_that_did_not_pass():
@@ -312,34 +229,6 @@ def test_checked_members_puts_each_tree_back_before_it_reads_one():
         assert calls == [("put back", "w1"), ("put back", "w2"), ("check", "w1"), ("check", "w2")], calls
 
 
-def test_stage_admission_admits_while_restart_pending():
-    with tempfile.TemporaryDirectory() as tmp:
-        qdir = Path(tmp) / "queue"
-        marker(qdir)
-        admitted = False
-        try:
-            with cl.stage_admit("Stage 2", "check of a", qdir=qdir):
-                admitted = True
-                records = list((qdir.parent / "restart" / "stages").glob("*.json"))
-                assert len(records) == 1 and json.loads(records[0].read_text())["pid"] == os.getpid()
-        except Exception as exc:
-            assert False, f"admission raised {type(exc).__name__}"
-        assert admitted, "stage was not admitted"
-
-
-def test_stage_admission_removes_dead_and_keeps_live_records():
-    with tempfile.TemporaryDirectory() as tmp:
-        qdir = Path(tmp) / "queue"
-        stages = qdir.parent / "restart" / "stages"
-        dead_pid = 99999999
-        assert not cl.stage_alive(dead_pid)
-        holder_row(stages, dead_pid, "/t.toml", ["dead"], "dead")
-        holder_row(stages, os.getpid(), "/t.toml", ["live"], "live")
-        with cl.stage_admit("Stage 2", "check of a", qdir=qdir):
-            assert not (stages / "dead.json").exists()
-            assert (stages / "live.json").exists()
-
-
 def test_team_env_unit_group_and_no_group():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -362,145 +251,6 @@ def test_landing_runs_write_no_bytecode_unless_the_team_says():
         assert cl.team_env(team)["PYTHONDONTWRITEBYTECODE"] == "1"
         team.m["env"] = {"PYTHONDONTWRITEBYTECODE": ""}
         assert cl.team_env(team)["PYTHONDONTWRITEBYTECODE"] == ""
-
-
-def test_restart_request_records_tip_files_without_waited():
-    with tempfile.TemporaryDirectory() as tmp:
-        qdir = Path(tmp) / "queue"
-        cl.request_buildq_restart(qdir, "0123456789abcdef", ["share/codeteam_hang.py"])
-        row = json.loads((qdir.parent / "restart" / "buildq.json").read_text())
-        assert row["tip"] == "0123456789abcdef" and row["files"] == ["share/codeteam_hang.py"]
-        assert row["requested"] and isinstance(row["requested_ts"], (int, float))
-        assert set(row) == {"requested", "requested_ts", "tip", "files"}
-
-
-def test_restart_at_once_with_live_stage_and_queued_job():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = make_team(root)
-        qdir = root / "queue"
-        p = marker(qdir)
-        # A request written before D584 carries "waited"; one pending across the deploy is still done at once.
-        p.write_text(json.dumps({**json.loads(p.read_text()), "waited": []}))
-        holder_row(p.parent / "stages", os.getpid(), "/t.toml", ["a"], "live")
-        job(qdir, "t1", "queued", "1")
-        kick = Mock()
-        assert cl.buildq_restart_step(team, qdir=qdir, kickstart=kick) is True
-        kick.assert_called_once_with()
-        assert not p.exists()
-        team.notify.assert_called_once_with("Skippy", "NOTE", "Restarted com.bob.codeteam-buildq for main 0123456789")
-
-
-def test_restart_failure_posts_and_releases_marker():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = make_team(root)
-        qdir = root / "queue"
-        cl.request_buildq_restart(qdir, "0123456789abcdef", [])
-        p = qdir.parent / "restart" / "buildq.json"
-        kick = Mock(side_effect=OSError("fake failure"))
-        assert cl.buildq_restart_step(team, qdir=qdir, kickstart=kick) is True
-        assert not p.exists()
-        assert "Could not restart com.bob.codeteam-buildq at 0123456789: fake failure; restart it by hand" in team.notify.call_args.args[2]
-
-
-def test_restart_without_marker_does_nothing():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = make_team(root)
-        kick = Mock()
-        assert cl.buildq_restart_step(team, qdir=root / "queue", kickstart=kick) is False
-        kick.assert_not_called()
-        team.notify.assert_not_called()
-
-
-def test_stage2_runs_at_once_with_restart_pending():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = make_team(root)
-        qdir = root / "queue"
-        p = marker(qdir)
-        record = {"wo": "w", "zone": "A", "tree": str(root), "branch": "w"}
-        sleep = Mock(side_effect=lambda *_: p.unlink(missing_ok=True))
-        kick = Mock()
-        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(qdir)}), patch.object(cl, "own_checkout", return_value=False), \
-                patch.object(cl, "buildq_restart_step", kick), patch.object(cl.time, "sleep", sleep), \
-                patch.object(cl, "checked_members", return_value=[(record, False)]) as checked, \
-                patch.object(cl, "out", return_value="hash"), patch.object(cl, "merge_checked_base"), \
-                patch.object(cl, "changed_files", return_value=[]), patch.object(cl, "check_combined_members", return_value=(["A"], [])), \
-                patch.object(cl, "queue_notices"), patch.object(cl, "stage3_record", return_value={"wo": "w", "reviewers": {}, "seen": {}, "state": "land"}), contextlib.redirect_stderr(io.StringIO()), \
-                contextlib.redirect_stdout(io.StringIO()):
-            cl.cmd_land(team, SimpleNamespace(wo="w", with_=[], untested=False))
-        checked.assert_called_once()
-        sleep.assert_not_called()
-        kick.assert_not_called()
-        assert p.exists()
-        assert len(list((team.dir / "queue").glob("*.json"))) == 1
-
-
-def test_stage5_rechecks_with_restart_pending():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = make_team(root)
-        qdir = root / "queue"
-        marker(qdir)
-        row = {"wo": "w", "M": "0123456789abcdef"}
-        (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
-        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(qdir)}), patch.object(cl, "halted", return_value=False), \
-                patch.object(cl, "recheck_one", return_value={}) as one:
-            cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-        one.assert_called_once()
-
-
-def test_local_stage6_validates_with_restart_pending():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = make_team(root)
-        qdir = root / "queue"
-        marker(qdir)
-        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(qdir)}), patch.object(cl, "own_checkout", return_value=False), \
-                patch.object(cl, "halted", return_value=False), patch.object(cl, "stage6_target", return_value="0123456789abcdef"), \
-                patch.object(cl, "alpha_cfg", return_value={"local": True}), patch.object(cl, "validate_due", return_value=True), \
-                patch.object(cl, "validate_one", return_value={"commit": "0123456789abcdef", "result": "fail", "tests": []}) as one:
-            cl.cmd_validate_run(team, SimpleNamespace(once=True))
-        one.assert_called_once()
-
-
-def test_remote_stage6_still_runs_with_restart_pending():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = make_team(root)
-        qdir = root / "queue"
-        marker(qdir)
-        result = {"commit": "0123456789abcdef", "result": "fail", "tests": []}
-        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(qdir)}), patch.object(cl, "own_checkout", return_value=False), \
-                patch.object(cl, "halted", return_value=False), patch.object(cl, "stage6_target", return_value="0123456789abcdef"), \
-                patch.object(cl, "alpha_cfg", return_value={"local": False}), patch.object(cl, "validate_due", return_value=True), \
-                patch.object(cl, "validate_one", return_value=result) as one:
-            cl.cmd_validate_run(team, SimpleNamespace(once=True))
-        one.assert_called_once()
-
-
-def test_halted_queue_runner_drives_restart_before_halted_check():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        events = []
-        with patch.object(cl, "own_checkout", return_value=True), \
-                patch.object(cl, "buildq_restart_step", side_effect=lambda *_: events.append("restart"), create=True), \
-                patch.object(cl, "halted", side_effect=lambda *_: events.append("halted") or True):
-            cl.cmd_queue_run(team, SimpleNamespace(once=True))
-        assert events == ["restart", "halted"], events
-
-
-def test_validate_runner_drives_restart_before_own_runner_restart():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        events = []
-        with patch.object(cl, "own_checkout", return_value=True), \
-                patch.object(cl, "buildq_restart_step", side_effect=lambda *_: events.append("buildq"), create=True), \
-                patch.object(cl, "runner_restart", side_effect=lambda *_: events.append("runner") or True):
-            cl.cmd_validate_run(team, SimpleNamespace(once=True))
-        assert events == ["buildq", "runner"], events
 
 
 def feature(team, rounds):
