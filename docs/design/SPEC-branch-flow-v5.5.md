@@ -16,7 +16,7 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 
 | Term | Meaning |
 |---|---|
-| origin | Proven code. The team's base branch (moot `develop/1.1.x`, codeteam `main`). Only Nagatha's landing script moves it |
+| origin | Proven code. The team's base branch (moot `develop/1.1.x`; a tool repo's `develop`, once its Backporter is set up, else `main`). Only Nagatha's landing script moves it. In a tool repo, `develop` is "a hive of scum and villainy": only we base work on it, and its history may be squashed or deleted; the Backporter alone moves `candidate` (where the next `main` is prepared) and `main` (clean and public facing) (Bob, 2026-11-19, creator #6024 and #6034) |
 | integration | Where one squash at a time is landed and tested. Only the landing script moves it |
 | ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC). `orc` (the orchestrator's, designer's and Nagatha's own work) is a zone like the others: its folder is the whole repository, Kong reviews its squash, the landing script lands it. Its walls hold only root files, docs, manifests and scripts, never a code package (a folder with a Cargo.toml, Package.swift or pyproject.toml): every code package is in a lane, and the orchestrator runs no coders (Bob, 2026-11-14; R-41) |
 | RWT | A request folder. One per request lead, cut from its zone's ZWT |
@@ -164,7 +164,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |
 | G9 | Full build and test | alphaLLM | its clone | fix forward |
 
-A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin, which is private. The only security gate is the step that makes code public (a release or a push to a public remote): it refuses a change that still carries an open security finding. No v5.5 step makes code public today: G8 moves the private origin, and the backups push only to the team's private remote. The refusal belongs to the step that makes code public, when one is added (zone's audit, Orc-Codeteam-jj #4630).
+A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The only security gate is the Backporter's move from `candidate` to `main`: it refuses a change that still carries an open security finding. No v5.5 gate holds on one.
 
 ## 13. What jj removes from our code
 
