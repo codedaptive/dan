@@ -262,6 +262,7 @@ def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
 @pytest.mark.parametrize("command,subdir", [
     ("git rm --pathspec-from-file=list.txt", False),
     ("git rm --pathspec-from-file list.txt", False),
+    ("git mv --pathspec-from-file=list.txt", False),
     ("git restore --pathspec-from-file=list.txt", False),
     ("git restore --pathspec-from-file list.txt", False),
     ("git checkout HEAD --pathspec-from-file=list.txt", False),
