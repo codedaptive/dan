@@ -31,7 +31,7 @@ def state(monkeypatch, tmp_path):
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="webold"))
     monkeypatch.setattr(cl, "approval_record", Mock(wraps=cl.approval_record))
-    # The real save rereads approval_record, invalidating the original chain-call assertions.
+    # The real save_approval rereads approval_record, which would break the called-once assertion on it.
     monkeypatch.setattr(cl, "save_approval", Mock())
     return team, move, jj
 
