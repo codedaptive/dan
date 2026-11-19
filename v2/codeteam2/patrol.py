@@ -11,9 +11,9 @@ import os
 import time
 from pathlib import Path
 
+from .lane_lines import READY, lane_lines
+from .own_work_time import own_work_time
 from .team_idle import team_idle
-
-READY = ("idle", "done")
 
 TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane "
         "its next queued request. DEAD LEAD: tell the lane its lead is gone and to start a new one from the lead's "
@@ -152,7 +152,6 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
     `held`, the lanes the user holds (team/held/<lane>, D580): that stops the whole lane, where wo-hold stops one work
     order."""
     import json
-    import subprocess
     from pathlib import Path
     out = []
     promoted = None                     # the newest promote's time, read once and only for a bounced work order
@@ -171,19 +170,8 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
         quiet = (now - (st.get(zone, {}).get("state_since") or now)) / 60
         if pending.get(zone) or not (s == "absent" or (s in READY and quiet >= idle_min)):
             continue
-
-        def git(*a):
-            return subprocess.run(["git", "-C", str(tree), *a], capture_output=True, text=True, timeout=20).stdout
-        # Cheap on purpose (this runs inside the loop's tick, over every open tree): two small git calls, never a walk
-        # of the tree. Work = a commit of its own; the time of its last commit is when it last moved (the index file's
-        # time is no measure: any `git status` rewrites it).
-        try:
-            base = rec.get("base") or ""
-            own = git("rev-list", "--count", f"{base}..HEAD").strip() if base else "0"
-            if own in ("", "0"):
-                continue                    # no commit of its own: held on purpose, or left by a cancelled start
-            times = [float(git("log", "-1", "--format=%ct").strip() or 0)]
-        except (OSError, ValueError, subprocess.SubprocessError):
+        last = own_work_time(tree, rec.get("base") or "")
+        if last is None:
             continue
         # Sent back by a landing conflict (<wo>.bounce.txt) with no commit since: the landing tool told it to wait for
         # the landed work to be promoted, so it is not stalled until a promote is recorded after the bounce (Orc-Moot
@@ -192,12 +180,12 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
             bounced = Path(land_dir, "wo", f"{wo}.bounce.txt").stat().st_mtime
         except OSError:
             bounced = 0.0
-        if bounced >= max(times) and not lab:
+        if bounced >= last and not lab:
             if promoted is None:
                 promoted = last_promote(land_dir)
             if promoted < bounced:
                 continue
-        if now - max(times) >= stall_min * 60:
+        if now - last >= stall_min * 60:
             out.append(f"{zone}: STALLED WORK ORDER {wo}, work in its tree ({tree}) and nothing changed for over "
                        f"{stall_min} min; its coordinator is {'asleep' if s == 'absent' else 'idle'} with no mail. "
                        "Send the lane its next step.")
@@ -220,27 +208,7 @@ def findings(team, status, st, store, now=None):
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
-        rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
-        if not rows:
-            continue
-        s = status.get(n, "absent")
-        awake = s != "absent"
-        quiet = (now - (st.get(n, {}).get("state_since") or now)) / 60 if s in READY else 0
-        if awake and quiet >= idle_min and not active and (queued or dead) and not pending.get(n):
-            flags.append(f"{n}: IDLE WITH WORK, idle {quiet:.0f} min, {len(queued)} queued ({', '.join(queued[:3])})")
-        for d in dead:
-            flags.append(f"{n}: DEAD LEAD on {d}, its worktree untouched {v1.PATROL_DEAD_MIN}+ min and nothing running in it")
-        if awake and len(queued) >= 2 and len(active) <= 1 and quiet < idle_min:
-            flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
-        if parked:
-            # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
-            # feature the stage names (lane_work).
-            hint = ('stage it "waits for <what>"' if v1.landing(t)
-                    else 'await its feature and stage it "waiting <feature>"')
-            flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
-                         f"requeue them (a row that waits on purpose: {hint}; a running lead's row names its tree)")
-        if not awake and queued and not pending.get(n):
-            flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it")
+        flags += lane_lines(t, n, r, status, st, pending, now, idle_min)
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
