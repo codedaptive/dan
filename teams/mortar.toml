@@ -104,6 +104,14 @@ job = "Designer: works with Bob on Mortar's design (the mission, feature list an
 tier = "design"
 permission_mode = "bypassPermissions"
 
+[[assistants]]
+name = "Backporter"
+permission_mode = "auto"   # it pushes to GitHub, as moot's Backporter (moot.toml:146)
+job = "Publisher: releases Mortar from develop: copies a promoted commit's tree into its release clone, removes the publish-exclude paths, cleans private-terms hits, proves make accept, gets Kong's CLEAR, and commits one release on main whose only parent is the previous release; pushes main alone to the public repo once it is named"
+home = "/Users/bob/devlop/mortar-backporter"
+# Bob, 2026-11-19, via Orc-Codeteam #5906: mortar gets a Backporter on the model temperare's has. Its standing orders
+# are BACKPORTER.md in its home; roles/assistants/backporter.md names them as its standing orders.
+
 [v2]
 herdr_session = "codeteam"
 
