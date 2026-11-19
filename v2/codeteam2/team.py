@@ -490,7 +490,8 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
                   "-o ServerAliveCountMax=4 -o BatchMode=yes'"]
         # v1's head first: under [land] v55 the jj wrapper folder, then codeteam's bin, whose swift, cargo and
         # xcodebuild go through codeteam-slot to the build queue (a `dev` slot job; zone/docs/INTERFACE.md).
-        # herdr starts this script with the loop's environment, so a session given no task list unsets the loop's.
+        # The script runs in a herdr pane's shell (scheduler.py types `bash <script>` there), which may carry an inherited
+        # task list, so a session given none unsets it.
         # Under v55 an inherited JJ_CONFIG is unset after it, so only the jj wrapper sets it (SPEC v5.5 §11).
         lines.append(f'export PATH="{":".join(v1.session_path_head(t))}:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"')
         if "CLAUDE_CODE_TASK_LIST_ID" not in env:
