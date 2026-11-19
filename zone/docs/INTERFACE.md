@@ -384,8 +384,8 @@ importing it runs no command.
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
-- `Divergent(JjError)`: `rework`, `move_zones` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found the zone's squash
-  divergent (its change ID names more than one commit), so it cannot tell which one to rewrite (`move_zones` reports
+- `Divergent(JjError)`: `rework`, `move_zones`, `jj_withdraw` (bin/land_v55/jj_withdraw.py) or `fix_folder` found the
+  zone's squash divergent (its change ID names more than one commit), so it cannot tell which one to rewrite (`move_zones` reports
   it as that zone's `"failed"`; `squash-withdraw` exits 1 with `squash-withdraw <zone>: <Divergent message>`, nothing
   archived, the record and the review left). Defined in share/codeteam_jj_divergent.py, which codeteam_jj loads at import
   as `codeteam_jj._divergent`; `codeteam_jj.Divergent` is the same class. `Divergent(change_id, commits, retry="squash")`;
@@ -393,7 +393,7 @@ importing it runs no command.
   the operator to run again; message
   `"change <change_id> is divergent: commits <c1>, <c2>; nothing moved: abandon the stale one (jj abandon <commit>), then run <retry> again"`.
   `rework` and `move_zones` use the default (`then run squash again`); `jj_withdraw` passes `retry="squash-withdraw"`
-  (`then run squash-withdraw again`). A caller that catches `JjError` catches it too.
+  (`then run squash-withdraw again`); `fix_folder` passes `retry="fix-folder"` (`then run fix-folder again`). A caller that catches `JjError` catches it too.
 - `publish(cwd, base, integration, expected, *, config, run=None) -> str`: moves the base bookmark to integration
   (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,
   `integration` or `expected` raises `ValueError` before any call. Runs `require_version` in `cwd`, then in `cwd`:
