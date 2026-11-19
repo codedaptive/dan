@@ -115,8 +115,9 @@ enabled = true   # new team (Bob, 2026-11-11)
 v55 = true
 test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
-# The root build files every zone and request folder needs: the workspace Cargo.toml (members = crates/*), its
+# The root files every zone and request folder needs: the workspace Cargo.toml (members = crates/*), its
 # Cargo.lock, the Makefile and the scripts/ its test-one runs (Bob via creator #1379; S-19; Orc-Mortar #4158).
 # crates: the whole workspace, so cargo never rewrites Cargo.lock for a partial one; the zone guard still walls
 # edits to the zone's own crate (Bob via creator #1517).
+# temperare.toml is not a build file: it is the rule file tool-check's tm reads at the folder's git top (tatertot 2.1).
 root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml"]
