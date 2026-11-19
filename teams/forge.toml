@@ -25,8 +25,9 @@ lane_branch_prefix = "lane/"
 backup = false
 builder = "Nagatha"
 guard = "Kong"
-# The orchestrator owns the root: the daemon's package and executable, the Makefile, scripts and docs (RULINGS.md).
-orchestrator_owns = ["Package.swift", "Package.resolved", "Makefile", "Sources/forge-daemon", "scripts", "docs",
+# The orchestrator owns the root: the package manifest, the Makefile, scripts and docs (RULINGS.md). The daemon's
+# executable (Sources/forge-daemon) is surface's: the orchestrator holds no code (R-41, D587, D588).
+orchestrator_owns = ["Package.swift", "Package.resolved", "Makefile", "scripts", "docs",
                      "README.md", "CLAUDE.md", "AGENTS.md", ".gitignore"]
 
 [[assistants]]
@@ -118,8 +119,9 @@ job = "moot-client: file, recall, journal, datasets; wing and room layout; repla
 [[lanes]]
 name = "surface"
 path = "Packages/Surface"
+owns = ["Sources/forge-daemon"]
 role = "zone"
-job = "surface: the forge CLI (log, why, order, land, queue, sandbox)"
+job = "surface: the forge CLI (log, why, order, land, queue, sandbox) and the forge-daemon executable"
 
 [v2]
 herdr_session = "codeteam"
