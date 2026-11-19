@@ -2,14 +2,14 @@
 
 A "py" run is pytest over the path, a "script" run `<python> <path>`, anything else `bash <path>`. A pytest run that
 ran no test is not a failure and not a pass: exit 5 (no tests collected), or exit 0 with a last output line that
-pytest_only_skipped reads as all skipped. pytest's output is echoed line by line as it
+lane_only_skipped reads as all skipped. pytest's output is echoed line by line as it
 arrives, so the parent's hang watch sees it move.
 """
 import shlex
 import subprocess
 from pathlib import Path
 
-from codeteam_pytest_only_skipped import pytest_only_skipped
+from lane_only_skipped import lane_only_skipped
 
 
 def _run_pytest(cmd: list[str], root: Path, env: dict[str, str]) -> tuple[int, str | None]:
@@ -40,7 +40,7 @@ def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: P
         if kind == "py":
             rc, last = _run_pytest(cmd, root, env)
             # pytest ran no test (none collected, or all skipped): no tests, not a failure
-            if rc == 5 or (rc == 0 and last is not None and pytest_only_skipped(last)):
+            if rc == 5 or (rc == 0 and last is not None and lane_only_skipped(last)):
                 continue
         else:
             rc = subprocess.run(cmd, cwd=root, env=env).returncode

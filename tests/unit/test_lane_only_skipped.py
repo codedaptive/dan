@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
-    "codeteam_pytest_only_skipped", ROOT / "share" / "codeteam_pytest_only_skipped.py")
+    "lane_only_skipped", ROOT / "share" / "lane_only_skipped.py")
 module = importlib.util.module_from_spec(spec)
 dont_write_bytecode = sys.dont_write_bytecode
 try:
@@ -33,5 +33,5 @@ finally:
     ("", False),
 ], ids=["skipped", "padded-deselected-warning", "warnings", "passed", "xfailed", "xpassed",
         "failed", "error", "deselected", "no-tests", "cargo", "empty"])
-def test_pytest_only_skipped(line, expected):
-    assert module.pytest_only_skipped(line) is expected
+def test_lane_only_skipped(line, expected):
+    assert module.lane_only_skipped(line) is expected
