@@ -1,0 +1,186 @@
+import importlib.machinery
+import importlib.util
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture(scope="module")
+def codeteam():
+    environment = os.environ.copy()
+    dont_write_bytecode = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
+            os.environ.pop("SSH_AUTH_SOCK")
+        for name in ("CT_COMPACT_HOURS", "CT_EXIT_HOURS", "CT_SWAP_IDLE_MIN", "CT_API_RESUME_PER_RUN"):
+            os.environ.pop(name, None)
+        loader = importlib.machinery.SourceFileLoader("codeteam", str(ROOT / "bin" / "codeteam"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = dont_write_bytecode
+        os.environ.clear()
+        os.environ.update(environment)
+
+
+@pytest.fixture
+def role_team(codeteam, tmp_path, monkeypatch):
+    monkeypatch.setattr(codeteam, "TOOL_DIR", Path("/fixture/tools"))
+    monkeypatch.setattr(codeteam, "sync_lanes", lambda t, lanes: None)
+    monkeypatch.setattr(codeteam, "folders_section", lambda t, lanes, name: "")
+    monkeypatch.setattr(codeteam, "relink_claude", lambda t, lanes: None)
+    root = Path("/fixture/team")
+    return SimpleNamespace(
+        m={"land": {"enabled": True, "v55": True}}, home=tmp_path, root=root, repo=root,
+        manifest=Path("/fixture/team.toml"), product="example", title="Example", base="main",
+        integration="integration", exchange="exchange", general=root / "general", lab=False,
+        builder="Nagatha", guard="Kong", guard_per="push", rulings=root / "rulings.md",
+        target="main", backup=False, batch=0, local_only=False,
+        assistants={"Kong": {"role": "kong"}}, links=[],
+        orc_name=lambda: "Orc-Example", cmd=lambda verb: f"codeteam {verb}",
+        int_wt=lambda: root / "integration", ex_wt=lambda: root / "exchange",
+        ledger=lambda name: root / "ledger" / name, spec_authors=lambda: ["Designer"],
+        designers=lambda: ["Designer"], assistant_channel=lambda name: root / name,
+        assistant_cwd=lambda name: root, assistant_links=lambda name: [],
+        assistant_link_channel=lambda name, other: root / name / other,
+        tier_of=lambda name: None, staff=lambda: ["orc", "Kong"],
+    )
+
+
+@pytest.fixture
+def kong_text(codeteam, role_team):
+    codeteam.render_roles(role_team, {"lanes": {}})
+    return (role_team.home / "roles" / "Kong.md").read_text()
+
+
+@pytest.fixture
+def zone_text(codeteam, role_team, monkeypatch):
+    role_team.lane_channel = lambda name: role_team.root / name / "channel"
+    role_team.lane_class_of = lambda name: ("", "", "coder")
+    role_team.unit_wt = lambda name, feature: role_team.root / name / feature
+    role_team.prefix = "example-"
+    monkeypatch.setattr(codeteam, "lane_wt", lambda t, name, rec: t.root / name)
+    monkeypatch.setattr(codeteam, "lane_cwd", lambda t, name, rec: t.root / name)
+    monkeypatch.setattr(codeteam, "lane_branch", lambda t, name, rec: t.prefix + name)
+    monkeypatch.setattr(codeteam, "branch_rows", lambda t, lane_branch="Lane branches": "")
+    monkeypatch.setattr(codeteam, "coord_name", lambda name: "Simms")
+    codeteam.render_roles(role_team, {
+        "lanes": {"cli": {"role": "zone", "path": ".", "job": "", "guide": "/fixture/guide.md"}}
+    })
+    return (role_team.home / "roles" / "cli.md").read_text()
+
+
+@pytest.mark.parametrize(
+    "required",
+    [
+        "Kong sends only code findings back",
+        "Kong fixes doc and comment findings and moves misfiled tests himself",
+        "keeps its change ID",
+        "waits until none of your request folders is open",
+        "12c82fd6",
+    ],
+)
+def test_v55_zone_kong_findings_text(zone_text, required):
+    assert required in zone_text
+
+
+def test_v55_zone_does_not_send_all_kong_findings_back(zone_text):
+    assert "Kong sends findings back with" not in zone_text
+
+
+def test_v55_zone_has_no_unrendered_placeholders(zone_text):
+    assert "{{" not in zone_text
+    assert "}}" not in zone_text
+
+
+@pytest.mark.parametrize(
+    "required",
+    [
+        "comment-integrity subagent",
+        "test-mover helper",
+        "first review is the whole review",
+        "finding graders",
+        "one full list",
+        "the code findings alone",
+        "a doc test, a Python docstring, a compiled snippet",
+        "changing no assertion",
+        "Only the moved tests run again",
+        "a moved test that fails is a code finding",
+        "made as an RWT is",
+        "jj squash --from <fix> --into <squash>",
+        "jj workspace remove",
+        "keeps its change ID",
+        "until none of the zone's request folders is open",
+        "no send-back, no second full review and no rebuild",
+        "jj interdiff",
+        "misfiled-test findings",
+        "at the re-review after the rework",
+        "Record each finding you fix as fixed by you, or as gone when a rework removed its lines.",
+        "12c82fd6",
+        "Your comment-integrity subagent fixes doc and comment findings in the same review. The comment-only test runs where the fix is made, on the fix alone. A finding whose fix does not pass it (a doc test, a Python docstring, a compiled snippet) is a code finding: send it back (step 5).",
+        "before you record your approval",
+        "the commit you reviewed and your fix",
+        "exactly your recorded fix",
+        "before Nagatha takes it",
+        "approve <change> <reviewed> --with-fix <fix>",
+    ],
+)
+def test_v55_kong_doc_fix_text(kong_text, required):
+    assert required in kong_text
+
+
+@pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "9ca6b4a5", "S-61", "S-62", "S-63", "S-64"])
+def test_v55_kong_omits_replaced_rulings(kong_text, obsolete):
+    assert obsolete not in kong_text
+
+
+def test_v55_kong_does_not_approve_after_fold(kong_text):
+    approval = "the commit you reviewed and your fix"
+    fold = "jj squash --from <fix> --into <squash>"
+    assert kong_text.count(approval) == 1
+    assert kong_text.count(fold) == 1
+    assert kong_text.index(approval) < kong_text.index(fold)
+    command = "approve <change> <reviewed> --with-fix <fix>"
+    assert command in kong_text
+    assert kong_text.index(command) < kong_text.index(fold)
+    assert "approve the squash at its new commit" not in kong_text
+    assert "then approve at the new commit" not in kong_text
+
+
+def test_v55_kong_with_fix_command_in_table(kong_text):
+    prefix = "| First review | `"
+    assert prefix in kong_text
+    show_row = kong_text.split(prefix, 1)[1].split("`", 1)[0]
+    assert show_row.endswith(" show <change>")
+    land = show_row.removesuffix(" show <change>")
+    assert f"| `{land} approve <change> <reviewed> --with-fix <fix>` |" in kong_text
+
+
+def test_v55_kong_moved_squash_with_fix_approval(kong_text):
+    heading = "### A squash moved by a publish"
+    assert heading in kong_text
+    section = kong_text.split(heading, 1)[1]
+    assert "###" in section
+    assert "approve <change> <reviewed> --with-fix <fix>" in section.split("###", 1)[0]
+
+
+def test_v55_kong_has_no_unrendered_placeholders(kong_text):
+    assert "{{" not in kong_text
+    assert "}}" not in kong_text
+
+
+def test_v54_kong_renders_legacy_landing_template(codeteam, role_team):
+    role_team.m = {"land": {"enabled": True}}
+    codeteam.render_roles(role_team, {"lanes": {}})
+    text = (role_team.home / "roles" / "Kong.md").read_text()
+    assert "Stage 3: review before landing" in text
+    assert "comment-integrity subagent" not in text
