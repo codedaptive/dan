@@ -422,7 +422,7 @@ importing it runs no command.
   `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`; this compares from the approved
   commit only: before Kong's fix is folded, an approval recorded with `--with-fix` sits at the reviewed commit, so a
   move gives `"unchanged"` and its re-record carries `reviewed` and `fix`; after the fold a move gives `"changed"`,
-  and the move's report (`report_moved_zone`), like `land-change`, keeps an approval whose interdiff from its
+  and the move's report (`report_moved_zone`, through `keep_moved_approval`), like `land-change`, keeps an approval whose interdiff from its
   reviewed commit is exactly its recorded fix). A `JjError` in these steps gives
   `"failed"`, releases the lock and goes on to the next zone.
 
