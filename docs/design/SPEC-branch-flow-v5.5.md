@@ -164,7 +164,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |
 | G9 | Full build and test | alphaLLM | its clone | fix forward |
 
-A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The only security gate is the Backporter's move from `candidate` to `main`: it refuses a change that still carries an open security finding. No v5.5 gate holds on one.
+A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The Backporter's move from `candidate` to `main` refuses a change that still carries an open security finding. Whether G8's move of a public `develop` is also a publish step under rule 12, and so refuses while one is open, is open with Bob (Q-develop-publish-gate).
 
 ## 13. What jj removes from our code
 
