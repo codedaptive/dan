@@ -187,8 +187,10 @@ def test_foreign_files_in_tickets_folder_are_ignored_and_kept(tmp_path, children
     tickets = tmp_path / "lock.tickets"
     order = tmp_path / "order"
     tickets.mkdir()
-    # Each name carries this test's own pid (alive) or one os.kill rejects, with time 1 (older than any real ticket):
-    # a parse that took any of them as a ticket would make the waiter wait behind it forever or raise.
+    # Two names are not ticket-shaped (.DS_Store, abc-123). The rest look like tickets at time 1 (older than any real
+    # one) but are not: four carry this test's own live pid behind a suffix or a leading zero, 1-0 carries pid 0
+    # (which os.kill accepts as the process group), and two carry a pid os.kill rejects with OverflowError. A parse that
+    # took any of them as a ticket would make the waiter wait behind it forever or raise.
     live = os.getpid()
     foreign = [".DS_Store", "abc-123", f"1-{live}.swp", f"1-{live}-3", f"01-{live}", f"1-0{live}", "1-0",
                f"1-{2**31}", f"1-{2**40}"]
