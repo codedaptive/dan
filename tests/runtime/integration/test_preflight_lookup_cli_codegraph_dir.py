@@ -1,10 +1,6 @@
 """preflight_lookup_cli's index check; a ZIT because it makes real .codegraph folders."""
-import importlib.util
 import os
-import sys
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock, sentinel
+from unittest.mock import sentinel
 
 import pytest
 
@@ -14,25 +10,10 @@ pytestmark = pytest.mark.skipif(
     reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
 )
 
-ROOT = Path(__file__).resolve().parents[3]
-
 
 @pytest.fixture
-def module(monkeypatch, tmp_path):
-    spec = importlib.util.spec_from_file_location(
-        "preflight_lookup_cli",
-        ROOT / "bin" / "land_v55" / "session" / "preflight_lookup_cli.py",
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(
-        Path=Path, preflight_lookup=Mock(return_value=(0, "")), record_plan=Mock(),
-        codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
-        seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
-    )
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(preflight_lookup_cli_module):
+    return preflight_lookup_cli_module
 
 
 def test_existing_database_passes_indexed_without_reading_switch(module, tmp_path):

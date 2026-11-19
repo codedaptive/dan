@@ -1,10 +1,5 @@
 """seed_index_enabled on manifest files; a ZIT because it reads real manifest files."""
-import importlib.util
 import os
-import sys
-import tomllib
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -14,19 +9,10 @@ pytestmark = pytest.mark.skipif(
     reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
 )
 
-ROOT = Path(__file__).resolve().parents[3]
-
 
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "seed_index_enabled", ROOT / "bin" / "land_v55" / "session" / "seed_index_enabled.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(tomllib=tomllib, Path=Path)
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(seed_index_enabled_module):
+    return seed_index_enabled_module
 
 
 def test_false_switch_disables_seed(module, tmp_path):
