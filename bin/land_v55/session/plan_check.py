@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
 # The lock, file name and row store are codeteam-land's, reached through its append_findings
 # (bin/land_v55/append_findings.py, the convention record_tool_findings.py also follows), so both tools take one lock
-# on land/findings/<wo>.json and keep one schema.
+# on land/findings/<wo>.json and keep one schema. The request record is read under bin/codeteam's Team root and filed
+# under codeteam-land's, which default worktree_root differently; the manifest must set it, as every one in teams/ does.
 BY = "plan-check"
 # Severity 1|2|3, as roles/assistants/perkins-land.md:9 files it; 1 there is "exploitable now, or secrets exposed" (line
 # 11), and a gap in the plan is not that.
@@ -16,7 +19,8 @@ def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed since its zone bookmark (`jj diff
     --name-only`) with the plan preflight-lookup recorded for that folder, print one line per finding and file each
     new one in land/findings/<wo>.json as refused (sent back to the lead). Exit 1 with findings, 0 without, and 2,
-    with nothing checked, off [land] v55, without a good request record, or when jj diff fails."""
+    with nothing checked, off [land] v55, without a good request record, or when jj diff fails or cannot start in the
+    recorded tree."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2
@@ -28,8 +32,12 @@ def plan_check(t: Team, wo: str) -> int:
     tree = record["tree"]
     # jj prints names relative to its cwd, not to -R; the plan holds tree-relative names and plan-check may run from
     # another folder, so jj runs in the tree.
-    diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{record['bookmark']}..@", "--name-only"],
-                               capture_output=True, text=True, cwd=tree)
+    try:
+        diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{record['bookmark']}..@", "--name-only"],
+                                   capture_output=True, text=True, cwd=tree)
+    except OSError as error:
+        print(f"plan-check: jj diff could not run in {tree}: {error}", file=host.sys.stderr)
+        return 2
     if diff.returncode != 0:
         print(f"plan-check: jj diff exited {diff.returncode}: {(diff.stderr.splitlines() or [''])[0]}",
               file=host.sys.stderr)

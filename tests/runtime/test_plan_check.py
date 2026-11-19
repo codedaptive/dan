@@ -2,7 +2,6 @@ import importlib.util
 import io
 import json
 import posixpath
-import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -12,8 +11,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = "/team/land/wo/job.json"
-STORE = "/team/land/findings/job.json"
-TEMP = "/team/land/findings/.job.json.tmp"
 PLAN = "/plans/tree.jsonl"
 MISSING = {"kind": "missing-plan", "where": "/tree", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
 X = {"kind": "unplanned-file", "where": "x", "what": "x is unplanned"}
@@ -23,8 +20,6 @@ Y = {"kind": "unplanned-file", "where": "y", "what": "y is unplanned"}
 @pytest.fixture
 def env():
     files = {RECORD: json.dumps({"tree": "/tree", "bookmark": "base", "zone": "cli"})}
-    writes = []
-    events = []
 
     class FakePath:
         def __init__(self, *parts):
@@ -33,39 +28,10 @@ def env():
         def __str__(self):
             return self.path
 
-        def __truediv__(self, other):
-            return FakePath(self.path, other)
-
-        def exists(self):
-            return self.path in files
-
         def read_text(self, *args, **kwargs):
             if self.path not in files:
                 raise FileNotFoundError(self.path)
             return files[self.path]
-
-        def write_text(self, text, *args, **kwargs):
-            writes.append((self.path, text))
-            events.append(("write", self.path))
-            files[self.path] = text
-            return len(text)
-
-        def mkdir(self, *args, **kwargs):
-            events.append(("mkdir", self.path, args, kwargs))
-
-    def replace(src, dst):
-        events.append(("replace", str(src), str(dst)))
-        files[str(dst)] = files.pop(str(src))
-
-    def open_fd(path, flags, mode):
-        events.append(("open", str(path), flags, mode))
-        return 42
-
-    def close_fd(fd):
-        events.append(("close", fd))
-
-    def flock(fd, mode):
-        events.append(("flock", fd, mode))
 
     class Clock:
         @classmethod
@@ -89,17 +55,14 @@ def env():
     host = SimpleNamespace(
         land_v55=Mock(return_value=True), Path=FakePath, json=json,
         subprocess=SimpleNamespace(run=run), datetime=Clock,
-        os=SimpleNamespace(open=open_fd, close=close_fd, replace=replace, O_RDWR=2, O_CREAT=512),
-        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, re=re, land_module=Mock(return_value=land),
+        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
     spec = importlib.util.spec_from_file_location("plan_check", ROOT / "bin/land_v55/session/plan_check.py")
     module = importlib.util.module_from_spec(spec)
     module.host = host
     spec.loader.exec_module(module)
-    module.fcntl = SimpleNamespace(flock=flock, LOCK_EX=8)
-    return SimpleNamespace(module=module, host=host, files=files, writes=writes, land=land, existing=existing,
-                           events=events, out=out, err=err,
+    return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml")))
 
 
@@ -108,7 +71,7 @@ def test_v54_refused_without_running_jj(env):
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: demo is not on [land] v55; nothing checked\n"
     env.host.subprocess.run.assert_not_called()
-    assert env.events == []
+    env.host.land_module.assert_not_called()
 
 
 @pytest.mark.parametrize("record", [None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}'])
@@ -120,15 +83,23 @@ def test_invalid_request_record_refused(env, record):
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: no request folder record for job at /team/land/wo/job.json\n"
     env.host.subprocess.run.assert_not_called()
-    assert env.writes == []
+    env.host.land_module.assert_not_called()
 
 
-def test_jj_failure_reports_first_stderr_line_without_writing(env):
+def test_jj_failure_reports_first_stderr_line_without_filing(env):
     env.host.subprocess.run.return_value = SimpleNamespace(returncode=7, stdout="", stderr="oops\nmore\n")
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: jj diff exited 7: oops\n"
     env.host.subprocess.run.assert_called_once_with(["jj", "diff", "-R", "/tree", "-r", "base..@", "--name-only"], capture_output=True, text=True, cwd="/tree")
-    assert env.writes == []
+    env.host.plan_findings.assert_not_called()
+    env.host.land_module.assert_not_called()
+
+
+def test_jj_that_cannot_start_in_a_gone_tree_exits_2_without_filing(env):
+    env.host.subprocess.run.side_effect = FileNotFoundError("/tree")
+    assert env.module.plan_check(env.t, "job") == 2
+    assert env.err.getvalue() == "plan-check: jj diff could not run in /tree: /tree\n"
+    env.host.land_module.assert_not_called()
 
 
 def test_missing_plan_stores_complete_refused_finding(env):
@@ -156,7 +127,7 @@ def test_unplanned_rows_follow_and_preserve_existing_other_writer(env):
     assert env.out.getvalue() == "unplanned-file x: x is unplanned\nunplanned-file y: y is unplanned\n"
 
 
-def test_rerun_dedupes_without_writing_but_still_reports(env):
+def test_rerun_dedupes_but_still_reports(env):
     env.existing.append({"id": "job#1", "by": "plan-check", "kind": "unplanned-file", "where": "x"})
     env.host.plan_findings.return_value = [X]
     assert env.module.plan_check(env.t, "job") == 1
@@ -165,15 +136,13 @@ def test_rerun_dedupes_without_writing_but_still_reports(env):
     assert env.out.getvalue() == "unplanned-file x: x is unplanned\n"
 
 
-def test_all_planned_reports_count_without_writing(env):
+def test_all_planned_reports_count_without_filing(env):
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
     env.host.subprocess.run.return_value.stdout = "x\n\ny\n"
     assert env.module.plan_check(env.t, "job") == 0
     env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, "/tree")
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.host.land_module.assert_not_called()
-    assert env.writes == []
-    assert not any(event[0] == "mkdir" for event in env.events)
 
 
 def test_plan_unions_valid_lines_skipping_bad_lines(env):

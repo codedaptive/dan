@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 from importlib.machinery import SourceFileLoader
+from types import ModuleType
 
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
