@@ -39,3 +39,36 @@ def test_window_is_half_open_and_only_assistant_usage_counts():
         {"type": "api-request-blob", "timestamp": "2026-11-18T16:20:00Z", "message": {"id": "blob", "usage": {"input_tokens": 100}}},
     ]
     assert usage_totals(records, START, END) == {"input": 7, "output": 0, "cache_read": 0, "cache_write": 0, "calls": 1}
+
+
+def test_window_usage_returns_only_assistant_usage_in_half_open_window():
+    from status_counts.usage_totals import _window_usage
+
+    assert _window_usage(
+        {"type": "assistant", "timestamp": "2026-11-18T16:00:00Z", "message": {"usage": {"input_tokens": 7}}},
+        START, END,
+    ) == {"input_tokens": 7}
+    assert _window_usage(
+        {"type": "assistant", "timestamp": "2026-11-18T16:30:00Z", "message": {"usage": {}}},
+        START, END,
+    ) == {}
+    assert _window_usage(
+        {"type": "assistant", "timestamp": "2026-11-18T17:00:00Z", "message": {"usage": {"input_tokens": 7}}},
+        START, END,
+    ) is None
+    assert _window_usage(
+        {"type": "assistant", "timestamp": "2026-11-18T15:59:59Z", "message": {"usage": {"input_tokens": 7}}},
+        START, END,
+    ) is None
+    assert _window_usage(
+        {"type": "user", "timestamp": "2026-11-18T16:30:00Z", "message": {"usage": {"input_tokens": 7}}},
+        START, END,
+    ) is None
+    assert _window_usage(
+        {"type": "assistant", "timestamp": "2026-11-18T16:30:00Z", "message": {"usage": "invalid"}},
+        START, END,
+    ) is None
+    assert _window_usage(
+        {"type": "assistant", "timestamp": "bad", "message": {"usage": {"input_tokens": 7}}},
+        START, END,
+    ) is None
