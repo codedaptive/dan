@@ -27,7 +27,7 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
                                         config=cfg, lock=lambda path: host.nullcontext())
             made = True
     # Outside the folder lock, which other cuts wait on: a first npm ci can take minutes. prepare takes its own lock.
-    # Before the exclude, so the build output it brings is marked too.
+    # Before the exclude: on a made folder the exclude marks what it brings; on a reused one the hourly sweep does.
     host.prepare(team, folder)
     if made:
         # Q-58, S-11: outside the lock, which other cuts wait on (tmutil can take seconds a folder). Marks, best
