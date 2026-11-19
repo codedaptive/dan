@@ -99,6 +99,9 @@ codeteam's base is `main`, which every team runs. After a promote, Stage 7 resta
    - Clarification (S-55): while its restart is pending, that runner or the build queue starts no new Stage 2, Stage 4
      or Stage 6 job. Those jobs wait in the queue, and start once it has restarted. Without this, a busy queue keeps
      starting new jobs and step 1 is never true (Kong spec-v52-stage7-restart#1).
+   - Superseded for the build queue (Bob via the creator, #4838, Q-buildq-drain (a); D584): the build queue is
+     restarted at once, since it adopts the jobs it was running; nothing waits for its restart. The landing, recheck
+     and validation runners keep this rule.
 3. Each restart is posted on General with the runner's name and the job it waited for (every job, when it waited for more than one).
 
 Reason: on 11-10 the builder's scripts restarted runners in the middle of a check. That left test jobs with no owner and a stale lock on the full run. codeteam promotes its own main, so Stage 7 restarts its own runners and the build queue that aimodel shares.

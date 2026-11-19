@@ -557,4 +557,7 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Also answered (creator, from Bob's definition, #4283):** Q-unit-recheck. No stage change. A unit test covers one
   function, so another change cannot break it. The test that broke (codeteam-jj `tests/unit/land-v55-record-race.py`)
   drives several functions on real files, so it is an integration test filed as a unit test.
+- **Build time (creator for Bob, #4838, Q-r26-build (b), 2026-11-18; D585):** "a cold build is not test run time.
+  zone-tool times the build apart, and R-26 counts only the tests' run." A test step's record carries
+  `build_seconds`, and the measure in item 1 leaves it out as it leaves out the queue wait.
 - **Done by:** Orc-Codeteam, D463. codeteam-jj carries it into v5.5 once it is deployed.

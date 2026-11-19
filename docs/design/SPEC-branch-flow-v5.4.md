@@ -24,7 +24,7 @@ No folder has `landing` or `integration` checked out. A git hook refuses any cha
 |---|---|---|---|
 | Unit | One zone only. Isolated, deterministic, milliseconds | The coder | Stages 1 and 2 |
 | Integration | The edited zone and its direct dependents | Nagatha | Stages 2 and 5 |
-| Validation | Performance and accuracy | The repo's orchestrator | Stage 6 |
+| Validation | Performance and accuracy | The lane that owns the code; the repo's orchestrator sets the measures and thresholds (Bob, Q-validation-writer (c), 2026-11-18) | Stage 6 |
 
 If X changes, B calls X, and A calls B: run X's tests and B's tests, not A's.
 
@@ -114,6 +114,8 @@ When the promote changes the programs themselves (codeteam's `main`, which every
 
 1. Restart a landing runner, recheck runner, validation runner or the build queue only when it has no Stage 2, 5 or 6 job running.
 2. If one is running, wait for it to finish, then restart. While a restart is pending, that program starts no new job.
+   The build queue is the exception: it is restarted at once, as it adopts the jobs it was running, and nothing waits
+   for it (Bob via the creator, #4838, Q-buildq-drain (a); D584).
 3. Post each restart on General with the program's name and the jobs it waited for.
 
 ## Moving a team over
