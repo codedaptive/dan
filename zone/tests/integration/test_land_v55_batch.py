@@ -109,9 +109,9 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     assert set(record["changed"]) == {"app/value.py", "web/value.py", "api/value.py"}
     expected_g7 = [
         {"step": f"tests {zone} (its lane's test)",
-         "command": f"GROUP=integration CODETEAM_TEST_GROUP=integration {ROOT / 'bin/zone-tool'} "
+         "command": f"( export GROUP=integration CODETEAM_TEST_GROUP=integration; {ROOT / 'bin/zone-tool'} "
                     f"job submit --class land --wait 0 --key 'lane {zone} test-group=integration' -- "
-                    f"sh -c '{LANE_TESTS[zone]}'"}
+                    f"sh -c '{LANE_TESTS[zone]}' )"}
         for zone in ("app", "web", "api")
     ]
     assert len(record["g7"]) == 3

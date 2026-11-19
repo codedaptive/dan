@@ -1126,10 +1126,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
   Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
   `zone_steps` (D491, called, not copied, S-12).
-  It prints `G7: run these commands in <folder>, and only these:` and one line per command, each prefixed
-  `GROUP=integration CODETEAM_TEST_GROUP=integration ` as Stage 2 sets both. The check steps are returned even when no
-  integration test reaches the landing; with neither it prints `G7: no integration tests reach this landing` and
-  returns `[]`. With check steps it prints one line telling Nagatha to give each `<path>:<line>` finding line of a
+  It prints `G7: run these commands in <folder>, and only these:` and one line per command, each of the form
+  `( export GROUP=integration CODETEAM_TEST_GROUP=integration; <command> )` as Stage 2 sets both. The export (not an
+  assignment prefix, which binds to a leading `export` only in bash and zsh) reaches every part of a compound command;
+  the parentheses run it in a subshell, so a G7 line run by hand in a persistent shell leaves neither variable set.
+  The check steps are returned even when no integration test reaches the landing; with neither it prints
+  `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
+  to give each `<path>:<line>` finding line of a
   failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
   `failing_members` by the zone owning the path, else `unowned_failure` (V55-BATCH-1). The same line says that a
   check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
