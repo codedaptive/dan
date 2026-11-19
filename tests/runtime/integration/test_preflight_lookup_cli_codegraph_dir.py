@@ -1,14 +1,7 @@
 """preflight_lookup_cli's index check; a ZIT because it makes real .codegraph folders."""
-import os
 from unittest.mock import sentinel
 
 import pytest
-
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 @pytest.fixture

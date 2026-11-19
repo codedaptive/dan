@@ -1,17 +1,9 @@
 """orc_package_refusal finds lane_walls in its parent share; a ZIT because a child python imports copied files."""
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 

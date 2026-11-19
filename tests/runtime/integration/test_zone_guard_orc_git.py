@@ -9,18 +9,12 @@ tests/runtime/test_zone_guard_orc_packages.py.
 import importlib.util
 import io
 import json
-import os
 import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 REASON = "FAKE-REASON `crates/cli` lane cli"
@@ -41,7 +35,9 @@ def run_guard(tmp_path, monkeypatch, capsys):
                    "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
     for name in ("zone-guard.py", "zone_guard_absorb.py", "orc_pathspec.py", "git_top.py", *ORC_HELPERS):
         shutil.copyfile(HOOKS / name, hooks / name)
-    shutil.copyfile(HOOKS.parent / "lane_own_owns.py", share / "lane_own_owns.py")
+    (share / "lane_own_owns.py").write_text(
+        "def lane_own_owns(*args, **kwargs):\n    raise AssertionError('unexpected lane_own_owns')\n"
+    )
     (share / "lane_walls.py").write_text(
         "OWNED_DOC_DIRS = ()\n"
         "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"

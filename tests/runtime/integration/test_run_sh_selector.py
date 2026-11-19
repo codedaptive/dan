@@ -8,11 +8,6 @@ import sys
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
-
 RUNTIME = Path(__file__).resolve().parents[1]
 
 

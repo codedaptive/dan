@@ -9,11 +9,6 @@ import sys
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
-
 RUNTIME = Path(__file__).resolve().parents[1]
 _path = RUNTIME / "picks_a_case.py"
 _spec = importlib.util.spec_from_file_location("picks_a_case_under_test", _path)
