@@ -120,4 +120,7 @@ skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # crates: the whole workspace, so cargo never rewrites Cargo.lock for a partial one; the zone guard still walls
 # edits to the zone's own crate (Bob via creator #1517).
 # temperare.toml is not a build file: it is the rule file tool-check's tm reads at the folder's git top (tatertot 2.1).
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml"]
+# rules/ holds the ast-grep rule (rules/rust/one-public-symbol-per-file.yml) and sgconfig temperare.toml names
+# (Orc-Mortar #5879). root_files reach every zone but orc: an orc folder is the whole tree, or exactly the paths its
+# cut names (S-19), so an orc request that edits the rules names rules/ and temperare.toml in its --paths.
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules"]
