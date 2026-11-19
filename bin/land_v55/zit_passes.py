@@ -110,7 +110,8 @@ def _holds(d: str, owned: list[str]) -> bool:
 def _print_records(folder: Path, start: float) -> tuple[list[str | None], list[str]]:
     """Print each test record in folder written at or after start, by key: `    no tests` for a NO TESTS record, else
     its log's lines from zit_log_lines (plain summaries, then each failing file of a FAIL), or its counts when the log
-    is missing. A record that is not JSON is skipped. Return each printed record's result, and the keys of the FAIL records whose log says make found no test-one target."""
+    is missing. A record that is not JSON is skipped. Return each printed record's result, and the keys of the FAIL
+    records whose log says make found no test-one target."""
     records = []
     for path in folder.glob(".test-record-*.json"):
         # Only this zit's own runs: team_env sets ZONE_TEST_ONE_FLAGS empty, so zone.mk's `?= --cached --single` does not
