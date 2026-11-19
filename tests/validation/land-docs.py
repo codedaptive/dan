@@ -18,7 +18,6 @@ from pathlib import Path
 LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
 W = Path(tempfile.mkdtemp(prefix="land-docs-"))
 REPO, ROOT = W / "repo", W / "team"
-TODAY = dt.date.today().isoformat()
 fails = 0
 loader = importlib.machinery.SourceFileLoader("cl_docs", LAND)
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -210,6 +209,8 @@ print("== at promote: one stamp")
 (W / "ledger" / "changelog").mkdir(parents=True)
 (W / "ledger" / "changelog" / "add.md").write_text("- 2026-11-10 — add: write() joins the public API.\n")
 # A stamp is submitted from proven integration, lands separately, and reaches base at the next promote.
+# The stamp takes the day it runs; a run that crosses midnight may stamp either day (validation#21).
+day_before = dt.date.today().isoformat()
 for _ in range(2):
     with (ROOT / "land" / "validation-results.jsonl").open("a") as f:
         f.write(json.dumps({"time": "now", "commit": sh("git rev-parse landing").stdout.strip(),
@@ -217,19 +218,20 @@ for _ in range(2):
                             "tests": [{"name": "suite", "result": "pass", "seconds": 1}]}) + "\n")
     r = promote()
     run_queue()
+DAYS = {day_before, dt.date.today().isoformat()}
 t("promote stamps and promotes", r.returncode == 0 and "promoted" in r.stdout, r.stdout + r.stderr)
 main = lambda f: sh(f"git show main:{f}").stdout
 ver = lambda f: main(f).split("version: ", 1)[1].splitlines()[0]
 t("SPEC and INTERFACE go to one MAJOR from the versions at the last promotion, once (1.2.0 and 1.3.0 -> 2.0.0)",
   ver(SPEC) == "2.0.0" == ver(IFACE), (ver(SPEC), ver(IFACE)))
-t("their date is today", f"date: {TODAY}" in main(SPEC))
+t("their date is today", any(f"date: {d}" in main(SPEC) for d in DAYS), DAYS)
 t("a stated MAJOR is applied to the version at the preceding promotion (3.0.0 -> 4.0.0)", ver(GUIDE) == "4.0.0", ver(GUIDE))
 t("a level stated by a work order with no recorded row (landed before the tool) is honoured (1.0.0 -> 2.0.0)",
   ver("A/docs/third.md") == "2.0.0", ver("A/docs/third.md"))
 t("a document that is new since the last promotion keeps the version it came with", ver("A/docs/new-at-promote.md") == "1.0.0", ver("A/docs/new-at-promote.md"))
 log = main("docs/reference/A_CHANGELOG.md")
 t("the zone's changelog file has one heading for the promotion with each work order's entry",
-  log.count(f"## 2.0.0 -- {TODAY}") == 1 and "- ifaceonly: Interface: say what open returns" in log and "- rm: " in log, log[-600:])
+  sum(log.count(f"## 2.0.0 -- {d}") for d in DAYS) == 1 and "- ifaceonly: Interface: say what open returns" in log and "- rm: " in log, log[-600:])
 t("the after step sees the changelog file the stamp creates (moot #3857: make public-docs copies tracked files only)",
   "docs/reference/A_CHANGELOG.md" in main("docs/tracked.txt"), main("docs/tracked.txt"))
 t("the changelog header names no tool: it ships with the product (moot #3869)",
