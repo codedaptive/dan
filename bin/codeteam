@@ -4525,7 +4525,7 @@ def land_v55(t) -> bool:
 # load of codeteam-land for filing findings) and where cmd_init cuts a
 # lane's worktree (lane_start) and cmd_status's branch line (status_summary) and cmd_init's refusal of a code package
 # under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) and sweep_landed_branches'
-# read of origin's backups (sweep_backups) live in
+# read of origin's backups (sweep_backups) and delete of a branch's GitHub copies (delete_github_copies) live in
 # bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
@@ -4713,9 +4713,9 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
 
     def where_of(b, go_local, go_remote, go_backup):
         """Where branch b goes from, and the archive ref a retired work order keeps on GitHub when a copy goes there."""
-        where = " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote), ("GitHub backup", go_backup))
-                             if on)
-        return where + (f"; {retired[b]} kept on GitHub" if (go_remote or go_backup) and b in retired else "")
+        return " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote), ("GitHub backup", go_backup))
+                            if on) + (f"; {retired[b]} kept on GitHub"
+                                      if (go_remote or go_backup) and b in retired else "")
 
     backups = sweep_backups(t, repo) if github else {}
     n = 0
@@ -4743,18 +4743,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
             continue
         if go_local:
             subprocess.run(["git", "-C", repo, "branch", "-D", b], capture_output=True)
-        if go_remote:
-            gone = subprocess.run(["git", "-C", repo, "push", "-q", "origin", "--delete", b], capture_output=True,
-                                  text=True)
-            if gone.returncode:
-                say_line(f"kept {b} on GitHub: deleting it there failed ({git_error_line(gone)})")
-                go_remote = False
-        if go_backup:
-            gone = subprocess.run(["git", "-C", repo, "push", "-q", "origin", "--delete", f"refs/backup/{b}"],
-                                  capture_output=True, text=True)
-            if gone.returncode:
-                say_line(f"kept {b} on GitHub: deleting refs/backup/{b} there failed ({git_error_line(gone)})")
-                go_backup = False
+        go_remote, go_backup = delete_github_copies(repo, b, go_remote, go_backup)
         if not (go_local or go_remote or go_backup):
             continue
         say_line(f"deleted landed branch {b} ({where_of(b, go_local, go_remote, go_backup)})"); n += 1
