@@ -37,6 +37,7 @@ CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
 RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"   # codeteam-jj, as mortar's
 SCCACHE_CACHE_SIZE = "80G"   # one machine-wide cache, as mortar's (Bob 2026-11-11)
+ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/temperare.toml tool-check"   # tatertot 2.1, as mortar's: the checking tool (tm, rules in temperare.toml) runs in the check slot; our checkout, which temperare runs
 
 # The crate graph (mission, Layout): procio and rules depend on nothing; engines on both; report on rules and procio;
 # cli on all. No cycle.
@@ -105,4 +106,4 @@ skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # The root build files every zone and request folder needs, as mortar's (S-19): the workspace Cargo.toml (members =
 # crates/*), its Cargo.lock, the Makefile and the scripts/ its test-one runs; crates whole, so cargo never rewrites
 # Cargo.lock for a partial workspace. The zone guard still walls edits to the zone's own crate.
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates"]
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml"]
