@@ -2,7 +2,7 @@
 
 The ten orc_* git helpers are the real ones; orc_pathspec, git_top and zone_guard_absorb are fakes
 that fail any call. The git cases that reach the real orc_pathspec.py and git_top.py are in
-integration/test_zone_guard_orc_git.py.
+tests/runtime/integration/test_zone_guard_orc_git.py.
 """
 import importlib.util
 import io
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 
-HOOKS = Path(__file__).resolve().parents[2] / "share/claude-hooks"
+HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 REASON = "FAKE-REASON `crates/cli` lane cli"
 
 
