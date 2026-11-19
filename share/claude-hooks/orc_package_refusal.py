@@ -28,7 +28,8 @@ What is checked:
 - OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, xargs, find -exec and
   similar), interpreter writes (python -c, perl -e), git aliases, git merge (it brings
   reviewed content, and the orchestrator's merges need it; D587), git add (staging writes no
-  file), git checkout <branch> and git switch, and exclude pathspecs (`:!`, `:^`,
+  file), a branch switch (git switch; git checkout <branch>, whose name is judged as a path and
+  passes unless it names a package folder), and exclude pathspecs (`:!`, `:^`,
   `:(exclude)`), which are not writes and are skipped. Also, by construction of the
   search: a WALK_SKIP folder is checked for a marker directly inside it but not walked into, so
   a package deeper inside one is not found from above (an edit inside it is still caught).

@@ -14,7 +14,7 @@ bare `git stash` in a tree holding a package is refused; its git merge, its othe
 commands, make, test and build commands are not checked, and the manifest's
 orchestrator_owns is never read for it. The check refuses what it recognises; its accepted
 limits (the fail-open forms below, interpreter writes, git aliases, exclude pathspecs, git
-merge, git add, git checkout <branch> and git switch) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. A lane on a
+merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. A lane on a
 zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
