@@ -17,15 +17,10 @@ def test_off_unsets_inherited_task_list(env):
     assert task_list_unset(env) == ["unset CLAUDE_CODE_TASK_LIST_ID"]
 
 
-def test_empty_overlay_removes_task_list():
-    env = {"CLAUDE_CODE_TASK_LIST_ID": "mortar-milestones"}
-    overlay = {"CLAUDE_CODE_TASK_LIST_ID": ""}
-    for key, value in overlay.items():
-        if value == "":
-            env.pop(key, None)
-        else:
-            env[key] = value
-    assert task_list_unset(env) == ["unset CLAUDE_CODE_TASK_LIST_ID"]
+def test_env_left_by_empty_overlay_unsets_task_list():
+    # The env a session_env overlay of "" leaves: the task list key gone, the rest kept. That the overlay removes
+    # the key is proved for real in integration/test_launch_task_list.py.
+    assert task_list_unset({"CODETEAM_SESSION": "orc", "HERDR_AGENT": "claude"}) == ["unset CLAUDE_CODE_TASK_LIST_ID"]
 
 
 def test_overlay_own_value_keeps_task_list():
