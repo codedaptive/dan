@@ -7,6 +7,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "share"))
 spec = importlib.util.spec_from_file_location("lane_ran_no_tests", ROOT / "share" / "lane_ran_no_tests.py")
 module = importlib.util.module_from_spec(spec)
 previous = sys.dont_write_bytecode
@@ -56,3 +57,33 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
 ])
 def test_whole_output_no_tests(lines, expected):
     assert module.lane_ran_no_tests(lines) is expected
+
+
+@pytest.mark.parametrize('line, expected', [
+    ('      Tests  5 passed (5)', False),
+    ('\x1b[2m      Tests \x1b[22m \x1b[32m5 passed\x1b[39m (5)', False),
+    ('\x1b[2m      Tests \x1b[22m \x1b[31m1 failed\x1b[39m | 4 passed (5)', False),
+    ('No test files found, exiting with code 0', True),
+    ('      Tests  5 skipped (5)', True),
+    ('\x1b[2m      Tests \x1b[22m \x1b[33m5 skipped\x1b[39m (5)', True),
+    ('      Tests  2 skipped | 1 todo (3)', True),
+], ids=['plain-pass', 'coloured-pass', 'coloured-fail', 'none', 'skipped', 'coloured-skipped', 'skipped-todo'])
+def test_vitest_no_tests_classification(line, expected):
+    assert module.lane_ran_no_tests([line]) is expected
+
+
+def test_vitest_ran_tests_overrides_no_tests_signal():
+    assert module.lane_ran_no_tests(['No test files found, exiting with code 0',
+                                     '\x1b[2m Tests \x1b[22m \x1b[32m5 passed\x1b[39m (5)']) is False
+
+
+# 856545bcb3e44a1d9ffd5a18045a065a22538307.log:1196-1197;
+# f579c5f62c29c71f4ba75a077fe9b8d729e30322.log:566-567.
+@pytest.mark.parametrize('lines', [
+    ['\x1b[2m Test Files \x1b[22m \x1b[1m\x1b[31m3 failed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[1m\x1b[32m258 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[33m15 skipped\x1b[39m\x1b[90m (276)\x1b[39m',
+     '\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[31m9 failed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[1m\x1b[32m3396 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[33m378 skipped\x1b[39m\x1b[90m (3783)\x1b[39m'],
+    ['\x1b[2m Test Files \x1b[22m \x1b[1m\x1b[32m183 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[33m16 skipped\x1b[39m\x1b[90m (199)\x1b[39m',
+     '\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[32m2801 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[36m3 expected fail\x1b[39m\x1b[2m | \x1b[22m\x1b[33m371 skipped\x1b[39m\x1b[90m (3175)\x1b[39m'],
+], ids=['recorded-fail', 'recorded-pass'])
+def test_vitest_recorded_summaries_show_tests_ran(lines):
+    assert module.lane_ran_no_tests(lines) is False

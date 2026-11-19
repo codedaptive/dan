@@ -45,6 +45,8 @@ from codeteam_jj_widen_request import jj_widen_request
 from codeteam_kinds_mode import kinds_mode
 from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
+from lane_count_lines import lane_count_lines
+from lane_failing_files import lane_failing_files
 from lane_ran_no_tests import lane_ran_no_tests
 
 # launchd owns this job so the runner is outside every client's process tree.
@@ -55,9 +57,7 @@ RECORD = ".test-record.json"
 LEDGER = ".ledger.md"
 LEDGER_CLOSED = ".ledger-closed"
 REVIEW_MARK = ".comment-review"
-# Test-count lines from swift test / xcodebuild / cargo test, kept in the record (2026-10-29).
 import re as _re
-COUNTS = _re.compile(r"Executed [0-9]+ tests?|test result:|Test Suite .* (passed|failed)|[0-9]+ (passed|failed)|tests? (passed|failed)", _re.I)
 # A disk-full run says nothing about the code, so it must not become a cached FAIL.
 OUT_OF_SPACE = ("no space left on device", "database or disk is full", "out of space")
 # Matched case-insensitively on the line itself: lowercasing can change a line's length ('İ' becomes two code
@@ -649,7 +649,9 @@ def cmd_test(args):
         "cpu_count": os.cpu_count(),
         "log": log_path.name,
         "tail": list(tail)[-40:],
-        "counts": [l for l in tail if COUNTS.search(l)][-6:],
+        "counts": lane_count_lines(list(tail)),
+        # The whole log, not the tail: vitest's failing lines can sit far above its summary.
+        "failing_files": lane_failing_files(log_path.read_text(errors="replace")) if result == "FAIL" else [],
         "hash": before,
         "commit": commit,
         "clean": clean,
