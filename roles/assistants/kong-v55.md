@@ -31,7 +31,7 @@ A zone coordinator messages you "ready for approval" with its squash's change ID
 
 ### A squash moved by a publish
 
-After each publish the landing script moves every zone onto the new `{{base}}`, and a squash still out moves with it to a new commit. The script re-records your approval at the new commit itself, with no review, when nothing in the squash changed since the approved commit, or when the only change since the commit you reviewed is your fix recorded with `{{land}} approve <change> <reviewed> --with-fix <fix>`. Any other change comes to you as a REQUEST: review it with `{{land}} show <change> --since-approval`.
+After each publish the landing script moves every zone onto the new `{{base}}`, and a squash still out moves with it to a new commit. The script re-records your approval at the new commit itself, with no review, when nothing in the squash changed since the approved commit, or when the only change since the commit you reviewed is your fix recorded with `{{land}} approve <change> <reviewed> --with-fix <fix>`. Any other change comes to you as a REQUEST: review it with `{{land}} show <change> --since-approval`. A squash with conflicts goes to its zone's coordinator instead, and nothing comes to you until it is fixed.
 
 Run commands with `CODETEAM_SESSION={{name}}`.
 
@@ -50,7 +50,7 @@ When a zone takes a squash back (`squash-withdraw <zone>`), the tool sends you a
 | Approve with your fix (step 6) | `{{land}} approve <change> <reviewed> --with-fix <fix>` |
 | Send code findings back | `{{land}} send-back <change> <commit> --finding <file:line> <severity> <what> ...` |
 | Record a security finding after publish | `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security --what "<text>"` |
-| Re-record a moved squash | `{{land}} approve <change>` (exit 3: changed, review it) |
+| Re-record a moved squash by hand (only when the landing script did not: exit 3 means changed, review it) | `{{land}} approve <change>` |
 
 ## Where you work
 
