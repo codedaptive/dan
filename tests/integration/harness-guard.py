@@ -127,6 +127,22 @@ def test_git_commit_after_cd_dash_from_harness_is_refused():
     assert decide("cd - && git commit -m x", cwd="{CT}") == "deny"
 
 
+def test_relative_harness_path_after_cd_outside_is_refused():
+    assert decide("cd {OUT} && rm ../codeteam/teams/moot.toml", cwd="{CT}") == "deny"
+
+
+def test_relative_harness_path_from_outside_cwd_is_refused():
+    assert decide("rm ../codeteam/teams/moot.toml", cwd="{OUT}") == "deny"
+
+
+def test_relative_outside_path_after_cd_outside_is_allowed():
+    assert decide("cd {OUT} && rm ../outside/x", cwd="{CT}") == "allow"
+
+
+def test_git_commit_after_cd_with_only_options_from_harness_is_allowed():
+    assert decide("cd -P && git commit -m x", cwd="{CT}") == "allow"
+
+
 if __name__ == "__main__":
     import inspect
     failed = 0

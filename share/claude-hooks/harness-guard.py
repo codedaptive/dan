@@ -144,8 +144,8 @@ def command_words(words):
 
 def part_folders(cmd, cwd):
     """Each part of a compound command with the folder it runs in: the session's cwd until a `cd <dir>` part, then
-    that dir (resolved against the folder before it) for the parts after it. Bare `cd` goes to HOME; `cd -` and
-    options alone leave the folder as it is."""
+    that dir (resolved against the folder before it) for the parts after it. A `cd` with no dir (bare, or options
+    only) goes to HOME, as the shell does; `cd -` (OLDPWD) is not tracked and leaves the folder as it is."""
     folder = cwd
     for seg, words in segments(cmd):
         yield seg, words, folder
@@ -153,9 +153,9 @@ def part_folders(cmd, cwd):
         if not args or args[0] != "cd":
             continue
         dirs = [a for a in args[1:] if a == "-" or not a.startswith("-")]
-        if not args[1:]:
+        if not dirs:
             folder = str(HOME)
-        elif dirs and dirs[-1] != "-":
+        elif dirs[-1] != "-":
             folder = resolve(dirs[-1], folder)
 
 
@@ -176,17 +176,17 @@ def part_target(seg, words, folder, roots):
     (say, watch, push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it: its arguments
     (the manifest path, a message's words) are never read as writes. The program a part runs is not what it writes
     either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644), so only the
-    part's arguments and redirects can name a write target. A harness path among the arguments is refused whatever
-    the folder. Otherwise the write lands where it runs: `folder` is the part's folder (the session's cwd, or the
-    latest `cd` before it), and a git `-C <dir>` overrides it; that folder inside the harness is refused."""
+    part's arguments and redirects can name a write target. The write runs where the part runs: `folder` (the
+    session's cwd, or the latest `cd` before it), or a git `-C <dir>` in its place. An argument that names a harness
+    path is refused: an absolute or `~` path, or a relative word (not an option; a leading `>` or `>>` dropped)
+    resolved against where the write runs. A write that runs inside the harness is refused too."""
     words = command_words(words)
     if not words or os.path.basename(words[0]) in TOOLS or not WRITES.search(seg):
         return None
-    hits = [m.group(1) for m in PATHS.finditer(" ".join(words[1:])) if in_harness(resolve(m.group(1), folder), roots)]
-    if hits:
-        return hits[0]
     where = git_folder(words, folder)
-    return where if in_harness(resolve(where, where), roots) else None
+    named = [m.group(1) for m in PATHS.finditer(" ".join(words[1:]))] + [where]   # the folder before plain words,
+    named += filter(None, (w.lstrip(">") for w in words[1:] if not w.startswith("-")))  # so a refusal names it
+    return next((p for p in named if in_harness(resolve(p, where), roots)), None)
 
 
 if __name__ == "__main__":
