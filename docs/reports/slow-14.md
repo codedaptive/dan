@@ -15,7 +15,7 @@ counting (production c5d06c5, share/codeteam_run_union.py) both ran, and the run
    to 963.7 s. Started together, it would have counted about 725 s (estimate); the two Stage 2 runs before it at the
    same step sizes counted 751.5 s and 708.7 s.
 2. **Known (fd9ff949), still growing: both whole-group steps are longer than at slow-13.** Zone's step ran 637 s
-   (482 s at slow-13) and tests/integration 718 s (472 s), with 24 test files added between them.
+   (482 s at slow-13) and tests/integration 718 s (472 s), with 22 test files added between them, and two moved between the folders (sections 2 and 3).
 The whole tests/integration folder ran because the batch partner changed a landing-tool module. That is the reach
 9f033295 accepts, not a new cause. stop-compact-wait's own test file is a script in that folder and selects only
 itself.
@@ -81,9 +81,10 @@ starting together would give 7 + 718 = about 725 s (estimate), under 900.
 - **Why it is longer: new against slow-13's band.** slow-13 (section 4) put this step at 309-513 s on 11-17. At slow-13's
   run (8e85f321b0) pytest took 266.23 s for 88 tests. Here it took 349.51 s for 100 tests (queue log
   20261118-213749-4eecdb.log:3), and the 45 scripts took the remaining roughly 366 s (40 scripts and roughly 206 s
-  then). Added since 8e85f321b0 (`git diff --diff-filter=A`): land-doc-fix.py, land-failing-tests.py,
-  land-interface-callers.py, land-queue-batch.py, land-queue-priority.py, land-test-move.py, test_codeteam_failure_lines_grep.py,
-  test_codeteam_unlanded_commits.py and test_land_validation_files.py. The scripts print no time of their own and
+  then). Added since 8e85f321b0 (`git diff --diff-filter=A`): land-doc-fix.py, land-interface-callers.py,
+  land-queue-batch.py, land-queue-priority.py, land-test-move.py, test_codeteam_failure_lines_grep.py,
+  test_codeteam_unlanded_commits.py and test_land_validation_files.py (8). land-failing-tests.py came from
+  zone/tests/integration (a rename, R064), so it is not an addition. The scripts print no time of their own and
   pytest ran without `--durations`, so no record gives a per-file or per-test time. Not measured.
 - landed.log rows on 11-18 show the step rising through the day: 386-434 s before 08:10 (rows 629-638), 547-584 s
   at 13:00-13:50 (rows 653-658), and 648-718 s from 19:03 (rows 674-688).
@@ -97,12 +98,13 @@ starting together would give 7 + 718 = about 725 s (estimate), under 900.
   (:211), land-v55-jj-withdraw-real.py 21.01 s (:180), land-v55-folders.py 9.07 s (:164), land-v55-guard.py 7.54 s
   (:172). The shell suites skip their clock-heavy checks in this group (R-29 lines, :239-456).
 - **Growth: the slow-13 cause, continuing (fd9ff949, not D554 or D562).** At slow-13, pytest ran 233 tests in
-  337.31 s and the step 482 s. 15 test files were added to zone/tests/integration since 8e85f321b0:
+  337.31 s and the step 482 s. 14 test files were added to zone/tests/integration since 8e85f321b0:
   test_codeteam_jj_folder_sparse_fs.py, test_codeteam_jj_sparse_list_fs.py, test_commit_record_jj.py,
-  test_land_guard_walls.py, test_land_v55_change_layer_changes.py, test_land_v55_folder_seed.py, test_land_v55_folder_widen_real.py,
+  test_land_v55_change_layer_changes.py, test_land_v55_folder_seed.py, test_land_v55_folder_widen_real.py,
   test_land_v55_function_ranges_index.py, test_land_v55_g7_tool_check.py, test_land_v55_index_root_fs.py,
   test_land_v55_tm_check_run.py, test_land_v55_tool_check_key.py, test_land_v55_tool_findings.py,
-  test_land_v55_unowned_failure_callees.py and test_promote_restarts.py. No per-test time is in any record. Not
+  test_land_v55_unowned_failure_callees.py and test_promote_restarts.py (14). test_land_guard_walls.py came from tests/integration/land-guard-walls-glob.py
+  (a rename, R088), so it is not an addition. No per-test time is in any record. Not
   measured.
 
 ## 4. Tests that wait on a clock (candidates for validation)
@@ -146,7 +148,7 @@ happens; not measured), so moving them is a rule 11 grouping fix, not a fix for 
 | B. Keep each Stage 2 step's .log with its .json in land/stage2-records. land/itest's logs for the two big steps are 0 bytes now (modified 22:06), and the queue's copy lasts 6 h | none directly; makes the next report answerable | production codeteam-land | no |
 | C. Run Stage 2's pytest calls with `--durations` so a record names its slowest tests | none directly; sections 2 and 3 could rank tests | production codeteam-land (integration step), zone (bin/zone-tool for the zone step) | no |
 | D. Move the 8 files with clock waits in section 4 to validation | about 15 s | zone (zone/tests/integration), Nagatha (tests/integration) | no |
-| E. slow-13's option B (a shared seed for test_land_v55_batch.py) and the like for the 15 new zone files | part of zone's growth, not measured | zone | no |
+| E. slow-13's option B (a shared seed for test_land_v55_batch.py) and the like for the 14 new zone files | part of zone's growth, not measured | zone | no |
 
 **Recommendation: A first.** It alone brings this run under 900 s. B and C next, so the growth in sections 2 and 3
 can be measured instead of estimated. D rides with the next work in those folders. E only after C shows where the
