@@ -127,6 +127,8 @@ FILES = (
     "append_findings",
     # the approval and its recorded fix (S-3, S-64)
     "approval_record", "kept_approval",
+    # request folder widened on use
+    "widen_request_folder", "cmd_folder_widen",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"

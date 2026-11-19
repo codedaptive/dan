@@ -197,3 +197,14 @@ Bob, 2026-11-16 (creator #3927): "the biggest flaw in codeteam is that the agent
 7. Moot down: work that needs no decision goes on; work that touches a decided subject waits for the fact check, and Kong records the check as not run.
 
 Sources: conversation with Bob, 2026-11-10; jj command reference and config documentation, release 0.47.1 (sections on workspace, sparse, squash, restore, rebase, run, bisect run, fix, absorb, interdiff, util gc, snapshot settings); moot's `.gitattributes`; measured disk use of `team-moot`.
+
+## 16. The plan is the designer's; found work is the orchestrator's
+
+Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into found work and losing the plan.
+
+1. The designer owns the plan: an ordered list of milestones set with Bob, each with a goal and a done condition the records can check. They are MOOT facts (§15): one per milestone, subject `milestone <team> <n>`, and one `current milestone <team>` naming the one in hand.
+2. On every wake the designer reads the current milestone, checks it against the landing records (its work orders landed, open, bounced; `codeteam-land <m> queue`; `findings --open`) and chases what blocks it. It reports to Bob on the milestone only: done, in progress, blocked on whom, and the decisions it needs.
+3. Only Bob changes the plan: the current milestone, its done condition or the order. A new idea goes to a `next review <team>` fact, brought to Bob when the milestone is done or when he asks.
+4. The designer starts no work order or brief outside the current milestone.
+5. The orchestrator owns found work: findings, fix-forwards, test moves, cleanups and small bugs. It handles them from the record, in lanes the milestone is not using, with milestone work orders always first. Only a truly new need goes to the designer, as one line; one that does not block the milestone waits on the `next review` list.
+6. Designers, orchestrators and zone coordinators keep Claude Code's task list (TaskCreate, TaskUpdate, TaskList, TaskGet) as a working checklist that survives compaction (creator #5344; catalog e7b9c25). It is never the record: milestones stay MOOT facts and work orders the landing records, and those win on any disagreement.

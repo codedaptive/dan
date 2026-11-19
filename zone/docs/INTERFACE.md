@@ -159,10 +159,11 @@ importing it runs no command.
   and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
   returning a context manager.
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
-  `paths` it lacks. Runs `require_version` in `folder`, then `sparse list` in `folder`; both its lines and `paths`
-  compare stripped of spaces and a trailing `/`. The missing paths, in the given order, get one
-  `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no `sparse set` and
-  returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock.
+  `paths` it lacks. Runs `require_version` in `folder`, then `jj --ignore-working-copy sparse list` in `folder`
+  (no snapshot); both its lines and `paths` compare stripped of spaces and a trailing `/`. The missing paths, in the
+  given order, get one `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no
+  `sparse set` and returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock. Its callers:
+  `zit`, `ensure_zone_folder` and `widen_request_folder` (`bin/land_v55`).
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
@@ -484,9 +485,24 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
   waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
-  folder lock is released, with the wait: its caller, v5.5's `wo-cut`, holds no lock.
+  folder lock is released, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing zone folder is
+  first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's ZIT lock tried
+  without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on.
 - Both seed on every use, not only on creation, so a folder made without an index gets one the next time it is
   used. `wo-cut`'s git path keeps its own seed in `bin/codeteam-land`.
+
+## bin/codeteam-land folder-widen: a v5.5 request folder widened on use
+
+- **`codeteam-land <m> folder-widen <wo> --tree <path>`** (`bin/land_v55/cmd_folder_widen.py`) exits 0 with no
+  output and no jj call unless the team is `[land] v55`, `<wo>`'s record exists, has a `workspace`, and its `tree`
+  resolves to `<path>`. Then, with the team's jj config, it calls `widen_request_folder` and prints
+  `<wo>: folder widened: <path>, ...` when paths were added; a jj failure is `folder-widen <wo>: <error>` on stderr,
+  exit 1. It makes no `land/` folders and takes no lock (the folder is its lead's own, and the widen only adds).
+- **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
+  `rec["tree"]` to `zone_folder_paths(team, rec["zone"], rec["paths"])`: the record's own paths plus the zone's
+  current deps' paths and root_files (orc: its own as given), so a request folder never gains more than root_files
+  and deps entries added since its cut. It returns the paths added. When those paths differ from `rec["paths"]`,
+  the record takes them and is saved after the widen returns; a failed widen saves nothing.
 
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
@@ -741,7 +757,8 @@ decision is seen at the next (one tick later).
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
   with its ticket. `--wait S` then waits like `job wait`: exit 0 when the test passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
-  Inside a running job (`CODETEAM_BUILDQ_TICKET` set) it runs `zone-tool test` in-process, with no job file. When the
+  Inside a running job (`CODETEAM_BUILDQ_TICKET` set) it runs `zone-tool test` in-process, with no job file. Otherwise
+  a jj request folder is first widened (`jj_widen_request`, below). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
   the test itself, after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
@@ -784,6 +801,12 @@ after `one DIR` other than `owns=`, `group=`, `test-group=` or `env:` metadata a
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off.
+
+**Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder is widened:
+`share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
+name> --tree <root>` and prints its output. It is skipped for a root with no `.jj`, without `CODETEAM_MANIFEST`, under
+`CODETEAM_LANDING=1` and inside a build-queue job (`CODETEAM_BUILDQ_TICKET`). Best effort: a failure is one stderr
+line and the check or submit goes on.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
 `sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after
@@ -1185,9 +1208,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (inclusive) enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked `.codegraph`,
     no db, a `.codegraph` or db that cannot be checked, such as on a permission error, since `host.os.path` answers
     False then, a sqlite error, or the file not indexed). `bin/land_v55/failing_test_callees.py`
-    `failing_test_callees` asks `codegraph callees -p <root>` with a large `-l`, and is `None` when an answer is
-    truncated or lists fewer callees
-    than its total. A member is on the path when one of its diff hunks (`bin/land_v55/squash_hunks.py`
+    `failing_test_callees` asks `codegraph callees -p <root>` with a large `-l`, and is `None` unless the answer is
+    whole by `share/codeteam_codegraph_complete.py` `codegraph_complete`: at its top level and in every definition,
+    not truncated and listing at least its total. A member is on the path when one of its diff hunks
+    (`bin/land_v55/squash_hunks.py`
     `squash_hunks`) overlaps one of those functions. Without a CodeGraph index in either place, or
     when a CodeGraph call cannot answer, the frames alone decide, by file, and it prints `no CodeGraph index in
     <folder>: matched on the failure's stack frames alone`. Every member on the path goes back with the failure by

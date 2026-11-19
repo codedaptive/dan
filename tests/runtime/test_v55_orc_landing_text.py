@@ -139,7 +139,8 @@ def test_v54_outputs_match_base_golden(codeteam, role_team, manifest):
     assert outputs(codeteam, role_team) == GOLDEN
 
 
-# Captured from base a5f2282, with fixture paths normalized.
+# Captured from base a5f2282, with fixture paths normalized; the designer's Start and the orc's found-work
+# bullet follow SPEC v5.5 §16.
 GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '\n'
              'You are Skippy at the table as Designer, designer for the example team. The user works with you '
@@ -202,8 +203,12 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '\n'
              '## Start\n'
              '\n'
-             'Read the governing documents, the spec index and `/fixture/team/rulings.md`; end your turn and wait '
-             'for the user.\n'
+             'On every wake, read the current milestone (the MOOT fact `current milestone example`), check it '
+             'against the landing records (its work orders landed, open, bounced; '
+             '`/fixture/tools/bin/codeteam-land /fixture/team.toml queue`; '
+             '`/fixture/tools/bin/codeteam-land /fixture/team.toml findings --open`) and chase what blocks it. '
+             'Then read the governing documents, the spec index and `/fixture/team/rulings.md`; end your turn and '
+             'wait for the user.\n'
              '\n'
              '## Your work, and what is not yours\n'
              '\n'
@@ -265,6 +270,10 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'documents, record it in `/fixture/home/settled.md` (S-numbers are never reused), and ANSWER once. Only '
         'what no document settles goes further: send it to Designer as a REQUEST on `/fixture/team/Designer`, with '
         "the coordinator's checks, your own and your recommendation.\n"
+        '- You own found work: findings, fix-forwards, test moves, cleanups and small bugs. You handle them from '
+        'the record, in lanes the milestone is not using, with milestone work orders always first. Only a truly '
+        'new need goes to the designer, as one line; one that does not block the milestone waits on the '
+        '`next review example` list.\n'
         '- Keep `/fixture/home/status.md` current: one line per lane and feature. The user reads the file, not '
         'messages.\n'
         '\n'
