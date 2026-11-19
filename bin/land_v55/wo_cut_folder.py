@@ -4,8 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
-    """A request folder from the zone's folder, and its record. No warm clone or index (§3); the manifest's [land]
-    prepare runs in it."""
+    """A request folder from the zone's folder, and its record. No warm clone or index at creation (the index is seeded
+    lazily: SPEC §3); the manifest's [land] prepare runs in it."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
