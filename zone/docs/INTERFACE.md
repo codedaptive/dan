@@ -1171,8 +1171,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     folder under `zwt/` whose `zone_squash` is the change (only those zones are asked, since `squash_out` runs jj in
     the zone's folder); none is refused, exit 5 as in `land-change`, with `fix-folder <CHANGE>: no zone's squash record
     holds <change>`. Then it reads the zone's `zone_folder_paths`, whose refusal also exits. Only then does it make the
-    parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`; so a
-    refusal leaves no folder behind. It calls `codeteam_jj.fix_folder` with that parent, the change and those paths. It prints `folder: <folder>`, `workspace: <name>`,
+    parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
+    leaves no fix folder behind; one inside `fix_folder` can leave a parent it made empty. It calls `codeteam_jj.fix_folder` with that parent, the change and those paths. It prints `folder: <folder>`, `workspace: <name>`,
     `commit: <commit>` and `change: <change>`; when CHANGE is a prefix of neither the change nor its current commit,
     `<CHANGE> is not the change's current commit; the folder is on <commit>: review it again before approving`;
     then `after the fold, remove the workspace:` and last `jj workspace remove <name>`. A library refusal or a failed
