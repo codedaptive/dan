@@ -18,12 +18,15 @@ from unittest.mock import patch
 import pytest
 
 from quiet_seed import quiet_seed
+from stub_tmutil import stub_tmutil
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "bin"
 LAND = str(BIN / "codeteam-land")
 SEED = tempfile.TemporaryDirectory(prefix="land-fixes-b-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
+# Stage 2's team_env runs tmutil on each new team tmp folder; Time Machine is a live OS service (S-33).
+STUB_BIN = stub_tmutil(Path(SEED.name) / "stub-bin")
 
 
 def environment(home: Path) -> dict[str, str]:
@@ -32,7 +35,8 @@ def environment(home: Path) -> dict[str, str]:
     env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
-               CODETEAM_SESSION="orc", CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+               CODETEAM_SESSION="orc", CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"),
+               PATH=f"{STUB_BIN}:{os.environ.get('PATH', os.defpath)}")
     return env
 
 
