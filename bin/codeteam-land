@@ -809,11 +809,13 @@ def reach(team, tree, files, base: str | None = None):
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
     depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
     calls B; zone-tool's scope at depth 1). A zone folder with no package manifest has the whole tree as its scope,
-    so the zone is reached by every change, unless its lane declares `deps` (D422, Orc-Codeteam-jj #4183): then such
-    a folder or owned file is its own scope, an owned glob matches what it matches, and the folders of the zones it
-    names join its scope (theirs too, through them, under reach = "chain"). A test file (is_test_file, plus the
-    team's [land] test_globs) that a zone owns reaches that zone only, the zone with the most specific owned entry
-    holding it (owning_zone): its own test target reads it, not every package whose scope covers its folder (D491).
+    so the zone is reached by every change, unless it holds documents alone (docs_only_suffixes; an owned document
+    file, or a folder of nothing else, empty included), which is its own scope (D589), or its lane declares `deps`
+    (D422, Orc-Codeteam-jj #4183): then such a folder or owned file is its own scope, an owned glob matches what it
+    matches, and the folders of the zones it names join its scope (theirs too, through them, under reach = "chain").
+    A test file (is_test_file, plus the team's [land] test_globs) that a zone owns reaches that zone only, the zone
+    with the most specific owned entry holding it (owning_zone): its own test target reads it, not every package
+    whose scope covers its folder (D491).
     A file in no zone's scope reaches every zone, with two exceptions (D486, unscoped_reach): a document
     (docs_only_suffixes) reaches nothing, as a landing of documents alone runs no tests; a Cargo.lock reaches the
     zones holding the crates it changes since `base`, when that is known. A contract file ([land.contracts]) reaches
@@ -824,10 +826,23 @@ def reach(team, tree, files, base: str | None = None):
     depth = None if team.c("reach", "direct") == "chain" else 1
     declared = declared_deps(team)
 
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+
+    def documents(p):
+        """p is a document file, or a folder whose every file (outside .git) is one; an empty folder counts."""
+        if p.is_file():
+            return p.name.endswith(docs)
+        for _, subdirs, names in os.walk(p):
+            subdirs[:] = [x for x in subdirs if x != ".git"]
+            if not all(n.endswith(docs) for n in names if n != ".git"):
+                return False
+        return True
+
     def scope(d):
         """A zone folder's scope. Not in this tree: nothing to test. No manifest at the folder but packages one
         folder down (a Rust-only lib's rust/, an app's rust-bench/ and swift-bench/): the folder and each of
-        those packages' scopes. No manifest at all: the whole tree."""
+        those packages' scopes. No manifest at all: the entry itself when it is a document file or a folder of
+        documents alone (never the tree root), else the whole tree."""
         p = root / d
         if d not in (".", "") and not p.exists():
             return []
@@ -838,7 +853,7 @@ def reach(team, tree, files, base: str | None = None):
                                                                      or (c / "Cargo.toml").exists())) \
             if d not in (".", "") and p.is_dir() else []
         if not kids:
-            return ["."]
+            return [d] if d not in (".", "") and documents(p) else ["."]
         return [d] + [x for k in kids for x in (zt.scope_dirs(root, f"{d}/{k}", depth=depth) or [])]
     def deps_of(z):
         """The zones z names; under reach = "chain" also the zones they name, and so on."""
@@ -870,7 +885,6 @@ def reach(team, tree, files, base: str | None = None):
             hit.update(z for z in consumers if z in team.zones)
     def owners(f):
         return {z for z, cl in closures.items() if any(in_scope(f, c) for c in cl)}
-    docs = tuple(team.c("docs_only_suffixes", [".md"]))
     test_globs = team.c("test_globs", [])
     for f in files:
         owner = owning_zone(team.zones, f, in_scope) if is_test_file(f, test_globs) else None

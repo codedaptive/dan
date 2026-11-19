@@ -72,6 +72,32 @@ r = cl.reach(team(plain), str(T), ["v2/loop.py"])
 t("with no deps declared anywhere, every change reaches every zone, as before D422",
   r == ["legacy", "loop", "pipeline", "runtime"], r)
 
+D = W / "docscope-tree"
+for f in ("packages/other/Package.swift", "packages/other/Sources/a.swift",
+          "packages/owner/Package.swift", "docs/specs/z/nested/plan.md", "PLUGIN_X.md", "scripts/run.sh",
+          "notes/guide.txt"):
+    (D / f).parent.mkdir(parents=True, exist_ok=True)
+    (D / f).write_text("x\n")
+(D / "docs" / "empty").mkdir(parents=True)
+for label, owned, changed, expected, land, owner_deps in (
+    ("declared docs-only folder does not reach another package", "docs/specs/z", "packages/other/Sources/a.swift", ["other"], "", 'deps = []\n'),
+    ("declared owned document file does not reach another package", "PLUGIN_X.md", "packages/other/Sources/a.swift", ["other"], "", 'deps = []\n'),
+    ("declared manifestless code folder stays scoped", "scripts", "packages/other/Sources/a.swift", ["other"], "", 'deps = []\n'),
+    ("undeclared manifestless code folder reaches another package", "scripts", "packages/other/Sources/a.swift", ["other", "owner"], "", ""),
+    ("declared nested document change reaches folder owner", "docs/specs/z", "docs/specs/z/nested/plan.md", ["owner"], "", 'deps = []\n'),
+    ("declared owned document change reaches file owner", "PLUGIN_X.md", "PLUGIN_X.md", ["owner"], "", 'deps = []\n'),
+    ("declared empty docs folder does not reach another package", "docs/empty", "packages/other/Sources/a.swift", ["other"], "", 'deps = []\n'),
+    ("declared configured suffix does not reach another package", "notes", "packages/other/Sources/a.swift", ["other"],
+     '[land]\ndocs_only_suffixes = [".txt"]\n', 'deps = []\n'),
+):
+    (W / "docscope-team.toml").write_text(
+        f'repo = "{D}"\nworktree_root = "{W / "root"}"\n'
+        '[[lanes]]\nname = "other"\npath = "packages/other"\ndeps = []\n'
+        f'[[lanes]]\nname = "owner"\npath = "packages/owner"\nowns = ["{owned}"]\n{owner_deps}{land}')
+    doc_team = cl.Team(str(W / "docscope-team.toml"), create=False)
+    r = cl.reach(doc_team, str(D), [changed])
+    t(label, r == expected, r)
+
 if fails:
     print(f"\n{fails} failed  ({W} kept for a look)")
 else:
