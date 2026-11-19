@@ -10,6 +10,21 @@ import sys
 LAND_DEADLINE = 60
 
 
+def _skipped(root, environ: Mapping[str, str]) -> bool:
+    """True when no widen runs: root has no .jj folder, CODETEAM_MANIFEST is missing or empty, the landing gate is
+    running (CODETEAM_LANDING=1), or a build job is running (CODETEAM_BUILDQ_TICKET is set, even empty)."""
+    return (not (Path(root) / ".jj").is_dir() or not environ.get("CODETEAM_MANIFEST")
+            or environ.get("CODETEAM_LANDING") == "1" or "CODETEAM_BUILDQ_TICKET" in environ)
+
+
+def _report_failure(result) -> None:
+    """Print one stderr line for a failed widen: its exit code and, when there is one, the child's last non-blank
+    stderr line."""
+    last = next((line for line in reversed(result.stderr.splitlines()) if line.strip()), "")
+    print(f"zone-tool: request folder not widened: exit {result.returncode}" + (f": {last}" if last else ""),
+          file=sys.stderr)
+
+
 def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     """Run `codeteam-land <manifest> folder-widen <folder name> --tree <root>` for the jj folder at root.
 
@@ -17,20 +32,17 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     or inside a running build job (CODETEAM_BUILDQ_TICKET). The child's stdout is printed as is. A failure prints
     one stderr line and never raises: the widen only adds root_files and deps entries, so a check that would have
     worked without it must still run."""
-    manifest = environ.get("CODETEAM_MANIFEST")
-    if (not (Path(root) / ".jj").is_dir() or not manifest or environ.get("CODETEAM_LANDING") == "1"
-            or "CODETEAM_BUILDQ_TICKET" in environ):
+    if _skipped(root, environ):
         return
-    land = Path(__file__).resolve().parent.parent / "bin" / "codeteam-land"
     try:
-        result = (run or subprocess.run)([str(land), manifest, "folder-widen", Path(root).name, "--tree", str(root)],
-                                         capture_output=True, text=True, timeout=LAND_DEADLINE, env=dict(environ))
+        result = (run or subprocess.run)(
+            [str(Path(__file__).resolve().parent.parent / "bin" / "codeteam-land"), environ["CODETEAM_MANIFEST"],
+             "folder-widen", Path(root).name, "--tree", str(root)],
+            capture_output=True, text=True, timeout=LAND_DEADLINE, env=dict(environ))
     except (subprocess.TimeoutExpired, OSError) as error:
         print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
         return
     if result.stdout:
         print(result.stdout, end="")
     if result.returncode:
-        last = next((line for line in reversed(result.stderr.splitlines()) if line.strip()), "")
-        print(f"zone-tool: request folder not widened: exit {result.returncode}" + (f": {last}" if last else ""),
-              file=sys.stderr)
+        _report_failure(result)
