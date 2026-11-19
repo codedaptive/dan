@@ -14,7 +14,8 @@ MANIFEST = "/virtual/team.toml"
 
 
 class VirtualPath(PurePosixPath):
-    """A path whose resolve is lexical and whose only directory is FOLDER/.jj, so no test touches the file system."""
+    """A path whose resolve is lexical and whose only directory is FOLDER/.jj, so the module's path checks (resolve,
+    is_dir) touch no file system."""
 
     def resolve(self):
         return VirtualPath(posixpath.normpath(self))
