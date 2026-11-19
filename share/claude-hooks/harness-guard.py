@@ -13,8 +13,8 @@ in its git command's `-C <dir>` when given, else in the folder of the latest `cd
 else in the session's cwd.
 
 Its helpers command_words, part_folders and git_folder live in command_words.py, part_folders.py and git_folder.py
-beside this hook: a hyphenated hook can't be imported, so the helpers take its HOME folder and its cwd resolver as
-arguments.
+beside this hook: a hyphenated hook can't be imported, so part_folders and git_folder take its HOME folder and its cwd
+resolver as arguments.
 """
 import json
 import os
