@@ -107,7 +107,7 @@ def test_after_promote_buildq_requests_restart():
         path = root / "restart" / "buildq.json"
         assert path.exists(), "build queue restart marker not written"
         data = json.loads(path.read_text())
-        assert data["tip"] == TIP and data["files"] == ["share/codeteam_hang.py"] and data["waited"] == []
+        assert data["tip"] == TIP and data["files"] == ["share/codeteam_hang.py"] and "waited" not in data
         assert not any("restart it by hand" in str(c) for c in team.notify.call_args_list)
         assert not run.called and not kill.called and not spawn.called
 

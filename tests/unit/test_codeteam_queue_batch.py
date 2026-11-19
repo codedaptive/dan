@@ -13,10 +13,6 @@ import codeteam_queue_batch
 from codeteam_queue_batch import queue_batch
 
 
-class RestartPending(Exception):
-    pass
-
-
 class CheckoutFailed(Exception):
     def __init__(self, M, error):
         super().__init__(error)
@@ -142,7 +138,7 @@ def fixture(tmp_path):
         conflicting_landings=Mock(return_value=["prior"]), land_entry=Mock(side_effect=land_entry),
         out=Mock(side_effect=out), now=Mock(return_value="finished"),
         zone_session=lambda team_, zone: "Coord-" + zone,
-        stage_admit=lambda *args, **kwargs: contextlib.nullcontext(), RestartPending=RestartPending,
+        stage_admit=lambda *args, **kwargs: contextlib.nullcontext(),
         CONFLICT=2, REFUSED=5,
         keep_stage2_records=Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows]),
         failing_test_names=Mock(return_value=["test_failure"]),
@@ -357,18 +353,6 @@ def test_compile_failure_never_runs_integration_steps(fixture):
     assert all(call.kwargs.get("group") == "compile" for call in f.land.step_results.call_args_list)
     assert [name for name, _ in f.landed] == ["a"]
     assert not f.paths[1].exists()
-
-
-def test_restart_pending_stops_without_landing(fixture):
-    f = fixture
-    @contextlib.contextmanager
-    def pending(*args, **kwargs):
-        raise RestartPending()
-        yield
-    f.land.stage_admit = pending
-    assert queue_batch(f.team, f.paths, f.land) is False
-    assert f.landed == []
-    assert all(path.exists() for path in f.paths)
 
 
 def test_conflict_with_an_earlier_batch_entry_names_its_work_orders(fixture):
