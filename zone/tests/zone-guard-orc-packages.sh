@@ -1,5 +1,16 @@
 #!/bin/bash
-# Exercise the worktree hook against a throwaway team and repositories.
+# D587: the zone guard's pretool hook refuses the orchestrator (CODETEAM_SESSION orc, a manifest,
+# no CODETEAM_SWT) a write in or on a code package folder (a folder below the repo root holding
+# Cargo.toml, Package.swift or pyproject.toml), naming the lane that covers it or saying it has no
+# lane, even where the manifest's orchestrator_owns lists the path. Refused: an edit, shell writes,
+# git rm, mv, restore, checkout, stash push, clean and reset --hard. Allowed: root files (a root
+# Cargo.toml too), docs, manifests, git add, commit, restore --staged, make and cargo; a lane
+# session and a staff session are unaffected.
+# The throwaway team (team-x: a repo with packages/widget under lane Widget and tools/stray under
+# no lane, a copy as the lane's worktree, a team.json, and two manifests, one with
+# orchestrator_owns) lives in scratchpad/zone-guard-orc-packages-$$ under a fake HOME, so nothing
+# touches the real HOME; it is removed on exit. Each check runs zone-guard.py pretool in a fresh
+# python3. No sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 T="$root/scratchpad/zone-guard-orc-packages-$$"

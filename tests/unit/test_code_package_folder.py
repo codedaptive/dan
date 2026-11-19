@@ -1,4 +1,4 @@
-"""R-41: identify code package folders below a repository root."""
+"""D587: identify code package folders below a repository root."""
 import sys
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""Repository and workspace roots for git commands."""
+"""The repository top (.git or .jj) for git commands."""
 import sys
 from pathlib import Path
 

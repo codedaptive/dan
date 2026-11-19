@@ -13,7 +13,7 @@ refused with the lane that should own it (orc_package_refusal.py), so a bare `gi
 tree holding a package is refused; its git add and merge, its other git commands, make, test
 and build commands are not checked, and the manifest's orchestrator_owns is never read for it.
 The check refuses what it recognises; its accepted limits (the fail-open forms below,
-interpreter writes, git aliases, exclude pathspecs, git add and merge per S-43) are listed in
+interpreter writes, git aliases, exclude pathspecs, git add and merge) are listed in
 orc_package_refusal.py. The assistants and other teams pass straight through. A lane on a
 zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
@@ -744,7 +744,7 @@ def check_git(args, cwd, envs=None):
     if i >= len(args):
         return
     if ORC_ZONE and args[i] not in ("rm", "mv", *ORC_WORKTREE_GIT):
-        return   # add and merge stay unjudged: they bring content already reviewed and the orchestrator's merges need them, a known limit (S-43)
+        return   # add and merge stay unjudged: they bring content already reviewed and the orchestrator's merges need them, a known limit (D587)
     # Ruling R-1: a lane's work reaches exchange only from its worktree, through
     # push-up. A clone in the lane's scratchpad or ledger is the lane's own to
     # edit, so a commit or push from it would carry edits around the zone.

@@ -1,4 +1,4 @@
-"""Git pathspecs under the coordinator contract for R-41 item 2."""
+"""Git pathspecs as the orchestrator guard reads them (D587)."""
 import sys
 from pathlib import Path
 

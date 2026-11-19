@@ -26,8 +26,8 @@ What is checked:
   removing a folder that contains a package. A pathspec file is not read: a git command that
   writes the worktree from --pathspec-from-file is judged by the whole repository top.
 - OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, xargs, find -exec and
-  similar), interpreter writes (python -c, perl -e), git aliases, git add and merge (S-43: they
-  bring reviewed content, and the orchestrator's merges need them), and exclude pathspecs (`:!`,
+  similar), interpreter writes (python -c, perl -e), git aliases, git add and merge (they
+  bring reviewed content, and the orchestrator's merges need them; D587, after codeteam-jj's S-43), and exclude pathspecs (`:!`,
   `:^`, `:(exclude)`), which are not writes and are skipped. Also, by construction of the
   search: a WALK_SKIP folder is checked for a marker directly inside it but not walked into, so
   a package deeper inside one is not found from above (an edit inside it is still caught).
@@ -124,8 +124,8 @@ def _refusal(real: str, m: dict, codeteam_home: str | Path) -> str | None:
 
 def orc_package_refusal(path: str | Path, manifest: str | Path, codeteam_home: str | Path) -> str | None:
     """The refusal for an orc write to path, naming the package and its lane, or None when the
-    path is outside the team's trees, outside both any tree and the team root, neither in nor
-    holding a code package folder. A missing, unreadable or bad-TOML manifest gives None. A path
+    path is outside the team root and the repo checkout, or in no tree and outside the team root,
+    or neither in nor holding a code package folder. A missing, unreadable or bad-TOML manifest gives None. A path
     with glob characters anywhere is judged by each match in sorted order, the first refusal
     returned, or as written when it matches nothing."""
     try:
