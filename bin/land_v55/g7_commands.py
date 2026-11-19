@@ -19,9 +19,10 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     [{"step", "command"}]. The zones are production's reach from base; the check slot's steps for them come first
     (check_slot_steps; none when [land] check is "" or the team has no slot), then the integration test steps,
     production's zone_steps with the arguments Stage 2's check_integration gives it. Each command starts by exporting
-    GROUP=integration and CODETEAM_TEST_GROUP=integration, so every part of a compound command sees them; when there are check steps, one more line says how to give
-    their findings to land-verdict fail, and that a check step that could not run names no code, so the verdict is
-    held and the orchestrator told. No paths, or no steps: one line that no integration tests reach, and []."""
+    GROUP=integration and CODETEAM_TEST_GROUP=integration, so every part of a compound command sees them; when there
+    are check steps, one more line says how to give their findings to land-verdict fail, and that a check step that
+    could not run names no code, so the verdict is held and the orchestrator told. No paths, or no steps: one line
+    that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:
         zones = host.reach(team, folder, paths, base=base)
