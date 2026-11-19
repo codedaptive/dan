@@ -162,6 +162,8 @@ importing it runs no command.
   under a blocking exclusive `fcntl.flock` on `<repo>/.jj/codeteam-folder-add.lock`, held across `workspace add`
   and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
   returning a context manager.
+- `fix_folder` (below, beside `fix_diff`) makes its folder through the same function as these two, so with the same
+  two commands, refusals and lock.
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
   `paths` it lacks. Runs `require_version` in `folder`, then `jj --ignore-working-copy sparse list` in `folder`
   (no snapshot); both its lines and `paths` compare stripped of spaces and a trailing `/`. The missing paths, in the
@@ -278,6 +280,26 @@ importing it runs no command.
   whose parent is `reviewed`, this is the text `interdiff --from <reviewed> --to <change_id>` prints once `fix` is
   folded into the change. Empty `reviewed` or `fix` raises `ValueError("a reviewed commit and a fix revision are
   required")` before any call. Defined in share/codeteam_jj_fix_diff.py, loaded by codeteam_jj like `sparse_list`.
+- `current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> tuple[str, str]`: the full change ID
+  `revision` names and that change's one visible commit, as `(change, commit)`. `revision` is a change ID or a
+  prefix of one (letters k-z only) or a commit ID (hex only); anything else, the empty string included, raises
+  `ValueError` before any call. Then `JjError("no jj repository at <repo>")` when `repo/.jj` is not a folder, and
+  `require_version` in `repo`. A commit ID is first read to its change with `log -r <commit> -T 'change_id ++
+  "\n"'`, which reads a hidden commit too; then the change's visible commits come from `log -r
+  change_id(<change>)` with change and commit ID together, so a prefix gives the full change ID. No visible commit
+  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. It writes nothing.
+  Defined in share/codeteam_jj_current_commit.py, loaded by codeteam_jj like `fix_diff`.
+- `fix_folder(repo, parent, revision, paths, *, config, run=None, lock=None) -> tuple[str, str, Path, str]`: Kong's
+  fix folder, made as a request folder is, on the current commit of the change `revision` names, returned as
+  `(change, commit, folder, name)` with the full change ID, `name` `fix-<first 12 letters of the change>` and
+  `folder` `<parent>/<name>`. It resolves `revision` with `current_commit` (default `retry`, `fix-folder`), whose
+  refusals pass through; an existing `folder` then raises `JjError` naming it; none of them adds anything.
+  Otherwise it makes the folder with the add functions' steps (above), in `repo`, with `-r change_id(<change>)` and
+  `paths` as its sparse set, so their refusals (empty `paths` among them) and lock apply, and returns the commit read
+  as the folder's `@-` after the add. A failure after `workspace add` (the sparse set, or that read) leaves the
+  folder and its workspace in place. A commit ID is never handed to `workspace add`: it would make a hidden
+  pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Defined in
+  share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
   commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
   in `cwd`, then `log --no-graph -r <revision> -T 'change_id ++ " " ++ commit_id ++ "\n"'` in `cwd`. Returns
@@ -368,8 +390,8 @@ importing it runs no command.
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
-- `Divergent(JjError)`: `rework`, `move_zones` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found the zone's squash
-  divergent (its change ID names more than one commit), so it cannot tell which one to rewrite (`move_zones` reports
+- `Divergent(JjError)`: `rework`, `move_zones`, `jj_withdraw` (bin/land_v55/jj_withdraw.py) or `current_commit` (through `fix_folder` and
+  `fix-folder`) found the zone's squash divergent (its change ID names more than one commit), so it cannot tell which one to rewrite (`move_zones` reports
   it as that zone's `"failed"`; `squash-withdraw` exits 1 with `squash-withdraw <zone>: <Divergent message>`, nothing
   archived, the record and the review left). Defined in share/codeteam_jj_divergent.py, which codeteam_jj loads at import
   as `codeteam_jj._divergent`; `codeteam_jj.Divergent` is the same class. `Divergent(change_id, commits, retry="squash")`;
@@ -377,7 +399,7 @@ importing it runs no command.
   the operator to run again; message
   `"change <change_id> is divergent: commits <c1>, <c2>; nothing moved: abandon the stale one (jj abandon <commit>), then run <retry> again"`.
   `rework` and `move_zones` use the default (`then run squash again`); `jj_withdraw` passes `retry="squash-withdraw"`
-  (`then run squash-withdraw again`). A caller that catches `JjError` catches it too.
+  (`then run squash-withdraw again`); `current_commit` passes its `retry`, `fix-folder` unless given (`then run fix-folder again`). A caller that catches `JjError` catches it too.
 - `publish(cwd, base, integration, expected, *, config, run=None) -> str`: moves the base bookmark to integration
   (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,
   `integration` or `expected` raises `ValueError` before any call. Runs `require_version` in `cwd`, then in `cwd`:
@@ -1166,6 +1188,22 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     <reviewed>; review it again`; FIX's parent not REVIEWED, `approve <change>: fix <fix> is not on <reviewed>; make
     it a change on top of the squash`; an empty fix text, `approve <change>: <fix> changes nothing since <reviewed>;
     approve <change> <reviewed>`.
+  - **`codeteam-land <m> fix-folder CHANGE`** cuts the folder Kong makes his fix in, before `approve --with-fix`.
+    CHANGE is a change ID or a commit ID of the squash. With the team's jj config it resolves CHANGE with
+    `codeteam_jj.current_commit`, then finds the zone as `land-change` and `send-back` do, with
+    `bin/land_v55/zone_for_squash.py` `zone_for_squash(team, change_id, cfg, what)`: the first of `v55_zones` with a
+    folder under `zwt/` whose `zone_squash` is the change (only those zones are asked, since `squash_out` runs jj in
+    the zone's folder); none is refused, exit 5 as in `land-change`, with `fix-folder <CHANGE>: no zone's squash record
+    holds <change>`. Then it reads the zone's `zone_folder_paths`, whose refusal also exits. Only then does it make the
+    parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
+    before the workspace is added leaves no fix folder; a failure after it (a failed sparse set, or the read of the
+    folder's commit) leaves the folder and its workspace; and `fix_folder` can leave a parent folder this made empty.
+    It calls `codeteam_jj.fix_folder` with that parent, the change and those paths. It prints `folder: <folder>`, `workspace: <name>`,
+    `commit: <commit>` and `change: <change>`; when CHANGE is a prefix of neither the change nor its current commit,
+    `<CHANGE> is not the change's current commit; the folder is on <commit>: review it again before approving`;
+    then `after the fold, remove the workspace:` and last `jj workspace remove <name>`. A library refusal or a failed
+    jj call exits 1 with `fix-folder <CHANGE>: <error>`; without [land] v55 it exits with `fix-folder needs [land]
+    v55`.
   - **The record** is `approvals/<change_id>.json`, read by `bin/land_v55/approval_record.py` `approval_record(team,
     change_id)` (None when missing, unreadable or not a JSON object): `{change_id, commit_id, approved, how,
     previous}`, plus `reviewed` and `fix` when recorded with `--with-fix`. `save_approval` writes them; a re-record
