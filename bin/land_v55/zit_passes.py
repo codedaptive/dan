@@ -109,9 +109,10 @@ def _holds(d: str, owned: list[str]) -> bool:
 
 def _print_records(folder: Path, start: float) -> tuple[list[str | None], list[str]]:
     """Print each test record in folder written at or after start, by key: `    no tests` for a NO TESTS record, else
-    its log's lines from zit_log_lines (plain summaries, then each failing file of a FAIL), or its counts when the log
-    is missing. A record that is not JSON is skipped. Return each printed record's result, and the keys of the FAIL
-    records whose log says make found no test-one target."""
+    its log's lines from zit_log_lines (plain summaries, then each failing file of a FAIL), or, when the log is missing,
+    its counts and then a `failing: <file>` line for each of its failing_files. A record that is not JSON is skipped.
+    Return each printed record's result, and the keys of the FAIL records whose log says make found no test-one
+    target."""
     records = []
     for path in folder.glob(".test-record-*.json"):
         # Only this zit's own runs: team_env sets ZONE_TEST_ONE_FLAGS empty, so zone.mk's `?= --cached --single` does not
@@ -133,7 +134,7 @@ def _print_records(folder: Path, start: float) -> tuple[list[str | None], list[s
         try:
             text = (path.parent / record["log"]).read_text()
         except FileNotFoundError:
-            lines = record["counts"]
+            lines = record["counts"] + [f"failing: {file}" for file in record.get("failing_files", [])]
         else:
             lines = host.zit_log_lines(text, record.get("result") == "FAIL")
             if record.get("result") == "FAIL" and host.re.search(_NO_TEST_TARGET, text):

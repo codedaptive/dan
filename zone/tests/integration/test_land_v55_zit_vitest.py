@@ -13,22 +13,22 @@ repository_seed = _fixtures['repository_seed']
 pytestmark = _fixtures['pytestmark']
 
 
-@pytest.mark.parametrize('output, exit_code, expected_result, expected_exit, expected_lines, expected_counts', [
+@pytest.mark.parametrize('output, exit_code, expected_result, expected_exit, expected_lines, expected_counts, expected_files', [
     ('\x1b[2m Test Files \x1b[22m \x1b[32m2 passed\x1b[39m (2)\n'
      '\x1b[2m      Tests \x1b[22m \x1b[32m5 passed\x1b[39m (5)\n', 0, 'PASS', 0,
      ['    Test Files  2 passed (2)', '    Tests  5 passed (5)', 'zit app: PASS'],
-     [' Test Files  2 passed (2)', '      Tests  5 passed (5)']),
-    ('\x1b[31m FAIL \x1b[39m src/b.test.ts > math > adds\n'
+     [' Test Files  2 passed (2)', '      Tests  5 passed (5)'], []),
+    ('\x1b[31m FAIL \x1b[39m src/b.test.ts > math > adds\n' + 'noise\n' * 90 +
      '\x1b[2m Test Files \x1b[22m \x1b[31m1 failed\x1b[39m | 1 passed (2)\n'
      '\x1b[2m      Tests \x1b[22m \x1b[31m1 failed\x1b[39m | 4 passed (5)\n', 1, 'FAIL', 3,
      ['    Test Files  1 failed | 1 passed (2)', '    Tests  1 failed | 4 passed (5)',
       '    failing: src/b.test.ts', 'zit app: FAIL'],
-     [' Test Files  1 failed | 1 passed (2)', '      Tests  1 failed | 4 passed (5)']),
+     [' Test Files  1 failed | 1 passed (2)', '      Tests  1 failed | 4 passed (5)'], ['src/b.test.ts']),
     ('No test files found, exiting with code 0\n', 0, 'NO TESTS', 0,
-     ['    no tests', 'zit app: no zone integration tests', 'zit app: PASS'], []),
+     ['    no tests', 'zit app: no zone integration tests', 'zit app: PASS'], [], []),
 ], ids=['pass', 'fail', 'nothing-ran'])
 def test_vitest_zit_record_and_report(sandbox, output, exit_code, expected_result, expected_exit,
-                                      expected_lines, expected_counts):
+                                      expected_lines, expected_counts, expected_files):
     box = sandbox
     box.env.pop('CODETEAM_BUILDQ_LAUNCH', None)
     box.env['SSH_AUTH_SOCK'] = ''
@@ -45,5 +45,6 @@ def test_vitest_zit_record_and_report(sandbox, output, exit_code, expected_resul
     record = json.loads(records[0].read_text())
     assert record['result'] == expected_result
     assert record['counts'] == expected_counts
+    assert record.get('failing_files') == expected_files
     for line in expected_lines:
         assert line in result.stdout.splitlines()

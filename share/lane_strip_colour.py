@@ -5,8 +5,9 @@ A run from a terminal (vitest's, say) writes ANSI CSI sequences between its toke
 """
 import re
 
-# A CSI sequence: ESC [, parameter bytes, intermediate bytes, one final byte (ECMA-48).
-_CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+# A CSI sequence (ECMA-48): ESC [, parameter bytes 0x30-0x3F (digits, `:;<=>?`), intermediate bytes 0x20-0x2F, one
+# final byte 0x40-0x7E.
+_CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
 def lane_strip_colour(text: str) -> str:

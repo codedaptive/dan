@@ -14,3 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'share'))
 def test_vitest_strip_colour_removes_only_csi(text, expected):
     from lane_strip_colour import lane_strip_colour
     assert lane_strip_colour(text) == expected
+
+
+@pytest.mark.parametrize('text, expected', [
+    ('\x1b[38:5:196mX\x1b[0m', 'X'),
+    ('before\x1b[>4;2mafter', 'beforeafter'),
+], ids=['colon-parameters', 'private-parameters'])
+def test_vitest_ecma48_parameter_bytes(text, expected):
+    from lane_strip_colour import lane_strip_colour
+    assert lane_strip_colour(text) == expected

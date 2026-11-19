@@ -5,16 +5,10 @@ same rule. One run holds several legs (zone.mk's ZONE_TEST runs test-one on $(ZO
 usually finds no tests), so one empty leg never outweighs another that ran. Each line is judged with its colour codes
 stripped (lane_strip_colour): vitest writes them between the tokens of its summaries.
 """
-import importlib.util
 import re
-from pathlib import Path
 
-# Loaded by path: tests load this module by path, with share/ not on sys.path.
-_strip_spec = importlib.util.spec_from_file_location("lane_strip_colour",
-                                                     Path(__file__).resolve().with_name("lane_strip_colour.py"))
-_strip_module = importlib.util.module_from_spec(_strip_spec)
-_strip_spec.loader.exec_module(_strip_module)
-lane_strip_colour = _strip_module.lane_strip_colour
+from lane_strip_colour import lane_strip_colour
+from lane_vitest_summary import lane_vitest_summary
 
 # A test ran: a count above 0 passed, failed, xfailed or xpassed (cargo's, pytest's and vitest's summaries), or
 # XCTest's "Executed N tests" with N of 1 or more. pytest's "error" is not here: an error exits nonzero, so FAIL
@@ -29,8 +23,8 @@ _CARGO_ZERO = re.compile(r"\b0 passed; 0 failed\b")
 # pytest's stats line, `=` padding allowed: "89 skipped in 1.20s",
 # "===== 3 skipped, 2 deselected, 1 warning in 0.10s =====".
 _STATS = re.compile(r"^=*\s*(\d+ \w+(?:, \d+ \w+)*) in [\d.]+s\b")
-# vitest's Tests summary when every test was skipped or todo: "Tests  5 skipped (5)", "Tests  2 skipped | 1 todo (3)".
-_VITEST_SKIPPED = re.compile(r"Tests\s+\d+ (skipped|todo)(?: \| \d+ (skipped|todo))* \(\d+\)")
+# The counts a vitest Tests summary holds when no test ran: "Tests  5 skipped (5)", "Tests  2 skipped | 1 todo (3)".
+_VITEST_NOT_RUN = {"skipped", "todo"}
 
 
 def _no_tests_signal(line: str) -> bool:
@@ -42,7 +36,8 @@ def _no_tests_signal(line: str) -> bool:
         return True
     if "test result:" in line and _CARGO_ZERO.search(line):
         return True
-    if _VITEST_SKIPPED.fullmatch(stripped):
+    vitest = lane_vitest_summary(stripped)
+    if vitest is not None and vitest[0] == "Tests" and set(vitest[1]) <= _VITEST_NOT_RUN:
         return True
     stats = _STATS.match(stripped)
     return bool(stats) and "skipped" in {item.split()[1] for item in stats.group(1).split(", ")}
