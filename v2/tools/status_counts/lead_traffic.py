@@ -26,13 +26,7 @@ def lead_traffic(records: Iterable[dict], start: datetime, end: datetime, lead_i
             continue
         if record.get("type") == "assistant":
             briefs.update(block.get("id") for block in _launch_blocks(record))
-            rework.update(
-                block.get("id")
-                for block in _blocks(record)
-                if block.get("type") == "tool_use"
-                and block.get("name") == "SendMessage"
-                and (block.get("input") or {}).get("to") in leads
-            )
+            rework.update(_rework(record, leads))
         elif record.get("type") == "user":
             handbacks.update(_handbacks(record, position, launches, leads))
     return {"briefs": len(briefs), "handbacks": len(handbacks), "rework": len(rework)}
@@ -65,6 +59,17 @@ def _launch_blocks(record: dict) -> list[dict]:
     ]
 
 
+def _rework(record: dict, leads: set[str]) -> set:
+    """Ids of the SendMessage blocks in one record that are addressed to a lead."""
+    return {
+        block.get("id")
+        for block in _blocks(record)
+        if block.get("type") == "tool_use"
+        and block.get("name") == "SendMessage"
+        and (block.get("input") or {}).get("to") in leads
+    }
+
+
 def _launch_result(record: dict) -> dict:
     result = record.get("toolUseResult")
     return result if isinstance(result, dict) else {}
@@ -88,13 +93,7 @@ def _launched_agents(records: list[dict], launches: set) -> set[str]:
 
 def _handbacks(record: dict, position: int, launches: set, leads: set[str]) -> set:
     """Keys of the hand-backs one user record carries: a lead's task notification, or a foreground lead's result."""
-    found = set()
-    text = _text((record.get("message") or {}).get("content"))
-    is_notification = (record.get("origin") or {}).get("kind") == "task-notification"
-    if is_notification or "<task-notification>" in text:
-        task = _TASK_ID.search(text)
-        if task and task.group(1).strip() in leads:
-            found.add(("notification", record.get("uuid") or position))
+    found = _notification(record, position, leads)
     if _launch_result(record).get("status") != "async_launched":
         found.update(
             ("result", block.get("tool_use_id"))
@@ -102,3 +101,13 @@ def _handbacks(record: dict, position: int, launches: set, leads: set[str]) -> s
             if not _text(block.get("content")).lstrip().startswith(_ASYNC_TEXT)
         )
     return found
+
+
+def _notification(record: dict, position: int, leads: set[str]) -> set:
+    """The key of a lead's task notification carried by one user record, keyed by its uuid or else its position."""
+    text = _text((record.get("message") or {}).get("content"))
+    if (record.get("origin") or {}).get("kind") == "task-notification" or "<task-notification>" in text:
+        task = _TASK_ID.search(text)
+        if task and task.group(1).strip() in leads:
+            return {("notification", record.get("uuid") or position)}
+    return set()
