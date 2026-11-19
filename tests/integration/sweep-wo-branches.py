@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -56,13 +57,41 @@ def refs(repo, prefix):
     return set(git(repo, "for-each-ref", "--format=%(refname:short)", prefix).split())
 
 
-def commit(repo, branch, name, text):
-    """One commit on `branch` (checked out here) writing `name`; its sha."""
-    git(repo, "checkout", "-q", branch)
-    (Path(repo) / name).write_text(text)
-    git(repo, "add", name)
-    git(repo, "commit", "-q", "-m", f"{branch}: {name}")
-    return git(repo, "rev-parse", "HEAD")
+class History:
+    """A git fast-import stream. Each commit carries its whole tree, so a merge's tree is written out: the side merged
+    in wins every file, which is git's own merge here (no case changes a file on both sides; clean_merge compares)."""
+
+    def __init__(self):
+        self.lines, self.trees = [], {}
+        self.start = int(time.time()) - 3600
+
+    def commit(self, files, message, *parents):
+        mark = len(self.trees) + 1
+        self.trees[mark] = files
+        self.lines += ["commit refs/heads/main", f"mark :{mark}", f"committer t <t@t> {self.start + mark} +0000",
+                       f"data {len(message)}", message]
+        self.lines += [f"from :{parents[0]}", *(f"merge :{p}" for p in parents[1:])] if parents else []
+        self.lines.append("deleteall")
+        for path, text in sorted(files.items()):
+            self.lines += [f"M 100644 inline {path}", f"data {len(text)}", text]
+        return mark
+
+    def add(self, parent, branch, name, text):
+        """One commit on `branch` writing `name`, after `parent`."""
+        return self.commit({**self.trees[parent], name: text}, f"{branch}: {name}", parent)
+
+    def merge(self, into, other, message):
+        return self.commit({**self.trees[into], **self.trees[other]}, message, into, other)
+
+    def write(self, repo, refs):
+        """Import every commit, point each ref at its mark, and return each mark's commit id."""
+        marks = Path(repo) / ".git" / "seed-marks"
+        stream = [*self.lines, *(f"reset {ref}\nfrom :{mark}" for ref, mark in refs.items())]
+        subprocess.run([*G, "-C", str(repo), "fast-import", "--quiet", f"--export-marks={marks}"],
+                       input="\n".join(stream) + "\n", capture_output=True, text=True, check=True)
+        ids = {int(mark[1:]): sha for mark, sha in (line.split() for line in marks.read_text().splitlines())}
+        marks.unlink()
+        return ids
 
 
 def record(wo_dir, wo, kind, tip):
@@ -71,7 +100,9 @@ def record(wo_dir, wo, kind, tip):
 
 
 def build(d):
-    """The repo and origin; each case's branch is pushed to GitHub, then handled as the landing tool would."""
+    """The repo and origin; each case's branch is pushed to GitHub, then handled as the landing tool would. One git
+    fast-import writes the history and one push gives GitHub its copies: a git call per step is 173 calls, 20 s on a
+    quiet machine."""
     origin, repo, root = d / "origin.git", d / "repo", d / "team"
     wo_dir = root / "land" / "wo"
     wo_dir.mkdir(parents=True)
@@ -79,95 +110,73 @@ def build(d):
     quiet_seed(origin, bare=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     quiet_seed(repo)
-    git(repo, "commit", "-q", "--allow-empty", "-m", "base")
-    git(repo, "branch", "integration")
-    git(repo, "branch", "landing")
-    git(repo, "remote", "add", "origin", str(origin))
-    git(repo, "push", "-q", "origin", "main", "integration", "landing")
-    for wo in ("landed", "older", "rebased", "remerged", "squashed", "beyond", "retired", "noarchive", "reject", "open",
-               "busy", "norecord", "prerewrite"):
-        git(repo, "branch", f"wo/A/{wo}", "main")
+    h = History()
+    base = h.commit({}, "base")
+    pushed = {"main": base, "integration": base, "landing": base}     # GitHub's copy of each branch
+    landed, retired = {}, {}                                            # each work order's recorded tip
 
-    def land(wo, tip):
-        git(repo, "checkout", "-q", "landing")
-        git(repo, "merge", "-q", "--no-ff", "--no-edit", tip)
-        record(wo_dir, wo, "landed", tip)
+    def land(wo, landing, tip):
+        landed[wo] = tip
+        return h.merge(landing, tip, f"Merge {wo} into landing")
 
     # landed at its recorded tip
-    t = commit(repo, "wo/A/landed", "landed.txt", "1")
-    git(repo, "push", "-q", "origin", "wo/A/landed")
-    land("landed", t)
+    pushed["wo/A/landed"] = h.add(base, "wo/A/landed", "landed.txt", "1")
+    landing = land("landed", base, pushed["wo/A/landed"])
     # GitHub holds an older state of the landed tip
-    commit(repo, "wo/A/older", "older.txt", "1")
-    git(repo, "push", "-q", "origin", "wo/A/older")
-    land("older", commit(repo, "wo/A/older", "older.txt", "2"))
+    pushed["wo/A/older"] = h.add(base, "wo/A/older", "older.txt", "1")
+    landing = land("older", landing, h.add(pushed["wo/A/older"], "wo/A/older", "older.txt", "2"))
     # GitHub holds the copy from before a rebase; the rebased copy landed, so every patch is on landing
-    commit(repo, "wo/A/rebased", "rebased.txt", "1")
-    git(repo, "push", "-q", "origin", "wo/A/rebased")
-    commit(repo, "main", "main.txt", "moved on")
-    git(repo, "checkout", "-q", "-b", "rebased-copy", "main")
-    git(repo, "cherry-pick", "wo/A/rebased")
-    land("rebased", git(repo, "rev-parse", "rebased-copy"))
-    git(repo, "branch", "-q", "-D", "rebased-copy")
+    pushed["wo/A/rebased"] = h.add(base, "wo/A/rebased", "rebased.txt", "1")
+    main = h.add(base, "main", "main.txt", "moved on")
+    landing = land("rebased", landing, h.add(main, "wo/A/rebased", "rebased.txt", "1"))
     # landed, then integration merged in: the commits beyond the recorded tip are on landing already
-    land("remerged", commit(repo, "wo/A/remerged", "remerged.txt", "1"))
-    commit(repo, "main", "main.txt", "moved on again")
-    git(repo, "checkout", "-q", "landing")
-    git(repo, "merge", "-q", "--no-edit", "main")
-    git(repo, "checkout", "-q", "wo/A/remerged")
-    git(repo, "merge", "-q", "--no-edit", "main")
-    git(repo, "push", "-q", "origin", "wo/A/remerged")
+    t = h.add(base, "wo/A/remerged", "remerged.txt", "1")
+    landing = land("remerged", landing, t)
+    main = h.add(main, "main", "main.txt", "moved on again")
+    landing = h.merge(landing, main, "Merge branch 'main' into landing")
+    pushed["wo/A/remerged"] = h.merge(t, main, "Merge branch 'main' into wo/A/remerged")
     # landed as a squash (as codeteam-land lands), then integration merged in: its own commits never match landing one
     # by one (`git cherry`), and every commit outside the recorded tip and landing is a clean merge (#3996, D359)
-    commit(repo, "wo/A/squashed", "squashed.txt", "1")
-    t = commit(repo, "wo/A/squashed", "squashed.txt", "2")
-    git(repo, "checkout", "-q", "landing")
-    git(repo, "merge", "-q", "--squash", t)
-    git(repo, "commit", "-q", "-m", "squashed (A)")
-    record(wo_dir, "squashed", "landed", t)
-    commit(repo, "main", "main.txt", "moved on a third time")
-    git(repo, "checkout", "-q", "landing")
-    git(repo, "merge", "-q", "--no-edit", "main")
-    git(repo, "checkout", "-q", "wo/A/squashed")
-    git(repo, "merge", "-q", "--no-edit", "main")
-    git(repo, "push", "-q", "origin", "wo/A/squashed")
+    t = h.add(base, "wo/A/squashed", "squashed.txt", "1")
+    t = landed["squashed"] = h.add(t, "wo/A/squashed", "squashed.txt", "2")
+    landing = h.commit({**h.trees[landing], "squashed.txt": "2"}, "squashed (A)", landing)
+    main = h.add(main, "main", "main.txt", "moved on a third time")
+    landing = h.merge(landing, main, "Merge branch 'main' into landing")
+    pushed["wo/A/squashed"] = h.merge(t, main, "Merge branch 'main' into wo/A/squashed")
     # landed, then one more commit pushed that never landed
-    land("beyond", commit(repo, "wo/A/beyond", "beyond.txt", "1"))
-    commit(repo, "wo/A/beyond", "beyond.txt", "2")
-    git(repo, "push", "-q", "origin", "wo/A/beyond")
-    # retired: wo-retire kept the tip as refs/archive/wo/<wo>
+    t = h.add(base, "wo/A/beyond", "beyond.txt", "1")
+    landing = land("beyond", landing, t)
+    pushed["wo/A/beyond"] = h.add(t, "wo/A/beyond", "beyond.txt", "2")
+    # retired: wo-retire kept the tip as refs/archive/wo/<wo> (not for noarchive)
     for wo in ("retired", "noarchive", "reject"):
-        t = commit(repo, f"wo/A/{wo}", f"{wo}.txt", "1")
-        git(repo, "push", "-q", "origin", f"wo/A/{wo}")
-        record(wo_dir, wo, "retired", t)
-        if wo != "noarchive":
-            git(repo, "update-ref", f"refs/archive/wo/{wo}", t)
+        retired[wo] = pushed[f"wo/A/{wo}"] = h.add(base, f"wo/A/{wo}", f"{wo}.txt", "1")
+    # open: still being worked on
+    pushed["wo/A/open"] = h.add(base, "wo/A/open", "open.txt", "1")
+    # landed, but its tree is still checked out
+    pushed["wo/A/busy"] = h.add(base, "wo/A/busy", "busy.txt", "1")
+    landing = land("busy", landing, pushed["wo/A/busy"])
+    # no record, landed before landing's history was rewritten: only the archived copy of landing holds it
+    pushed["wo/A/prerewrite"] = h.add(base, "wo/A/prerewrite", "prerewrite.txt", "1")
+    old_landing = h.merge(landing, pushed["wo/A/prerewrite"], "Merge prerewrite into landing")
+    # GitHub only, no record, a commit of its own
+    pushed["wo/A/norecord"] = h.add(base, "wo/A/norecord", "norecord.txt", "1")
+    # The landing tool deleted the local branch of what landed or was retired: only open and busy stay here.
+    ids = h.write(repo, {
+        "refs/heads/main": main, "refs/heads/integration": base, "refs/heads/landing": landing,
+        "refs/heads/wo/A/open": pushed["wo/A/open"], "refs/heads/wo/A/busy": pushed["wo/A/busy"],
+        "refs/archive/wo/retired": retired["retired"], "refs/archive/wo/reject": retired["reject"],
+        "refs/archive/landing-before-rewrite": old_landing})
+    git(repo, "read-tree", "-m", "-u", "HEAD")
+    git(repo, "remote", "add", "origin", str(origin))
+    git(repo, "push", "-q", "origin", *(f"{ids[mark]}:refs/heads/{branch}" for branch, mark in pushed.items()))
     hook = origin / "hooks" / "pre-receive"
     hook.write_text("#!/bin/sh\nif grep -q refs/archive/wo/reject; then echo refused >&2; exit 1; fi\nexit 0\n")
     hook.chmod(0o755)
-    # open: still being worked on
-    commit(repo, "wo/A/open", "open.txt", "1")
-    git(repo, "push", "-q", "origin", "wo/A/open")
-    record(wo_dir, "open", "", git(repo, "rev-parse", "wo/A/open"))
-    # landed, but its tree is still checked out
-    land("busy", commit(repo, "wo/A/busy", "busy.txt", "1"))
-    git(repo, "push", "-q", "origin", "wo/A/busy")
-    # no record, landed before landing's history was rewritten: only the archived copy of landing holds it
-    t = commit(repo, "wo/A/prerewrite", "prerewrite.txt", "1")
-    git(repo, "push", "-q", "origin", "wo/A/prerewrite")
-    git(repo, "checkout", "-q", "-b", "old-landing", "landing")
-    git(repo, "merge", "-q", "--no-ff", "--no-edit", t)
-    git(repo, "update-ref", "refs/archive/landing-before-rewrite", "old-landing")
-    git(repo, "checkout", "-q", "main")
-    git(repo, "branch", "-q", "-D", "old-landing")
-    # GitHub only, no record, a commit of its own
-    commit(repo, "wo/A/norecord", "norecord.txt", "1")
-    git(repo, "push", "-q", "origin", "wo/A/norecord")
-    git(repo, "checkout", "-q", "main")
-    # the landing tool deletes the local branch of what landed or was retired
-    for wo in ("landed", "older", "rebased", "remerged", "squashed", "beyond", "retired", "noarchive", "reject",
-               "norecord", "prerewrite"):
-        git(repo, "branch", "-q", "-D", f"wo/A/{wo}")
+    for wo, tip in landed.items():
+        record(wo_dir, wo, "landed", ids[tip])
+    for wo, tip in retired.items():
+        record(wo_dir, wo, "retired", ids[tip])
+    record(wo_dir, "open", "", ids[pushed["wo/A/open"]])
     # Register the checked-out busy work order only after copying: Git records absolute paths.
     return origin, repo, root
 

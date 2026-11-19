@@ -3,7 +3,8 @@
 finding and the FIX-FORWARD notice (Orc-Moot #3934, 2026-11-12: a Mootx01-App failure at 730921fee0 reached the
 finding with no test name and no log, and zone-tool's itest record had been overwritten by the next recheck).
 An integration test (ZIT, rule 11): a failing recheck through recheck_one, which records its finding under the real
-findings lock and completes the row under the real Lock; the checkout, the steps and the notices are faked. The unit
+findings lock and completes the row under the real Lock; the checkout, the steps and the notices are faked. team_env
+makes each team's tmp folder with a stub tmutil first on PATH (Time Machine is a live OS service, S-33). The unit
 tests are in tests/unit/land-recheck-logs.py (Orc-Codeteam-jj #4332, D479)."""
 import importlib.machinery
 import importlib.util
@@ -15,7 +16,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from stub_tmutil import stub_tmutil
+
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+STUB_BIN = stub_tmutil(Path(tempfile.mkdtemp(prefix="land-recheck-logs-stub-")))
+os.environ["PATH"] = f"{STUB_BIN}:{os.environ.get('PATH', os.defpath)}"
 
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_recheck_logs", str(ROOT / "bin" / "codeteam-land"))
