@@ -1,4 +1,3 @@
-import importlib.util
 import io
 import json
 import posixpath
@@ -9,7 +8,6 @@ from unittest.mock import Mock
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 RECORD = "/team/land/wo/job.json"
 PLAN = "/plans/tree.jsonl"
 MISSING = {"kind": "missing-plan", "where": "/tree", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
@@ -18,7 +16,7 @@ Y = {"kind": "unplanned-file", "where": "y", "what": "y is unplanned"}
 
 
 @pytest.fixture
-def env():
+def env(load_session_module):
     files = {RECORD: json.dumps({"tree": "/tree", "bookmark": "base", "zone": "cli"})}
 
     class FakePath:
@@ -58,10 +56,7 @@ def env():
         plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
-    spec = importlib.util.spec_from_file_location("plan_check", ROOT / "bin/land_v55/session/plan_check.py")
-    module = importlib.util.module_from_spec(spec)
-    module.host = host
-    spec.loader.exec_module(module)
+    module = load_session_module("plan_check", host)
     return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml")))
 

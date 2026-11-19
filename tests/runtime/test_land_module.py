@@ -1,17 +1,10 @@
-import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_land_module_loads_once_and_caches(monkeypatch):
-    spec = importlib.util.spec_from_file_location("land_module_test", ROOT / "bin/land_v55/session/land_module.py")
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(TOOL_DIR=Path("/tools"))
-    spec.loader.exec_module(module)
+def test_land_module_loads_once_and_caches(load_session_module, monkeypatch):
+    module = load_session_module("land_module", SimpleNamespace(TOOL_DIR=Path("/tools")))
 
     loaded = object()
     loader = SimpleNamespace(exec_module=Mock())

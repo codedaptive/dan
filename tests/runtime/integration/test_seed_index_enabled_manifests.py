@@ -1,13 +1,5 @@
 """seed_index_enabled on manifest files; a ZIT because it reads real manifest files."""
-import os
-
 import pytest
-
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 @pytest.fixture

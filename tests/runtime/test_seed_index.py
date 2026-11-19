@@ -1,5 +1,3 @@
-import importlib.util
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -7,19 +5,9 @@ from unittest.mock import Mock
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "seed_index", ROOT / "bin" / "land_v55" / "session" / "seed_index.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(TOOL_DIR=Path("/tool"))
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(load_session_module):
+    return load_session_module("seed_index", SimpleNamespace(TOOL_DIR=Path("/tool")))
 
 
 def test_success_returns_none_and_runs_seed_once(module):

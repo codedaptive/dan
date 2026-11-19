@@ -1,12 +1,7 @@
-import importlib.util
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
@@ -16,16 +11,9 @@ def team():
 
 
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "landing_promotion_v55", ROOT / "bin" / "land_v55" / "session" / "landing_promotion_v55.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(landing=lambda t: True, land_v55=lambda t: True,
-                                  landing_branch=lambda t: "landed-x")
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(load_session_module):
+    return load_session_module("landing_promotion_v55", SimpleNamespace(
+        landing=lambda t: True, land_v55=lambda t: True, landing_branch=lambda t: "landed-x"))
 
 
 def test_landing_promotion_v55_full_text(module, team):

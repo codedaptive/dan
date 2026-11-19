@@ -1,18 +1,11 @@
-import importlib.util
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 
-MODULE = Path(__file__).resolve().parents[2] / "bin/land_v55/session/record_ignore_checks.py"
-
-
 @pytest.fixture
-def record_ignore_checks():
-    spec = importlib.util.spec_from_file_location("record_ignore_checks_under_test", MODULE)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.record_ignore_checks
+def record_ignore_checks(load_session_module):
+    return load_session_module("record_ignore_checks", SimpleNamespace()).record_ignore_checks
 
 
 @pytest.mark.parametrize("zone_ignored,plan_ignored", [

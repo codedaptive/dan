@@ -1,25 +1,12 @@
 import fnmatch
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "v55_mirror", ROOT / "bin" / "land_v55" / "session" / "v55_mirror.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(fnmatch=fnmatch)
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(load_session_module):
+    return load_session_module("v55_mirror", SimpleNamespace(fnmatch=fnmatch))
 
 
 @pytest.fixture

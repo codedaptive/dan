@@ -1,20 +1,10 @@
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def setup(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "sweep_backups", ROOT / "bin" / "land_v55" / "session" / "sweep_backups.py"
-    )
-    module = importlib.util.module_from_spec(spec)
+def setup(load_session_module):
     calls, warnings = [], []
     result = SimpleNamespace(returncode=0, stdout="a refs/backup/worktree-a\nb refs/backup/wo/cli/b\n")
 
@@ -22,12 +12,10 @@ def setup(monkeypatch):
         calls.append((argv, kwargs))
         return result
 
-    module.host = SimpleNamespace(
+    module = load_session_module("sweep_backups", SimpleNamespace(
         land_v55=lambda t: t.v55, subprocess=SimpleNamespace(run=run),
         warn=warnings.append, git_error_line=lambda r: "fatal: unavailable",
-    )
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
+    ))
     return module, result, calls, warnings
 
 

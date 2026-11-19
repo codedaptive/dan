@@ -2,7 +2,7 @@
 
 The ten orc_* git helpers are the real ones; orc_pathspec, git_top and zone_guard_absorb are fakes
 that fail any call. The git cases that reach the real orc_pathspec.py and git_top.py are in
-integration/test_zone_guard_orc_git.py.
+tests/runtime/integration/test_zone_guard_orc_git.py.
 """
 import importlib.util
 import io
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 
-HOOKS = Path(__file__).resolve().parents[2] / "share/claude-hooks"
+HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 REASON = "FAKE-REASON `crates/cli` lane cli"
 
 
@@ -35,7 +35,9 @@ def run_guard(tmp_path, monkeypatch, capsys):
                    "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
     for name in ORC_HELPERS:
         shutil.copyfile(HOOKS / name, hooks / name)
-    shutil.copyfile(HOOKS.parent / "lane_own_owns.py", share / "lane_own_owns.py")
+    (share / "lane_own_owns.py").write_text(
+        "def lane_own_owns(*args, **kwargs):\n    raise AssertionError('unexpected lane_own_owns')\n"
+    )
     (share / "lane_walls.py").write_text(
         "OWNED_DOC_DIRS = ()\n"
         "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"

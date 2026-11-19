@@ -7,18 +7,12 @@ in tests/integration/test_orc_package_refusal_real_walls.py.
 import runpy
 import io
 import json
-import os
 import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 

@@ -1,13 +1,10 @@
-import importlib.util
 import json
-import sys
-from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 W = "/work/tree"
 STATUS = {
     "initialized": True,
@@ -79,14 +76,8 @@ def indexed_lookup(module, files, runner):
 
 
 @pytest.fixture
-def module(monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "preflight_lookup", ROOT / "bin" / "land_v55" / "session" / "preflight_lookup.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    spec.loader.exec_module(module)
-    return module
+def module(load_session_module):
+    return load_session_module("preflight_lookup", SimpleNamespace())
 
 
 def symbol_answers(answers, path, names):

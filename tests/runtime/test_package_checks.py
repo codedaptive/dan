@@ -1,20 +1,14 @@
-import importlib.util
-from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 
-MODULE = Path(__file__).resolve().parents[2] / "bin/land_v55/session/package_checks.py"
-
-
 @pytest.fixture
-def checker(monkeypatch):
+def checker(load_session_module, monkeypatch):
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    spec = importlib.util.spec_from_file_location("package_checks_under_test", MODULE)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_session_module("package_checks", SimpleNamespace())
     rule = Mock()
     monkeypatch.setattr(module, "_rule", lambda: rule)
     return module.package_checks, rule
