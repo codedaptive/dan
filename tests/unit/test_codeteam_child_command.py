@@ -1,7 +1,7 @@
 """share/codeteam_child_command.py alone (D526): the children's environment keeps the six named CODETEAM_ variables
 and drops the other CODETEAM_*, HERDR_* and make's variables; the pytest command is the plain one unless the run
 picks kinds by name, when with_kinds (a fake here) makes both. cmd_test_one with it:
-tests/unit/test_zone_tool_rit_selector.py and test_zone_tool_kinds.py.
+zone/tests/integration/zone-tool-rit-selector.py and zone-tool-kinds.py.
 """
 import importlib.util
 import sys

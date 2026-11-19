@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope="module")
@@ -200,3 +200,7 @@ def test_cmd_test_records_only_enabled_kind(zt, tmp_path, monkeypatch, switch, e
         assert 'kinds' not in record
     else:
         assert record.get('kinds') == expected
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
