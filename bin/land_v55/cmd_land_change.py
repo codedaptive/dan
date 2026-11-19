@@ -75,11 +75,7 @@ def _land_one(team: Team, change: str, cfg: Path) -> None:
     what = f"land-change {change}"
     with host.jj_failures(what):
         change_id = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[0]
-        # Only zones with a folder are asked: squash_out runs jj in the zone's folder.
-        zone = next((z for z in host.v55_zones(team)
-                     if (team.root / "zwt" / z).is_dir() and host.zone_squash(team, z, cfg) == change_id), None)
-        if zone is None:
-            host.die(f"{what}: no zone's squash record holds {change_id}")
+        zone = host.zone_for_squash(team, change_id, cfg, what)
         folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone, cfg)
     if not landing.landed:
         host.refuse_conflicted_landing(team, change_id, zone, landing)

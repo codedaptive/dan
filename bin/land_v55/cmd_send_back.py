@@ -42,10 +42,7 @@ def cmd_send_back(team, a):
         change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
         if a.commit != current:
             host.die(f"send-back {a.change}: it is at {current}, not {a.commit}; review it again")
-        zone = next((z for z in host.v55_zones(team)
-                     if (team.root / "zwt" / z).is_dir() and host.zone_squash(team, z, cfg) == change_id), None)
-        if zone is None:
-            host.die(f"send-back {a.change}: no zone's squash record holds {change_id}")
+        zone = host.zone_for_squash(team, change_id, cfg, f"send-back {a.change}")
     path = team.dir / "sent-back" / f"{change_id}.json"
     earlier = _earlier(a, path)
     path.parent.mkdir(exist_ok=True)

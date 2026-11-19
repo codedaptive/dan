@@ -34,7 +34,8 @@ def moved(sandbox):
     box = sandbox
     box.initialize()
     box.jj("bookmark", "create", "zone/test", "-r", "main")
-    zone = box.root / "zone-folder"
+    (box.root / "zwt").mkdir()
+    zone = box.root / "zwt/test"
     jj.add_zone_folder(box.repo, zone, "zone-folder", "zone/test", ["zone"], config=box.config)
     (zone / "zone/src/widget.py").write_text("VALUE = 'first work'\n")
     real._record(box, zone, "zone/test", "first work")
@@ -89,18 +90,26 @@ def test_command_cuts_folder_at_moved_change(moved, monkeypatch, capsys):
         loader.exec_module(cl)
     monkeypatch.setattr(cl, "jj_config", lambda team: box.config)
     monkeypatch.setattr(cl, "guard_ledger", lambda team: None)
-    monkeypatch.setattr(cl, "v55_zones", lambda team: ["test"])
-    monkeypatch.setattr(cl, "zone_squash", lambda team, zone_name, cfg: made.change_id)
-    monkeypatch.setattr(cl, "zone_folder_paths", lambda team, zone_name: ["zone"])
-    (box.root / "zwt").mkdir()
-    (box.root / "zwt/test").symlink_to(zone, target_is_directory=True)
-    team = SimpleNamespace(repo=box.repo, root=box.root, m={"guard": "Kong"}, v55=True,
+    box.jj("bookmark", "create", "zone/other", "-r", "main")
+    other = box.root / "zwt/other"
+    jj.add_zone_folder(box.repo, other, "other-folder", "zone/other", ["other"], config=box.config)
+    (other / "other/hidden.txt").write_text("other zone work\n")
+    real._record(box, other, "zone/other", "other zone work")
+    other_squash = jj.squash(box.repo, other, "main", "zone/other", "other squash", config=box.config)
+    assert other_squash.change_id != made.change_id
+    team = SimpleNamespace(repo=box.repo, root=box.root,
+                           m={"guard": "Kong", "base": "main", "lanes": [
+                               {"name": "other", "path": "other"}, {"name": "test", "path": "zone"}]},
+                           zones={"other": ["other"], "test": ["zone/src"]}, v55=True,
                            c=lambda key, default: default)
+    assert cl.zone_squash(team, "other", box.config) == other_squash.change_id
+    assert cl.zone_squash(team, "test", box.config) == made.change_id
     cl.cmd_fix_folder(team, SimpleNamespace(change=made.change_id))
     folder = box.root / "exchange/Kong" / ("fix-" + made.change_id[:12])
     assert folder.is_dir()
     assert box.commit_id("@-", cwd=folder) == current
-    assert (folder / "zone/src/widget.py").is_file()
+    assert (folder / "zone/src/widget.py").read_text() == "VALUE = 'first work'\n"
+    assert not (folder / "zone/deps/helper.py").exists()
     assert not (folder / "other/hidden.txt").exists()
     assert visible(box, made.change_id) == [current]
     assert str(folder) in capsys.readouterr().out

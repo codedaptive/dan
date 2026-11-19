@@ -47,7 +47,8 @@ zone, and lands the rest again and publishes them at once, with no second G7. A 
 the batch goes to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward in
 the zone that owns the failing test; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
-commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder;
+commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
+holds a change's squash is zone_for_squash's, which land-change, send-back and fix-folder share;
 land-change also holds the zone's ZIT lock while it lands.
 
 Orc is a zone here too (SPEC v5.5 §2): its folder zwt/orc holds the whole repository, and the mail a zone's
@@ -109,7 +110,7 @@ FILES = (
     "squash_hunks", "publish_batch",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "keep_moved_approval",
     "retry_zone_moves",
-    "v55_zones", "zone_coordinator", "v54_orc_refusal",
+    "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
     "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings",

@@ -1166,11 +1166,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     approve <change> <reviewed>`.
   - **`codeteam-land <m> fix-folder CHANGE`** cuts the folder Kong makes his fix in, before `approve --with-fix`.
     CHANGE is a change ID or a commit ID of the squash. With the team's jj config it resolves CHANGE with
-    `codeteam_jj.current_commit`, then finds the zone as `land-change` does: the first of `v55_zones` with a folder
-    under `zwt/` whose `zone_squash` is the change; none is refused, exit 5 as in `land-change`, with `fix-folder <CHANGE>: no zone's squash record
-    holds <change>`. Only then does it make the parent folder: the folder holding `guard_ledger`'s ledger, else
-    `<root>/exchange/<guard>`; so a refusal leaves no folder behind. It calls `codeteam_jj.fix_folder` with that
-    parent, the change and the zone's `zone_folder_paths`. It prints `folder: <folder>`, `workspace: <name>`,
+    `codeteam_jj.current_commit`, then finds the zone as `land-change` and `send-back` do, with
+    `bin/land_v55/zone_for_squash.py` `zone_for_squash(team, change_id, cfg, what)`: the first of `v55_zones` with a
+    folder under `zwt/` whose `zone_squash` is the change (only those zones are asked, since `squash_out` runs jj in
+    the zone's folder); none is refused, exit 5 as in `land-change`, with `fix-folder <CHANGE>: no zone's squash record
+    holds <change>`. Then it reads the zone's `zone_folder_paths`, whose refusal also exits. Only then does it make the
+    parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`; so a
+    refusal leaves no folder behind. It calls `codeteam_jj.fix_folder` with that parent, the change and those paths. It prints `folder: <folder>`, `workspace: <name>`,
     `commit: <commit>` and `change: <change>`; when CHANGE is a prefix of neither the change nor its current commit,
     `<CHANGE> is not the change's current commit; the folder is on <commit>: review it again before approving`;
     then `after the fold, remove the workspace:` and last `jj workspace remove <name>`. A library refusal or a failed

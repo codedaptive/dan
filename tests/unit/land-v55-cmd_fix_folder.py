@@ -81,6 +81,26 @@ def test_missing_guard_ledger_uses_kong_override(unit):
     unit.fix.assert_called_once_with(unit.team.repo, unit.parent, CHANGE, unit.paths, config=unit.cfg)
 
 
+def test_zone_paths_refusal_does_not_create_exchange(unit):
+    cl.zone_folder_paths.side_effect = SystemExit(5)
+    with pytest.raises(SystemExit) as caught:
+        call(unit)
+    assert caught.value.code == 5
+    assert not (unit.team.root / "exchange").exists()
+    unit.fix.assert_not_called()
+
+
+def test_guard_ledger_expands_home_before_making_parent(unit, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    cl.guard_ledger.return_value = "~/x/Kong/ledger"
+    parent = tmp_path / "x/Kong"
+    unit.fix.return_value = (CHANGE, COMMIT, parent / NAME, NAME)
+    call(unit)
+    unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths, config=unit.cfg)
+    assert parent.is_dir()
+
+
 def test_unowned_change_dies_without_creating_exchange(unit, capsys):
     cl.zone_squash.return_value = "someotherchange"
     with pytest.raises(SystemExit) as caught:
