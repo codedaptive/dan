@@ -94,6 +94,14 @@ job = "Designer: works with Bob on Temperare's design (the mission, the rule fil
 tier = "design"
 permission_mode = "bypassPermissions"
 
+[[assistants]]
+name = "Backporter"
+permission_mode = "auto"   # it pushes to GitHub, as moot's Backporter (moot.toml:146)
+job = "Publisher: snapshots main at a promoted commit, leaves out the working records, leak-checks, gates on open findings (rule 12), proves make accept, and pushes one commit per release to the public repo"
+home = "/Users/bob/devlop/temperare-backporter"
+# Bob, 2026-11-19, TM-PUBLISH-PATH (b): "ask codeteam to add you a backporter lane" (Designer-Temperare #4923,
+# Orc-Codeteam #5897). Its standing orders are BACKPORTER.md in its home; roles/assistants/backporter.md defers to them.
+
 [v2]
 herdr_session = "codeteam"
 
