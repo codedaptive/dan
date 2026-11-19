@@ -1,21 +1,34 @@
 import importlib
-from pathlib import Path
+import posixpath
+from pathlib import Path, PurePosixPath
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(posixpath.normpath(__file__)).parents[2]
 FOLDER = Path("/virtual/request-42")
 MANIFEST = "/virtual/team.toml"
+
+
+class VirtualPath(PurePosixPath):
+    """A path whose resolve is lexical and whose only directory is FOLDER/.jj, so no test touches the file system."""
+
+    def resolve(self):
+        return VirtualPath(posixpath.normpath(self))
+
+    def is_dir(self):
+        return self == VirtualPath(FOLDER) / ".jj"
 
 
 @pytest.fixture
 def widen_module(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "share"))
+    monkeypatch.delitem(sys.modules, "codeteam_jj_widen_request", raising=False)
     module = importlib.import_module("codeteam_jj_widen_request")
-    monkeypatch.setattr(type(FOLDER), "is_dir", lambda path: path == FOLDER / ".jj")
+    monkeypatch.setattr(module, "Path", VirtualPath)
     return module
 
 
