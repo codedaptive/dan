@@ -50,6 +50,23 @@ def test_no_tests_mixed_legs(zt, lines, expected):
     assert zt._ran_no_tests(lines) is expected
 
 
+def test_evidence_missing_test_id_is_no_tests(zt):
+    assert zt._ran_no_tests([
+        "test-one: kinds by name (CODETEAM_KINDS_BY_NAME=1): this unit run runs only tests named unit; an unnamed test is a ZUT, unit run only",
+        "test-one: tests/runtime/test_plan_check.py::test_jj_that_cannot_start_in_a_gone_tree_exits_2_without_filing: no tests",
+    ]) is True
+
+
+def test_skipped_log_with_no_tests_marker_is_no_tests(zt):
+    assert zt._ran_no_tests(["89 skipped in 1.20s", "test-one: pkg: no tests"]) is True
+
+
+def test_mixed_passed_and_skipped_log_is_not_no_tests(zt):
+    assert zt._ran_no_tests([
+        "2 passed, 1 skipped in 0.10s", "ok   pkg", "test-one: 1 passed, 0 failed",
+    ]) is False
+
+
 @pytest.fixture
 def record(zt, tmp_path, monkeypatch):
     monkeypatch.setattr(zt, "top", lambda: tmp_path)
