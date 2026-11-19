@@ -1,9 +1,10 @@
 """Unit contracts for the folder-widen command."""
 import importlib.machinery
 import importlib.util
+import posixpath
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest.mock import Mock, patch, sentinel
 
@@ -17,17 +18,29 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
+VIRTUAL = "/virtual"
+
+
+class VirtualPath(PurePosixPath):
+    """A path whose resolve is lexical, so the command's tree comparison touches no file system."""
+
+    def resolve(self):
+        return VirtualPath(posixpath.normpath(self))
+
+
 @pytest.fixture
-def setup(monkeypatch, tmp_path):
-    rec = {"workspace": "request-w", "tree": str(tmp_path / "request"), "paths": ["app"], "zone": "app"}
+def setup(monkeypatch):
+    base = PurePosixPath(VIRTUAL)
+    rec = {"workspace": "request-w", "tree": str(base / "request"), "paths": ["app"], "zone": "app"}
     file = SimpleNamespace(exists=Mock(return_value=True))
     team = SimpleNamespace(v55=True, wo_file=Mock(return_value=file), wo=Mock(return_value=rec))
-    args = SimpleNamespace(wo="w", tree=str(tmp_path / "request"))
+    args = SimpleNamespace(wo="w", tree=str(base / "request"))
     widen = Mock(return_value=())
     config = Mock(return_value=sentinel.cfg)
     monkeypatch.setattr(cl, "widen_request_folder", widen, raising=False)
     monkeypatch.setattr(cl, "jj_config", config)
-    return SimpleNamespace(team=team, args=args, rec=rec, file=file, widen=widen, config=config, tmp_path=tmp_path)
+    monkeypatch.setattr(cl, "Path", VirtualPath)
+    return SimpleNamespace(team=team, args=args, rec=rec, file=file, widen=widen, config=config, base=base)
 
 
 def assert_noop(setup, capsys):
@@ -58,12 +71,12 @@ def test_git_work_order_is_noop(setup, capsys):
 
 
 def test_different_tree_is_noop(setup, capsys):
-    setup.args.tree = str(setup.tmp_path / "other")
+    setup.args.tree = str(setup.base / "other")
     assert_noop(setup, capsys)
 
 
 def test_matching_tree_prints_added_paths(setup, capsys):
-    setup.args.tree = str(setup.tmp_path / "other" / ".." / "request")
+    setup.args.tree = str(setup.base / "other" / ".." / "request")
     setup.widen.return_value = ("temperare.toml", "dep")
 
     assert cl.cmd_folder_widen(setup.team, setup.args) in (None, 0)
