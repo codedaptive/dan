@@ -1,0 +1,84 @@
+"""lane_lines: the patrol's lines for one lane (D580's extraction from patrol.findings). Unit tests: v1's lane_work,
+landing and PATROL_DEAD_MIN are faked; the lines are the contract's literal strings."""
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2.lane_lines import lane_lines  # noqa: E402
+from codeteam2.team import v1  # noqa: E402
+
+NOW = 1_000_000.0
+T = object()
+
+
+class LaneLinesTests(unittest.TestCase):
+    def lines(self, work, status, pending=None, landing=False, since=NOW - 1800):
+        """work: (rows, active, dead, parked, queued) as v1.lane_work gives it; idle_min is 20, the lane quiet 30 min."""
+        with patch.object(v1, "lane_work", return_value=work) as lw, \
+                patch.object(v1, "landing", return_value=landing), \
+                patch.object(v1, "PATROL_DEAD_MIN", 45):
+            out = lane_lines(T, "alpha", {"r": 1}, status, {"alpha": {"state_since": since}}, pending or {}, NOW, 20)
+        lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW)
+        return out
+
+    def test_no_rows_gives_no_lines(self):
+        self.assertEqual(self.lines(([], [], ["d1"], 2, ["q1", "q2"]), {}), [])
+
+    def test_an_idle_lane_with_queued_work(self):
+        self.assertEqual(self.lines((["row"], [], [], 0, ["q1", "q2", "q3", "q4"]), {"alpha": "idle"}),
+                         ["alpha: IDLE WITH WORK, idle 30 min, 4 queued (q1, q2, q3)"])
+
+    def test_an_idle_lane_with_mail_waiting_is_not_named(self):
+        self.assertEqual(self.lines((["row"], [], [], 0, ["q1"]), {"alpha": "idle"}, pending={"alpha": 1}), [])
+
+    def test_an_absent_lane_with_queued_work_is_asleep(self):
+        self.assertEqual(self.lines((["row"], [], [], 0, ["q1"]), {}),
+                         ["alpha: ASLEEP WITH WORK, 1 queued and no mail to wake it"])
+
+    def test_an_absent_lane_with_mail_waiting_is_not_asleep(self):
+        self.assertEqual(self.lines((["row"], [], [], 0, ["q1"]), {}, pending={"alpha": 2}), [])
+
+    def test_a_dead_lead(self):
+        self.assertEqual(self.lines((["row"], [], ["wo-x"], 0, []), {"alpha": "working"}),
+                         ["alpha: DEAD LEAD on wo-x, its worktree untouched 45+ min and nothing running in it"])
+
+    def test_serial_names_four_queued(self):
+        self.assertEqual(self.lines((["row"], ["a1"], [], 0, ["q1", "q2", "q3", "q4", "q5"]), {"alpha": "working"}),
+                         ["alpha: SERIAL, 1 lead running and 5 queued (q1, q2, q3, q4)"])
+
+    def test_parked_rows_on_a_landing_team(self):
+        self.assertEqual(self.lines((["row"], [], [], 2, []), {"alpha": "working"}, landing=True),
+                         ['alpha: 2 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+                          'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
+                          'names its tree)'])
+
+    def test_parked_rows_elsewhere(self):
+        self.assertEqual(self.lines((["row"], [], [], 1, []), {"alpha": "working"}),
+                         ['alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+                          'them (a row that waits on purpose: await its feature and stage it "waiting <feature>"; a '
+                          'running lead\'s row names its tree)'])
+
+    def test_idle_comes_before_dead_lead(self):
+        self.assertEqual(self.lines((["row"], [], ["d1"], 0, []), {"alpha": "done"}),
+                         ["alpha: IDLE WITH WORK, idle 30 min, 0 queued ()",
+                          "alpha: DEAD LEAD on d1, its worktree untouched 45+ min and nothing running in it"])
+
+    def test_serial_comes_before_parked_rows(self):
+        self.assertEqual(self.lines((["row"], [], [], 1, ["q1", "q2"]), {"alpha": "working"}, landing=True),
+                         ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+                          'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+                          'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
+                          'names its tree)'])
+
+    def test_parked_rows_come_before_asleep(self):
+        self.assertEqual(self.lines((["row"], [], [], 3, ["q1"]), {}, landing=True),
+                         ['alpha: 3 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+                          'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
+                          'names its tree)',
+                          "alpha: ASLEEP WITH WORK, 1 queued and no mail to wake it"])
+
+
+if __name__ == "__main__":
+    unittest.main()
