@@ -2,7 +2,7 @@
 # Mortar writes version-control history for agent teams with plain git. One crate per lane (mission, Layout).
 product = "mortar"
 repo = "/Users/bob/devlop/mortar"
-base = "main"
+base = "develop"   # Bob 2026-11-19 (Orc-Codeteam #5906): develop is the team's base; the public main is the Backporter's, in its release clone
 guard = "Kong"
 exchange = "exchange"
 integration = "integration"
@@ -23,6 +23,7 @@ orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 7
 backup = true
 branch_allow = ["unit/*"]
+branch_keep = ["main"]   # the old base, kept as it was at the switch (f894f29c); the release line lives in the Backporter's clone
 gate = "test ! -f Cargo.toml || cargo check --all-targets"
 
 [env]
