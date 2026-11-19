@@ -3,6 +3,7 @@
 All teams, repositories and workspaces are disposable children of the team sandbox.
 The sandbox environment contains direct and in-process-command jj config writes (S-6).
 Git uses an explicit empty global config with system config disabled; no gh runs.
+A stub tmutil comes first on PATH (stub_tmutil), so team_env never reaches Time Machine (S-33).
 Guard cases start at the reviewed Stage 4 input boundary; they do not test Stage 2
 or manufacture test receipts, run queue daemons, or promote anything.
 """
@@ -28,6 +29,7 @@ import pytest
 # Zone and validation tests also load these fixtures with run_path, which does not add their folder.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from quiet_seed import quiet_seed
+from stub_tmutil import stub_tmutil
 
 
 pytestmark = pytest.mark.skipif(
@@ -39,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LAND = ROOT / "bin" / "codeteam-land"
 JJ = "/opt/homebrew/bin/jj"
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-real-seed-", dir=ROOT)
+STUB_BIN = stub_tmutil(Path(SEED.name) / "stub-bin")
 
 
 def environment(root: Path) -> dict[str, str]:
@@ -54,6 +57,7 @@ def environment(root: Path) -> dict[str, str]:
         GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@local",
         XDG_CONFIG_HOME=str(config.parent / "jj-config-home"),
         CODETEAM_QUEUE_DIR=str(root / "build-queue"),
+        PATH=f"{STUB_BIN}:{env.get('PATH', os.defpath)}",
     )
     return env
 
