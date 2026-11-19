@@ -15,7 +15,7 @@ counting (production c5d06c5, share/codeteam_run_union.py) both ran, and the run
    to 963.7 s. Started together, it would have counted about 725 s (estimate); the two Stage 2 runs before it at the
    same step sizes counted 751.5 s and 708.7 s.
 2. **Known (fd9ff949), still growing: both whole-group steps are longer than at slow-13.** Zone's step ran 637 s
-   (482 s at slow-13) and tests/integration 718 s (472 s), with 22 test files added between them.
+   (482 s at slow-13) and tests/integration 718 s (472 s), with 24 test files added between them.
 The whole tests/integration folder ran because the batch partner changed a landing-tool module. That is the reach
 9f033295 accepts, not a new cause. stop-compact-wait's own test file is a script in that folder and selects only
 itself.
