@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 ON = {"land": {"enabled": True, "v55": True}}
 OFF = [
     {"land": {"enabled": True}},
