@@ -29,6 +29,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
     hooks = share / "claude-hooks"
     hooks.mkdir(parents=True)
     shutil.copyfile(HOOKS / "zone-guard.py", hooks / "zone-guard.py")
+    shutil.copyfile(HOOKS / "zone_guard_own_name.py", hooks / "zone_guard_own_name.py")
     ORC_HELPERS = ("orc_from_file.py", "orc_index_only.py", "orc_git_paths.py", "orc_stash_words.py",
                    "orc_rewrites_worktree.py", "orc_judge_pathspec.py", "orc_judge_top.py",
                    "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
@@ -75,7 +76,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
     for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_top",
                    "orc_pathspec", "orc_from_file", "orc_index_only", "orc_git_paths", "orc_stash_words",
                    "orc_rewrites_worktree", "orc_judge_pathspec", "orc_judge_top", "orc_judge_from_file",
-                   "orc_git_stash", "orc_git_worktree"):
+                   "orc_git_stash", "orc_git_worktree", "zone_guard_own_name"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):

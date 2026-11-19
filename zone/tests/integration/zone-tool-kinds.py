@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope="module")
@@ -129,6 +129,22 @@ def test_pytest_command_and_pythonpath_follow_switch(zt, repo, monkeypatch, swit
     monkeypatch.setattr(zt.os, 'getcwd', lambda: str(repo))
     calls = []
     monkeypatch.setattr(zt.subprocess, 'run', lambda cmd, **kw: calls.append((cmd, kw['env'])) or SimpleNamespace(returncode=0))
+
+    class Popen:
+        def __init__(self, cmd, **kw):
+            calls.append((cmd, kw['env']))
+            self.stdout = iter(())
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(zt.subprocess, 'Popen', Popen)
     assert zt.cmd_test_one(['pkg']) == 0
     cmd, env = next(call for call in calls if call[0][0] == 'fixed-python')
     if switch is not None and switch.strip() == '1':
@@ -184,3 +200,7 @@ def test_cmd_test_records_only_enabled_kind(zt, tmp_path, monkeypatch, switch, e
         assert 'kinds' not in record
     else:
         assert record.get('kinds') == expected
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))

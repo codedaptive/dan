@@ -2,10 +2,16 @@
 """zone-guard's stop hook runs compact-now when the handoff's last reply says 'Run /compact now', even when that reply
 reaches the transcript after the hook has started (tessera's Kong, #6931, 2026-11-11: the reply was written about
 150 ms after the turn ended and /compact never ran). The real hook runs as a subprocess with HOME, codeteam's home and
-the codeteam command all in a temp folder; a writer thread adds the reply while the hook waits."""
+the codeteam command all in a temp folder; a writer thread adds the reply while the hook waits.
+
+The hook starts compact-now detached (start_new_session, stdout and stderr to /dev/null), and the detached command
+keeps the hook's stdin. So the hook reads its input from one end of a socket pair, and the test reads the other end
+to its end: that comes only when every process holding the hook's end has exited, the detached command included.
+The test waits on the processes, not on a clock."""
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -67,14 +73,18 @@ def run_stop(late_reply, state, given=None):
             stdin["last_assistant_message"] = given
         if writer:
             writer.start()
-        subprocess.run([sys.executable, str(HOOK), "stop"], input=json.dumps(stdin), capture_output=True, text=True,
-                       env=env, timeout=30)
+        ours, hooks = socket.socketpair()
+        with ours:
+            ours.sendall(json.dumps(stdin).encode())
+            ours.shutdown(socket.SHUT_WR)          # the hook reads its input to the end
+            with hooks:
+                subprocess.run([sys.executable, str(HOOK), "stop"], stdin=hooks, capture_output=True, env=env,
+                               timeout=30)
+            # Detached compact-now holds the hook's stdin until it exits: the end of ours is the child's exit.
+            while ours.recv(4096):
+                pass
         if writer:
             writer.join()
-        for _ in range(20):                       # compact-now is started detached
-            if called.exists():
-                break
-            time.sleep(0.1)
         return called.exists(), json.loads((home / "run" / "ctx" / "tessera-Kong.json").read_text())
 
 

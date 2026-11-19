@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope="module")
@@ -42,8 +42,28 @@ def test_one_children_keep_the_rit_selector_and_drop_team_variables(zt, tmp_path
     calls = []
     monkeypatch.setattr(zt.subprocess, "run",
                         lambda cmd, **kw: calls.append((cmd, kw["env"])) or SimpleNamespace(returncode=0))
+
+    class Popen:
+        def __init__(self, cmd, **kw):
+            calls.append((cmd, kw["env"]))
+            self.stdout = iter(())
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(zt.subprocess, "Popen", Popen)
     assert zt.cmd_test_one(["pkg"]) == 0
     [(cmd, env)] = calls
     assert cmd == ["fixed-python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "pkg"]
     assert env["CODETEAM_RIT_SELECTOR"] == "rit_"
     assert "CODETEAM_MANIFEST" not in env
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))

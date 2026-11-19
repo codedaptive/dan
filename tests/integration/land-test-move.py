@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test-move landings through a throwaway repository and team."""
+"""Test-move landings through a throwaway repository and team. The landing CLI runs in this process (land_runner)."""
 import json
 import os
 import shutil
@@ -8,7 +8,8 @@ import tempfile
 import traceback
 from pathlib import Path
 
-LAND = Path(__file__).resolve().parents[2] / "bin" / "codeteam-land"
+from land_runner import land_runner
+
 W = Path(tempfile.mkdtemp(prefix="land-test-move-"))
 REPO, TEAM, BUILD_QUEUE = W / "repo", W / "team", W / "build-queue"
 MANIFEST, GATES = W / "team.toml", W / "gate.log"
@@ -22,14 +23,17 @@ def git(tree, *args):
     return subprocess.run(["git", "-C", str(tree), *args], check=True, capture_output=True, text=True, env=env).stdout
 
 
-def land(*args, session=None):
+def land_env(session):
     env = {k: v for k, v in os.environ.items() if k not in ("CODETEAM_SESSION", "CODETEAM_SWT")}
     env.update(HOME=str(W / "home"), CODETEAM_QUEUE_DIR=str(BUILD_QUEUE),
                GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.invalid",
                GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@example.invalid")
     if session:
         env["CODETEAM_SESSION"] = session
-    return subprocess.run([str(LAND), str(MANIFEST), *args], capture_output=True, text=True, env=env)
+    return env
+
+
+land = land_runner("cl_test_move", MANIFEST, land_env)
 
 
 def must_land(*args, session=None):

@@ -56,11 +56,12 @@ def landing(monkeypatch):
             team.notify = Mock()
             for folder in (team.root / "jj-integration", team.root / "zwt" / "app", team.root / "zwt" / "web"):
                 folder.mkdir(parents=True)
-            calls, answers = [], {}
+            calls, answers, configs = [], {}, []
 
             def fake(argv, *, cwd, env, capture_output, text, stdin):
                 args = tuple(argv[3:])
                 calls.append((args, cwd))
+                configs.append((args, env.get("JJ_CONFIG")))
                 return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if args == ("--version",) else answers.get(args, ""), stderr="")
 
             monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
@@ -74,7 +75,7 @@ def landing(monkeypatch):
             answers[("log", "--no-graph", "-r", "X", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
             answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
             (team.dir / "v55-positions.json").write_text(json.dumps({"refs": {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"}}))
-            yield SimpleNamespace(team=team, manifest=manifest, calls=calls, answers=answers)
+            yield SimpleNamespace(team=team, manifest=manifest, calls=calls, answers=answers, configs=configs)
 
 
 def invoke(ctx, *args):
@@ -259,14 +260,21 @@ def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypat
     moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, config=landing.team.dir / "jj-config.toml", approved={})
 
 
-@pytest.mark.parametrize("state", ["unchanged", "changed", "conflicted"])
+@pytest.mark.parametrize("state", ["unchanged", "changed", "conflicted", "kept"])
 def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     pending(landing, [])
     squash(landing, "web", "webchange", "webold")
     path = approve(landing, "webold", "webchange")
+    if state in ("changed", "kept"):
+        landing.answers[("interdiff", "--from", "webold", "--to", "webchange")] = "changed\n"
+    if state == "kept":
+        record = json.loads(path.read_text())
+        record.update({"reviewed": "webreviewed", "fix": "fix\n"})
+        path.write_text(json.dumps(record))
+        landing.answers[("interdiff", "--from", "webreviewed", "--to", "webchange")] = "fix\n"
     publish_fake(monkeypatch)
     conflicts = {"badcommit": ("web/b.py",)} if state == "conflicted" else {}
-    moves = Mock(return_value={"zone/web": jj.ZoneMove("moved", conflicts, state, "webnew", None)})
+    moves = Mock(return_value={"zone/web": jj.ZoneMove("moved", conflicts, "changed" if state == "kept" else state, "webnew", None)})
     monkeypatch.setattr(jj, "move_zones", moves)
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     output = capsys.readouterr()
@@ -278,6 +286,16 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
         landing.team.notify.assert_not_called()
     elif state == "changed":
         landing.team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
+    elif state == "kept":
+        lines.append("re-recorded webchange webnew (moved, only the recorded fix since webreviewed)")
+        record = json.loads(path.read_text())
+        assert (record["commit_id"], record["how"], record["previous"], record["reviewed"], record["fix"]) == (
+            "webnew", "re-record-fix", "webold", "webreviewed", "fix\n")
+        landing.team.notify.assert_not_called()
+        assert [(args, cfg) for args, cfg in landing.configs if args[0] == "interdiff"] == [
+            (("interdiff", "--from", "webold", "--to", "webchange"), str(landing.team.dir / "jj-config.toml")),
+            (("interdiff", "--from", "webreviewed", "--to", "webchange"), str(landing.team.dir / "jj-config.toml")),
+        ]
     else:
         landing.team.notify.assert_called_once_with("Coord-web", "REQUEST", "zone/web has conflicts after the move onto main: badcommit web/b.py")
     assert output == ("\n".join(lines) + "\n", "")

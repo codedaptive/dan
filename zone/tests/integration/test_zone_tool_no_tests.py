@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,60 @@ def run_and_record(repo, command):
     run = subprocess.run([str(TOOL), "test", "--key", "k", "--", "sh", "-c", command],
                          cwd=root, env=env, text=True, capture_output=True)
     return run, json.loads(next(root.glob(".test-record-*.json")).read_text())
+
+
+@pytest.mark.parametrize("filename,source,target,expected", [
+    ("test_skipped.py", "import pytest\ndef test_skip(): pytest.skip('skip')\n", "test_skipped.py", "NO TESTS"),
+    ("test_missing.py", "def test_present(): pass\n", "test_missing.py::test_missing", "NO TESTS"),
+    ("test_mixed.py", "import pytest\ndef test_pass(): pass\ndef test_skip(): pytest.skip('skip')\n", "test_mixed.py", "PASS"),
+], ids=["all-skipped", "missing-test-id-missing-path", "mixed"])
+def test_test_one_real_pytest_record(repo, filename, source, target, expected):
+    root, inherited = repo
+    (root / filename).write_text(source)
+    env = {k: v for k, v in inherited.items()
+           if not k.startswith(("CODETEAM_", "HERDR_")) and k not in ("MAKEFILES", "PYTEST_ADDOPTS")}
+    env["ZONE_PYTHON"] = sys.executable
+    run = subprocess.run([sys.executable, str(TOOL), "test", "--key", "pytest-record", "--",
+                          sys.executable, str(TOOL), "test-one", target],
+                         cwd=root, env=env, text=True, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    record = json.loads(next(root.glob(".test-record-*.json")).read_text())
+    assert record["result"] == expected
+
+
+@pytest.mark.parametrize("source,expected", [
+    ("import pytest\ndef test_skip(): pytest.skip('skip')\n", "NO TESTS"),
+    ("import pytest\ndef test_pass(): pass\ndef test_skip(): pytest.skip('skip')\n", "PASS"),
+], ids=["all-skipped", "mixed"])
+def test_raw_pytest_record(repo, source, expected):
+    root, inherited = repo
+    (root / "test_raw.py").write_text(source)
+    env = {k: v for k, v in inherited.items()
+           if not k.startswith(("CODETEAM_", "HERDR_")) and k not in ("MAKEFILES", "PYTEST_ADDOPTS")}
+    env["ZONE_PYTHON"] = sys.executable
+    run = subprocess.run([sys.executable, str(TOOL), "test", "--key", "raw-pytest", "--",
+                          sys.executable, "-m", "pytest", "-q", "test_raw.py"],
+                         cwd=root, env=env, text=True, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    record = json.loads(next(root.glob(".test-record-*.json")).read_text())
+    assert record["result"] == expected
+
+
+def test_test_one_skipped_with_atexit_output_records_no_tests(repo):
+    root, inherited = repo
+    tests = root / "pkg"
+    tests.mkdir()
+    (tests / "test_skipped.py").write_text("import pytest\ndef test_skip(): pytest.skip('skip')\n")
+    (tests / "conftest.py").write_text("import atexit\natexit.register(print, 'bye from atexit')\n")
+    env = {k: v for k, v in inherited.items()
+           if not k.startswith(("CODETEAM_", "HERDR_")) and k not in ("MAKEFILES", "PYTEST_ADDOPTS")}
+    env["ZONE_PYTHON"] = sys.executable
+    run = subprocess.run([sys.executable, str(TOOL), "test", "--key", "atexit", "--",
+                          sys.executable, str(TOOL), "test-one", "pkg"],
+                         cwd=root, env=env, text=True, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    record = json.loads(next(root.glob(".test-record-*.json")).read_text())
+    assert record["result"] == "NO TESTS"
 
 
 def test_test_one_empty_records_no_tests_with_zero_exit(repo):

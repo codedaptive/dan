@@ -33,12 +33,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     home = args.home or Path.home()
     end = args.end or datetime.now(timezone.utc)
-    start = args.start or end - timedelta(hours=args.hours)
-    manifest = args.manifest or Path(__file__).resolve().parents[2] / "teams" / f"{args.team}.toml"
-    team_root = args.team_root or home / "devlop" / f"team-{args.team}"
-    projects = args.projects or home / ".claude" / "projects"
-    local_tz = datetime.now().astimezone().tzinfo
-    print(render_tables(team_counts(args.team, team_root, manifest, projects, start, end, local_tz, home)), end="")
+    print(render_tables(team_counts(
+        args.team,
+        args.team_root or home / "devlop" / f"team-{args.team}",
+        args.manifest or Path(__file__).resolve().parents[2] / "teams" / f"{args.team}.toml",
+        args.projects or home / ".claude" / "projects",
+        args.start or end - timedelta(hours=args.hours),
+        end,
+        datetime.now().astimezone().tzinfo,
+        home,
+    )), end="")
     return 0
 
 
