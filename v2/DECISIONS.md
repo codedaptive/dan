@@ -2663,6 +2663,6 @@ Options not taken: running only the moved test, by name (needs a per-language fi
 - Rule: a relative DIR with no `/` that is not an existing folder or file, and whose items, split on `,`, are dotted Python names, is judged item by item as the module file each item names: the longest prefix of the dotted parts that is a `.py` file under the base folder (tests.test_x -> tests/test_x.py; tests.test_x.Case.test_y -> tests/test_x.py).
 - Each item's file must be in the zone; otherwise the refusal names that item. An item that names no file is refused; the guard does not guess.
 - A DIR that is a real path is judged as before.
-- Files: share/claude-hooks/zone-guard.py (`check_make_dir`, `check_make_dir_rel`), share/claude-hooks/make_dir_modules.py (the resolution).
+- Files: share/claude-hooks/zone-guard.py (`check_make_dir`), share/claude-hooks/make_dir_modules.py (the paths a relative DIR names: the DIR itself, or each dotted item's module file).
 - Tests: zone/tests/zone-guard-make-args.sh.
 Options not taken: (a) aimodel switches to `DIR=tests/test_x.py` (works today, but the comma list of Q-lab-test-list (b) has no path form for several modules); (b) the guard skips the DIR check for dotted names (fail-open on another lane's tests).
