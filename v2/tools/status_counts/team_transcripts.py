@@ -9,16 +9,18 @@ from status_counts.project_folder import project_folder
 
 
 def team_transcripts(projects_root: Path, team: str, repo: str, since: float, *, home: Path) -> list[dict]:
-    folders = {*_team_folders(projects_root, home / "devlop", team), projects_root / project_folder(repo)}
-    entries = [
-        {"path": path, "folder": folder, "session_id": path.stem,
-         "subagents": _subagents(folder / path.stem / "subagents", since)}
-        for folder in sorted(folders)
-        for path in sorted(path for path in folder.glob("*.jsonl") if path.is_file())
-    ]
     # A coordinator that starts a background lead and ends its turn leaves its own transcript untouched while the
     # lead works, so the lead's activity keeps it.
-    return [entry for entry in entries if entry["subagents"] or entry["path"].stat().st_mtime >= since]
+    return [
+        entry for entry in [
+            {"path": path, "folder": folder, "session_id": path.stem,
+             "subagents": _subagents(folder / path.stem / "subagents", since)}
+            for folder in sorted({*_team_folders(projects_root, home / "devlop", team),
+                                  projects_root / project_folder(repo)})
+            for path in sorted(path for path in folder.glob("*.jsonl") if path.is_file())
+        ]
+        if entry["subagents"] or entry["path"].stat().st_mtime >= since
+    ]
 
 
 def _team_folders(projects_root: Path, devlop: Path, team: str) -> list[Path]:
