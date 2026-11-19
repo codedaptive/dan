@@ -94,6 +94,7 @@ from codeteam_recheck_batch import recheck_batch
 from codeteam_batch_row import batch_row
 from codeteam_batch_owner import batch_owner
 from codeteam_itest_lock import itest_lock
+from codeteam_fifo_lock import fifo_lock
 from codeteam_open_test_findings import open_test_findings
 from codeteam_add_recheck_commit import add_recheck_commit
 from codeteam_step_zone import step_zone
@@ -5203,11 +5204,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
         cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
-        # Validation measures performance: serialize local suites so they do not compete with one another.
+        # Validation measures performance: serialize local suites, waiters served first come, first served (D592).
         lockf = HERE.parent / "run" / "validation-local.lock"
         lockf.parent.mkdir(parents=True, exist_ok=True)
-        with open(lockf, "a") as lk:
-            fcntl.flock(lk, fcntl.LOCK_EX)
+        with fifo_lock(lockf):
             r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
                                env=dict(team_env(team, group=None), **a.get("remote_env", {})))
     else:
