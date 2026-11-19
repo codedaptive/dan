@@ -1,7 +1,8 @@
 """codeteam v1's patrol, run by the v2 loop: what the orchestrator would otherwise learn only by asking.
 
-The checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`);
-only the source of a session's state changes, from v1's guesses to herdr's. Findings are recorded in
+The checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`), plus the
+landing tool's open work-order records, read once a round, whose live trees count as a lane's running leads (D590);
+a session's state comes from herdr, not v1's guesses. Findings are recorded in
 team/v2/patrol.json, shown by `codeteam2 status` and the board, and the new ones ride along with the
 orchestrator's next prompt instead of waking it (spend analysis, 2026-10-25: Opus request leads
 waited 276 h in total; report stalls without waking the orchestrator each time).
@@ -14,6 +15,7 @@ from pathlib import Path
 from .lane_lines import READY, lane_lines
 from .own_work_time import own_work_time
 from .team_idle import team_idle
+from .work_order_records import work_order_records
 
 TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane "
         "its next queued request. DEAD LEAD: tell the lane its lead is gone and to start a new one from the lead's "
@@ -140,7 +142,7 @@ def running_lands(manifest):
 
 
 def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN, landing=frozenset(),
-                        lab=False, held=frozenset()):
+                        lab=False, held=frozenset(), records=None):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
     its own), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`, moot #3921), has not changed
@@ -150,19 +152,12 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
     to merge the base at once, so it is judged as any other (D468). A work order a live land names (`landing`, from running_lands) is not
     stalled: Stage 2 changes nothing in its tree for the whole run (Orc-Moot #4070, D387). Nor is one whose zone is in
     `held`, the lanes the user holds (team/held/<lane>, D580): that stops the whole lane, where wo-hold stops one work
-    order."""
-    import json
-    from pathlib import Path
+    order. records: the open work-order records already read this round (work_order_records, D590); None reads them
+    from land_dir."""
     out = []
     promoted = None                     # the newest promote's time, read once and only for a bounced work order
-    for f in sorted(Path(land_dir, "wo").glob("*.json")):
-        if f.name.endswith((".landed.json", ".retired.json", ".bounce.txt")):
-            continue
-        try:
-            rec = json.loads(f.read_text())
-            tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
-        except (OSError, ValueError, KeyError):
-            continue
+    for rec in work_order_records(land_dir) if records is None else records:
+        tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
         if (rec.get("queued") or rec.get("held") or zone in held or wo in landing or not tree.is_dir()
                 or zone == "orc" or wo.startswith(("docs-", "revert-"))):
             continue
@@ -195,7 +190,8 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
 def findings(team, status, st, store, now=None):
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
     holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
-    nor as the team's open work."""
+    nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
+    to every lane's lines and to the stalled check (D590); a failed read gives none."""
     from .team import v1
     now = now or time.time()
     t, tj = team.t, team.team_json()
@@ -205,15 +201,21 @@ def findings(team, status, st, store, now=None):
     idle_min = v1.PATROL_IDLE_MIN
     held = frozenset(n for n in tj["lanes"] if team.held(n))
     flags = []
+    records = []
+    try:
+        if (t.root / "land" / "wo").is_dir():
+            records = work_order_records(t.root / "land")
+    except Exception:      # a patrol never fails on one check
+        pass
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
-        flags += lane_lines(t, n, r, status, st, pending, now, idle_min)
+        flags += lane_lines(t, n, r, status, st, pending, now, idle_min, records=records)
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
                                          landing=running_lands(team.manifest), lab=bool(getattr(t, "lab", False)),
-                                         held=held)
+                                         held=held, records=records)
     except Exception:      # a patrol never fails on one check
         pass
     try:
