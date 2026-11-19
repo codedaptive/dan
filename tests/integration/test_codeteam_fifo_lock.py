@@ -182,19 +182,20 @@ def test_new_holder_excludes_old_plain_flock_and_keeps_its_ticket(tmp_path, chil
     assert not ticket.exists()
 
 
-def test_foreign_files_in_tickets_folder_are_ignored_and_kept(tmp_path):
-    from codeteam_fifo_lock import fifo_lock
-
+def test_foreign_files_in_tickets_folder_are_ignored_and_kept(tmp_path, children):
     lock = tmp_path / "lock"
     tickets = tmp_path / "lock.tickets"
+    order = tmp_path / "order"
     tickets.mkdir()
-    foreign = [".DS_Store", "1-2.swp", "abc-123", "1-2-3"]
+    # Each name carries this test's own pid (alive) or one os.kill rejects, with time 1 (older than any real ticket):
+    # a parse that took any of them as a ticket would make the waiter wait behind it forever or raise.
+    live = os.getpid()
+    foreign = [".DS_Store", "abc-123", f"1-{live}.swp", f"1-{live}-3", f"01-{live}", f"1-0{live}", "1-0",
+               f"1-{2**31}", f"1-{2**40}"]
     for name in foreign:
         (tickets / name).touch()
-    entered = []
-    with fifo_lock(lock, poll=0.05):
-        entered.append(True)
-    assert entered == [True]
+    finish(start(children, DIRECT_WAITER, SHARE, lock, order, "waiter", "-"))
+    assert order.read_text().splitlines() == ["waiter"]
     assert sorted(p.name for p in tickets.iterdir()) == sorted(foreign)
 
 

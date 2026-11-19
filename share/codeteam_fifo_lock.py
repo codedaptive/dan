@@ -23,8 +23,17 @@ from pathlib import Path
 from codeteam_lock_turn import lock_turn
 
 # The folder is shared state on a live machine: a name that is not a ticket (.DS_Store, an editor's swap file) is
-# ignored and left in place, never parsed into an error and never removed, since it is not ours.
-_TICKET = re.compile(r"([0-9]+)-([0-9]+)")
+# ignored and left in place, never parsed into an error and never removed, since it is not ours. A ticket is exactly
+# the name fifo_lock writes: decimal numbers without leading zeros, so the name rebuilt to remove a dead ticket is its
+# own, and a pid os.kill accepts (a C int above 0; a larger one raises OverflowError, and 0 means the process group).
+_TICKET = re.compile(r"(0|[1-9][0-9]*)-([1-9][0-9]*)")
+_PID_MAX = 2**31 - 1
+
+
+def _ticket(name: str) -> tuple[int, int] | None:
+    """(time_ns, pid) if name is a ticket, else None."""
+    m = _TICKET.fullmatch(name)
+    return (int(m[1]), int(m[2])) if m and int(m[2]) <= _PID_MAX else None
 
 
 def _alive(pid: int) -> bool:
@@ -48,7 +57,7 @@ def fifo_lock(lockf: Path, poll: float = 3.0) -> Iterator[None]:
     try:
         ticket.touch()
         while True:
-            tickets = [(int(m[1]), int(m[2])) for m in (_TICKET.fullmatch(p.name) for p in folder.iterdir()) if m]
+            tickets = [t for t in (_ticket(p.name) for p in folder.iterdir()) if t]
             head, dead = lock_turn(tickets, {pid for _, pid in tickets if _alive(pid)})
             for t, pid in dead:
                 (folder / f"{t}-{pid}").unlink(missing_ok=True)
