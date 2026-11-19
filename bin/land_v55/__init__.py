@@ -48,7 +48,7 @@ the batch goes to the members whose changed lines lie on the failing test's path
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward in
 the zone that owns the failing test; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
-holds a change's squash is zone_for_squash's, which land-change, send-back and fix-folder share;
+holds a change's squash is zone_for_squash's, which land-change, the batch landing, send-back and fix-folder share;
 land-change also holds the zone's ZIT lock while it lands.
 
 Orc is a zone here too (SPEC v5.5 §2): its folder zwt/orc holds the whole repository, and the mail a zone's
