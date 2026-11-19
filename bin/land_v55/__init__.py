@@ -17,7 +17,8 @@ land-change and land-verdict land, publish and move the zones in jj.
 Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
-squash, or sends its findings back to the zone (§7.3-7.4). An approval holds at a later commit of the change while
+squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
+change's current commit. An approval holds at a later commit of the change while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
 (kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
@@ -96,7 +97,7 @@ FILES = (
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "zit_slow_tests", "slow_squash_request",
     "remove_joined",
     "cmd_squash", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
-    "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval", "cmd_send_back",
+    "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",

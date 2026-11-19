@@ -162,6 +162,8 @@ importing it runs no command.
   under a blocking exclusive `fcntl.flock` on `<repo>/.jj/codeteam-folder-add.lock`, held across `workspace add`
   and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
   returning a context manager.
+- `fix_folder` (below, beside `fix_diff`) adds a full workspace, not sparse, under the same lock and its `lock`
+  replacement.
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
   `paths` it lacks. Runs `require_version` in `folder`, then `jj --ignore-working-copy sparse list` in `folder`
   (no snapshot); both its lines and `paths` compare stripped of spaces and a trailing `/`. The missing paths, in the
@@ -278,6 +280,20 @@ importing it runs no command.
   whose parent is `reviewed`, this is the text `interdiff --from <reviewed> --to <change_id>` prints once `fix` is
   folded into the change. Empty `reviewed` or `fix` raises `ValueError("a reviewed commit and a fix revision are
   required")` before any call. Defined in share/codeteam_jj_fix_diff.py, loaded by codeteam_jj like `sparse_list`.
+- `fix_folder(repo, parent, revision, *, config, run=None, lock=None) -> tuple[str, str, Path, str]`: Kong's fix
+  folder, a full workspace (no sparse patterns) on the current commit of the change `revision` names, returned as
+  `(change, commit, folder, name)` with the full change ID, `name` `fix-<first 12 letters of the change>` and
+  `folder` `<parent>/<name>`. `revision` is a change ID (letters k-z only) or a commit ID (hex only); anything else,
+  the empty string included, raises `ValueError` before any call. Then `JjError("no jj repository at <repo>")` when
+  `repo/.jj` is not a folder, and `require_version` in `repo`. A commit ID is first read to its change with `log
+  -r <commit> -T 'change_id ++ "\n"'`, which reads a hidden commit too; then the change's visible commits come
+  from `log -r change_id(<change>)` with change and commit ID together, so a prefix gives the full change ID. No
+  visible commit raises `JjError` naming the change; more than one raises `Divergent` with `retry` `fix-folder`;
+  an existing `folder` raises `JjError` naming it; none of them adds anything. Otherwise it runs `workspace add
+  <folder> --name <name> -r change_id(<change>)` in `repo` under the folder-add lock (above; `lock` replaces it),
+  and returns the commit read as the folder's `@-` after the add. A commit ID is never handed to `workspace add`:
+  it would make a hidden pre-move copy of the change visible again and leave the change divergent. Defined in
+  share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
   commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
   in `cwd`, then `log --no-graph -r <revision> -T 'change_id ++ " " ++ commit_id ++ "\n"'` in `cwd`. Returns
@@ -1143,6 +1159,15 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     <reviewed>; review it again`; FIX's parent not REVIEWED, `approve <change>: fix <fix> is not on <reviewed>; make
     it a change on top of the squash`; an empty fix text, `approve <change>: <fix> changes nothing since <reviewed>;
     approve <change> <reviewed>`.
+  - **`codeteam-land <m> fix-folder CHANGE`** cuts the folder Kong makes his fix in, before `approve --with-fix`.
+    CHANGE is a change ID or a commit ID of the squash. It calls `codeteam_jj.fix_folder` with the team's jj config
+    and, as parent, Kong's folder in `guard_ledger`'s order: `<root>/exchange/<guard>` when it exists, else
+    `<root>/design/<guard>` when that exists, else `<root>/exchange/<guard>`, made. It prints `folder: <folder>`,
+    `workspace: <name>`, `commit: <commit>` and `change: <change>`; when CHANGE is a commit ID the commit does not
+    start with, a line that CHANGE is not the change's current commit, the folder is on `<commit>`, and to review it
+    again before approving; and last `jj workspace remove <name>`, the removal after the fold. A library refusal
+    or a failed jj call exits 1 with `fix-folder <change>: <error>`; without [land] v55 it exits with
+    `fix-folder needs [land] v55`.
   - **The record** is `approvals/<change_id>.json`, read by `bin/land_v55/approval_record.py` `approval_record(team,
     change_id)` (None when missing, unreadable or not a JSON object): `{change_id, commit_id, approved, how,
     previous}`, plus `reviewed` and `fix` when recorded with `--with-fix`. `save_approval` writes them; a re-record

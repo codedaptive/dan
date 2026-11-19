@@ -1,6 +1,6 @@
 """Divergent: the error for a squash whose change has more than one visible commit, and the reads of where a squash
 sits against origin (published, current, behind or gone) that raise it, for codeteam_jj's rework and zone moves and
-land_v55's withdraw."""
+land_v55's withdraw. codeteam_jj's fix_folder raises Divergent too."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -10,7 +10,7 @@ class Divergent(host.JjError):
         self.change_id = change_id
         self.commits = tuple(commits)
         # The command to run again after the abandon: codeteam-land squash for rework and the zone moves,
-        # squash-withdraw for withdraw.
+        # squash-withdraw for withdraw, fix-folder for fix_folder.
         self.retry = retry
         super().__init__(f"change {change_id} is divergent: commits {', '.join(self.commits)}; nothing moved: "
                          f"abandon the stale one (jj abandon <commit>), then run {retry} again")
