@@ -56,3 +56,21 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
 ])
 def test_whole_output_no_tests(lines, expected):
     assert module.lane_ran_no_tests(lines) is expected
+
+
+@pytest.mark.parametrize('line, expected', [
+    ('      Tests  5 passed (5)', False),
+    ('\x1b[2m      Tests \x1b[22m \x1b[32m5 passed\x1b[39m (5)', False),
+    ('\x1b[2m      Tests \x1b[22m \x1b[31m1 failed\x1b[39m | 4 passed (5)', False),
+    ('No test files found, exiting with code 0', True),
+    ('      Tests  5 skipped (5)', True),
+    ('\x1b[2m      Tests \x1b[22m \x1b[33m5 skipped\x1b[39m (5)', True),
+    ('      Tests  2 skipped | 1 todo (3)', True),
+], ids=['plain-pass', 'coloured-pass', 'coloured-fail', 'none', 'skipped', 'coloured-skipped', 'skipped-todo'])
+def test_vitest_no_tests_classification(line, expected):
+    assert module.lane_ran_no_tests([line]) is expected
+
+
+def test_vitest_ran_tests_overrides_no_tests_signal():
+    assert module.lane_ran_no_tests(['No test files found, exiting with code 0',
+                                     '\x1b[2m Tests \x1b[22m \x1b[32m5 passed\x1b[39m (5)']) is False
