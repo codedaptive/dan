@@ -8,7 +8,8 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def fix_folder(repo, parent, revision, paths, *, config, run=None, lock=None) -> tuple[str, str, Path, str]:
     """Add the folder fix-<change[:12]> under parent, holding only paths, on the current commit of the change revision
     names (current_commit), and return (change, commit, folder, name). current_commit's refusals pass through; a
-    folder that exists raises JjError; neither adds anything."""
+    folder that exists raises JjError; neither adds anything. A failure after `workspace add` (the sparse set, or the
+    read of the folder's @-) leaves the folder and its workspace in place."""
     change, _ = host.current_commit(repo, revision, config=config, run=run)
     name = "fix-" + change[:12]
     folder = Path(parent) / name

@@ -296,7 +296,8 @@ importing it runs no command.
   refusals pass through; an existing `folder` then raises `JjError` naming it; none of them adds anything.
   Otherwise it makes the folder with the add functions' steps (above), in `repo`, with `-r change_id(<change>)` and
   `paths` as its sparse set, so their refusals (empty `paths` among them) and lock apply, and returns the commit read
-  as the folder's `@-` after the add. A commit ID is never handed to `workspace add`: it would make a hidden
+  as the folder's `@-` after the add. A failure after `workspace add` (the sparse set, or that read) leaves the
+  folder and its workspace in place. A commit ID is never handed to `workspace add`: it would make a hidden
   pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Defined in
   share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
@@ -1191,7 +1192,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the zone's folder); none is refused, exit 5 as in `land-change`, with `fix-folder <CHANGE>: no zone's squash record
     holds <change>`. Then it reads the zone's `zone_folder_paths`, whose refusal also exits. Only then does it make the
     parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
-    leaves no fix folder behind; one inside `fix_folder` can leave a parent it made empty. It calls `codeteam_jj.fix_folder` with that parent, the change and those paths. It prints `folder: <folder>`, `workspace: <name>`,
+    before the workspace is added leaves no fix folder; a failure after it (a failed sparse set, or the read of the
+    folder's commit) leaves the folder and its workspace; and `fix_folder` can leave a parent folder this made empty.
+    It calls `codeteam_jj.fix_folder` with that parent, the change and those paths. It prints `folder: <folder>`, `workspace: <name>`,
     `commit: <commit>` and `change: <change>`; when CHANGE is a prefix of neither the change nor its current commit,
     `<CHANGE> is not the change's current commit; the folder is on <commit>: review it again before approving`;
     then `after the fold, remove the workspace:` and last `jj workspace remove <name>`. A library refusal or a failed

@@ -9,8 +9,9 @@ def cmd_fix_folder(team, a):
     """Cut Kong's fix folder on the current commit of the change a.change names (a change ID or a commit ID of it),
     holding the paths of the zone whose squash record holds the change, beside the guard's ledger (else in
     exchange/<guard>), and print it with the removal to run after the fold. The parent folder is made only once the
-    change, its zone and the zone's paths are found; a refusal leaves no fix folder behind, though a later one in
-    fix_folder can leave a parent it made empty. When a.change is neither a
+    change, its zone and the zone's paths are found. A refusal before the workspace is added leaves no fix folder; a
+    failure after it (a failed sparse set, or the read of the folder's commit) leaves the folder and its workspace;
+    and fix_folder can leave a parent folder this made empty. When a.change is neither a
     prefix of the change nor of its current commit, a line says the folder is on the current commit, which Kong
     reviews again before approving."""
     host.require_v55("fix-folder", team)
