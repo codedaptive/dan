@@ -120,17 +120,14 @@ def _report_slow(team, land, items: list[tuple[Path, dict]], run: dict) -> None:
 
 def queue_batch(team, paths: list[Path], land) -> bool:
     """Test the ready queue files paths (queue-run's order: priority, then queue order, D575) as one batch, once, and
-    land or send back each entry; False when a build-queue restart is pending, the itest checkout failed (the entries
-    stay queued) or land_entry refused an entry."""
+    land or send back each entry; False when the itest checkout failed (the entries stay queued) or land_entry refused
+    an entry."""
     items = [(path, json.loads(path.read_text())) for path in paths]
     run = {}
     label = ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry))
-    try:
-        with land.stage_admit("Stage 2", f"integration step of {label}"):
-            passed, kept = _tested(team, land, items, run)
-            if not kept:
-                return not run.get("checkout_failed")
-            _report_slow(team, land, items, run)
-            return (batch_landed if passed else batch_verdict)(team, land, kept, run)
-    except land.RestartPending:
-        return False
+    with land.stage_admit("Stage 2", f"integration step of {label}"):
+        passed, kept = _tested(team, land, items, run)
+        if not kept:
+            return not run.get("checkout_failed")
+        _report_slow(team, land, items, run)
+        return (batch_landed if passed else batch_verdict)(team, land, kept, run)

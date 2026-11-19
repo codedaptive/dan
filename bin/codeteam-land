@@ -6,9 +6,8 @@ non-docs-only sets compile and run repo unit tests in the first work order tree 
 their integration tests once for each batch of ready entries. The runner lands one reviewed entry at a time, merging its members in order before moving
 landing once. Stage 7 copies the proven base to integration. When a checkout of codeteam's tools is promoted (this one,
 or a fork other teams run), Stage 7 restarts the loops and requests exits between whole stage jobs from the runners that
-run its changed programs, wherever their manifests live. A pending build-queue restart holds new Stage 2, 5 and
-local 6 runs while admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 5 and
-local 6 skip ticks.
+run its changed programs, wherever their manifests live. A pending build-queue restart is done at once by the next
+runner tick that sees it, since the build queue's runner adopts running jobs (D584).
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
@@ -2056,7 +2055,7 @@ def cmd_land(team, a):
     integration test steps do not run here: a building set is queued with that step owed, and queue-run runs it at
     landing, once for the batch of every ready entry that owes it, on integration's tip (rule 13, D554).
 
-    A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
+    All-docs sets skip tests but still check duplicate rulings.
     Test steps whose run intervals' union (waits excluded) is over the limit are flagged on each record and
     reported as a follow-up; the land is queued all the same (R-26, D564).
     The first branch keeps only its own work and integration, not the other members' commits.
@@ -2071,20 +2070,9 @@ def cmd_land(team, a):
     if a.untested:
         die("there is no --untested: the landing tool tests every landing")
     names = [a.wo, *(a.with_ or [])]
-    announced = False
     with term_handlers(_exit_on_term):
-        while True:
-            try:
-                with stage_admit("Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
-                    check_and_queue(team, a, names)
-                return
-            except RestartPending:
-                if not announced:
-                    print(f"waiting for build queue restart: {buildq_dir().parent / 'restart' / 'buildq.json'}",
-                          file=sys.stderr, flush=True)
-                    announced = True
-                drive_buildq_restart(team)
-                time.sleep(float(team.c("poll_s", 15)))
+        with stage_admit("Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
+            check_and_queue(team, a, names)
 
 
 def _exit_on_term(signum, frame):
@@ -4806,12 +4794,9 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
 
 def run_recheck_tick(team: Team, rows: list[dict]) -> tuple | None:
     name = f"{', '.join(row['wo'] for row in rows)} at M {rows[-1]['M'][:10]}"
-    try:
-        with stage_admit("Stage 5", f"recheck of {name}"):
-            started = time.time()
-            result = recheck_one(team, rows)
-    except RestartPending:
-        return None
+    with stage_admit("Stage 5", f"recheck of {name}"):
+        started = time.time()
+        result = recheck_one(team, rows)
     if result.get("checkout") == "failed":
         return None                     # pending: the runner sleeps a poll before it tries again (D371)
     if rows[0].get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
@@ -5604,12 +5589,9 @@ def promote_validated(team: Team, C: str, row: dict) -> None:
 
 
 def run_validation_tick(team: Team, tier: dict, C: str) -> tuple[dict | None, tuple | None]:
-    try:
-        with (stage_admit("Stage 6", f"validation at {C[:10]}") if tier.get("local") else nullcontext()):
-            job = (time.time(), lambda: f"Stage 6 validation at {C[:10]}")
-            row = validate_one(team, tier, C)
-    except RestartPending:
-        return None, None
+    with (stage_admit("Stage 6", f"validation at {C[:10]}") if tier.get("local") else nullcontext()):
+        job = (time.time(), lambda: f"Stage 6 validation at {C[:10]}")
+        row = validate_one(team, tier, C)
     # A promotion's docs stamp may need Stage 2 admission, so release Stage 6 first.
     promote_validated(team, C, row)
     return row, job
@@ -5904,10 +5886,6 @@ def promotion_target(team: Team) -> str | None:
                  and not unfixed_failures(row["commit"], findings, landed, is_ancestor)), None)
 
 
-class RestartPending(Exception):
-    pass
-
-
 _stage_sequence = count()
 
 
@@ -5927,15 +5905,15 @@ def restart_lock(qdir: Path) -> Iterator[Path]:
 @contextmanager
 def stage_admit(stage: str, name: str, qdir: Path | None = None,
                 holds: tuple[str, list[str]] | None = None) -> Iterator[None]:
-    """Admit a stage run unless a build queue restart is pending. holds=(team key, work orders): the run works in those
-    work orders' trees and records, so it is refused while a live run of the same team holds any of them (Orc-Tessera
-    #4090, D394: a second land of a work order mid Stage 2 read the set's merge in its tree and was refused for
-    another member's files)."""
+    """Admit a stage run, recording it in restart/stages/ for as long as it runs; a pending build-queue restart does
+    not hold it (D584). Under the lock it first removes the records of processes that are no longer alive.
+    holds=(team key, work orders): the run works in those work orders' trees and records, so it is refused while a
+    live run of the same team holds any of them (Orc-Tessera #4090, D394: a second land of a work order mid Stage 2
+    read the set's merge in its tree and was refused for another member's files)."""
     with restart_lock(qdir if qdir is not None else buildq_dir()) as rdir:
-        if (rdir / "buildq.json").exists():
-            raise RestartPending
         stages = rdir / "stages"
         stages.mkdir(exist_ok=True)
+        remove_dead_stages(stages)
         row = {"stage": stage, "name": name, "pid": os.getpid(), "started": now()}
         if holds:
             for other in stage_holders(rdir, *holds):
@@ -5974,8 +5952,8 @@ def stage_wos(row: dict) -> list[str]:
 
 
 def stage_holders(rdir: Path, team_key: str, wos: list[str], alive: Callable[[int], bool] = stage_alive) -> list[dict]:
-    """The live admissions of other processes for team_key that hold any of wos; a dead one is skipped and left for
-    live_stages to remove. A record from before D394 has no team and counts for every team."""
+    """The live admissions of other processes for team_key that hold any of wos; a dead one is skipped here and
+    removed at admission (stage_admit). A record from before D394 has no team and counts for every team."""
     held = []
     for path in sorted((rdir / "stages").glob("*.json")):
         try:
@@ -5988,32 +5966,14 @@ def stage_holders(rdir: Path, team_key: str, wos: list[str], alive: Callable[[in
     return held
 
 
-def live_stages(rdir: Path, alive: Callable[[int], bool] = stage_alive) -> list[str]:
-    live = []
-    for path in sorted((rdir / "stages").glob("*.json")):
+def remove_dead_stages(stages: Path) -> None:
+    for path in stages.glob("*.json"):
         try:
             row = json.loads(path.read_text())
         except FileNotFoundError:
             continue                    # A stage may finish during the scan.
-        if alive(row["pid"]):
-            live.append(f"{row['stage']} {row['name']}")
-        else:
+        if not stage_alive(row["pid"]):
             path.unlink(missing_ok=True)
-    return live
-
-
-def landing_jobs_running(qdir: Path) -> list[str]:
-    jobs = []
-    for path in sorted(qdir.glob("*.json")):
-        if path.name.startswith("."):
-            continue
-        try:
-            row = json.loads(path.read_text())
-        except FileNotFoundError:
-            continue                    # The queue may retire a finished job during the scan.
-        if row.get("state") in ("queued", "running") and row.get("env", {}).get("CODETEAM_LANDING") == "1":
-            jobs.append(f"{row['ticket']} ({row['key']})")
-    return jobs
 
 
 def save_buildq_restart(rdir: Path, request: dict) -> None:
@@ -6025,11 +5985,12 @@ def save_buildq_restart(rdir: Path, request: dict) -> None:
 def request_buildq_restart(qdir: Path, tip: str, files: list[str]) -> None:
     with restart_lock(qdir) as rdir:
         save_buildq_restart(rdir, {"requested": now(), "requested_ts": time.time(), "tip": tip,
-                                  "files": files, "waited": []})
+                                  "files": files})
 
 
-def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callable | None = None,
-                       alive: Callable[[int], bool] = stage_alive) -> bool:
+def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callable | None = None) -> bool:
+    """Restart the build queue at once if a restart is requested: its runner adopts running jobs, so nothing waits
+    (D584). One NOTE to the orchestrator says how it went; the request is removed either way."""
     qdir = qdir if qdir is not None else buildq_dir()
     if not (qdir.parent / "restart" / "buildq.json").exists():
         return False
@@ -6038,11 +5999,6 @@ def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callabl
         if not path.exists():
             return False
         request = json.loads(path.read_text())
-        live = live_stages(rdir, alive) + landing_jobs_running(qdir)
-        request["waited"] = list(dict.fromkeys([*request["waited"], *live]))
-        save_buildq_restart(rdir, request)
-        if live:
-            return False
         try:
             if kickstart is None:
                 subprocess.run(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/com.bob.codeteam-buildq"], check=True)
@@ -6051,9 +6007,7 @@ def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callabl
         except (OSError, subprocess.CalledProcessError) as ex:
             msg = f"Could not restart com.bob.codeteam-buildq at {request['tip'][:10]}: {ex}; restart it by hand"
         else:
-            waited = (f"waited for: {', '.join(request['waited'])}" if request["waited"] else
-                      "it had no Stage 2, 5 or 6 job running")
-            msg = f"Restarted com.bob.codeteam-buildq for {team.m.get('base', 'main')} {request['tip'][:10]}; {waited}"
+            msg = f"Restarted com.bob.codeteam-buildq for {team.m.get('base', 'main')} {request['tip'][:10]}"
         try:
             team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
         finally:
