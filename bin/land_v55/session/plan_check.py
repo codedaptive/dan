@@ -30,19 +30,9 @@ def plan_check(t: Team, wo: str) -> int:
         print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
         return 2
     tree = record["tree"]
-    # jj prints names relative to its cwd, not to -R; the plan holds tree-relative names and plan-check may run from
-    # another folder, so jj runs in the tree.
-    try:
-        diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{record['bookmark']}..@", "--name-only"],
-                                   capture_output=True, text=True, cwd=tree)
-    except OSError as error:
-        print(f"plan-check: jj diff could not run in {tree}: {error}", file=host.sys.stderr)
+    changed = _jj_diff(tree, record["bookmark"])
+    if changed is None:
         return 2
-    if diff.returncode != 0:
-        print(f"plan-check: jj diff exited {diff.returncode}: {(diff.stderr.splitlines() or [''])[0]}",
-              file=host.sys.stderr)
-        return 2
-    changed = [line for line in diff.stdout.splitlines() if line]
     rows = host.plan_findings(changed, _plan(tree), tree)
     if rows:
         land = host.land_module()
@@ -64,6 +54,24 @@ def _record(path: Path) -> dict | None:
     if not isinstance(record, dict) or not all(isinstance(record.get(k), str) for k in ("tree", "bookmark")):
         return None
     return record
+
+
+def _jj_diff(tree: str, bookmark: str) -> list[str] | None:
+    """The names jj diff --name-only lists for bookmark..@ in tree, or None after printing why when it cannot start or
+    exits non-zero."""
+    # jj prints names relative to its cwd, not to -R; the plan holds tree-relative names and plan-check may run from
+    # another folder, so jj runs in the tree.
+    try:
+        diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{bookmark}..@", "--name-only"],
+                                   capture_output=True, text=True, cwd=tree)
+    except OSError as error:
+        print(f"plan-check: jj diff could not run in {tree}: {error}", file=host.sys.stderr)
+        return None
+    if diff.returncode != 0:
+        print(f"plan-check: jj diff exited {diff.returncode}: {(diff.stderr.splitlines() or [''])[0]}",
+              file=host.sys.stderr)
+        return None
+    return [line for line in diff.stdout.splitlines() if line]
 
 
 def _plan(tree: str) -> set[str] | None:
