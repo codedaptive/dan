@@ -1152,12 +1152,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     commit, carrying `reviewed` and `fix`, and the hold still applies.
   - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, change_id, approved, current, cfg)`, called
     by `land-change`'s approval check, by `approve CHANGE` and by a zone move's report (below), keeps an approval in two ways: S-3, `unchanged_since`
-    from the approved commit (`re-record`, printing `re-recorded <id> <commit> (no change since <approved>)`); or
+    from the approved commit (`re-record`); or
     the record has a `reviewed` and a non-empty `fix` and `jj interdiff --from <reviewed> --to <change>` is still
-    exactly that fix (`re-record-fix`, printing `re-recorded <id> <commit> (only the recorded fix since
-    <reviewed>)`). Either way the caller re-records it at the current commit through `bin/land_v55/save_kept_approval.py`
+    exactly that fix (`re-record-fix`). Either way the caller re-records it at the current commit through `bin/land_v55/save_kept_approval.py`
     `save_kept_approval(team, change_id, current, kept, approved, *, moved=False)`, which saves it (`save_approval`) and
-    prints that line; so after the fold, `land-change` or `approve
+    prints `re-recorded <id> <commit> (no change since <approved>)` or `re-recorded <id> <commit> (only the recorded fix since
+    <reviewed>)`; so after the fold, `land-change` or `approve
     CHANGE` re-records the approval at the folded commit. Any other change voids it as before: exit 3 with the same
     text, and Kong reviews it again.
   - **The keep after a zone move.** `bin/land_v55/report_moved_zone.py` `report_moved_zone(team, key, move, base,

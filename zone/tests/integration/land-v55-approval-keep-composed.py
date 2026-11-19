@@ -1,6 +1,7 @@
 """Exercise approval callers with the real kept-approval decision."""
 import importlib.machinery
 import importlib.util
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -16,28 +17,20 @@ with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(
 
 
 @pytest.fixture
-def check_state(monkeypatch):
-    team = SimpleNamespace(repo=Path("repo"))
+def state(monkeypatch, tmp_path):
+    """The real approved_commit and approval_record read the change's record from a temporary approvals folder; jj is
+    faked, and so is save_approval, whose call the cases assert."""
+    team = SimpleNamespace(repo=Path("repo"), dir=tmp_path)
+    (tmp_path / "approvals").mkdir()
+    (tmp_path / "approvals" / "id.json").write_text(json.dumps({"commit_id": "A", "reviewed": "R", "fix": "fix\n"}))
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="A"))
-    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"reviewed": "R", "fix": "fix\n"}), raising=False)
     monkeypatch.setattr(cl, "save_approval", Mock())
     return team, jj
 
 
-@pytest.fixture
-def rerecord_state(monkeypatch):
-    team = SimpleNamespace(repo=Path("repo"))
-    jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
-    monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"reviewed": "R", "fix": "fix\n"}), raising=False)
-    monkeypatch.setattr(cl, "save_approval", Mock())
-    return team, jj
-
-
-def test_check_landing_empty_interdiff_still_rerecords_s3(check_state, capsys):
-    team, jj = check_state
+def test_check_landing_empty_interdiff_still_rerecords_s3(state, capsys):
+    team, jj = state
     jj.unchanged_since.side_effect = lambda repo, change, approved, *, config: approved == "A"
     cl.check_landing_approval(team, "short", "id", "C", Path("cfg"))
     cl.save_approval.assert_called_once_with(team, "id", "C", "re-record", "A")
@@ -45,8 +38,8 @@ def test_check_landing_empty_interdiff_still_rerecords_s3(check_state, capsys):
     jj.show.assert_not_called()
 
 
-def test_rerecord_recorded_fix_keeps_approval(rerecord_state, capsys):
-    team, jj = rerecord_state
+def test_rerecord_recorded_fix_keeps_approval(state, capsys):
+    team, jj = state
     try:
         cl.rerecord_approval(team, "short", "id", "C", "A", Path("cfg"))
     except SystemExit as exc:
@@ -56,8 +49,8 @@ def test_rerecord_recorded_fix_keeps_approval(rerecord_state, capsys):
     assert capsys.readouterr().out == "re-recorded id C (only the recorded fix since R)\n"
 
 
-def test_rerecord_extra_line_voids_approval(rerecord_state, capsys):
-    team, jj = rerecord_state
+def test_rerecord_extra_line_voids_approval(state, capsys):
+    team, jj = state
     jj.show.return_value = "fix\nextra\n"
     with pytest.raises(SystemExit) as exc:
         cl.rerecord_approval(team, "short", "id", "C", "A", Path("cfg"))
@@ -67,8 +60,8 @@ def test_rerecord_extra_line_voids_approval(rerecord_state, capsys):
     jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
 
 
-def test_rerecord_empty_interdiff_still_rerecords_s3(rerecord_state, capsys):
-    team, jj = rerecord_state
+def test_rerecord_empty_interdiff_still_rerecords_s3(state, capsys):
+    team, jj = state
     jj.unchanged_since.return_value = True
     cl.rerecord_approval(team, "short", "id", "C", "A", Path("cfg"))
     cl.save_approval.assert_called_once_with(team, "id", "C", "re-record", "A")
