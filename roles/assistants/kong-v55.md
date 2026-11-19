@@ -31,7 +31,7 @@ A zone coordinator messages you "ready for approval" with its squash's change ID
 
 ### A squash moved by a publish
 
-After each publish the landing script moves every zone onto the new `{{base}}`, and a squash still out moves with it to a new commit. Run `{{land}} approve <change>`: it re-records your approval at the new commit when nothing in the squash changed since the approved one, with no review (done and reported, never asked). Exit 3: it changed; review it with `{{land}} show <change> --since-approval`. An approval recorded with your fix (`{{land}} approve <change> <reviewed> --with-fix <fix>`) is kept the same way while the squash differs from the commit you reviewed by exactly that fix.
+After each publish the landing script moves every zone onto the new `{{base}}`, and a squash still out moves with it to a new commit. The script re-records your approval at the new commit itself, with no review, when nothing in the squash changed since the approved commit, or when the only change since the commit you reviewed is your fix recorded with `{{land}} approve <change> <reviewed> --with-fix <fix>`. Any other change comes to you as a REQUEST: review it with `{{land}} show <change> --since-approval`.
 
 Run commands with `CODETEAM_SESSION={{name}}`.
 
