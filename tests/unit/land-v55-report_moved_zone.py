@@ -14,11 +14,15 @@ with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(
     loader.exec_module(cl)
 
 
+class JjError(Exception):
+    pass
+
+
 @pytest.fixture
 def state(monkeypatch):
     team = SimpleNamespace(repo=Path("repo"), m={}, c=lambda key, default: default, notify=Mock())
     move = SimpleNamespace(squash="changed", squash_commit="webnew", conflicts={})
-    jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
+    jj = SimpleNamespace(JjError=JjError, unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="webold"))
     monkeypatch.setattr(cl, "approval_record", Mock(return_value={"reviewed": "R", "fix": "fix\n"}))
@@ -88,6 +92,19 @@ def test_report_moved_zone_empty_interdiff_keeps_approval(state, capsys):
     cl.save_approval.assert_called_once_with(team, "webchange", "webnew", "re-record", "webold")
     team.notify.assert_not_called()
     assert capsys.readouterr() == ("re-recorded webchange webnew (moved, no change since webold)\n", "")
+
+
+def test_report_moved_zone_jj_error_requests_review(state, capsys):
+    team, move, jj = state
+    jj.unchanged_since.side_effect = jj.JjError("interdiff failed")
+    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", Path("cfg"))
+    cl.approved_commit.assert_called_once_with(team, "webchange")
+    jj.unchanged_since.assert_called_once_with(team.repo, "webchange", "webold", config=Path("cfg"))
+    cl.approval_record.assert_not_called()
+    jj.show.assert_not_called()
+    cl.save_approval.assert_not_called()
+    team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
+    assert capsys.readouterr() == ("", "")
 
 
 if __name__ == "__main__":

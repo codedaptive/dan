@@ -1163,8 +1163,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     approved, squash_commit, cfg)` when a move reports the squash `"changed"` and an approved commit is recorded
     (`approved_commit`). Kept: it saves the approval at the moved commit (`save_approval`, how `re-record` or
     `re-record-fix`), prints `re-recorded <id> <commit> (moved, no change since <approved>)` or `re-recorded <id>
-    <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, or no
-    approved commit: Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
+    <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
+    approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
     --since-approval`.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
