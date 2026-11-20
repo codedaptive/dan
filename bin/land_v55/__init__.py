@@ -112,8 +112,10 @@ FILES = (
     "retry_zone_moves",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
-    "published_change", "record_fixes", "close_fixes", "drop_fixes", "check_fix_ids", "ask_review", "change_finding",
-    "change_reviewed", "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings",
+    "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
+    "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings",
+    # the --fixes ids land and wo-tag take
+    "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
     "cmd_tool_check", "tm_check_run", "tool_check_key",
     # findings listing (v5.4 and v5.5)
