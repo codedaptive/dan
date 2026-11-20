@@ -101,7 +101,8 @@ FILES = (
     "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
-    "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
+    "integration_folder", "zone_squash", "try_exclusive", "code_read_docs", "comment_only_squash",
+    "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_steps", "g7_commands", "g7_slow_tests",
     "landing_members", "batch_queue", "land_batch", "wait_for_verdict",
