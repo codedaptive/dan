@@ -353,7 +353,9 @@ promote(at=L1)                              # X's stamp, cut from L1, queued aft
 run_queue(1)
 L2 = sh("git rev-parse landing").stdout.strip()
 run_queue(1)
-s1 = ROOT / "land" / "wo" / f"docs-stamp-{L1[:10]}.landed.json"
+stamp_names = lambda: json.loads((ROOT / "land" / "docs-stamp-names.json").read_text()) \
+    if (ROOT / "land" / "docs-stamp-names.json").exists() else {}   # promotion -> docs-stamp-<date>-<n>
+s1 = ROOT / "land" / "wo" / f"{stamp_names().get(L1, 'docs-stamp-missing')}.landed.json"
 t("X's stamp lands after Y (the order moot saw)", s1.exists()
   and sh(f"git merge-base --is-ancestor {L2} landing", check=False).returncode == 0
   and sh(f"git merge-base --is-ancestor {json.loads(s1.read_text())['tip'] if s1.exists() else L1} {L2}",
@@ -361,7 +363,7 @@ t("X's stamp lands after Y (the order moot saw)", s1.exists()
 passed(L2)
 r = promote(at=L2)
 t("a promotion that does not hold the earlier stamp cuts no stamp, and says why",
-  not list((ROOT / "land" / "wo").glob(f"docs-stamp-{L2[:10]}*")) and "Document stamp waits" in r.stderr,
+  L2 not in stamp_names() and "Document stamp waits" in r.stderr,
   r.stderr[-400:])
 t("what that promotion owes stays owed", level("y4267", GUIDE) == "patch", pending())
 run_queue()

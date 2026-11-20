@@ -6,6 +6,7 @@ import datetime as dt
 import importlib
 import sys
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -40,7 +41,9 @@ def session(key):
 
 class FakeRuntime:
     def __init__(self):
-        self.team = SimpleNamespace(cfg={}, t=SimpleNamespace(orc_name=lambda: "Orc-Fake"))
+        self.disk = {}                  # the team's state file
+        self.team = SimpleNamespace(cfg={}, t=SimpleNamespace(orc_name=lambda: "Orc-Fake"), state_lock=nullcontext,
+                                    _read_state=lambda: self.disk, _write_state=self._write_state)
         self.notes = []
         self.notified = []
         self.logs = []
@@ -51,6 +54,9 @@ class FakeRuntime:
         self.store = SimpleNamespace(add=lambda *a, **k: self.notes.append(a))
         self.herdr = SimpleNamespace(notify=lambda *a, **k: self.notified.append(a))
         self.log = self.logs.append
+
+    def _write_state(self, st):
+        self.disk = st
 
     def transcript(self, rec):
         return self.transcripts.get(rec.get("sid"))
@@ -223,6 +229,18 @@ class CheckAgentsTests(unittest.TestCase):
         self.assertEqual(len(self.rt.notes), 1)
         self.assertEqual(len(self.rt.notified), 1)
         self.assertEqual(self.rt.stops, [])
+
+    def test_a_cancelled_resume_clears_its_wake_on_disk_too(self):
+        st = self.resumed()
+        self.rt.disk = {"a": {"wake_requested": S0 + 30}}
+        self.run_check(st)
+        self.assertIsNone(self.rt.disk["a"]["wake_requested"])
+
+    def test_a_cancelled_resume_leaves_a_later_wake_on_disk(self):
+        st = self.resumed()
+        self.rt.disk = {"a": {"wake_requested": S0 + 90}}
+        self.run_check(st)
+        self.assertEqual(self.rt.disk["a"]["wake_requested"], S0 + 90)
 
     def test_a_cancelled_resume_in_a_working_session_alerts(self):
         st = self.resumed()
