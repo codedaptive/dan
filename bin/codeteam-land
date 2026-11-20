@@ -6870,9 +6870,11 @@ def cmd_migrate(team, a):
                                 f"was before the revert.")
                 team.notify(coord, "NOTE", note)
             except (Exception, SystemExit) as e:
-                try:                # tag a record the cut saved, so a rerun skips it rather than cutting it twice
+                # tag a record the cut saved as the success path does, so a rerun skips it rather than cutting it
+                # twice, and landing takes it as a reland (an untagged orc record is refused as a v5.4 orc order)
+                try:
                     if team.wo_file(wo).exists() and "reland_of" not in (rec := team.wo(wo)):
-                        rec["reland_of"] = orig
+                        rec["migrated"], rec["reland_of"] = "v2 reland", orig
                         team.save_wo(rec)
                 except (Exception, SystemExit):
                     pass

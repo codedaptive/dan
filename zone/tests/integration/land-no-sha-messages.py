@@ -633,7 +633,8 @@ def test_reland_cut_that_fails_after_saving_tags_its_record():
     with tempfile.TemporaryDirectory() as tmp:
         team, tree, calls, output = run_reverts_with_item_failure(tmp, "cut")
         assert not any(repo == str(tree) and args[0] == "revert" for repo, args in calls)
-        assert team.wo("v2-reland-a-1")["reland_of"] == ORIG1
+        record = team.wo("v2-reland-a-1")
+        assert (record["reland_of"], record.get("migrated")) == (ORIG1, "v2 reland"), record
         assert_reland_stopped(team, output, "SystemExit")
 
 
