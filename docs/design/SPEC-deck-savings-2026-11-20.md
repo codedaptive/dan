@@ -12,11 +12,21 @@ folder, verb, output and baseline tokens). Your part, as one small milestone: a 
 and per day, labelled as an upper bound. Leave the line on in every team's sessions (the default)." (#6583)
 
 ## Source
-- The deck reads `~/.local/state/<tool>/savings.jsonl` for each of the three tools, `<tool>` being the name the tool
-  writes under (ts, tm, mr as #6583 names them; if a tool's team writes under another name, that name). A missing
-  file counts as no lines.
-- Each line is one JSON object for one answer. The deck reads its time, folder, output tokens and baseline tokens,
-  under the key names the tools' teams publish. A line it cannot read, or that lacks one of those four, is skipped.
+- The deck reads `~/.local/state/tessera/savings.jsonl`, `~/.local/state/temperare/savings.jsonl` and
+  `~/.local/state/mortar/savings.jsonl`, the files of ts, tm and mr, and labels each tool by its command (ts, tm, mr).
+  A missing file counts as no lines.
+- Each line is one JSON object for one answer, in this shape, which the three tools' writers share:
+
+  | Key | Value |
+  |---|---|
+  | `time` | when the answer was given, RFC 3339 in UTC (`2026-11-20T07:46:00Z`) |
+  | `folder` | the absolute path of the folder the tool answered in |
+  | `verb` | the tool's verb for the answer |
+  | `output_tokens` | the answer's tokens, an integer |
+  | `baseline_tokens` | the tool's estimate of what the answer would have cost without it, an integer |
+
+- The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`. A line it cannot read, that lacks one of
+  those four, or whose `time` or token values are not of the shape above, is skipped. Other keys are ignored.
 - A line's saving is its baseline tokens less its output tokens, as written: the deck adds no estimate of its own and
   does not clamp a negative saving to zero.
 - The deck never writes, truncates or locks these files.
