@@ -53,6 +53,13 @@ def test_squash_default_other_docs_are_comment_only(monkeypatch, path):
     assert cl.comment_only_squash(team, "C") is True
 
 
+def test_squash_comment_only_code_under_prefix_is_comment_only(monkeypatch):
+    cfg = {}
+    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
+    set_diff(monkeypatch, "roles/render.py", "x = 1  # old\n", "x = 1  # new\n")
+    assert cl.comment_only_squash(team, "C") is True
+
+
 def test_squash_configured_prefix_docs_are_code(monkeypatch):
     cfg = {"code_read_docs": ["prompts/"]}
     team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))

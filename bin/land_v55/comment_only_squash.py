@@ -8,11 +8,12 @@ def comment_only_squash(team: Team, commit: str) -> bool:
     (the origin it was made on or moved onto). Documents (the team's docs_only_suffixes, default .md) count as
     comments, except under a code_read_docs prefix (default ["roles/"]): the code reads those files, so a change to one
     is code. A file in a language with no rule counts as code. An unreadable squash is not comment-only."""
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
     try:
-        found = host.diff_code_files(team.repo, f"{commit}^", commit, tuple(team.c("docs_only_suffixes", [".md"])))
+        found = host.diff_code_files(team.repo, f"{commit}^", commit, docs)
     except (OSError, UnicodeDecodeError, ValueError):
         return False
     if found is None or not found[0] or found[1]:
         return False
     code_read = tuple(team.c("code_read_docs", ["roles/"]))
-    return not any(path.startswith(code_read) for path in found[0])
+    return not any(path.endswith(docs) and path.startswith(code_read) for path in found[0])
