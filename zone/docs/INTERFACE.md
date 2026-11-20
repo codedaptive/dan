@@ -1153,7 +1153,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   is the one the review record keeps: a v5.4 work order's `reviewers` map entry with the row's tip; for Kong under v55
   the squash's approval (`pass`, at the approved commit), else its latest sent-back round (`findings`, at that round's
   commit); else `verdict by <session>: none recorded`. For Kong under v55 the listing also holds every sent-back round's
-  findings of the change. `--json` prints `{"verdict", "findings", "sent_back"}`. A change prefix that starts two
+  findings of the change, the earlier rounds first, each with its commit and time (`time not recorded` when the round
+  has none); findings filed after publish come from `findings/<change_id>.json` by their `by`. With no work order or
+  change, `--by` is refused. `--json` prints `{"verdict", "findings", "sent_back"}`. A change prefix that starts two
   changes is refused as ambiguous. The Stage 3 ask (`stage3_request`) and the keep_moved_approval ask name the
   command `codeteam-land <m> findings <wo|change> --by <session>`.
 - **`codeteam-land <m> findings-count [--zone <z>] [--until <time>] [--json]`** counts, on demand, every finding in

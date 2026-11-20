@@ -11,8 +11,11 @@ def findings_by(team: Team, a: object) -> None:
     The verdict is the one the review record keeps, one per reviewer (SPEC-tatertot-stage4-2026-11-20 §4.1): a v5.4
     work order's reviewers map with its tip, or for Kong under [land] v55 the squash's approval (pass) or else its
     latest sent-back round (findings). Earlier rounds' verdicts are not kept; their findings are: the session's own and
-    agreed findings, and for Kong under v55 every sent-back round of the change, oldest first."""
+    agreed findings, and for Kong under v55 every sent-back round of the change, oldest first, with its
+    commit and time (SPEC-tatertot-stage4-2026-11-20 §4.1, v5.5 records). No work order or change: refused."""
     key, by = a.feature, a.by
+    if not key:
+        host.die(f"findings --by {by} needs the work order or change: findings <wo|change> --by <session>")
     held = None
     verdict = _review_verdict(team, key, by)
     if team.v55 and by == team.c("kong", team.m.get("guard", "Kong")):
@@ -28,7 +31,14 @@ def findings_by(team: Team, a: object) -> None:
         return
     print(f"verdict by {by}: {verdict['verdict']} at {verdict['tip'][:12]}" if verdict
           else f"verdict by {by}: none recorded")
-    host.print_findings(items, held)
+    for x in items:
+        print(host.finding_line(x))
+    # Each send-back round carries its commit and time: before publish they are the only record of Kong's findings.
+    for h in held or []:
+        print(f"sent-back {h['change_id']} at {h['commit_id'][:12]}  {h['time'] or 'time not recorded'}  "
+              f"sev {h['severity']}  zone {h['zone']}  {h['where']}: {h['what'][:100]}")
+    if not items and not held:
+        print("no findings")
 
 
 def _review_verdict(team: Team, key: str, by: str) -> dict | None:

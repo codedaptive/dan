@@ -89,15 +89,38 @@ def test_v55_approval_is_guard_pass(team, capsys):
 def test_v55_guard_sees_all_sent_back_rounds_and_latest_verdict(team, capsys):
     team.v55 = True
     write(team, "sent-back", "changealpha", {
-        "change_id": "changealpha", "commit_id": "bbbbbbbbbbbb2222", "zone": "app",
+        "change_id": "changealpha", "commit_id": "bbbbbbbbbbbb2222", "zone": "app", "time": "2026-11-20T12:00:00",
         "findings": [{"where": "new.py:2", "severity": 1, "what": "new problem"}],
-        "earlier": [{"commit_id": "aaaaaaaaaaaa1111", "zone": "app",
+        "earlier": [{"commit_id": "aaaaaaaaaaaa1111", "zone": "app", "time": "2026-11-19T09:00:00",
                      "findings": [{"where": "old.py:1", "severity": 2, "what": "old problem"}]}]})
     cl.cmd_findings(team, args("change"))
     assert capsys.readouterr().out == (
         "verdict by Kong: findings at bbbbbbbbbbbb\n"
-        "sent-back changealpha at aaaaaaaaaaaa  sev 2  zone app  old.py:1: old problem\n"
-        "sent-back changealpha at bbbbbbbbbbbb  sev 1  zone app  new.py:2: new problem\n")
+        "sent-back changealpha at aaaaaaaaaaaa  2026-11-19T09:00:00  sev 2  zone app  old.py:1: old problem\n"
+        "sent-back changealpha at bbbbbbbbbbbb  2026-11-20T12:00:00  sev 1  zone app  new.py:2: new problem\n")
+
+
+def test_v55_sent_back_round_without_time_says_so(team, capsys):
+    team.v55 = True
+    write(team, "sent-back", "changealpha", {
+        "change_id": "changealpha", "commit_id": "bbbbbbbbbbbb2222", "zone": "app",
+        "findings": [{"where": "new.py:2", "severity": 1, "what": "new problem"}]})
+    cl.cmd_findings(team, args("change"))
+    assert capsys.readouterr().out.splitlines()[1] == (
+        "sent-back changealpha at bbbbbbbbbbbb  time not recorded  sev 1  zone app  new.py:2: new problem")
+
+
+def test_v55_post_publish_findings_print_by_their_by(team, capsys, monkeypatch):
+    team.v55 = True
+    monkeypatch.setattr(cl, "published_change", lambda team, key: {"change_id": "changealpha"})
+    mine = dict(finding("changealpha#1", "Nagatha", [], "open", "app", [], "a.py:1", "mine"), change_id="changealpha")
+    kongs = dict(finding("changealpha#2", "Kong", [], "closed", "app", [], "b.py:2", "kongs"), change_id="changealpha")
+    write(team, "findings", "changealpha", [mine, kongs])
+    cl.cmd_findings(team, args("change", by="Nagatha"))
+    assert capsys.readouterr().out.splitlines() == [
+        "verdict by Nagatha: none recorded",
+        "changealpha#1  open  sev 2 bug  zone app  change changealpha  by Nagatha  a.py:1: mine",
+    ]
 
 
 def test_v55_ambiguous_change_prefix_is_refused(team, capsys):
@@ -111,6 +134,16 @@ def test_v55_ambiguous_change_prefix_is_refused(team, capsys):
     output = capsys.readouterr()
     assert "changealpha" in output.out + output.err
     assert "changebeta" in output.out + output.err
+
+
+@pytest.mark.parametrize("v55", [False, True], ids=["v54", "v55-guard"])
+def test_by_without_a_work_order_or_change_is_refused(team, capsys, v55):
+    team.v55 = v55
+    with pytest.raises(SystemExit) as exc:
+        cl.cmd_findings(team, args(None))
+    assert exc.value.code != 0
+    output = capsys.readouterr()
+    assert "findings <wo|change> --by <session>" in output.out + output.err
 
 
 def test_json_contains_verdict_findings_and_sent_back(team, capsys):
