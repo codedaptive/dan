@@ -12,8 +12,7 @@ Import it by path: put `<CODETEAM_HOME>/v2` on `sys.path` and `from codeteam2.de
 `collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None, queue_conf=None,
 metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None, tasks_dir=None, state_dir=None)`
 
-Every keyword is optional; a falsy value (`None`, `""`) takes the default, except `now`, which is defaulted only when
-`None`. Every folder defaults to the live one; a test
+Every keyword is optional. A falsy value (`None`, `""`) takes the default for every keyword except `teams_dir` and `ps_text`, which take it only when `None`; `now` is defaulted only when `None`. Every folder defaults to the live one; a test
 over a fixture passes its own.
 
 - `names`: team names (manifest file stems) to show. Empty (the default) shows every manifest. It filters only
@@ -109,13 +108,13 @@ A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manif
 (None), `messages` (None), `disk`, `sessions` (`[]`) and `free_gb`. It has no `broadcasts_waiting` and no `milestones`.
 
 A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
-`error` (the message), `sessions` (`[]`) and `disk` (None). It has no `free_gb`.
+`error` (the message), `sessions` (`[]`) and `disk` (None, unless the disk scan has an entry for its name). It has no `free_gb`.
 
 `free_gb` is the free space of the team's `root` in GB, rounded to 2 places, or None.
 
 ### A session row
 
-In `sessions`, one for each session herdr shows, or that ended within the last hour and has a session id:
+In `sessions`, one for each session herdr shows, or that ended within the last hour and has a session id. When herdr does not answer, every session of the team is listed, with `herdr.status` `"?"`:
 
 - `team`, `key`, `name`, `role` (`orc`, `lane`, `designer`, `guard`, `builder` or `assistant`), `agent`, `cwd`, `worktree`
   (the first folder at or above `cwd` that holds a `.git`, else None), `sid`.
@@ -141,7 +140,7 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
 - `queue`: `{"state", "unknown", "runner", "classes"}`. `state` is `"ok"`, or `"?"` when the queue folder cannot be read;
   `unknown` counts `*.json` files that are not jobs. `runner` is `{state, pid, beat_age_s, budget, used, load, load_max,
   swap, swap_max, load_hold, swap_hold}` plus `teams` (per team `{running, waiting}`) when a live runner's file has a
-  `teams` object; `state` is `"none"`, `"?"`, `"stale"` or `"live"`, and only a live runner has numbers. `classes` is
+  `teams` object; `state` is `"none"`, `"?"`, `"stale"` or `"live"`, and only a live runner has its numbers and holds (a stale runner keeps its `pid` and `beat_age_s`). `classes` is
   four entries in the order `full`, `post`, `pre`, `dev`, each `{class, guaranteed, ceiling, held, running, queued,
   waits, broken}`: `held` counts queued jobs held for `warm`, `load` and `swap`; `running` and `queued` are job dicts
   (`ticket`, `class`, `key`, `worktree`, `team`, `session`, `submitted`, `started`, `finished`, `pid`, `state`, `cost`,
@@ -177,7 +176,7 @@ mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `outpu
   `.` and `..` are resolved by their text, symlinks are not followed, no file system call is made). The deepest root wins;
   of equal roots, the manifest whose file name sorts first. A line under no root is `other`. The roots are those of
   every manifest the deck reads, not only the teams `names` shows; a manifest that fails to load counts for nothing, so
-  its lines fall to `other`.
+  its lines go to the next team whose root holds them, else to `other`.
 - A line whose `time` has no local date is skipped.
 - Files are read whole, never written, truncated or locked.
 
