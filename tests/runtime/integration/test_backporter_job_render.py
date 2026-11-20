@@ -43,7 +43,7 @@ def role_team(codeteam, tmp_path, monkeypatch):
     root = tmp_path / "team"
     return SimpleNamespace(
         m={}, home=tmp_path, root=root, repo=root,
-        manifest=root / "team.toml", product="example", title="Example", base="main",
+        manifest=root / "team.toml", product="example", title="Example", base="develop",
         integration="integration", exchange="exchange", general=root / "general", lab=False,
         builder="Nagatha", guard="Kong", guard_per="push", rulings=root / "rulings.md",
         target="main", backup=False, batch=0, local_only=False,
@@ -71,14 +71,17 @@ def test_backporter_job_is_rendered_under_your_job(backporter_role):
 
 def test_backporter_ships_when_pushed_lands(backporter_role):
     section = backporter_role.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
-    assert "- When a PUSHED for `main` lands on General, ship it as your job and your standing orders say." in section
+    assert "- When a PUSHED for `develop` lands on General, ship it as your job and your standing orders say." in section
 
 
-def test_backporter_move_onto_main_is_the_security_gate(backporter_role):
+def test_backporter_refuses_open_security_findings_onto_main(backporter_role):
+    section = backporter_role.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
     assert (
-        "your move onto `main` is that step: it refuses a change that still carries an open security finding"
-        in backporter_role
+        "- Before each move onto `main`, check for open security findings: refuse a change that still carries one, "
+        "naming the finding and its fix-forward order (rule 12)." in section
     )
+    assert "open with Bob (Q-develop-publish-gate)" in section
+    assert "only security gate" not in backporter_role
     assert "nothing else holds" not in backporter_role
 
 
