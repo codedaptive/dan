@@ -11,8 +11,7 @@ from pathlib import Path
 # (label the panel prints, the tool's folder under the state root), in the panel's order.
 TOOLS = (("ts", "tessera"), ("tm", "temperare"), ("mr", "mortar"))
 
-# RFC 3339 in UTC, ASCII digits only: fromisoformat alone also takes naive, basic-form and non-ASCII-digit times,
-# and rejects second 60.
+# RFC 3339 in UTC, ASCII digits only: fromisoformat alone also takes naive and basic-form times, and rejects second 60.
 _UTC_TIME = re.compile(
     r"([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt ]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?(?:[Zz]|\+00:00)")
 

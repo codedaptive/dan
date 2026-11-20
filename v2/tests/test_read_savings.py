@@ -132,8 +132,9 @@ def test_rfc3339_utc_spelling_is_accepted_without_losing_next_line(tmp_path, tim
 
 @pytest.mark.parametrize("bad_time", [
     "٢٠٢٦-11-20T12:00:00Z",
+    "2026-11-20T١٢:00:00Z",
     "2026-13-20T12:00:00Z",
-], ids=["non_ascii_year", "month_out_of_range"])
+], ids=["non_ascii_year", "non_ascii_hour", "month_out_of_range"])
 def test_invalid_calendar_or_non_ascii_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
     bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
     put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
