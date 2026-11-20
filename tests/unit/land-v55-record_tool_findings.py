@@ -134,6 +134,14 @@ def test_duplicate_existing_finding_does_not_save(recorder):
     assert "save" not in recorder.events
 
 
+def test_legacy_row_strips_only_its_last_line(recorder):
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "a:3:5"}]
+    report = '{"findings":[' + SECURITY.replace('app/a.py', 'a:3').replace('"line":3', '"line":9') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == []
+    report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
+
+
 def test_legacy_lined_finding_dedupes_different_line(recorder):
     recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
     report = '{"findings":[' + SECURITY.replace('"line":3', '"line":9') + ']}'
@@ -245,8 +253,10 @@ def test_numeric_suffix_path_is_distinct_from_line(recorder, findings, lines):
     assert recorder.sink.call_count == 2
 
 
-def test_colon_without_numeric_suffix_is_not_a_line(recorder):
-    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "a:b.py", "line": None}]
+@pytest.mark.parametrize("stored", [{"where": "a:b.py", "line": None}, {"where": "a:b.py"}],
+                         ids=["null-line", "no-line-key"])
+def test_colon_without_numeric_suffix_is_not_a_line(recorder, stored):
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", **stored}]
     report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
     assert recorder.store["W1"][1]["where"] == "a:3"

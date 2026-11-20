@@ -92,12 +92,15 @@ def _same(row: dict, what: str, path: str) -> bool:
 
 
 def _row_path(row: dict) -> str:
-    """The path of a Temperare row, read off its where with its own recorded line, never a digit suffix of the path:
-    the where itself when the line is null, the where without `:<line>` when it is an int. A row with no line key
-    was written when every Temperare row had an int line, so its path is the where without its last `:<line>`."""
+    """The path of a Temperare row: the where itself when its line is null, the where without `:<line>` when its line
+    is an int. A row with no line key was written by the recorder before rows stored the line, which refused a null
+    line, so its where is `<path>:<int>`: its path is the where without one trailing `:<digits>`, and a where with
+    none is the path whole. Such a row cannot show whether a path ending in `:<digits>` had a line; it is read as
+    lined, the only shape that recorder wrote."""
     where = row["where"]
     if "line" not in row:
-        return where.rsplit(":", 1)[0]
+        path, sep, line = where.rpartition(":")
+        return path if sep and line.isascii() and line.isdigit() else where
     return where if row["line"] is None else where.removesuffix(f":{row['line']}")
 
 

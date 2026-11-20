@@ -1073,10 +1073,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
     and the same path, from an earlier call or earlier in the same report. A row's path is its `where` itself when
     its `line` is null, and its `where` without `:<line>` when `line` is an int; a row with no `line` key (written
-    before the field existed, when every row had an int line) has its `where` without its last `:<line>`. No digit
-    suffix of a real path is ever read, so path `a:3` with a null line and path `a` on line 3 are two rows. The
-    same rule, path and message on the same work order count once; the line does not count. A deduped finding sends
-    nothing again.
+    before the field existed, by a recorder that refused a null line, so its `where` is `<path>:<int>`) has its
+    `where` without one trailing `:<digits>`, or the whole `where` when there is none. Such a row cannot show whether
+    a path ending in `:<digits>` had a line; it is read as lined. A row that has the key never has a digit suffix of
+    its path read, so path `a:3` with a null line and path `a` on line 3 are two rows. The same rule, path and
+    message on the same work order count once; the line does not count. A deduped finding sends nothing again.
   - **Kind `security`.** `state` `open`, `closed` and `reason` null. After the lock is released it is raised through
     `security_fix_forward` with about `work orders <wo>` and fix `codeteam-land <m> squash <zone> --fixes <id>` under
     `[land] v55`, else `codeteam-land <m> land <wo> --fixes <id>`: one FIX-FORWARD REQUEST to the zone's coordinator,
