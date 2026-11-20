@@ -6780,8 +6780,8 @@ def cmd_migrate(team, a):
         bad, n = [], 0
 
         def read_git(tree, *args):
-            # None when git fails or cannot be run, never a raise: the reland record is saved before the revert and a
-            # rerun skips it, so a read that died here would leave the item with no line, no NOTE and no second try
+            # None when git fails or cannot be run (OSError), so the caller reports the unreadable tree with its own
+            # line and NOTE: the reland record is saved before the revert and a rerun skips it, so no second try follows
             try:
                 g = git(tree, *args, check=False)
             except OSError:
