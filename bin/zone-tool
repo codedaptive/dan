@@ -732,6 +732,19 @@ def _print_review_finding(f):
         print(f"          |   {l}")
 
 
+def _print_review_fail(r, counted):
+    """One review FAIL's line, counted or why not, then each of its findings that is an object."""
+    if counted:
+        print(f"          FAIL {r.get('time')} counted")
+    else:
+        security = " security" if r.get("security") is True else ""
+        print(f"          FAIL {r.get('time')} {r.get('review')}{security} (not counted)")
+    findings = r.get("findings")
+    for f in findings if isinstance(findings, list) else []:
+        if isinstance(f, dict):
+            _print_review_finding(f)
+
+
 def _print_review_unit(unit, fails, grants, spent, log):
     """One unit's block: its counted FAILs (review "counted", not security) against its grants and spends, each FAIL
     with its findings, then each grant and spend logged under "review <unit>"."""
@@ -739,15 +752,7 @@ def _print_review_unit(unit, fails, grants, spent, log):
     counted = [r.get("review") == "counted" and r.get("security") is not True for r in fails]
     print(f"{key}: {sum(counted)} counted FAIL(s), {grants.get(key, 0)} grant(s), {spent.get(key, 0)} spent")
     for r, is_counted in zip(fails, counted):
-        if is_counted:
-            print(f"          FAIL {r.get('time')} counted")
-        else:
-            security = " security" if r.get("security") is True else ""
-            print(f"          FAIL {r.get('time')} {r.get('review')}{security} (not counted)")
-        findings = r.get("findings")
-        for f in findings if isinstance(findings, list) else []:
-            if isinstance(f, dict):
-                _print_review_finding(f)
+        _print_review_fail(r, is_counted)
     for e in log:
         if e.get("key") != key:
             continue
@@ -757,25 +762,30 @@ def _print_review_unit(unit, fails, grants, spent, log):
             print(f"          grant {e.get('time')} by {e.get('by')}: {e.get('reason')}")
 
 
+def _review_guard_parts(g):
+    """The guard file's review FAILs, grants, spends and log entries, as (fails, grants, spent, log). A top-level
+    "reviews", "log", "grants" or "spent" of the wrong type is read as empty; a review or log entry that is not an
+    object, or a review whose "unit" is not a non-empty string, is skipped."""
+    reviews, log, grants, spent = ((g[k] if isinstance(g[k], t) else t())
+                                   for k, t in (("reviews", list), ("log", list), ("grants", dict), ("spent", dict)))
+    fails = [r for r in reviews
+             if isinstance(r, dict) and isinstance(r.get("unit"), str) and r["unit"] and r.get("verdict") == "FAIL"]
+    return fails, grants, spent, [e for e in log if isinstance(e, dict)]
+
+
 def _print_review_guards(root):
     """Each unit, by name, with a review FAIL, a review grant or a review spend in the guard file: its block
-    (_print_review_unit). A value of the wrong shape, or an entry that is not an object, is skipped. Prints nothing
-    when the guard file's git dir cannot be found."""
+    (_print_review_unit). A top-level "reviews", "log", "grants" or "spent" of the wrong type is read as empty; a
+    review, finding or log entry that is not an object, or a review whose "unit" is not a non-empty string, is
+    skipped (_review_guard_parts, _print_review_fail). Prints nothing when the guard file's git dir cannot be
+    found."""
     try:
         g = _guards_load(root)
     except (subprocess.CalledProcessError, OSError):
         return
-    if not isinstance(g, dict):
-        return
-    reviews = g.get("reviews") if isinstance(g.get("reviews"), list) else []
-    log = g.get("log") if isinstance(g.get("log"), list) else []
-    grants = g.get("grants") if isinstance(g.get("grants"), dict) else {}
-    spent = g.get("spent") if isinstance(g.get("spent"), dict) else {}
-    fails = [r for r in reviews
-             if isinstance(r, dict) and isinstance(r.get("unit"), str) and r["unit"] and r.get("verdict") == "FAIL"]
+    fails, grants, spent, log = _review_guard_parts(g)
     units = {r["unit"] for r in fails}
     units |= {k[len("review "):] for k in [*grants, *spent] if k.startswith("review ")}
-    log = [e for e in log if isinstance(e, dict)]
     for unit in sorted(units):
         _print_review_unit(unit, [r for r in fails if r["unit"] == unit], grants, spent, log)
 
@@ -1567,11 +1577,15 @@ GUARD_FILE = "codeteam-test-guards.json"
 
 
 def _guards_load(root):
-    p = git_dir(root) / GUARD_FILE
+    """The guard file with every key present: a loaded object's keys over the defaults, so a file that holds only the
+    hook's keys ("reviews", "spent") still has "checks", "whole", "grants" and "log". A missing or unreadable file,
+    or one that is not a JSON object, gives the defaults. Built fresh each call: callers mutate the result."""
+    defaults = {"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [], "spent": {}}
     try:
-        return json.loads(p.read_text())
+        loaded = json.loads((git_dir(root) / GUARD_FILE).read_text())
     except (OSError, ValueError):
-        return {"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [], "spent": {}}
+        return defaults
+    return {**defaults, **loaded} if isinstance(loaded, dict) else defaults
 
 
 def _guards_save(root, g):

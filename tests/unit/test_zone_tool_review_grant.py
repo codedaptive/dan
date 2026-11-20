@@ -239,3 +239,60 @@ def test_status_git_dir_failure_still_prints_record(zt, status, pass_record, mon
     monkeypatch.setattr(zt, "git_dir", fail_git_dir)
     assert zt.cmd_test_status([]) == 0
     assert capsys.readouterr().out == "PASS    11-14 12:00  matches current code  k\n"
+
+
+def test_status_skips_non_string_review_units(zt, status, pass_record, capsys):
+    status.write_text(json.dumps({"reviews": [
+        {"unit": "u", "review": "counted", "verdict": "FAIL", "security": False,
+         "time": "t1", "findings": [{"where": "bin/x:1", "reason": "code-wrong", "kind": None, "text": "oops"}]},
+        {"unit": ["u"], "review": "counted", "verdict": "FAIL", "security": False, "time": "t2"},
+        {"unit": 3, "review": "counted", "verdict": "FAIL", "security": False, "time": "t3"},
+    ]}))
+    assert zt.cmd_test_status([]) == 0
+    assert capsys.readouterr().out == (
+        "review u: 1 counted FAIL(s), 0 grant(s), 0 spent\n"
+        "          FAIL t1 counted\n"
+        "          | bin/x:1 Reason: code-wrong\n"
+        "          |   oops\n"
+        "PASS    11-14 12:00  matches current code  k\n"
+    )
+
+
+def test_review_grant_preserves_reviews_only_guard_file(zt, tmp_path, guards):
+    guards.write_text(json.dumps({"reviews": [
+        {"unit": "u", "review": "counted", "verdict": "FAIL", "security": False, "time": "t1", "findings": []},
+    ]}))
+    assert zt.cmd_grant([str(tmp_path), "review", "u", "--reason", "why"]) == 0
+    data = json.loads(guards.read_text())
+    assert data["grants"] == {"review u": 1}
+    assert data["log"] == [
+        {"time": "2026-11-20T12:00:00+00:00", "key": "review u", "reason": "why", "by": "Coord"},
+    ]
+    assert data["reviews"] == [
+        {"unit": "u", "review": "counted", "verdict": "FAIL", "security": False, "time": "t1", "findings": []},
+    ]
+
+
+def test_review_grant_preserves_spent_only_guard_file(zt, tmp_path, guards):
+    guards.write_text(json.dumps({"spent": {"review u": 1}}))
+    assert zt.cmd_grant([str(tmp_path), "review", "u", "--reason", "why"]) == 0
+    data = json.loads(guards.read_text())
+    assert data["grants"] == {"review u": 1}
+    assert data["log"] == [
+        {"time": "2026-11-20T12:00:00+00:00", "key": "review u", "reason": "why", "by": "Coord"},
+    ]
+    assert data["spent"] == {"review u": 1}
+
+
+def test_guards_load_adds_defaults_to_reviews_only_file(zt, tmp_path, guards):
+    guards.write_text(json.dumps({"reviews": []}))
+    assert zt._guards_load(tmp_path) == {
+        "checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [], "spent": {},
+    }
+
+
+def test_guards_load_defaults_for_json_list(zt, tmp_path, guards):
+    guards.write_text(json.dumps([1]))
+    assert zt._guards_load(tmp_path) == {
+        "checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [], "spent": {},
+    }

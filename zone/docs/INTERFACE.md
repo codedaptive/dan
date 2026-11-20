@@ -944,13 +944,14 @@ older files load. `"reviews"` is a list appended by cli's change-reviewer PostTo
 `{"unit": str, "review": "counted"|"join"|"resume", "verdict": "PASS"|"FAIL", "security": bool, "findings": list,
 "time": ISO-8601}`, with `unit` whitespace-collapsed. Each finding is `{"where": "file:line", "reason": str, "kind":
 str|null, "text": str}`; a finding of kind `security` also has `"severity"` (1, 2 or 3) and `"owner"` (the worktree's
-zone). A PASS has `"findings": []`. `security` is true when every finding is of kind `security`; such a FAIL never
-counts. Review grants live in the `"grants"` map under the key `review <unit>`; each grant appends `{"time", "key",
+zone). A PASS has `"findings": []`. `security` is true on a FAIL whose every finding is of kind `security`, else false;
+such a FAIL never counts. Review grants live in the `"grants"` map under the key `review <unit>`; each grant appends `{"time", "key",
 "reason", "by"}` to `"log"`, where `by` is `CODETEAM_SESSION`, else `?`. Spends live in the top-level `"spent"` map
 under the same key: cli's PreToolUse hook adds 1 when it lets a counted review past the limit and logs `{"time", "key",
 "spent": true}`. zone-tool reads both maps and saves them as loaded; of the review fields it changes only `"grants"` and `"log"`. Writers re-read the file, then replace it
-atomically (a temporary file, then `os.replace`). zone-tool's default for a missing or unreadable file includes
-`"reviews": []` and `"spent": {}`.
+atomically (a temporary file, then `os.replace`). zone-tool loads a file that holds
+only some keys (only `"reviews"` or `"spent"`, say) with the missing ones at their defaults; a missing or unreadable
+file, or one that is not a JSON object, loads as the defaults, which include `"reviews": []` and `"spent": {}`.
 
 The hook's rule is cli's; zone-tool only prints the counts: a counted review of `<unit>` is refused when its counted
 FAILs (review `"counted"`, verdict `"FAIL"`, `security` false) number 3 or more and `grants["review <unit>"]` <=
