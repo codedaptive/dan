@@ -1,8 +1,8 @@
 """A staff session stopped by the missing-agent check is started again once, resuming, with no mail waiting (work
 order staff-agent-resume). Unit tests: the real check_agents, plan and start_or_hold over a fake runtime whose stop
-and start write only the record fields check_agents, plan and start_or_hold read, as Runtime.stop and Runtime.start
-write them; check_agents' file readers are patched over an in-memory agent file and transcript (as
-test_check_agents does)."""
+and start write only the record fields check_agents, plan and start_or_hold read (plus stop_reason, which
+confirm_exit reads), as Runtime.stop and Runtime.start write them; check_agents' file readers are patched over an
+in-memory agent file and transcript (as test_check_agents does)."""
 import datetime as dt
 import importlib
 import sys
@@ -69,8 +69,8 @@ class FakeRuntime:
 
     def start(self, s, st, resume=False):
         # The fields scheduler.py's Runtime.start writes into the new start's record; its clearing of
-        # wake_requested is what keeps the resume to one start (no unit test of Runtime.start exists without a real
-        # store: test_v2's start tests are integration only).
+        # wake_requested is what keeps the resume to one start (test_v2's
+        # KilledStartTests.test_start_clears_wake_request checks that on the real Runtime.start).
         self.starts.append((s.key, resume))
         st.setdefault(s.key, {}).update({"starting_at": self.clock, "awaiting_turn": False, "wake_requested": None,
                                          "first_turn_seen": False, "stopping_at": None, "stop_reason": None})
