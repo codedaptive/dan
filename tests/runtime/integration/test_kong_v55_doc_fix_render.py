@@ -299,3 +299,15 @@ def test_v5_zone_fixes_replace_list_row(codeteam, role_team, monkeypatch):
     )
     assert "{{" not in text
     assert "}}" not in text
+
+
+def test_v55_zone_squash_fixes_adds_row(zone_text):
+    row = (
+        "| A squash that fixes findings | `/fixture/tools/bin/codeteam-land /fixture/team.toml squash cli --fixes "
+        "<finding id or slow#N> [--fixes <...>] [-m <message>]` (`--fixes` repeats, one per finding or slow-tests "
+        "follow-up, and adds to the list the change already carries; a rework keeps that list; exit 1: not open, "
+        "nothing moved; an id is closed only when the squash publishes, printing `closed <id> (fixed by <change ID>)`) |"
+    )
+    assert row in zone_text
+    assert "{{" not in zone_text
+    assert "}}" not in zone_text
