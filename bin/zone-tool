@@ -1716,7 +1716,8 @@ def guard_run(root, key, tree_hash, joined):
 def cmd_grant(args):
     """zone-tool grant <worktree> <key> --reason TEXT: one more whole run of <key> in that request worktree.
     zone-tool grant <worktree> review <unit> --reason TEXT: one more change review of <unit> there (key
-    "review <unit>"). Both are the coordinator's call, logged in the worktree's guard file and printed by test-status."""
+    "review <unit>"). Both are the coordinator's call and logged in the worktree's guard file; test-status prints
+    the review grants and their log entries."""
     if len(args) < 4 or "--reason" not in args:
         usage_error("usage: zone-tool grant <worktree> <key> --reason TEXT")
     i = args.index("--reason")
