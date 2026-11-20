@@ -11,7 +11,7 @@ _CREW_DOCS = ("docs/design/", "rules/")
 
 def doc_fix_crew_docs(team: Team, paths: list[str]) -> list[str]:
     """The paths, in their order and once each, that are crew documents: documents (the team's docs_only_suffixes,
-    default .md) under _CREW_DOCS that are not code-read documents (code_read_docs), which doc-fix refuses as code."""
+    default .md) under _CREW_DOCS, less the code-read documents (code_read_docs; doc-fix refuses those as code)."""
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     code_read = set(host.code_read_docs(team, paths))
     crew = [path for path in paths if path not in code_read and path.endswith(docs) and path.startswith(_CREW_DOCS)]
