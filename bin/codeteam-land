@@ -6800,10 +6800,9 @@ def cmd_migrate(team, a):
                 git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), env=env)
                 n += 1
             else:
-                # No REVERT_HEAD does not say the tree holds nothing: a clean revert whose commit then fails (a
-                # failing signer; Kong #6965 reproduced it) leaves none, with its change staged. So a staged index
-                # with no REVERT_HEAD counts as applied, and only an index that still matches HEAD never started:
-                # revert stages what it applies, so an unstaged worktree change is not the revert's.
+                # A revert in progress (REVERT_HEAD) or a staged index with no REVERT_HEAD counts as applied; only an
+                # index that still matches HEAD never started. Revert stages what it applies, so an unstaged worktree
+                # change is not the revert's.
                 in_progress = (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists()
                 staged = bool(out(rec["tree"], "diff", "--cached", "--name-only"))
                 if in_progress or staged:
