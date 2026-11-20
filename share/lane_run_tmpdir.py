@@ -3,7 +3,8 @@
 `zone-tool test-one` runs its pytest and .sh children inside it. Side-by-side runs sharing one TMPDIR would share
 pytest's $TMPDIR/pytest-of-<user>/pytest-current, and one run's cleanup would remove that folder while another run
 still writes in it. With a folder per run, each pytest keeps its own pytest-of-<user> tree.
-Builds keep the caller's TMPDIR: daemons a build starts (sccache) and SwiftPM's build-folder locks live there.
+A build run outside test-one keeps the caller's TMPDIR, since daemons a build starts (sccache) and SwiftPM's
+build-folder locks live there; a build a test-one child starts gets the run's folder.
 The prefix "zt-" is short because macOS caps a unix socket path at 104 bytes, and a socket made under TMPDIR must
 still fit.
 """
