@@ -17,6 +17,7 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              holding P plus the zone's deps' paths and [land] root_files
                                              (orc: P only; default: the zone folder's paths)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
+  codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files
                                              and deps entries added since its cut (else a no-op)
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
@@ -78,6 +79,7 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                                  of misfiled tests into integration or validation (D574, D576)
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
   codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones
+  codeteam-land MANIFEST keep-sync BRANCH        [land] v55: fast-forward a branch_keep branch (not the base) to origin's copy
   codeteam-land MANIFEST finding CHANGE --zone Z --where W --severity 1|2|3 --kind K --what TEXT [--belongs B]
                                              [land] v55: a finding on a published change (its ID or a unique prefix),
                                              sent to the zone's coordinator to fix in its next squash; or
@@ -7085,6 +7087,7 @@ def main(argv):
                         "description (omitted: kept)")
     p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
+    p = sp.add_parser("fix-folder"); p.add_argument("change")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
     p.add_argument("--with-fix", metavar="FIX", default=None,
                    help="the fix change on top of the reviewed squash, recorded before it is folded")
@@ -7104,6 +7107,7 @@ def main(argv):
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
     sp.add_parser("accept-positions")
+    p = sp.add_parser("keep-sync"); p.add_argument("branch")
     sp.add_parser("alpha-install")
     p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
     p.add_argument("--reason", required=True)
@@ -7134,9 +7138,11 @@ def main(argv):
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
      "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
      "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
+     "fix-folder": cmd_fix_folder,
      "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+     "keep-sync": cmd_keep_sync,
      "alpha-install": cmd_alpha_install,
      "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,

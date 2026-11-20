@@ -64,6 +64,8 @@ _divergent = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().wi
 Divergent = _divergent.Divergent
 sparse_list = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name("codeteam_jj_sparse_list.py"), globals()).sparse_list
 fix_diff = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name("codeteam_jj_fix_diff.py"), globals()).fix_diff
+current_commit = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name("codeteam_jj_current_commit.py"), globals()).current_commit
+fix_folder = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name("codeteam_jj_fix_folder.py"), globals()).fix_folder
 
 
 def _run(command, args, cwd, config, run, *, config_home=False):

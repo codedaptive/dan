@@ -108,7 +108,7 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
         "comment-integrity subagent",
         "test-mover helper",
         "first review is the whole review",
-        "finding graders",
+        "The graders that checked your draft run in the lead's Kong check, before the work reaches you.",
         "one full list",
         "the code findings alone",
         "a doc test, a Python docstring, a compiled snippet",
@@ -136,6 +136,10 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
 )
 def test_v55_kong_doc_fix_text(kong_text, required):
     assert required in kong_text
+
+
+def test_v55_kong_review_names_no_finding_graders(kong_text):
+    assert "finding grader" not in kong_text.lower().replace("-", " ")
 
 
 @pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "9ca6b4a5", "S-61", "S-62", "S-63", "S-64"])

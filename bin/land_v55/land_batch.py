@@ -37,10 +37,7 @@ def _land_member(team: Team, change_id: str, cfg: Path, conflicted: list[str] | 
     """Land one member and print what happened; its folder and member entry ({change_id, commit, zone, position,
     changed: the files its own commit changes}), or None when it was skipped or conflicted."""
     try:
-        zone = next((z for z in host.v55_zones(team)
-                     if (team.root / "zwt" / z).is_dir() and host.zone_squash(team, z, cfg) == change_id), None)
-        if zone is None:
-            host.die(f"land-change {change_id}: no zone's squash record holds {change_id}")
+        zone = host.zone_for_squash(team, change_id, cfg, f"land-change {change_id}")
         folder, current, landing = host.land_under_zit_lock(team, change_id, change_id, zone, cfg)
     except SystemExit:
         print(f"skipped {change_id}: it waits for the next batch")

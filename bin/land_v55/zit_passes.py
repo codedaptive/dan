@@ -2,9 +2,6 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# The log lines that say what ran and how it ended: cargo's "Running <binary>" and "test result:", XCTest's
-# "Executed N tests", pytest's "N passed" and "N failed".
-_SUMMARY = r"^\s*Running |test result:|Executed \d+ tests?|\b\d+ (passed|failed)\b"
 # make's error when the Makefile has no such target, in each quoting GNU make uses (`x', 'x', ‘x’).
 _NO_TEST_TARGET = r"No rule to make target [`'‘]test-one['’]"
 # The names make looks for, in its order.
@@ -112,8 +109,10 @@ def _holds(d: str, owned: list[str]) -> bool:
 
 def _print_records(folder: Path, start: float) -> tuple[list[str | None], list[str]]:
     """Print each test record in folder written at or after start, by key: `    no tests` for a NO TESTS record, else
-    its log's summary lines, or its counts when the log is missing. A record that is not JSON is skipped. Return each
-    printed record's result, and the keys of the FAIL records whose log says make found no test-one target."""
+    its log's lines from zit_log_lines (plain summaries, then each failing file of a FAIL), or, when the log is missing,
+    its counts and then a `failing: <file>` line for each of its failing_files. A record that is not JSON is skipped.
+    Return each printed record's result, and the keys of the FAIL records whose log says make found no test-one
+    target."""
     records = []
     for path in folder.glob(".test-record-*.json"):
         # Only this zit's own runs: team_env sets ZONE_TEST_ONE_FLAGS empty, so zone.mk's `?= --cached --single` does not
@@ -135,9 +134,9 @@ def _print_records(folder: Path, start: float) -> tuple[list[str | None], list[s
         try:
             text = (path.parent / record["log"]).read_text()
         except FileNotFoundError:
-            lines = record["counts"]
+            lines = record["counts"] + [f"failing: {file}" for file in record.get("failing_files", [])]
         else:
-            lines = [line.strip() for line in text.splitlines() if host.re.search(_SUMMARY, line)]
+            lines = host.zit_log_lines(text, record.get("result") == "FAIL")
             if record.get("result") == "FAIL" and host.re.search(_NO_TEST_TARGET, text):
                 no_target.append(record["key"])
         for line in lines:
