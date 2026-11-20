@@ -1,6 +1,6 @@
 """The fields a reviewing or running subagent's return lacks, by the shape its agent file asks for.
 
-Bob's ruling, Tatertot Stage 4 §4.3: a return without its fields is named to the lead at once, so it asks again
+The designer's spec, Tatertot Stage 4 §4.3: a return without its fields is named to the lead at once, so it asks again
 instead of acting on a guess. The count behind it (workcrews/cli/ledger/reports/tt4-return-fields-count.md) found
 589 of 12,980 returns lacking fields. Six agents have a fixed return shape; every other agent gets []. Verdict
 words are the uppercase words the agent files define, matched case-sensitively as whole words, so prose such as
@@ -70,7 +70,8 @@ def _has_commit(text: str) -> bool:
 
 
 def _request_lead(text: str, brief: str) -> list[str]:
-    # team/claude/agents/request-lead.md:74: return once with the verdict and the commits (or why there are none).
+    # team/claude/agents/request-lead.md:74: return once: the verdict, the receipts, the commits; the spec's
+    # "or why none" is also accepted.
     return _lacking([("the commit, or why none", _has_commit(text)),
                      ("a verdict", bool(LEAD_VERDICT.search(text)))])
 

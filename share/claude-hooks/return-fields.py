@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """PostToolUse on Agent and Task: a completed subagent return that lacks the fields its agent file asks for is
-named to the caller as additional context (Bob's ruling, Tatertot Stage 4 §4.3).
+named to the caller as additional context (the designer's spec, Tatertot Stage 4 §4.3).
 
-The count in workcrews/cli/ledger/reports/tt4-return-fields-count.md found 589 of 12,980 returns lacking fields;
-the lead then acted on a guess. Naming the missing fields at once lets it ask the subagent again. The hook only
+The count in workcrews/cli/ledger/reports/tt4-return-fields-count.md found 589 of 12,980 returns lacking fields.
+Naming the missing fields at once lets the lead ask the subagent again. The hook only
 adds context, never blocks, and prints nothing for any input it cannot read: a fault here must not fail the call."""
 import json
 import re
