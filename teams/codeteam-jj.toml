@@ -63,6 +63,7 @@ owns = ["bin/codeteam", "bin/land_v55/session", "bin/codeteam-type-all", "bin/co
         "roles",
         "share/claude-hooks", "share/codeteam_tmux_terminal_start.py",
         "share/mcp-codegraph.json", "share/com.bob.ssh-agent-link.plist",
+        "share/codeteam_cli_*.py",   # bin/codeteam's split-out modules (small-files rule; cli #7421)
         "tests/run.sh", "tests/runtime",
         "README.md"]
 # bin/codeteam names codeteam-land in the role texts; zone-guard.py imports share/lane_walls.py and lane_own_owns.py.
