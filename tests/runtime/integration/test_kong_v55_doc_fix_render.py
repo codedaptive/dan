@@ -64,6 +64,10 @@ def kong_text(codeteam, role_team):
 
 @pytest.fixture
 def zone_text(codeteam, role_team, monkeypatch):
+    return render_zone(codeteam, role_team, monkeypatch)
+
+
+def render_zone(codeteam, role_team, monkeypatch):
     role_team.lane_channel = lambda name: role_team.root / name / "channel"
     role_team.lane_class_of = lambda name: ("", "", "coder")
     role_team.unit_wt = lambda name, feature: role_team.root / name / feature
@@ -239,3 +243,19 @@ def test_v54_kong_renders_legacy_landing_template(codeteam, role_team):
     text = (role_team.home / "roles" / "Kong.md").read_text()
     assert "Stage 3: review before landing" in text
     assert "comment-integrity subagent" not in text
+    assert (
+        "a test moved into the unit group, a role text under `roles/`, which the code reads, or a spec or rule `.md` "
+        "file under `docs/design/` or `rules/`); record that as a code finding (D574, D576): it goes back." in text
+    )
+    assert "{{" not in text
+
+
+def test_v5_zone_doc_fix_refuses_role_and_spec_text(codeteam, role_team, monkeypatch):
+    role_team.m = {"land": {"enabled": True}}
+    text = render_zone(codeteam, role_team, monkeypatch)
+    assert (
+        "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
+        "group, a role text under `roles/`, which the code reads, or a spec or rule `.md` file under `docs/design/` "
+        "or `rules/`): Kong records a finding in one of those as a code finding, and it comes back to you." in text
+    )
+    assert "{{" not in text
