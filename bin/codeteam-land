@@ -78,6 +78,7 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                                  of misfiled tests into integration or validation (D574, D576)
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
   codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones
+  codeteam-land MANIFEST keep-sync BRANCH        [land] v55: fast-forward a branch_keep branch (not the base) to origin's copy
   codeteam-land MANIFEST finding CHANGE --zone Z --where W --severity 1|2|3 --kind K --what TEXT [--belongs B]
                                              [land] v55: a finding on a published change (its ID or a unique prefix),
                                              sent to the zone's coordinator to fix in its next squash; or
@@ -7087,6 +7088,7 @@ def main(argv):
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
     sp.add_parser("accept-positions")
+    p = sp.add_parser("keep-sync"); p.add_argument("branch")
     sp.add_parser("alpha-install")
     p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
     p.add_argument("--reason", required=True)
@@ -7120,6 +7122,7 @@ def main(argv):
      "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+     "keep-sync": cmd_keep_sync,
      "alpha-install": cmd_alpha_install,
      "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,

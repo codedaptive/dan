@@ -118,7 +118,7 @@ FILES = (
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1)
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
-    "cmd_accept_positions",
+    "cmd_accept_positions", "cmd_keep_sync",
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
