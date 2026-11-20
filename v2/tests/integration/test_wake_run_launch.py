@@ -85,3 +85,15 @@ def test_wake_run_launches_without_timeout_and_notifies_output(stdout, stderr, e
     run.assert_called_once_with([sys.executable, str(plugin.CODETEAM2), "launch", MANIFEST, AGENT],
                                 capture_output=True, text=True, timeout=None)
     notify.assert_called_once_with("codeteam launch", expected)
+
+
+@pytest.mark.parametrize("rest", [[MANIFEST, AGENT, "extra"], [MANIFEST]], ids=["extra", "missing"])
+def test_wake_run_rejects_wrong_argument_count_without_launching(rest):
+    result = subprocess.CompletedProcess([], 0, stdout="launched", stderr="")
+    with mock.patch.object(plugin.subprocess, "run", return_value=result) as run, \
+            mock.patch.object(plugin, "notify") as notify:
+        with pytest.raises(ValueError):
+            plugin.main(["wake-run", *rest])
+
+    run.assert_not_called()
+    notify.assert_not_called()
