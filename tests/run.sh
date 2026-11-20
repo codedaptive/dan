@@ -196,7 +196,7 @@ check "Kong's spec authority names the designer" "grep -q 'from Bob, Designer-Te
 check "READY deciders named" "grep -q 'Orc-Moot, Nagatha, Kong all post READY' $R/team/roles/Kong.md"
 check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebrew/bin' $R/team/launch/AKit.sh"
 check "assistants get the say command and [codeteam] delivery, no watcher" "grep -q 'say .*moot.toml Kong Kong <TYPE> <TO>' $R/team/roles/Kong.md && grep -q 'say .*moot.toml Backporter Backporter <TYPE> <TO>' $R/team/roles/Backporter.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Kong.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Backporter.md && grep -q 'Run no watcher' $R/team/roles/Kong.md && grep -q 'Run no watcher' $R/team/roles/Backporter.md"
-check "Backporter ships develop" "grep -q 'You push .develop. to GitHub' $R/team/roles/Backporter.md"
+check "Backporter's standing orders are BACKPORTER.md in its working folder" "grep -q 'Your standing orders are .BACKPORTER.md. in your working folder' $R/team/roles/Backporter.md"
 check "Backporter reports a refused call as one REQUEST to its orchestrator, text BLOCKED, then stops" "grep -q 'say .*moot[.]toml Backporter Backporter REQUEST Orc-Moot \"BLOCKED <step>: <the refusal text, verbatim>\"., then stop' $R/team/roles/Backporter.md"
 check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
 # --- claude relink (S-11): a render re-runs provision_claude for every session dir, quietly. The team's claude home gets its
