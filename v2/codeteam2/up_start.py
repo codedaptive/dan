@@ -1,4 +1,4 @@
-"""up's start of one session, waiting first while another session's start holds it."""
+"""up's and launch's start of one session, waiting first while another session's start holds it."""
 from collections.abc import Callable
 import time
 
