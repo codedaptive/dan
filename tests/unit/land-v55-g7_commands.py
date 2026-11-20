@@ -43,15 +43,29 @@ def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path
     monkeypatch.setattr(cl, "reach", reach)
     monkeypatch.setattr(cl, "zone_steps", steps)
     result = cl.g7_commands(team, tmp_path, "base", ["app/a.py"])
-    assert result == [{"step": "tests app (app)", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land )"}]
+    assert result == [{"step": "tests app (app)", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land\n)"}]
     assert capsys.readouterr().out == (f"G7: run these commands in {tmp_path}, and only these:\n"
-                                      "  ( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land )\n")
+                                      "--- G7 step 1 of 1: tests app (app) ---\n"
+                                      "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land\n)\n"
+                                      "--- end of G7 step 1 ---\n")
     reach.assert_called_once_with(team, tmp_path, ["app/a.py"], base="base")
     steps.assert_called_once_with(team, tmp_path, ["app"], ["app/a.py"], in_scope=cl.in_scope,
                                   zone_tests=cl.zone_tests, test_folders=cl.test_folders, rit_roots=cl.rit_roots,
                                   lane_rec=cl.lane_rec, lane_test_key=cl.lane_test_key,
                                   repo_integration_steps=cl.repo_integration_steps,
                                   zone_tool=str(cl.HERE / "zone-tool"), test_template=cl.TEST_TEMPLATE)
+
+
+def test_multiline_command_is_printed_verbatim_between_markers(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
+    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "make test # why")]))
+    cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"])
+    assert capsys.readouterr().out == (
+        f"G7: run these commands in {tmp_path}, and only these:\n"
+        "--- G7 step 1 of 1: test app ---\n"
+        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make test # why\n)\n"
+        "--- end of G7 step 1 ---\n"
+    )
 
 
 def test_changed_test_file_reaches_as_itself_and_no_steps_prints_none(monkeypatch, tmp_path, capsys):
@@ -69,13 +83,17 @@ def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "test-command")]))
     assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
-        {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command )"},
-        {"step": "test app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; test-command )"},
+        {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)"},
+        {"step": "test app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; test-command\n)"},
     ]
     assert capsys.readouterr().out == (
         f"G7: run these commands in {tmp_path}, and only these:\n"
-        "  ( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command )\n"
-        "  ( export GROUP=integration CODETEAM_TEST_GROUP=integration; test-command )\n"
+        "--- G7 step 1 of 2: check app ---\n"
+        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)\n"
+        "--- end of G7 step 1 ---\n"
+        "--- G7 step 2 of 2: test app ---\n"
+        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; test-command\n)\n"
+        "--- end of G7 step 2 ---\n"
         "G7: a failing check step prints each finding as <path>:<line> ...; give each such line to land-verdict fail as a --failure; "
         "a check step that prints \"the check could not run:\" names no code: hold the verdict and tell the orchestrator\n"
     )
@@ -86,7 +104,7 @@ def test_check_only_is_returned(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
     assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
-        {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command )"}]
+        {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)"}]
     assert "no integration tests reach" not in capsys.readouterr().out
 
 

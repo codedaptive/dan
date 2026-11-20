@@ -36,7 +36,7 @@ with patch.dict(os.environ, isolated_env(ROOT / "unused-home"), clear=True):
 
 
 @pytest.fixture
-def commands(tmp_path, capsys):
+def commands(tmp_path, capsys, request):
     repo = tmp_path / "repo"
     for crate in ("store", "sync", "app"):
         folder = repo / "crates" / crate
@@ -58,7 +58,7 @@ worktree_root = "{tmp_path / 'team'}"
 enabled = true
 v55 = true
 check = ""
-test = "make --no-print-directory zone-test-one DIR={{dir}} CLASS={{cls}}"
+test = "make --no-print-directory zone-test-one DIR={{dir}} CLASS={{cls}}{getattr(request, 'param', '')}"
 rit_selector = "rit_"
 [land.contracts]
 "crates/store/src/schema/*.rs" = ["sync"]
@@ -75,12 +75,10 @@ owns = ["crates/sync", "crates/app/tests/sync"]
         team = cl.Team(manifest, create=True)
         steps = cl.g7_commands(team, repo, "base", ["crates/store/src/schema/nodes.rs"])
     printed = capsys.readouterr().out.splitlines()
-    assert printed == [f"G7: run these commands in {repo}, and only these:",
-                       *[f"  {step['command']}" for step in steps]]
     by_name = {step["step"]: step["command"] for step in steps}
     assert set(by_name) == {"tests store (crates/store)", "rits sync (crates/app/tests/sync)"}
     assert "CODETEAM_RIT_SELECTOR=rit_" in by_name["rits sync (crates/app/tests/sync)"]
-    return repo, by_name
+    return repo, by_name, printed
 
 
 @pytest.fixture
@@ -98,10 +96,33 @@ def make_env(tmp_path):
     return env
 
 
+def test_g7_prints_commands_verbatim_between_markers(commands):
+    repo, _, printed = commands
+    assert printed == [f"G7: run these commands in {repo}, and only these:",
+                       "--- G7 step 1 of 2: tests store (crates/store) ---",
+                       "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=crates/store CLASS=land", ")",
+                       "--- end of G7 step 1 ---",
+                       "--- G7 step 2 of 2: rits sync (crates/app/tests/sync) ---",
+                       "( export GROUP=integration CODETEAM_TEST_GROUP=integration; export CODETEAM_RIT_SELECTOR=rit_; make --no-print-directory zone-test-one DIR=crates/app/tests/sync CLASS=land CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'", ")",
+                       "--- end of G7 step 2 ---"]
+
+
+@pytest.mark.parametrize("commands", [" # why"], indirect=True)
+@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
+def test_g7_trailing_comment_runs_with_isolated_environment(shell, commands, make_env, tmp_path):
+    repo, steps, _ = commands
+    leakfile = tmp_path / "leak"
+    line = steps["tests store (crates/store)"] + '; printf "%s|%s" "${GROUP-}" "${CODETEAM_TEST_GROUP-}" > ' + shlex.quote(str(leakfile))
+    result = subprocess.run([shell, "-c", line], cwd=repo, env=make_env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert Path(make_env["OUTPUT_FILE"]).read_text().splitlines() == ["integration", "integration", ""]
+    assert leakfile.read_text() == "|"
+
+
 @pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
 @pytest.mark.parametrize("step,selector", [("tests store (crates/store)", ""), ("rits sync (crates/app/tests/sync)", "rit_")])
 def test_g7_make_receives_integration_environment(shell, step, selector, commands, make_env):
-    repo, steps = commands
+    repo, steps, _ = commands
     subprocess.run([shell, "-c", steps[step]], cwd=repo, env=make_env, check=True)
     assert Path(make_env["OUTPUT_FILE"]).read_text().splitlines() == ["integration", "integration", selector]
 
@@ -109,7 +130,7 @@ def test_g7_make_receives_integration_environment(shell, step, selector, command
 @pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
 @pytest.mark.parametrize("step", ["tests store (crates/store)", "rits sync (crates/app/tests/sync)"])
 def test_g7_environment_does_not_leak_to_caller(shell, step, commands, make_env, tmp_path):
-    repo, steps = commands
+    repo, steps, _ = commands
     leakfile = tmp_path / "leak"
     line = steps[step] + '; printf "%s|%s" "${GROUP-}" "${CODETEAM_TEST_GROUP-}" > ' + shlex.quote(str(leakfile))
     subprocess.run([shell, "-c", line], cwd=repo, env=make_env, check=True)
@@ -118,7 +139,7 @@ def test_g7_environment_does_not_leak_to_caller(shell, step, commands, make_env,
 
 @pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
 def test_g7_command_preserves_failure_status(shell, commands, make_env):
-    repo, steps = commands
+    repo, steps, _ = commands
     make_env["MAKE_EXIT"] = "3"
     result = subprocess.run([shell, "-c", steps["tests store (crates/store)"]], cwd=repo, env=make_env)
     assert result.returncode == 3

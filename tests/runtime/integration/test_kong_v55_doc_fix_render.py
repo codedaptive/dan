@@ -105,6 +105,43 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
 @pytest.mark.parametrize(
     "required",
     [
+        "A comment-only request does not go through the crew",
+        "including a fix-forward for a comment or doc finding",
+        "a directive comment (a lint allow, a type-checker or formatter pragma, a shebang) is code",
+        "is not comment-only, since its words govern work",
+        "one comment-integrity run makes the edit in its request folder, and the change goes up as SPEC v5.5 §4 step 5 says",
+        "the lead's Kong check (`spec-guard-check`) does not run",
+        "G1 and G2 do not run, nor G1 again at the join",
+        "A comment-integrity FAIL, a join conflict, or a G4 failure traced to the change makes it an ordinary request",
+        "Kong's G5 review of the zone's squash still reads it like any other change",
+        "The zone's squash skips G7 only when every change in it is comment or doc only",
+        "folded into a squash that holds code, it goes through G7",
+        "2. **G1, G2:** none for a comment-only request (above).",
+    ],
+)
+def test_v55_zone_comment_only_route_text(zone_text, required):
+    assert required in zone_text
+
+
+def test_v55_zone_comment_only_route_leaves_commit_to_spec(zone_text):
+    paragraph = next(
+        line for line in zone_text.splitlines() if "A comment-only request does not go through the crew" in line
+    )
+    assert "doc-fix" not in paragraph
+    assert "commit" not in paragraph
+
+
+def test_v55_zone_comment_only_route_in_step_one(zone_text):
+    assert (
+        zone_text.index("Leads run side by side only on disjoint file sets.")
+        < zone_text.index("A comment-only request does not go through the crew")
+        < zone_text.index("2. **G1, G2:**")
+    )
+
+
+@pytest.mark.parametrize(
+    "required",
+    [
         "comment-integrity subagent",
         "test-mover helper",
         "first review is the whole review",
