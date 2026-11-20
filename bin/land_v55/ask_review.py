@@ -20,8 +20,8 @@ def ask_review(team: Team, rec: dict, base: str, target: str) -> None:
         text = (f"REVIEW {change} | zone {rec['zone']} | on {base} at {target}. Read it: "
                 f"git -C {team.repo} diff {rc}^ {rc}; {m} layers --change {change}; {m} findings {change}. "
                 f"What is about to land: {m} queue. File each finding: {m} finding {change} --zone {rec['zone']} "
-                f"--where <file:line> --severity 1|2|3 --kind <kind> --what <text> [--belongs <where>], or agree with one already filed: {m} finding "
-                f"{change} --same-as <fid>. Done: {m} reviewed {change}. Nothing waits for this review.")
+                f"--where <file:line> --severity 1|2|3 --kind <kind> --what <text> [--belongs <where>], or agree with "
+                f"one already filed: {m} finding {change} --same-as <fid>. Done: {m} reviewed {change}. Nothing waits for this review.")
         for owner in host.owners(team):
             team.notify(owner, "REQUEST", text, fresh=True)
     except Exception as e:
