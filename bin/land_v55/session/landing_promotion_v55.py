@@ -7,6 +7,8 @@ def landing_promotion_v55(t) -> str:
     """The orchestrator's "Moving work up" under SPEC v5.5: orc is a zone like the others, and a publish is the last
     step."""
     L = f"codeteam-land {t.manifest}"
+    say = t.cmd("say")
+    g = t.guard or t.orc_name()  # the fallback bin/codeteam's render map uses for {{guard}}
     return (f"`{t.base}` moves only when the landing script publishes an approved squash; a publish is the last step. "
             f"`{L} validate-run` tests the tip of `{t.base}` afterwards, and a failure opens a fix work order for the "
             "zone of the squash that broke it (fix forward).\n\n"
@@ -16,8 +18,11 @@ def landing_promotion_v55(t) -> str:
             f"2. `{L} join <name>`. Exit 3: rebased onto the moved zone; check again and join again. Exit 2: "
             "conflicted.\n"
             f"3. `{L} zit orc`.\n"
-            f"4. `{L} squash orc [-m <message>]` (exit 2: conflicted), then message Kong \"ready for approval\" with "
-            "the squash's change ID.\n"
+            f"4. `{L} squash orc [-m <message>]` (exit 2: conflicted), then ask Kong for approval in one message "
+            "marked fresh (the loop clears his session before delivering it). The message is his whole brief; put "
+            f"the squash's change ID in each `<change>`: `{say} general {t.orc_name()} --fresh REQUEST {g} "
+            f"\"ready for approval: <change> (zone orc). Read it: {L} show <change>. Your latest verdict and "
+            f"findings on it: {L} findings <change> --by {g}. Approve: {L} approve <change> <commit>.\"`\n"
             f"5. Kong reviews it and approves it (`{L} approve <change> <commit>`); his findings come back to you.\n"
             f"6. Nagatha lands it with the next batch: `{L} land-change` (or `--all`) lands every approved, waiting "
             f"squash together, then `{L} land-verdict pass` or `{L} land-verdict fail --failure \"<file:line what>\"` "
