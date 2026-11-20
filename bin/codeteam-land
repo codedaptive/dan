@@ -5051,7 +5051,8 @@ def advance_queue(team: Team) -> bool:
     path, from the run's record, go back to their zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land.
     Lands nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded
-    position; under [land] v55 a pass that gets past those checks first moves the zones a publish put off (§9.3)."""
+    position; under [land] v55 a pass that gets past those checks first moves the zones a publish put off or failed
+    to move (§9.3)."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
