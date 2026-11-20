@@ -1103,9 +1103,9 @@ def cmd_test_one(args):
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
     the root; an owned file runs only if it is a test by name or a script in a repo test
-    folder of this run's group, and each run happens once (the pytest files it names run one process per folder; a repeated basename runs alone). With CODETEAM_OWNS empty or
-    unset, the root is refused (exit 2) rather than passing with no tests or running the
-    whole repo.
+    folder of this run's group, and each run happens once (the pytest files it names run one process per folder; a
+    repeated basename runs alone). With CODETEAM_OWNS empty or unset, the root is refused (exit 2) rather than
+    passing with no tests or running the whole repo.
     With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip; kinds_mode), the run selects its group's tests by name
     (Bob's V55-25 item 1): pytest loads codeteam_kinds_pytest with --codeteam-kind=<group>, from codeteam's share
     folder put first on the children's PYTHONPATH, and runs only the tests under a folder named the group; a test

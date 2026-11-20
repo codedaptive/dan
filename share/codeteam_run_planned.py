@@ -1,9 +1,10 @@
 """run_planned: zone-tool test-one runs its planned tests from the repo root and reports them (D526).
 
 Planned pytest files (a "py" path ending in ".py") run as one pytest process per folder's files: each folder's files
-form one leg, placed where that folder's first file was planned, files in planned order. A file whose basename is
-already in its folder's batch (tests/unit/./test_a.py after tests/unit/test_a.py) runs alone at its own place, since
-pytest's prepend import mode cannot import two modules of one name in one interpreter. The files of a batch share one
+form one leg, placed where that folder's first file was planned, files in planned order. Same-named files in
+different folders never share a process, since pytest's prepend import mode cannot import two modules of one name in
+one interpreter. A file whose basename is already in its folder's batch (tests/unit/./test_a.py after
+tests/unit/test_a.py, the same file spelled twice) runs alone at its own place. The files of a batch share one
 interpreter, as in a plain `pytest <folder>` run: sys.modules, sys.path, os.environ and module globals carry over
 between them. One file runs as `<pytest> <file>`; two or more as `<pytest> --continue-on-collection-errors <files>`,
 so one file that fails to import does not hide the rest. A "py" folder is its own pytest run, a "script" run
