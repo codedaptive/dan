@@ -1349,6 +1349,31 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
     --since-approval`.
+  - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
+    `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`, `"requests"`) and the
+    failed ones (a `Divergent` squash included) as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
+    `retry_zone_moves(team)` retries them at each queue-run pass that gets past its restart and position checks: each
+    listed zone that has a folder is tried onto base again (one put off or failed again stays listed), and a zone with
+    no folder that holds a failure stays listed, unmoved, until its folder returns or a publish's zones omit it (a
+    put-off one with no folder leaves the record). A moved zone leaves the record, and `move_zones_onto` removes a
+    record left empty; `publish_landing`'s raise path (below) can write `{}` when it keeps nothing, and the next pass
+    past its checks removes it when jj's checks pass (when jj refuses, it stays). A failure prints `zone/<zone>: failed: <error>` and sends
+    the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
+    the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
+    `bin/land_v55/moves_record.py` `moves_record(path)` is the one reader of the record (for `move_zones_onto`,
+    `publish_landing` and `retry_zone_moves`; each call reads it once, so a retry pass reads it twice): a missing or unreadable file, text that is not JSON and
+    JSON that is not an object all read as `{}`, with no exception for those cases; so a damaged record is replaced by
+    the next write, and `retry_zone_moves` on one moves no zones and removes it when jj's checks pass (when jj refuses,
+    it stays for the next pass). When the moves raise after a publish, `publish_landing`
+    replaces the record with the folderless failures it held and `"failed-after-publish"` for every zone with a
+    folder, and exits 1 with `<step> <change>: moves after the publish failed: <error>; every zone with a folder is
+    retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until
+    its folder returns`. On
+    both paths one snapshot of which zones have a `zwt/<zone>` folder, taken by the caller, decides each zone, and
+    `bin/land_v55/folderless_failures.py` `folderless_failures(zones, with_folder, previous)`, which reads no disk,
+    keeps a listed zone outside that snapshot that holds a failure (a string starting `"failed"`: `"failed: <error>"`
+    or `"failed-after-publish"`) as it is, with no print and no NOTE, until a pass finds its folder and moves it or a
+    pass's zones omit it; a put-off zone with no folder leaves the record.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`

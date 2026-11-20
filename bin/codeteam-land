@@ -104,7 +104,7 @@ State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,w
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
 verdict), v55-published.jsonl, v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
-a later pass), jj-config.toml, jj-setup.json, approvals/<change_id>.json and sent-back/<change_id>.json (findings Kong
+a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<change_id>.json and sent-back/<change_id>.json (findings Kong
 sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """
@@ -5021,6 +5021,7 @@ def recheck_ready(team: Team) -> list[dict] | None:
 
 
 def cmd_recheck_run(team: Team, a) -> None:
+    line_buffered_stdout()
     with (team.dir / "recheck-run.lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -5071,7 +5072,10 @@ def advance_queue(team: Team) -> bool:
     path, from the run's record, go back to their zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land.
     Lands nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded
-    position; under [land] v55 a pass that gets past those checks first moves the zones a publish put off (§9.3)."""
+    position; under [land] v55 a pass that gets past those checks first retries the zones a publish put off or failed
+    to move (§9.3): each listed zone that has a folder is tried onto base again (one put off or failed again stays
+    listed), and a zone with no folder that holds a failure stays listed, unmoved, until its folder returns or a
+    publish's zones omit it (a put-off one with no folder leaves the record)."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
@@ -5105,6 +5109,7 @@ def queue_idle_poll(team: Team) -> float | None:
 
 
 def cmd_queue_run(team, a):
+    line_buffered_stdout()
     last_house = last_clean = 0
     while True:
         drive_buildq_restart(team)
@@ -5877,6 +5882,7 @@ def due_validation(team: Team) -> tuple[dict, str] | None:
 
 
 def cmd_validate_run(team: Team, a) -> dict | None:
+    line_buffered_stdout()
     with (team.dir / "validate-run.lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
