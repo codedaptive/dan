@@ -363,5 +363,67 @@ def test_could_not_start_does_not_report_slow_tests(monkeypatch):
     cl.zit_slow_tests.assert_not_called()
 
 
+def _fake_zit_walk(monkeypatch, folder, directories):
+    dirs = {folder / name for name in directories}
+    real_glob, real_is_dir = Path.glob, Path.is_dir
+
+    def glob(path, pattern):
+        if path == folder or path in dirs:
+            assert pattern == "*"
+            return iter(sorted(entry for entry in dirs if entry.parent == path))
+        return real_glob(path, pattern)
+
+    def is_dir(path):
+        return path in dirs or real_is_dir(path)
+
+    monkeypatch.setattr(Path, "glob", glob)
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    monkeypatch.setattr(cl, "test_folder", lambda root, d, path_lane: (
+        d == "other/pkg" or "/tests/" in f"/{d}/"))
+    zone_tests = Mock(return_value=[])
+    monkeypatch.setattr(cl, "zone_tests", zone_tests)
+    return zone_tests
+
+
+def test_orc_excludes_repo_integration_roots(monkeypatch):
+    folder = Path("/virtual-zit")
+    team = SimpleNamespace(zones={"zone": ["tests/unit/land-*.py"]})
+    zone_tests = _fake_zit_walk(monkeypatch, folder, {
+        "tests", "tests/unit", "tests/unit/other", "tests/integration", "tests/integration/deep",
+        "other", "other/pkg"})
+    cl.zit_passes(team, folder, "orc")
+    zone_tests.assert_called_once_with(team, folder, "orc", "post", group="integration",
+                                       roots=["other/pkg", "tests/unit/other"])
+
+
+def test_orc_excludes_repo_validation_roots(monkeypatch):
+    folder = Path("/virtual-zit")
+    team = SimpleNamespace(zones={"zone": ["tests/unit/land-*.py"]})
+    zone_tests = _fake_zit_walk(monkeypatch, folder, {
+        "tests", "tests/unit", "tests/unit/other", "tests/validation", "tests/validation/deep",
+        "other", "other/pkg"})
+    cl.zit_passes(team, folder, "orc")
+    zone_tests.assert_called_once_with(team, folder, "orc", "post", group="integration",
+                                       roots=["other/pkg", "tests/unit/other"])
+
+
+def test_orc_descends_unowned_tests_with_repo_walls(monkeypatch):
+    folder = Path("/virtual-zit")
+    team = SimpleNamespace(zones={"zone": ["owned"]})
+    zone_tests = _fake_zit_walk(monkeypatch, folder, {
+        "tests", "tests/unit", "tests/integration", "tests/validation"})
+    cl.zit_passes(team, folder, "orc")
+    zone_tests.assert_called_once_with(team, folder, "orc", "post", group="integration",
+                                       roots=["tests/unit"])
+
+
+def test_named_zone_with_integration_paths_uses_no_roots(monkeypatch):
+    folder = Path("/virtual-zit")
+    team = SimpleNamespace(zones={"zone": ["tests/integration", "tests/validation"]})
+    zone_tests = _fake_zit_walk(monkeypatch, folder, {"tests", "tests/integration", "tests/validation"})
+    cl.zit_passes(team, folder, "zone")
+    zone_tests.assert_called_once_with(team, folder, "zone", "post", group="integration")
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

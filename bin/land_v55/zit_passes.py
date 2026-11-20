@@ -9,14 +9,17 @@ _SUMMARY = r"^\s*Running |test result:|Executed \d+ tests?|\b\d+ (passed|failed)
 _NO_TEST_TARGET = r"No rule to make target [`'‘]test-one['’]"
 # The names make looks for, in its order.
 _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
+# Repo-root folders orc's walk treats as owned: RITs (tests/integration) run at G7 and validation at G9, never as a
+# zone's ZITs (rule 11).
+_REPO_WALLS = ("tests/integration", "tests/validation")
 
 
 def zit_passes(team: Team, folder: Path, zone: str) -> bool:
     """The zone's integration steps, run in its folder through the build queue as class post. A zone the manifest
-    does not name (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns. With no step,
-    print `zit <zone>: no zone integration tests` and pass. Before running, check the folder can start the run: a
-    Makefile when the repo has one, and every root file the repo has; each lack prints a `could not start` line and
-    fails. Otherwise run the steps and report them (_run_and_report)."""
+    does not name (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns, leaving out
+    the repo-root tests/integration and tests/validation. With no step, print `zit <zone>: no zone integration tests`
+    and pass. Before running, check the folder can start the run: a Makefile when the repo has one, and every root
+    file the repo has; each lack prints a `could not start` line and fails. Else run and report (_run_and_report)."""
     if zone in team.zones:
         steps = host.zone_tests(team, folder, zone, "post", group="integration")
     else:
@@ -71,8 +74,9 @@ def _could_not_start(team: Team, folder: Path) -> list[str]:
 
 
 def _unowned_roots(team: Team, folder: Path) -> list[str]:
-    """The test roots under folder, relative and sorted, that are neither a named zone's path nor inside one."""
-    owned = [p.strip("/") for paths in team.zones.values() for p in paths]
+    """The test roots under folder, relative and sorted, that are neither a named zone's path, a _REPO_WALLS folder,
+    nor inside one."""
+    owned = [p.strip("/") for paths in team.zones.values() for p in paths] + list(_REPO_WALLS)
     roots: list[str] = []
     _walk(folder, folder, "", owned, roots)
     return sorted(roots)
