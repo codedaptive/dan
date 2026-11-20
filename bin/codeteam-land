@@ -6789,6 +6789,7 @@ def cmd_migrate(team, a):
             team.save_wo(rec)
             env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                        GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+            before = out(rec["tree"], "write-tree")
             r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
             note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
                     f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
@@ -6800,11 +6801,12 @@ def cmd_migrate(team, a):
                 git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), env=env)
                 n += 1
             else:
-                # A revert in progress (REVERT_HEAD) or a staged index with no REVERT_HEAD counts as applied; only an
-                # index that still matches HEAD never started. Revert stages what it applies, so an unstaged worktree
-                # change is not the revert's.
+                # The index tree is compared before and after rather than read once: staged work from before the
+                # revert is not the revert's. While REVERT_HEAD exists write-tree is skipped, since an unmerged index
+                # can't be written. An unchanged index tree means the revert applied nothing: an unknown commit, a
+                # refused start (over staged work, or local changes it would overwrite) or an empty revert.
                 in_progress = (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists()
-                staged = bool(out(rec["tree"], "diff", "--cached", "--name-only"))
+                staged = not in_progress and out(rec["tree"], "write-tree") != before
                 if in_progress or staged:
                     # its lead commits it from the work order's message, put in place of git's, which quotes the
                     # historical title and names the commit id
@@ -6821,11 +6823,11 @@ def cmd_migrate(team, a):
                             f"Commit it there with the work order's message (in MERGE_MSG) and land it "
                             f"(codeteam-land land {wo}).")
                 else:
-                    bad.append(f"{wo}: git revert could not start re-applying {orig[:10]} (exit {r.returncode}); "
-                               f"the tree holds none of it")
-                    note = (f"{wo}: git revert could not re-apply the work taken off exchange before the v5 move "
-                            f"({orig[:10]}) (exit {r.returncode}); its work order tree, {rec['tree']}, holds none of "
-                            f"it yet.")
+                    bad.append(f"{wo}: git revert applied nothing of {orig[:10]} (exit {r.returncode}); "
+                               f"the tree's index is as it was before the revert")
+                    note = (f"{wo}: git revert applied nothing of the work taken off exchange before the v5 move "
+                            f"({orig[:10]}) (exit {r.returncode}); its work order tree, {rec['tree']}, is as it was "
+                            f"before the revert.")
             team.notify(zone_coordinator(team, zone if zone in team.zones else "orc"), "NOTE", note)
         print(f"{n} reverted item(s) back as work orders in progress")
         for b in bad:
