@@ -34,6 +34,9 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
   those four, whose `time` or token values are not of the shape above, or whose `folder` is not a string holding an
   absolute path, is skipped. Other keys are ignored. "An integer" is a whole JSON number, so `1500.0` makes a line bad;
   "in UTC" is an offset of zero, written `Z` or `+00:00`.
+- The writers keep to RFC 3339. The deck is more lenient than that: it also reads the other ISO 8601 forms Python's
+  `datetime.fromisoformat` takes, when the offset is zero (`20261120T120000Z`); a time with no offset, or another
+  offset, is still bad (`read_savings.py` `_time`).
 - A line's saving is its baseline tokens less its output tokens, as written: the deck adds no estimate of its own and
   does not clamp a negative saving to zero.
 - The deck never writes, truncates or locks these files.
@@ -46,10 +49,13 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 - When more than one root holds a folder, the deepest root (the one with the most path parts) wins. When two
   manifests give the same root, the line belongs to the team whose manifest file name sorts first.
 - A folder under no team's `worktree_root` belongs to `other`.
-- The teams are the manifests the deck already reads.
+- A manifest with no `worktree_root` has v1's default root, `~/devlop/<product>-team` (`bin/codeteam:343`).
+- The teams are the manifests the deck already reads. A manifest the deck cannot load is left out, so lines under its
+  root belong to the next team whose root holds them, else to `other` (`savings_teams.py`).
 
 ## Day
-- A line's day is the date of its time in the deck machine's local time zone.
+- A line's day is the date of its time in the deck machine's local time zone. A line whose time has no local date
+  (out of the platform's range) is skipped (`savings_by_day.py` `_local_day`).
 
 ## Where it shows
 - One box titled `tokens saved (upper bound)`, in terminal and web, in the deck's left column after the milestones
