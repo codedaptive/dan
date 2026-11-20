@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from .launch_agent import launch_agent
 from .task_list_env import task_list_env
 from .task_list_unset import task_list_unset
 
@@ -388,8 +389,7 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
             model = self.cfg["lane_model"]
         if s.kind == "staff" and self.cfg.get("staff_model"):
             model = self.cfg["staff_model"]
-        if "agent" in self.cfg and not self.cfg["agent"] and (s.kind == "lane" or s.key == "orc"):
-            agent = ""          # assistants keep theirs (Kong, Nagatha): their agent is their job
+        agent = launch_agent(self.cfg, s.kind, s.key, agent)
         flags = []
         if agent:
             flags += ["--agent", agent]

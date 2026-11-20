@@ -43,10 +43,13 @@ import re
 import time
 import traceback
 
+from .check_agents import check_agents
 from . import patrol as patrol_mod
 from .patrol_text import patrol_text
 from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
+from .start_held import start_held
+from .start_resumes import start_resumes
 from .starving_lane import starving_lane
 from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
 from .team import CODETEAM2, Session, Team
@@ -1224,7 +1227,12 @@ class Runtime:
             s = sessions[a[1]]
             try:
                 if a[0] == "start":
-                    self.start(s, st, resume=bool(st.get(s.key, {}).get("sid")) and bool(self.team.cfg.get("resume", False)))
+                    holder = start_held(st, s.key, now)
+                    if holder:
+                        self.log(f"start {s.display} held: {holder} started {int(ts() - st[holder]['starting_at'])}s "
+                                 "ago and has not shown its first turn")
+                    else:
+                        self.start(s, st, resume=start_resumes(st.get(s.key, {}), self.team.cfg))
                 elif a[0] == "deliver":
                     self.deliver(s, a[2], st)
                 elif a[0] == "stop":
@@ -1247,6 +1255,7 @@ class Runtime:
                 self.refresh_idle(status, pending, st, now, held, sessions)
             except Exception as e:          # a refresh is an economy: it never stops the loop
                 self.log(f"refresh_idle: {type(e).__name__}: {e}")
+            check_agents(self, sessions, status, st, now, held)
         self.patrol(status, st, now)
         self.disk_watch(st, now)
         self.backup(st, now)
