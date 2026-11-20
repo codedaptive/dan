@@ -73,7 +73,7 @@ name = "Nagatha"
 agent = "integration-builder"
 model = "gpt-6.1-sol(high)"   # as temperare's
 effort = "high"
-job = "Builder: owns the shared build files and the integration tests"
+job = "Builder: owns the integration tests and reviews each change after it lands (the workspace root is the orchestrator's, S-76)"
 tier = "integration"
 permission_mode = "bypassPermissions"
 
