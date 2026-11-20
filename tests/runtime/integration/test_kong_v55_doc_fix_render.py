@@ -250,7 +250,7 @@ def test_v54_kong_renders_legacy_landing_template(codeteam, role_team):
     )
     assert (
         "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
-        "not send the work order back: record it with `" in text
+        "not send the work order back: revert your own edit to that file, and record the finding with `" in text
     )
     assert " finding` after the work order lands, as a fix-forward for the file's owner." in text
     assert "after publish" not in text
@@ -269,7 +269,7 @@ def test_v5_zone_doc_fix_refuses_role_and_spec_text(codeteam, role_team, monkeyp
     )
     assert (
         "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
-        "not send the work order back: Kong records it with `" in text
+        "not send the work order back: Kong reverts his own edit to that file, and records the finding with `" in text
     )
     assert " finding` after the work order lands, as a fix-forward for the file's owner." in text
     assert "after publish" not in text
