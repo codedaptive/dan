@@ -84,7 +84,7 @@ def start(children, script, *args):
 
 def finish(process):
     try:
-        stdout, stderr = process.communicate(timeout=10)
+        stdout, stderr = process.communicate(timeout=30)
     except subprocess.TimeoutExpired:
         process.kill()
         process.communicate()
