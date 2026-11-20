@@ -1,0 +1,44 @@
+# Deck: the tokens-saved panel (addendum to SPEC-deck-2026-11-02)
+
+Designer-CodeteamJJ, 2026-11-20, for milestone codeteam-jj 8 (Bob, 2026-11-20, creator RULING #6583; Orc-Codeteam-jj
+#6585). SPEC-deck-2026-11-02.md and SPEC-deck-look-2026-11-04.md stay where Bob's specs live
+(team-codeteam/design/Designer-Codeteam/specs/). This file adds only what the ruling needs. Where SPEC-deck-look's
+"Not in this version" section and this file differ, this file wins for this panel: the ruling is newer.
+
+## The ruling
+"ts, tm and mr are each getting a graft-style tokens-saved line in the agent's context, with an off switch in the
+tool's user configuration. Each also appends one line per answer to ~/.local/state/<tool>/savings.jsonl (time,
+folder, verb, output and baseline tokens). Your part, as one small milestone: a deck panel that totals it per team
+and per day, labelled as an upper bound. Leave the line on in every team's sessions (the default)." (#6583)
+
+## Source
+- The deck reads `~/.local/state/<tool>/savings.jsonl` for each of the three tools, `<tool>` being the name the tool
+  writes under (ts, tm, mr as #6583 names them; if a tool's team writes under another name, that name). A missing
+  file counts as no lines.
+- Each line is one JSON object for one answer. The deck reads its time, folder, output tokens and baseline tokens,
+  under the key names the tools' teams publish. A line it cannot read, or that lacks one of those four, is skipped.
+- A line's saving is its baseline tokens less its output tokens, as written: the deck adds no estimate of its own and
+  does not clamp a negative saving to zero.
+- The deck never writes, truncates or locks these files.
+
+## Team
+- A line belongs to the team whose manifest's `worktree_root`, with `~` expanded, is the line's folder or a folder
+  above it, compared by whole path parts: `~/devlop/team-codeteam` does not hold `~/devlop/team-codeteam-jj/x`.
+- A folder under no team's `worktree_root` belongs to `other`.
+- The teams are the manifests the deck already reads.
+
+## Day
+- A line's day is the date of its time in the deck machine's local time zone.
+
+## Where it shows
+- One box titled `tokens saved (upper bound)`, in terminal and web, in the deck's left column after the milestones
+  panel.
+- For today and each of the six days before it, newest first: the day, then one row per team with any line that day
+  (`other` last), showing the team's total for the day and the total for each tool.
+- With no line in those seven days, the box is absent.
+- "Upper bound" is in the title because the baseline is the tool's own estimate of what the answer would have cost
+  without it, and an agent without the tool might not have spent all of it.
+
+## Not in this panel
+- Turning the tools' line off: it stays on in every team's sessions (#6583). Nothing in a team's manifest or session
+  setup sets the tools' off switch.
