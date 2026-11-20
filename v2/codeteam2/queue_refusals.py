@@ -9,10 +9,10 @@ clears its line stays last; only a log written within fresh_min says the refusal
 """
 from pathlib import Path
 
-# A stuck runner rewrites its refusal every 10-15 s (launchd restarts it after each die; an entry kept queued is
-# retried each poll), so a live refusal is never older than seconds. 60 min outlasts the default patrol_min of 30, so
-# a one-off refusal is seen by at least one patrol, and a cleared one drops out, so when it recurs it is a new line
-# and wakes the orchestrator again.
+# A stuck runner writes its refusal again at each restart (launchd restarts it after each die) and each poll (an
+# entry kept queued is retried), typically minutes apart (team codegraph's: about every 4 min), so a live refusal's log
+# is written well within the window. 60 min outlasts the default patrol_min of 30, so a one-off refusal is seen by at
+# least one patrol, and a cleared one drops out, so when it recurs it is a new line and wakes the orchestrator again.
 REFUSAL_FRESH_MIN = 60
 
 _REFUSALS = (
