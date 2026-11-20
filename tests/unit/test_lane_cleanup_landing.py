@@ -16,7 +16,7 @@ HEAD = "aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd"
 def setup(update_code=0, head=TIP, remove_code=0):
     calls, logs = [], []
     team = SimpleNamespace(repo=Path("/repo"), notify=Mock(), log=logs.append)
-    rec = {"wo": "w", "zone": "A", "branch": "wo/A/w", "tree": "/tree/w"}
+    rec = {"wo": "agent-moved1", "zone": "A", "branch": "wo/A/agent-moved1", "tree": "/tree/w"}
 
     def git(repo, *args, check=False):
         calls.append((repo, args, check))
@@ -33,7 +33,7 @@ def setup(update_code=0, head=TIP, remove_code=0):
 def test_at_tip_compare_deletes_ref_then_removes_tree():
     team, rec, calls, logs, run = setup()
     assert run() is None
-    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/w", TIP), False),
+    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/agent-moved1", TIP), False),
                      (Path("/repo"), ("worktree", "remove", "--force", "/tree/w"), False)]
     assert logs == []
     team.notify.assert_not_called()
@@ -44,15 +44,16 @@ def test_moved_branch_and_tree_are_kept_and_coordinator_told():
     stderr = io.StringIO()
     with redirect_stderr(stderr):
         assert run() == HEAD
-    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/w", TIP), False)]
+    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/agent-moved1", TIP), False)]
     assert rec["kept_branch"] == {"tip": "1111111111222222222233333333334444444444",
                                   "head": "aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd"}
     team.notify.assert_called_once()
     to, kind, text = team.notify.call_args.args
     assert (to, kind) == ("Coord-A", "NOTE")
-    assert all(s in text for s in ("w", "wo/A/w", "1111111111", "aaaaaaaaaa"))
+    assert text.startswith("agent-moved1: landed at")
+    assert all(s in text for s in ("wo/A/agent-moved1", "1111111111", "aaaaaaaaaa"))
     assert "land" in text.lower() and "new work order" in text.lower()
-    assert len(logs) == 1 and logs[0]["wos"] == ["w"]
+    assert len(logs) == 1 and logs[0]["wos"] == ["agent-moved1"]
     assert logs[0]["kept_branch"] == {"tip": TIP, "head": HEAD}
     assert len(stderr.getvalue().splitlines()) == 1
 
@@ -60,19 +61,21 @@ def test_moved_branch_and_tree_are_kept_and_coordinator_told():
 def test_missing_branch_removes_tree_and_logs_failed_compare():
     team, rec, calls, logs, run = setup(update_code=1, head=None)
     assert run() is None
-    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/w", TIP), False),
+    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/agent-moved1", TIP), False),
                      (Path("/repo"), ("worktree", "remove", "--force", "/tree/w"), False)]
-    assert len(logs) == 1 and logs[0]["wos"] == ["w"]
+    assert len(logs) == 1 and logs[0]["wos"] == ["agent-moved1"]
     assert "cleanup_error" in logs[0] and "git failure" in logs[0]["detail"]
     team.notify.assert_not_called()
 
 
-def test_failed_compare_with_unchanged_head_keeps_both_and_logs():
+def test_failed_compare_with_unchanged_head_removes_tree_and_logs():
     team, rec, calls, logs, run = setup(update_code=1)
     assert run() is None
-    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/w", TIP), False)]
-    assert len(logs) == 1 and logs[0]["wos"] == ["w"]
-    assert "cleanup_error" in logs[0] and "git failure" in logs[0]["detail"]
+    assert calls == [(Path("/repo"), ("update-ref", "-d", "refs/heads/wo/A/agent-moved1", TIP), False),
+                     (Path("/repo"), ("worktree", "remove", "--force", "/tree/w"), False)]
+    assert logs == [{"time": "NOW", "wos": ["agent-moved1"],
+                     "cleanup_error": f"update-ref -d refs/heads/wo/A/agent-moved1 {TIP}",
+                     "detail": "git failure"}]
     team.notify.assert_not_called()
 
 
@@ -80,6 +83,6 @@ def test_worktree_removal_failure_is_logged():
     team, rec, calls, logs, run = setup(remove_code=1)
     assert run() is None
     assert len(calls) == 2 and calls[1][1] == ("worktree", "remove", "--force", "/tree/w")
-    assert len(logs) == 1 and logs[0]["wos"] == ["w"]
+    assert len(logs) == 1 and logs[0]["wos"] == ["agent-moved1"]
     assert "cleanup_error" in logs[0] and "git failure" in logs[0]["detail"]
     team.notify.assert_not_called()

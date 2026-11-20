@@ -40,7 +40,7 @@ def landing(tmp_path):
     base = git(repo, "rev-parse", "HEAD")
     git(repo, "branch", "landing")
     tree = tmp_path / "worktree"
-    git(repo, "worktree", "add", "-qb", "wo/A/w", str(tree), "main")
+    git(repo, "worktree", "add", "-qb", "wo/A/agent-moved1", str(tree), "main")
     (tree / "value").write_text("queued\n")
     git(tree, "commit", "-qam", "queued change")
     tip = git(tree, "rev-parse", "HEAD")
@@ -50,10 +50,10 @@ def landing(tmp_path):
                         '[land]\norchestrator = "Skippy"\n')
     team = cl.Team(manifest)
     team.notify = Mock()
-    team.save_wo({"wo": "w", "zone": "A", "branch": "wo/A/w", "tree": str(tree),
+    team.save_wo({"wo": "agent-moved1", "zone": "A", "branch": "wo/A/agent-moved1", "tree": str(tree),
                   "base": base, "tip": tip})
-    path = team.dir / "queue" / "w.json"
-    path.write_text(json.dumps({"wo": "w", "wos": ["w"], "tip": tip, "base": base,
+    path = team.dir / "queue" / "agent-moved1.json"
+    path.write_text(json.dumps({"wo": "agent-moved1", "wos": ["agent-moved1"], "tip": tip, "base": base,
                                 "zones": ["A"], "review": "land", "state": "waiting"}))
     return team, path, tree, tip
 
@@ -81,26 +81,27 @@ def test_landing_keeps_branch_moved_after_guard_and_records_queued_tip(landing):
 
     assert land(team, path, commit_after_guard) == 0
     assert len(later) == 1
-    branch = git(team.repo, "rev-parse", "--verify", "refs/heads/wo/A/w", check=False)
+    branch = git(team.repo, "rev-parse", "--verify", "refs/heads/wo/A/agent-moved1", check=False)
     assert branch.returncode == 0, "later commit's branch was deleted during landing cleanup"
     assert branch.stdout.strip() == later[0]
     assert git(team.repo, "rev-parse", f"{later[0]}^" ) == tip
     assert tree.is_dir()
-    assert git(tree, "symbolic-ref", "HEAD") == "refs/heads/wo/A/w"
+    assert git(tree, "symbolic-ref", "HEAD") == "refs/heads/wo/A/agent-moved1"
     assert str(tree) in git(team.repo, "worktree", "list", "--porcelain")
-    assert git(team.repo, "rev-parse", "refs/landed/w") == tip
-    record = json.loads(team.wo_file("w").with_suffix(".landed.json").read_text())
+    assert git(team.repo, "rev-parse", "refs/landed/agent-moved1") == tip
+    record = json.loads(team.wo_file("agent-moved1").with_suffix(".landed.json").read_text())
     assert record["kept_branch"] == {"tip": tip, "head": later[0]}
     team.notify.assert_called_once()
     to, kind, text = team.notify.call_args.args
     assert (to, kind) == ("Coord-A", "NOTE")
-    assert "w" in text and later[0][:10] in text
+    assert text.startswith("agent-moved1: landed at")
+    assert all(value in text for value in ("wo/A/agent-moved1", tip[:10], later[0][:10]))
 
 
 def test_landing_unmoved_branch_removes_ref_and_worktree(landing):
     team, path, tree, tip = landing
     assert land(team, path) == 0
-    assert git(team.repo, "rev-parse", "--verify", "refs/heads/wo/A/w", check=False).returncode != 0
+    assert git(team.repo, "rev-parse", "--verify", "refs/heads/wo/A/agent-moved1", check=False).returncode != 0
     assert not tree.exists()
-    assert git(team.repo, "rev-parse", "refs/landed/w") == tip
+    assert git(team.repo, "rev-parse", "refs/landed/agent-moved1") == tip
     team.notify.assert_not_called()
