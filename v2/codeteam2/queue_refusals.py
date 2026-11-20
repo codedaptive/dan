@@ -16,12 +16,12 @@ from pathlib import Path
 REFUSAL_FRESH_MIN = 60
 
 _REFUSALS = (
-    # bin/codeteam-land:3999, land_entry's die in queue-run (the other "is checked out in" refusals belong to
+    # bin/codeteam-land, land_entry's die in queue-run (the other "is checked out in" refusals belong to
     # promote and migrate, which do not write this log)
     "is checked out in",
-    # bin/codeteam-land:3984, land_entry
+    # bin/codeteam-land, land_entry
     "a queue entry without current Stage 2/3 records",
-    # bin/codeteam-land:2418, move_landing
+    # bin/codeteam-land, move_landing
     "the entry stays queued",
     # bin/land_v55/v54_orc_refusal.py:18, printed by land_entry
     "not by the git landing",
