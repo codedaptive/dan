@@ -31,13 +31,7 @@ def cmd_tool_check(team: Team, a: object) -> None:
     "security", or the key or the recorder raises an Exception: then, after the last 12 lines of tm's stderr when tm
     ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
     Nothing is recorded when tm's exit code or report is wrong."""
-    try:
-        git = host.subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60)
-    except (host.subprocess.TimeoutExpired, OSError) as e:
-        _could_not_run(f"git rev-parse: {e}")
-    if git.returncode:
-        _could_not_run(f"git rev-parse --show-toplevel exited {git.returncode}: {git.stderr.strip()}")
-    top = host.Path(git.stdout.strip())
+    top = _top()
     try:
         r = host.tm_check_run(top, a.paths)
     except RuntimeError as e:
@@ -47,20 +41,37 @@ def cmd_tool_check(team: Team, a: object) -> None:
     report = _report(r.stdout)
     if report is None or not _exit_matches(report.get("exit"), r.returncode):
         _could_not_run(f"tm's report is not a JSON object with exit {r.returncode}", r.stderr)
+    if r.returncode == COVERS_NOTHING:
+        _check_covers_nothing(report, r)
+    if r.returncode == CLEAN:
+        print("tool-check: clean")
+        host.sys.exit(PASS)
+    _record(team, top, a.wo, r, report)
+
+
+def _top() -> Path:
+    """The git top of the current folder; exits through _could_not_run when git rev-parse fails."""
+    try:
+        git = host.subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60)
+    except (host.subprocess.TimeoutExpired, OSError) as e:
+        _could_not_run(f"git rev-parse: {e}")
+    if git.returncode:
+        _could_not_run(f"git rev-parse --show-toplevel exited {git.returncode}: {git.stderr.strip()}")
+    return host.Path(git.stdout.strip())
+
+
+def _check_covers_nothing(report: dict, r: subprocess.CompletedProcess) -> None:
+    """Exit through _could_not_run when an exit 6 report lists no rule in covers_nothing or holds a quality error."""
     covers_nothing = report.get("covers_nothing")
-    if r.returncode == COVERS_NOTHING and not (isinstance(covers_nothing, list) and covers_nothing):
+    if not (isinstance(covers_nothing, list) and covers_nothing):
         _could_not_run("tm exited 6 but its report lists no rule in covers_nothing", r.stderr)
     # 1 ranks above 6, so an exit 6 report holding a quality error contradicts itself, and passing it would let the
     # error through. A security error on a 6 is recorded and passes, as on 4: rule 12, a security finding never stops
     # work.
     findings = report.get("findings")
-    if r.returncode == COVERS_NOTHING and isinstance(findings, list) and any(
+    if isinstance(findings, list) and any(
             isinstance(f, dict) and f.get("severity") == "error" and f.get("kind") != "security" for f in findings):
         _could_not_run("tm exited 6 but its report holds a quality error", r.stderr)
-    if r.returncode == CLEAN:
-        print("tool-check: clean")
-        host.sys.exit(PASS)
-    _record(team, top, a.wo, r, report)
 
 
 def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProcess, report: dict) -> NoReturn:
