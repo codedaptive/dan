@@ -6801,10 +6801,10 @@ def cmd_migrate(team, a):
                 n += 1
             else:
                 # No REVERT_HEAD does not say the tree holds nothing: a clean revert whose commit then fails (a
-                # failing signer, say) leaves none, with its change staged. Only a tree that still matches HEAD never
-                # started.
+                # failing signer, say) leaves none, with its change staged. Only an index that still matches HEAD
+                # never started: revert stages what it applies, so an unstaged worktree change is not the revert's.
                 in_progress = (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists()
-                staged = bool(out(rec["tree"], "status", "--porcelain", "--untracked-files=no"))
+                staged = bool(out(rec["tree"], "diff", "--cached", "--name-only"))
                 if in_progress or staged:
                     # its lead commits it from the work order's message, put in place of git's, which quotes the
                     # historical title and names the commit id
