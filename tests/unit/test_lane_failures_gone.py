@@ -17,7 +17,7 @@ def test_missing_named_failure_files_are_gone(tmp_path, line):
     assert lane_failures_gone([line], [], tmp_path) is True
 
 
-def test_absolute_failure_path_is_relative_to_root(tmp_path):
+def test_deleted_absolute_failure_path_is_gone(tmp_path):
     assert lane_failures_gone([f"FAILED {tmp_path}/pk/A/test_a.py::test_one"], [], tmp_path) is True
 
 
