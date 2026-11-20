@@ -1,4 +1,5 @@
-"""ZITs: cutting a sparse fix workspace over a real guard folder in tmp_path."""
+"""ZITs: fix_folder's check for an existing fix folder, on real guard folders in tmp_path; its jj host calls are
+stubbed."""
 import importlib.util
 import os
 from pathlib import Path
