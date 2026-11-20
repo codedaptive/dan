@@ -1003,8 +1003,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 
 - **The ask.** After the publish is recorded, `bin/land_v55/publish_landing.py` sends one REQUEST to each name in
   `owners(team)` (Nagatha when she is on the team), when `[review_after]` is enabled. It names the change ID, its
-  zone, the base and the published commit, gives the commands below (with `git -C <repo> diff <commit>^ <commit>`),
-  and says nothing waits for it. A failure to send it is one stderr line, `ask for review of <id> not sent: <error>`,
+  zone, the base and the published commit, gives the commands below (with `git -C <repo> diff <commit>^ <commit>`)
+  and `codeteam-land <m> queue` (what is about to land), and says nothing waits for it. The ask is marked fresh. A failure to send it is one stderr line, `ask for review of <id> not sent: <error>`,
   and a `{"time", "change_id", "result": "review ask not sent", "error"}` row in the team log (a failure to write
   that row is dropped); it never fails or delays the publish or the zone moves (S-29 item 4).
 - **`codeteam-land <m> finding <change> --zone <z> --where <w> --severity 1|2|3 --kind <kind> --what <text>
@@ -1311,7 +1311,17 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     at the moved commit (`save_approval`, how `re-record` or `re-record-fix`) and prints `re-recorded <id> <commit> (moved, no change since <approved>)` or `re-recorded <id>
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: codeteam-land <m> show <id>
-    --since-approval; your earlier findings and verdict on it: codeteam-land <m> findings <id>`, marked fresh.
+    --since-approval; your earlier findings on it: codeteam-land <m> findings <id>`, marked fresh.
+- **`codeteam-land <m> queue`** lists the queue in the order queue-run takes it. On a `[land]` v55 team it then also
+  lists the approved squashes waiting for `land-change` (`bin/land_v55/waiting_squashes.py` `waiting_squashes(team)`),
+  in batch order, one line each: `<change>  approved <time> at <commit>  waits for land-change`. A jj failure reading
+  them is refused, exit 1. `queue empty` is printed only when neither lists any.
+- **The `[land]` `notify` template** sends each message of the tool (`Team.notify(to, kind, text, fresh=False)`,
+  rendered by `bin/land_v55/notify_command.py` `notify_command(template, to, kind, text, fresh)`). Its placeholders
+  are `{to}`, `{kind}`, `{text}` and `{fresh}`; `{to}` and `{text}` are shell-quoted. `{fresh}` renders `--fresh` for a
+  review ask (the Stage 3 ask to Kong, `notify_owners`, `ask_review`, `keep_moved_approval`) and nothing for any other
+  message. The default is `codeteam2 say <manifest> general codeteam {fresh} {kind} {to} {text}`; a template without
+  `{fresh}` sends every message unmarked.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`

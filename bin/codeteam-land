@@ -390,7 +390,7 @@ class Team:
     def notify(self, to, kind, text, fresh=False):
         """A message to a session (Kong, a zone's coordinator, the orchestrator). [land].notify is a command
         template with {to}, {kind}, {text} and {fresh}; the default is codeteam2 say. fresh marks a review ask that
-        must arrive in a cleared session (SPEC tatertot-stage4 §4.1); notify_command renders the mark."""
+        must arrive in a cleared session (SPEC-tatertot-stage4-2026-11-20 §4.1); notify_command renders the mark."""
         tmpl = self.c("notify", f"{HERE.parent / 'v2' / 'bin' / 'codeteam2'} say {shlex.quote(str(self.manifest))} "
                                 "general codeteam {fresh} {kind} {to} {text}")
         spawn(notify_command(tmpl, to, kind, text, fresh))
@@ -2295,15 +2295,23 @@ def owe_member_moves(team: Team, entry: dict, rec: dict, moves: list[dict]) -> N
 
 
 def cmd_queue(team, a):
-    """List the queue in the order queue-run takes it (D575): land-next's entries, then priority, then queue order."""
+    """List the queue in the order queue-run takes it (D575): land-next's entries, then priority, then queue order;
+    on a [land] v55 team, then the approved squashes the next land-change batch lands, in batch order
+    (waiting_squashes; a jj failure reading them is refused, exit 1). "queue empty" only when neither lists any."""
     prune_queue(team)
     queued = {p: json.loads(p.read_text()) for p in entries(team)}
-    if not queued:
-        print("queue empty")
     priorities = queue_priorities(team, queued)
     for p, e in sorted(queued.items(), key=lambda item: priorities[item[0]]):
         prio = "next" if priorities[p] < 0 else priorities[p]
         print(f"{p.stem}  prio {prio}  {'HELD ' if e.get('hold') else ''}{e['queued']}  {'  '.join(e['wos'])}")
+    waiting = []
+    if team.v55:
+        with jj_failures("queue"):
+            waiting = waiting_squashes(team)
+    for line in waiting:
+        print(line)
+    if not queued and not waiting:
+        print("queue empty")
 
 
 def cmd_land_hold(team, a):
@@ -3110,7 +3118,7 @@ def stage3_request(team: Team, items: list[dict]) -> str:
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
                               *landed, *seen])
         line = (f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
-                f"codeteam-land {team.manifest} reviewed {row['wo']}; your earlier findings and verdict on feature "
+                f"codeteam-land {team.manifest} reviewed {row['wo']}; your earlier findings on feature "
                 f"{row['feature']}: codeteam-land {team.manifest} findings {row['feature']}")
         if row.get("with"):
             others = ", ".join(f"{o['wo']} (zone {o['zone']}, tip {o['tip'][:10]})" for o in row["with"])
