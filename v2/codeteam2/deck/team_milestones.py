@@ -1,4 +1,5 @@
-"""The team box's milestone list: the product's <product>-milestones task list, when `[v2] status_lists` is on."""
+"""A team row's milestone list, shown in the deck's milestones panel: the product's <product>-milestones task list,
+when `[v2] status_lists` is on."""
 from collections.abc import Mapping
 from typing import Any
 

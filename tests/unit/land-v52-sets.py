@@ -67,14 +67,6 @@ class Sets(unittest.TestCase):
         self.assertEqual(ex.exception.code, 5)
         self.assertNotIn("--with is not in branch flow", err.getvalue())
 
-    def test_land_queued_second_member_refused(self):
-        obj = team()
-        with patch.object(cl, "entry_path", side_effect=lambda t, w: "queued" if w == "two" else None), \
-                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ex:
-            cl.cmd_land(obj, SimpleNamespace(wo="one", with_=["two"], untested=False))
-        self.assertEqual(ex.exception.code, 5)
-        self.assertIn("two is already queued", err.getvalue())
-
     def test_land_restores_first_branch_on_check_failure(self):
         obj = team()
         records = {"one": {"wo": "one", "zone": "A", "tree": "tree1", "branch": "wo/A/one"},

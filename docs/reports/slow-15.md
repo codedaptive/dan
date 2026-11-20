@@ -18,7 +18,8 @@ D554's union counting and D562 were both in force, and the run still counted 100
 2. **Known (fd9ff949), continuing: the zone ZIT group keeps growing.** 384 pytest ZITs now against 314 at slow-14
    and 233 at slow-13.
 3. **Minor: the build queue started the zone step 83 s after its submit** (slow-14's cause, 335 s there). It added
-   69.5 s to the union. Without it the zone step would start at its submit and hold the other two intervals, so the
+   78.5 s to the union: the integration step's first 69.5 s outside the zone interval, plus the cli step's 9 s.
+   Without it the zone step would start at its submit and hold the other two intervals, so the
    run would still count about 926 s (estimate).
 The integration step (613 s) ran 71 of the folder's 74 files. That is 9f033295's accepted reach, with D562 dropping
 the three unnamed files. It is not the cause, and alone it is under the limit.
@@ -56,7 +57,7 @@ The production queue's job file for 840fed shows `submitted` 21:31:25.7 and `sta
 integration jobs started 4 s and 13 s after their submits under the team guarantee (`guarantee` "team" in their
 job files); the zone job has no `guarantee`, because the team then had a job running. The production queue ran at an
 average cost of 7.05 of its budget of 8 during the zone step (job files, `started`, `finished`, `cost`). This is the
-queue scheduling slow-14 found (option A there). Here it cost 69.5 s of the count, not the overrun.
+queue scheduling slow-14 found (option A there). Here it cost 78.5 s of the count (69.5 s integration prefix plus cli's 9 s), not the overrun.
 
 ## 2. The integration step: 613 s, 71 of 74 files
 - Its key (record 0b066bb47294, `key`) carries `only=` with 71 files: 22 test_*.py run in one pytest call and 49
@@ -205,7 +206,7 @@ C after A shows the batch file's share. D rides with the next codeteam-land chan
   difference the records show is codeteam-jj's own lead runs in the fork's queue beside it (two whole-zone unit runs
   and two test_land_v55_batch.py runs). The ZITs wait on real processes, not on a clock.
 - The integration step's near-whole-folder run is 9f033295's accepted reach, with D562 dropping three unnamed files.
-  The 83 s queue wait is slow-14's cause, worth 69.5 s here. **Not new.**
+  The 83 s queue wait is slow-14's cause, worth 78.5 s of the count here (69.5 s integration prefix plus cli's 9 s). **Not new.**
 - The zone ZIT group keeps growing (233, 314 and now 384 tests at slow-13, slow-14 and here). That is fd9ff949's cause,
   continuing.
 - 9 files wait on a clock (section 4). Together they cost seconds, and each checks an outcome, so none moves to
