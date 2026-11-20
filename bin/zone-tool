@@ -1559,7 +1559,7 @@ def wait_job(q, ticket, max_s, runs_here=False):
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 # The same file also holds "reviews", one entry per change review, and "spent", the review grants used, keyed
-# "review <unit>"; cli's hooks write both, and zone-tool only reads them. Review grants sit in "grants" under
+# "review <unit>"; cli's hooks write both; zone-tool saves them as loaded. Review grants sit in "grants" under
 # "review <unit>", granted with `zone-tool grant <worktree> review <unit> --reason TEXT` and logged like whole-run
 # grants. test-status prints the review grants and spends, not the whole-run grants.
 REFUSED = 5

@@ -948,7 +948,7 @@ zone). A PASS has `"findings": []`. `security` is true when every finding is of 
 counts. Review grants live in the `"grants"` map under the key `review <unit>`; each grant appends `{"time", "key",
 "reason", "by"}` to `"log"`, where `by` is `CODETEAM_SESSION`, else `?`. Spends live in the top-level `"spent"` map
 under the same key: cli's PreToolUse hook adds 1 when it lets a counted review past the limit and logs `{"time", "key",
-"spent": true}`. zone-tool reads both maps and writes only `"grants"`. Writers re-read the file, then replace it
+"spent": true}`. zone-tool reads both maps and saves them as loaded; of the review fields it changes only `"grants"` and `"log"`. Writers re-read the file, then replace it
 atomically (a temporary file, then `os.replace`). zone-tool's default for a missing or unreadable file includes
 `"reviews": []` and `"spent": {}`.
 
