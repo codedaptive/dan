@@ -75,6 +75,8 @@ def test_async_launch_prints_nothing(completed):
         "prompt": "Review the plan",
         "outputFile": "/tmp/agent-output",
         "canContinueAgent": True,
+        "agentType": "preflight-checker",
+        "content": [{"type": "text", "text": "Working on it."}],
     }
     result = run_hook(json.dumps(completed))
     assert result.returncode == 0
@@ -106,10 +108,36 @@ def test_unknown_agent_prints_nothing(completed):
 
 
 def test_plain_string_content_is_checked(completed):
-    completed["tool_response"]["content"] = "GREEN"
+    completed["tool_response"]["content"] = "Plan checked."
+    result = run_hook(json.dumps(completed))
+    assert result.returncode == 0
+    assert result.stdout == (
+        '{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": '
+        '"return without its fields: preflight-checker lacks GREEN, AMBER or RED"}}\n'
+    )
+
+
+def test_tools_used_span_is_removed_from_string_content(completed):
+    completed["tool_response"]["agentType"] = "spec-guard-check"
+    completed["tool_response"]["content"] = (
+        "<tools-used-before-summary>Not a verdict\nRead</tools-used-before-summary>\n**CLEAR**\nNo findings."
+    )
     result = run_hook(json.dumps(completed))
     assert result.returncode == 0
     assert result.stdout == ""
+
+
+def test_string_content_with_tools_used_span_and_no_verdict_names_the_field(completed):
+    completed["tool_response"]["agentType"] = "spec-guard-check"
+    completed["tool_response"]["content"] = (
+        "<tools-used-before-summary>Read</tools-used-before-summary>\nReview done.\nCLEAR"
+    )
+    result = run_hook(json.dumps(completed))
+    assert result.returncode == 0
+    assert result.stdout == (
+        '{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": '
+        '"return without its fields: spec-guard-check lacks CLEAR or FINDINGS on the first line"}}\n'
+    )
 
 
 def test_task_uses_input_agent_when_response_agent_missing(completed):

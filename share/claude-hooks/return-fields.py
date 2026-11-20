@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 # Claude Code prefixes a summary of the tools used; it is not part of the agent's own return.
-TOOLS_USED = re.compile(r"<tools-used-before-summary>.*?</tools-used-before-summary>", re.S)
+_TOOLS_USED = re.compile(r"<tools-used-before-summary>.*?</tools-used-before-summary>", re.S)
 
 
 def decide(raw: str) -> str:
@@ -28,8 +28,8 @@ def decide(raw: str) -> str:
         tool_input = data.get("tool_input") or {}
         agent = response.get("agentType") or tool_input.get("subagent_type")
         content = response["content"]
-        text = content if isinstance(content, str) else TOOLS_USED.sub(
-            "", "\n".join(part["text"] for part in content if part.get("type") == "text"))
+        text = _TOOLS_USED.sub("", content if isinstance(content, str) else "\n".join(
+            part["text"] for part in content if part.get("type") == "text"))
         missing = return_fields_missing(agent, text, tool_input.get("prompt") or "")
     except Exception:          # unreadable input or a fault here: the call goes on with no context
         return ""
