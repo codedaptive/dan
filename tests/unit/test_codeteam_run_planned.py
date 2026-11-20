@@ -33,7 +33,11 @@ def runs(monkeypatch):
     f = SimpleNamespace(codes={}, calls=[], lines={})
 
     def code(cmd):
-        return next((f.codes[path] for path in cmd if f.codes.get(path, 0)), 0)
+        paths = [arg for arg in cmd[len(PYTEST):] if not arg.startswith("-")] if cmd[:len(PYTEST)] == PYTEST else cmd[-1:]
+        codes = [f.codes.get(path, 0) for path in paths]
+        if codes and all(value == 5 for value in codes):
+            return 5
+        return max((value for value in codes if value != 5), default=0)
 
     def run(cmd, cwd, env):
         f.calls.append((cmd, cwd, env))
@@ -266,6 +270,17 @@ def test_duplicate_normalized_basename_runs_alone_at_its_position(runs, capsys):
     assert out[-1] == "test-one: 3 passed, 0 failed"
 
 
+def test_later_unique_file_joins_batch_before_duplicate(runs):
+    planned = [("py", "tests/unit/test_a.py"), ("sh", "tests/s.sh"),
+               ("py", "tests/unit/./test_a.py"), ("py", "tests/unit/test_b.py")]
+    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
+    assert [cmd for cmd, _, _ in runs.calls] == [
+        [*PYTEST, "--continue-on-collection-errors", "tests/unit/test_a.py", "tests/unit/test_b.py"],
+        ["bash", "tests/s.sh"],
+        [*PYTEST, "tests/unit/./test_a.py"],
+    ]
+
+
 def test_single_file_uses_original_command_and_file_label(runs, capsys):
     assert module.run_planned([("py", "tests/unit/test_a.py")], PYTEST, "py3", Path("/r"), ENV, "t") == 0
     assert runs.calls == [(["py3", "-m", "pytest", "-q", "tests/unit/test_a.py"], Path("/r"), ENV)]
@@ -280,6 +295,26 @@ def test_passing_batch_uses_file_count_label(runs, capsys):
     out = capsys.readouterr().out.splitlines()
     assert "ok   2 pytest files (0.0 s)" in out
     assert out[-1] == "test-one: 1 passed, 0 failed"
+
+
+def test_batch_with_empty_file_and_passing_file_is_ok(runs, capsys):
+    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
+    runs.codes = {"tests/unit/test_a.py": 5}
+    runs.lines = {"tests/unit/test_b.py": ["1 passed in 0.1s\n"]}
+    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert "ok   2 pytest files (0.0 s)" in out
+    assert out[-1] == "test-one: 1 passed, 0 failed"
+
+
+def test_coloured_batch_failure_names_file_in_leg_and_summary(runs, capsys):
+    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
+    runs.codes = {"tests/unit/test_b.py": 1}
+    runs.lines = {"tests/unit/test_b.py": ["\x1b[31mFAILED\x1b[0m tests/unit/test_b.py::t - assert 0\n"]}
+    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 1
+    out = capsys.readouterr().out.splitlines()
+    assert "FAIL tests/unit/test_b.py (exit 1, 0.0 s)" in out
+    assert out[-1] == "test-one: 0 passed, 1 failed: tests/unit/test_b.py"
 
 
 def test_failed_batch_names_output_paths_once_in_first_seen_order(runs, capsys):
@@ -328,6 +363,6 @@ def test_skipped_only_batch_is_no_tests(runs, capsys):
 
 def test_batch_exit_five_is_no_tests(runs, capsys):
     planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
-    runs.codes = {"tests/unit/test_b.py": 5}
+    runs.codes = {"tests/unit/test_a.py": 5, "tests/unit/test_b.py": 5}
     assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
     assert capsys.readouterr().out.splitlines()[-1] == "test-one: t: no tests"

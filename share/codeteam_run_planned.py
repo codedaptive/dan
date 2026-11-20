@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from lane_leg_ran import lane_leg_ran
+from lane_strip_colour import lane_strip_colour
 
 
 def _run_pytest(cmd: list[str], root: Path, env: dict[str, str]) -> tuple[int, list[str]]:
@@ -67,12 +68,13 @@ def _command(kind: str, paths: list[str], pytest: list[str], py: str) -> list[st
 
 
 def _label(paths: list[str], rc: int, lines: list[str]) -> str:
-    """The leg's one path; for a batch its file count, or when it failed the files its FAILED and ERROR lines name."""
+    """The leg's one path; for a batch its file count, or when it failed the files its FAILED and ERROR lines name,
+    read with terminal colour stripped (pytest colours them under PY_COLORS or FORCE_COLOR)."""
     if len(paths) == 1:
         return paths[0]
     named = {}
     if rc != 0:
-        for line in lines:
+        for line in map(lane_strip_colour, lines):
             words = line.split()
             if line.startswith(("FAILED ", "ERROR ")) and len(words) > 1:
                 named[words[1].split("::")[0]] = None  # a dict keeps each path once, in first-seen order
