@@ -53,13 +53,14 @@ def test_crew_refusal_names_all_uncommitted_files_and_retry_instructions():
     assert reason is not None
     assert "\n  zone/docs/INTERFACE.md" in reason
     assert "\n  MANUAL-zones.md" in reason
-    lines_after_heading = reason[reason.index("left uncommitted"):].splitlines()
-    assert "  zone/docs/INTERFACE.md" in lines_after_heading
-    assert "  docs/design/SPEC-x.md" in lines_after_heading
-    assert "  MANUAL-zones.md" in lines_after_heading
-    assert "  rules/global.md" in lines_after_heading
-    assert "revert" in reason
-    assert "run doc-fix again" in reason
+    # Every changed file once, crew documents first, then Kong's instruction as the last line.
+    assert reason[reason.index("left uncommitted"):].splitlines()[1:] == [
+        "  docs/design/SPEC-x.md",
+        "  rules/global.md",
+        "  zone/docs/INTERFACE.md",
+        "  MANUAL-zones.md",
+        "Kong: revert the spec or rule edits (never yours to fix) and run doc-fix again for the rest.",
+    ]
 
 
 if __name__ == "__main__":
