@@ -42,13 +42,15 @@ def _review_rows(land_dir: Path) -> list[dict]:
     return rows
 
 
-def _commit_time(tree: Path) -> float:
+def _commit_time(tree: Path) -> float | None:
+    """The tree's last commit time, or None when git fails, times out or gives an empty or unparsable log: an
+    unknown commit must not read as "no commit since the request"."""
     try:
         out = subprocess.run(["git", "-C", str(tree), "log", "-1", "--format=%ct"], capture_output=True, text=True,
                              timeout=20).stdout.strip()
         return float(out)
     except (OSError, subprocess.SubprocessError, ValueError):
-        return 0.0
+        return None
 
 
 def _waits(v1: Any, t: _Team, lanes: Mapping[str, Any], held: frozenset) -> dict[str, str]:
@@ -86,21 +88,22 @@ def _sets(land: Path, open_wos: set[str]) -> list[tuple[list[str], float, set[st
     return list(newest.values())
 
 
-def _quiet(v1: Any, land: Path, lab: bool) -> Callable[[Mapping], tuple[float, float] | None]:
-    """quiet(rec) for stalled_waits: (last activity, last commit) of rec's tree, or None when it cannot be judged."""
+def _quiet(v1: Any, land: Path, lab: bool) -> Callable[[Mapping], tuple[bool, float, float | None] | None]:
+    """quiet(rec) for stalled_waits: (someone inside, last activity, last commit or None) of rec's tree, or None when
+    the tree is missing or the record waits on a bounce."""
     from . import patrol          # imported here: patrol imports this module
     promoted = functools.cache(lambda: patrol.last_promote(land))     # read at most once, only for a bounce
 
-    def quiet(rec: Mapping) -> tuple[float, float] | None:
+    def quiet(rec: Mapping) -> tuple[bool, float, float | None] | None:
         tree = Path(rec["tree"])
-        # _someone_inside reads its lsof listing once per process (v1._CWDS).
-        if not tree.is_dir() or v1._someone_inside(tree):
+        if not tree.is_dir():
             return None
         activity = v1._last_activity(tree)
         # Judged against the tree's last activity rather than its last commit.
         if bounce_waits(land, rec["wo"], activity, lab, promoted):
             return None
-        return activity, _commit_time(tree)
+        # _someone_inside reads its lsof listing once per process (v1._CWDS).
+        return v1._someone_inside(tree), activity, _commit_time(tree)
 
     return quiet
 
