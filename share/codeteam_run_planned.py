@@ -14,7 +14,7 @@ Each run is one leg; a leg that counts prints one ok or FAIL line, ending with i
 be put down to a leg. A pytest leg that ran no test (lane_leg_ran: exit 5, or exit 0 with output that says no test
 ran, such as every test skipped) is not a failure and not a pass. pytest's output is echoed line by line as it
 arrives, so the parent's hang watch sees it move. A batch of files is labelled by its file count, or when it fails by
-the files its FAILED and ERROR lines name.
+the files its FAILED and ERROR lines name (its file count when none do).
 """
 import os
 import shlex
@@ -68,8 +68,9 @@ def _command(kind: str, paths: list[str], pytest: list[str], py: str) -> list[st
 
 
 def _label(paths: list[str], rc: int, lines: list[str]) -> str:
-    """The leg's one path; for a batch its file count, or when it failed the files its FAILED and ERROR lines name,
-    read with terminal colour stripped (pytest colours them under PY_COLORS or FORCE_COLOR)."""
+    """The leg's one path; for a batch its file count, or, when it failed, the files its FAILED and ERROR lines name
+    (its file count when none do), read with terminal colour stripped (pytest colours them under PY_COLORS or
+    FORCE_COLOR)."""
     if len(paths) == 1:
         return paths[0]
     named = {}
