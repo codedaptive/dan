@@ -46,6 +46,7 @@ from codeteam_kinds_mode import kinds_mode
 from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
 from lane_ran_no_tests import lane_ran_no_tests
+from lane_run_tmpdir import lane_run_tmpdir
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -531,6 +532,7 @@ def cmd_test(args):
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
                A hit through the scope alone restamps the record with the current whole-tree
                hash, and still needs the same salt.
+    The command runs with its own TMPDIR, a fresh folder under the caller's, removed when the run ends.
     With no options: run, record, return the exit code."""
     import signal
     def options():
@@ -591,57 +593,59 @@ def cmd_test(args):
     # A build is not test run time (R-26, D585): the clock reads build seconds from the output, timed from just
     # before the command starts, and the record keeps them as build_seconds (0.0 for a run that builds nothing).
     clock = BuildClock()
-    t0 = time.monotonic()
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
-    logf = open(log_path, "w")
-    out_of_space = None
-    def pump():
-        nonlocal out_of_space
-        for line in proc.stdout:
-            seen = time.monotonic()
-            watch.output(seen)
-            clock.line(seen - t0, line)
-            if out_of_space is None:
-                stripped = line.strip()
-                for label, pattern in FAULTS:
-                    m = pattern.search(stripped)
-                    if m:
-                        # Shift the capped excerpt to keep the phrase, not just the line's prefix.
-                        lo = max(0, min(m.start(), len(stripped) - 200))
-                        out_of_space = (label, stripped[lo:lo + 200])
-                        break
-            sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
-    pumper = threading.Thread(target=pump, daemon=True); pumper.start()
-    def run_result():
-        try:
-            rc, reason = hang_wait(proc, watch, time.monotonic,
-                                   lambda: codeteam_hang.tree_cpu(proc.pid), poll)
-            if reason is not None:
+    with lane_run_tmpdir(os.environ) as run_env:
+        t0 = time.monotonic()
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace",
+                                env=run_env)
+        logf = open(log_path, "w")
+        out_of_space = None
+        def pump():
+            nonlocal out_of_space
+            for line in proc.stdout:
+                seen = time.monotonic()
+                watch.output(seen)
+                clock.line(seen - t0, line)
+                if out_of_space is None:
+                    stripped = line.strip()
+                    for label, pattern in FAULTS:
+                        m = pattern.search(stripped)
+                        if m:
+                            # Shift the capped excerpt to keep the phrase, not just the line's prefix.
+                            lo = max(0, min(m.start(), len(stripped) - 200))
+                            out_of_space = (label, stripped[lo:lo + 200])
+                            break
+                sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
+        pumper = threading.Thread(target=pump, daemon=True); pumper.start()
+        def run_result():
+            try:
+                rc, reason = hang_wait(proc, watch, time.monotonic,
+                                       lambda: codeteam_hang.tree_cpu(proc.pid), poll)
+                if reason is not None:
+                    kill_tree(proc.pid, signal.SIGTERM)
+                    try:
+                        proc.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        kill_tree(proc.pid, signal.SIGKILL)
+                        proc.wait()
+                    rc = 124
+                    print(f"zone-test: HUNG: {reason}; stopped the run and every process under it",
+                          file=sys.stderr, flush=True)
+            except KeyboardInterrupt:
                 kill_tree(proc.pid, signal.SIGTERM)
-                try:
-                    proc.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    kill_tree(proc.pid, signal.SIGKILL)
-                    proc.wait()
-                rc = 124
-                print(f"zone-test: HUNG: {reason}; stopped the run and every process under it",
-                      file=sys.stderr, flush=True)
-        except KeyboardInterrupt:
-            kill_tree(proc.pid, signal.SIGTERM)
-            raise
-        pumper.join(timeout=10); logf.close()
-        if reason is not None:
-            return rc, "HUNG", reason
-        if rc != 0 and out_of_space is not None:
-            label, excerpt = out_of_space
-            print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
-            return rc, "BROKEN", f"{label}: {excerpt}"
-        if rc != 0:
-            return rc, "FAIL", None
-        # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
-        return rc, "NO TESTS" if lane_ran_no_tests(log_path.read_text(errors="replace").splitlines()) else "PASS", None
+                raise
+            pumper.join(timeout=10); logf.close()
+            if reason is not None:
+                return rc, "HUNG", reason
+            if rc != 0 and out_of_space is not None:
+                label, excerpt = out_of_space
+                print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
+                return rc, "BROKEN", f"{label}: {excerpt}"
+            if rc != 0:
+                return rc, "FAIL", None
+            # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
+            return rc, "NO TESTS" if lane_ran_no_tests(log_path.read_text(errors="replace").splitlines()) else "PASS", None
 
-    rc, result, reason = run_result()
+        rc, result, reason = run_result()
     ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     record = {
         "cpu_seconds": round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
