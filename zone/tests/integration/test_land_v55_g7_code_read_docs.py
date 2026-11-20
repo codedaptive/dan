@@ -118,4 +118,6 @@ test = 'bash tests/run.sh'
         team = cl.Team(manifest, create=True)
         assert cl.g7_commands(team, repo, "HEAD", ["docs/design/SPEC.md"]) == []
         steps = cl.g7_commands(team, repo, "HEAD", ["roles/x.md"])
-    assert any(step["step"] == "tests cli (its lane's test)" for step in steps)
+    lane_steps = [step["command"] for step in steps if step["step"] == "tests cli (its lane's test)"]
+    assert len(lane_steps) == 1
+    assert lane_steps[0].endswith(" -- sh -c 'bash tests/run.sh'\n)")
