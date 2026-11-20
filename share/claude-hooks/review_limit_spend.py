@@ -16,7 +16,8 @@ from review_limit_read_guards import read_guards
 
 def spend_grant(path: Path, unit: str, time: str) -> bool:
     """True once the spend is written atomically; False, with nothing written, when the file is
-    not usable, a count is not a number, or the unit has no unused grant."""
+    not usable, a count is not a number, the unit has no unused grant, or the write fails (so the
+    hook refuses the review rather than let it past the limit unrecorded)."""
     data = read_guards(path)
     if data is None or not isinstance(data["grants"], dict):
         return False
@@ -30,12 +31,15 @@ def spend_grant(path: Path, unit: str, time: str) -> bool:
     data["spent"][key] = spent + 1
     data["log"].append({"time": time, "key": key, "spent": True})
     # The tmp file sits in the same folder so os.replace is an atomic rename, as _guards_save's is.
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+    try:
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+    except OSError:
+        return False
     try:
         with os.fdopen(fd, "w") as f:
             f.write(json.dumps(data, indent=1) + "\n")
         os.replace(tmp, path)
     except OSError:
         os.unlink(tmp)
-        raise
+        return False
     return True
