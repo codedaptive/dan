@@ -1,4 +1,5 @@
 """Unit tests for stalled-wait detection and its patrol adapter."""
+import datetime as dt
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,6 +28,7 @@ def test_stalled_target_names_target_and_wakes_patrol():
     assert "A wait for it" in lines[0]
     assert "STALLED WAIT on A" not in lines[0]
     assert any(w in lines[0] for w in patrol.WAKES)
+    assert lines[0].endswith("Give it a lead, or tell the work waiting on it why it waits.")
 
 
 def test_recent_activity_does_not_report_target():
@@ -40,6 +42,40 @@ def test_unjudgeable_target_is_not_reported():
     lines = stalled_waits(RECORDS, {"A": "waits for B"}, [], lambda rec: None, NOW)
 
     assert lines == []
+
+
+def test_wait_text_matches_target_with_trailing_period():
+    lines = stalled_waits(RECORDS, {"A": "waits for B."}, [],
+                          lambda rec: (NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]
+
+
+def test_wait_text_matches_hyphenated_target_inside_token():
+    records = [RECORDS[0], {"wo": "PK-helper", "zone": "z", "tree": "/trees/PK-helper"}]
+    lines = stalled_waits(records, {"A": "waits-PK-helper-promote"}, [],
+                          lambda rec: (NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on PK-helper:")
+    assert "A wait for it" in lines[0]
+
+
+def test_target_quiet_three_hours_fifty_nine_minutes_is_not_reported():
+    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
+                          lambda rec: (NOW - 3 * 3600 - 59 * 60, NOW - 3 * 3600 - 59 * 60), NOW)
+
+    assert lines == []
+
+
+def test_target_quiet_four_hours_one_minute_is_reported():
+    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
+                          lambda rec: (NOW - 4 * 3600 - 60, NOW - 4 * 3600 - 60), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
 
 
 def test_set_reports_held_stalled_member_with_ready_members_as_waiters():
@@ -98,3 +134,74 @@ def test_patrol_glue_reads_ledger_and_reports_stalled_target():
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on B:")
     assert "A wait for it" in lines[0]
+
+
+def _moot_review_lines(partner_state, partner_commit):
+    requested = "2026-11-18T13:21:00-06:00"
+    asked = dt.datetime.fromisoformat(requested).timestamp()
+    now = asked + 20 * 3600
+    records = [
+        {"wo": name, "zone": "z", "tree": f"/trees/{name}",
+         "held": {"because": "waits for the Rust-half set", "at": requested}}
+        for name in ("AriaMcpKit", "mootx01")
+    ]
+    rows = [
+        {"wo": "AriaMcpKit", "state": "findings", "requested": requested,
+         "with": [{"wo": "mootx01", "zone": "z", "tip": "x"}]},
+        {"wo": "mootx01", "state": partner_state, "requested": requested,
+         "with": [{"wo": "AriaMcpKit", "zone": "z", "tip": "x"}]},
+    ]
+    activity = {Path("/trees/AriaMcpKit"): now - 12 * 3600,
+                Path("/trees/mootx01"): now - 11 * 3600}
+    commits = {Path("/trees/AriaMcpKit"): asked - 3600,
+               Path("/trees/mootx01"): asked + partner_commit}
+    with mock.patch.object(Path, "is_dir", return_value=True), \
+            mock.patch.object(Path, "stat", side_effect=FileNotFoundError), \
+            mock.patch.object(v1, "landing", return_value=True), \
+            mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
+            mock.patch.object(v1, "_someone_inside", return_value=False), \
+            mock.patch.object(v1, "_last_activity", side_effect=activity.__getitem__), \
+            mock.patch.object(patrol, "last_promote", return_value=0.0), \
+            mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value=""), \
+            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=rows), \
+            mock.patch("codeteam2.patrol_stalled_waits._commit_time", side_effect=commits.__getitem__):
+        return patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {"z": {}}, records,
+                                    frozenset(), frozenset(), now)
+
+
+def test_patrol_glue_reports_held_moot_member_owing_rework():
+    lines = _moot_review_lines("land", 3600)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on AriaMcpKit:")
+    assert "mootx01 wait for it" in lines[0]
+
+
+def test_patrol_glue_no_ready_moot_member_means_no_finding():
+    assert _moot_review_lines("findings", -3600) == []
+
+
+def _bounced_glue_lines(lab):
+    t = SimpleNamespace(root=Path("/team"), lab=lab)
+    with mock.patch.object(Path, "is_dir", return_value=True), \
+            mock.patch.object(Path, "stat", return_value=SimpleNamespace(st_mtime=NOW - 4 * 3600)), \
+            mock.patch.object(v1, "landing", return_value=True), \
+            mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
+            mock.patch.object(v1, "_someone_inside", return_value=False), \
+            mock.patch.object(v1, "_last_activity", return_value=NOW - 5 * 3600), \
+            mock.patch.object(patrol, "last_promote", return_value=0.0), \
+            mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value="A · waits for B · -\n"), \
+            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]), \
+            mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 5 * 3600):
+        return patrol_stalled_waits(t, {"z": {}}, RECORDS, frozenset(), frozenset(), NOW)
+
+
+def test_patrol_glue_lab_judges_bounced_target_before_promote():
+    lines = _bounced_glue_lines(True)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+
+
+def test_patrol_glue_non_lab_waits_for_promote_after_bounce():
+    assert _bounced_glue_lines(False) == []

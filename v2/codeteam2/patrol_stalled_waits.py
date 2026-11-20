@@ -3,12 +3,14 @@ the open work-order records the patrol already read, and gives stalled_waits wha
 that one check never fails the patrol.
 """
 import datetime as dt
+import functools
 import json
 import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
+from .bounce_waits import bounce_waits
 from .stalled_waits import stalled_waits
 
 
@@ -84,9 +86,10 @@ def _sets(land: Path, open_wos: set[str]) -> list[tuple[list[str], float, set[st
     return list(newest.values())
 
 
-def _quiet(v1: Any, land: Path) -> Callable[[Mapping], tuple[float, float] | None]:
+def _quiet(v1: Any, land: Path, lab: bool) -> Callable[[Mapping], tuple[float, float] | None]:
     """quiet(rec) for stalled_waits: (last activity, last commit) of rec's tree, or None when it cannot be judged."""
-    promoted: list[float] = []          # the newest promote's time, read at most once
+    from . import patrol          # imported here: patrol imports this module
+    promoted = functools.cache(lambda: patrol.last_promote(land))     # read at most once, only for a bounce
 
     def quiet(rec: Mapping) -> tuple[float, float] | None:
         tree = Path(rec["tree"])
@@ -94,18 +97,9 @@ def _quiet(v1: Any, land: Path) -> Callable[[Mapping], tuple[float, float] | Non
         if not tree.is_dir() or v1._someone_inside(tree):
             return None
         activity = v1._last_activity(tree)
-        # D363's rule, judged against the tree's last activity rather than its last commit: sent back by a landing
-        # conflict and untouched since, it waits for the next promote and is not judged before it.
-        try:
-            bounced = Path(land, "wo", f"{rec['wo']}.bounce.txt").stat().st_mtime
-        except OSError:
-            bounced = None
-        if bounced is not None and bounced >= activity:
-            from . import patrol          # imported here: patrol imports this module
-            if not promoted:
-                promoted.append(patrol.last_promote(land))
-            if promoted[0] < bounced:
-                return None
+        # Judged against the tree's last activity rather than its last commit.
+        if bounce_waits(land, rec["wo"], activity, lab, promoted):
+            return None
         return activity, _commit_time(tree)
 
     return quiet
@@ -123,7 +117,7 @@ def patrol_stalled_waits(t: _Team, lanes: Mapping[str, Any], records: Iterable[M
             return []
         records = [r for r in records if r["zone"] not in held]
         sets = _sets(land, {r["wo"] for r in records})
-        return stalled_waits(records, _waits(v1, t, lanes, held), sets, _quiet(v1, land), now,
-                             skip=frozenset(landing))
+        quiet = _quiet(v1, land, bool(getattr(t, "lab", False)))   # a lab never promotes (D468)
+        return stalled_waits(records, _waits(v1, t, lanes, held), sets, quiet, now, skip=frozenset(landing))
     except Exception:      # a patrol never fails on one check
         return []

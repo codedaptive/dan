@@ -8,14 +8,17 @@ board; the new ones ride along with the orchestrator's next prompt, and only tho
 (spend analysis, 2026-10-25: Opus request leads waited 276 h in total; report stalls without waking the orchestrator
 each time).
 """
+import functools
 import json
 import os
 import time
 from pathlib import Path
 
+from .bounce_waits import bounce_waits
 from .lane_lines import READY, lane_lines
 from .own_since import own_since
 from .own_work_time import own_work_time
+from .patrol_landing import patrol_landing
 from .patrol_squash_held import patrol_squash_held
 from .patrol_stalled_waits import patrol_stalled_waits
 from .team_idle import team_idle
@@ -30,8 +33,8 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 
 STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
 REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
-WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
-         "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD", "STALLED WAIT")      # findings that wake the orchestrator
+WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",      # findings that wake the
+         "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD", "STALLED WAIT")      # orchestrator
 
 
 # Free space on the machine's data volume, every team's builds and shells on it (moot #3885, 2026-11-11: it filled
@@ -149,17 +152,16 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
                         lab=False, held=frozenset(), records=None):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
-    its own past own_since), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`, moot #3921), has not changed
-    for stall_min minutes, and whose zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The
-    line carries no changing number, so it is new once. A work order sent back by a landing conflict waits for the next
-    promote and is not stalled before it (D363), except in a lab, which never promotes: there the landing tool tells it
-    to merge the base at once, so it is judged as any other (D468). A work order a live land names (`landing`, from running_lands) is not
-    stalled: Stage 2 changes nothing in its tree for the whole run (Orc-Moot #4070, D387). Nor is one whose zone is in
+    its own past own_since), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`, moot #3921),
+    has not changed for stall_min minutes, and whose zone's coordinator is asleep, or idle idle_min minutes, with no
+    mail waiting. The line carries no changing number, so it is new once. A work order sent back by a landing conflict
+    and waiting for the next promote (bounce_waits, judged against its own commit time) is not stalled. A work order a
+    live land names (`landing`, from running_lands) is not stalled: Stage 2 changes nothing in its tree for the whole run (Orc-Moot #4070, D387). Nor is one whose zone is in
     `held`, the lanes the user holds (team/held/<lane>, D580): that stops the whole lane, where wo-hold stops one work
     order. records: the open work-order records already read this round (work_order_records, D590); None reads them
     from land_dir."""
     out = []
-    promoted = None                     # the newest promote's time, read once and only for a bounced work order
+    promoted = functools.cache(lambda: last_promote(land_dir))     # read once, and only for a bounced work order
     for rec in work_order_records(land_dir) if records is None else records:
         tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
         if (rec.get("queued") or rec.get("held") or zone in held or wo in landing or not tree.is_dir()
@@ -172,18 +174,8 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
         last = own_work_time(tree, own_since(rec, zone))
         if last is None:
             continue
-        # Sent back by a landing conflict (<wo>.bounce.txt) with no commit since: the landing tool told it to wait for
-        # the landed work to be promoted, so it is not stalled until a promote is recorded after the bounce (Orc-Moot
-        # #3999, D363). After that promote, a lane that does not act is reported as before.
-        try:
-            bounced = Path(land_dir, "wo", f"{wo}.bounce.txt").stat().st_mtime
-        except OSError:
-            bounced = 0.0
-        if bounced >= last and not lab:
-            if promoted is None:
-                promoted = last_promote(land_dir)
-            if promoted < bounced:
-                continue
+        if bounce_waits(land_dir, wo, last, lab, promoted):
+            continue
         if now - last >= stall_min * 60:
             out.append(f"{zone}: STALLED WORK ORDER {wo}, work in its tree ({tree}) and nothing changed for over "
                        f"{stall_min} min; its coordinator is {'asleep' if s == 'absent' else 'idle'} with no mail. "
@@ -211,12 +203,7 @@ def findings(team, status, st, store, now=None):
             records = work_order_records(t.root / "land")
     except Exception:      # a patrol never fails on one check
         pass
-    landing = frozenset()
-    try:
-        if (t.root / "land" / "wo").is_dir():
-            landing = frozenset(running_lands(team.manifest))
-    except Exception:      # a patrol never fails on one check
-        pass
+    landing = patrol_landing(t, team.manifest)
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue

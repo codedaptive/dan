@@ -9,15 +9,25 @@ from collections.abc import Callable, Iterable, Mapping
 # trips it, while a target left without a lead is caught the same working day (the moot case ran 36 h).
 STALLED_WAIT_H = 4
 
-# lane_work's token pattern, so a trailing "." stays in the token ("waits for B." names "B."), as in v1.
+# lane_work's token pattern. A sentence's trailing "." is stripped ("waits for B." names B), and a work order is also
+# named by any run of a token's "-"-separated parts, as moot's stages read ("waits-PK-helper-promote" names PK-helper).
 _TOKEN = re.compile(r"[A-Za-z0-9._-]+")
 
-Quiet = Callable[[Mapping], tuple[float, float] | None]
+_Quiet = Callable[[Mapping], tuple[float, float] | None]
 
 
 def _skipped(rec: Mapping, skip: frozenset) -> bool:
     """The same skips as patrol.stalled_work_orders: a live land, the orchestrator's zone, docs and reverts."""
     return rec["wo"] in skip or rec["zone"] == "orc" or rec["wo"].startswith(("docs-", "revert-"))
+
+
+def _names(text: str) -> set[str]:
+    """Every name a wait text can mean: each token without its trailing "."s, and each run of its "-" parts."""
+    out = set()
+    for token in _TOKEN.findall(text):
+        parts = token.rstrip(".").split("-")
+        out.update("-".join(parts[i:j]) for i in range(len(parts)) for j in range(i + 1, len(parts) + 1))
+    return out
 
 
 def _named_waits(records: Mapping[str, Mapping], waits: Mapping[str, str]) -> dict[str, set[str]]:
@@ -26,14 +36,14 @@ def _named_waits(records: Mapping[str, Mapping], waits: Mapping[str, str]) -> di
     texts += [(wo, rec["held"].get("because") or "") for wo, rec in records.items() if rec.get("held")]
     out: dict[str, set[str]] = {}
     for waiter, text in texts:
-        for target in set(_TOKEN.findall(text)):
+        for target in _names(text):
             if target != waiter and target in records:
                 out.setdefault(target, set()).add(waiter)
     return out
 
 
 def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str], float, Iterable[str]]],
-               quiet: Quiet, now: float, skip: frozenset, hours: float) -> dict[str, set[str]]:
+               quiet: _Quiet, now: float, skip: frozenset, hours: float) -> dict[str, set[str]]:
     """target wo -> the ready members of a --with set it belongs to, for each member that owes rework (`owing`) and
     has made no commit since the request. A member that owes none is ready: its last commit rightly stays before the
     request. Its own hold does not excuse a member: in the moot case every member carried a hold reason."""
@@ -54,7 +64,7 @@ def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str
 
 
 def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
-                  sets: Iterable[tuple[Iterable[str], float, Iterable[str]]], quiet: Quiet, now: float, *,
+                  sets: Iterable[tuple[Iterable[str], float, Iterable[str]]], quiet: _Quiet, now: float, *,
                   skip: frozenset = frozenset(), hours: float = STALLED_WAIT_H) -> list[str]:
     """One line per open work order that others wait for (a ledger row in `waits`, a held record's reason, or the
     ready members of its --with set; `sets` holds (members, requested, the members that owe rework)) and that has
@@ -85,6 +95,6 @@ def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
     for target in sorted(found):
         rec = by_wo[target]
         out.append(f"{rec['zone']}: STALLED WAIT on {target}: {', '.join(sorted(found[target]))} wait for it, and it "
-                   f"has had no lead and no commit for over {hours} h ({rec['tree']}). Give it a lead, or tell what "
-                   "waits for it why not.")
+                   f"has had no lead and no commit for over {hours} h ({rec['tree']}). Give it a lead, or tell the "
+                   "work waiting on it why it waits.")
     return out
