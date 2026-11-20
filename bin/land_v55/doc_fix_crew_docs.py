@@ -3,7 +3,8 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 # Spec and rule documents take the request crew (SPEC v5.5:119, Orc #6555), so doc-fix, a fix with no crew, refuses
-# them. Fixed folders, not a [land] setting: code_read_docs stays G7's setting and does not widen or narrow these.
+# them. Fixed folders, not a [land] setting: code_read_docs stays the setting G7 and comment_only_squash
+# read, and does not widen or narrow these.
 _CREW_DOCS = ("docs/design/", "rules/")
 
 

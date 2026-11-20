@@ -1200,8 +1200,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   default `["roles/"]`; read by `bin/land_v55/code_read_docs.py` `code_read_docs(team, paths)`) counts as code, so such
   a squash is not comment-only and runs G7; `codeteam-land doc-fix` lists such a document as code too and refuses it, and also refuses every document
   under `docs/design/` or `rules/` (fixed folders, not a setting; read by `bin/land_v55/doc_fix_crew_docs.py`
-  `doc_fix_crew_docs(team, paths)`, which returns the code-read documents and those); G7 and `comment_only_squash` do not
-  count the `docs/design/` and `rules/` documents as code.
+  `doc_fix_crew_docs(team, paths)`, which returns the code-read documents and those); G7 and `comment_only_squash` count
+  the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word

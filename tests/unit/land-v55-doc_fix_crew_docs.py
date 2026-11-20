@@ -38,6 +38,11 @@ def test_empty_code_read_prefixes_keep_fixed_folders():
     ]
 
 
+def test_fixed_folders_match_whole_folder_names():
+    paths = ["rulesets/a.md", "docs/designs/a.md", "docs/design-notes.md", "rules.md"]
+    assert cl.doc_fix_crew_docs(team_with({"code_read_docs": []}), paths) == []
+
+
 def test_overlapping_prefixes_and_repeated_paths_return_each_path_once():
     paths = ["docs/design/a.md", "rules/b.md", "docs/design/a.md", "rules/b.md"]
     assert cl.doc_fix_crew_docs(team_with({"code_read_docs": ["docs/design/"]}), paths) == [
