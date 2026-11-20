@@ -15,7 +15,8 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 - The deck reads `~/.local/state/tessera/savings.jsonl`, `~/.local/state/temperare/savings.jsonl` and
   `~/.local/state/mortar/savings.jsonl`, the files of ts, tm and mr, and labels each tool by its command (ts, tm, mr).
   A missing file counts as no lines.
-- Each line is one JSON object for one answer, in this shape, which the three tools' writers share:
+- Each line is one JSON object for one answer, in this shape, which the three tools' writers are to use
+  (Orc-Codeteam-jj #6602 sent it to their orchestrators; no writer was built when this was written):
 
   | Key | Value |
   |---|---|
@@ -26,7 +27,8 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
   | `baseline_tokens` | the tool's estimate of what the answer would have cost without it, an integer |
 
 - The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`. A line it cannot read, that lacks one of
-  those four, or whose `time` or token values are not of the shape above, is skipped. Other keys are ignored.
+  those four, whose `time` or token values are not of the shape above, or whose `folder` is not a string holding an
+  absolute path, is skipped. Other keys are ignored.
 - A line's saving is its baseline tokens less its output tokens, as written: the deck adds no estimate of its own and
   does not clamp a negative saving to zero.
 - The deck never writes, truncates or locks these files.
@@ -34,6 +36,10 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 ## Team
 - A line belongs to the team whose manifest's `worktree_root`, with `~` expanded, is the line's folder or a folder
   above it, compared by whole path parts: `~/devlop/team-codeteam` does not hold `~/devlop/team-codeteam-jj/x`.
+- Paths are compared as written, after `~` is expanded and `.` and `..` parts are resolved by their text; symlinks are
+  not followed, and the deck does not look at the file system to place a line.
+- When more than one root holds a folder, the deepest root (the one with the most path parts) wins. When two
+  manifests give the same root, the line belongs to the team whose manifest file name sorts first.
 - A folder under no team's `worktree_root` belongs to `other`.
 - The teams are the manifests the deck already reads.
 
