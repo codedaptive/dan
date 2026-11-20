@@ -6829,15 +6829,17 @@ def cmd_migrate(team, a):
             else:
                 # The index tree is compared before and after rather than read once: staged work from before the
                 # revert is not the revert's. While REVERT_HEAD exists write-tree is skipped, since an unmerged index
-                # can't be written. An unchanged index tree means the revert applied nothing: e.g. an unknown
-                # commit, a refused start or an empty revert.
+                # can't be written. A write-tree that fails with no revert in progress is reported as an unwritable
+                # index. An unchanged index tree means the revert applied nothing: e.g. an unknown commit, a refused
+                # start or an empty revert.
                 in_progress = revert_head.exists()
                 after = None if in_progress else read_git(rec["tree"], "write-tree")
                 unwritable = not in_progress and after is None
                 staged = after is not None and after != before
                 if in_progress or unwritable or staged or (merge_msg.exists() and not msg_before):
                     # its lead commits from the work order's message, put in place of git's, which quotes the
-                    # historical title and names the commit id; a MERGE_MSG that appeared during the revert with nothing
+                    # historical title and names the commit id; so does an unwritable index, whose content is unknown;
+                    # a MERGE_MSG that appeared during the revert with nothing
                     # applied (e.g. an empty revert) is git's too. With nothing applied, one from before is left.
                     merge_msg.write_text(reland_message(wo))
                 if in_progress:
