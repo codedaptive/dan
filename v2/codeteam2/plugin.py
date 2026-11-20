@@ -7,7 +7,8 @@ it. The core (`codeteam2 <verb> <manifest>`) runs without the plugin, and the pl
   entry in the plugin's teams.toml says autostart = true; print each outcome and try to append it
   to the startup log;
 - a board, a message tail, a "say" prompt and the questions file, in herdr popups;
-- wake and sleep for the session in the focused pane.
+- wake and sleep for the session in the focused pane; wake starts `plugin wake-run` detached, an
+  internal command herdr-plugin.toml does not list, which runs launch and shows its outcome.
 
 herdr plugins are global to the user and run for every herdr session, so team actions select only
 teams using the current herdr session; startup also logs when there are no autostart teams here.
@@ -27,6 +28,8 @@ import sys
 import time
 import tomllib
 from pathlib import Path
+
+from .wake_run import wake_run
 
 V2_DIR = Path(__file__).resolve().parent.parent
 CODETEAM2 = V2_DIR / "bin" / "codeteam2"
@@ -170,7 +173,7 @@ def notify(title, body=""):
     subprocess.run([herdr_bin(), "notification", "show", title, "--body", body], capture_output=True, timeout=15)
 
 
-def ct2(*args: str | Path, capture: bool = False, timeout: float = 120) -> subprocess.CompletedProcess:
+def ct2(*args: str | Path, capture: bool = False, timeout: float | None = 120) -> subprocess.CompletedProcess:
     cmd = [sys.executable, str(CODETEAM2), *map(str, args)]
     if capture:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -319,7 +322,18 @@ def _session_cmd(verb, a):
 
 
 def cmd_wake(a):
-    _session_cmd("launch", a)
+    """Start launch for the focused session in its own process and return at once.
+
+    launch can wait a long time behind other sessions' starts; wake-run waits on it and posts the
+    notice when it is done.
+    """
+    mf, agent = focused_team(), focused_agent()
+    if not mf or not agent:
+        notify("codeteam", "launch: focus a codeteam session's pane first")
+        return
+    subprocess.Popen([sys.executable, str(CODETEAM2), "plugin", "wake-run", mf, agent], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    notify("codeteam wake", f"launching {agent}; a notice follows when launch is done")
 
 
 def cmd_sleep(a):
@@ -327,7 +341,8 @@ def cmd_sleep(a):
 
 
 COMMANDS = {"startup": cmd_startup, "open": cmd_open, "board": cmd_board, "tail": cmd_tail, "say": cmd_say,
-            "questions": cmd_questions, "wake": cmd_wake, "sleep": cmd_sleep}
+            "questions": cmd_questions, "wake": cmd_wake, "sleep": cmd_sleep,
+            "wake-run": wake_run}
 
 
 def main(argv: list[str]) -> int | None:

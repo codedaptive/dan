@@ -137,7 +137,7 @@ Results are printed to herdr's plugin log (`herdr plugin log list --plugin codet
 | `codeteam.v2.say` | message the team from you: who to, what kind, what |
 | `codeteam.v2.tail` | follow the team's messages |
 | `codeteam.v2.questions` | the team's open questions (`team/questions.md`) |
-| `codeteam.v2.wake` / `.sleep` | start or end the session in the focused pane (a lane still waits for the lane cap; sleep leaves a session whose background work runs) |
+| `codeteam.v2.wake` / `.sleep` | start or end the session in the focused pane (a lane still waits for the lane cap; wake returns at once and launch's outcome follows as a notice; sleep leaves a session whose background work runs) |
 
 To put them on keys, add to `~/.config/herdr/config.toml`:
 
