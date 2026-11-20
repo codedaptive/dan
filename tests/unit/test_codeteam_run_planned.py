@@ -29,8 +29,8 @@ ENV = {"HOME": "/h"}
 
 @pytest.fixture
 def runs(monkeypatch):
-    """codes: path -> exit code (default 0); calls: (cmd, cwd, env) per run. A run's exit status is pytest's: 5 only
-    when every file it runs has code 5, else the highest other code, else 0."""
+    """codes: path -> exit code (default 0); calls: (cmd, cwd, env) per run. The fake models a run's exit status as 5
+    only when every file it runs has code 5 (pytest's rule), else the highest other code, else 0."""
     f = SimpleNamespace(codes={}, calls=[], lines={})
 
     def code(cmd):
