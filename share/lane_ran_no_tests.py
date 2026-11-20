@@ -24,21 +24,22 @@ _CARGO_ZERO = re.compile(r"\b0 passed; 0 failed\b")
 # pytest's stats line, `=` padding allowed: "89 skipped in 1.20s",
 # "===== 3 skipped, 2 deselected, 1 warning in 0.10s =====".
 _STATS = re.compile(r"^=*\s*(\d+ \w+(?:, \d+ \w+)*) in [\d.]+s\b")
-# The counts a vitest Tests summary holds when no test ran: "Tests  5 skipped (5)", "Tests  2 skipped | 1 todo (3)".
+# The counts a vitest Test Files or Tests summary holds when no test ran: "Tests  5 skipped (5)",
+# "Tests  2 skipped | 1 todo (3)", "Test Files  2 skipped (2)".
 _VITEST_NOT_RUN = {"skipped", "todo"}
 
 
 def _no_tests_signal(line: str) -> bool:
     """test-one's "<dir>: no tests", pytest's "no tests ran", vitest's "No test files found", a cargo "test result:"
-    line reading "0 passed; 0 failed", a pytest stats line that counts skipped tests, or a vitest Tests summary that
-    counts only skipped and todo tests."""
+    line reading "0 passed; 0 failed", a pytest stats line that counts skipped tests, or a vitest Test Files or Tests
+    summary that counts only skipped and todo."""
     stripped = line.strip()
     if _TEST_ONE_EMPTY.fullmatch(stripped) or "no tests ran" in line or "No test files found" in line:
         return True
     if "test result:" in line and _CARGO_ZERO.search(line):
         return True
     vitest = lane_vitest_summary(stripped)
-    if vitest is not None and vitest[0] == "Tests" and set(vitest[1]) <= _VITEST_NOT_RUN:
+    if vitest is not None and set(vitest[1]) <= _VITEST_NOT_RUN:
         return True
     stats = _STATS.match(stripped)
     return bool(stats) and "skipped" in {item.split()[1] for item in stats.group(1).split(", ")}
