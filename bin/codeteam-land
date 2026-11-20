@@ -59,7 +59,10 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              every zone onto it (exit 3: publish refused); a comment-only squash
                                              needs no verdict
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
-  codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
+  codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then
+                                             queue the tested set; --fixes is the whole list of open findings and
+                                             slow-tests follow-ups the landing closes, replacing an earlier land's;
+                                             a land without --fixes keeps the list
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  patrol skips a work order held on purpose
   codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
@@ -2004,7 +2007,7 @@ def queue_notices(team: Team, rec: dict, a) -> None:
             team.notify(f"Coord-{z}", "NOTE", f"Interface change coming from zone {rec['zone']} ({rec['wo']}): {sym}. "
                                               "Do not add callers to the old form; your work continues.")
     rec["interface_told"] = sorted(told)
-    tag_wo(team, rec, getattr(a, "feature", None), getattr(a, "fixes", None))
+    tag_wo(team, rec, getattr(a, "feature", None), getattr(a, "fixes", None), replace=True)
     if getattr(a, "doc_level", None):
         rec.setdefault("doc_level", []).append({"level": a.doc_level, "doc": getattr(a, "doc", None)})
 
@@ -2837,7 +2840,18 @@ def feature_of(rec):
     return rec.get("feature") or rec["wo"]
 
 
-def tag_wo(team, rec, feature, fixes):
+def tag_wo(team, rec, feature, fixes, replace=False):
+    """Tag a work order with its feature and the findings and slow-tests follow-ups it fixes. Every id in fixes is
+    checked before anything changes, so a die leaves rec and the feature file as they were. A land (replace=True)
+    with fixes makes them the whole list, removing a list left empty, and keeps both lists when fixes is absent or
+    empty; wo-tag (replace=False) adds to them."""
+    for fid in fixes or []:
+        if re.fullmatch(r"slow#\d+", fid):
+            # R-26: a slow-tests follow-up is closed at Stage 4, never a finding.
+            if not any(x.get("id") == fid and x.get("state") == "open" for x in load_slow_tests(team)):
+                die(f"--fixes {fid}: no open slow-tests follow-up {fid} ({slow_tests_path(team)})")
+        elif not find_finding(team, fid):
+            die(f"--fixes {fid}: no such finding (codeteam-land {team.manifest} findings)")
     if feature:
         if not re.fullmatch(r"[A-Za-z0-9._-]+", feature):
             die(f"feature name {feature!r}: letters, digits, '.', '_' and '-' only")
@@ -2846,16 +2860,15 @@ def tag_wo(team, rec, feature, fixes):
             fr = load_feature(team, feature)
             fr["tagged"] = True
             save_feature(team, fr)
-    for fid in fixes or []:
-        if re.fullmatch(r"slow#\d+", fid):
-            # R-26: a slow-tests follow-up is closed at Stage 4, never a finding.
-            if not any(x.get("id") == fid and x.get("state") == "open" for x in load_slow_tests(team)):
-                die(f"--fixes {fid}: no open slow-tests follow-up {fid} ({slow_tests_path(team)})")
-            rec["slow_fixes"] = sorted(set(rec.get("slow_fixes", [])) | {fid})
-            continue
-        if not find_finding(team, fid):
-            die(f"--fixes {fid}: no such finding (codeteam-land {team.manifest} findings)")
-        rec["fixes"] = sorted(set(rec.get("fixes", [])) | {fid})
+    if not fixes:
+        return
+    slow = {fid for fid in fixes if re.fullmatch(r"slow#\d+", fid)}
+    for key, ids in (("fixes", set(fixes) - slow), ("slow_fixes", slow)):
+        kept = ids if replace else ids | set(rec.get(key, []))
+        if kept:
+            rec[key] = sorted(kept)
+        else:
+            rec.pop(key, None)
 
 
 # features: land/features/<feature>.json
@@ -7021,7 +7034,10 @@ def main(argv):
     p.add_argument("--paths", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
-    p.add_argument("--feature"); p.add_argument("--fixes", action="append")
+    p.add_argument("--feature")
+    p.add_argument("--fixes", action="append", metavar="ID",
+                   help="an open finding or slow-tests follow-up the landing closes; repeated, the whole list, "
+                        "replacing an earlier land's (omitted: the list is kept)")
     p.add_argument("--doc-level", dest="doc_level", choices=LEVELS, help="the version level of the documents it changes")
     p.add_argument("--doc", help="with --doc-level: that document only (a repo path)")
     p.add_argument("--untested", action="store_true")

@@ -41,6 +41,9 @@ Work orders queued before this went live keep needing Kong's verdict (forward on
 | Say the feature has no more work orders | `codeteam-land M feature-done <name>` |
 | Queue a fix-forward | `codeteam-land M land <wo> --fixes <finding-id>` (or `wo-tag <wo> --fixes <id>`; repeatable) |
 
+A land's `--fixes` is the work order's whole list: it replaces an earlier land's, for every `--with` member too.
+`wo-tag --fixes` adds to the list, and a land with no `--fixes` keeps it.
+
 A feature name is letters, digits, `.`, `_`, `-`. **A work order with no tag is a feature of one**: its feature round
 starts as soon as it lands. A tagged feature's round starts when none of its work orders is open and either
 `feature-done` was said or its last landing is 4 hours old (`feature_wait_hours`). A work order tagged after its
