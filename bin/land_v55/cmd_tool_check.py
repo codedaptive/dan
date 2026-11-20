@@ -81,7 +81,7 @@ def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProces
 def _print_findings(report: dict) -> None:
     """Print each error finding, then each rule that covers nothing."""
     # The recorder has checked the report: findings is a list of objects, each error one with its fields, and
-    # covers_nothing, when present, a list of objects each with a str rule.
+    # covers_nothing: absent or null lists no rule; otherwise a list of objects each with a str rule.
     for f in report["findings"]:
         if f.get("severity") == "error":
             where = f["path"] if f["line"] is None else f"{f['path']}:{f['line']}"
