@@ -71,8 +71,9 @@ def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str
     """target wo -> the ready members of a --with set it belongs to, for each member that owes rework (`owing`), has
     nobody inside and has made no commit since the request. A member is ready when it is queued, owes none (its last
     commit rightly stays before the request) or has a known commit after the request, whether or not someone is
-    inside. A member whose last commit is unknown (None) is not judged: neither ready nor stalled. Its own hold does
-    not excuse a member: in the moot case every member carried a hold reason."""
+    inside. An owing member whose last commit is unknown (None) is not judged: neither ready nor stalled; one that owes
+    none is ready whatever its commit. Its own hold does not excuse a member: in the moot case every member carried a
+    hold reason."""
     out: dict[str, set[str]] = {}
     for members, requested, owing in sets:
         open_ = [records[m] for m in members if m in records]
