@@ -28,6 +28,12 @@ facts instead of guesses:
   state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106). When that prompt ends
   the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
 - a session started for mail gets that mail in its first prompt;
+- starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
+  ago, has not shown its first turn (start_or_hold);
+- once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
+  Agent(...) allow-list (check_agents): missing ones get one resume, unless background work is running in the
+  session; still missing after it, or the resume cancelled, the orchestrator gets one NOTE (none when it is that
+  session) and Bob one notice;
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
 - a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to, a
@@ -43,10 +49,12 @@ import re
 import time
 import traceback
 
+from .check_agents import check_agents
 from . import patrol as patrol_mod
 from .patrol_text import patrol_text
 from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
+from .start_or_hold import start_or_hold
 from .starving_lane import starving_lane
 from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
 from .team import CODETEAM2, Session, Team
@@ -763,8 +771,8 @@ class Runtime:
         """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
         that agent, not the session): then False. plan passes over a lane recorded in a subagent's view or with a
         draft until the tick clears the record (its screen read, or the session no longer running; DECISIONS 104).
-        reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle" and "swap" leave a
-        session whose background work runs (see confirm_exit)."""
+        reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle", "swap" and "agents"
+        (the missing-agent check's resume) leave a session whose background work runs (see confirm_exit)."""
         if self.screen_hold(s, st, esc_ok=True):
             return False
         try:
@@ -779,8 +787,8 @@ class Runtime:
     def confirm_exit(self, s: Session, st):
         """Claude asks before /exit when background work runs (a lane's mail watcher): the first
         choice is "Exit and stop tasks". Answer it only when that is the dialog on screen. A stop_reason of
-        "asked" answers it (the work stops with the session); "sleep", "idle" and "swap" cancel the exit and leave
-        the session alone for BG_HOLD_S."""
+        "asked" answers it (the work stops with the session); "sleep", "idle", "swap" and "agents" cancel the exit
+        and leave the session alone for BG_HOLD_S."""
         st.setdefault(s.key, {})["exit_confirmed"] = True
         try:
             screen = self.herdr.agent_read(s.agent, lines=20)
@@ -789,7 +797,7 @@ class Runtime:
             return
         if "Background work is running" in screen and "Exit and stop tasks" in screen:
             rec = st.setdefault(s.key, {})
-            if rec.get("stop_reason") in ("sleep", "idle", "swap"):
+            if rec.get("stop_reason") in ("sleep", "idle", "swap", "agents"):
                 # Not a forced end: its background work (a run, a build, its own land) matters more.
                 # Cancel the exit and leave it for BG_HOLD_S.
                 self.herdr.agent_send_keys(s.agent, "esc")
@@ -1224,7 +1232,7 @@ class Runtime:
             s = sessions[a[1]]
             try:
                 if a[0] == "start":
-                    self.start(s, st, resume=bool(st.get(s.key, {}).get("sid")) and bool(self.team.cfg.get("resume", False)))
+                    start_or_hold(self, s, st, now)
                 elif a[0] == "deliver":
                     self.deliver(s, a[2], st)
                 elif a[0] == "stop":
@@ -1247,6 +1255,7 @@ class Runtime:
                 self.refresh_idle(status, pending, st, now, held, sessions)
             except Exception as e:          # a refresh is an economy: it never stops the loop
                 self.log(f"refresh_idle: {type(e).__name__}: {e}")
+            check_agents(self, sessions, status, st, now, held)
         self.patrol(status, st, now)
         self.disk_watch(st, now)
         self.backup(st, now)
@@ -1380,10 +1389,10 @@ class Runtime:
             self.log(f"backup skipped: {type(e).__name__}: {e}")
 
     def patrol(self, status, st, now):
-        """v1's patrol checks (idle or asleep lanes with queued requests, dead leads, serial leads,
-        branches outside the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work), every
-        patrol_min. New findings of stopped work wake the orchestrator; the rest ride along with its next prompt
-        (decision 44). A dead lead and a team idle with open work tell Bob as well."""
+        """v1's patrol checks (idle or asleep lanes with queued requests, dead leads, serial leads, branches outside
+        the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work, a landing refusal in the
+        queue runner's log), every patrol_min. New findings of stopped work wake the orchestrator; the rest ride along
+        with its next prompt (decision 44). A dead lead and a team idle with open work tell Bob as well."""
         every = getattr(self.team, "patrol_min", 0)
         if not every:
             return

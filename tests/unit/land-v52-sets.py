@@ -69,8 +69,10 @@ class Sets(unittest.TestCase):
 
     def test_land_queued_second_member_refused(self):
         obj = team()
-        with patch.object(cl, "entry_path", side_effect=lambda t, w: "queued" if w == "two" else None), \
-                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ex:
+        queued = obj.dir / "queue" / "two.json"
+        queued.write_text(json.dumps({"wo": "two", "wos": ["two"], "tip": "t"}))
+        with patch.object(cl, "entry_path", side_effect=lambda t, w: queued if w == "two" else None), \
+                patch.object(cl, "lane_branch_head", return_value=None), redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ex:
             cl.cmd_land(obj, SimpleNamespace(wo="one", with_=["two"], untested=False))
         self.assertEqual(ex.exception.code, 5)
         self.assertIn("two is already queued", err.getvalue())

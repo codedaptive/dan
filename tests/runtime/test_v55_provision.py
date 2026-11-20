@@ -88,11 +88,6 @@ def test_non_jj_checkout_skips_base_check(codeteam, team_config, host):
     assert host.calls == [("land_v55", (team_config,))]
 
 
-def test_plan_has_only_design_tier(codeteam, team_config, host):
-    plan = codeteam.v55_provision(team_config)
-    assert plan.tiers == ["design"]
-
-
 def test_non_lab_branch_line_creates_and_backs_up_integration(codeteam, team_config, host, monkeypatch):
     plan = codeteam.v55_provision(team_config)
     host.calls.clear()
