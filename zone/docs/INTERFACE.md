@@ -1232,7 +1232,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `bin/land_v55/doc_fix_crew_docs.py` `doc_fix_crew_docs(team, paths)`, which returns those crew documents and not the
   code-read ones) with `bin/land_v55/doc_fix_crew_refusal.py` `doc_fix_crew_refusal(facts)`: that is not a finding and
   the work order does not go back; it is a fix-forward for the file's owner, filed with `finding` after the work order
-  is published; G7 and `comment_only_squash` count
+  is published. The refusal also names every file doc-fix left uncommitted (the crew documents, then the rest of the
+  tree's changes) and tells Kong to revert the spec or rule edit and run doc-fix again for the rest; G7 and
+  `comment_only_squash` count
   the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's

@@ -38,5 +38,29 @@ def test_crew_refusal_gives_fix_forward_instructions_and_lists_paths():
     assert "file them as findings" not in reason
 
 
+def test_crew_refusal_names_all_uncommitted_files_and_retry_instructions():
+    facts = {
+        "wo": "wo-example",
+        "crew": ["docs/design/SPEC-x.md", "rules/global.md"],
+        "changed": [
+            "zone/docs/INTERFACE.md",
+            "docs/design/SPEC-x.md",
+            "MANUAL-zones.md",
+            "rules/global.md",
+        ],
+    }
+    reason = cl.doc_fix_crew_refusal(facts)
+    assert reason is not None
+    assert "\n  zone/docs/INTERFACE.md" in reason
+    assert "\n  MANUAL-zones.md" in reason
+    lines_after_heading = reason[reason.index("left uncommitted"):].splitlines()
+    assert "  zone/docs/INTERFACE.md" in lines_after_heading
+    assert "  docs/design/SPEC-x.md" in lines_after_heading
+    assert "  MANUAL-zones.md" in lines_after_heading
+    assert "  rules/global.md" in lines_after_heading
+    assert "revert" in reason
+    assert "run doc-fix again" in reason
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
