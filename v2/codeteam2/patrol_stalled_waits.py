@@ -66,6 +66,19 @@ def _waits(v1: Any, t: _Team, lanes: Mapping[str, Any], held: frozenset) -> dict
     return out
 
 
+def _set_row(row: Mapping, open_wos: set[str]) -> tuple[list[str], float] | None:
+    """One review row's (open members, request time), or None when it names no --with set, its work order is not
+    open or its request time is missing or bad."""
+    if not row.get("with") or row.get("wo") not in open_wos:
+        return None
+    try:
+        requested = dt.datetime.fromisoformat(row["requested"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return None
+    return ([m for m in [row["wo"]] + [w.get("wo") for w in row["with"] if isinstance(w, dict)] if m in open_wos],
+            requested)
+
+
 def _sets(land: Path, open_wos: set[str]) -> list[tuple[list[str], float, set[str]]]:
     """(open members, newest request time, members that owe rework) per --with set in the review rows whose work
     order is open. A member owes rework when its own review row has state "findings" (codeteam-land marks it so when
@@ -74,14 +87,10 @@ def _sets(land: Path, open_wos: set[str]) -> list[tuple[list[str], float, set[st
     findings = {row.get("wo") for row in rows if row.get("state") == "findings"}
     newest: dict[frozenset, tuple[list[str], float, set[str]]] = {}
     for row in rows:
-        if not row.get("with") or row.get("wo") not in open_wos:
+        parsed = _set_row(row, open_wos)
+        if parsed is None:
             continue
-        try:
-            requested = dt.datetime.fromisoformat(row["requested"]).timestamp()
-        except (KeyError, TypeError, ValueError):
-            continue
-        members = [m for m in [row["wo"]] + [w.get("wo") for w in row["with"] if isinstance(w, dict)]
-                   if m in open_wos]
+        members, requested = parsed
         key = frozenset(members)
         if key not in newest or newest[key][1] < requested:
             newest[key] = (members, requested, findings & key)
@@ -102,7 +111,8 @@ def _quiet(v1: Any, land: Path, lab: bool) -> Callable[[Mapping], tuple[bool, fl
         # Judged against the tree's last activity rather than its last commit.
         if bounce_waits(land, rec["wo"], activity, lab, promoted):
             return None
-        # _someone_inside reads its lsof listing once per process (v1._CWDS).
+        # _someone_inside reads its lsof listing once per patrol round: patrol.findings clears v1._CWDS at the
+        # start of each round.
         return v1._someone_inside(tree), activity, _commit_time(tree)
 
     return quiet

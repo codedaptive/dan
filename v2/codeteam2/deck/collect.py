@@ -1649,7 +1649,7 @@ def _v2_team(ctx, path, v1t, t2):
             since = rec.get("state_since") if rec.get("status") == status else None
             rows.append(_session_row(ctx, tm, s, rec, status, since))
     running = [r for r in rows if r["herdr"]["status"] not in ("absent", "?")]
-    # The milestone list every 5 s, like messages.db: {} (no key) while `[v2] status_lists` is off.
+    # The milestone list every 5 s, like messages.db: {} (no key) unless `[v2] status_lists` is the boolean true.
     milestones = ctx.cache.every(("milestones", str(t2.dir)), ctx.now, 5,
                                  lambda: team_milestones(t2.cfg, t2.product, ctx.tasks))
     return {"name": t2.product, "manifest": str(path), "home": str(v1t.home), "root": str(v1t.root),

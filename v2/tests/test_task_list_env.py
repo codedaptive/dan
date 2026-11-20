@@ -37,7 +37,7 @@ def test_builder_staff_has_no_list():
     assert task_list_env(ON, "mortar", "nagatha", "staff", team(nagatha={"role": "builder"})) == {}
 
 
-@pytest.mark.parametrize("cfg", [{}, {"status_lists": False}])
+@pytest.mark.parametrize("cfg", [{}, {"status_lists": False}, {"status_lists": "false"}, {"status_lists": "true"}])
 @pytest.mark.parametrize("key,kind", [("orc", "staff"), ("design", "staff"), ("core", "lane")])
 def test_off_adds_nothing_and_reads_no_assistants(cfg, key, kind):
     # No `assistants` attribute: reading it would raise AttributeError.

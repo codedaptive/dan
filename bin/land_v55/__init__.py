@@ -4,9 +4,9 @@ Host rule: every file that calls into bin/codeteam-land annotates a module globa
 each name of bin/codeteam-land's namespace (functions, classes, constants, imported modules) as `host.<name>`;
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
-patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py and
-doc_fix_crew_refusal.py read no host. land_files.py (CONSTANTS) holds no function and reads no host: it names the
-[land] v55 files, and bind hands its names to the script with the functions.
+patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
+doc_fix_crew_refusal.py and is_module_name.py read no host. land_files.py (CONSTANTS) holds no function and reads
+no host: it names the [land] v55 files, and bind hands its names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config
@@ -86,6 +86,9 @@ Bisect (§10.4). When the base's tip fails validation with tests no open finding
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
 the new findings go to.
 
+Validation finding owner. A failing validation test with no other owner goes to the zone the team's test
+owner map names (mapped_test_owner), else to the zone owning its path (path_owner); a tie goes to the orchestrator.
+
 The session/ subfolder holds bin/codeteam's session functions, bound by bin/codeteam with its own bind, not by this one.
 """
 import importlib.util
@@ -111,8 +114,8 @@ FILES = (
     "cmd_land_verdict",
     "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
     "squash_hunks", "publish_batch",
-    "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "keep_moved_approval",
-    "retry_zone_moves",
+    "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "folderless_failures", "report_moved_zone",
+    "keep_moved_approval", "retry_zone_moves", "moves_record",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
@@ -129,6 +132,8 @@ FILES = (
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
+    # validation finding owner
+    "path_owner", "mapped_test_owner", "is_module_name",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
     # folder index seed (S-59)
@@ -143,6 +148,8 @@ FILES = (
     "stamp_name",
     # migrate's reland work order name
     "reland_name",
+    # the runners' stdout, line-buffered for launchd's log file
+    "line_buffered_stdout",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"

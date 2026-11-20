@@ -33,7 +33,7 @@ def test_land_change_move_failure_names_land_change(world, capsys, monkeypatch):
     assert exc.value.code == 1
     assert capsys.readouterr().err == (
         "land-change fullchange: moves after the publish failed: move broke; "
-        "every zone is retried at the next queue-run pass\n")
+        "every zone with a folder is retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until its folder returns\n")
 
 
 def test_land_verdict_move_failure_names_land_verdict(world, capsys, monkeypatch):
@@ -44,7 +44,7 @@ def test_land_verdict_move_failure_names_land_verdict(world, capsys, monkeypatch
     assert exc.value.code == 1
     assert capsys.readouterr().err == (
         "land-verdict fullchange: moves after the publish failed: move broke; "
-        "every zone is retried at the next queue-run pass\n")
+        "every zone with a folder is retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until its folder returns\n")
 
 
 def test_land_change_refused_publish_records_land_change(world, monkeypatch):

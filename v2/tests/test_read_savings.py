@@ -1,4 +1,5 @@
 import sys
+from datetime import date, datetime, timezone
 from importlib import import_module
 from pathlib import Path
 
@@ -95,6 +96,71 @@ def test_time_requires_zero_offset_and_accepts_z_and_plus_zero(tmp_path):
         {"tool": "ts", "time": 2.0, "folder": "/x", "saving": 9},
         {"tool": "ts", "time": 3.0, "folder": "/x", "saving": 8},
     ]
+
+
+@pytest.mark.parametrize("bad_time", [
+    "2026-11-20T12:00:00-00:00",
+    "2026-11-20T12:00:00+0000",
+    "20261120T120000Z",
+    "2026-11-20T12:00:00+01:00",
+    "2026-11-20T12:00:60Z",
+    "2026-11-20T23:59:61Z",
+])
+def test_non_extended_utc_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
+    bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
+    put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
+
+
+@pytest.mark.parametrize(("time", "epoch"), [
+    pytest.param("2026-11-20t12:00:00Z", 1795176000.0, id="lowercase_t"),
+    pytest.param("2026-11-20 12:00:00Z", 1795176000.0, id="space_separator"),
+    pytest.param("2026-11-20T12:00:00z", 1795176000.0, id="lowercase_z"),
+    pytest.param("2026-11-20t12:00:00z", 1795176000.0, id="lowercase_t_and_z"),
+    pytest.param("2026-11-20 12:00:00+00:00", 1795176000.0, id="space_plus_zero"),
+    pytest.param("2026-11-20T12:00:00.25Z", 1795176000.25, id="fraction"),
+    pytest.param("2026-11-20T23:59:60Z", 1795219199.0, id="leap_second"),
+    pytest.param("2026-11-20T23:59:60.5Z", 1795219199.5, id="fractional_leap_second"),
+])
+def test_rfc3339_utc_spelling_is_accepted_without_losing_next_line(tmp_path, time, epoch):
+    first = ('{"time":"' + time + '","folder":"/accepted","output_tokens":1,"baseline_tokens":10}\n').encode()
+    put(tmp_path, "tessera", first + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [
+        {"tool": "ts", "time": epoch, "folder": "/accepted", "saving": 9},
+        {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8},
+    ]
+
+
+@pytest.mark.parametrize("bad_time", [
+    "٢٠٢٦-11-20T12:00:00Z",
+    "2026-١١-20T12:00:00Z",
+    "2026-11-٢٠T12:00:00Z",
+    "2026-11-20T١٢:00:00Z",
+    "2026-11-20T12:٠٠:00Z",
+    "2026-11-20T12:00:٠٠Z",
+    "2026-11-20T12:00:00.٥Z",
+    "2026-13-20T12:00:00Z",
+], ids=["non_ascii_year", "non_ascii_month", "non_ascii_day", "non_ascii_hour",
+        "non_ascii_minute", "non_ascii_second", "non_ascii_fraction", "month_out_of_range"])
+def test_invalid_calendar_or_non_ascii_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
+    bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
+    put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
+
+
+def test_fraction_beyond_microseconds_is_truncated_at_day_end(tmp_path):
+    put(tmp_path, "tessera", b'{"time":"2026-11-20T23:59:59.9999999Z","folder":"/first","output_tokens":1,"baseline_tokens":10}\n'
+        b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    records = read_savings(tmp_path)
+    assert len(records) == 2
+    assert records[1] == {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}
+    assert records[0] == {"tool": "ts", "time": 1795219199.999999, "folder": "/first", "saving": 9}
+    assert datetime.fromtimestamp(records[0]["time"], timezone.utc).date() == date(2026, 11, 20)
+
+
+def test_fractional_seconds_with_z_are_accepted(tmp_path):
+    put(tmp_path, "tessera", b'{"time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}]
 
 
 def test_missing_and_empty_files_give_no_records(tmp_path):
