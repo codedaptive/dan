@@ -87,7 +87,8 @@ def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
         _alert(rt, s, missing, "One resume did not bring them back")
         _settle(rec)
     elif action == "resume" and not rt._waits() and rt.stop(s, st, "agents") is True:
-        # plan starts a lane again once it asked for a wake; start_resumes makes that start a --resume.
+        # plan starts a session (staff or lane) again once it asked for a wake; start_resumes makes that start a
+        # --resume.
         rec.update({"agents_checked": rec["starting_at"], "agents_resumed": rec["starting_at"],
                     "agents_resume": True, "wake_requested": now, "agents_missing": missing})
         rt.log(f"agent check {s.display}: missing {', '.join(missing)}; stopped to resume once")

@@ -55,6 +55,7 @@ from .patrol_text import patrol_text
 from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
 from .start_or_hold import start_or_hold
+from .staff_starts import staff_starts
 from .starving_lane import starving_lane
 from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
 from .team import CODETEAM2, Session, Team
@@ -396,10 +397,9 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         if status.get(k) == "blocked" and g(k, "stopping_at") and not g(k, "exit_confirmed"):
             acts.append(("confirm_exit", k))
 
-    # Staff with mail and not running: start (no cap).
-    for k, kind in sessions:
-        if kind == "staff" and status.get(k) == "absent" and pending.get(k) and k not in starting:
-            acts.append(("start", k))
+    # Staff not running start without a cap when they have mail or a wake was asked for (the missing-agent check's
+    # resume asks for one); a held session's wake is cleared above, so the hold carries.
+    acts += [("start", k) for k in staff_starts(sessions, status, pending, st, starting)]
 
     # Lanes: wake by oldest mail, up to the cap; at the cap, make room once per tick.
     awake = [k for k, kind in sessions if kind == "lane" and k not in leaving
