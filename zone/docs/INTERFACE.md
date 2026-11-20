@@ -968,8 +968,10 @@ counted)`; under each FAIL its findings, each as `| <where> Reason: <reason>[ Ki
 <zone>]` (severity and owner for kind `security`) with its text lines below; then the unit's grants (time, `by`,
 reason) and spends (time) in log order. PASS reviews are not printed, and review entries never change test-status's
 exit code. A guard file that cannot be found, is not a JSON object, or holds entries that are not objects prints only
-what it can (entries that are not objects are skipped). The coordinator files each security finding shown with
-`codeteam-land <m> finding <change> --kind security` once the change publishes.
+what it can (entries that are not objects are skipped). Under v5.5 the landing tool raises and files each security
+finding shown (see "Security findings outlive the request folder" under `bin/codeteam-land: the review after each
+publish`); under v5.4 the coordinator files each with `codeteam-land <m> finding <landing> --kind security` while the
+worktree exists.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
@@ -1083,6 +1085,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **No public step.** No step in `codeteam-land` or `bin/land_v55` makes code public: the publish of G8 moves the
     team's private base. The public gate, when one is built, reads the open security findings in
     `land/findings/<change>.json` and `land/findings/<wo>.json`.
+  - **Security findings outlive the request folder (SPEC tatertot stage 4 §4.2).** Before `remove_joined` (the ZIT),
+    `folder-remove` and `wo-retire` remove a request folder, each finding of kind `security` in its guard file is
+    raised to the orchestrator with one NOTE (zone, work order, severity, `file:line`, text, owner)
+    (`bin/land_v55/raise_security_findings.py`). A joined folder's are also appended to
+    `land/security-held/<zone>.jsonl`, one JSON line `{wo, zone, where, severity, owner, text, reason, time}`, once
+    per work order, where, severity and text; an unjoined folder holds nothing (its code never lands). When the zone's
+    next change publishes (`publish_landing`, after the fixes are closed), each held finding is filed on that change
+    (`land/findings/<change ID>.json`, kind `security`, by `change-reviewer on <wo>`) and raised through
+    `security_fix_forward` with fix `codeteam-land <m> squash <zone> --fixes <id>`
+    (`bin/land_v55/file_held_findings.py`). Filed lines leave the held file; a line that fails to file is one stderr
+    line and stays held, and the publish stands. A finding filed whose removal from the held file then fails is filed
+    again at the next publish.
 - **Tool findings (tatertot 2.3 and 2.5; S-55).** This entry applies on v5.4 and v5.5 alike.
   - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo) -> list[str]`**, bound into
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
