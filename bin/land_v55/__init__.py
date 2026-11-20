@@ -138,6 +138,8 @@ FILES = (
     "stamp_name",
     # migrate's reland work order name
     "reland_name",
+    # the runners' stdout, line-buffered for launchd's log file
+    "line_buffered_stdout",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"
