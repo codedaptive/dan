@@ -33,7 +33,8 @@ def findings_by(team: Team, a: object) -> None:
           else f"verdict by {by}: none recorded")
     for x in items:
         print(host.finding_line(x))
-    # Each send-back round carries its commit and time: before publish they are the only record of Kong's findings.
+    # Each send-back round carries its commit and time: before publish, the send-back record keeps Kong's sent-back
+    # findings.
     for h in held or []:
         print(f"sent-back {h['change_id']} at {h['commit_id'][:12]}  {h['time'] or 'time not recorded'}  "
               f"sev {h['severity']}  zone {h['zone']}  {h['where']}: {h['what'][:100]}")
