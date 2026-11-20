@@ -1,4 +1,4 @@
-"""Refusal text for crew documents directs fix-forward after publication."""
+"""Refusal text for crew documents directs fix-forward once landed (v5.4) or after publication (v5.5)."""
 import importlib.machinery
 import importlib.util
 import subprocess
