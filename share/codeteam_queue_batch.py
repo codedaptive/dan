@@ -121,7 +121,7 @@ def _report_slow(team, land, items: list[tuple[Path, dict]], run: dict) -> None:
 def queue_batch(team, paths: list[Path], land) -> bool:
     """Test the ready queue files paths (queue-run's order: priority, then queue order, D575) as one batch, once, and
     land or send back each entry; False when the itest checkout failed (the entries stay queued) or land_entry refused
-    an entry."""
+    an entry and the batch stopped (anything but a conflict or a hold)."""
     items = [(path, json.loads(path.read_text())) for path in paths]
     run = {}
     label = ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry))
