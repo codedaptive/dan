@@ -327,8 +327,12 @@ def test_patrol_glue_judges_bounced_target_after_promote():
 
 
 def test_evidence_commit_time_parses_valid_log():
-    with mock.patch("codeteam2.patrol_stalled_waits.subprocess.run",
-                    return_value=SimpleNamespace(stdout="1700000000\n")):
+    def run(args, **kwargs):
+        assert args == ["git", "-C", "/trees/B", "log", "-1", "--format=%ct"]
+        assert kwargs == {"capture_output": True, "text": True, "timeout": 20}
+        return SimpleNamespace(stdout="1700000000\n")
+
+    with mock.patch("codeteam2.patrol_stalled_waits.subprocess.run", side_effect=run):
         assert _commit_time(Path("/trees/B")) == 1700000000.0
 
 

@@ -190,8 +190,10 @@ def findings(team, status, st, store, now=None):
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
     holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
-    to every lane's lines, to the stalled check (D590) and to the stalled-wait check; a failed read gives none."""
+    to every lane's lines, to the stalled check (D590) and to the stalled-wait check; a failed read gives none. Live
+    leads (the processes inside each worktree) are read fresh each round."""
     from .team import v1
+    v1._CWDS = None        # v1 caches its lsof listing per process and the loop lives for days: one listing a round
     now = now or time.time()
     t, tj = team.t, team.team_json()
     pending = {}
