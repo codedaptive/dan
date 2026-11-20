@@ -941,23 +941,34 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 
 **Change reviews in the guard file.** `<git-dir>/codeteam-test-guards.json` also holds the following, all optional so
 older files load. `"reviews"` is a list appended by cli's change-reviewer PostToolUse hook, one entry per change review:
-`{"unit": str, "review": "unit"|"join"|"resume", "verdict": "PASS"|"FAIL", "time": ISO-8601, "findings": str}`, with
-`findings` (the reviewer's findings text) only on a FAIL. Review grants live in the `"grants"` map under the key
-`review <unit>` (whole-run keys start `one `, so the two never collide); each grant appends `{"time", "key", "reason",
-"by"}` to `"log"`, where `by` is `CODETEAM_SESSION`, else `?`. Writers replace the file atomically (a temporary file,
-then `os.replace`). zone-tool's default for a missing or unreadable file includes `"reviews": []`.
+`{"unit": str, "review": "counted"|"join"|"resume", "verdict": "PASS"|"FAIL", "security": bool, "findings": list,
+"time": ISO-8601}`, with `unit` whitespace-collapsed. Each finding is `{"where": "file:line", "reason": str, "kind":
+str|null, "text": str}`; a finding of kind `security` also has `"severity"` (1, 2 or 3) and `"owner"` (the worktree's
+zone). A PASS has `"findings": []`. `security` is true when every finding is of kind `security`; such a FAIL never
+counts. Review grants live in the `"grants"` map under the key `review <unit>`; each grant appends `{"time", "key",
+"reason", "by"}` to `"log"`, where `by` is `CODETEAM_SESSION`, else `?`. Spends live in the top-level `"spent"` map
+under the same key: cli's PreToolUse hook adds 1 when it lets a counted review past the limit and logs `{"time", "key",
+"spent": true}`. zone-tool reads both maps and writes only `"grants"`. Writers re-read the file, then replace it
+atomically (a temporary file, then `os.replace`). zone-tool's default for a missing or unreadable file includes
+`"reviews": []` and `"spent": {}`.
+
+The hook's rule is cli's; zone-tool only prints the counts: a counted review of `<unit>` is refused when its counted
+FAILs (review `"counted"`, verdict `"FAIL"`, `security` false) number 3 or more and `grants["review <unit>"]` <=
+`spent["review <unit>"]`. Join and resume reviews, and reviews under the limit, are never refused and never spend.
 
 `zone-tool grant <worktree> review <unit> --reason TEXT` adds one review grant for `<unit>`; with no unit or no reason
 it is a usage error (exit 2). `zone-tool grant <worktree> <key...> --reason TEXT` with any other key grants one more
-whole run of that key. The hook's rule is cli's; zone-tool only prints the counts: a `review: "unit"` review of
-`<unit>` is refused when that unit's FAILs with review `"unit"` number 3 + `grants["review <unit>"]` or more. Join and
-resume reviews never count and are never refused.
+whole run of that key.
 
 `zone-tool test-status` prints, before the test records and whatever its exit, one block per unit (sorted by name)
-that has a review FAIL or a review grant: `review <unit>: <c> counted FAIL(s), <g> grant(s)`, where `<c>` counts the
-FAILs of review kind `"unit"`; then each FAIL of any kind with its time and kind, and its findings lines prefixed
-`| `; then each review grant's time, `by` and reason. PASS reviews are not printed, and review FAILs never change
-test-status's exit code. A worktree whose guard file cannot be found prints no review lines.
+that has a review FAIL, a review grant or a spend: `review <unit>: <c> counted FAIL(s), <g> grant(s), <s> spent`.
+Then each FAIL in order, a counted one as `FAIL <time> counted` and any other as `FAIL <time> <review>[ security] (not
+counted)`; under each FAIL its findings, each as `| <where> Reason: <reason>[ Kind: <kind>][ Severity: <n> Owner:
+<zone>]` (severity and owner for kind `security`) with its text lines below; then the unit's grants (time, `by`,
+reason) and spends (time) in log order. PASS reviews are not printed, and review entries never change test-status's
+exit code. A guard file that cannot be found, is not a JSON object, or holds entries that are not objects prints only
+what it can (entries that are not objects are skipped). The coordinator files each security finding shown with
+`codeteam-land <m> finding <change> --kind security` once the change publishes.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
