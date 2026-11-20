@@ -22,11 +22,23 @@ def test_identifier_parts_ending_in_no_extension_are_a_module(name):
     assert cl.is_module_name(name) is True
 
 
+# Every file extension the rule knows, written out here (not read from the module) so a dropped entry fails.
+FILE_EXTENSIONS = [
+    "py", "pyi", "ts", "tsx", "js", "jsx", "mjs", "cjs", "swift", "rs", "sh", "bash", "zsh",
+    "go", "rb", "java", "kt", "kts", "c", "h", "cc", "cpp", "hpp", "m", "mm", "cs", "php",
+    "json", "toml", "yaml", "yml", "md", "txt",
+]
+
+
+@pytest.mark.parametrize("ext", FILE_EXTENSIONS)
+def test_a_name_ending_in_a_file_extension_is_not_a_module(ext):
+    assert cl.is_module_name(f"check.test.{ext}") is False
+
+
 @pytest.mark.parametrize("name", [
-    "check.test.ts", "check.test.tsx", "app.spec.js", "tool.mjs", "Main.swift", "lib.rs", "run.sh", "foo.py",
     "lib/foo.py", "tests/unit/test_x", "a-b.test_x", "1pkg.test_x", "pkg..test_x", "",
 ])
-def test_file_paths_and_non_identifier_names_are_not_a_module(name):
+def test_paths_and_non_identifier_names_are_not_a_module(name):
     assert cl.is_module_name(name) is False
 
 
