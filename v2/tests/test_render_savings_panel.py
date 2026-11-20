@@ -2,6 +2,7 @@ from pathlib import Path
 
 from test_deck import find_box, render_snapshot, row_text
 from codeteam2.deck import render
+from conftest import integration_module
 
 
 GOLDEN = Path(__file__).resolve().parent / "deck_golden_120.txt"
@@ -55,6 +56,7 @@ def test_halted_milestones_and_savings_boxes_are_adjacent_in_order():
     assert savings_top == milestones_bottom + 1
 
 
+@integration_module
 def test_no_savings_key_matches_the_original_golden():
     snap = render_snapshot()
     assert "savings" not in snap
@@ -63,6 +65,7 @@ def test_no_savings_key_matches_the_original_golden():
     assert got == GOLDEN.read_text(encoding="utf-8")
 
 
+@integration_module
 def test_the_render_at_120_with_savings_matches_the_golden_file():
     assert SAVINGS_GOLDEN.exists(), f"{SAVINGS_GOLDEN} is missing: the coder writes it from the finished render"
     got = "\n".join(row_text(row) for row in render.render(savings_snapshot(), 120)) + "\n"

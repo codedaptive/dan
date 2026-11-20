@@ -3,6 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.savings_team import savings_team
+from conftest import integration_module  # noqa: E402
 
 
 def test_whole_path_parts_do_not_confuse_team_names():
@@ -15,6 +16,7 @@ def test_longest_normalized_root_wins_when_inner_root_is_listed_first():
     assert savings_team("/x/team/sub/../sub/a", [("inner", "/x/team/sub/"), ("outer", "/x/team")]) == "inner"
 
 
+@integration_module
 def test_symlink_and_dotdot_are_placed_by_path_text(tmp_path):
     alpha, beta = tmp_path / "alpha", tmp_path / "beta"
     alpha.mkdir()

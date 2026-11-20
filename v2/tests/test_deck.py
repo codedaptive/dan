@@ -26,6 +26,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.herdr import Herdr, HerdrError  # noqa: E402
+from conftest import integration_only  # noqa: E402
 
 # 15:00 local on 2026-11-02. "Today" in the messages fixture starts at local midnight.
 NOW = dt.datetime(2026, 11, 2, 15, 0).astimezone().timestamp()
@@ -1231,6 +1232,7 @@ class QueueRunnerTests(unittest.TestCase):
                 for p in [self.run, *sorted(self.run.rglob("*"))]}
 
 
+@integration_only
 class QueueCollectTests(unittest.TestCase):
     """collect() over a fixture run/ folder: the snapshot's builds["queue"], the job fields that never reach the
     snapshot, CODETEAM_QUEUE_DIR, and the deck writing nothing under run/."""
@@ -3670,6 +3672,7 @@ def write_manifest(path, product, worktree_root, repo):
                     f'repo_name = "{product}"\nworktree_root = {json.dumps(str(worktree_root))}\n')
 
 
+@integration_only
 class IntegrationTests(unittest.TestCase):
     """collect() end to end over a fixture tree: tessa is a codeteam2 team, bramble is still on v1."""
 
@@ -3842,6 +3845,7 @@ def lane_agent(snap):
     return snap["teams"][0]["sessions"][0]["agents"][0]
 
 
+@integration_only
 class DiskScanTests(unittest.TestCase):
     """parse_du over a fixture tree, DiskScanner.scan_pass with du patched, and collect()'s disk entries."""
 
@@ -4008,6 +4012,7 @@ class IncrementalReadTests(unittest.TestCase):
         self.assertFalse(self.cache.follow[("metrics", str(small))]["partial"])
 
 
+@integration_only
 class NoGitTests(unittest.TestCase):
     """A manifest without repo_name, a repo whose .git/config names its origin, and a lane in a linked worktree.
     collect() names the lane's folder as v1 does, and runs no git."""
@@ -4133,6 +4138,7 @@ class PsFailureTests(unittest.TestCase):
         self.assertTrue(any(e.startswith("ps") for e in snap["errors"]), snap["errors"])
 
 
+@integration_only
 class CacheRefreshTests(unittest.TestCase):
     """Several collect() calls over one Cache, `now` moved forward (NOW, NOW+2, NOW+5, NOW+6). Each source is changed
     on disk and the next refresh within its cadence must show it: state.json and ps every refresh, messages and the

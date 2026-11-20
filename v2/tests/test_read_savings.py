@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.read_savings import TOOLS, read_savings
+from conftest import integration_module  # noqa: E402
 
 
 def put(root, tool, content):
@@ -20,6 +21,7 @@ def test_tools_use_product_folders_in_label_order():
     assert TOOLS == (("ts", "tessera"), ("tm", "temperare"), ("mr", "mortar"))
 
 
+@integration_module
 def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
     put(tmp_path, "mortar", b'{"time":"1970-01-01T00:00:03Z","folder":"/m","output_tokens":8,"baseline_tokens":2}\n')
     put(tmp_path, "temperare", b'{"time":"1970-01-01T00:00:02+00:00","folder":"/t","output_tokens":1,"baseline_tokens":4}\n')
@@ -34,6 +36,7 @@ def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
 
 
+@integration_module
 @pytest.mark.parametrize("bad", [
     b'not json', b'[]', b'null',
     b'{"time":"1970-01-01T00:00:01Z","folder":"/a","baseline_tokens":10}',
@@ -57,6 +60,7 @@ def test_bad_line_is_skipped_without_losing_next_line(tmp_path, bad):
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}]
 
 
+@integration_module
 def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):
     put(tmp_path, "tessera", b'{"deep":true}\n'
         b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
@@ -72,6 +76,7 @@ def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}]
 
 
+@integration_module
 def test_folder_must_be_an_absolute_path(tmp_path):
     put(tmp_path, "tessera", b'{"time":"1970-01-01T00:00:01Z","folder":"~/x","output_tokens":1,"baseline_tokens":10}\n'
         b'{"time":"1970-01-01T00:00:02Z","folder":"rel/x","output_tokens":1,"baseline_tokens":10}\n'
@@ -79,6 +84,7 @@ def test_folder_must_be_an_absolute_path(tmp_path):
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 3.0, "folder": "/x", "saving": 9}]
 
 
+@integration_module
 def test_float_tokens_are_bad_lines_even_when_integral(tmp_path):
     put(tmp_path, "tessera", b'{"time":"1970-01-01T00:00:01Z","folder":"/x","output_tokens":1500.0,"baseline_tokens":2000}\n'
         b'{"time":"1970-01-01T00:00:02Z","folder":"/x","output_tokens":1,"baseline_tokens":12.5}\n'
@@ -88,6 +94,7 @@ def test_float_tokens_are_bad_lines_even_when_integral(tmp_path):
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 5.0, "folder": "/x", "saving": 9}]
 
 
+@integration_module
 def test_time_requires_zero_offset_and_accepts_z_and_plus_zero(tmp_path):
     put(tmp_path, "tessera", b'{"time":"1970-01-01T01:00:01+01:00","folder":"/x","output_tokens":1,"baseline_tokens":10}\n'
         b'{"time":"1970-01-01T00:00:02Z","folder":"/x","output_tokens":1,"baseline_tokens":10}\n'
@@ -98,6 +105,7 @@ def test_time_requires_zero_offset_and_accepts_z_and_plus_zero(tmp_path):
     ]
 
 
+@integration_module
 @pytest.mark.parametrize("bad_time", [
     "2026-11-20T12:00:00-00:00",
     "2026-11-20T12:00:00+0000",
@@ -112,6 +120,7 @@ def test_non_extended_utc_time_is_skipped_without_losing_next_line(tmp_path, bad
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
 
 
+@integration_module
 @pytest.mark.parametrize(("time", "epoch"), [
     pytest.param("2026-11-20t12:00:00Z", 1795176000.0, id="lowercase_t"),
     pytest.param("2026-11-20 12:00:00Z", 1795176000.0, id="space_separator"),
@@ -131,6 +140,7 @@ def test_rfc3339_utc_spelling_is_accepted_without_losing_next_line(tmp_path, tim
     ]
 
 
+@integration_module
 @pytest.mark.parametrize("bad_time", [
     "٢٠٢٦-11-20T12:00:00Z",
     "2026-١١-20T12:00:00Z",
@@ -148,6 +158,7 @@ def test_invalid_calendar_or_non_ascii_time_is_skipped_without_losing_next_line(
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
 
 
+@integration_module
 def test_fraction_beyond_microseconds_is_truncated_at_day_end(tmp_path):
     put(tmp_path, "tessera", b'{"time":"2026-11-20T23:59:59.9999999Z","folder":"/first","output_tokens":1,"baseline_tokens":10}\n'
         b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
@@ -158,16 +169,19 @@ def test_fraction_beyond_microseconds_is_truncated_at_day_end(tmp_path):
     assert datetime.fromtimestamp(records[0]["time"], timezone.utc).date() == date(2026, 11, 20)
 
 
+@integration_module
 def test_fractional_seconds_with_z_are_accepted(tmp_path):
     put(tmp_path, "tessera", b'{"time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}]
 
 
+@integration_module
 def test_missing_and_empty_files_give_no_records(tmp_path):
     put(tmp_path, "tessera", b'')
     assert read_savings(tmp_path) == []
 
 
+@integration_module
 def test_unreadable_tool_file_does_not_hide_other_tools(tmp_path):
     (tmp_path / "tessera" / "savings.jsonl").mkdir(parents=True)
     put(tmp_path, "mortar", b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')

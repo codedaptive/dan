@@ -6,8 +6,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.savings_teams import savings_teams
+from conftest import integration_module  # noqa: E402
 
 
+@integration_module
 @pytest.mark.parametrize("failure", [ValueError("bad manifest"), SystemExit(1)])
 def test_manifest_order_reuses_loaded_rows_loads_missing_and_skips_failures(tmp_path, failure):
     first = tmp_path / "a.toml"
