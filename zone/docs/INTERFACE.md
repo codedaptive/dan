@@ -536,7 +536,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   local `branch_keep` branch to origin's copy. On a team whose base is not main (temperare: base develop), main is a
   `branch_keep` branch, the Backporter's release line, moved on origin; this is how the local copy follows it. It
   moves the branch through the reference-transaction guard, not around it.
-- Refusals, in this order, each exit 5 with nothing changed: the team is not `[land] v55` (`keep-sync needs [land]
+- Refusals, in this order, each exit 5 with the branch unchanged: the team is not `[land] v55` (`keep-sync needs [land]
   v55`); a name `git check-ref-format --branch` rejects; the base (manifest `base`, default main); a name not in the
   manifest's top-level `branch_keep`; a ref the guard holds (`guarded_refs`: landing, integration, base); the branch
   checked out in any worktree of the repo (a ref move would leave that worktree's files behind; the message names the
@@ -544,7 +544,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   unchanged).
 - Under the team's lock (`Lock`), it fetches `+refs/heads/<branch>:refs/remotes/origin/<branch>` from `origin`; a
   failed fetch exits 1. When the two are already equal it prints `<branch> already at <12 hex>` and exits 0 with
-  nothing written.
+  the branch unchanged.
 - Otherwise it first rewrites the guard from the manifest (`cmd_install_hook`, as `install-hook`, which prints its
   `installed ...` line), so a hook written while this branch was still the base stops guarding it and the current
   base is guarded. Then `git update-ref`, under `CODETEAM_LAND_TOOL=1`, moves `refs/heads/<branch>` from the old hash

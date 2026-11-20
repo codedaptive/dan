@@ -116,7 +116,7 @@ FILES = (
     "cmd_tool_check", "tm_check_run", "tool_check_key",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
-    # guarded positions (S-1)
+    # guarded positions (S-1), and keep-sync, which moves none of them
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
     "cmd_accept_positions", "cmd_keep_sync",
     # §10 bisect
