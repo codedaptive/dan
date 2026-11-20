@@ -109,7 +109,9 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
         "including a fix-forward for a comment or doc finding",
         "a directive comment (a lint allow, a type-checker or formatter pragma, a shebang) is code",
         "is not comment-only, since its words govern work",
-        "one comment-integrity run makes the edit in its request folder, and the change goes up as SPEC v5.5 §4 step 5 says",
+        "one comment-integrity run makes the edit in its request folder, and you commit the change yourself, in that request folder",
+        "It goes up the normal v5.5 road (SPEC v5.5 §4 step 5)",
+        "`doc-fix` is Kong's own, for his findings only: never use it for a comment-only request.",
         "the lead's Kong check (`spec-guard-check`) does not run",
         "G1 and G2 do not run, nor G1 again at the join",
         "A comment-integrity FAIL, a join conflict, or a G4 failure traced to the change makes it an ordinary request",
@@ -123,12 +125,16 @@ def test_v55_zone_comment_only_route_text(zone_text, required):
     assert required in zone_text
 
 
-def test_v55_zone_comment_only_route_leaves_commit_to_spec(zone_text):
+def test_v55_zone_comment_only_route_coordinator_commits_and_doc_fix_is_kongs(zone_text):
     paragraph = next(
         line for line in zone_text.splitlines() if "A comment-only request does not go through the crew" in line
     )
-    assert "doc-fix" not in paragraph
-    assert "commit" not in paragraph
+    assert "you commit the change yourself, in that request folder" in paragraph
+    assert "goes up as SPEC v5.5 §4 step 5 says" not in paragraph
+    assert paragraph.count("doc-fix") == 1
+    sentences = [s for s in paragraph.split(". ") if "doc-fix" in s]
+    assert len(sentences) == 1
+    assert sentences[0].startswith("`doc-fix` is Kong's own, for his findings only")
 
 
 def test_v55_zone_comment_only_route_in_step_one(zone_text):
