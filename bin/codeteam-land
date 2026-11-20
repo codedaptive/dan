@@ -6610,6 +6610,22 @@ def archive_stashes(team):
     return n
 
 
+def reland_name(team, zone, orig):
+    """The work order name for bringing orig back in zone, or None when an open or landed record already holds it: a
+    v2-reland-* record whose reland_of is orig, or one named v2-reland-<zone>-<orig[:8]> (the step's earlier naming).
+    The name is v2-reland-<zone>-<n>, n the smallest number no record has, so no commit id reaches the landing's
+    subject."""
+    wo_dir = team.dir / "wo"
+    held = [p for p in wo_dir.glob("v2-reland-*.json") if not p.name.endswith(".retired.json")]
+    if any(p.name.startswith(f"v2-reland-{zone}-{orig[:8]}.") or json.loads(p.read_text()).get("reland_of") == orig
+           for p in held):
+        return None
+    n = 1
+    while any((wo_dir / f"v2-reland-{zone}-{n}{end}").exists() for end in (".json", ".landed.json", ".retired.json")):
+        n += 1
+    return f"v2-reland-{zone}-{n}"
+
+
 def cmd_migrate(team, a):
     ex, prefix, kinds, lanes = v2_layout(team)
     common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -6760,19 +6776,25 @@ def cmd_migrate(team, a):
     if a.step == "reverts":
         bad, n = [], 0
         for sha, zone, orig in exchange_reverts(team, ex):
-            wo = f"v2-reland-{zone}-{orig[:8]}"
-            if team.wo_file(wo).exists() or team.wo_file(wo).with_suffix(".landed.json").exists():
+            wo = reland_name(team, zone, orig)
+            if wo is None:
                 continue
             wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
             rec = team.wo(wo)
             rec["migrated"] = "v2 reland"
+            rec["reland_of"] = orig
             team.save_wo(rec)
             env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                        GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
             r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
-            if r.returncode:
+            if r.returncode:        # no commit yet: the lead finishes the revert and writes its message
                 bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
             else:
+                # git's body names the reverted commit id; keep its subject and name the work order instead. No
+                # MADE_BY: this is the lead's unfinished work and is still reviewed.
+                git(rec["tree"], "commit", "--amend", "-q", "-m",
+                    out(rec["tree"], "log", "-1", "--format=%B").splitlines()[0] +
+                    f"\n\nThis brings back the work taken off exchange before the v5 move, as {wo}.\n", env=env)
                 n += 1
             team.notify(zone_coordinator(team, zone if zone in team.zones else "orc"), "NOTE",
                         f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "

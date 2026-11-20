@@ -65,6 +65,79 @@ def test_revert_message_names_work_order_not_commit_id():
         assert not re.search(r"[0-9a-f]{7,}", message)
 
 
+GIT_REVERT_BODY = 'Revert "Revert \\"x\\""\n\nThis reverts commit 89abcdef0123456789abcdef0123456789abcdef.\n'
+
+
+def run_reverts(team, reverts):
+    """Drive migrate's reverts step with git faked; returns the work orders it cut and every git call."""
+    cut, calls = [], []
+    def git(repo, *args, **kwargs):
+        calls.append((args, kwargs))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+    def out(repo, *args):
+        if args == ("log", "-1", "--format=%B"):
+            return GIT_REVERT_BODY
+        return "/common" if "--git-common-dir" in args else "tip"
+    def cut_tree(team, zone, wo, staff_as_orc=False):
+        cut.append(wo)
+        team.save_wo({"wo": wo, "tree": str(team.root / wo)})
+    kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+    with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
+            patch.object(cl, "v2_layout", return_value=("exchange", "lane/", kinds, [])), \
+            patch.object(cl, "exchange_reverts", return_value=reverts), \
+            patch.object(cl, "wo_cut_git", side_effect=cut_tree):
+        try:
+            cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
+        except SystemExit as exc:
+            assert not exc.code, exc.code
+    return cut, calls
+
+
+ORIG1 = "1111111111111111111111111111111111111111"
+ORIG2 = "2222222222222222222222222222222222222222"
+SHA1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+SHA2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+
+def test_reland_revert_message_names_work_order_not_commit_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        _, calls = run_reverts(team, [(SHA1, "a", ORIG1)])
+        revert = next(c for c in calls if c[0][0] == "revert")
+        amend = next(c for c in calls if c[0][:2] == ("commit", "--amend"))
+        message = amend[0][amend[0].index("-m") + 1]
+        assert message == ('Revert "Revert \\"x\\""\n\n'
+                           'This brings back the work taken off exchange before the v5 move, as v2-reland-a-1.\n')
+        assert not re.search(r"[0-9a-f]{7,}", message)
+        assert amend[1].get("env") == revert[1].get("env")
+
+
+def test_reland_names_count_up_and_rerun_cuts_nothing():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        assert run_reverts(team, [(SHA1, "a", ORIG1)])[0] == ["v2-reland-a-1"]
+        assert team.wo("v2-reland-a-1")["reland_of"] == ORIG1
+        assert run_reverts(team, [(SHA1, "a", ORIG1), (SHA2, "a", ORIG2)])[0] == ["v2-reland-a-2"]
+        assert run_reverts(team, [(SHA1, "a", ORIG1), (SHA2, "a", ORIG2)])[0] == []
+
+
+def test_reland_landed_record_still_holds_its_orig():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        run_reverts(team, [(SHA1, "a", ORIG1)])
+        team.wo_file("v2-reland-a-1").rename(team.wo_file("v2-reland-a-1").with_suffix(".landed.json"))
+        assert run_reverts(team, [(SHA1, "a", ORIG1), (SHA2, "a", ORIG2)])[0] == ["v2-reland-a-2"]
+
+
+def test_reland_skips_orig_with_old_format_record():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        old = team.dir / "wo" / f"v2-reland-a-{ORIG1[:8]}.landed.json"
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_text(json.dumps({"wo": old.name[:-len(".landed.json")], "migrated": "v2 reland"}))
+        assert run_reverts(team, [(SHA1, "a", ORIG1)])[0] == []
+
+
 if __name__ == "__main__":
     failed = 0
     for name, test in list(globals().items()):

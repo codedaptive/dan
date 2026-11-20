@@ -29,6 +29,7 @@ def migrate_revert(tmp_path):
             notify=Mock(),
             repo=str(tmp_path / "repo"),
             root=tmp_path,
+            dir=tmp_path,
             integration="integration",
         )
         cut = Mock()
@@ -50,23 +51,23 @@ def migrate_revert(tmp_path):
 
 def test_orc_reland_notifies_configured_orchestrator(migrate_revert, tmp_path):
     team, cut = migrate_revert("orc")
-    cut.assert_called_once_with(team, "orc", "v2-reland-orc-12345678", staff_as_orc=True)
+    cut.assert_called_once_with(team, "orc", "v2-reland-orc-1", staff_as_orc=True)
     team.notify.assert_called_once_with(
         "Orc-Custom", "NOTE",
-        f"v2-reland-orc-12345678: the work taken off exchange before the v5 move (1234567890) "
+        f"v2-reland-orc-1: the work taken off exchange before the v5 move (1234567890) "
         f"is back in a work order tree, {tmp_path / 'tree'}, unfinished as it was. Finish it there and land it "
-        "(codeteam-land land v2-reland-orc-12345678).",
+        "(codeteam-land land v2-reland-orc-1).",
     )
 
 
 def test_real_zone_reland_notifies_its_coordinator(migrate_revert, tmp_path):
     team, cut = migrate_revert("app")
-    cut.assert_called_once_with(team, "app", "v2-reland-app-12345678", staff_as_orc=True)
+    cut.assert_called_once_with(team, "app", "v2-reland-app-1", staff_as_orc=True)
     team.notify.assert_called_once_with(
         "Coord-app", "NOTE",
-        f"v2-reland-app-12345678: the work taken off exchange before the v5 move (1234567890) "
+        f"v2-reland-app-1: the work taken off exchange before the v5 move (1234567890) "
         f"is back in a work order tree, {tmp_path / 'tree'}, unfinished as it was. Finish it there and land it "
-        "(codeteam-land land v2-reland-app-12345678).",
+        "(codeteam-land land v2-reland-app-1).",
     )
 
 

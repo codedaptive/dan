@@ -20,10 +20,9 @@ def stamp_name(team: Team, h: str, new: bool = False) -> str | None:
         return hashed
     if not new:
         return None
-    taken = set(names.values())
     date = host.dt.date.today().isoformat()
     n = 1
-    while f"docs-stamp-{date}-{n}" in taken or any(
+    while f"docs-stamp-{date}-{n}" in names.values() or any(
             (wo_dir / f"docs-stamp-{date}-{n}{end}").exists() for end in (".json", ".landed.json", ".retired.json")):
         n += 1
     names[h] = f"docs-stamp-{date}-{n}"
