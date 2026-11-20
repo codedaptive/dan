@@ -1,11 +1,12 @@
 """land_v55: the [land] v55 functions of bin/codeteam-land, one public function per file named after it.
 
-Host rule: every file annotates a module global `host`, and its function writes each name of bin/codeteam-land's
-namespace (functions, classes, constants, imported modules) as `host.<name>`; annotations are the exception: they are
-never evaluated (from __future__ import annotations) and keep bare names. bind sets each file's `host` before the
-file runs, to an object that reads the namespace it is handed at call time, so a patch on the script reaches these
-functions, and two loads of the script never share one. land_files.py (CONSTANTS) holds no function and reads no
-host: it names the [land] v55 files, and bind hands its names to the script with the functions.
+Host rule: every file that calls into bin/codeteam-land annotates a module global `host`, and its function writes
+each name of bin/codeteam-land's namespace (functions, classes, constants, imported modules) as `host.<name>`;
+annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
+sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
+patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py reads no
+host. land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files, and bind hands its
+names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config

@@ -1177,8 +1177,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
   `zone_steps` (D491, called, not copied, S-12). When a landing's files include a code-read document (a document under
   a `[land] code_read_docs` prefix), zone_steps gets the team with no `docs_only_suffixes` and the files without the
-  plain documents (`_code_read_view`), so that document reaches its zone's tests as code does and plain documents reach
-  nothing.
+  plain documents (`_code_read_view`), so that document reaches its zone's tests as code does; the plain documents left out
+  of the files reach nothing themselves, but with the suffixes off every tracked document is a naming node in
+  `share/codeteam_reaching_tests.py`'s `_nodes`, so a document that names a code-read document can pull in the scripts
+  that name it: the view can reach more than code would, never less.
   It prints `G7: run these commands in <folder>, and only these:` and then each command, unindented, between a line
   `--- G7 step <i> of <n>: <step> ---` and a line `--- end of G7 step <i> ---`. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration;
   <command>` with `)` on the next line, so a trailing `#` comment in the step command cannot swallow it; it sets both
