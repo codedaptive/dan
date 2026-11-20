@@ -554,6 +554,103 @@ def test_reland_staged_revert_overwrites_merge_msg_from_before():
                 "its lead commits it from the work order's message") in output.splitlines(), output
 
 
+def run_reverts_with_item_failure(tmp, failure):
+    team = setup.team_at(Path(tmp))
+    team.zones["a"] = ["a"]
+    tree = team.root / "v2-reland-a-1"
+    next_tree = team.root / "v2-reland-a-2"
+    git_dirs = {str(tree): Path(tmp) / "git-one", str(next_tree): Path(tmp) / "git-two"}
+    for directory in git_dirs.values():
+        directory.mkdir()
+    if failure == "write":
+        (git_dirs[str(tree)] / "REVERT_HEAD").write_text(SHA1 + "\n")
+        (git_dirs[str(tree)] / "MERGE_MSG").mkdir()
+    calls = []
+    def git(repo, *args, **kwargs):
+        calls.append((repo, args))
+        if failure == "missing" and repo == str(tree) and args == ("write-tree",):
+            raise FileNotFoundError("tree missing")
+        if args == ("write-tree",):
+            return SimpleNamespace(returncode=0, stdout="tree-before\n", stderr="")
+        if args[:2] == ("rev-parse", "--git-path"):
+            return SimpleNamespace(returncode=0, stdout=str(git_dirs[repo] / args[2]), stderr="")
+        if args[0] == "revert" and repo == str(tree) and failure == "write":
+            return SimpleNamespace(returncode=1, stdout="", stderr="conflict")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+    def out(repo, *args):
+        return "/common" if "--git-common-dir" in args else "tip"
+    def cut_tree(team, zone, wo, staff_as_orc=False):
+        team.save_wo({"wo": wo, "tree": str(team.root / wo)})
+        if failure == "cut" and wo == "v2-reland-a-1":
+            raise SystemExit(1)
+    notices = []
+    def notify(to, kind, text):
+        notices.append((to, kind, text))
+        if failure == "notify" and len(notices) == 1:
+            raise RuntimeError("mail unavailable")
+    team.notify.side_effect = notify
+    kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+    output = io.StringIO()
+    with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
+            patch.object(cl, "v2_layout", return_value=("exchange", "lane/", kinds, [])), \
+            patch.object(cl, "exchange_reverts", return_value=[(SHA1, "a", ORIG1), (SHA2, "a", ORIG2)]), \
+            patch.object(cl, "wo_cut_git", side_effect=cut_tree), redirect_stdout(output):
+        try:
+            cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
+        except SystemExit as exc:
+            assert exc.code == cl.REFUSED, f"{failure}: exit {exc.code}, expected {cl.REFUSED}"
+        else:
+            raise AssertionError(f"{failure}: migrate did not exit REFUSED")
+    assert any(repo == str(next_tree) and args[0] == "revert" for repo, args in calls), "second item was not reverted"
+    assert any(text.startswith("v2-reland-a-2:") for _, _, text in notices), "second item was not notified"
+    return team, tree, calls, output.getvalue()
+
+
+def assert_reland_stopped(team, output, error):
+    assert (f"v2-reland-a-1: migrate stopped while re-applying 1111111111 ({error}); "
+            "check its work order tree and record") in output.splitlines(), output
+    team.notify.assert_any_call(
+        "Coord-a", "NOTE",
+        "v2-reland-a-1: migrate stopped while re-applying the work taken off exchange before the v5 move "
+        f"(1111111111) ({error}). Check its work order tree and record, finish it by hand and land it "
+        "(codeteam-land land v2-reland-a-1).")
+
+
+def test_reland_missing_tree_folder_is_reported():
+    with tempfile.TemporaryDirectory() as tmp:
+        team, tree, calls, output = run_reverts_with_item_failure(tmp, "missing")
+        assert not any(repo == str(tree) and args[0] == "revert" for repo, args in calls)
+        assert ("v2-reland-a-1: git could not read its tree's index or git dir before re-applying 1111111111; "
+                "nothing was applied") in output.splitlines(), output
+        team.notify.assert_any_call(
+            "Coord-a", "NOTE",
+            "v2-reland-a-1: the work taken off exchange before the v5 move (1111111111) was not re-applied: "
+            f"git could not read its work order tree, {tree}. Re-apply it there and land it "
+            "(codeteam-land land v2-reland-a-1).")
+
+
+def test_reland_cut_that_fails_after_saving_tags_its_record():
+    with tempfile.TemporaryDirectory() as tmp:
+        team, tree, calls, output = run_reverts_with_item_failure(tmp, "cut")
+        assert not any(repo == str(tree) and args[0] == "revert" for repo, args in calls)
+        assert team.wo("v2-reland-a-1")["reland_of"] == ORIG1
+        assert_reland_stopped(team, output, "SystemExit")
+
+
+def test_reland_merge_msg_write_failure_is_reported():
+    with tempfile.TemporaryDirectory() as tmp:
+        team, tree, calls, output = run_reverts_with_item_failure(tmp, "write")
+        assert any(repo == str(tree) and args[0] == "revert" for repo, args in calls)
+        assert_reland_stopped(team, output, "IsADirectoryError")
+
+
+def test_reland_notify_failure_is_reported():
+    with tempfile.TemporaryDirectory() as tmp:
+        team, tree, calls, output = run_reverts_with_item_failure(tmp, "notify")
+        assert any(repo == str(tree) and args[0] == "revert" for repo, args in calls)
+        assert_reland_stopped(team, output, "RuntimeError")
+
+
 def test_reland_names_count_up_and_rerun_cuts_nothing():
     with tempfile.TemporaryDirectory() as tmp:
         team = setup.team_at(Path(tmp))

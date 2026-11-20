@@ -6780,88 +6780,110 @@ def cmd_migrate(team, a):
         bad, n = [], 0
 
         def read_git(tree, *args):
-            # None when git fails, never a raise: the reland record is saved before the revert and a rerun skips
-            # it, so a read that died here would leave the item with no line, no NOTE and no second try
-            g = git(tree, *args, check=False)
+            # None when git fails or cannot be run, never a raise: the reland record is saved before the revert and a
+            # rerun skips it, so a read that died here would leave the item with no line, no NOTE and no second try
+            try:
+                g = git(tree, *args, check=False)
+            except OSError:
+                return None
             return None if g.returncode else g.stdout.strip()
 
         for sha, zone, orig in exchange_reverts(team, ex):
             wo = reland_name(team, zone, orig)
             if wo is None:
                 continue
-            wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
-            rec = team.wo(wo)
-            rec["migrated"] = "v2 reland"
-            rec["reland_of"] = orig
-            team.save_wo(rec)
-            env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
-                       GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
             coord = zone_coordinator(team, zone if zone in team.zones else "orc")
-            before = read_git(rec["tree"], "write-tree")
-            msg_path = read_git(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")
-            head_path = read_git(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")
-            if None in (before, msg_path, head_path):
-                bad.append(f"{wo}: git could not read its tree's index or git dir before re-applying {orig[:10]}; "
-                           f"nothing was applied")
-                team.notify(coord, "NOTE", f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) was "
-                            f"not re-applied: git could not read its work order tree, {rec['tree']}. Re-apply it there "
-                            f"and land it (codeteam-land land {wo}).")
-                continue
-            merge_msg, revert_head = Path(rec["tree"]) / msg_path, Path(rec["tree"]) / head_path
-            msg_before = merge_msg.exists()
-            r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
-            note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
-                    f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
-                    f"(codeteam-land land {wo}).")
-            if not r.returncode:
-                # git's revert subject quotes the historical title (an exchange revert's names the commit id) and its
-                # body names the commit id, so the message is written fresh from the work order name. No MADE_BY: this
-                # is the lead's unfinished work and is still reviewed.
-                amend = git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), check=False, env=env)
-                if amend.returncode:        # non-zero exit (e.g. a hook or signer refusing): report it, don't die
-                    bad.append(f"{wo}: re-applied {orig[:10]} but could not retitle its commit "
-                               f"(exit {amend.returncode}); the commit still has git's title")
-                    note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) is back in its work "
-                            f"order tree, {rec['tree']}, but git could not retitle its commit (exit {amend.returncode}). "
-                            f"Amend it there to the work order's message and land it (codeteam-land land {wo}).")
+            # The reland record is saved early, so an item that stopped migrate would have no line or NOTE, and a
+            # rerun would skip it (or, untagged, cut it twice). SystemExit too: die() inside wo_cut_git raises it.
+            try:
+                wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
+                rec = team.wo(wo)
+                rec["migrated"] = "v2 reland"
+                rec["reland_of"] = orig
+                team.save_wo(rec)
+                env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+                           GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+                before = read_git(rec["tree"], "write-tree")
+                msg_path = read_git(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")
+                head_path = read_git(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")
+                if None in (before, msg_path, head_path):
+                    bad.append(f"{wo}: git could not read its tree's index or git dir before re-applying "
+                               f"{orig[:10]}; nothing was applied")
+                    team.notify(coord, "NOTE", f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
+                                f"was not re-applied: git could not read its work order tree, {rec['tree']}. Re-apply "
+                                f"it there and land it (codeteam-land land {wo}).")
+                    continue
+                merge_msg, revert_head = Path(rec["tree"]) / msg_path, Path(rec["tree"]) / head_path
+                msg_before = merge_msg.exists()
+                r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
+                note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
+                        f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land "
+                        f"it (codeteam-land land {wo}).")
+                if not r.returncode:
+                    # git's revert subject quotes the historical title (an exchange revert's names the commit id) and
+                    # its body names the commit id, so the message is written fresh from the work order name. No
+                    # MADE_BY: this is the lead's unfinished work and is still reviewed.
+                    amend = git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), check=False, env=env)
+                    if amend.returncode:        # non-zero exit (e.g. a hook or signer refusing): report it, don't die
+                        bad.append(f"{wo}: re-applied {orig[:10]} but could not retitle its commit "
+                                   f"(exit {amend.returncode}); the commit still has git's title")
+                        note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) is back in its "
+                                f"work order tree, {rec['tree']}, but git could not retitle its commit "
+                                f"(exit {amend.returncode}). Amend it there to the work order's message and land it "
+                                f"(codeteam-land land {wo}).")
+                    else:
+                        n += 1
                 else:
-                    n += 1
-            else:
-                # The index tree is compared before and after rather than read once: staged work from before the
-                # revert is not the revert's. While REVERT_HEAD exists write-tree is skipped, since an unmerged index
-                # can't be written. A write-tree that fails with no revert in progress is reported as an unwritable
-                # index. An unchanged index tree means the revert applied nothing: e.g. an unknown commit, a refused
-                # start or an empty revert.
-                in_progress = revert_head.exists()
-                after = None if in_progress else read_git(rec["tree"], "write-tree")
-                unwritable = not in_progress and after is None
-                staged = after is not None and after != before
-                if in_progress or unwritable or staged or (merge_msg.exists() and not msg_before):
-                    # its lead commits from the work order's message, put in place of git's, which quotes the
-                    # historical title and names the commit id. An unwritable index gets it too, its content unknown.
-                    # A MERGE_MSG that appeared during the revert with nothing applied (e.g. an empty revert) is
-                    # git's as well; with nothing applied, one from before is left.
-                    merge_msg.write_text(reland_message(wo))
-                if in_progress:
-                    bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with its revert in "
-                               f"progress; the tree is left mid-revert for its lead")
-                elif unwritable:
-                    bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with an index git cannot "
-                               f"write; the tree is left for its lead")
-                elif staged:
-                    bad.append(f"{wo}: re-applying {orig[:10]} is applied and staged but not committed "
-                               f"(exit {r.returncode}); its lead commits it from the work order's message")
-                    note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) is applied and staged "
-                            f"in its work order tree, {rec['tree']}, but git could not commit it (exit {r.returncode}). "
-                            f"Commit it there with the work order's message (in MERGE_MSG) and land it "
-                            f"(codeteam-land land {wo}).")
-                else:
-                    bad.append(f"{wo}: git revert applied nothing of {orig[:10]} (exit {r.returncode}); "
-                               f"the tree's index is as it was before the revert")
-                    note = (f"{wo}: git revert applied nothing of the work taken off exchange before the v5 move "
-                            f"({orig[:10]}) (exit {r.returncode}); its work order tree, {rec['tree']}, is as it was "
-                            f"before the revert.")
-            team.notify(coord, "NOTE", note)
+                    # The index tree is compared before and after rather than read once: staged work from before the
+                    # revert is not the revert's. While REVERT_HEAD exists write-tree is skipped, since an unmerged
+                    # index can't be written. A write-tree that fails with no revert in progress is reported as an
+                    # unwritable index. An unchanged index tree means the revert applied nothing: e.g. an unknown
+                    # commit, a refused start or an empty revert.
+                    in_progress = revert_head.exists()
+                    after = None if in_progress else read_git(rec["tree"], "write-tree")
+                    unwritable = not in_progress and after is None
+                    staged = after is not None and after != before
+                    if in_progress or unwritable or staged or (merge_msg.exists() and not msg_before):
+                        # its lead commits from the work order's message, put in place of git's, which quotes the
+                        # historical title and names the commit id. An unwritable index gets it too, its content
+                        # unknown. A MERGE_MSG that appeared during the revert with nothing applied (e.g. an empty
+                        # revert) is git's as well; with nothing applied, one from before is left.
+                        merge_msg.write_text(reland_message(wo))
+                    if in_progress:
+                        bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with its revert in "
+                                   f"progress; the tree is left mid-revert for its lead")
+                    elif unwritable:
+                        bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with an index git "
+                                   f"cannot write; the tree is left for its lead")
+                    elif staged:
+                        bad.append(f"{wo}: re-applying {orig[:10]} is applied and staged but not committed "
+                                   f"(exit {r.returncode}); its lead commits it from the work order's message")
+                        note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) is applied and "
+                                f"staged in its work order tree, {rec['tree']}, but git could not commit it "
+                                f"(exit {r.returncode}). Commit it there with the work order's message (in MERGE_MSG) "
+                                f"and land it (codeteam-land land {wo}).")
+                    else:
+                        bad.append(f"{wo}: git revert applied nothing of {orig[:10]} (exit {r.returncode}); "
+                                   f"the tree's index is as it was before the revert")
+                        note = (f"{wo}: git revert applied nothing of the work taken off exchange before the v5 move "
+                                f"({orig[:10]}) (exit {r.returncode}); its work order tree, {rec['tree']}, is as it "
+                                f"was before the revert.")
+                team.notify(coord, "NOTE", note)
+            except (Exception, SystemExit) as e:
+                try:                # tag a record the cut saved, so a rerun skips it rather than cutting it twice
+                    if team.wo_file(wo).exists() and "reland_of" not in (rec := team.wo(wo)):
+                        rec["reland_of"] = orig
+                        team.save_wo(rec)
+                except (Exception, SystemExit):
+                    pass
+                bad.append(f"{wo}: migrate stopped while re-applying {orig[:10]} ({type(e).__name__}); "
+                           f"check its work order tree and record")
+                try:                # the bad line is already recorded
+                    team.notify(coord, "NOTE", f"{wo}: migrate stopped while re-applying the work taken off exchange "
+                                f"before the v5 move ({orig[:10]}) ({type(e).__name__}). Check its work order tree "
+                                f"and record, finish it by hand and land it (codeteam-land land {wo}).")
+                except (Exception, SystemExit):
+                    pass
         print(f"{n} reverted item(s) back as work orders in progress")
         for b in bad:
             print(b)
