@@ -11,7 +11,7 @@ def test_whole_path_parts_do_not_confuse_team_names():
     assert savings_team("/x/team-codeteam-jj/a", roots[:1]) == "other"
 
 
-def test_longest_normalized_root_wins_even_if_listed_first():
+def test_longest_normalized_root_wins_when_inner_root_is_listed_first():
     assert savings_team("/x/team/sub/../sub/a", [("inner", "/x/team/sub/"), ("outer", "/x/team")]) == "inner"
 
 

@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -6,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_deck import ReadOnlyHerdr, silent_lane_fixture
+from test_deck import ReadOnlyHerdr, silent_lane_fixture, write_manifest
 from codeteam2.deck import collect
 
 pytestmark = pytest.mark.skipif(
@@ -34,27 +35,35 @@ def test_collect_reads_fixture_state_and_omits_savings_for_empty_state(tmp_path)
     assert "savings" not in empty
 
 
-def test_collect_default_uses_xdg_state_home(tmp_path, monkeypatch):
-    folders = silent_lane_fixture(tmp_path, tmp_path / "wt")
-    del folders["state_dir"]
-    state = tmp_path / "xdg-state"
-    path = state / "mortar" / "savings.jsonl"
-    path.parent.mkdir(parents=True)
-    path.write_text('{"time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":3,"baseline_tokens":12}\n')
-    monkeypatch.setenv("XDG_STATE_HOME", str(state))
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    snap = collect.collect(now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", cache=collect.Cache(), **folders)
-    assert snap["savings"][0]["teams"] == [{"team": "other", "total": 9, "tools": {"mr": 9}}]
-
-
-def test_collect_empty_xdg_falls_back_to_home_state(tmp_path, monkeypatch):
+def test_collect_default_ignores_xdg_and_reads_home_local_state(tmp_path, monkeypatch):
     folders = silent_lane_fixture(tmp_path, tmp_path / "wt")
     del folders["state_dir"]
     home = tmp_path / "home"
     path = home / ".local" / "state" / "temperare" / "savings.jsonl"
     path.parent.mkdir(parents=True)
     path.write_text('{"time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":5,"baseline_tokens":12}\n')
+    xdg = tmp_path / "xdg-state"
+    xdg_path = xdg / "mortar" / "savings.jsonl"
+    xdg_path.parent.mkdir(parents=True)
+    xdg_path.write_text('{"time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":3,"baseline_tokens":12}\n')
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_STATE_HOME", "")
+    monkeypatch.setenv("XDG_STATE_HOME", str(xdg))
     snap = collect.collect(now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", cache=collect.Cache(), **folders)
     assert snap["savings"][0]["teams"] == [{"team": "other", "total": 7, "tools": {"tm": 7}}]
+
+
+def test_filtered_collect_places_savings_under_undisplayed_team(tmp_path):
+    folders = silent_lane_fixture(tmp_path, tmp_path / "wt")
+    bramble = tmp_path / "team-bramble"
+    write_manifest(folders["teams_dir"] / "bramble.toml", "bramble", bramble, tmp_path / "repo-bramble")
+    state = tmp_path / "state"
+    path = state / "tessera" / "savings.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"time":"2026-11-20T12:00:00Z","folder":'
+                    + json.dumps(str(bramble / "work"))
+                    + ',"output_tokens":5,"baseline_tokens":25}\n')
+    folders["state_dir"] = state
+    snap = collect.collect(names=["tessa"], now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
+                           cache=collect.Cache(), **folders)
+    assert [team["name"] for team in snap["teams"]] == ["tessa"]
+    assert snap["savings"][0]["teams"] == [{"team": "bramble", "total": 20, "tools": {"ts": 20}}]

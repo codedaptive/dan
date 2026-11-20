@@ -70,6 +70,19 @@ def test_no_records_in_window_returns_empty_list():
     assert savings_by_day([], [], NOW, tz=UTC) == []
 
 
+@pytest.mark.parametrize("bad_time,tz", [
+    (-62135596800.0, timezone(timedelta(hours=-6))),
+    (253402299000.0, timezone(timedelta(hours=1))),
+])
+def test_out_of_range_local_day_is_skipped_without_losing_good_records(bad_time, tz):
+    records = [record(20, "/x", "ts", 2),
+               {"time": bad_time, "folder": "/x", "tool": "ts", "saving": 100},
+               record(20, "/x", "ts", 3)]
+    days = savings_by_day(records, [], NOW, tz=tz)
+    assert days[0] == {"day": "2026-11-20",
+                       "teams": [{"team": "other", "total": 5, "tools": {"ts": 5}}]}
+
+
 def test_local_day_boundary_uses_given_timezone_for_record_and_now():
     tz = timezone(timedelta(hours=1))
     now = datetime(2026, 11, 20, 23, 45, tzinfo=UTC).timestamp()

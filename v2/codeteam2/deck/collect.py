@@ -35,6 +35,7 @@ from . import model
 from .live_fields import live_fields
 from .read_savings import read_savings
 from .savings_by_day import savings_by_day
+from .savings_teams import savings_teams
 
 # How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck
 # limits initial reads to 64 KB, enough for its latest records.
@@ -1746,8 +1747,9 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own.
     queue_dir is the build queue's folder (else $CODETEAM_QUEUE_DIR, else run/queue under CT_HOME) and queue_conf its
     config (else $CODETEAM_QUEUE_CONF, else queue.toml in the folder's parent); the runner's state is read from
-    queue-runner.json in the folder's parent. state_dir holds the tools' savings.jsonl folders (else $XDG_STATE_HOME
-    when set and non-empty, else ~/.local/state); their last seven days, read at most every 30 s, are "savings"."""
+    queue-runner.json in the folder's parent. state_dir holds the tools' savings.jsonl folders (else ~/.local/state);
+    their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
+    "savings"."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
@@ -1766,8 +1768,9 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, None))
         _start_herdr(ctx, DEFAULT_HERDR_SESSION)
         teams = [_team_row(ctx, p) for p in team_manifests(teams_dir) if not names or p.stem in names]
-        state = Path(state_dir or os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
-        days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(state), teams, now))
+        state = Path(state_dir or Path.home() / ".local" / "state")
+        days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(state), savings_teams(
+            team_manifests(teams_dir), teams, lambda p: _load_team(ctx.cache, p)[0]), now))
         ps, ps_error = ps_job.result()
         if ps_error:
             errors.append(ps_error)

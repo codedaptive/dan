@@ -1,4 +1,5 @@
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -49,10 +50,24 @@ def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
     b'{"time":"1970-01-01T00:00:01Z","folder":"","output_tokens":2,"baseline_tokens":10}',
     b'{"time":"1970-01-01T00:00:01Z","folder":3,"output_tokens":2,"baseline_tokens":10}',
     b'\xff',
-    b'[' * 100000 + b']' * 100000,
 ])
 def test_bad_line_is_skipped_without_losing_next_line(tmp_path, bad):
     put(tmp_path, "tessera", bad + b'\n{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}]
+
+
+def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):
+    put(tmp_path, "tessera", b'{"deep":true}\n'
+        b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
+    module = import_module("codeteam2.deck.read_savings")
+    original = module.json.loads
+
+    def loads(line, *args, **kwargs):
+        if line.strip() == '{"deep":true}':
+            raise RecursionError("nested JSON")
+        return original(line, *args, **kwargs)
+
+    monkeypatch.setattr(module.json, "loads", loads)
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}]
 
 
