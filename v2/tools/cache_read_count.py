@@ -1,3 +1,5 @@
+
+
 """Sums the context a standing session re-reads per marked-kind ask (SPEC tatertot stage 4, 4.1 counting): the
 cache_read_input_tokens of its assistant calls, from one ask's delivery to the next. Reads only; writes nothing.
 Each <project dir>/*.jsonl is one session's main transcript; <sid>/subagents/ is not read (the spec counts the
@@ -9,60 +11,27 @@ from datetime import date, datetime
 import json
 from pathlib import Path
 import re
+import sys
 from typing import Callable
 
-# A loop delivery, plain or pasted into the prompt box (herdr types long prompts as pasted content).
-_PROMPT = re.compile(r"\s*(?:<pasted_content[^>]*>\s*)?(\[codeteam\].*)", re.S)
+# python3 -I leaves the script's own folder off sys.path, and count_segments lives beside this file.
+_TOOLS = str(Path(__file__).resolve().parent)
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+
+from count_segments import count  # noqa: E402
+from prompt_text import prompt_text  # noqa: E402
+
 # What codeteam-land's notify sends: Kong's Stage 3 review of one landing (stage3_request) and Nagatha's review after
 # landing; a delivery bundling several messages carries the same header lines inside it.
 _MARKED = re.compile(r"#\d+ REQUEST from codeteam to [^:\n]+:\n(?:Stage 3 review before landing: |Review after landing \()")
 # Claude Code records a typed /clear as a command-name record; a bare "/clear" is accepted too.
-_CLEAR = re.compile(r"\s*(?:/clear\s*$|<command-name>/clear</command-name>)")
-
-
-def count(records: list[dict], is_ask: Callable[[dict], bool]) -> list[dict]:
-    """Segments of one transcript's records in file order: a lead-in when records come before the first ask, then
-    one per ask. Each holds the ask's timestamp and first line, its assistant calls and their summed cache reads.
-    Claude Code writes one assistant record per content block, so records sharing a message id are one call."""
-    segments = []
-    seen = set()
-    for record in records:
-        if record.get("type") == "user" and is_ask(record):
-            segments.append({"lead_in": False, "timestamp": record.get("timestamp"),
-                             "first_line": _first_line(_text(record)), "calls": 0, "cache_read_input_tokens": 0})
-            continue
-        if not segments:
-            segments.append({"lead_in": True, "timestamp": None, "first_line": None, "calls": 0,
-                             "cache_read_input_tokens": 0})
-        if record.get("type") != "assistant":
-            continue
-        message = record.get("message", {})
-        mid = message.get("id")
-        if mid is not None and mid in seen:
-            continue
-        seen.add(mid)
-        segments[-1]["calls"] += 1
-        segments[-1]["cache_read_input_tokens"] += (message.get("usage") or {}).get("cache_read_input_tokens", 0)
-    return segments
-
-
-def _text(record: dict) -> str:
-    content = record.get("message", {}).get("content")
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    return ""
-
-
-def _first_line(text: str) -> str:
-    prompt = _PROMPT.match(text)
-    return (prompt.group(1) if prompt else text.strip()).split("\n", 1)[0]
+_CLEAR = re.compile(r"(?:/clear$|<command-name>/clear</command-name>)")
 
 
 def _marked_ask(record: dict) -> bool:
-    prompt = _PROMPT.match(_text(record))
-    return bool(prompt and _MARKED.search(prompt.group(1)))
+    text = prompt_text(record)
+    return text.startswith("[codeteam]") and bool(_MARKED.search(text))
 
 
 def _after_clear() -> Callable[[dict], bool]:
@@ -71,11 +40,11 @@ def _after_clear() -> Callable[[dict], bool]:
 
     def is_ask(record: dict) -> bool:
         nonlocal armed
-        text = _text(record)
+        text = prompt_text(record)
         if _CLEAR.match(text):
             armed = True
             return False
-        if armed and _PROMPT.match(text):
+        if armed and text.startswith("[codeteam]"):
             armed = False
             return True
         return False
