@@ -29,10 +29,12 @@ As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2a
 - The objective says: "the deck shows each team's milestone list as one panel, read from the list files", and its
   Done line says "The deck shows every team's milestone list" (15-OBJECTIVE-status-lists.md, How it works item 6;
   Done).
-- So the lists show in one milestones panel. It has a block for each team whose manifest has `status_lists` on, read
-  from the list files whether or not the team has sessions running.
-- A halted team, and a team that is down with no sessions, have no team box (`render.py:889-894`), so a list shown
-  only in team boxes would miss them, and the Done line would not
-  hold. The first build (status-lists-deck, 2026-11-19) shows the list in the team box. Moving it into the panel is
-  the follow-up this file asks for.
+- So the lists show in one milestones panel. It has a block for each team whose row carries a list: `status_lists` on
+  and at least one task (Snapshot key above), read from the list files whether the team is up, down or halted. With
+  no team's list to show, there is no panel.
+- The panel is the `milestones` box in the deck's left column, after the team boxes and the halted box (`render.py`
+  `_left`; `web/js/deck.js`). A halted team, and a team that is down with no sessions, have no team box (`_left`), so
+  the team boxes carry no milestone rows: the panel alone shows the lists. Each block starts with the team's name
+  and `<done>/<total> done`, done counting the tasks `completed` (`milestones_panel_rows.py`, `milestonesPanel.js`;
+  built by milestones-panel, 2026-11-20, replacing the first build's rows in the team box).
 - Each line shows the task's subject and its state.

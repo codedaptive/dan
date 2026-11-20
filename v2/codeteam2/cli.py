@@ -1,6 +1,6 @@
 """codeteam2: codeteam's runtime on herdr.
 
-    codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff, the loop
+    codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff (one start at a time), the loop
     codeteam2 run <manifest> [--once]       the loop (normally in the workspace's daemon pane)
     codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text...>
                                             send a message (v1's signature, so role files keep working)
@@ -32,8 +32,10 @@ from types import SimpleNamespace
 from .herdr import HerdrError
 from .say_unknown import unknown_names
 from .scheduler import READY, Runtime, last_mids
+from .start_resumes import start_resumes
 from .store import RUNTIME
 from .team import CODETEAM2, Team, v1
+from .up_start import up_start
 
 TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
 
@@ -91,7 +93,9 @@ def cmd_up(team, rt, a):
         if not s:
             sys.exit(f"unknown session {name}")
         if obs.get(s.key, ("absent",))[0] == "absent":
-            rt.start(s, st, resume=a.resume and bool(st.get(s.key, {}).get("sid")))
+            # One at a time, like the loop's starts: each waits for the one before to show its first turn, or
+            # START_STAGGER_S at most. up's --resume stands in for the manifest's resume in start_resumes' rule.
+            up_start(rt, ws, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
         else:
             log(f"{s.display}: already running ({obs[s.key][0]})")
     if not a.no_loop:

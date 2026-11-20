@@ -604,7 +604,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - **`finding <feature> --wo <wo> ...`** refused with `feature <feature> has no work orders under review (...)` adds
   `; <wo> is under review in feature <G>` for each `--wo` whose Stage 3 review is pending under another feature
   (`share/lane_review_features.py`).
-- Tests: `tests/unit/land-moved-tip.py` and the `tests/unit/test_lane_*.py` file of each helper named above.
+- Tests: `zone/tests/integration/land-moved-tip.py`, `zone/tests/integration/test_lane_branch_head.py` and
+  `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
+  `tests/unit/test_lane_*.py` file.
 
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
