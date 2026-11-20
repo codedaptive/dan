@@ -5,7 +5,8 @@ Bob 2026-11-18). SPEC-deck-2026-11-02.md and SPEC-deck-look-2026-11-04.md stay w
 (team-codeteam/design/Designer-Codeteam/specs/). This file adds only what the objective needs. Where
 SPEC-deck-look's "Not in this version" (:151) section, which reads "New data, new keys, mouse input, animation
 (Flightdeck's moving connectors), a web view." (:153), and this file differ, this file wins for the
-milestone lists: the objective is newer (Orc-Codeteam-jj, 2026-11-19, #6379).
+milestone lists: the objective is newer (Orc-Codeteam-jj, 2026-11-19, #6379). The same holds for SPEC-deck-look's
+left-column row (:48), which ends "then one `halted` box": the column goes on after it with the milestones panel.
 
 ## Source
 As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2aaf04268, tip aabcc590, queued

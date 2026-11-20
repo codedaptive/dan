@@ -3,7 +3,9 @@
 Designer-CodeteamJJ, 2026-11-20, for milestone codeteam-jj 8 (Bob, 2026-11-20, creator RULING #6583; Orc-Codeteam-jj
 #6585). SPEC-deck-2026-11-02.md and SPEC-deck-look-2026-11-04.md stay where Bob's specs live
 (team-codeteam/design/Designer-Codeteam/specs/). This file adds only what the ruling needs. Where SPEC-deck-look's
-"Not in this version" section and this file differ, this file wins for this panel: the ruling is newer.
+"Not in this version" section and this file differ, this file wins for this panel: the ruling is newer. The same
+holds for SPEC-deck-look's left-column row (:48), which ends "then one `halted` box": the column goes on with the
+milestones panel (SPEC-deck-milestones-2026-11-19.md), then this one, so it ends halted, milestones, tokens saved.
 
 ## The ruling
 "ts, tm and mr are each getting a graft-style tokens-saved line in the agent's context, with an off switch in the
@@ -15,6 +17,8 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 - The deck reads `~/.local/state/tessera/savings.jsonl`, `~/.local/state/temperare/savings.jsonl` and
   `~/.local/state/mortar/savings.jsonl`, the files of ts, tm and mr, and labels each tool by its command (ts, tm, mr).
   A missing file counts as no lines.
+- These are the paths the ruling names, under `~/.local/state`, not `$XDG_STATE_HOME`. If the tools ever write under
+  `$XDG_STATE_HOME`, this file and the deck change together.
 - Each line is one JSON object for one answer, in this shape, which the three tools' writers are to use
   (Orc-Codeteam-jj #6602 sent it to their orchestrators; no writer was built when this was written):
 
@@ -28,7 +32,8 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 
 - The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`. A line it cannot read, that lacks one of
   those four, whose `time` or token values are not of the shape above, or whose `folder` is not a string holding an
-  absolute path, is skipped. Other keys are ignored.
+  absolute path, is skipped. Other keys are ignored. "An integer" is a whole JSON number, so `1500.0` makes a line bad;
+  "in UTC" is an offset of zero, written `Z` or `+00:00`.
 - A line's saving is its baseline tokens less its output tokens, as written: the deck adds no estimate of its own and
   does not clamp a negative saving to zero.
 - The deck never writes, truncates or locks these files.
