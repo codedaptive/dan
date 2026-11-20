@@ -15,7 +15,8 @@ the word team/claude/rules/global.md rule 7 gives for work that cannot go on.
 
 A test-runner's command is a word that only names a tool (any `zone-` word, pytest, run.sh, ...), or a word that is
 also English (make, git, go, ...) only in a command's form: first in a backtick span, or followed by an option, a
-path, an assignment or a `zone-` target, so "make sure" or "make: PASS" is not one."""
+path, an assignment or a `zone-` target, so "make sure" or "make: PASS" is not one. When the brief owes two to five
+commands, a receipt per command (return_fields_sections.py) takes the place of "a command"."""
 import re
 
 from return_fields_sections import unreceipted_commands
@@ -43,11 +44,15 @@ def _lacking(fields: list[tuple[str, bool]]) -> list[str]:
 
 
 def _test_runner(text: str, brief: str) -> list[str]:
-    # team/claude/agents/test-runner.md:18-22: per command, the command and PASS or FAIL; a result per command the
-    # brief owes is asked only of a return that has a result at all.
-    missing = _lacking([("a command", bool(_COMMAND.search(text))), ("PASS or FAIL", bool(_RESULT.search(text)))])
-    if "PASS or FAIL" not in missing:
-        missing += [f"a result for {command}" for command in unreceipted_commands(text, brief, _RESULT)]
+    # team/claude/agents/test-runner.md:18-22: per command, the command and PASS or FAIL. When the brief owes
+    # commands to check one by one, a result for each replaces "a command", and is asked only of a return that has a
+    # result at all.
+    unreceipted = unreceipted_commands(text, brief, _RESULT)
+    has_result = bool(_RESULT.search(text))
+    missing = _lacking([("a command", unreceipted is not None or bool(_COMMAND.search(text))),
+                        ("PASS or FAIL", has_result)])
+    if has_result and unreceipted:
+        missing += [f"a result for {command}" for command in unreceipted]
     return missing
 
 
@@ -119,7 +124,7 @@ _SHAPES = {
 def return_fields_missing(agent: str, text: str, brief: str = "") -> list[str]:
     """The fields `agent`'s return `text` lacks, in the order its agent file lists them; [] for an agent with no
     fixed shape. `brief` is the prompt the agent was given: when the return has a result and the brief owes two to
-    five distinct `make zone-test-one` or `make zone-check` commands (none on a line that says not to run it), each
-    owed command needs a result word in a section of the return that names it, else "a result for <command>"."""
+    five distinct `make zone-test-one` or `make zone-check` commands (none on a line that says not to run it), "a
+    command" is not asked and each owed command short of a receipt is named "a result for <command>"."""
     shape = _SHAPES.get(agent)
     return shape(text, brief) if shape else []

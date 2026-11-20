@@ -100,10 +100,92 @@ def test_runner_duplicate_receipts_do_not_cover_another_command():
     assert return_fields_missing("test-runner", text, brief) == ["a result for make zone-check DIR=two"]
 
 
+def test_runner_table_receipts_by_command_number():
+    brief = "1. make zone-test-one DIR=a\n2. make zone-test-one DIR=a GROUP=integration"
+    text = ("| # | Command | Result |\n|---|---|---|\n"
+            "| 1 | `make zone-test-one DIR=a` | PASS |\n"
+            "| 2 | same, `GROUP=integration` | PASS |")
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
+def test_runner_table_receipts_by_differing_argument():
+    brief = "make zone-test-one DIR=p CARGO_TEST_ARGS=x\nmake zone-test-one DIR=p CARGO_TEST_ARGS=y"
+    text = "| `CARGO_TEST_ARGS=x` | PASS |\n| `CARGO_TEST_ARGS=y` | PASS |"
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
+def test_runner_receipts_with_extra_arguments():
+    brief = "make zone-test-one DIR=.\nmake zone-test-one DIR=. CODETEAM_TEST_GROUP=integration"
+    text = ("**1. `make zone-test-one DIR=. CLASS=dev`**\n- PASS\n"
+            "**2. `make zone-test-one DIR=. CLASS=dev CODETEAM_TEST_GROUP=integration`**\n- PASS")
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
+def test_runner_zone_check_clean_is_a_receipt():
+    brief = "make zone-check DIR=c\nmake zone-test-one DIR=c"
+    text = "**1. `make zone-check DIR=c`**\n- Result: clean.\n**2. `make zone-test-one DIR=c`**\n- PASS"
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
+def test_runner_command_number_prose_receipts():
+    brief = "make zone-test-one DIR=a\nmake zone-test-one DIR=b"
+    text = "Command 1: PASS\nCommand 2: FAIL, 1 failed"
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
+def test_runner_unkeyed_receipt_leaves_last_commands_missing():
+    brief = "make zone-test-one DIR=a\nmake zone-test-one DIR=b\nmake zone-test-one DIR=c"
+    assert return_fields_missing("test-runner", "| `x` | PASS |", brief) == [
+        "a result for make zone-test-one DIR=b", "a result for make zone-test-one DIR=c"
+    ]
+
+
+def test_runner_out_of_range_ordinals_do_not_open_sections():
+    brief = "make zone-test-one DIR=a\nmake zone-test-one DIR=b"
+    assert return_fields_missing("test-runner", "7. make: PASS\n8. done PASS", brief) == [
+        "a result for make zone-test-one DIR=a", "a result for make zone-test-one DIR=b"
+    ]
+
+
+def test_runner_result_count_is_not_an_ordinal():
+    brief = "make zone-test-one DIR=a\nmake zone-test-one DIR=b"
+    assert return_fields_missing("test-runner", "702 passed\nPASS", brief) == [
+        "a result for make zone-test-one DIR=a", "a result for make zone-test-one DIR=b"
+    ]
+
+
+def test_runner_duplicate_numbered_receipts_count_once():
+    brief = "make zone-test-one DIR=a\nmake zone-test-one DIR=b"
+    assert return_fields_missing("test-runner", "1. PASS\n1. FAILED", brief) == [
+        "a result for make zone-test-one DIR=b"
+    ]
+
+
+_DOT_BRIEF = "make zone-test-one DIR=.\nmake zone-test-one DIR=. CODETEAM_TEST_GROUP=integration"
+
+
+def test_runner_dot_argument_keeps_its_dot_when_named():
+    text = "**2. `make zone-test-one DIR=. CODETEAM_TEST_GROUP=integration`**\n- PASS"
+    assert return_fields_missing("test-runner", text, _DOT_BRIEF) == ["a result for make zone-test-one DIR=."]
+
+
+def test_runner_dot_argument_receipt_keys_the_short_command():
+    text = "**1. `make zone-test-one DIR=.`**\n- FAIL, 2 failed"
+    assert return_fields_missing("test-runner", text, _DOT_BRIEF) == [
+        "a result for make zone-test-one DIR=. CODETEAM_TEST_GROUP=integration"
+    ]
+
+
+def test_runner_later_assignment_in_prose_keeps_span_keyed():
+    brief = "make zone-test-one DIR=a\nmake zone-test-one DIR=b"
+    text = "make zone-test-one DIR=a: PASS (see x=y)\nmake zone-test-one DIR=b: PASS"
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
 def test_runner_bare_make_receipts_name_no_owed_commands():
     brief = "make zone-test-one DIR=one\nmake zone-check DIR=two"
     assert return_fields_missing("test-runner", "make: PASS\nmake: PASS", brief) == [
-        "a command", "a result for make zone-test-one DIR=one", "a result for make zone-check DIR=two"
+        "a result for make zone-test-one DIR=one", "a result for make zone-check DIR=two"
     ]
 
 
