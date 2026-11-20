@@ -1020,7 +1020,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
     findings on work order `<wo>`. `report` is the stdout of `tm check --json` (Temperare's contract: team-temperare
     Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
-    next entry), hands it the report of every `tm` run that exits 1 or 4; exit 1's report also holds any
+    next entry), hands it the report of every `tm` run that exits 1, 4 or 6; exit 1's report also holds any
     security errors. Each finding's `path` must be relative to the repository top (`tm` run at the git top level with
     the top-level `temperare.toml`); it is used as given.
   - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
@@ -1035,14 +1035,15 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock only when a
     row is new. The id is
     `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`Temperare`), `also` (`[]`),
-    `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`), `severity` (2), `kind` (`tm`'s
+    `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`, or the path alone when the
+    finding's `line` is null, as for dependency and whole-file findings), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
     `reason`. `zone` is the zone owning the path, by `owning_zone` with the guard's matcher, as G7 and the publish
     NOTEs pick it; `orc` when no zone owns it.
   - **Severity 2.** On the 1|2|3 scale a 1 is a reviewer's "exploitable now, or secrets exposed" (perkins-land), which
     a rule hit cannot judge.
   - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
-    and the same path (`where` without its last `:<line>`), from an earlier call or earlier in the same report: the
+    and the same path (`where` is the path, or the path followed by `:<digits>`), from an earlier call or earlier in the same report: the
     same rule, path and message on the same work order count once; the line does not count. A deduped finding sends
     nothing again.
   - **Kind `security`.** `state` `open`, `closed` and `reason` null. After the lock is released it is raised through
@@ -1052,13 +1053,21 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Any other kind (such as quality).** `state` `refused`, `closed` its time, `reason` `refused by the check slot; sent back
     to the lead`. No message: the slot's refusal already sent the work back, and no reader that acts on open findings
     acts on it.
-  - It returns the ids it recorded, in report order.
+  - **Rules that cover nothing (`tm`'s 6).** Each entry of the report's `covers_nothing` (a repository rule whose paths
+    match no file) is recorded after the error findings, in list order, as an open row against the rule file: kind
+    `rule-file`, `where` `temperare.toml`, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
+    the work order, `state` `open`, `closed` and `reason` null, `zone` the zone owning `temperare.toml` (`orc` when
+    none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
+    first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`.
+  - It returns the ids it recorded: the error findings' in report order, then the `covers_nothing` rows'.
   - **Errors.** `ValueError`, with nothing written and nothing sent, when the report is not JSON, is not an object, its
     `findings` is not a list, a finding is not an object, or an error finding lacks a str `rule`, `kind`, `path` or
-    `what` or an int `line` (a bool is not one).
+    `what`, or its `line` (the key must be present) is neither an int (a bool is not one) nor null; also when
+    `covers_nothing` is present and is not a list of objects each with a str `rule`.
   - **Readers.** `findings-count` counts these rows with the reviewers' (by their kind, `security` or any other, raiser
     `Temperare`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
+    First-time and the Stage 3 hold read `wos`, so a `rule-file` row (`wos` `[]`) counts for neither.
 - **Check command (tatertot 2.1; S-54).**
   - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
     `tm_check_run.py` and `tool_check_key.py`) is the check a team's `ZONE_CHECK_CMD` calls after
@@ -1070,14 +1079,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`tool-check: clean`). `tm`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
     and it passes (rule 12: a security finding never refuses). `tm`'s 1 (a kept quality error; `tm`'s exit 1 wins over
     4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
-  - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any other code; `tm` is not on `PATH`, times out or
+    `tm`'s 6 (a repository rule covers nothing; `tm`'s precedence is 1, 5, 3, 4, 6, 0) is recorded and passes like 4,
+    provided the report's `covers_nothing` is a non-empty list; a 6 without one could not run.
+  - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is not on `PATH`, times out or
     fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
     not one) equal to `tm`'s code; or finding the key or recording raises any exception, the recorder's `ValueError`
     included. In the cases before the record call nothing is recorded.
-  - **Output** (stdout): on `tm`'s 1 or 4, each `error` finding in report order as
-    `<path>:<line> Reason: <rule> <what> (<kind>)`, then the verdict line `tool-check: passes with security findings
-    only (recorded: <IDs or none new>)` or `tool-check: REFUSED: tm found a quality error (recorded: <IDs or none
-    new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
+  - **Output** (stdout): on `tm`'s 1, 4 or 6, each `error` finding in report order as
+    `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
+    `covers_nothing` entry as `temperare.toml Reason: <rule> covers nothing (rule-file)`; then the verdict line
+    `tool-check: passes with security findings only (recorded: <IDs or none new>)`, `tool-check: REFUSED: tm found a
+    quality error (recorded: <IDs or none new>)` or, on 6, `tool-check: passes with rules that cover nothing
+    (recorded: <IDs or none new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
     `tool-check: REFUSED: the check could not run: <why>`.
   - **The key** the findings are recorded on (`land/findings/<key>.json`): `--wo` when given and non-empty; else the
     work order whose `land/wo` record's tree is the top level; else, in the team's integration folder with a landing
