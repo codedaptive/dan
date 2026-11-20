@@ -43,7 +43,9 @@ context.
   The cohort is codeteam-jj's Kong and Nagatha sessions, where this is built first. Before: their transcripts of
   2026-11-19 (Kong's raw figure there is 226,582,892; Nagatha's is counted the same way), divided by the review and
   landing asks delivered to each that day. After: the first full day after the change promotes, the same sum
-  divided the same way, which is then the sum from one marked message to the next. Both numbers, per review and per
+  divided the same way. The sum from one marked message to the next is a different attribution of that day's
+  tokens, not the same number: calls before the day's first ask and an interval that runs past midnight fall
+  differently, so the report may give it beside the day figure but compares day with day. Both numbers, per review and per
   landing, with the call counts, go in one report under the building lane's `ledger/reports/`, named in its
   hand-back.
 
