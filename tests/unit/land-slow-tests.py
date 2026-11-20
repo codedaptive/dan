@@ -269,7 +269,7 @@ def test_stage2_under_limit_removes_old_flag_and_queues_without_slow_notices():
         team = team_at(Path(tmp)); records = run_stage2(team, stage2_records([{"step": "tests cli (bin)", "seconds": 900}]))
         assert all("slow_tests" not in r for r in records)
         assert [r.get("stage2_tests_s") for r in records] == [900.0, 900.0]
-        assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review")]
+        assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review", fresh=True)]
 
 
 def test_stage2_over_limit_records_measure_on_all_members():

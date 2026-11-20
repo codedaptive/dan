@@ -132,6 +132,8 @@ FILES = (
     "seed_folder",
     # findings store
     "append_findings",
+    # a notify template's command, marked fresh or not (SPEC tatertot-stage4 §4.1)
+    "notify_command",
     # the approval and its recorded fix (S-3, S-64)
     "approval_record", "kept_approval", "save_kept_approval",
     # request folder widened on use

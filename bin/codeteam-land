@@ -387,13 +387,13 @@ class Team:
     def save_wo(self, rec):
         save_record(self.wo_file(rec["wo"]), rec)
 
-    def notify(self, to, kind, text):
+    def notify(self, to, kind, text, fresh=False):
         """A message to a session (Kong, a zone's coordinator, the orchestrator). [land].notify is a command
-        template with {to}, {kind} and {text}; the default is codeteam2 say."""
+        template with {to}, {kind}, {text} and {fresh}; the default is codeteam2 say. fresh marks a review ask that
+        must arrive in a cleared session (SPEC tatertot-stage4 §4.1); notify_command renders the mark."""
         tmpl = self.c("notify", f"{HERE.parent / 'v2' / 'bin' / 'codeteam2'} say {shlex.quote(str(self.manifest))} "
-                                "general codeteam {kind} {to} {text}")
-        cmd = tmpl.format(to=shlex.quote(to), kind=kind, text=shlex.quote(text))
-        spawn(cmd)
+                                "general codeteam {fresh} {kind} {to} {text}")
+        spawn(notify_command(tmpl, to, kind, text, fresh))
 
     def log(self, row):
         with open(self.dir / "landed.log", "a") as f:
@@ -2265,7 +2265,7 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
     with Lock(team):
         requests = queue_stage3(team, [rec for rec, _ in members], entry, queued)
     for reviewer, items in requests.items():
-        team.notify(reviewer, "REQUEST", stage3_request(team, items))
+        team.notify(reviewer, "REQUEST", stage3_request(team, items), fresh=True)
     # The follow-up's zone needs the work order's own zone and the files the set changed (D548).
     report_slow_tests(team, flag, ", ".join(names), "Stage 2",
                       {"wo": a.wo, "zone": first["zone"], "stage": 2, "commit": first["tip"]}, files)
@@ -3110,7 +3110,8 @@ def stage3_request(team: Team, items: list[dict]) -> str:
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
                               *landed, *seen])
         line = (f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
-                f"codeteam-land {team.manifest} reviewed {row['wo']}")
+                f"codeteam-land {team.manifest} reviewed {row['wo']}; your earlier findings and verdict on feature "
+                f"{row['feature']}: codeteam-land {team.manifest} findings {row['feature']}")
         if row.get("with"):
             others = ", ".join(f"{o['wo']} (zone {o['zone']}, tip {o['tip'][:10]})" for o in row["with"])
             whole = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"],
@@ -3309,8 +3310,8 @@ def notify_owners(team, started):
         extra = ""
         if o == "Nagatha":
             extra = (f" Layer check: codeteam-land {m} layers --feature <feature>. Validation results by commit: "
-                     f"{team.dir / 'validation-results.jsonl'}.")
-        team.notify(o, "REQUEST", text(started) + extra)
+                     f"{team.dir / 'validation-results.jsonl'}. About to land: codeteam-land {m} queue.")
+        team.notify(o, "REQUEST", text(started) + extra, fresh=True)
 
 
 # findings: land/findings/<feature>.json (<change> under v5.5, <wo> for tool findings), a list of entries
