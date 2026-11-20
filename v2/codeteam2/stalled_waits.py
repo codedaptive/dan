@@ -9,8 +9,10 @@ from collections.abc import Callable, Iterable, Mapping
 # trips it, while a target left without a lead is caught the same working day (the moot case ran 36 h).
 STALLED_WAIT_H = 4
 
-# lane_work's token pattern. A sentence's trailing "." is stripped ("waits for B." names B), and a work order is also
-# named by any run of a token's "-"-separated parts, as moot's stages read ("waits-PK-helper-promote" names PK-helper).
+# lane_work's token pattern. A sentence's trailing "." is stripped ("waits for B." names B). A whole token always
+# names a work order; when its leading "-" parts are wait words, as moot's stages write them, those are dropped and
+# each leading run of the rest names one too ("waits-PK-helper-promote" names PK, PK-helper and PK-helper-promote).
+# No other part counts, so "Rust-half" names only Rust-half.
 _TOKEN = re.compile(r"[A-Za-z0-9._-]+")
 
 _Quiet = Callable[[Mapping], tuple[float, float] | None]
@@ -22,11 +24,19 @@ def _skipped(rec: Mapping, skip: frozenset) -> bool:
 
 
 def _names(text: str) -> set[str]:
-    """Every name a wait text can mean: each token without its trailing "."s, and each run of its "-" parts."""
+    """Every name a wait text can mean: each whole token without its trailing "."s, and, when the token's leading "-"
+    parts are wait words, each leading run of the parts after them ("waits-PK-helper" gives PK and PK-helper)."""
+    wait_words = {"blocked", "waits", "waiting", "held", "handed", "accepted", "for"}
     out = set()
     for token in _TOKEN.findall(text):
-        parts = token.rstrip(".").split("-")
-        out.update("-".join(parts[i:j]) for i in range(len(parts)) for j in range(i + 1, len(parts) + 1))
+        whole = token.rstrip(".")
+        out.add(whole)
+        parts = whole.split("-")
+        lead = 0
+        while lead < len(parts) and parts[lead].lower() in wait_words:
+            lead += 1
+        if lead:
+            out.update("-".join(parts[lead:k]) for k in range(lead + 1, len(parts) + 1))
     return out
 
 

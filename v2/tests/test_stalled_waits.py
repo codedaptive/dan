@@ -63,6 +63,32 @@ def test_wait_text_matches_hyphenated_target_inside_token():
     assert "A wait for it" in lines[0]
 
 
+def test_wait_text_does_not_match_suffix_parts_as_targets():
+    records = [
+        {"wo": name, "zone": "z", "tree": f"/trees/{name}"}
+        for name in ("A", "PK-helper", "helper", "promote")
+    ]
+    lines = stalled_waits(records, {"A": "waits-PK-helper-promote"}, [],
+                          lambda rec: (NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on PK-helper:")
+    assert "STALLED WAIT on helper:" not in lines[0]
+    assert "STALLED WAIT on promote:" not in lines[0]
+
+
+def test_held_reason_does_not_split_unprefixed_hyphenated_token():
+    records = [
+        {"wo": "A", "zone": "z", "tree": "/trees/A",
+         "held": {"because": "waits for the Rust-half set", "at": "2026-01-01T00:00:00+00:00"}},
+        {"wo": "Rust", "zone": "z", "tree": "/trees/Rust"},
+        {"wo": "half", "zone": "z", "tree": "/trees/half"},
+    ]
+    lines = stalled_waits(records, {}, [], lambda rec: (NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+
+    assert lines == []
+
+
 def test_target_quiet_three_hours_fifty_nine_minutes_is_not_reported():
     lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
                           lambda rec: (NOW - 3 * 3600 - 59 * 60, NOW - 3 * 3600 - 59 * 60), NOW)
