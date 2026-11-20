@@ -13,6 +13,7 @@ restarting the session. Subagents share their session's MCP connection, so the s
 A session gets the command only when its own turn has ended (herdr idle or done, or working only because of a
 background agent: v2's between-turns test), its input box is empty, and it isn't on a dialog. A busy session is
 tried again every 20 s until --wait runs out; whoever is left is listed. Each session gets it once.
+A session v2 has just cleared for a fresh message (its state record has cleared_at) waits like a busy one.
 """
 import argparse
 import sys
@@ -40,6 +41,19 @@ def team_list(names):
             continue
         out.append(t)
     return out
+
+
+def turn_ended(rt, key: str, rec: dict, now: float) -> bool:
+    """v2's between-turns test, except for a session v2 has just cleared for a fresh message.
+
+    Its record carries cleared_at until follow_clear finds the new transcript; until then between_turns is False
+    anyway, and each call would glob and read transcripts. The gate is cleared_at, not cleared_for: cleared_for stays
+    set after the fresh message is delivered, so gating on it would hold the session out for good. between_turns gets
+    a copy, so the caller's record is never changed.
+    """
+    if rec.get("cleared_at"):
+        return False
+    return rt.between_turns(key, dict(rec), now)
 
 
 def main():
@@ -73,7 +87,7 @@ def main():
                     continue
                 rec = st.get(s.key, {})
                 ready = status in READY or (not a.idle_only and status == "working"
-                                            and rt.between_turns(s.key, dict(rec), time.time()))
+                                            and turn_ended(rt, s.key, rec, time.time()))
                 text = rt.screen(s) if ready else None
                 hold = text and (screen_mod.agent_view(text) or screen_mod.draft(text))   # a subagent's view, or typing
                 if not ready or hold:
