@@ -69,12 +69,25 @@ def test_backporter_job_is_rendered_under_your_job(backporter_role):
     assert "Publisher: releases a promoted develop commit as one cleaned commit on main" in section
 
 
+def test_backporter_ships_when_pushed_lands(backporter_role):
+    section = backporter_role.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
+    assert "- When a PUSHED for `main` lands on General, ship it as your job and your standing orders say." in section
+
+
+def test_backporter_move_onto_main_is_the_security_gate(backporter_role):
+    assert (
+        "your move onto `main` is that step: it refuses a change that still carries an open security finding"
+        in backporter_role
+    )
+    assert "nothing else holds" not in backporter_role
+
+
 def test_backporter_names_its_standing_orders(backporter_role):
     assert "Your standing orders are `BACKPORTER.md` in your working folder" in backporter_role
 
 
 def test_backporter_role_carries_no_moot_lines(backporter_role):
-    assert "GitHub" not in backporter_role
+    assert "github" not in backporter_role.lower()
     assert "leak" not in backporter_role.lower()
     assert "CLEAR <sha>" not in backporter_role
     assert "BLOCK <sha>" not in backporter_role
