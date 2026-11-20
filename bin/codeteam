@@ -817,8 +817,11 @@ def ensure_worktree(t, team, path: Path, branch, start=None, repo=None) -> bool:
     exact path -- other worktrees in flight are left alone.
 
     Every worktree is on a branch. An existing branch is checked out; a new
-    one is cut from `start`."""
+    one is cut from `start`. A landing team's integration or landing branch
+    in its own repository is refused before anything is touched
+    (refuse_landing_checkout): codeteam-land moves those branches."""
     repo = repo or t.repo
+    refuse_landing_checkout(t, branch, repo)
     if path.exists():
         if common_dir(path) != common_dir(repo):
             sys.exit(f"{path} exists and is not a worktree of {repo}")
@@ -1788,6 +1791,8 @@ def cmd_init(t: Team, args):
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}")
     print(f"  team folder: {t.root}")
     if args.dry_run:
+        for path, branch in init_worktrees(t, team, chosen, v55):
+            print(f"  would create worktree {path} on {branch}")
         print("  dry run: nothing changed")
         return
 
@@ -1799,19 +1804,21 @@ def cmd_init(t: Team, args):
     team["updated"] = datetime.now().isoformat(timespec="seconds")
     save_json(t.team_file, team)
 
-    # The branch line: base -> integration -> exchange (factory only).
+    # The branch line: base -> integration -> exchange (factory only), with a checkout of each for a factory team that
+    # does not land with codeteam-land (init_tiers: a v5.4 landing team keeps the branches but has no checkouts).
     if v55:
         v55.branch_line(team)
     elif not t.lab:
         ensure_branch(t, team, t.integration, t.base)
         ensure_branch(t, team, t.exchange, t.integration)
-        for wt, branch in ((t.int_wt(), t.integration), (t.ex_wt(), t.exchange)):
-            if ensure_worktree(t, team, wt, branch=branch):
-                pin_codegraph(wt)
+        for tier in init_tiers(t, v55)[1:]:
+            if ensure_worktree(t, team, t.tier_wt(tier), branch=t.tier_branch(tier)):
+                pin_codegraph(t.tier_wt(tier))
         backup(t, t.integration, t.exchange)
 
-    # Tiers: one checkout each; each staff session gets its records folder there.
-    for tier in v55.tiers if v55 else t.tiers():
+    # Tiers with a checkout (init_tiers: design only for a lab, a landing team or under [land] v55); each staff
+    # session gets its records folder there.
+    for tier in init_tiers(t, v55):
         provision_claude(t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
     for n in t.staff():
         make_session_folders(t, n, channel=(n != "orc"))     # the orchestrator's channel is general.log
@@ -1845,11 +1852,9 @@ def cmd_init(t: Team, args):
         say_line(f"pin {name}: {path.name} on {t.pin_branch()} (current)")
 
     # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`,
-    # and beside every other worktree codeteam makes: exchange and integration (none for a lab or under [land] v55),
-    # each lane's worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
-    beside = [t.repo.parent]
-    if not t.lab and not v55:
-        beside += [t.ex_wt().parent, t.int_wt().parent]
+    # and beside every other worktree codeteam makes: exchange and integration (none for a lab, a landing team or
+    # under [land] v55), each lane's worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
+    beside = [t.repo.parent, *(t.tier_wt(x).parent for x in init_tiers(t, v55)[1:])]
     for n, r in team["lanes"].items():
         beside += [lane_wt(t, n, r).parent, lane_wt(t, n, r).parent / "requests"]
     for lname, target in t.root_links.items():
@@ -4524,7 +4529,9 @@ def land_v55(t) -> bool:
 # (plan_record_path, record_plan) and G1's plan-check of that plan (plan_findings, plan_check, and land_module, its
 # load of codeteam-land for filing findings) and where cmd_init cuts a
 # lane's worktree (lane_start) and cmd_status's branch line (status_summary) and cmd_init's refusal of a code package
-# under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) and sweep_landed_branches'
+# under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) and the tiers cmd_init
+# provisions (init_tiers), the worktrees its dry run lists (init_worktrees) and ensure_worktree's refusal of a landing
+# team's integration or landing branch (refuse_landing_checkout) and sweep_landed_branches'
 # read of origin's backups (sweep_backups) and delete of a branch's GitHub copies (delete_github_copies) live in
 # bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
