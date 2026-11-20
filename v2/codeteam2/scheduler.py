@@ -662,7 +662,7 @@ class Runtime:
             # Record candidates before claiming them so a later tick can recover mail marked delivered
             # if the start is killed. Only claimed non-runtime mail goes in the first prompt, saving a turn.
             # A staff start killed after this record but before pane_run stays down through the grace period;
-            # after that, mail or an up can bring it back.
+            # after that, mail, a wake still pending or an up can bring it back.
             mail = []
             if getattr(self.team, "mail_in_first_prompt", True):
                 mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
