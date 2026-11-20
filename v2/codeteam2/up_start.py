@@ -1,0 +1,39 @@
+"""up's start of one session, waiting first while another session's start holds it."""
+import time
+
+from .scheduler import ts
+from .start_held import start_held
+from .turn_since_start import turn_since_start
+
+# How often up looks again while a start holds it: a first turn shows within seconds, and each look is one read of
+# the state file and one herdr observation.
+UP_POLL_S = 1
+
+
+def up_start(rt, ws, s, st: dict, resume: bool, now=ts, sleep=time.sleep) -> bool:
+    """Start s with rt.start once no other session's start holds it (start_held). While held: poll every UP_POLL_S,
+    reloading the state file (so a running loop's starts hold too) and marking the first turn of each start herdr
+    shows working, blocked or past its start's completion count. start_held lets a start hold for at most
+    START_STAGGER_S, which bounds the wait. True when the start was made."""
+    logged = False
+    while holder := start_held(st, s.key, now()):
+        if not logged:
+            # A start made by a running loop can be stamped a moment after now: it shows as 0 s ago.
+            ago = max(0, int(now() - st[holder]["starting_at"]))
+            rt.log(f"start {s.display} waits: {holder} started {ago}s ago and has not shown its first turn")
+            logged = True
+        sleep(UP_POLL_S)
+        st.update(rt.team.load_state())
+        _mark_first_turns(st, rt.observe(ws))
+    return rt.start(s, st, resume=resume)
+
+
+def _mark_first_turns(st: dict, obs: dict) -> None:
+    # up starts only absent sessions, so a start's current status of working or blocked is the change tick sees.
+    for k, view in obs.items():
+        rec = st.get(k)
+        if not rec or not rec.get("starting_at") or rec.get("first_turn_seen"):
+            continue
+        if view[0] in ("working", "blocked") or turn_since_start(
+                rec, view[3] if len(view) > 3 else None, view[4] if len(view) > 4 else None):
+            rec["first_turn_seen"] = True
