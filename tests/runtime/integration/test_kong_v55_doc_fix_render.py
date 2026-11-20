@@ -114,7 +114,8 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
         "G1 and G2 do not run, nor G1 again at the join",
         "A comment-integrity FAIL, a join conflict, or a G4 failure traced to the change makes it an ordinary request",
         "Kong's G5 review of the zone's squash still reads it like any other change",
-        "so it skips G7",
+        "The zone's squash skips G7 only when every change in it is comment or doc only",
+        "folded into a squash that holds code, it goes through G7",
         "2. **G1, G2:** none for a comment-only request (above).",
     ],
 )
