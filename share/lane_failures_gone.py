@@ -2,7 +2,7 @@
 
 The files named are every name in a record's failing_files plus those its last lines give, each line's colour
 stripped first: test-one's "FAIL <files> (exit N)" and pytest's "FAILED <file>::<test>" and "ERROR <file>::<test>".
-There a word with a suffix of any kind is a file; one without ("FAIL 2 pytest files (exit 1)") is not. A deleted failure cannot be rerun
+In the last lines a word with a suffix of any kind is a file; one without ("FAIL 2 pytest files (exit 1)") is not. A deleted failure cannot be rerun
 on its own, so zone-tool's whole-run guard counts it as unlocked.
 """
 from pathlib import Path
