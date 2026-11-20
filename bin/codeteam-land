@@ -204,6 +204,7 @@ from codeteam_doc_fix_message import doc_fix_message
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
 from lane_branch_head import lane_branch_head
+from lane_cleanup_landing import lane_cleanup_landing
 from lane_entry_moved import lane_entry_moved
 from lane_hold_moved import lane_hold_moved
 from lane_hold_moved_owed import lane_hold_moved_owed
@@ -3923,12 +3924,9 @@ def landing_bookkeeping(team: Team, recs: list[dict], rows: list[dict]) -> None:
             team.log({"time": now(), "after_landing_error": f"{type(ex).__name__}: {ex}"})
 
 
-def cleanup_landing(team: Team, rec: dict) -> None:
-    for args in (("worktree", "remove", "--force", rec["tree"]), ("branch", "-D", rec["branch"])):
-        result = git(team.repo, *args, check=False)
-        if result.returncode:
-            team.log({"time": now(), "wos": [rec["wo"]], "cleanup_error": " ".join(args),
-                      "detail": result.stdout + result.stderr})
+def cleanup_landing(team: Team, rec: dict, tip: str) -> None:
+    """Delete the landed member's branch only while it points at tip (the queued tip that landed), then its tree."""
+    lane_cleanup_landing(team, rec, tip, git=git, branch_head=lane_branch_head, session_of=zone_session, now=now)
 
 
 def merge_landing_member(team: Team, base: str, old: str, rec: dict, tip: str) -> tuple[str | None, list[str]]:
@@ -3969,7 +3967,7 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
         rec = recs[wo]
         git(team.repo, "update-ref", f"refs/landed/{wo}", tips[wo])
         rec["stage2"] = keep_stage2_records(team.dir, wo, rec.get("stage2", []))     # before cleanup removes the tree
-        cleanup_landing(team, rec)
+        cleanup_landing(team, rec, tips[wo])
         rec["landed_commit"] = commit
         row = {"time": now(), "wos": [wo], "zone": rec["zone"], "hash": commit, "range": f"{old}..{commit}",
                "base": entry["base"], "zones": entry["zones"], "recheck": recheck, "review": "before", "stage2": rec.get("stage2", []),
