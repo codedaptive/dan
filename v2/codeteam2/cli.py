@@ -7,7 +7,7 @@
     codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
     codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
                                             push-up of that feature sends the lane a NOTE
-    codeteam2 launch <manifest> <name...>   start sessions now (the loop also starts them for mail)
+    codeteam2 launch <manifest> <name...>   start sessions now, one at a time (the loop also starts them for mail)
     codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle; one with background work is left running unless --force
     codeteam2 status <manifest>             every session's real state and its mail
     codeteam2 tail <manifest>               follow the team's messages live
@@ -348,13 +348,16 @@ def cmd_await(team, rt, a):
 
 
 def cmd_launch(team, rt, a):
-    """Staff start now. A lane is started by the loop, so the lane cap holds: launch only asks
-    for it (--now starts it regardless)."""
+    """Staff start now, one at a time like up's (up_start): each waits for the one before to show its first turn,
+    or START_STAGGER_S at most, and resumes like up (start_resumes: a recorded sid plus --resume or a pending
+    agents_resume). A lane is started by the loop, so the lane cap holds: launch only asks
+    for it (--now starts it regardless, in the same one-at-a-time way)."""
     if team.halted():
         sys.exit(f"{team.product} is HALTED ({team.t.home / 'HALTED'}): remove that file to start sessions")
     (team.dir / "down").unlink(missing_ok=True)     # launching means the team is in use again
     st = team.load_state()
-    obs = rt.observe(rt.workspace())
+    ws = rt.workspace()
+    obs = rt.observe(ws)
     names = [s.key for s in team.sessions()] if a.targets in (["all"], ["lanes"]) else a.targets
     if a.targets == ["lanes"]:
         names = [s.key for s in team.sessions() if s.kind == "lane"]
@@ -371,7 +374,7 @@ def cmd_launch(team, rt, a):
             team.update_state(s.key, {"wake_requested": time.time()})
             print(f"{s.display}: asked for; the loop starts it within the lane cap ({team.cap})")
             continue
-        rt.start(s, st, resume=a.resume and bool(st.get(s.key, {}).get("sid")))
+        up_start(rt, ws, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
 
 
 def cmd_sleep(team, rt, a):
