@@ -37,14 +37,18 @@ def facts_for(monkeypatch, paths, config):
     return cl.doc_fix_facts(team, rec, {})[1]
 
 
-def test_default_roles_refused_and_design_document_accepted(monkeypatch):
-    facts = facts_for(monkeypatch, ["roles/zone-v55.md"], {})
-    assert facts["code"] == ["roles/zone-v55.md"]
+@pytest.mark.parametrize("path", ["roles/zone-v55.md", "docs/design/SPEC-x.md", "rules/global.md"])
+def test_default_crew_documents_refused(monkeypatch, path):
+    facts = facts_for(monkeypatch, [path], {})
+    assert facts["code"] == [path]
     refusal = cl.doc_fix_refusal(facts)
     assert refusal.startswith("wo-example: not comment- or doc-only")
-    assert "roles/zone-v55.md" in refusal
+    assert path in refusal
 
-    facts = facts_for(monkeypatch, ["docs/design/SPEC-x.md"], {})
+
+@pytest.mark.parametrize("path", ["README.md", "docs/guide.md"])
+def test_ordinary_documents_accepted(monkeypatch, path):
+    facts = facts_for(monkeypatch, [path], {})
     assert facts["code"] == []
     assert cl.doc_fix_refusal(facts) is None
 
@@ -62,14 +66,15 @@ def test_configured_prefix_refused_and_default_prefix_accepted(monkeypatch):
     assert cl.doc_fix_refusal(facts) is None
 
 
-def test_code_read_docs_follow_detected_code_after_test_moves(monkeypatch):
-    facts_for(monkeypatch, ["src/a.py", "roles/a.md"], {})
-    monkeypatch.setattr(cl, "diff_code_files", lambda *args: (["src/a.py", "roles/a.md"], ["src/a.py"]))
-    monkeypatch.setattr(cl, "diff_test_moves", lambda *args: ([], ["src/a.py"]))
+def test_crew_docs_follow_detected_code_after_test_moves(monkeypatch):
+    paths = ["src/a.py", "tests/moved.py", "docs/design/SPEC-x.md", "roles/a.md", "rules/global.md"]
+    facts_for(monkeypatch, paths, {})
+    monkeypatch.setattr(cl, "diff_code_files", lambda *args: (paths, ["src/a.py", "tests/moved.py"]))
+    monkeypatch.setattr(cl, "diff_test_moves", lambda *args: ([{"path": "tests/moved.py", "group": "integration"}], ["src/a.py"]))
     team = SimpleNamespace(c=lambda key, default=None: default)
     rec = {"tree": "/scratch/tree", "branch": "work", "wo": "wo-example", "tip": "reviewed"}
     facts = cl.doc_fix_facts(team, rec, {})[1]
-    assert facts["code"] == ["src/a.py", "roles/a.md"]
+    assert facts["code"] == ["src/a.py", "docs/design/SPEC-x.md", "roles/a.md", "rules/global.md"]
 
 
 if __name__ == "__main__":
