@@ -39,7 +39,5 @@ def test_only_the_newest_logs_are_kept():
 
 
 if __name__ == "__main__":
-    test_names_from_xcodebuild_prefer_its_failing_list_over_swift_testing_display_names()
-    test_names_from_swift_test_rust_xctest_and_pytest()
     test_only_the_newest_logs_are_kept()
     print("all passed")

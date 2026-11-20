@@ -88,6 +88,12 @@ def test_every_table_followed_by_command_and_range(built, runs_dir):
             assert following and following[0] == FOOTER, f"table ending at line {i} not followed by the footer"
 
 
+def test_without_pricing_cost_pending(built, runs_dir):
+    md = _render(built, runs_dir)
+    assert "pending replay-pricing" in md
+    assert "1.81" not in md
+
+
 def test_with_pricing_cost_shown_and_missing_run_pending(built, runs_dir, write_pricing):
     p = write_pricing([price_row(A1, 1.81), price_row(B1, 0.5, complete=False)], running=[RUNNING])
     pricing = load_pricing(p)

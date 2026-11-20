@@ -1,5 +1,5 @@
-"""The unit test checks _gone's PermissionError path; integration tests check run_capped status, timeout and
-process-group cleanup."""
+"""Integration tests of run_capped: its normal and error status, its timeout after the grace period, and the
+process-group cleanup that ends a grandchild."""
 import os
 import time
 

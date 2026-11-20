@@ -12,7 +12,7 @@ from rr import ptyrefused
 from rr import setup as S
 from rr import warm as W
 from test_ptyrefused import DIRECT_OPENPTY, WATCH_39, WATCH_315
-from test_warm import guard_template, mkroot
+from test_warm import guard_template, mkroot, template
 
 
 @pytest.mark.parametrize("traceback", [WATCH_315, WATCH_39, DIRECT_OPENPTY],
@@ -139,6 +139,18 @@ def test_restore_refuses_unsafe_status_before_copy(guard_template, tmp_path, mon
     assert copied == []
     assert not list(tmp_path.glob(".rr-restore-*"))
     assert not clone.exists() and not cargo.exists()
+
+
+@_integration_only
+def test_restore_accepts_legacy_normal_status_without_pty_keys(template, tmp_path):
+    tpl, head = template
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    clone, cargo = root / "w" / "clone", root / "cargo-home"
+    status = W.restore(tpl, clone, cargo, "fx-01", head, run_root=root, run_root_id=rid, survivor_writable=())
+    assert status["status"] == "normal" and "pty_refused" not in status and "cap_status" not in status
+    assert (clone / "a.txt").read_text() == "head\n"
+    assert (cargo / "registry" / "x.txt").read_text() == "crate\n"
 
 
 @pytest.fixture

@@ -47,6 +47,15 @@ def test_set_security_finding_sends_no_member_back(setup, monkeypatch):
     mocks.send_review_back.assert_not_called()
 
 
+def test_mixed_verdict_holds_only_nonsecurity(setup, monkeypatch):
+    team, row, mocks = setup
+    security, spec = finding("feat#1", "security"), finding("feat#2", "spec")
+    monkeypatch.setattr(cl, "all_findings", lambda team: [security, spec])
+    cl.stage3_verdict(team, Path("review.json"), row, "Kong")
+    assert (row["reviewers"]["Kong"], row["state"]) == ("findings", "findings")
+    mocks.send_review_back.assert_called_once_with(team, row, [spec], "Kong")
+
+
 def test_partner_security_and_spec_are_split(setup, monkeypatch):
     team, row, mocks = setup
     row["with"] = [{"wo": "W2"}]

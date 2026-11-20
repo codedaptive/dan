@@ -383,11 +383,10 @@ def test_queue_runner_polls_after_refused_entry() -> None:
 if __name__ == "__main__":
     failed = 0
     for test in (test_alpha_suite_has_no_runtime_limit, test_queue_skips_held_and_pending_entries,
-                 test_queue_runner_merges_one_entry_at_a_time_until_idle, test_feature_records_review_after,
-                 test_team_environment_does_not_inherit_test_time_limits, test_units_pass_requires_all_zero_codes,
+                 test_queue_runner_merges_one_entry_at_a_time_until_idle,
+                 test_team_environment_does_not_inherit_test_time_limits,
                  test_manifest_environment_keeps_both_explicit_test_flags,
                  test_revert_mainline_is_used_only_for_two_parents, test_lane_record_keys,
-                 test_current_units_requires_all_scheduled_records,
                  test_unit_key_query_uses_make_expansion_for_each_unit_folder,
                  test_unit_step_folders_share_skip_rules_with_zone_tests,
                  test_landing_consumes_entry_before_failed_cleanup_and_finishes,

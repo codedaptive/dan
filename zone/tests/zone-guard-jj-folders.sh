@@ -126,6 +126,11 @@ for kind in zoned walled; do
         printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone"}\n' "$R" > "$TX/land/wo/r1.json"
         exact="{\"command\":\"jj absorb --into 'zone/zone..@'\"}"
         expect 0 Bash "$exact" "$R/zone" "S-21 own commits allowed in request subfolder" ""
+        configured="Zone guard: jj absorb in request folder \`$R\` is refused with --config or --config-file, which can change what \`zone/zone..@\` means: run it without them, \`jj absorb --into 'zone/zone..@'\` (S-21)"
+        expect 2 Bash "{\"command\":\"jj --config x=y absorb --into 'zone/zone..@'\"}" "$R" "S-21 config refuses with exact safe command" "$configured"$'\n'
+        rm "$TX/land/wo/r1.json"
+        missing="Zone guard: jj absorb in request folder \`$R\` is refused until its record \`$TX/land/wo/r1.json\` names its zone bookmark (S-21): it cannot be read (No such file or directory)"
+        expect 2 Bash "$exact" "$R" "S-21 missing record named in refusal" "$missing"$'\n'
     fi
 done
 
