@@ -16,7 +16,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     and the publish goes on), each zone that reach names for the changed list from the record's base, other than the
     publishing one, gets a NOTE at its coordinator (a failure of reach is one stderr line), and the reviewers after
     publish are asked to read it (ask_review, which never raises); then the zones move. The publish stands
-    when the zone moves raise: every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1.
+    when the zone moves raise, exit 1: MOVES_FILE is replaced by the folderless failures it held (folderless_failures)
+    and "failed-after-publish" for every zone with a folder, for the next queue-run pass.
     `step` is the command that published (land-change or land-verdict); it names the move-failure message and is the
     `by` the reset records."""
     base = team.m.get("base", "main")
@@ -51,10 +52,22 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     try:
         host.move_zones_onto(team, base, host.v55_zones(team), cfg)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
-        host.save_record(team.dir / host.MOVES_FILE,
-                    {z: "failed-after-publish" for z in host.v55_zones(team) if (team.root / "zwt" / z).is_dir()})
+        zones = host.v55_zones(team)
+        path = team.dir / host.MOVES_FILE
+        host.save_record(path, host.folderless_failures(team, zones, _previous_moves(path))
+                         | {z: "failed-after-publish" for z in zones if (team.root / "zwt" / z).is_dir()})
         host.die(f"{step} {change}: moves after the publish failed: {e}; every zone is retried at the next queue-run "
             "pass", 1)
+
+
+def _previous_moves(path: Path) -> dict:
+    """MOVES_FILE as it was before the failed moves; this path already handles a failure, so a record that is missing,
+    unreadable, not JSON or not a JSON object counts as {}."""
+    try:
+        previous = host.json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return previous if isinstance(previous, dict) else {}
 
 
 def _close_fixes(team: Team, change_id: str) -> None:

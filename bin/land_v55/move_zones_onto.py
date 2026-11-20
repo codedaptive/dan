@@ -17,7 +17,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
     squashes = {key: change_id for key, folder in folders.items()
                 if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, key, config=cfg))}
     approved = {key: commit for key, change_id in squashes.items() if (commit := host.approved_commit(team, change_id))}
-    kept = _folderless_failures(zones, folders, previous)
+    kept = host.folderless_failures(team, zones, previous)
     for key, move in host.codeteam_jj.move_zones(team.repo, base, folders, config=cfg, approved=approved).items():
         if move.status in ("later", "requests"):
             kept[key.removeprefix("zone/")] = move.status
@@ -42,10 +42,3 @@ def _kept_failure(team: Team, key: str, error: str, previous: dict) -> str:
         team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {error}")
     return value
 
-
-def _folderless_failures(zones: list[str], folders: dict, previous: dict) -> dict:
-    """The previous record values of the zones with no folder whose move had failed: already reported, so kept as
-    they are, unprinted. A pass that finds the zone's folder moves it, and the zone leaves the record when it moves;
-    a pass whose zones omit it drops it (publish_landing's record after a raise lists only zones with a folder)."""
-    return {z: previous[z] for z in zones
-            if f"zone/{z}" not in folders and previous.get(z, "").startswith("failed")}

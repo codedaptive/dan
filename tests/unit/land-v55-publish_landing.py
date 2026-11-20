@@ -184,6 +184,35 @@ def test_retry_error_does_not_mask_move_failure(unit, retry_setup, capsys):
     cl.ask_review.assert_called_once()
 
 
+def test_move_raise_preserves_folderless_failure_and_replaces_folder_values(unit, monkeypatch):
+    for zone in ("app", "orc"):
+        (unit.team.root / "zwt" / zone).mkdir(parents=True)
+    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "orc", "gone"])
+    moves = unit.team.dir / cl.MOVES_FILE
+    moves.write_text(json.dumps({"gone": "failed: boom", "app": "failed: old"}))
+    cl.move_zones_onto.side_effect = cl.codeteam_jj.JjError("move failed")
+
+    with pytest.raises(SystemExit):
+        cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+
+    assert json.loads(moves.read_text()) == {
+        "gone": "failed: boom", "app": "failed-after-publish", "orc": "failed-after-publish"
+    }
+
+
+def test_move_raise_drops_folderless_nonfailure(unit, monkeypatch):
+    (unit.team.root / "zwt" / "app").mkdir(parents=True)
+    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "gone"])
+    moves = unit.team.dir / cl.MOVES_FILE
+    moves.write_text(json.dumps({"gone": "later"}))
+    cl.move_zones_onto.side_effect = cl.codeteam_jj.JjError("move failed")
+
+    with pytest.raises(SystemExit):
+        cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+
+    assert json.loads(moves.read_text()) == {"app": "failed-after-publish"}
+
+
 def test_retry_releases_findings_lock_before_closing(unit, retry_setup):
     def close(team, change):
         retry_setup.events.append(f"close:{change}")

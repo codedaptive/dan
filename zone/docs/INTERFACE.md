@@ -1302,9 +1302,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     zone leaves the record, and an empty record is removed. A failure prints `zone/<zone>: failed: <error>` and sends
     the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
     the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
-    When the moves raise after a publish, `publish_landing` replaces the record with `"failed-after-publish"` for every
-    zone with a folder. A listed zone with no folder keeps its failure (`"failed: <error>"` or
-    `"failed-after-publish"`) as it is, with no print and no NOTE; a put-off zone with no folder leaves the record.
+    When the moves raise after a publish, `publish_landing` replaces the record with the folderless failures it held
+    and `"failed-after-publish"` for every zone with a folder; a record it cannot read counts as empty. On both paths
+    `bin/land_v55/folderless_failures.py` `folderless_failures(team, zones, previous)` keeps a listed zone with no
+    folder that holds a failure (`"failed: <error>"` or `"failed-after-publish"`) as it is, with no print and no NOTE,
+    until a pass finds its folder and moves it or a pass's zones omit it; a put-off zone with no folder leaves the record.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
