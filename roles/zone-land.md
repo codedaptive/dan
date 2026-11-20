@@ -54,7 +54,7 @@ Run each on its own, never chained with `&&` or `;`. Never `git merge`, `git pus
 | Queue a finished work order | `{{land}} land <wo> [--feature <name>]` |
 | Tag a work order with its feature | `{{land}} wo-tag <wo> --feature <name>` |
 | The feature has no more work orders | `{{land}} feature-done <name>` |
-| Queue a fix-forward | `{{land}} land <wo> --fixes <finding-id>` |
+| Queue a fix-forward | `{{land}} land <wo> --fixes <finding-id>`: this land's `--fixes` replaces the work order's whole fixes list, and every `--with` member takes that list; a land without `--fixes` keeps the list; `{{land}} wo-tag <wo> --fixes <finding-id>` still adds to it |
 | Queue a set that must land together ({{orc}} arranges these) | `{{land}} land <wo> --with <wo2> ...` |
 | {{pull_row}} | `{{land}} wo-pull <wo>` (exit 2: conflicts, files listed) |
 | What waits, and why | `{{land}} queue` |
