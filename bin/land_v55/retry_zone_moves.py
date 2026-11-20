@@ -5,11 +5,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def retry_zone_moves(team: Team) -> None:
     """The zones a publish's moves put off or failed to move, or every zone with a folder when those moves raised: each
-    listed zone that has a folder is moved onto base again, and a zone with no folder stays listed, unmoved, until its
-    folder returns or a pass's zones omit it; called by each queue-run pass under the lock that gets past the restart
-    and guard checks. No
-    MOVES_FILE: nothing is moved. The zones are the record's keys as moves_record reads them, so a record that is not a
-    JSON object retries with no zones: a pass whose jj checks pass removes it, and one where jj refuses leaves it for
+    listed zone that has a folder is moved onto base again, and a listed zone with no folder whose value is a failure
+    stays listed, unmoved, until its folder returns or a pass's zones omit it (a put-off one leaves the record); called
+    by each queue-run pass under the lock that gets past the restart and guard checks. No MOVES_FILE: nothing is moved.
+    The zones are the record's keys as moves_record reads them, so a record that is not a JSON object retries with no
+    zones: a pass whose jj checks pass removes it, and one where jj refuses leaves it for
     the next pass."""
     path = team.dir / host.MOVES_FILE
     if not team.v55 or not path.is_file():
