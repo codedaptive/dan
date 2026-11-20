@@ -1,4 +1,5 @@
 import sys
+from datetime import date, datetime, timezone
 from importlib import import_module
 from pathlib import Path
 
@@ -132,13 +133,29 @@ def test_rfc3339_utc_spelling_is_accepted_without_losing_next_line(tmp_path, tim
 
 @pytest.mark.parametrize("bad_time", [
     "٢٠٢٦-11-20T12:00:00Z",
+    "2026-١١-20T12:00:00Z",
+    "2026-11-٢٠T12:00:00Z",
     "2026-11-20T١٢:00:00Z",
+    "2026-11-20T12:٠٠:00Z",
+    "2026-11-20T12:00:٠٠Z",
+    "2026-11-20T12:00:00.٥Z",
     "2026-13-20T12:00:00Z",
-], ids=["non_ascii_year", "non_ascii_hour", "month_out_of_range"])
+], ids=["non_ascii_year", "non_ascii_month", "non_ascii_day", "non_ascii_hour",
+        "non_ascii_minute", "non_ascii_second", "non_ascii_fraction", "month_out_of_range"])
 def test_invalid_calendar_or_non_ascii_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
     bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
     put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
+
+
+def test_fraction_beyond_microseconds_is_truncated_at_day_end(tmp_path):
+    put(tmp_path, "tessera", b'{"time":"2026-11-20T23:59:59.9999999Z","folder":"/first","output_tokens":1,"baseline_tokens":10}\n'
+        b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    records = read_savings(tmp_path)
+    assert len(records) == 2
+    assert records[1] == {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}
+    assert records[0] == {"tool": "ts", "time": 1795219199.999999, "folder": "/first", "saving": 9}
+    assert datetime.fromtimestamp(records[0]["time"], timezone.utc).date() == date(2026, 11, 20)
 
 
 def test_fractional_seconds_with_z_are_accepted(tmp_path):

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.savings_panel_rows import savings_panel_rows  # noqa: E402
+from codeteam2.deck.savings_panel_rows import _tok, savings_panel_rows  # noqa: E402
 
 
 DAYS = [
@@ -78,6 +78,11 @@ def test_large_integer_rounds_half_up_without_float_precision_loss(value, expect
     row = savings_panel_rows(days, 120)[1]
     assert row[1][0].strip() == expected
     assert row[3][0].strip() == expected
+
+
+def test_tok_formats_integer_too_large_for_float():
+    # (10**400 - 1 + 50) // 100 = 10**398 tenths: 10**397 thousands and 0 tenths.
+    assert _tok(10**400 - 1) == "1" + "0" * 397 + ".0k"
 
 
 @pytest.mark.parametrize("value, expected", [
