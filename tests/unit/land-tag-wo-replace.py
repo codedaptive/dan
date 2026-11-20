@@ -3,6 +3,7 @@
 import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -28,10 +29,12 @@ def team_at(path):
 
 
 @contextlib.contextmanager
-def dependencies():
+def dependencies(closed_f9=False):
     with contextlib.ExitStack() as stack:
         findings = {"f#6": {"id": "f#6", "state": "open"}, "f#7": {"id": "f#7", "state": "open"},
                     "f#8": {"id": "f#8", "state": "closed"}}
+        if closed_f9:
+            findings["f#9"] = {"id": "f#9", "state": "closed"}
         stack.enter_context(patch.object(cl, "find_finding", side_effect=lambda team, fid: findings.get(fid)))
         stack.enter_context(patch.object(cl, "load_slow_tests", return_value=[
             {"id": "slow#1", "state": "open"}, {"id": "slow#2", "state": "open"},
@@ -120,45 +123,53 @@ def test_wo_tag_adds_slow_fixes():
     assert rec["slow_fixes"] == ["slow#1", "slow#2"]
 
 
-def assert_bad_id_leaves_tag_unchanged(path, ids):
+def assert_bad_id_leaves_tag_unchanged(path, ids, message):
     team = team_at(Path("/unused"))
     rec = {"fixes": ["f#6"], "slow_fixes": ["slow#1"]}
-    with dependencies() as saved:
+    stderr = io.StringIO()
+    with dependencies() as saved, contextlib.redirect_stderr(stderr):
         try:
             if path == "land":
                 land(team, rec, ids, "feature1")
             else:
                 cl.tag_wo(team, rec, "feature1", ids)
-        except SystemExit:
-            pass
+        except SystemExit as exc:
+            assert exc.code == 5
         else:
             raise AssertionError("invalid fix was accepted")
+        assert stderr.getvalue() == message
         assert (rec.get("fixes"), rec.get("slow_fixes"), "feature" in rec, saved.call_count) == (
             ["f#6"], ["slow#1"], False, 0)
 
 
 def test_land_unknown_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#9"])
+    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#9"],
+                                       "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
 
 
 def test_land_closed_slow_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("land", ["f#7", "slow#3"])
+    assert_bad_id_leaves_tag_unchanged("land", ["f#7", "slow#3"],
+                                       "--fixes slow#3: no open slow-tests follow-up slow#3 (/unused/slow-tests.json)\n")
 
 
 def test_wo_tag_unknown_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#9"])
+    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#9"],
+                                       "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
 
 
 def test_wo_tag_closed_slow_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("tag", ["f#7", "slow#3"])
+    assert_bad_id_leaves_tag_unchanged("tag", ["f#7", "slow#3"],
+                                       "--fixes slow#3: no open slow-tests follow-up slow#3 (/unused/slow-tests.json)\n")
 
 
 def test_land_closed_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#8"])
+    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#8"],
+                                       "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n")
 
 
 def test_wo_tag_closed_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#8"])
+    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#8"],
+                                       "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n")
 
 
 def test_land_with_partners_replaces_each_members_fixes():
@@ -173,19 +184,22 @@ def test_land_with_partners_replaces_each_members_fixes():
     assert ["slow_fixes" in rec for rec in recs] == [False, False]
 
 
-def assert_cmd_land_refuses_before_admission(fid):
+def assert_cmd_land_refuses_before_admission(ids, message, closed_f9=False):
     team = team_at(Path("/unused"))
-    args = SimpleNamespace(wo="w", with_=None, untested=False, fixes=[fid])
-    with dependencies(), patch.object(cl, "v54_unmoved", return_value=False), \
+    args = SimpleNamespace(wo="w", with_=None, untested=False, fixes=ids)
+    stderr = io.StringIO()
+    with dependencies(closed_f9=closed_f9), contextlib.redirect_stderr(stderr), \
+            patch.object(cl, "v54_unmoved", return_value=False), \
             patch.object(cl, "term_handlers", return_value=contextlib.nullcontext()), \
             patch.object(cl, "stage_admit", return_value=contextlib.nullcontext()) as admit, \
             patch.object(cl, "check_and_queue") as check:
         try:
             cl.cmd_land(team, args)
-        except SystemExit:
-            pass
+        except SystemExit as exc:
+            assert exc.code == 5
         else:
             raise AssertionError("cmd_land accepted an invalid finding")
+        assert stderr.getvalue() == message
         admit.assert_not_called()
         check.assert_not_called()
         team.notify.assert_not_called()
@@ -194,11 +208,24 @@ def assert_cmd_land_refuses_before_admission(fid):
 
 
 def test_cmd_land_refuses_unknown_finding_before_admission():
-    assert_cmd_land_refuses_before_admission("f#9")
+    assert_cmd_land_refuses_before_admission(
+        ["f#9"], "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
 
 
 def test_cmd_land_refuses_closed_finding_before_admission():
-    assert_cmd_land_refuses_before_admission("f#8")
+    assert_cmd_land_refuses_before_admission(
+        ["f#8"], "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n")
+
+
+def test_cmd_land_refuses_unknown_finding_after_open_finding():
+    assert_cmd_land_refuses_before_admission(
+        ["f#6", "f#9"], "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
+
+
+def test_cmd_land_refuses_closed_finding_after_open_finding():
+    assert_cmd_land_refuses_before_admission(
+        ["f#6", "f#9"], "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n",
+        closed_f9=True)
 
 
 def test_cmd_land_without_fixes_attribute_proceeds():

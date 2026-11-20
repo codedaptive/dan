@@ -39,8 +39,9 @@ def test_open_finding_passes(unit):
 
 @pytest.mark.parametrize("fid", ["f#2", "f#3", "f#9"], ids=["closed", "dropped", "unknown"])
 def test_non_open_finding_dies_with_message(unit, capsys, fid):
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         cl.check_fix_ids(unit.team, [fid])
+    assert exc.value.code == 5
     assert capsys.readouterr().err == f"--fixes {fid}: no open finding {fid} (codeteam-land team.toml findings --open)\n"
 
 
@@ -52,8 +53,9 @@ def test_open_slow_followup_passes(unit):
 
 @pytest.mark.parametrize("fid", ["slow#2", "slow#9"], ids=["closed", "unknown"])
 def test_non_open_slow_followup_dies_with_message(unit, capsys, fid):
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         cl.check_fix_ids(unit.team, [fid])
+    assert exc.value.code == 5
     assert capsys.readouterr().err == f"--fixes {fid}: no open slow-tests follow-up {fid} (/unused/slow-tests.json)\n"
 
 
@@ -65,8 +67,9 @@ def test_no_ids_does_not_read(unit, fixes):
 
 
 def test_validation_stops_at_first_bad_id_in_order(unit, capsys):
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         cl.check_fix_ids(unit.team, ["f#1", "f#2", "f#9"])
+    assert exc.value.code == 5
     assert capsys.readouterr().err == "--fixes f#2: no open finding f#2 (codeteam-land team.toml findings --open)\n"
     assert unit.find.call_args_list == [call(unit.team, "f#1"), call(unit.team, "f#2")]
 
