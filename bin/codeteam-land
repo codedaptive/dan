@@ -201,6 +201,8 @@ from codeteam_move_doc_fix_tip import move_doc_fix_tip
 from codeteam_doc_fix_message import doc_fix_message
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
+from lane_moved_tips import lane_moved_tips
+from lane_branch_head import lane_branch_head
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -2039,12 +2041,17 @@ def put_back_set_merge(rec: dict) -> None:
 
 def _refuse_unlandable_set(team: Team, names: list[str]) -> list[dict]:
     """Refuse a landing set that names a work order twice or one already queued, a member that is a jj request
-    folder, or an orc set the v5.4 rules refuse; else the members' records, before any is checked or merged."""
+    folder, or an orc set the v5.4 rules refuse; else the members' records, before any is checked or merged. A queued
+    work order whose entry's branches moved past their queued tips is told to cancel the entry and land again."""
     if len(set(names)) != len(names):
         die("a work order occurs more than once in the landing set")
     for wo in names:
-        if entry_path(team, wo):
-            die(f"{wo} is already queued")
+        if p := entry_path(team, wo):
+            moved = lane_moved_tips(entry_members(json.loads(p.read_text())),
+                                    lambda w: lane_branch_head(team.repo, team.wo(w).get("branch")))
+            die(f"{wo} is already queued" + "".join(
+                f"; {w}'s branch moved past the queued tip ({tip[:10]} -> {head[:10]}): land-cancel {wo}, then land {wo}"
+                for w, head, tip in moved))
     records = [team.wo(wo) for wo in names]
     for rec in records:
         refuse_request_folder(rec, "land checks and queues git work order trees only")
@@ -3400,7 +3407,10 @@ def cmd_finding(team, a):
     in_feature, pending = finding_work_orders(team, a.feature, a.wo or [], me)
     backlog = backlog_finding(team, a, me)
     if not in_feature and not backlog:
-        die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)")
+        rows = review_records(team)
+        die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)" + "".join(
+            f"; {wo} is under review in feature {row.get('feature', wo)}" for wo in a.wo or []
+            if (row := rows.get(wo)) and row["state"] == "pending" and row.get("feature", wo) != a.feature))
     if a.same_as:
         agree_finding(team, a.feature, a.same_as, me)
         return
@@ -3977,7 +3987,9 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
 
 
 def land_entry(team: Team, p: Path) -> int:
-    """Stage 4 under Lock: merge reviewed members, compare-and-move landing once, then record and clean up."""
+    """Stage 4 under Lock: merge reviewed members, compare-and-move landing once, then record and clean up. An entry
+    whose members' branches moved past their queued tips is held and REFUSED before any merge (merging the queued
+    tips and deleting the branches would lose the later commits); each moved member's zone gets one NOTE."""
     entry = json.loads(p.read_text())
     if not entry_current(entry):
         set_aside_entry(team, p)
@@ -3989,6 +4001,18 @@ def land_entry(team: Team, p: Path) -> int:
         return REFUSED
     members = entry_members(entry)
     recs = {wo: team.wo(wo) for wo, _ in members}
+    moved = lane_moved_tips(members, lambda wo: lane_branch_head(team.repo, recs[wo].get("branch")))
+    if moved:                           # held, so ready_batch skips it and the NOTE goes once
+        entry["hold"] = True
+        p.write_text(json.dumps(entry, indent=1) + "\n")
+        for wo, head, tip in moved:
+            team.notify(zone_session(team, recs[wo]["zone"]), "NOTE",
+                        f"{wo}: its branch moved past the tip queued for landing ({tip[:10]} -> {head[:10]}), so its "
+                        f"queue entry is held. To land the new commits: land-cancel {wo}, then land {wo}.")
+        print(f"{entry['wo']}: held; branches moved past their queued tips: "
+              + ", ".join(f"{wo} {tip[:10]} -> {head[:10]}" for wo, head, tip in moved)
+              + f"; land-cancel {entry['wo']}, then land {entry['wo']}", file=sys.stderr)
+        return REFUSED
     refusal = v54_orc_refusal(team, [wo for wo, _ in members])
     if refusal:                         # set aside, so advance_queue does not pick the entry again
         set_aside_entry(team, p)
