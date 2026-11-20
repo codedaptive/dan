@@ -11,9 +11,9 @@ import re
 from lane_strip_colour import lane_strip_colour
 from lane_vitest_summary import lane_vitest_summary
 
-# A test ran: a count above 0 passed, failed, xfailed or xpassed (cargo's, pytest's and vitest's Tests summaries), or
-# XCTest's "Executed N tests" with N of 1 or more. pytest's "error" is not here: an error exits nonzero, so FAIL
-# decides it. A vitest Test Files summary never counts (_shows_ran skips it): it counts files, not tests.
+# A test ran: a count above 0 passed, failed, xfailed or xpassed (cargo's and pytest's summaries, and vitest's Tests
+# summaries), or XCTest's "Executed N tests" with N of 1 or more. pytest's "error" is not here: an error exits nonzero,
+# so FAIL decides it. A vitest Test Files summary never counts (_shows_ran skips it): it counts files, not tests.
 _RAN = re.compile(r"\b[1-9]\d* (passed|failed|xfailed|xpassed)\b|\bExecuted [1-9]\d* tests?\b")
 # test-one's summary after at least one test file ran, whatever its counts.
 _TEST_ONE_RAN = re.compile(r"test-one: \d+ passed, \d+ failed\b.*")
