@@ -4,11 +4,15 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def comment_only_squash(team: Team, commit: str) -> bool:
-    """SPEC v5.5 §8 step 5 (S-18): the squash changes only comments, by the detector comment_only, with base the
-    squash's parent: the origin it was made on or moved onto. Documents only (.md, the team's docs_only_suffixes)
-    count as comment-only; a file in a language with no rule counts as code. An unreadable squash is not comment-only:
-    it lands normally."""
+    """SPEC v5.5 §8 step 5: the squash changes something and only comments, by diff_code_files against its parent
+    (the origin it was made on or moved onto). Documents (the team's docs_only_suffixes, default .md) count as
+    comments, except under a code_read_docs prefix (default ["roles/"]): the code reads those files, so a change to one
+    is code. A file in a language with no rule counts as code. An unreadable squash is not comment-only."""
     try:
-        return host.comment_only(team.repo, f"{commit}^", tuple(team.c("docs_only_suffixes", [".md"])), commit)
+        found = host.diff_code_files(team.repo, f"{commit}^", commit, tuple(team.c("docs_only_suffixes", [".md"])))
     except (OSError, UnicodeDecodeError, ValueError):
         return False
+    if found is None or not found[0] or found[1]:
+        return False
+    code_read = tuple(team.c("code_read_docs", ["roles/"]))
+    return not any(path.startswith(code_read) for path in found[0])

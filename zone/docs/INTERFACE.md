@@ -1135,7 +1135,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
   and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
-  lines and no `"g7"`, so it skips the check slot too.
+  lines and no `"g7"`, so it skips the check slot too. In `bin/land_v55/comment_only_squash.py`
+  `comment_only_squash(team, commit)`, a changed file under a `[land] code_read_docs` prefix (repo path prefixes,
+  default `["roles/"]`) counts as code even when it is a document, so such a squash is not comment-only and runs G7.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
