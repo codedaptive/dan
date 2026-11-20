@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
-
 
 def folderless_failures(zones: list[str], with_folder: set[str], previous: dict) -> dict:
     """The previous MOVES_FILE values of the zones in `zones` that are not in `with_folder` (the bare names of the

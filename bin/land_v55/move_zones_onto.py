@@ -8,11 +8,12 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
     off (a held ZIT lock, a request folder on the work) and zones whose move failed (a divergent squash included,
     kept as "failed: <error>") stay in MOVES_FILE for the next queue-run pass that gets past its restart and position
     checks. A failure is printed and sent to the orchestrator as a NOTE unless the record already holds that same
-    failure for the zone. A zone with no folder whose record value is a failure ("failed: <error>" or
-    "failed-after-publish") keeps that value, with no print and no NOTE; a put-off zone with no folder leaves the
-    record. Which zones have a folder is decided once, by the snapshot taken before the moves. The record is read
-    through moves_record, so one that is missing or not a JSON object counts as empty and is replaced. Each zone's
-    squash out and its approval are read before the moves."""
+    failure for the zone. A zone with no folder that these zones name, whose record value is a failure
+    ("failed: <error>" or "failed-after-publish"), keeps that value, with no print and no NOTE; a zone these zones
+    omit, and a put-off zone with no folder, leave the record. Which zones have a folder is decided once, by the
+    snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
+    object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
+    are read before the moves."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {f"zone/{z}": team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}

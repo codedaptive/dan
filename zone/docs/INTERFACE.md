@@ -1315,8 +1315,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
     `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`, `"requests"`) and the
     failed ones (a `Divergent` squash included) as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
-    `retry_zone_moves(team)` moves them again at each queue-run pass that gets past its restart and position checks; a moved
-    zone leaves the record, and an empty record is removed. A failure prints `zone/<zone>: failed: <error>` and sends
+    `retry_zone_moves(team)` retries them at each queue-run pass that gets past its restart and position checks: each
+    listed zone that has a folder is moved onto base again, and a zone with no folder stays listed, unmoved, until its
+    folder returns or a pass's zones omit it. A moved zone leaves the record, and `move_zones_onto` removes a record
+    left empty; `publish_landing`'s raise path (below) can write `{}` when it keeps nothing, and the next pass removes
+    it. A failure prints `zone/<zone>: failed: <error>` and sends
     the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
     the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
     `bin/land_v55/moves_record.py` `moves_record(path)` is the one reader of the record (for `move_zones_onto`,
@@ -1326,7 +1329,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     it stays for the next pass). When the moves raise after a publish, `publish_landing`
     replaces the record with the folderless failures it held and `"failed-after-publish"` for every zone with a
     folder, and exits 1 with `<step> <change>: moves after the publish failed: <error>; every zone with a folder is
-    retried at the next queue-run pass, and a failed zone with no folder stays listed until its folder returns`. On
+    retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until
+    its folder returns`. On
     both paths one snapshot of which zones have a `zwt/<zone>` folder, taken by the caller, decides each zone, and
     `bin/land_v55/folderless_failures.py` `folderless_failures(zones, with_folder, previous)`, which reads no disk,
     keeps a listed zone outside that snapshot that holds a failure (a string starting `"failed"`: `"failed: <error>"`

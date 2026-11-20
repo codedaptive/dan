@@ -420,6 +420,58 @@ def test_unknown_revision_reports_jj_error(landing, monkeypatch, capsys):
     assert capsys.readouterr() == ("", 'land-change X: jj log --no-graph exited 1: Error: Revision "X" doesn\'t exist\n')
 
 
+def test_move_raise_preserves_folderless_failure_and_replaces_folder_values(landing, monkeypatch):
+    pending(landing, [])
+    publish_fake(monkeypatch)
+    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "web", "gone"])
+    moves = landing.team.dir / cl.MOVES_FILE
+    moves.write_text(json.dumps({"gone": "failed: boom", "app": "failed: old"}))
+    monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
+
+    assert invoke(landing, "land-verdict", "X", "pass") == 1
+
+    assert json.loads(moves.read_text()) == {
+        "gone": "failed: boom", "app": "failed-after-publish", "web": "failed-after-publish"
+    }
+
+
+def test_move_raise_drops_folderless_nonfailure(landing, monkeypatch):
+    pending(landing, [])
+    publish_fake(monkeypatch)
+    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "gone"])
+    moves = landing.team.dir / cl.MOVES_FILE
+    moves.write_text(json.dumps({"gone": "later"}))
+    monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
+
+    assert invoke(landing, "land-verdict", "X", "pass") == 1
+
+    assert json.loads(moves.read_text()) == {"app": "failed-after-publish"}
+
+
+def test_move_raise_folder_appears_after_snapshot_keeps_failure(landing, monkeypatch):
+    pending(landing, [])
+    publish_fake(monkeypatch)
+    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "gone"])
+    moves = landing.team.dir / cl.MOVES_FILE
+    moves.write_text(json.dumps({"gone": "failed: x"}))
+    monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
+    target = landing.team.root / "zwt/gone"
+    real_is_dir = Path.is_dir
+    seen = []
+
+    def is_dir(folder):
+        if folder == target:
+            seen.append(folder)
+            return len(seen) > 1
+        return real_is_dir(folder)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    assert invoke(landing, "land-verdict", "X", "pass") == 1
+
+    assert json.loads(moves.read_text()) == {"gone": "failed: x", "app": "failed-after-publish"}
+    assert len(seen) == 1
+
+
 def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch, capsys):
     path = pending(landing, [])
     publish_fake(monkeypatch)
@@ -430,7 +482,7 @@ def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch
     monkeypatch.setattr(jj, "move_zones", moves)
     monkeypatch.setattr(cl, "prune_queue", Mock())
     assert invoke(landing, "land-verdict", "X", "pass") == 1
-    assert capsys.readouterr() == ("published fullchange to main at targetcommit\n", "land-verdict X: moves after the publish failed: move broke; every zone with a folder is retried at the next queue-run pass, and a failed zone with no folder stays listed until its folder returns\n")
+    assert capsys.readouterr() == ("published fullchange to main at targetcommit\n", "land-verdict X: moves after the publish failed: move broke; every zone with a folder is retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until its folder returns\n")
     assert refs(landing)["refs/heads/main"] == "targetcommit"
     row = json.loads((landing.team.dir / "v55-published.jsonl").read_text())
     assert {k: row[k] for k in ("commit", "change_id", "zone")} == {"commit": "targetcommit", "change_id": "fullchange", "zone": "app"}

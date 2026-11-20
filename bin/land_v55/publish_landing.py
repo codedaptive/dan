@@ -60,7 +60,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         host.save_record(path, host.folderless_failures(zones, with_folder, host.moves_record(path))
                          | {z: "failed-after-publish" for z in with_folder})
         host.die(f"{step} {change}: moves after the publish failed: {e}; every zone with a folder is retried at the "
-                 "next queue-run pass, and a failed zone with no folder stays listed until its folder returns", 1)
+                 "next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until "
+                 "its folder returns", 1)
 
 
 def _close_fixes(team: Team, change_id: str) -> None:
