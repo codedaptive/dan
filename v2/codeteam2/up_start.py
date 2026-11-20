@@ -28,9 +28,19 @@ def up_start(rt, ws, s, st: dict, resume: bool, now: Callable[[], float] | None 
             rt.log(f"start {s.display} waits: {holder} started {ago}s ago and has not shown its first turn")
             logged = True
         sleep(UP_POLL_S)
-        st.update(rt.team.load_state())
+        _reload(rt, st)
         _mark_first_turns(st, rt.observe(ws))
     return rt.start(s, st, resume=resume)
+
+
+def _reload(rt, st: dict) -> None:
+    # The reload replaces each record, dropping the first turns up marked but never saves: they gate only up's own wait
+    # (tick works out the persisted first turn from herdr itself), so each is kept for the same start, not a newer one.
+    seen = {k: rec["starting_at"] for k, rec in st.items() if rec.get("first_turn_seen") and rec.get("starting_at")}
+    st.update(rt.team.load_state())
+    for k, at in seen.items():
+        if st[k].get("starting_at") == at:
+            st[k]["first_turn_seen"] = True
 
 
 def _mark_first_turns(st: dict, obs: dict) -> None:

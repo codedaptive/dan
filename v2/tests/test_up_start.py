@@ -136,6 +136,32 @@ class UpStartTests(unittest.TestCase):
         self.assertEqual(clock.sleeps, [1, 1, 1])
         self.assertEqual(st["c"]["starting_at"], 1001.0)
 
+    # a and c hold b. Poll 1 shows a working while c still holds; poll 2 reloads a's record without the mark and shows
+    # a gone, while c turns.
+    HOLDERS = {"a": {"starting_at": 990.0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"},
+               "c": {"starting_at": 995.0, "first_turn_seen": False, "start_completion": 0, "start_term": "t3"}}
+    POLL_1 = {"a": ("working", None, 1, 5, "t1"), "c": ("idle", None, 1, 0, "t3")}
+
+    def holders(self, clock, views, disk_at=None):
+        rt = FakeRuntime(clock, views=views, disk_at=disk_at)
+        rt.disk = copy.deepcopy(self.HOLDERS)
+        return rt, copy.deepcopy(self.HOLDERS)
+
+    def test_a_seen_first_turn_outlasts_the_reload(self):
+        clock = Clock()
+        rt, st = self.holders(clock, [self.POLL_1, {"a": ("absent", None, None), "c": ("idle", None, 2, 1, "t3")}])
+        up(rt, clock, st, ["b"])
+        self.assertEqual(rt.starts, [("b", False, 1002.0, 2)])
+        self.assertEqual(clock.sleeps, [1, 1])
+
+    def test_a_restart_does_not_inherit_the_first_turn(self):
+        clock = Clock()
+        restart_a = {"a": {"starting_at": 1001.5, "first_turn_seen": False, "start_completion": 0, "start_term": "t1"}}
+        views = [self.POLL_1, {"a": ("idle", None, 1, 0, "t1"), "c": ("idle", None, 2, 1, "t3")}]
+        rt, st = self.holders(clock, views, disk_at={2: restart_a})
+        up(rt, clock, st, ["b"])
+        self.assertEqual(rt.starts, [("b", False, 1032.0, 32)])
+
 
 if __name__ == "__main__":
     unittest.main()
