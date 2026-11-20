@@ -1304,8 +1304,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
     `bin/land_v55/moves_record.py` `moves_record(path)` is the one reader of the record (for `move_zones_onto`,
     `publish_landing` and `retry_zone_moves`, once each): a missing or unreadable file, text that is not JSON and
-    JSON that is not an object all read as `{}`, and it never raises; so a damaged record is replaced by the next
-    write, and `retry_zone_moves` on one moves no zones. When the moves raise after a publish, `publish_landing`
+    JSON that is not an object all read as `{}`, with no exception for those cases; so a damaged record is replaced by
+    the next write, and `retry_zone_moves` on one moves no zones and removes it when jj's checks pass (when jj refuses,
+    it stays for the next pass). When the moves raise after a publish, `publish_landing`
     replaces the record with the folderless failures it held and `"failed-after-publish"` for every zone with a
     folder, and exits 1 with `<step> <change>: moves after the publish failed: <error>; every zone with a folder is
     retried at the next queue-run pass, and a failed zone with no folder stays listed until its folder returns`. On

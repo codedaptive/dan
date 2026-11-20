@@ -7,7 +7,8 @@ def retry_zone_moves(team: Team) -> None:
     """The zones a publish's moves put off or failed to move, or every zone with a folder when those moves raised, moved
     again onto base; called by each queue-run pass under the lock that gets past the restart and guard checks. No
     MOVES_FILE: nothing is moved. The zones are the record's keys as moves_record reads them, so a record that is not a
-    JSON object retries with no zones, and that pass removes it."""
+    JSON object retries with no zones: a pass whose jj checks pass removes it, and one where jj refuses leaves it for
+    the next pass."""
     path = team.dir / host.MOVES_FILE
     if not team.v55 or not path.is_file():
         return
