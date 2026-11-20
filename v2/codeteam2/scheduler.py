@@ -7,7 +7,7 @@ The loop (`codeteam2 run`) reads every session's real state from herdr each tick
 facts instead of guesses:
 - messages are delivered (herdr `agent prompt`) only when their recipient is idle or done (or herdr
   shows it working while its own turn has ended: between_turns), never into a blocked agent (herdr
-  refuses that itself as well). Everything waiting for a session goes in one prompt, so a burst of messages costs one wake, not one each (Bob, 2026-10-25: sessions
+  refuses that itself as well). Everything waiting for a session, up to a fresh message, goes in one prompt, so a burst of messages costs one wake, not one each (Bob, 2026-10-25: sessions
   were woken too often). A message waits up to gather_s for others to join it;
   runtime commands (/compact, the resume line, /exit) always go alone;
 - a fresh message (store.py; a review or landing ask) waits until its recipient is ready with no background work
@@ -865,6 +865,7 @@ class Runtime:
         can keep herdr at working after the session's turn has ended, so transcript state can permit delivery.
         When awaiting_turn, prompt_ran clears the flag if the transcript shows a prompt was taken in since the
         delivery (the delivered one, or another typed into the pane).
+        False when no transcript is known (after a /clear, until follow_clear finds the new file).
         The return value depends only on transcript state. plan applies the awaiting_turn hold to deliveries.
         """
         p = self.transcript(rec)
@@ -955,7 +956,7 @@ class Runtime:
     clear = clear_for_fresh
 
     def deliver(self, s: Session, mids, st):
-        mids =(mids,) if isinstance(mids, int) else tuple(mids)
+        mids = (mids,) if isinstance(mids, int) else tuple(mids)
         msgs = [m for m in (self.store.get(x) for x in mids) if m]
         if not msgs:
             return
