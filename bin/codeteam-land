@@ -2196,12 +2196,14 @@ def cmd_land(team, a):
     every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
     detached on the set's merge commits; SIGHUP added in D394). A land of a work order that a live land of the same
     team already holds is refused before it reads a record or a tree (Orc-Tessera #4090, D394). A tree that a dead
-    land left on its set's merge is put back on its branch before it is read (put_back_set_merge, D401).
+    land left on its set's merge is put back on its branch before it is read (put_back_set_merge, D401). Every --fixes
+    id is checked (check_fix_ids) before Stage 2, any notice or any record is read.
     """
     if v54_unmoved(team):
         die(NOT_MOVED)
     if a.untested:
         die("there is no --untested: the landing tool tests every landing")
+    check_fix_ids(team, getattr(a, "fixes", None))
     names = [a.wo, *(a.with_ or [])]
     with term_handlers(_exit_on_term):
         with stage_admit("Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
@@ -2841,17 +2843,12 @@ def feature_of(rec):
 
 
 def tag_wo(team, rec, feature, fixes, replace=False):
-    """Tag a work order with its feature and the findings and slow-tests follow-ups it fixes. Every id in fixes is
-    checked before tag_wo changes rec or the feature file (a land's caller has already updated the record by then).
-    A land (replace=True) with fixes makes them the whole list, removing a list left empty, and keeps both lists
-    when fixes is absent or empty; wo-tag (replace=False) adds to them."""
-    for fid in fixes or []:
-        if re.fullmatch(r"slow#\d+", fid):
-            # A slow-tests follow-up is closed at Stage 4, never a finding.
-            if not any(x.get("id") == fid and x.get("state") == "open" for x in load_slow_tests(team)):
-                die(f"--fixes {fid}: no open slow-tests follow-up {fid} ({slow_tests_path(team)})")
-        elif not find_finding(team, fid):
-            die(f"--fixes {fid}: no such finding (codeteam-land {team.manifest} findings)")
+    """Tag a work order with its feature and the findings and slow-tests follow-ups it fixes. Every id in fixes must
+    be an open finding or an open slow-tests follow-up, and is checked before tag_wo changes rec or the feature file
+    (a land's caller has already updated the record by then). A land (replace=True) with fixes makes them the whole
+    list, removing a list left empty, and keeps both lists when fixes is absent or empty; wo-tag (replace=False) adds
+    to them."""
+    check_fix_ids(team, fixes)
     if feature:
         if not re.fullmatch(r"[A-Za-z0-9._-]+", feature):
             die(f"feature name {feature!r}: letters, digits, '.', '_' and '-' only")

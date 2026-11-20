@@ -24,13 +24,15 @@ def team_at(path):
     return SimpleNamespace(dir=path, manifest="team.toml", zones={"cli": ["bin"]},
                            m={"assistants": [{"name": "Designer", "role": "designer"}]},
                            c=lambda key, default: "Orchestrator", notify=Mock(), log=Mock(),
-                           save_wo=Mock(), repo=path, integration="integration")
+                           save_wo=Mock(), wo=Mock(), repo=path, integration="integration")
 
 
 @contextlib.contextmanager
 def dependencies():
     with contextlib.ExitStack() as stack:
-        stack.enter_context(patch.object(cl, "find_finding", side_effect=lambda team, fid: fid in {"f#6", "f#7"}))
+        findings = {"f#6": {"id": "f#6", "state": "open"}, "f#7": {"id": "f#7", "state": "open"},
+                    "f#8": {"id": "f#8", "state": "closed"}}
+        stack.enter_context(patch.object(cl, "find_finding", side_effect=lambda team, fid: findings.get(fid)))
         stack.enter_context(patch.object(cl, "load_slow_tests", return_value=[
             {"id": "slow#1", "state": "open"}, {"id": "slow#2", "state": "open"},
             {"id": "slow#3", "state": "closed"}]))
@@ -104,6 +106,13 @@ def test_wo_tag_adds_without_duplicates():
     assert rec["fixes"] == ["f#6", "f#7"]
 
 
+def test_wo_tag_readds_existing_finding():
+    rec = {"fixes": ["f#6"]}
+    with dependencies():
+        cl.tag_wo(team_at(Path("/unused")), rec, None, ["f#6", "f#7"])
+    assert rec["fixes"] == ["f#6", "f#7"]
+
+
 def test_wo_tag_adds_slow_fixes():
     rec = {"slow_fixes": ["slow#1"]}
     with dependencies():
@@ -111,7 +120,7 @@ def test_wo_tag_adds_slow_fixes():
     assert rec["slow_fixes"] == ["slow#1", "slow#2"]
 
 
-def assert_invalid_is_atomic(path, ids):
+def assert_bad_id_leaves_tag_unchanged(path, ids):
     team = team_at(Path("/unused"))
     rec = {"fixes": ["f#6"], "slow_fixes": ["slow#1"]}
     with dependencies() as saved:
@@ -124,34 +133,83 @@ def assert_invalid_is_atomic(path, ids):
             pass
         else:
             raise AssertionError("invalid fix was accepted")
-        assert (rec.get("fixes"), rec.get("slow_fixes"), rec.get("feature"), saved.call_count) == (
-            ["f#6"], ["slow#1"], None, 0)
+        assert (rec.get("fixes"), rec.get("slow_fixes"), "feature" in rec, saved.call_count) == (
+            ["f#6"], ["slow#1"], False, 0)
 
 
 def test_land_unknown_finding_is_atomic():
-    assert_invalid_is_atomic("land", ["slow#2", "f#9"])
+    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#9"])
 
 
 def test_land_closed_slow_is_atomic():
-    assert_invalid_is_atomic("land", ["f#7", "slow#3"])
+    assert_bad_id_leaves_tag_unchanged("land", ["f#7", "slow#3"])
 
 
 def test_wo_tag_unknown_finding_is_atomic():
-    assert_invalid_is_atomic("tag", ["slow#2", "f#9"])
+    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#9"])
 
 
 def test_wo_tag_closed_slow_is_atomic():
-    assert_invalid_is_atomic("tag", ["f#7", "slow#3"])
+    assert_bad_id_leaves_tag_unchanged("tag", ["f#7", "slow#3"])
+
+
+def test_land_closed_finding_is_atomic():
+    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#8"])
+
+
+def test_wo_tag_closed_finding_is_atomic():
+    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#8"])
 
 
 def test_land_with_partners_replaces_each_members_fixes():
     team = team_at(Path("/unused"))
-    recs = [{"wo": "w1", "fixes": ["f#6"]}, {"wo": "w2", "fixes": ["f#6", "f#7"]}]
+    recs = [{"wo": "w1", "fixes": ["f#6"], "slow_fixes": ["slow#1"]},
+            {"wo": "w2", "fixes": ["f#6", "f#7"], "slow_fixes": ["slow#1", "slow#2"]}]
     args = SimpleNamespace(feature=None, fixes=["f#7"])
-    with dependencies():
-        for rec in recs:
-            cl.queue_notices(team, rec, args)
+    with dependencies(), patch.object(cl, "set_label", return_value=False):
+        cl.stamp_members(team, args, [(recs[0], None), (recs[1], None)],
+                         ["w1", "w2"], ["cli"], ["cli"], None, 1.0)
     assert [rec["fixes"] for rec in recs] == [["f#7"], ["f#7"]]
+    assert ["slow_fixes" in rec for rec in recs] == [False, False]
+
+
+def assert_cmd_land_refuses_before_admission(fid):
+    team = team_at(Path("/unused"))
+    args = SimpleNamespace(wo="w", with_=None, untested=False, fixes=[fid])
+    with dependencies(), patch.object(cl, "v54_unmoved", return_value=False), \
+            patch.object(cl, "term_handlers", return_value=contextlib.nullcontext()), \
+            patch.object(cl, "stage_admit", return_value=contextlib.nullcontext()) as admit, \
+            patch.object(cl, "check_and_queue") as check:
+        try:
+            cl.cmd_land(team, args)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("cmd_land accepted an invalid finding")
+        admit.assert_not_called()
+        check.assert_not_called()
+        team.notify.assert_not_called()
+        team.save_wo.assert_not_called()
+        team.wo.assert_not_called()
+
+
+def test_cmd_land_refuses_unknown_finding_before_admission():
+    assert_cmd_land_refuses_before_admission("f#9")
+
+
+def test_cmd_land_refuses_closed_finding_before_admission():
+    assert_cmd_land_refuses_before_admission("f#8")
+
+
+def test_cmd_land_without_fixes_attribute_proceeds():
+    team = team_at(Path("/unused"))
+    args = SimpleNamespace(wo="w", with_=None, untested=False)
+    with dependencies(), patch.object(cl, "v54_unmoved", return_value=False), \
+            patch.object(cl, "term_handlers", return_value=contextlib.nullcontext()), \
+            patch.object(cl, "stage_admit", return_value=contextlib.nullcontext()), \
+            patch.object(cl, "check_and_queue") as check:
+        cl.cmd_land(team, args)
+    check.assert_called_once_with(team, args, ["w"])
 
 
 if __name__ == "__main__":
