@@ -139,7 +139,7 @@ def test_v55_kong_doc_fix_text(kong_text, required):
 
 
 def test_v55_kong_review_names_no_finding_graders(kong_text):
-    assert "finding graders" not in kong_text
+    assert "finding grader" not in kong_text.lower().replace("-", " ")
 
 
 @pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "9ca6b4a5", "S-61", "S-62", "S-63", "S-64"])
