@@ -1,9 +1,9 @@
 // The whole deck as one HTML string (render.render's panels in the page's layout): header and legend; FLEET; the
 // middle in two columns, the team boxes, the halted box and the milestones panel on the left, the detail panels
 // (focus, agents, log, BUILDS, DISK) on the right, and whatever one list has left over spilling into whichever column
-// is shorter; ALERTS and the keys pinned at the foot. ui.width, the px width of a middle column, goes to focus and BUILDS, which draw two
-// columns when it is wide enough (missing or 0: one). Pure: no DOM, no fetch, no clock; every age is taken against
-// snap.at. Runs in node.
+// is shorter; ALERTS and the keys pinned at the foot. ui.width, the px width of a middle column, goes to focus and
+// BUILDS, which draw two columns when it is wide enough (missing or 0: one). Pure: no DOM, no fetch, no clock; every
+// age is taken against snap.at. Runs in node.
 import { agents } from "./agents.js";
 import { alerts } from "./alerts.js";
 import { builds } from "./builds.js";
