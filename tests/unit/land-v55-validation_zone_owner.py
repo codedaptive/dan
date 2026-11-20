@@ -77,6 +77,25 @@ def test_root_python_file_name_is_not_read_in_its_dotted_form():
     assert cl.validation_zone(team, "foo.py") == "data"
 
 
+def test_file_like_name_keeps_its_glob_owner():
+    # Orc ruling #6998: the last part is a file extension, so the name is a file, never a module path.
+    team = make_team({"web": ["*.ts"], "python": ["check/test/ts.py"]})
+    assert cl.validation_zone(team, "check.test.ts") == "web"
+
+
+def test_dotted_module_name_goes_to_its_python_path_owner():
+    team = make_team({"data": ["."], "pkg": ["pkg/mod"]})
+    assert cl.validation_zone(team, "pkg.mod.test_x") == "pkg"
+
+
+@pytest.mark.parametrize("name", ["check.test.tsx", "app.spec.js", "tool.mjs", "Main.swift", "lib.rs", "run.sh",
+                                  "a-b.test_x", "1pkg.test_x"])
+def test_names_that_are_not_python_modules_are_read_as_given(name):
+    # A file extension last part, or a part that is not a Python identifier: no dotted read, so "." owns it alone.
+    team = make_team({"data": ["."], "trap": [name.split(".")[0]]})
+    assert cl.validation_zone(team, name) == "data"
+
+
 def test_unowned_test_goes_to_orchestrator():
     team = make_team({"app": ["src/app"]})
     assert cl.validation_zone(team, "other/test_y.py") == "orc"
