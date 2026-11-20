@@ -23,11 +23,18 @@ context.
   so a re-review holds its own history and no other squash. Nagatha's ask names what is about to land
   (`codeteam-land <m> queue`) and the batch, and no earlier landing.
 - **Built by this item:** today `findings <change>` prints every reviewer's findings on the change and no verdict
-  (`bin/codeteam-land` `cmd_findings`). The order that marks the asks adds `--by <session>`: only that session's
-  findings on the change, open and closed, and before them its latest verdict on the change (pass or findings, the
-  one the review record's `reviewers` map keeps) with the tip it was given. Earlier rounds' verdicts are not kept
-  (the map holds one per reviewer, `bin/codeteam-land` `reviewers[reviewer] = ...`); their findings are, and that
-  is the history a re-review needs. No per-round record is built.
+  (`bin/codeteam-land` `cmd_findings`). The order that marks the asks adds `--by <session>`: that session's
+  findings on the change, open and closed, and before them its latest verdict on the change with the commit it was
+  given, read from the records each flow already keeps. No new record is built.
+  - **v5.5 (a squash):** the verdicts are Kong's approval and send-back records. The latest is the approval when
+    `approvals/<change_id>.json` exists (pass, at its `commit_id`; a send-back removes it), else the send-back in
+    `sent-back/<change_id>.json` (findings, at its `commit_id`). The send-back findings before publish live only
+    there, so `--by` prints them: the record's top round and each round under `earlier`, oldest first, with their
+    commit and time (`bin/land_v55/cmd_send_back.py`, `_earlier`). Findings filed on the change after it publishes
+    are in `findings/<change_id>.json` (`change_finding.py`) and print by their `by`.
+  - **v5.4 (a landing):** the verdict is the review record's `reviewers` map, which keeps one per reviewer and
+    overwrites it (`bin/codeteam-land` `reviewers[reviewer] = ...`), so only the latest prints; earlier rounds'
+    findings are kept in the findings file and print by their `by`.
 - A `/clear` is neither a cold start nor a compaction (moot-memory, "Standing staff"): the session does not run the
   journal reading before the marked message. It still runs the decision check its review needs
   (`moot_fact_search` on what the squash touches).
@@ -62,10 +69,13 @@ them ("third FAIL: stop and return the findings to the coordinator").
   line (review-verdicts text, team codeteam's, routed with the lead's lines). A FAIL whose findings are all
   `Kind: security` is recorded with `security: true` and does not add to the three; a FAIL with any other finding
   counts once.
-- **The security raise to the orchestrator** is the landing tool's own: `codeteam-land <m> finding <change> --kind
-  security` raises it to the orchestrator at once as a fix-forward (`notify_finding`), and under v5.5 it is filed
-  once the change is published (`bin/codeteam-land` usage, "filed after publish"). The coordinator files each
-  security finding test-status shows for the request when the change publishes; the guard file holds it until then.
+- **The security raise to the orchestrator** is the landing tool's own, filed by the coordinator with
+  `codeteam-land <m> finding <change> --kind security` for each security finding test-status shows for the request;
+  the guard file holds it until then. Under v5.5 it is filed once the change is published (`bin/codeteam-land`
+  usage, "filed after publish"): `change_finding` records it in `findings/<change_id>.json` and raises it through
+  `security_fix_forward` (`bin/land_v55/security_fix_forward.py`), a fix-forward REQUEST to the zone's coordinator
+  and a NOTE to the orchestrator when that coordinator is not the orchestrator. Under v5.4 it is filed on the
+  landing, and `notify_finding` sends it to the orchestrator at once as a fix-forward.
 - **Join and resume reviews do not add to the three.** They review new lines (the join's resolution) or a new round
   (the zone's ZITs failed); counting them against the unit's own rework would stop a request for work it was never
   asked to redo. Their FAILs are recorded with their kind, so the count can be read. The hook knows a join or a
