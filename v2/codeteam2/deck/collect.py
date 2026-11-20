@@ -1749,7 +1749,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     config (else $CODETEAM_QUEUE_CONF, else queue.toml in the folder's parent); the runner's state is read from
     queue-runner.json in the folder's parent. state_dir holds the tools' savings.jsonl folders (else ~/.local/state);
     their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
-    "savings"."""
+    "savings" (no key when none of their lines fall in those days)."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
