@@ -4,8 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def retry_zone_moves(team: Team) -> None:
-    """The zones a publish's moves put off or failed to move, or every zone when those moves raised, moved again onto
-    base; called by each queue-run pass under the lock that gets past the restart and guard checks."""
+    """The zones a publish's moves put off or failed to move, or every zone with a folder when those moves raised, moved
+    again onto base; called by each queue-run pass under the lock that gets past the restart and guard checks."""
     path = team.dir / host.MOVES_FILE
     if not team.v55 or not path.is_file():
         return
