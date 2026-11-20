@@ -117,6 +117,52 @@ def test_reland_revert_message_names_work_order_not_commit_id():
         assert amend[1].get("env") == revert[1].get("env")
 
 
+def test_reland_amend_that_fails_is_reported():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        team.zones["a"] = ["a"]
+        tree = team.root / "v2-reland-a-1"
+        merge_msg = Path(tmp) / "MERGE_MSG"
+        calls = []
+        def git(repo, *args, **kwargs):
+            calls.append(args)
+            if args[:2] == ("commit", "--amend"):
+                if kwargs.get("check", True):
+                    raise SystemExit(1)
+                return SimpleNamespace(returncode=1, stdout="", stderr="signer failed")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        def out(repo, *args):
+            if args == ("rev-parse", "--git-path", "MERGE_MSG"):
+                return str(merge_msg if repo == str(tree) else Path(tmp) / "other-git-dir" / "MERGE_MSG")
+            if args == ("write-tree",):
+                return "tree-before" if repo == str(tree) else "other-tree"
+            return "/common" if "--git-common-dir" in args else "tip"
+        def cut_tree(team, zone, wo, staff_as_orc=False):
+            team.save_wo({"wo": wo, "tree": str(tree)})
+        kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+        output = io.StringIO()
+        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
+                patch.object(cl, "v2_layout", return_value=("exchange", "lane/", kinds, [])), \
+                patch.object(cl, "exchange_reverts", return_value=[(SHA1, "a", ORIG1)]), \
+                patch.object(cl, "wo_cut_git", side_effect=cut_tree), redirect_stdout(output):
+            try:
+                cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
+            except SystemExit as exc:
+                assert exc.code == cl.REFUSED, f"exit {exc.code}, expected {cl.REFUSED}"
+            else:
+                raise AssertionError("failed amend did not exit REFUSED")
+        assert any(args[:2] == ("commit", "--amend") for args in calls)
+        assert "0 reverted item(s) back as work orders in progress" in output.getvalue().splitlines()
+        assert ("v2-reland-a-1: re-applied 1111111111 but could not retitle its commit (exit 1); "
+                "the commit still has git's title") in output.getvalue().splitlines()
+        team.notify.assert_called_once_with(
+            "Coord-a", "NOTE",
+            "v2-reland-a-1: the work taken off exchange before the v5 move (1111111111) is back in its work "
+            f"order tree, {tree}, but git could not retitle its commit (exit 1). Amend it there to the work order's "
+            "message and land it (codeteam-land land v2-reland-a-1).")
+        assert not merge_msg.exists()
+
+
 def test_reland_conflict_leaves_work_order_message_not_git_title():
     with tempfile.TemporaryDirectory() as tmp:
         team = setup.team_at(Path(tmp))

@@ -6800,8 +6800,15 @@ def cmd_migrate(team, a):
                 # git's revert subject quotes the historical title (an exchange revert's names the commit id) and its
                 # body names the commit id, so the message is written fresh from the work order name. No MADE_BY: this
                 # is the lead's unfinished work and is still reviewed.
-                git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), env=env)
-                n += 1
+                amend = git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), check=False, env=env)
+                if amend.returncode:        # a hook or signer refused it: say so rather than die mid-step
+                    bad.append(f"{wo}: re-applied {orig[:10]} but could not retitle its commit "
+                               f"(exit {amend.returncode}); the commit still has git's title")
+                    note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) is back in its work "
+                            f"order tree, {rec['tree']}, but git could not retitle its commit (exit {amend.returncode}). "
+                            f"Amend it there to the work order's message and land it (codeteam-land land {wo}).")
+                else:
+                    n += 1
             else:
                 # The index tree is compared before and after rather than read once: staged work from before the
                 # revert is not the revert's. While REVERT_HEAD exists write-tree is skipped, since an unmerged index
