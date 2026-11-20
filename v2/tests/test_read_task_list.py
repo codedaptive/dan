@@ -102,3 +102,21 @@ def test_reader_defaults_missing_id_to_stem():
 def test_reader_defaults_missing_status_to_unknown():
     root = root_with(FakeFile("1", '{"id":"1", "subject":"Plan"}'))
     assert read_task_list(root, "mortar-milestones") == [{"id": "1", "subject": "Plan", "status": "?"}]
+
+
+def test_reader_skips_json_nested_past_the_recursion_limit():
+    deep = "[" * 100_000 + "]" * 100_000
+    root = root_with(FakeFile("1", deep), FakeFile("2", '{"subject":"Good", "status":"pending"}'))
+    assert read_task_list(root, "mortar-milestones") == [{"id": "2", "subject": "Good", "status": "pending"}]
+
+
+def test_reader_sorts_an_id_too_long_for_int_after_the_numbered_ids():
+    long_id = "9" * 5000
+    root = root_with(
+        FakeFile("a", '{"id":"' + long_id + '", "subject":"Long", "status":"pending"}'),
+        FakeFile("3", '{"id":"3", "subject":"Three", "status":"pending"}'),
+    )
+    assert read_task_list(root, "mortar-milestones") == [
+        {"id": "3", "subject": "Three", "status": "pending"},
+        {"id": long_id, "subject": "Long", "status": "pending"},
+    ]

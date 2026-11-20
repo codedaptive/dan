@@ -14,7 +14,7 @@ _STATUSES = ("pending", "in_progress", "completed")
 def _task(file: Any) -> dict[str, str] | None:
     try:
         data = json.loads(file.read_text())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):  # RecursionError: deep nesting on Pythons whose json recurses
         return None
     if not isinstance(data, dict):
         return None
@@ -27,8 +27,10 @@ def _task(file: Any) -> dict[str, str] | None:
 def _order(task: dict[str, str]) -> tuple[int, int, str]:
     # Claude Code numbers its tasks 1, 2, ...: those sort as numbers, before any id that is not one.
     tid = task["id"]
-    # isascii: str.isdigit also accepts digits such as "²" that int() refuses.
-    return (0, int(tid), "") if tid.isascii() and tid.isdigit() else (1, 0, tid)
+    # isascii: str.isdigit also accepts digits such as "²" that int() refuses. The length cap keeps int() far under
+    # Python's 4300-digit limit, past which it raises; a longer all-digit id sorts with the ids that are not numbers.
+    numeric = tid.isascii() and tid.isdigit() and len(tid) <= 18
+    return (0, int(tid), "") if numeric else (1, 0, tid)
 
 
 def read_task_list(root: Any, list_id: str) -> list[dict[str, str]]:
