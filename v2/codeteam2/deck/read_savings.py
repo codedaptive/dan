@@ -3,8 +3,8 @@
 Read-only: the files are opened for reading and never written, truncated or locked.
 """
 import json
-import math
-from datetime import datetime
+import os.path
+from datetime import datetime, timedelta
 from pathlib import Path
 
 # (label the panel prints, the tool's folder under the state root), in the panel's order.
@@ -27,33 +27,32 @@ def read_savings(state_root) -> list[dict]:
 
 
 def _tokens(value):
-    """value when it is a finite int or float (bools are not counts), else None."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        return None
-    return value
+    """value when it is a JSON integer, else None: a float (1500.0 too) or a bool is not a token count."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _time(value):
-    """The epoch seconds of an ISO time string that carries a UTC offset, else None (a naive time is bad)."""
+    """The epoch seconds of an RFC 3339 UTC time string (offset `Z` or `+00:00`), else None: a naive time or a
+    non-zero offset is bad."""
     if not isinstance(value, str):
         return None
     try:
         at = datetime.fromisoformat(value)
     except ValueError:
         return None
-    return at.timestamp() if at.tzinfo is not None else None
+    return at.timestamp() if at.utcoffset() == timedelta(0) else None
 
 
 def _parse(line):
-    """One line's {"time", "folder", "saving"}, or None when the line is bad."""
+    """One line's {"time", "folder", "saving"}, or None when the line is bad; folder must be an absolute path."""
     try:
         obj = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):     # older Pythons' json raises RecursionError on deeply nested input
         return None
     if not isinstance(obj, dict):
         return None
     at, folder = _time(obj.get("time")), obj.get("folder")
     output, baseline = _tokens(obj.get("output_tokens")), _tokens(obj.get("baseline_tokens"))
-    if at is None or not isinstance(folder, str) or not folder or output is None or baseline is None:
+    if at is None or not isinstance(folder, str) or not os.path.isabs(folder) or output is None or baseline is None:
         return None
     return {"time": at, "folder": folder, "saving": baseline - output}

@@ -1,4 +1,5 @@
 """The savings panel's data: read_savings records summed per day, team and tool over the last seven days."""
+import os.path
 from datetime import datetime, timedelta
 
 from .read_savings import TOOLS
@@ -11,10 +12,12 @@ def savings_by_day(records, teams, now, tz=None) -> list[dict]:
     """Seven {"day": ISO date, "teams": [...]} entries, today first (today is now's date in tz; None is the local
     time zone), or [] when no record's day is in the window. Each team entry is {"team", "total", "tools"}, teams
     in name order with "other" last, tools in TOOLS order and only those with a record that day. A record's team
-    is the snapshot team (its "name" and str "root") whose root holds its folder, else "other"."""
+    is the snapshot team (its "name" and str "root") whose root holds its folder, else "other"; of teams with
+    equal roots, the one whose "manifest" file name sorts first."""
     today = datetime.fromtimestamp(now, tz).date()
     days = [(today - timedelta(days=n)).isoformat() for n in range(WINDOW_DAYS)]
-    roots = [(t["name"], t["root"]) for t in teams if isinstance(t.get("root"), str)]
+    rooted = (t for t in teams if isinstance(t.get("root"), str))
+    roots = [(t["name"], t["root"]) for t in sorted(rooted, key=lambda t: os.path.basename(t["manifest"]))]
     sums = {}
     for rec in records:
         day = datetime.fromtimestamp(rec["time"], tz).date().isoformat()

@@ -2,6 +2,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.savings_by_day import savings_by_day
 
@@ -20,7 +22,8 @@ def test_team_day_and_tool_totals_with_other_last():
                record(20, "/x/b", "ts", 1200), record(20, "/unknown", "ts", -4),
                record(20, "/x/b", "ts", 10), record(19, "/x/b", "tm", 20),
                record(20, "/ignored/a", "mr", 2)]
-    teams = [{"name": "beta", "root": "/x/b"}, {"name": "alpha", "root": "/x/a"},
+    teams = [{"name": "beta", "root": "/x/b", "manifest": "/m/b.toml"},
+             {"name": "alpha", "root": "/x/a", "manifest": "/m/a.toml"},
              {"name": "bad", "root": None}, {"name": "missing"}]
     assert savings_by_day(records, teams, NOW, tz=UTC) == [
         {"day": "2026-11-20", "teams": [
@@ -35,6 +38,17 @@ def test_team_day_and_tool_totals_with_other_last():
         {"day": "2026-11-14", "teams": []},
     ]
     assert list(savings_by_day(records, teams, NOW, tz=UTC)[0]["teams"][1]["tools"]) == ["ts", "mr"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_equal_roots_choose_first_manifest_filename_in_either_team_order(reverse):
+    teams = [{"name": "team-b", "root": "/x/team/.", "manifest": "/a/b.toml"},
+             {"name": "team-a", "root": "/x/team", "manifest": "/z/a.toml"}]
+    if reverse:
+        teams.reverse()
+    days = savings_by_day([record(20, "/x/team/work", "ts", 15)], teams, NOW, tz=UTC)
+    assert days[0] == {"day": "2026-11-20",
+                       "teams": [{"team": "team-a", "total": 15, "tools": {"ts": 15}}]}
 
 
 def test_window_includes_today_and_six_days_before_but_not_seven_or_future():

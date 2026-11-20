@@ -3,8 +3,9 @@ import os.path
 
 
 def savings_team(folder: str, roots: list[tuple[str, str]]) -> str:
-    """The name of the longest root (team name, worktree root) that is folder or holds it by whole path parts,
-    else "other". Paths are compared after os.path.normpath only: no filesystem calls, symlinks not resolved."""
+    """The name of the deepest root (team name, worktree root) that is folder or holds it by whole path parts,
+    else "other"; of equal roots the first listed wins. Paths are compared after os.path.normpath only: no
+    filesystem calls, symlinks not resolved."""
     parts = _parts(folder)
     best, best_len = "other", -1
     for name, root in roots:
