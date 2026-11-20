@@ -4,11 +4,16 @@ Read-only: the files are opened for reading and never written, truncated or lock
 """
 import json
 import os.path
-from datetime import datetime, timedelta
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 # (label the panel prints, the tool's folder under the state root), in the panel's order.
 TOOLS = (("ts", "tessera"), ("tm", "temperare"), ("mr", "mortar"))
+
+# RFC 3339 in UTC, ASCII digits only: fromisoformat alone also takes naive and basic-form times, and rejects second 60.
+_UTC_TIME = re.compile(
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt ]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?(?:[Zz]|\+00:00)")
 
 
 def read_savings(state_root) -> list[dict]:
@@ -32,15 +37,30 @@ def _tokens(value):
 
 
 def _time(value):
-    """The epoch seconds of an RFC 3339 UTC time string (offset `Z` or `+00:00`), else None: a naive time or a
-    non-zero offset is bad."""
-    if not isinstance(value, str):
+    """The epoch seconds of an RFC 3339 UTC time string, else None.
+
+    Accepted: `YYYY-MM-DD`, then `T`, `t` or a space, then `HH:MM:SS` with an optional `.fraction` of any number of
+    ASCII digits, ending `Z`, `z` or `+00:00`. The fraction is truncated to whole microseconds, so a time never
+    rounds into the next second. Second 60 at 23:59 is read as a leap second on any date (no table of inserted leap
+    seconds is kept) and counts as 23:59:59 plus the fraction on that UTC day: `23:59:60.5Z` gives the epoch of
+    `23:59:59.5Z`.
+    None: a non-string, a naive time, any other offset (`-00:00` and `+0000` too), the basic form
+    (`20261120T120000Z`), non-ASCII digits, a date or time out of range (month 13, hour 24, `:61`), and `:60` at
+    any minute but 23:59."""
+    match = _UTC_TIME.fullmatch(value) if isinstance(value, str) else None
+    if not match:
         return None
+    year, month, day, hour, minute, second = map(int, match.groups()[:6])
+    if second == 60:
+        if (hour, minute) != (23, 59):
+            return None
+        second = 59
+    microsecond = int(((match[7] or "") + "000000")[:6])
     try:
-        at = datetime.fromisoformat(value)
+        at = datetime(year, month, day, hour, minute, second, microsecond, tzinfo=timezone.utc)
     except ValueError:
         return None
-    return at.timestamp() if at.utcoffset() == timedelta(0) else None
+    return at.timestamp()
 
 
 def _parse(line):

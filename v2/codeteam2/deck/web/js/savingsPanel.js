@@ -8,7 +8,7 @@ import { h } from "./h.js";
 const TOOLS = ["ts", "tm", "mr"];
 
 // savings_panel_rows._tok: `?` for a non-number, else a sign and a magnitude rounded half up with integers, as the
-// terminal rounds, so both print the same text (toFixed and Python's format do not agree on ties: 12.5 is 13 and 12).
+// terminal rounds, so both print the same text below 2**53 (toFixed and Python's format do not agree on ties: 12.5 is 13 and 12).
 function tok(x) {
   if (fmt.num(x) === null) return "?";
   const a = Math.abs(x);
