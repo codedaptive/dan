@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 import codeteam_carried_order
+import codeteam_carried_check
 from codeteam_carried_check import carried_check
 
 COMMITS = {"/t/comment": ["c3", "c2", "c1"], "/t/host": ["c2", "c1"], "/t/other": ["c9"]}
@@ -18,10 +19,12 @@ OPEN = [(Path("host.json"), {"wo": "host", "tree": "/t/host", "cut": "2026-11-17
                                 "cut": "2026-11-17T10:00:00-06:00"})]
 
 
-def refusal(names, queued=(), commits=COMMITS, open_records=OPEN):
+def refusal(names, queued=(), commits=COMMITS, open_records=OPEN, trailers=None):
     """The refusal text for landing these work orders as one set, or None when the set is let through."""
     records = [rec for _, rec in open_records if rec["wo"] in names]
-    with patch.object(codeteam_carried_order, "unlanded_commits", lambda tree, landing: commits.get(tree, [])):
+    with patch.object(codeteam_carried_order, "unlanded_commits", lambda tree, landing: commits.get(tree, [])), \
+         patch.object(codeteam_carried_check, "commit_worktrees",
+                      lambda tree, landing: (trailers or {}).get(tree, {}), create=True):
         return carried_check(SimpleNamespace(landing="landing"), records, lambda team: open_records,
                              lambda team, wo: wo in queued)
 
@@ -52,6 +55,20 @@ def test_after_host_moves_on_it_lands_alone_and_the_later_cut_one_is_still_refus
     moved = {**COMMITS, "/t/host": ["c4", "c2", "c1"]}      # host fixed its Stage 3 finding forward
     assert refusal(["host"], commits=moved) is None
     assert "host (c2)" in refusal(["seed-schemaless-comment"], commits=moved)
+
+
+def test_fast_forward_only_the_borrower_requires_the_owner():
+    records = [(Path("h.json"), {"wo": "r370", "tree": "/x/wo/orc/r370", "branch": "wo/orc/r370",
+                                "cut": "2026-11-17T10:00:00-06:00"}),
+               (Path("t.json"), {"wo": "agent", "tree": "/x/wo/tooling/agent-a321",
+                                "branch": "wo/tooling/agent-a321", "cut": "2026-11-17T09:00:00-06:00"})]
+    commits = {rec["tree"]: ["h2", "h1"] for _, rec in records}
+    trailers = {rec["tree"]: {"h2": "wo/orc/r370", "h1": "wo/orc/r370"} for _, rec in records}
+    assert refusal(["r370"], commits=commits, open_records=records, trailers=trailers) is None
+    text = refusal(["agent"], commits=commits, open_records=records, trailers=trailers)
+    assert "r370 (h2)" in text
+    assert "--with r370" in text
+    assert refusal(["r370", "agent"], commits=commits, open_records=records, trailers=trailers) is None
 
 
 def test_a_stand_in_record_without_a_cut_time_counts_as_cut_first():

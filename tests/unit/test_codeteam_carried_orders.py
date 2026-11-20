@@ -40,10 +40,20 @@ def test_the_first_shared_commit_in_the_other_work_orders_order_is_named():
     assert carried_orders([Order("m", ["a", "b", "c"], LATE)], [Order("w", ["c", "b"], EARLY)]) == {"w": "c"}
 
 
-def test_two_work_orders_on_the_same_commits_carry_each_other():
+def test_two_work_orders_on_the_same_commits_only_non_owner_carries_owner():
     twin = Order("twin", ["c2", "c1"], LATE)
     assert carried_orders([twin], [HOST]) == {"host": "c2"}
-    assert carried_orders([HOST], [twin]) == {"twin": "c2"}
+    assert carried_orders([HOST], [twin]) == {}
+
+
+def test_fast_forward_trailers_identify_the_owner_despite_later_cut():
+    host = Order("r370", ["h2", "h1"], LATE)
+    twin = Order("agent", ["h2", "h1"], EARLY)
+    homes = {"r370": ["wo/orc/r370", "/x/wo/orc/r370"],
+             "agent": ["wo/tooling/agent-a321", "/x/wo/tooling/agent-a321"]}
+    trailers = {"h2": "wo/orc/r370", "h1": "wo/orc/r370"}
+    assert carried_orders([host], [twin], homes, trailers) == {}
+    assert carried_orders([twin], [host], homes, trailers) == {"r370": "h2"}
 
 
 def test_nothing_shared_carries_nothing():
