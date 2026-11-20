@@ -21,9 +21,9 @@ class _Team(Protocol):
 
 
 def task_list_env(cfg: Mapping[str, Any], product: str, key: str, kind: str, t: _Team) -> dict[str, str]:
-    """The session's CLAUDE_CODE_TASK_LIST_ID, or {} when it gets none. With `[v2] status_lists` off it
-    returns {} before reading `t`."""
-    if not bool(cfg.get("status_lists", False)):
+    """The session's CLAUDE_CODE_TASK_LIST_ID, or {} when it gets none. Unless `[v2] status_lists` is the
+    boolean true it returns {} before reading `t`."""
+    if cfg.get("status_lists") is not True:
         return {}
     if key == "orc" or str(t.assistants.get(key, {}).get("role", "")).lower() == "designer":
         return {"CLAUDE_CODE_TASK_LIST_ID": milestones_list_id(product)}
