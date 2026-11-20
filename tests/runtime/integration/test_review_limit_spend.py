@@ -66,18 +66,20 @@ def test_spend_grant_refuses_invalid_document_without_writing(tmp_path, data):
     assert list(tmp_path.iterdir()) == [path]
 
 
-def test_spend_grant_write_failure_returns_false_and_leaves_file(tmp_path, monkeypatch):
+def _fail(*args, **kwargs):
+    raise OSError("disk full")
+
+
+@pytest.mark.parametrize("target", ["os.replace", "tempfile.mkstemp"])
+def test_spend_grant_write_failure_returns_false_and_leaves_file(tmp_path, monkeypatch, target):
     # A spend that cannot be written must read as not spent, so the hook refuses the review
-    # instead of letting it past the limit unrecorded (Kong, tatertot-stage4 re-check F3b).
+    # instead of letting it past the limit unrecorded.
     import review_limit_spend
     path = tmp_path / "guard.json"
     data = b'{"grants": {"review u": 1}}'
     path.write_bytes(data)
-
-    def replace(source, destination):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(review_limit_spend.os, "replace", replace)
+    module, name = target.split(".")
+    monkeypatch.setattr(getattr(review_limit_spend, module), name, _fail)
     assert review_limit_spend.spend_grant(path, "u", "now") is False
     assert path.read_bytes() == data
     assert list(tmp_path.iterdir()) == [path]
