@@ -1,15 +1,15 @@
 """Append one change review to the worktree's guard file (bin/zone-tool's codeteam-test-guards.json).
 
-The file is read fresh just before it is replaced, and gains any guard key it lacks. A file
-read_guards will not have written (not a JSON object, or ill-typed reviews, spent or log) is left
-as it is, since it also holds zone-tool's run budgets and grants.
+The file is read fresh (review_limit_read_guards.py) just before it is replaced, and gains any
+guard key it lacks. A file read_guards will not have written (not a JSON object, or ill-typed
+reviews, spent or log) is left as it is, since it also holds zone-tool's run budgets and grants.
 """
 import json
 import os
 import tempfile
 from pathlib import Path
 
-from review_limit_guards_io import read_guards
+from review_limit_read_guards import read_guards
 
 
 def append_review(path: Path, entry: dict) -> list | None:

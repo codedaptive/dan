@@ -15,8 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks
     ("Reasons: none", False),
     ("Reason: code-wrong\nKIND:  SECURITY", True),
     ("Reason: one Kind: security\nReason: two Kind: security", True),
-    ("Reason: one Kind: security-extra", True),
+    ("Reason: one Kind: security-extra", False),
     ("Reason: one Kind: securityish", False),
+    ("FAIL\nF1 a.py:1 the brief quotes Kind: security in prose\nReason: code-wrong\n\nF2 x.py:2 token leak\nReason: code-wrong  Kind: security", False),
 ])
 def test_security_only(text, expected):
     from review_limit_security import security_only

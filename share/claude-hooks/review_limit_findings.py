@@ -3,7 +3,8 @@
 A finding is the paragraph that ends at its `Reason: <reason>` line (review-verdicts). The paragraph
 starts after a blank line, the previous finding, the verdict line, or a `Reasons:` or `Checks:`
 line. `Kind:` and `Severity:` marks sit on the Reason line or on lines of their own just after it.
-A security finding also carries its severity and its owner, so the coordinator can file it.
+A security finding also carries its severity (None when not given) and its owner, so the
+coordinator can file it.
 """
 import re
 
@@ -38,15 +39,14 @@ def _finding(lines: list[str], start: int, at: int, end: int, owner: str) -> dic
                "kind": kind.group(1).lower() if kind else None, "text": text}
     if finding["kind"] == "security":
         severity = SEVERITY.search(marks)
-        if severity:
-            finding["severity"] = int(severity.group(1))
+        finding["severity"] = int(severity.group(1)) if severity else None
         finding["owner"] = owner
     return finding
 
 
 def review_findings(text: str, owner: str) -> list[dict]:
     """Every finding in the return, in order: where (file:line or ""), reason, kind (lower case or
-    None) and text; a security finding adds severity (when given) and owner."""
+    None) and text; a security finding adds severity (an int, None when not given) and owner."""
     lines = text.splitlines()
     findings, start, at = [], 0, 0
     while at < len(lines):

@@ -116,6 +116,17 @@ def test_grant_is_spent_on_pre_before_review_returns(repo):
     denied(invoke(repo), "u", repo)
 
 
+def test_grant_that_cannot_be_spent_is_denied(repo):
+    closed_notice(three_fails(repo), "u", repo)
+    state = json.loads(guard(repo).read_text())
+    state["grants"] = {"review u": 1}
+    state["spent"] = ["not", "a", "map"]
+    guard(repo).write_text(json.dumps(state))
+    before = guard(repo).read_bytes()
+    denied(invoke(repo), "u", repo)
+    assert guard(repo).read_bytes() == before
+
+
 def test_join_and_resume_at_limit_never_spend(repo):
     closed_notice(three_fails(repo), "u", repo)
     before = guard(repo).read_bytes()

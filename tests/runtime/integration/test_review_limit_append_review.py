@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-from review_limit_guard_file import append_review
+from review_limit_append_review import append_review
 
 
 def test_append_review_creates_missing_file(tmp_path):
@@ -52,8 +52,8 @@ def test_append_review_refuses_non_list_reviews(tmp_path, reviews):
 def test_append_review_atomically_replaces_same_directory_file(tmp_path, monkeypatch):
     path = tmp_path / "guard.json"
     path.write_text('{"reviews": []}')
-    import review_limit_guard_file
-    real_replace = review_limit_guard_file.os.replace
+    import review_limit_append_review
+    real_replace = review_limit_append_review.os.replace
     replacements = []
 
     def replace(source, destination):
@@ -61,7 +61,7 @@ def test_append_review_atomically_replaces_same_directory_file(tmp_path, monkeyp
         replacements.append((source.parent, destination))
         real_replace(source, destination)
 
-    monkeypatch.setattr(review_limit_guard_file.os, "replace", replace)
+    monkeypatch.setattr(review_limit_append_review.os, "replace", replace)
     assert append_review(path, {"unit": "u"}) == [{"unit": "u"}]
     assert replacements == [(tmp_path, path)]
     assert list(tmp_path.iterdir()) == [path]

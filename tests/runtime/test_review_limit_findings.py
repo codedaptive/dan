@@ -20,7 +20,7 @@ def test_extracts_two_findings_and_security_metadata():
     ("PASS\nChecks: done\nF1 no location\nReason: needs-ruling\nKind: Security\nSeverity: 1", [{"where": "", "reason": "needs-ruling", "kind": "security", "severity": 1, "owner": "cli", "text": "F1 no location"}]),
     ("FAIL\nReasons: x 1\nF1 a.py:2 bad\nReason: code-wrong Kind: style Severity: 3", [{"where": "a.py:2", "reason": "code-wrong", "kind": "style", "text": "F1 a.py:2 bad"}]),
     ("FAIL\nF1 a.py:2 bad\nReason: code-wrong\nF2 b.py:4 bad\nReason: needs-ruling", [{"where": "a.py:2", "reason": "code-wrong", "kind": None, "text": "F1 a.py:2 bad"}, {"where": "b.py:4", "reason": "needs-ruling", "kind": None, "text": "F2 b.py:4 bad"}]),
-    ("FAIL\nF1 x.py:1 bad\nReason: code-wrong Kind: security", [{"where": "x.py:1", "reason": "code-wrong", "kind": "security", "owner": "cli", "text": "F1 x.py:1 bad"}]),
+    ("FAIL\nF1 x.py:1 bad\nReason: code-wrong Kind: security", [{"where": "x.py:1", "reason": "code-wrong", "kind": "security", "severity": None, "owner": "cli", "text": "F1 x.py:1 bad"}]),
     ("FAIL\nChecks: done\nF1 a.py:2 bad\nReason: code-wrong more detail", [{"where": "a.py:2", "reason": "code-wrong", "kind": None, "text": "F1 a.py:2 bad more detail"}]),
 ])
 def test_finding_blocks_and_marks(text, expected):

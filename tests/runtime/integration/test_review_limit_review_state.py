@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-from review_limit_guard_state import review_state
+from review_limit_review_state import review_state
 
 
 def test_review_state_missing_file(tmp_path):

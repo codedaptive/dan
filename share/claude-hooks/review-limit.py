@@ -3,10 +3,12 @@
 (SPEC-tatertot-stage4 §4.2).
 
 Before a change-reviewer starts, its brief must name the unit (`Unit: <name>`). A counted review
-of a unit with three counted FAILs runs only on an unused `zone-tool grant <worktree> review <unit>`,
-which this hook then spends in the guard file; with none left it is refused. After a foreground
-reviewer returns (a backgrounded one returns no report, so nothing is recorded), its verdict, whether it is security-only, its findings and the time are appended to the
-guard file (the one zone-tool grant writes), and the lead is told when that FAIL closes the unit.
+of a unit with three counted FAILs runs only on an unused `zone-tool grant <worktree> review
+<unit>`, which this hook then spends in the guard file; with none left, or when the spend cannot
+be written, it is refused. After a foreground reviewer returns (a backgrounded one returns no
+report, so nothing is recorded), its verdict, whether it is security-only, its findings and the
+time are appended to the guard file (the one zone-tool grant writes), and the lead is told when
+that FAIL closes the unit.
 `Review: join` and `Review: resume` reviews, and FAILs with only security findings, are recorded
 but never counted, refused or charged a grant.
 
@@ -26,9 +28,9 @@ try:
     from review_limit_counted_fails import counted_fails
     from review_limit_findings import review_findings
     from review_limit_gate import review_gate
-    from review_limit_guard_file import append_review
-    from review_limit_guard_state import review_state
+    from review_limit_append_review import append_review
     from review_limit_response_text import response_text
+    from review_limit_review_state import review_state
     from review_limit_security import security_only
     from review_limit_spend import spend_grant
     from review_limit_verdict import review_verdict
@@ -70,9 +72,8 @@ def before(unit, review, paths):
     if review != "counted" or paths is None:
         return
     decision = gate(unit, paths)
-    if decision == "spend":
-        spend_grant(paths[1], unit, now())
-    elif decision == "refuse":
+    # A grant that cannot be spent (already spent, or the guard file unusable) is refused too.
+    if decision == "refuse" or (decision == "spend" and not spend_grant(paths[1], unit, now())):
         emit("PreToolUse", permissionDecision="deny", permissionDecisionReason=(
             f"third FAIL on {unit}: return the findings to the coordinator; "
             f"`zone-tool grant {paths[0]} review {unit} --reason <why>` allows one more. "
@@ -85,7 +86,8 @@ def after(unit, review, text, paths):
     if verdict is None or unit is None or paths is None:
         return
     failed = verdict == "FAIL"
-    # A security finding's owner is the codeteam session the hook runs in; "?" outside one.
+    # A security finding's owner is the lane's name: CODETEAM_SESSION, as zone-guard.py reads it
+    # (CODETEAM_ZONE is the lane's path, not its name); "?" outside a lane.
     owner = os.environ.get("CODETEAM_SESSION") or "?"
     entry = {"unit": unit, "review": review, "verdict": verdict,
              "security": failed and security_only(text),
@@ -102,7 +104,8 @@ def after(unit, review, text, paths):
 def main():
     hook = json.load(sys.stdin)
     tool_input = hook.get("tool_input") or {}
-    if hook.get("tool_name") not in ("Agent", "Task") or tool_input.get("subagent_type") != "change-reviewer":
+    if (hook.get("tool_name") not in ("Agent", "Task")
+            or tool_input.get("subagent_type") != "change-reviewer"):
         return
     unit, review = review_brief(tool_input.get("prompt") or "")
     event = hook.get("hook_event_name")
