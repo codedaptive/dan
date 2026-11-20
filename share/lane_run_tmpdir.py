@@ -1,9 +1,11 @@
-"""A test run's own TMPDIR: a fresh folder under the caller's (else the system's), removed when the run ends.
+"""A test-one run's own TMPDIR: a fresh folder under the caller's (else the system's), removed when the run ends.
 
-Side-by-side runs in one lane shared one TMPDIR, and so shared pytest's $TMPDIR/pytest-of-<user>/pytest-current:
-one run's cleanup removed that folder while another run was still writing in it. Each run gets its own folder,
-so each pytest keeps its own pytest-of-<user> tree. The prefix "zt-" is short because macOS caps a unix socket
-path at 104 bytes, and a socket made under TMPDIR must still fit.
+`zone-tool test-one` runs its pytest and .sh children inside it. Side-by-side runs sharing one TMPDIR would share
+pytest's $TMPDIR/pytest-of-<user>/pytest-current, and one run's cleanup would remove that folder while another run
+still writes in it. With a folder per run, each pytest keeps its own pytest-of-<user> tree.
+Builds keep the caller's TMPDIR: daemons a build starts (sccache) and SwiftPM's build-folder locks live there.
+The prefix "zt-" is short because macOS caps a unix socket path at 104 bytes, and a socket made under TMPDIR must
+still fit.
 """
 import contextlib
 import os

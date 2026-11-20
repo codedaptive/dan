@@ -25,7 +25,6 @@ def operations(monkeypatch):
     monkeypatch.setattr(module.tempfile, "gettempdir", lambda: "/default")
     monkeypatch.setattr(module.shutil, "rmtree", lambda folder, **kwargs: calls.append(("remove", folder, kwargs)))
     monkeypatch.setattr(os.path, "isdir", lambda path: str(path) == "/caller")
-    monkeypatch.setattr(Path, "is_dir", lambda path: str(path) == "/caller")
     return calls
 
 
