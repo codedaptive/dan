@@ -20,7 +20,7 @@ class JjError(Exception):
 
 @pytest.fixture
 def state(monkeypatch):
-    team = SimpleNamespace(repo=Path("repo"), m={}, c=lambda key, default: default, notify=Mock())
+    team = SimpleNamespace(repo=Path("repo"), manifest="team.toml", m={}, c=lambda key, default: default, notify=Mock())
     move = SimpleNamespace(squash="changed", squash_commit="webnew", conflicts={})
     jj = SimpleNamespace(JjError=JjError)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
@@ -63,7 +63,12 @@ def test_keep_moved_approval_not_kept_requests_review(state, capsys):
     cl.kept_approval.assert_called_once_with(team, "webchange", "webold", "webnew", Path("cfg"))
     cl.save_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()
-    team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
+    team.notify.assert_called_once_with(
+        "Kong", "REQUEST",
+        "webchange of zone/web changed in the move onto main; review it: codeteam-land team.toml show webchange "
+        "--since-approval; your earlier findings and verdict on it: codeteam-land team.toml findings webchange",
+        fresh=True,
+    )
     assert capsys.readouterr() == ("", "")
 
 
@@ -75,7 +80,12 @@ def test_keep_moved_approval_jj_error_requests_review(state, capsys):
     cl.kept_approval.assert_called_once_with(team, "webchange", "webold", "webnew", Path("cfg"))
     cl.save_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()
-    team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
+    team.notify.assert_called_once_with(
+        "Kong", "REQUEST",
+        "webchange of zone/web changed in the move onto main; review it: codeteam-land team.toml show webchange "
+        "--since-approval; your earlier findings and verdict on it: codeteam-land team.toml findings webchange",
+        fresh=True,
+    )
     assert capsys.readouterr() == ("", "")
 
 
@@ -87,7 +97,12 @@ def test_keep_moved_approval_no_approval_requests_review(state, capsys):
     cl.kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()
-    team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
+    team.notify.assert_called_once_with(
+        "Kong", "REQUEST",
+        "webchange of zone/web changed in the move onto main; review it: codeteam-land team.toml show webchange "
+        "--since-approval; your earlier findings and verdict on it: codeteam-land team.toml findings webchange",
+        fresh=True,
+    )
     assert capsys.readouterr() == ("", "")
 
 

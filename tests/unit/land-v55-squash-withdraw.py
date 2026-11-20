@@ -50,7 +50,7 @@ def unit(monkeypatch):
                            withdraw=Mock(return_value=SimpleNamespace(change_id="ID", commit_id="COMMIT", conflicted=False)))
     team = SimpleNamespace(repo=Path("/repo"), m={"base": "main"},
                            c=Mock(side_effect=lambda key, default: default),
-                           notify=Mock(side_effect=lambda *args: events.append(("notify", *args))))
+                           notify=Mock(side_effect=lambda *args, **kwargs: events.append(("notify", *args))))
     args = SimpleNamespace(zone="app", reason="reason")
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "jj_withdraw", fake.withdraw, raising=False)
@@ -228,6 +228,16 @@ def test_withdraw_keep_retry_after_git_failure_finishes_normally(unit, capsys):
     cl.drop_squash_review.assert_called_once_with(unit.team, "ID")
     unit.team.notify.assert_called_once_with(
         "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change")
+
+
+@pytest.mark.parametrize("approved, recipients", [(None, ["Kong"]), ("APPROVED", ["Kong", "Nagatha"])])
+def test_withdraw_notes_are_not_fresh(unit, approved, recipients):
+    cl.approved_commit.return_value = approved
+    cl.cmd_squash_withdraw(unit.team, unit.args)
+    assert [call.args[0] for call in unit.team.notify.call_args_list] == recipients
+    for call in unit.team.notify.call_args_list:
+        assert call.args[1] == "NOTE"
+        assert call.kwargs.get("fresh") is not True
 
 
 def test_approved_squash_notifies_nagatha(unit):

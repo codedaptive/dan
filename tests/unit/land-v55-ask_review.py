@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -30,10 +30,12 @@ def test_request_per_owner_with_commands(team):
     for call, owner in zip(team.notify.call_args_list, ["Alice", "Bob"]):
         recipient, kind, text = call.args
         assert (recipient, kind) == (owner, "REQUEST")
+        assert call.kwargs == {"fresh": True}
         for value in ("fullchange", "app", "main", "commit123",
                       f"git -C {team.repo} diff commit123^ commit123",
                       "codeteam-land team.toml layers --change fullchange",
                       "codeteam-land team.toml findings fullchange",
+                      "codeteam-land team.toml queue",
                       "codeteam-land team.toml finding fullchange --zone app --where <file:line> --severity 1|2|3 "
                       "--kind <kind> --what <text> [--belongs <where>]",
                       "codeteam-land team.toml finding fullchange --same-as <fid>",
@@ -49,12 +51,13 @@ def test_review_request_exact_text(team, record, diff):
     cl.ask_review(team, record, "main", "TGT")
     expected = (f"REVIEW fullchange | zone app | on main at TGT. Read it: git -C {team.repo} diff {diff}; "
                 "codeteam-land team.toml layers --change fullchange; codeteam-land team.toml findings fullchange. "
+                "What is about to land: codeteam-land team.toml queue. "
                 "File each finding: codeteam-land team.toml finding fullchange --zone app --where <file:line> "
                 "--severity 1|2|3 --kind <kind> --what <text> [--belongs <where>], or agree with one already "
                 "filed: codeteam-land team.toml finding fullchange --same-as <fid>. Done: codeteam-land "
                 "team.toml reviewed fullchange. Nothing waits for this review.")
     assert team.notify.call_args_list == [
-        (("Alice", "REQUEST", expected),), (("Bob", "REQUEST", expected),),
+        call("Alice", "REQUEST", expected, fresh=True), call("Bob", "REQUEST", expected, fresh=True),
     ]
 
 
