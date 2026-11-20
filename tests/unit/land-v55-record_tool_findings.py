@@ -50,9 +50,10 @@ def recorder():
 
     sink = Mock(side_effect=send)
     sentinel = object()
+    owners = {"app/a.py": "app", "cli/b.py": "cli", "a:b.py": "app", "temperare.toml": "cli"}
     def zone(zones, path, in_scope):
         assert zones is team.zones and in_scope is sentinel
-        return {"app/a.py": "app", "cli/b.py": "cli", "a:b.py": "app"}.get(path)
+        return owners.get(path)
 
     host = SimpleNamespace(FindingsLock=Lock, load_findings=load, save_findings=save,
                            now=lambda: "2026-11-17T10:00:00Z", owning_zone=zone,
@@ -66,7 +67,7 @@ def recorder():
     module = importlib.util.module_from_spec(spec)
     module.host = host
     spec.loader.exec_module(module)
-    return SimpleNamespace(record=module.record_tool_findings, team=team, store=store, events=events, sink=sink)
+    return SimpleNamespace(record=module.record_tool_findings, team=team, store=store, events=events, sink=sink, owners=owners)
 
 
 def test_full_record_shape_and_severity_mapping(recorder):
@@ -74,12 +75,12 @@ def test_full_record_shape_and_severity_mapping(recorder):
     assert recorder.record(recorder.team, report, "W1") == ["W1#1", "W1#2"]
     assert recorder.store["W1"] == [
         {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": ["W1"], "zone": "cli", "where": "cli/b.py:8", "severity": 2,
+         "feature": "W1", "wos": ["W1"], "zone": "cli", "where": "cli/b.py:8", "line": 8, "severity": 2,
          "kind": "quality", "what": "Reason: style bad", "belongs": None, "fixed_by": None,
          "state": "refused", "closed": "2026-11-17T10:00:00Z",
          "reason": "refused by the check slot; sent back to the lead"},
         {"id": "W1#2", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py:3", "severity": 2,
+         "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py:3", "line": 3, "severity": 2,
          "kind": "security", "what": "Reason: secret2_x leak", "belongs": None, "fixed_by": None,
          "state": "open", "closed": None, "reason": None},
     ]
@@ -131,6 +132,22 @@ def test_duplicate_existing_finding_does_not_save(recorder):
     recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
     assert recorder.record(recorder.team, '{"findings":[' + SECURITY + ']}', "W1") == []
     assert "save" not in recorder.events
+
+
+def test_legacy_row_strips_only_its_last_line(recorder):
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "a:3:5"}]
+    report = '{"findings":[' + SECURITY.replace('app/a.py', 'a:3').replace('"line":3', '"line":9') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == []
+    report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
+
+
+def test_legacy_lined_finding_dedupes_different_line(recorder):
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
+    report = '{"findings":[' + SECURITY.replace('"line":3', '"line":9') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == []
+    assert "save" not in recorder.events
+    recorder.sink.assert_not_called()
 
 
 def test_non_temperare_does_not_dedupe(recorder):
@@ -188,6 +205,133 @@ def test_invalid_report_is_atomic(recorder, report):
 def test_incomplete_warning_is_silently_dropped(recorder):
     assert recorder.record(recorder.team, '{"findings":[' + WARNING + ']}', "W1") == []
     assert recorder.store.get("W1", []) == []
+    recorder.sink.assert_not_called()
+
+
+def test_null_line_security_records_path_and_routes(recorder):
+    report = '{"findings":[' + SECURITY.replace('"line":3', '"line":null') + ']}'
+    try:
+        ids = recorder.record(recorder.team, report, "W1")
+    except ValueError as exc:
+        pytest.fail(f"null line must be accepted: {exc}")
+    assert ids == ["W1#1"]
+    assert recorder.store["W1"] == [
+        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
+         "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py", "line": None, "severity": 2,
+         "kind": "security", "what": "Reason: secret2_x leak", "belongs": None, "fixed_by": None,
+         "state": "open", "closed": None, "reason": None},
+    ]
+    recorder.sink.assert_called_once_with(recorder.team, recorder.store["W1"][0], "work orders W1",
+                                          "codeteam-land team.toml squash app --fixes W1#1")
+
+
+@pytest.mark.parametrize("findings,where", [
+    (SECURITY.replace('"line":3', '"line":null') + ',' + SECURITY, "app/a.py"),
+    (SECURITY + ',' + SECURITY.replace('"line":3', '"line":null'), "app/a.py:3"),
+])
+def test_null_and_lined_findings_dedupe_in_either_order(recorder, findings, where):
+    try:
+        ids = recorder.record(recorder.team, '{"findings":[' + findings + ']}', "W1")
+    except ValueError as exc:
+        pytest.fail(f"null line must be accepted: {exc}")
+    assert ids == ["W1#1"]
+    assert [row["where"] for row in recorder.store["W1"]] == [where]
+    assert recorder.sink.call_count == 1
+
+
+@pytest.mark.parametrize("findings,lines", [
+    (SECURITY.replace('app/a.py', 'a:3').replace('"line":3', '"line":null') + ','
+     + SECURITY.replace('app/a.py', 'a'), [None, 3]),
+    (SECURITY.replace('app/a.py', 'a') + ','
+     + SECURITY.replace('app/a.py', 'a:3').replace('"line":3', '"line":null'), [3, None]),
+], ids=["null-first", "lined-first"])
+def test_numeric_suffix_path_is_distinct_from_line(recorder, findings, lines):
+    assert recorder.record(recorder.team, '{"findings":[' + findings + ']}', "W1") == ["W1#1", "W1#2"]
+    assert [(row["id"], row["where"], row["line"]) for row in recorder.store["W1"]] == [
+        ("W1#1", "a:3", lines[0]), ("W1#2", "a:3", lines[1]),
+    ]
+    assert recorder.sink.call_count == 2
+
+
+@pytest.mark.parametrize("stored", [{"where": "a:b.py", "line": None}, {"where": "a:b.py"}],
+                         ids=["null-line", "no-line-key"])
+def test_colon_without_numeric_suffix_is_not_a_line(recorder, stored):
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", **stored}]
+    report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
+    assert recorder.store["W1"][1]["where"] == "a:3"
+    assert recorder.sink.call_count == 1
+
+
+def test_covers_nothing_with_warning_records_rule_file_row(recorder):
+    report = '{"exit":6,"findings":[' + WARNING + '],"covers_nothing":[{"rule":"own-x"}]}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert recorder.store["W1"] == [
+        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
+         "feature": "W1", "wos": [], "zone": "cli", "where": "temperare.toml", "line": None, "severity": 2,
+         "kind": "rule-file", "what": "Reason: own-x covers nothing", "belongs": None,
+         "fixed_by": None, "state": "open", "closed": None, "reason": None},
+    ]
+    assert recorder.events == ["enter", "save", "exit"]
+    recorder.sink.assert_not_called()
+
+
+def test_covers_nothing_follows_error_findings_in_list_order(recorder):
+    report = ('{"exit":6,"findings":[' + QUALITY + ',' + SECURITY + '],'
+              '"covers_nothing":[{"rule":"own-x"},{"rule":"own-y"}]}')
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1", "W1#2", "W1#3", "W1#4"]
+    assert [(row["id"], row["what"]) for row in recorder.store["W1"]] == [
+        ("W1#1", "Reason: style bad"), ("W1#2", "Reason: secret2_x leak"),
+        ("W1#3", "Reason: own-x covers nothing"), ("W1#4", "Reason: own-y covers nothing"),
+    ]
+    assert [row["zone"] for row in recorder.store["W1"][2:]] == ["cli", "cli"]
+    assert recorder.sink.call_count == 1
+
+
+def test_covers_nothing_unowned_rule_file_falls_back_to_orc(recorder):
+    recorder.owners.pop("temperare.toml")
+    report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"own-x","engine":"ruff"}]}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert recorder.store["W1"][0]["zone"] == "orc"
+    assert recorder.store["W1"][0]["where"] == "temperare.toml"
+
+
+def test_covers_nothing_duplicate_rules_in_one_report_record_once(recorder):
+    report = ('{"exit":6,"findings":[],"covers_nothing":'
+              '[{"rule":"own-x","engine":"ruff"},{"rule":"own-x","engine":"ruff"}]}')
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert [(row["id"], row["kind"], row["where"], row["zone"], row["what"])
+            for row in recorder.store["W1"]] == [
+        ("W1#1", "rule-file", "temperare.toml", "cli", "Reason: own-x covers nothing"),
+    ]
+    recorder.sink.assert_not_called()
+
+
+def test_covers_nothing_second_call_does_not_save(recorder):
+    report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"own-x"}]}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert recorder.record(recorder.team, report, "W1") == []
+    assert recorder.events == ["enter", "save", "exit", "enter", "exit"]
+    assert len(recorder.store["W1"]) == 1
+    assert recorder.store["W1"][0]["zone"] == "cli"
+    recorder.sink.assert_not_called()
+
+
+def test_null_covers_nothing_records_only_the_findings(recorder):
+    report = '{"exit":4,"findings":[' + SECURITY + '],"covers_nothing":null}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert [row["where"] for row in recorder.store["W1"]] == ["app/a.py:3"]
+    assert recorder.sink.call_count == 1
+
+
+@pytest.mark.parametrize("covers", [{}, False, "own-x", ["own-x"], [{"rule": 1}], [{}]])
+def test_invalid_covers_nothing_is_atomic_before_lock(recorder, covers):
+    recorder.store["W1"] = [{"by": "Kong", "what": "existing", "where": "x:1"}]
+    report = json.dumps({"findings": [json.loads(SECURITY)], "covers_nothing": covers})
+    with pytest.raises(ValueError):
+        recorder.record(recorder.team, report, "W1")
+    assert recorder.store == {"W1": [{"by": "Kong", "what": "existing", "where": "x:1"}]}
+    assert recorder.events == []
     recorder.sink.assert_not_called()
 
 
