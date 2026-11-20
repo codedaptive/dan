@@ -4989,6 +4989,10 @@ def recheck_ready(team: Team) -> list[dict] | None:
 
 
 def cmd_recheck_run(team: Team, a) -> None:
+    # launchd sends stdout to a file, where Python block-buffers it: line-buffer so each
+    # line reaches the log as printed, not at exit. A test's StringIO has no reconfigure.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     with (team.dir / "recheck-run.lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -5070,6 +5074,10 @@ def queue_idle_poll(team: Team) -> float | None:
 
 
 def cmd_queue_run(team, a):
+    # launchd sends stdout to a file, where Python block-buffers it: line-buffer so each
+    # line reaches the log as printed, not at exit. A test's StringIO has no reconfigure.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     last_house = last_clean = 0
     while True:
         drive_buildq_restart(team)
@@ -5843,6 +5851,10 @@ def due_validation(team: Team) -> tuple[dict, str] | None:
 
 
 def cmd_validate_run(team: Team, a) -> dict | None:
+    # launchd sends stdout to a file, where Python block-buffers it: line-buffer so each
+    # line reaches the log as printed, not at exit. A test's StringIO has no reconfigure.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     with (team.dir / "validate-run.lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
