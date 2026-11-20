@@ -77,6 +77,15 @@ def test_vitest_ran_tests_overrides_no_tests_signal():
                                      '\x1b[2m Tests \x1b[22m \x1b[32m5 passed\x1b[39m (5)']) is False
 
 
+@pytest.mark.parametrize('lines', [
+    [' Test Files  1 passed (1)', '      Tests  2 skipped | 1 todo (3)'],
+    ['\x1b[2m Test Files \x1b[22m \x1b[32m1 passed\x1b[39m (1)',
+     '\x1b[2m      Tests \x1b[22m \x1b[33m2 skipped\x1b[39m | \x1b[36m1 todo\x1b[39m (3)'],
+], ids=['plain', 'coloured'])
+def test_vitest_files_passed_tests_skipped_todo(lines):
+    assert module.lane_ran_no_tests(lines) is True
+
+
 # 856545bcb3e44a1d9ffd5a18045a065a22538307.log:1196-1197;
 # f579c5f62c29c71f4ba75a077fe9b8d729e30322.log:566-567.
 @pytest.mark.parametrize('lines', [
