@@ -1,4 +1,5 @@
-"""land_v55.session: bin/codeteam's [land] v55 session, role-text, branch-audit, teardown, init, status,
+"""land_v55.session: bin/codeteam's [land] v55 session, role-text, branch-audit, teardown, init (with its tiers,
+worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout), status,
 preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
 land_module, its load of codeteam-land for filing findings, and plan_check),
 package-ownership (R-41) and branch-sweep functions (its backup read and its GitHub-copy delete), one public function
@@ -23,7 +24,8 @@ FILES = ("session_path_head", "session_env", "ensure_jj_config", "land_template"
          "remote_backup_warning", "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run",
          "seed_index_enabled", "seed_index", "preflight_lookup_cli", "lane_start", "status_summary",
          "unowned_packages", "refuse_unowned_packages", "sweep_backups", "delete_github_copies",
-         "plan_record_path", "record_plan", "plan_findings", "land_module", "plan_check")
+         "plan_record_path", "record_plan", "plan_findings", "land_module", "plan_check",
+         "init_tiers", "refuse_landing_checkout", "init_worktrees")
 
 
 class _Host:
