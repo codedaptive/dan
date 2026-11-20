@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2.stalled_waits import stalled_waits  # noqa: E402
@@ -321,3 +323,225 @@ def test_patrol_glue_judges_bounced_target_after_promote():
 
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on B:")
+
+
+def test_evidence_commit_time_parses_valid_log():
+    with mock.patch("codeteam2.patrol_stalled_waits.subprocess.run",
+                    return_value=SimpleNamespace(stdout="1700000000\n")):
+        assert _commit_time(Path("/trees/B")) == 1700000000.0
+
+
+def test_evidence_findings_includes_real_stalled_wait():
+    t = SimpleNamespace(root=Path("/team"), lab=False)
+    team = SimpleNamespace(t=t, dir=Path("/team/v2"), manifest="fake.toml",
+                           team_json=lambda: {"lanes": {"z": {}}}, held=lambda lane: False,
+                           halted=lambda: False)
+    store = SimpleNamespace(pending=lambda held=True: [])
+    with mock.patch.object(Path, "is_dir", return_value=True), \
+            mock.patch.object(Path, "exists", return_value=False), \
+            mock.patch.object(Path, "stat", side_effect=FileNotFoundError), \
+            mock.patch.object(v1, "landing", return_value=True), \
+            mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
+            mock.patch.object(v1, "_someone_inside", return_value=False), \
+            mock.patch.object(v1, "_last_activity", return_value=NOW - 5 * 3600), \
+            mock.patch.object(v1, "branch_leftovers", return_value=([], [], [])), \
+            mock.patch.object(patrol, "work_order_records", return_value=RECORDS), \
+            mock.patch.object(patrol, "running_lands", return_value=set()), \
+            mock.patch.object(patrol, "lane_lines", return_value=[]), \
+            mock.patch.object(patrol, "stalled_work_orders", return_value=[]), \
+            mock.patch.object(patrol, "waiting_reviews", return_value=[]), \
+            mock.patch.object(patrol, "team_idle", return_value=None), \
+            mock.patch.object(patrol, "patrol_squash_held", return_value=[]), \
+            mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value="A · waits for B · -\n"), \
+            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]), \
+            mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 5 * 3600):
+        lines = patrol.findings(team, {}, {}, store, NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]
+
+
+def test_evidence_live_owing_set_member_is_not_stalled():
+    times = {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
+             "B": (True, NOW - 12 * 3600, NOW - 12 * 3600)}
+    lines = stalled_waits(RECORDS, {}, [(["A", "B"], NOW - 10 * 3600, {"A", "B"})],
+                          lambda rec: times[rec["wo"]], NOW)
+
+    assert lines == []
+
+
+@pytest.mark.parametrize("target", [
+    {"wo": "B", "zone": "z", "tree": "/trees/B", "held": {"because": "on hold", "at": "2026-01-01"}},
+    {"wo": "B", "zone": "z", "tree": "/trees/B", "queued": True},
+], ids=["held", "queued"])
+def test_evidence_named_target_waiting_itself_is_not_stalled(target):
+    lines = stalled_waits([RECORDS[0], target], {"A": "waits for B"}, [],
+                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+
+    assert lines == []
+
+
+def test_evidence_ledger_waiter_is_not_named_as_stalled_target():
+    lines = stalled_waits(RECORDS, {"A": "waits for B", "B": "waits for elsewhere"}, [],
+                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+
+    assert lines == []
+
+
+@pytest.mark.parametrize("name,zone,skip", [
+    ("B", "z", frozenset({"B"})),
+    ("B", "orc", frozenset()),
+    ("docs-x", "z", frozenset()),
+    ("revert-x", "z", frozenset()),
+], ids=["live-land", "orchestrator", "docs", "revert"])
+def test_evidence_skipped_named_target_is_not_reported(name, zone, skip):
+    target = {"wo": name, "zone": zone, "tree": "/trees/target"}
+    lines = stalled_waits([RECORDS[0], target], {"A": f"waits for {name}"}, [],
+                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW, skip=skip)
+
+    assert lines == []
+
+
+@pytest.mark.parametrize("name,zone,skip", [
+    ("B", "z", frozenset({"B"})),
+    ("B", "orc", frozenset()),
+    ("docs-x", "z", frozenset()),
+    ("revert-x", "z", frozenset()),
+], ids=["live-land", "orchestrator", "docs", "revert"])
+def test_evidence_skipped_set_member_is_not_reported(name, zone, skip):
+    target = {"wo": name, "zone": zone, "tree": "/trees/target"}
+    lines = stalled_waits([RECORDS[0], target], {}, [(["A", name], NOW - 10 * 3600, {name})],
+                          lambda rec: (False, NOW - 12 * 3600, NOW - 12 * 3600), NOW, skip=skip)
+
+    assert lines == []
+
+
+def test_evidence_glue_returns_empty_for_non_landing_team():
+    with mock.patch.object(Path, "is_dir", return_value=True), \
+            mock.patch.object(v1, "landing", return_value=False), \
+            mock.patch("codeteam2.patrol_stalled_waits.stalled_waits") as check:
+        assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {}, RECORDS,
+                                    frozenset(), frozenset(), NOW) == []
+    check.assert_not_called()
+
+
+def test_evidence_glue_returns_empty_when_land_wo_missing():
+    with mock.patch.object(Path, "is_dir", return_value=False), \
+            mock.patch.object(v1, "landing", return_value=True), \
+            mock.patch("codeteam2.patrol_stalled_waits.stalled_waits") as check:
+        assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {}, RECORDS,
+                                    frozenset(), frozenset(), NOW) == []
+    check.assert_not_called()
+
+
+def test_evidence_set_without_ready_open_member_has_no_finding():
+    lines = stalled_waits(RECORDS, {}, [(["A", "B", "closed"], NOW - 10 * 3600, {"A", "B"})],
+                          lambda rec: (False, NOW - 12 * 3600, NOW - 12 * 3600), NOW)
+
+    assert lines == []
+
+
+def test_evidence_queued_set_member_is_ready_and_not_stalled():
+    records = [{**RECORDS[0], "queued": True}, RECORDS[1]]
+    lines = stalled_waits(records, {}, [(["A", "B"], NOW - 10 * 3600, {"A", "B"})],
+                          lambda rec: (False, NOW - 12 * 3600, NOW - 12 * 3600), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]
+
+
+def test_evidence_quiet_is_called_once_when_target_is_in_two_sets():
+    quiet = mock.Mock(return_value=(False, NOW - 12 * 3600, NOW - 12 * 3600))
+    lines = stalled_waits(RECORDS, {"A": "waits for B"},
+                          [(["A", "B"], NOW - 10 * 3600, {"B"}),
+                           (["A", "B"], NOW - 10 * 3600, {"B"})], quiet, NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    quiet.assert_called_once_with(RECORDS[1])
+
+
+def _evidence_glue(records, lanes, held, texts, rows=()):
+    with mock.patch.object(Path, "is_dir", return_value=True), \
+            mock.patch.object(Path, "stat", side_effect=FileNotFoundError), \
+            mock.patch.object(v1, "landing", return_value=True), \
+            mock.patch.object(v1, "lane_ledger_dir", side_effect=lambda t, n, r: Path("/ledger") / n), \
+            mock.patch.object(v1, "_someone_inside", return_value=False), \
+            mock.patch.object(v1, "_last_activity", return_value=NOW - 12 * 3600), \
+            mock.patch("codeteam2.patrol_stalled_waits._read_text",
+                       side_effect=lambda path: texts.get(path.parent.name, "")), \
+            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=list(rows)), \
+            mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 12 * 3600):
+        return patrol_stalled_waits(SimpleNamespace(root=Path("/team")), lanes, records, held, frozenset(), NOW)
+
+
+def test_evidence_glue_ignores_held_lane_ledger():
+    lines = _evidence_glue(RECORDS, {"z": {}, "held": {}}, frozenset({"held"}),
+                           {"held": "A · waits for B · -\n"})
+
+    assert lines == []
+
+
+def test_evidence_glue_reads_unheld_lane_ledger():
+    lines = _evidence_glue(RECORDS, {"z": {}, "held": {}}, frozenset(),
+                           {"held": "A · waits for B · -\n"})
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+
+
+def test_evidence_glue_excludes_records_from_held_lanes():
+    records = [RECORDS[0], {**RECORDS[1], "zone": "held"}]
+    lines = _evidence_glue(records, {"z": {}, "held": {}}, frozenset({"held"}),
+                           {"z": "A · waits for B · -\n"})
+
+    assert lines == []
+
+
+def test_evidence_glue_excludes_non_waiting_ledger_stage():
+    lines = _evidence_glue(RECORDS, {"z": {}}, frozenset(), {"z": "A · building B · -\n"})
+
+    assert lines == []
+
+
+def test_evidence_glue_skips_missing_target_tree():
+    def is_dir(path):
+        return path != Path("/trees/B")
+
+    with mock.patch.object(Path, "is_dir", is_dir), \
+            mock.patch.object(v1, "landing", return_value=True), \
+            mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
+            mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value="A · waits for B · -\n"), \
+            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]):
+        assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {"z": {}}, RECORDS,
+                                    frozenset(), frozenset(), NOW) == []
+
+
+def test_evidence_glue_uses_newest_request_for_duplicate_sets():
+    newer = dt.datetime.fromtimestamp(NOW - 10 * 3600, dt.timezone.utc).isoformat()
+    older = dt.datetime.fromtimestamp(NOW - 14 * 3600, dt.timezone.utc).isoformat()
+    rows = [
+        {"wo": "B", "state": "findings", "requested": newer, "with": [{"wo": "A"}]},
+        {"wo": "A", "state": "land", "requested": older, "with": [{"wo": "B"}]},
+    ]
+    lines = _evidence_glue(RECORDS, {"z": {}}, frozenset(), {}, rows)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]
+
+
+def test_evidence_glue_ignores_bad_and_unpaired_review_rows():
+    requested = dt.datetime.fromtimestamp(NOW - 10 * 3600, dt.timezone.utc).isoformat()
+    rows = [
+        {"wo": "A", "state": "land", "requested": "not-a-date", "with": [{"wo": "B"}]},
+        {"wo": "A", "state": "land", "requested": requested},
+        {"wo": "B", "state": "findings", "requested": requested, "with": [{"wo": "A"}]},
+    ]
+    lines = _evidence_glue(RECORDS, {"z": {}}, frozenset(), {}, rows)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]

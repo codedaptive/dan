@@ -50,7 +50,7 @@ def _named_waits(records: Mapping[str, Mapping], waits: Mapping[str, str]) -> di
     out: dict[str, set[str]] = {}
     for waiter, text in texts:
         for target in _names(text):
-            if target != waiter and target in records:
+            if target in records:
                 out.setdefault(target, set()).add(waiter)
     return out
 
