@@ -122,6 +122,42 @@ class UpStartTests(unittest.TestCase):
         self.assertEqual(clock.sleeps, [1, 1])
         self.assertEqual(rt.logs, ["start Coord-b waits: a started 0s ago and has not shown its first turn"])
 
+    def test_waiting_start_is_skipped_when_last_observation_shows_session_present(self):
+        clock = Clock()
+        rt = FakeRuntime(clock, views=[
+            {**IDLE_A, "b": ("absent", None, None)},
+            {**TURNED_A, "b": ("idle", None, 1, 0, "t2")},
+        ])
+
+        self.assertEqual(up(rt, clock, {}, ["a", "b"]), [True, False])
+        self.assertEqual(rt.starts, [("a", False, 1000.0, 0)])
+        self.assertEqual(rt.observes, 2)
+        self.assertEqual(len(rt.logs), 2)
+        self.assertIn("Coord-b", rt.logs[1])
+        self.assertIn("already running", rt.logs[1])
+        self.assertIn("idle", rt.logs[1])
+
+    def test_waiting_start_proceeds_when_last_observation_says_absent(self):
+        clock = Clock()
+        rt = FakeRuntime(clock, views=[{**TURNED_A, "b": ("absent", None, None)}])
+
+        self.assertEqual(up(rt, clock, {}, ["a", "b"]), [True, True])
+        self.assertEqual(rt.starts, [("a", False, 1000.0, 0), ("b", False, 1001.0, 1)])
+        self.assertEqual(rt.observes, 1)
+
+    def test_halt_wins_when_waiting_session_is_already_present(self):
+        clock = Clock()
+        rt = FakeRuntime(clock, views=[{**TURNED_A, "b": ("idle", None, 1, 0, "t2")}])
+        rt.team.halted = lambda: clock.t > T0
+        st = {"a": {"starting_at": T0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"}}
+
+        self.assertFalse(up_start(rt, "ws-1", session("b"), st, False, now=clock.now, sleep=clock.sleep))
+        self.assertEqual(rt.starts, [])
+        self.assertEqual(rt.observes, 1)
+        self.assertEqual(len(rt.logs), 2)
+        self.assertIn("Coord-b", rt.logs[1])
+        self.assertIn("HALTED", rt.logs[1])
+
     def test_a_turn_on_a_new_terminal_counts_from_zero(self):
         clock = Clock()
         rt = FakeRuntime(clock, views=[{"a": ("idle", None, 1, 1, "t9")}])
