@@ -136,10 +136,15 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 **Who:** alphaLLM. **Where:** its own clone.
 
-1. Each new origin commit is sent to alphaLLM.
+1. Each new origin commit is sent to alphaLLM (or the team's local validation tier), except when every landing since the last passing run changed neither product code nor a validation test: then no run starts. Changes to other tests and to docs already ran their own tests at G2 (Bob, 2026-11-20, creator #7311, item 5).
 2. If 3 jobs are waiting, the 2 older ones are dropped and the newest is tested.
 3. **G9.** Full build and every test, including slow and validation tests.
-4. Fail: fix forward. `jj bisect run --range <last pass>..<failed>` names the squash that broke it, and a fix work order goes to its zone. Origin is never rolled back.
+4. Fail: fix forward. `jj bisect run --range <last pass>..<failed>` names the squash that broke it, and a fix work order goes to its zone. Origin is never rolled back. Only a real failure (step 5) does this.
+5. **Load failures are not findings** (Bob, 2026-11-20, creator #7311: "v5.5 must never loop the way codegraph did today"; on codeteam-jj and every v5.5 team). Before anything is filed for a failed test (`open_validation_finding`):
+   - **History first.** If the test passed at an earlier validated commit and no landing since touched the test or the code it covers, it is a load failure: nothing is filed and no REQUEST is sent; it is appended to `land/load-failures.jsonl` with the test, the commit, the run's seconds and the load average.
+   - **Else one rerun.** A failed test with no such history is run once more, alone, after the suite ends. Pass: a load failure, as above. Fail again: a real failure, filed as step 4 says.
+   - **Never a hold.** Load failures never hold a promote: a run whose only failures are load failures counts as passed.
+   - **The third load failure** of a test sends its owning zone one request, the only one ever for that test: remove its dependence on time (rule 11: a test proves an outcome, never how fast), for example by waiting on the event rather than a clock. Later load failures of that test go only in the log.
 
 ## 11. Settings
 
