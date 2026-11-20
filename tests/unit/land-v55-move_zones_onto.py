@@ -66,5 +66,25 @@ def test_changed_failure_sends_second_note_and_prints(setup, capsys):
     assert json.loads(path.read_text()) == {"a": "failed: jj rebase exited 1: boom"}
 
 
+def test_same_failure_after_put_off_pass_is_sent_again(setup, capsys):
+    team, jj = setup
+    jj.move_zones.side_effect = [
+        {"zone/a": ZoneMove("failed", {}, None, None, "divergent squash: two commits")},
+        {"zone/a": ZoneMove("later", {}, None, None, None)},
+        {"zone/a": ZoneMove("failed", {}, None, None, "divergent squash: two commits")},
+    ]
+    path = team.dir / "v55-moves.json"
+    cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
+    cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
+    assert json.loads(path.read_text()) == {"a": "later"}
+    cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
+    assert team.notify.call_args_list == [call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")] * 2
+    assert capsys.readouterr().out.splitlines() == [
+        "zone/a: failed: divergent squash: two commits", "zone/a: later, moved at a later pass",
+        "zone/a: failed: divergent squash: two commits",
+    ]
+    assert json.loads(path.read_text()) == {"a": "failed: divergent squash: two commits"}
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

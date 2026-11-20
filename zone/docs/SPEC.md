@@ -26,4 +26,5 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 ## Zone moves after a publish
 
 - A zone whose move onto base failed, a divergent squash included, stays listed for retry and is moved again at each
-  queue-run pass until it moves; the orchestrator hears of each failure once, and again only when the error changes.
+  queue-run pass that gets past its restart and position checks, until it moves. The orchestrator hears of a failure
+  when the record does not already hold that same failure for the zone, so a repeat on the next pass is silent.

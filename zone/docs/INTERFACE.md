@@ -1271,9 +1271,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
     `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`, `"requests"`) and the
     failed ones (a `Divergent` squash included) as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
-    `retry_zone_moves(team)` moves them again at each queue-run pass; a moved zone leaves the record, and an empty
-    record is removed. A failure prints `zone/<zone>: failed: <error>` and sends the orchestrator `NOTE move of
-    zone/<zone> failed: <error>` once per zone and failure: a pass whose failure equals the record's value is silent.
+    `retry_zone_moves(team)` moves them again at each queue-run pass that gets past its restart and position checks; a moved
+    zone leaves the record, and an empty record is removed. A failure prints `zone/<zone>: failed: <error>` and sends
+    the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
+    the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
     When the moves raise after a publish, `publish_landing` replaces the record with `"failed-after-publish"` for every
     zone with a folder.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**

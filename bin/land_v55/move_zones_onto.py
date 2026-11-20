@@ -6,9 +6,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
     """§9.2-9.3: move each of these zones that has a folder onto base and act on each result. Zones the library puts
     off (a held ZIT lock, a request folder on the work) and zones whose move failed (a divergent squash included,
-    kept as "failed: <error>") stay in MOVES_FILE for the next queue-run pass. A failure is printed and sent to the
-    orchestrator as a NOTE once per zone and error: a repeat of the failure the record already holds is silent. Each
-    zone's squash out and its approval are read before the moves."""
+    kept as "failed: <error>") stay in MOVES_FILE for the next queue-run pass that gets past its restart and position
+    checks. A failure is printed and sent to the orchestrator as a NOTE unless the record already holds that same
+    failure for the zone. Each zone's squash out and its approval are read before the moves."""
     path = team.dir / host.MOVES_FILE
     previous = host.json.loads(path.read_text()) if path.is_file() else {}
     folders = {f"zone/{z}": team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
@@ -17,15 +17,11 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
     approved = {key: commit for key, change_id in squashes.items() if (commit := host.approved_commit(team, change_id))}
     kept = {}
     for key, move in host.codeteam_jj.move_zones(team.repo, base, folders, config=cfg, approved=approved).items():
-        zone = key.removeprefix("zone/")
         if move.status in ("later", "requests"):
-            kept[zone] = move.status
+            kept[key.removeprefix("zone/")] = move.status
             print(f"{key}: {move.status}, moved at a later pass")
         elif move.status == "failed":
-            kept[zone] = f"failed: {move.error}"
-            if previous.get(zone) != kept[zone]:
-                print(f"{key}: {kept[zone]}")
-                team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {move.error}")
+            kept[key.removeprefix("zone/")] = _kept_failure(team, key, move.error, previous)
         else:
             print(f"{key}: {move.status}")
             host.report_moved_zone(team, key, move, base, squashes.get(key), cfg)
@@ -33,3 +29,13 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
         host.save_record(path, kept)
     else:
         path.unlink(missing_ok=True)
+
+
+def _kept_failure(team: Team, key: str, error: str, previous: dict) -> str:
+    """The record value for a failed move of key; printed and sent to the orchestrator as a NOTE only when the
+    previous record does not already hold it for that zone."""
+    value = f"failed: {error}"
+    if previous.get(key.removeprefix("zone/")) != value:
+        print(f"{key}: {value}")
+        team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {error}")
+    return value
