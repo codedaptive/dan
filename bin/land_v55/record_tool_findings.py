@@ -35,7 +35,7 @@ def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
     Raises ValueError, before taking the lock, so nothing is written or sent, when the report is not JSON, is not an
     object, has no findings list, holds a finding that is not an object, holds an "error" finding without a str
     rule, kind, path and what and a line that is an int (a bool is not one) or null, or has a covers_nothing that is
-    neither absent or null (no rules) nor a list of objects each with a str rule."""
+    neither absent nor null (no rules) nor a list of objects each with a str rule."""
     errors, rules = _checked(report)
     new = host.append_findings(team, wo, lambda items: _new_rows(team, errors, rules, wo, items))
     m = f"codeteam-land {team.manifest}"

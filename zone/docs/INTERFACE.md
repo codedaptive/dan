@@ -1065,7 +1065,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Errors.** `ValueError`, with nothing written and nothing sent, when the report is not JSON, is not an object, its
     `findings` is not a list, a finding is not an object, or an error finding lacks a str `rule`, `kind`, `path` or
     `what`, or its `line` (the key must be present) is neither an int (a bool is not one) nor null; also when
-    `covers_nothing` is neither absent or null (no rules) nor a list of objects each with a str `rule`.
+    `covers_nothing` is neither absent nor null (no rules) nor a list of objects each with a str `rule`.
   - **Readers.** `findings-count` counts these rows with the reviewers' (by their kind, `security` or any other, raiser
     `Temperare`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
