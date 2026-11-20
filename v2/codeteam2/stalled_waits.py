@@ -59,8 +59,8 @@ def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
     """One line per open work order that others wait for (a ledger row in `waits`, a held record's reason, or the
     ready members of its --with set; `sets` holds (members, requested, the members that owe rework)) and that has
     been quiet for `hours`. A target that waits itself (a ledger waiter, a held or a queued record) is not judged:
-    its own wait is followed instead. quiet(rec) gives (last activity, last commit), or None when the target cannot
-    be judged; it is called at most once per record.
+    its own wait is followed instead (a set member that owes rework is judged even when held). quiet(rec) gives
+    (last activity, last commit), or None when the target cannot be judged; it is called at most once per record.
     The line carries no changing number, so patrol.record reports it once."""
     by_wo = {r["wo"]: r for r in records}
     cache: dict[str, tuple[float, float] | None] = {}

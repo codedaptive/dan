@@ -1,6 +1,6 @@
-"""The patrol's STALLED WAIT check: reads the lane ledgers, the open work-order records, the Stage 3 review rows and
-each target's tree, and gives stalled_waits what it read, under the patrol's rule that one check never fails the
-patrol.
+"""The patrol's STALLED WAIT check: reads the lane ledgers, the Stage 3 review rows and each target's tree, takes
+the open work-order records the patrol already read, and gives stalled_waits what it has, under the patrol's rule
+that one check never fails the patrol.
 """
 import datetime as dt
 import json
