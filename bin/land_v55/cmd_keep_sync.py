@@ -1,7 +1,8 @@
 """keep-sync: fast-forward a branch_keep branch (never the base) to origin's copy, through the reference guard.
 
-A kept branch is one the team keeps beside the landing flow (the manifest's branch_keep), so nothing else moves it to
-match origin. The move is a plain fast-forward under the queue's lock; anything that is not one is refused and leaves
+A kept branch is one the team keeps beside the landing flow (the manifest's branch_keep): no landing moves it, and
+the guard does not hold it, so this is the codeteam-land command that brings it to origin's copy. The move is a plain
+fast-forward under the team's lock; anything that is not one is refused and leaves
 the branch as it was. The guard is regenerated from the manifest just before the move: a hook written while this
 branch was the base still guards it and would refuse the move, and regenerating keeps the current base guarded.
 """
