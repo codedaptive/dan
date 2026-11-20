@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Provenance trailers on every commit an agent makes (Bob, 2026-10-31: "make sure it always happens and the
-models don't cheat"). Mechanical: no agent writes or sees any of it.
+"""Provenance trailers on every commit an agent makes, except in a Backporter session (Bob, 2026-10-31: "make sure
+it always happens and the models don't cheat"). Mechanical: no agent writes or sees any of it.
 
 PostToolUse Edit|Write|MultiEdit|NotebookEdit  records who edited which file: the agent type, its model (from its
     agent file) and the effort level Claude Code reports, in <git dir>/codeteam-provenance.jsonl. Prints nothing.
-PreToolUse Bash, on a `git commit`  rewrites the command to add, for each distinct (agent, model, effort) that
-    edited files still uncommitted in that worktree, the trailers
+PreToolUse Bash, on a `git commit` outside a Backporter session  rewrites the command to add, for each distinct
+    (agent, model, effort) that edited files still uncommitted in that worktree, the trailers
         Agent: <agent type>   Model: <model>   Effort: <level>
     plus `Worktree: <branch>` (codeteam's accept carries these into the squash, beside Request:).
 PostToolUse Bash, after a `git commit`  drops the records of files that are no longer uncommitted.
@@ -18,6 +18,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import code_only
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+# A Backporter's commits are public release commits and carry plain messages, so they get no trailers. Both launchers
+# set CODETEAM_SESSION to the assistant's manifest name (v1 bin/codeteam write_launch_script, v2 v2/codeteam2/team.py
+# Team.sessions/launch), which is "Backporter" in moot, mortar and temperare (Orc-Codeteam-jj #6183).
+BACKPORTER = "Backporter"
 # `git [options] commit`: the subcommand commit itself, never commit-tree or commit-graph. A rewrite of
 # `git commit-tree <tree> -p <parent> -m ...` spliced the trailers into it and ran a porcelain commit under the
 # session's name instead (Orc-Codegraph #4614, D549: an upstream PR lead's commit, then mirrored by the backup).
@@ -136,6 +140,8 @@ def main():
             fh.write(json.dumps(rec) + "\n")
         return 0
     if tool != "Bash" or not is_commit(inp.get("command", "")):
+        return 0
+    if ev == "PreToolUse" and os.environ.get("CODETEAM_SESSION") == BACKPORTER:
         return 0
     cmd = inp["command"]; wd = commit_dir(cmd, cwd); gd, top = gitdir_of(wd)
     if not gd: return 0
