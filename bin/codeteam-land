@@ -6800,11 +6800,12 @@ def cmd_migrate(team, a):
                 git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), env=env)
                 n += 1
             elif (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists():
-                # only a revert that stopped on a conflict is in progress and has a MERGE_MSG; the lead finishes it
-                # from the work order's message, put in place of git's, which quotes the historical title
+                # REVERT_HEAD is in the tree's git dir: the revert stopped and is still in progress for its lead, who
+                # finishes it from the work order's message, put in place of git's, which quotes the historical title
                 (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")).write_text(
                     reland_message(wo))
-                bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
+                bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with its revert in progress; "
+                           f"the tree is left mid-revert for its lead")
             else:
                 # the revert never started (an unknown commit, say): nothing is in progress, so no message to write
                 bad.append(f"{wo}: git revert could not start re-applying {orig[:10]} (exit {r.returncode}); "

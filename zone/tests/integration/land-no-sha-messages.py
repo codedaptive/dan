@@ -124,15 +124,16 @@ def test_reland_conflict_leaves_work_order_message_not_git_title():
         merge_msg.write_text(GIT_REVERT_BODY)
         revert_head = Path(tmp) / "REVERT_HEAD"
         revert_head.write_text(SHA1 + "\n")
+        tree = str(team.root / "v2-reland-a-1")
         calls = []
         def git(repo, *args, **kwargs):
             calls.append(args)
             return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
-            if args == ("rev-parse", "--git-path", "MERGE_MSG"):
-                return str(merge_msg)
-            if args == ("rev-parse", "--git-path", "REVERT_HEAD"):
-                return str(revert_head)
+            # Only the reland tree's git dir holds the revert in progress; any other repo's has neither file.
+            if args[:2] == ("rev-parse", "--git-path"):
+                return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == tree
+                           else Path(tmp) / "other-git-dir" / args[2])
             return "/common" if "--git-common-dir" in args else "tip"
         def cut_tree(team, zone, wo, staff_as_orc=False):
             team.save_wo({"wo": wo, "tree": str(team.root / wo)})
@@ -148,7 +149,8 @@ def test_reland_conflict_leaves_work_order_message_not_git_title():
                 assert exc.code == cl.REFUSED
             else:
                 raise AssertionError("conflicting revert did not exit REFUSED")
-        assert "v2-reland-a-1: re-applying 1111111111 conflicts" in output.getvalue()
+        assert ("v2-reland-a-1: re-applying 1111111111 stopped (exit 1) with its revert in progress; "
+                "the tree is left mid-revert for its lead") in output.getvalue().splitlines()
         assert not any(args[:2] == ("commit", "--amend") for args in calls)
         message = merge_msg.read_text()
         assert message == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n", repr(message)
@@ -167,10 +169,15 @@ def test_reland_revert_that_never_starts_writes_no_merge_msg():
             calls.append(args)
             return SimpleNamespace(returncode=128 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
-            if args == ("rev-parse", "--git-path", "MERGE_MSG"):
-                return str(merge_msg)
-            if args == ("rev-parse", "--git-path", "REVERT_HEAD"):
-                return str(revert_head)
+            # The reland tree's git dir: no revert in progress there. Another repo's dir holds one, so a lookup in
+            # the wrong repo would take the conflict branch.
+            if args[:2] == ("rev-parse", "--git-path"):
+                if repo == str(tree):
+                    return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]])
+                other = Path(tmp) / "other-git-dir"
+                other.mkdir(exist_ok=True)
+                (other / "REVERT_HEAD").write_text(SHA1 + "\n")
+                return str(other / args[2])
             return "/common" if "--git-common-dir" in args else "tip"
         def cut_tree(team, zone, wo, staff_as_orc=False):
             team.save_wo({"wo": wo, "tree": str(tree)})
