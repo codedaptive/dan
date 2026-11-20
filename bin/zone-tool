@@ -1119,7 +1119,7 @@ def cmd_test_one(args):
     MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
     Every pytest file planned (a .py given as DIR or owned) runs in one pytest process, at the first file's place, with
     --continue-on-collection-errors when there are two or more; a folder, script or .sh is a process of its own. Each
-    ends with one ok or FAIL line carrying its wall seconds.
+    that counts ends with one ok or FAIL line carrying its wall seconds (a pytest run that ran no test prints neither).
     Exit 1 if any test failed, else 0. The paths, the children's command and environment, and the run and its
     report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names

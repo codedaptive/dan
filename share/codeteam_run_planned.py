@@ -5,8 +5,8 @@ planned, files in planned order: one process start instead of one per file. One 
 more as `<pytest> --continue-on-collection-errors <files>`, so one file that fails to import does not hide the rest. A
 "py" folder is its own pytest run, a "script" run `<python> <path>`, anything else `bash <path>`, in planned order.
 
-Each run is one leg with one ok or FAIL line, ending with its wall seconds so a slow report can be put down to a leg.
-A pytest leg that ran no test (lane_leg_ran: exit 5, or exit 0 with output that says no test ran, such as every test
+Each run is one leg; a leg that counts prints one ok or FAIL line, ending with its wall seconds so a slow report can
+be put down to a leg. A pytest leg that ran no test (lane_leg_ran: exit 5, or exit 0 with output that says no test ran, such as every test
 skipped) is not a failure and not a pass. pytest's output is echoed line by line as it arrives, so the parent's hang
 watch sees it move. A batch of files is labelled by its file count, or when it fails by the files its FAILED and ERROR
 lines name.
