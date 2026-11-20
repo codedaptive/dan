@@ -64,6 +64,10 @@ def kong_text(codeteam, role_team):
 
 @pytest.fixture
 def zone_text(codeteam, role_team, monkeypatch):
+    return render_zone(codeteam, role_team, monkeypatch)
+
+
+def render_zone(codeteam, role_team, monkeypatch):
     role_team.lane_channel = lambda name: role_team.root / name / "channel"
     role_team.lane_class_of = lambda name: ("", "", "coder")
     role_team.unit_wt = lambda name, feature: role_team.root / name / feature
@@ -109,7 +113,9 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
         "including a fix-forward for a comment or doc finding",
         "a directive comment (a lint allow, a type-checker or formatter pragma, a shebang) is code",
         "is not comment-only, since its words govern work",
-        "one comment-integrity run makes the edit in its request folder, and the change goes up as SPEC v5.5 §4 step 5 says",
+        "one comment-integrity run makes the edit in its request folder, and you commit the change yourself, in that request folder",
+        "It goes up the normal v5.5 road (SPEC v5.5 §4 step 5)",
+        "`doc-fix` is Kong's own, for his findings only: never use it for a comment-only request.",
         "the lead's Kong check (`spec-guard-check`) does not run",
         "G1 and G2 do not run, nor G1 again at the join",
         "A comment-integrity FAIL, a join conflict, or a G4 failure traced to the change makes it an ordinary request",
@@ -123,12 +129,16 @@ def test_v55_zone_comment_only_route_text(zone_text, required):
     assert required in zone_text
 
 
-def test_v55_zone_comment_only_route_leaves_commit_to_spec(zone_text):
+def test_v55_zone_comment_only_route_coordinator_commits_and_doc_fix_is_kongs(zone_text):
     paragraph = next(
         line for line in zone_text.splitlines() if "A comment-only request does not go through the crew" in line
     )
-    assert "doc-fix" not in paragraph
-    assert "commit" not in paragraph
+    assert "you commit the change yourself, in that request folder" in paragraph
+    assert "goes up as SPEC v5.5 §4 step 5 says" not in paragraph
+    assert paragraph.count("doc-fix") == 1
+    sentences = [s for s in paragraph.split(". ") if "doc-fix" in s]
+    assert len(sentences) == 1
+    assert sentences[0].startswith("`doc-fix` is Kong's own, for his findings only")
 
 
 def test_v55_zone_comment_only_route_in_step_one(zone_text):
@@ -233,3 +243,44 @@ def test_v54_kong_renders_legacy_landing_template(codeteam, role_team):
     text = (role_team.home / "roles" / "Kong.md").read_text()
     assert "Stage 3: review before landing" in text
     assert "comment-integrity subagent" not in text
+    assert "Except a spec or rule finding (below), a comment, doc or test-group finding is not recorded" in text
+    assert (
+        "a test moved into the unit group, a role text under `roles/`, which the code reads); record that as a code "
+        "finding (D574, D576): it goes back." in text
+    )
+    assert (
+        "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+        "not send the work order back: revert your own edit to that file, run "
+        "`/fixture/tools/bin/codeteam-land /fixture/team.toml doc-fix <wo> -m <message>` again for your other fixes, "
+        "and record the finding with "
+        "`/fixture/tools/bin/codeteam-land /fixture/team.toml finding` after the work order lands, as a fix-forward "
+        "for the file's owner." in text
+    )
+    assert "after publish" not in text
+    assert "or a spec or rule `.md` file under `docs/design/` or `rules/`); record that as a code finding" not in text
+    assert "{{" not in text
+
+
+def test_v5_zone_doc_fix_refuses_role_and_spec_text(codeteam, role_team, monkeypatch):
+    role_team.m = {"land": {"enabled": True}}
+    text = render_zone(codeteam, role_team, monkeypatch)
+    assert "Except a spec or rule finding (below), Kong fixes comment, doc and test-group findings himself" in text
+    assert (
+        "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
+        "group, a role text under `roles/`, which the code reads): Kong records a finding in one of those as a code "
+        "finding, and it comes back to you." in text
+    )
+    assert (
+        "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+        "not send the work order back: Kong reverts his own edit to that file, runs "
+        "`/fixture/tools/bin/codeteam-land /fixture/team.toml doc-fix` again for his other fixes, and records the "
+        "finding with "
+        "`/fixture/tools/bin/codeteam-land /fixture/team.toml finding` after the work order lands, as a fix-forward "
+        "for the file's owner." in text
+    )
+    assert "after publish" not in text
+    assert (
+        "or a spec or rule `.md` file under `docs/design/` or `rules/`): Kong records a finding in one of those as a "
+        "code finding" not in text
+    )
+    assert "{{" not in text
