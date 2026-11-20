@@ -583,8 +583,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 
 ## bin/codeteam-land: a queued work order whose branch moved (v5.4 Stage 4, `land`, `finding`)
 
-- `land` queues each member's tip, its branch head at that moment. Stage 4 merges those tips and then deletes the
-  branches, so a commit made after queueing would be lost. A member has moved when `refs/heads/<branch>` (its
+- `land` queues each member's tip, its branch head at that moment. Stage 4 merges those tips, so a commit made after
+  queueing would not land. A member has moved when `refs/heads/<branch>` (its
   record's `branch`) resolves to a commit other than its queued tip; a record with no branch, or a branch git cannot
   resolve, is not moved (`share/lane_branch_head.py`, `share/lane_moved_tips.py`, `share/lane_entry_moved.py`).
 - **Stage 4 (`land_entry`):** a current entry reviewed `land` with a moved member is held, not landed: `"hold": true`
@@ -593,6 +593,11 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   <wo>.`), stderr names each moved member as `<wo> <tip 10> -> <head 10>` and `land-cancel <entry wo>, then land
   <entry wo>`, and it returns REFUSED (5) with nothing merged and no branch deleted (`share/lane_hold_moved.py`,
   `share/lane_entry_refused.py`).
+- **Cleanup after the merge (`cleanup_landing`, `share/lane_cleanup_landing.py`):** the branch is deleted with
+  `git update-ref -d refs/heads/<branch> <tip>`, so only while it still points at the queued tip, then the tree is
+  removed. A branch that moved after the guard keeps its branch and tree: `rec["kept_branch"] = {tip, head}` is
+  written to `<wo>.landed.json`, the zone gets one NOTE to land the later commits in a new work order, and the landing
+  is still recorded at the queued tip (`refs/landed/<wo>`).
 - **queue-run (`advance_queue`):** before it picks the next entry or batch, it holds the same way every current,
   unheld entry reviewed `land` that owes the integration step and has a moved member, so it never enters a batch and
   the rest of the batch lands (`share/lane_hold_moved_owed.py`). A held entry is not picked again, so the NOTE goes

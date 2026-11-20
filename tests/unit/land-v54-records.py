@@ -90,7 +90,7 @@ def test_landing_keeps_stage2_records_before_tree_cleanup():
         team.save_wo(rec)
         entry = {"wo": "w", "tip": "T", "base": "B", "zones": ["A"]}
 
-        def cleanup(team, rec):
+        def cleanup(team, rec, tip):
             source.unlink()
 
         with patch.object(cl, "git"), patch.object(cl, "cleanup_landing", side_effect=cleanup):

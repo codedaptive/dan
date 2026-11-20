@@ -1,7 +1,7 @@
 """lane_hold_moved: hold a v5.4 queue entry whose members' branches moved past their queued tips.
 
-Stage 4 merges the queued tips and then deletes each branch, so a commit made after `land` queued the entry would be
-dropped from the branch. The entry is held instead (ready_batch skips a held entry, so the NOTE goes once) and each
+Stage 4 merges the queued tips, so a commit made after `land` queued the entry would not land and its branch would
+no longer match the entry. The entry is held instead (ready_batch skips a held entry, so the NOTE goes once) and each
 moved member's zone is told to cancel the entry and land again.
 """
 import json
