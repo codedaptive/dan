@@ -1,0 +1,90 @@
+"""STALLED WAIT: an open work order others wait for, which has had no lead and no commit for hours (moot's Rust-half
+--with set, 2026-11-20: member AriaMcpKit had no lead for about 36 h while the others sat "waiting for" it, and
+nothing reported it). Pure: patrol_stalled_waits reads the team and passes what it read.
+"""
+import re
+from collections.abc import Callable, Iterable, Mapping
+
+# Twice REVIEW_WAIT_H and four times v1.PATROL_DEAD_MIN: a lead between units or a coordinator's short break never
+# trips it, while a target left without a lead is caught the same working day (the moot case ran 36 h).
+STALLED_WAIT_H = 4
+
+# lane_work's token pattern, so a trailing "." stays in the token ("waits for B." names "B."), as in v1.
+_TOKEN = re.compile(r"[A-Za-z0-9._-]+")
+
+Quiet = Callable[[Mapping], tuple[float, float] | None]
+
+
+def _skipped(rec: Mapping, skip: frozenset) -> bool:
+    """The same skips as patrol.stalled_work_orders: a live land, the orchestrator's zone, docs and reverts."""
+    return rec["wo"] in skip or rec["zone"] == "orc" or rec["wo"].startswith(("docs-", "revert-"))
+
+
+def _named_waits(records: Mapping[str, Mapping], waits: Mapping[str, str]) -> dict[str, set[str]]:
+    """target wo -> the ledger rows and held records whose text names it."""
+    texts = list(waits.items())
+    texts += [(wo, rec["held"].get("because") or "") for wo, rec in records.items() if rec.get("held")]
+    out: dict[str, set[str]] = {}
+    for waiter, text in texts:
+        for target in set(_TOKEN.findall(text)):
+            if target != waiter and target in records:
+                out.setdefault(target, set()).add(waiter)
+    return out
+
+
+def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str], float, Iterable[str]]],
+               quiet: Quiet, now: float, skip: frozenset, hours: float) -> dict[str, set[str]]:
+    """target wo -> the ready members of a --with set it belongs to, for each member that owes rework (`owing`) and
+    has made no commit since the request. A member that owes none is ready: its last commit rightly stays before the
+    request. Its own hold does not excuse a member: in the moot case every member carried a hold reason."""
+    out: dict[str, set[str]] = {}
+    for members, requested, owing in sets:
+        open_ = [records[m] for m in members if m in records]
+        owes = {r["wo"] for r in open_ if not r.get("queued")} & set(owing)
+        ready = {r["wo"] for r in open_ if r["wo"] not in owes or (quiet(r) or (0.0, 0.0))[1] > requested}
+        if not ready:
+            continue
+        for rec in open_:
+            if rec["wo"] not in owes or _skipped(rec, skip):
+                continue
+            q = quiet(rec)
+            if q is not None and q[1] <= requested and now - q[0] >= hours * 3600:
+                out.setdefault(rec["wo"], set()).update(ready)
+    return out
+
+
+def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
+                  sets: Iterable[tuple[Iterable[str], float, Iterable[str]]], quiet: Quiet, now: float, *,
+                  skip: frozenset = frozenset(), hours: float = STALLED_WAIT_H) -> list[str]:
+    """One line per open work order that others wait for (a ledger row in `waits`, a held record's reason, or the
+    ready members of its --with set; `sets` holds (members, requested, the members that owe rework)) and that has
+    been quiet for `hours`. A target that waits itself (a ledger waiter, a held or a queued record) is not judged:
+    its own wait is followed instead. quiet(rec) gives (last activity, last commit), or None when the target cannot
+    be judged; it is called at most once per record.
+    The line carries no changing number, so patrol.record reports it once."""
+    by_wo = {r["wo"]: r for r in records}
+    cache: dict[str, tuple[float, float] | None] = {}
+
+    def once(rec: Mapping) -> tuple[float, float] | None:
+        if rec["wo"] not in cache:
+            cache[rec["wo"]] = quiet(rec)
+        return cache[rec["wo"]]
+
+    waiting = set(waits) | {wo for wo, r in by_wo.items() if r.get("held") or r.get("queued")}
+    found: dict[str, set[str]] = {}
+    for target, waiters in _named_waits(by_wo, waits).items():
+        rec = by_wo[target]
+        if target in waiting or _skipped(rec, skip):
+            continue
+        q = once(rec)
+        if q is not None and now - q[0] >= hours * 3600:
+            found.setdefault(target, set()).update(waiters)
+    for target, waiters in _set_waits(by_wo, sets, once, now, skip, hours).items():
+        found.setdefault(target, set()).update(waiters)
+    out = []
+    for target in sorted(found):
+        rec = by_wo[target]
+        out.append(f"{rec['zone']}: STALLED WAIT on {target}: {', '.join(sorted(found[target]))} wait for it, and it "
+                   f"has had no lead and no commit for over {hours} h ({rec['tree']}). Give it a lead, or tell what "
+                   "waits for it why not.")
+    return out

@@ -20,7 +20,7 @@ as a library) and replaces the runtime with herdr:
 | Lane cap and swap | cron `wake` on guessed idleness | the loop, on real state: wake for mail within the cap; at the cap, /exit a lane idle for `swap_idle_min` with nothing waiting (mail waiting behind a no-turn episode does not count; DECISIONS 106), passing over a lane Bob put on hold (`team/held/<key>`) or one whose pane shows a subagent's view or unsent text in its input box (it keeps its slot; the next idle lane goes) |
 | Idle sessions | tick: /compact at 3 h, /exit at 6 h | /exit after `idle_exit_h` (6) with nothing waiting (mail waiting behind a no-turn episode does not count), never the orchestrator or a designer, nor a session Bob put on hold (`team/held/<key>`) or one whose pane shows a subagent's view or unsent text in its input box; a session idle 50-58 min with at least 150k tokens of context and nothing waiting gets /refocus, /prepare-for-compact, /compact and /recover-from-compact while its cache is warm (DECISIONS 274); below that, Claude Code's own idle compaction at 55 min |
 | Stuck agents | patrol, after the fact | blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification, once; an API error ending a turn: reported once |
-| Patrol (idle/asleep lanes with work, dead leads, serial leads, branches) | cron every 30 min, a REQUEST that wakes the orchestrator | v1's same checks from the loop every `patrol_min`; findings ride along with the orchestrator's next prompt and show on the board, never waking it |
+| Patrol (idle/asleep lanes with work, dead leads, serial leads, branches, stalled waits) | cron every 30 min, a REQUEST that wakes the orchestrator | v1's same checks from the loop every `patrol_min`, plus v2's own STALLED WAIT (a work order others wait for, with no lead and no commit for 4 h); findings ride along with the orchestrator's next prompt and show on the board; only the kinds in `patrol.WAKES` (stalled work orders and waits, idle or asleep lanes with work, dead leads, waiting reviews, a team idle with work, held squashes) wake it |
 | Rate limits | typed resume lines after a backoff | Claude Code's own unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) |
 | Crash and reboot | cron, PID registry | v1's cron `wake` runs `codeteam2 ensure-loop` every minute for an up team: it starts herdr's server and the loop if they are down; the plugin's startup hook tries to bring back configured autostart teams that were up |
 | Compaction | `codeteam compact-now` typing /compact | the hook queues `/compact` and the resume line; the loop types each when idle |
@@ -99,6 +99,7 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `codeteam2/scheduler.py`: layout in herdr, and the loop (`plan()` holds its rules as a pure function).
 - `codeteam2/screen.py`: reading a session's screen: unsent text in its input box, an API error.
 - `codeteam2/patrol.py`: v1's patrol checks, run by the loop.
+- `codeteam2/stalled_waits.py`: the STALLED WAIT rule (pure); `codeteam2/patrol_stalled_waits.py` reads the team for it.
 - `codeteam2/cli.py`: the commands. `codeteam2/plugin.py` and `plugin/`: the herdr plugin.
 - `tests/test_v2.py`: the loop's rules, the loop against a fake herdr, the plugin, the store, launch
   parity with v1, the role rewrites, the entry point.

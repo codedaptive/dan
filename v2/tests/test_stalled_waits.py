@@ -1,0 +1,100 @@
+"""Unit tests for stalled-wait detection and its patrol adapter."""
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2 import patrol  # noqa: E402
+from codeteam2.stalled_waits import stalled_waits  # noqa: E402
+from codeteam2.patrol_stalled_waits import patrol_stalled_waits  # noqa: E402
+from codeteam2.team import v1  # noqa: E402
+
+
+NOW = 1_000_000.0
+RECORDS = [
+    {"wo": "A", "zone": "z", "tree": "/trees/A"},
+    {"wo": "B", "zone": "z", "tree": "/trees/B"},
+]
+
+
+def test_stalled_target_names_target_and_wakes_patrol():
+    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
+                          lambda rec: (NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]
+    assert "STALLED WAIT on A" not in lines[0]
+    assert any(w in lines[0] for w in patrol.WAKES)
+
+
+def test_recent_activity_does_not_report_target():
+    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
+                          lambda rec: (NOW - 30 * 60, NOW - 30 * 60), NOW)
+
+    assert lines == []
+
+
+def test_unjudgeable_target_is_not_reported():
+    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [], lambda rec: None, NOW)
+
+    assert lines == []
+
+
+def test_set_reports_held_stalled_member_with_ready_members_as_waiters():
+    records = [
+        {"wo": name, "zone": "z", "tree": f"/trees/{name}",
+         "held": {"because": "waits for the Rust-half set", "at": "2026-01-01T00:00:00+00:00"}}
+        for name in ("A", "B", "C")
+    ]
+    times = {
+        "A": (NOW - 8 * 3600, NOW - 8 * 3600),
+        "B": (NOW - 7 * 3600, NOW - 7 * 3600),
+        "C": (NOW - 12 * 3600, NOW - 12 * 3600),
+    }
+
+    lines = stalled_waits(records, {}, [(["A", "B", "C"], NOW - 10 * 3600, {"C"})],
+                          lambda rec: times[rec["wo"]], NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on C:")
+    assert "A, B wait for it" in lines[0]
+    assert "STALLED WAIT on A" not in lines[0]
+    assert "STALLED WAIT on B" not in lines[0]
+
+
+def test_set_member_without_findings_is_not_reported():
+    records = [
+        {"wo": name, "zone": "z", "tree": f"/trees/{name}"}
+        for name in ("A", "B", "C")
+    ]
+    times = {
+        "A": (NOW - 12 * 3600, NOW - 12 * 3600),
+        "B": (NOW - 12 * 3600, NOW - 12 * 3600),
+        "C": (NOW - 9 * 3600, NOW - 9 * 3600),
+    }
+
+    lines = stalled_waits(records, {}, [(["A", "B", "C"], NOW - 10 * 3600, {"C"})],
+                          lambda rec: times[rec["wo"]], NOW)
+
+    assert lines == []
+
+
+def test_patrol_glue_reads_ledger_and_reports_stalled_target():
+    t = SimpleNamespace(root=Path("/team"))
+    with mock.patch.object(Path, "is_dir", return_value=True), \
+            mock.patch.object(Path, "stat", side_effect=FileNotFoundError), \
+            mock.patch.object(v1, "landing", return_value=True), \
+            mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
+            mock.patch.object(v1, "_someone_inside", return_value=False), \
+            mock.patch.object(v1, "_last_activity", return_value=NOW - 5 * 3600), \
+            mock.patch.object(patrol, "last_promote", return_value=0.0), \
+            mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value="A · waits for B · -\n"), \
+            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]), \
+            mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 5 * 3600):
+        lines = patrol_stalled_waits(t, {"z": {}}, RECORDS, frozenset(), frozenset(), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]

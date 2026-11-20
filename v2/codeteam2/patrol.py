@@ -1,11 +1,12 @@
 """codeteam v1's patrol, run by the v2 loop: what the orchestrator would otherwise learn only by asking.
 
-The checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`), plus the
+Most checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`), plus the
 landing tool's open work-order records, read once a round, whose live trees count as a lane's running leads (D590),
-and the land checks read codeteam-land's records; a session's state comes from herdr, not v1's guesses. Findings are
-recorded in team/v2/patrol.json, shown by `codeteam2 status` and the board, and the new ones ride along with the
-orchestrator's next prompt instead of waking it (spend analysis, 2026-10-25: Opus request leads
-waited 276 h in total; report stalls without waking the orchestrator each time).
+and the land checks read codeteam-land's records; STALLED WAIT (patrol_stalled_waits) is v2's own. A session's state
+comes from herdr, not v1's guesses. Findings are recorded in team/v2/patrol.json, shown by `codeteam2 status` and the
+board; the new ones ride along with the orchestrator's next prompt, and only those whose kind is in WAKES wake it
+(spend analysis, 2026-10-25: Opus request leads waited 276 h in total; report stalls without waking the orchestrator
+each time).
 """
 import json
 import os
@@ -16,6 +17,7 @@ from .lane_lines import READY, lane_lines
 from .own_since import own_since
 from .own_work_time import own_work_time
 from .patrol_squash_held import patrol_squash_held
+from .patrol_stalled_waits import patrol_stalled_waits
 from .team_idle import team_idle
 from .work_order_records import work_order_records
 
@@ -29,7 +31,7 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
 REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
-         "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD")      # findings that wake the orchestrator
+         "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD", "STALLED WAIT")      # findings that wake the orchestrator
 
 
 # Free space on the machine's data volume, every team's builds and shells on it (moot #3885, 2026-11-11: it filled
@@ -193,7 +195,7 @@ def findings(team, status, st, store, now=None):
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
     holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
-    to every lane's lines and to the stalled check (D590); a failed read gives none."""
+    to every lane's lines, to the stalled check (D590) and to the stalled-wait check; a failed read gives none."""
     from .team import v1
     now = now or time.time()
     t, tj = team.t, team.team_json()
@@ -209,6 +211,12 @@ def findings(team, status, st, store, now=None):
             records = work_order_records(t.root / "land")
     except Exception:      # a patrol never fails on one check
         pass
+    landing = frozenset()
+    try:
+        if (t.root / "land" / "wo").is_dir():
+            landing = frozenset(running_lands(team.manifest))
+    except Exception:      # a patrol never fails on one check
+        pass
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
@@ -216,10 +224,11 @@ def findings(team, status, st, store, now=None):
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
-                                         landing=running_lands(team.manifest), lab=bool(getattr(t, "lab", False)),
+                                         landing=landing, lab=bool(getattr(t, "lab", False)),
                                          held=held, records=records)
     except Exception:      # a patrol never fails on one check
         pass
+    flags += patrol_stalled_waits(t, tj["lanes"], records, held, landing, now)
     try:
         flags += waiting_reviews(t.root / "land", now)
     except Exception:      # a patrol never fails on one check
