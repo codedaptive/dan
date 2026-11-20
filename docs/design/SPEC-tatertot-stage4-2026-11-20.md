@@ -99,14 +99,16 @@ fields its agent hands back. The fields, for the count:
 
 | Agent | Its return must hold |
 |---|---|
-| `test-runner` | one receipt per command briefed: the command and its exit code |
+| `test-runner` | per command briefed: the command, PASS or FAIL, the counts and the receipt path (`test-runner.md`) |
 | `change-reviewer` | `PASS` or `FAIL` |
 | `preflight-checker` | `GREEN`, `AMBER` or `RED` |
 | `comment-integrity` | `PASS`, `FIXED` or `FAIL` |
 | `spec-guard-check` | `CLEAR` or findings |
 | `request-lead` | the commit, or the reason it has none |
 
-The lane takes the exact shape from each agent's own file and says where a file names a different one. The count,
+The lane takes the exact shape from each agent's own file and says where a file names a different one; where they
+differ, the agent file governs, since it is what the agent was told to return (the first count, cli's
+tt4-return-fields, found the test-runner row here asked for an exit code its file never asks for). The count,
 by agent and by day, goes in one report under its `ledger/reports/`.
 
 **Then, only if the count is not zero:** a PostToolUse hook on `Agent` adds one line to the tool result its parent
