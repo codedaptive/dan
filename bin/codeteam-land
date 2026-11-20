@@ -201,8 +201,10 @@ from codeteam_move_doc_fix_tip import move_doc_fix_tip
 from codeteam_doc_fix_message import doc_fix_message
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
-from lane_moved_tips import lane_moved_tips
 from lane_branch_head import lane_branch_head
+from lane_entry_moved import lane_entry_moved
+from lane_hold_moved import lane_hold_moved
+from lane_review_features import lane_review_features
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -2047,8 +2049,7 @@ def _refuse_unlandable_set(team: Team, names: list[str]) -> list[dict]:
         die("a work order occurs more than once in the landing set")
     for wo in names:
         if p := entry_path(team, wo):
-            moved = lane_moved_tips(entry_members(json.loads(p.read_text())),
-                                    lambda w: lane_branch_head(team.repo, team.wo(w).get("branch")))
+            moved = lane_entry_moved(team, entry_members(json.loads(p.read_text())), lane_branch_head)
             die(f"{wo} is already queued" + "".join(
                 f"; {w}'s branch moved past the queued tip ({tip[:10]} -> {head[:10]}): land-cancel {wo}, then land {wo}"
                 for w, head, tip in moved))
@@ -3407,10 +3408,8 @@ def cmd_finding(team, a):
     in_feature, pending = finding_work_orders(team, a.feature, a.wo or [], me)
     backlog = backlog_finding(team, a, me)
     if not in_feature and not backlog:
-        rows = review_records(team)
-        die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)" + "".join(
-            f"; {wo} is under review in feature {row.get('feature', wo)}" for wo in a.wo or []
-            if (row := rows.get(wo)) and row["state"] == "pending" and row.get("feature", wo) != a.feature))
+        die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)"
+            + lane_review_features(review_records(team), a.wo or [], a.feature))
     if a.same_as:
         agree_finding(team, a.feature, a.same_as, me)
         return
@@ -4000,19 +3999,9 @@ def land_entry(team: Team, p: Path) -> int:
         print(f"{entry['wo']}: Stage 3 review is not land", file=sys.stderr)
         return REFUSED
     members = entry_members(entry)
+    if lane_hold_moved(team, p, entry, members, zone_session, lane_branch_head):
+        return REFUSED                  # advance_queue holds such entries first; this catches a move during a batch run
     recs = {wo: team.wo(wo) for wo, _ in members}
-    moved = lane_moved_tips(members, lambda wo: lane_branch_head(team.repo, recs[wo].get("branch")))
-    if moved:                           # held, so ready_batch skips it and the NOTE goes once
-        entry["hold"] = True
-        p.write_text(json.dumps(entry, indent=1) + "\n")
-        for wo, head, tip in moved:
-            team.notify(zone_session(team, recs[wo]["zone"]), "NOTE",
-                        f"{wo}: its branch moved past the tip queued for landing ({tip[:10]} -> {head[:10]}), so its "
-                        f"queue entry is held. To land the new commits: land-cancel {wo}, then land {wo}.")
-        print(f"{entry['wo']}: held; branches moved past their queued tips: "
-              + ", ".join(f"{wo} {tip[:10]} -> {head[:10]}" for wo, head, tip in moved)
-              + f"; land-cancel {entry['wo']}, then land {entry['wo']}", file=sys.stderr)
-        return REFUSED
     refusal = v54_orc_refusal(team, [wo for wo, _ in members])
     if refusal:                         # set aside, so advance_queue does not pick the entry again
         set_aside_entry(team, p)
@@ -5053,8 +5042,9 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 def advance_queue(team: Team) -> bool:
     """One step of queue-run, its identity retained for the runner's restart notice. The queue is taken in priority
-    order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). The
-    first ready entry queued without the owed integration step lands alone under Lock (ready_batch). Otherwise every
+    order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). A
+    ready entry whose members' branches moved past their queued tips is held first (lane_hold_moved), so it is not
+    taken and the rest of a batch lands. The first ready entry queued without the owed integration step lands alone under Lock (ready_batch). Otherwise every
     ready entry that owes it goes to queue_batch as one batch, in that order: its integration step once, then Stage 4.
     On a failure, the entries whose diff holds code on the failure's path, from the run's record, go back to their
     zones and the rest land (rule 13, D554).
@@ -5069,6 +5059,9 @@ def advance_queue(team: Team) -> bool:
             return False
         retry_zone_moves(team)
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
+        for p, entry in queued.items():  # held here, so ready_batch leaves a moved entry and the rest of a batch lands
+            if not entry.get("hold") and entry.get("review") == "land":
+                lane_hold_moved(team, p, entry, entry_members(entry), zone_session, lane_branch_head)
         priorities = queue_priorities(team, queued)
         alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
         if alone is not None:

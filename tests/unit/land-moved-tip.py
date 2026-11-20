@@ -84,7 +84,7 @@ def assert_moved(head, short_head):
         assert (to, kind) == ("Coord-A", "NOTE")
         assert "w" in text and "land-cancel w, then land w" in text
         assert all(value in stderr.getvalue() for value in
-                   ("w", "1111111111", short_head, "land-cancel w, then land w"))
+                   (f"w 1111111111 -> {short_head}", "land-cancel w, then land w"))
 
 
 def test_descendant_tip_holds_entry_before_landing():
@@ -113,7 +113,7 @@ def test_set_only_reports_and_notifies_moved_member():
         assert (to, kind) == ("Coord-B", "NOTE")
         assert "w2" in text and "land-cancel w2, then land w2" in text
         assert all(value in stderr.getvalue() for value in
-                   ("w2", "9999999999", "aaaaaaaaaa", "land-cancel w1, then land w1"))
+                   ("w2 9999999999 -> aaaaaaaaaa", "land-cancel w1, then land w1"))
         assert "1111111111" not in stderr.getvalue()
 
 
@@ -141,6 +141,36 @@ def test_record_without_branch_still_lands():
         team.notify.assert_not_called()
 
 
+def owed(team, wo, zone, tip):
+    path = queue(team, [(wo, zone, tip)])
+    entry = json.loads(path.read_text())
+    entry["integration"] = "owed"
+    path.write_text(json.dumps(entry))
+    return path
+
+
+def test_advance_queue_holds_moved_entry_and_batches_the_rest():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        moved = owed(team, "w1", "A", OLD)
+        kept = owed(team, "w2", "B", OTHER)
+        stderr = io.StringIO()
+        with patch.object(cl, "Lock", return_value=contextlib.nullcontext()), patch.object(cl, "prune_queue"), \
+                patch.object(cl, "positions_hold", return_value=False), patch.object(cl, "retry_zone_moves"), \
+                patch.object(cl, "queue_batch", return_value=True) as batch, \
+                patch.object(cl, "lane_branch_head", create=True,
+                             side_effect=lambda repo, branch: {"wo/A/w1": NEW, "wo/B/w2": OTHER}.get(branch)), \
+                patch.object(subprocess, "run", side_effect=AssertionError("unexpected subprocess")), \
+                contextlib.redirect_stderr(stderr):
+            assert cl.advance_queue(team) is True
+        assert json.loads(moved.read_text())["hold"] is True
+        assert "hold" not in json.loads(kept.read_text())
+        team.notify.assert_called_once()
+        assert team.notify.call_args.args[:2] == ("Coord-A", "NOTE")
+        assert batch.call_args.args[:2] == (team, [kept])
+        assert "1111111111 -> aaaaaaaaaa" in stderr.getvalue()
+
+
 def queued_error(head):
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
@@ -158,7 +188,7 @@ def queued_error(head):
 
 def test_queued_moved_order_explains_cancel_and_reland():
     text = queued_error(NEW)
-    assert all(value in text for value in ("w is already queued", "1111111111", "aaaaaaaaaa",
+    assert all(value in text for value in ("w is already queued", "(1111111111 -> aaaaaaaaaa)",
                                            "land-cancel w, then land w"))
 
 

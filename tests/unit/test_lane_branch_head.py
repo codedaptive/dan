@@ -1,4 +1,4 @@
-"""Read local branch heads without invoking git for absent branches."""
+"""Read local branch heads: git is not run without a branch name; a branch git cannot resolve gives None."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace

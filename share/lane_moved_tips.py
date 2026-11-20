@@ -1,8 +1,9 @@
 """lane_moved_tips: the members of a v5.4 queue entry whose branch moved after `land` queued it.
 
 A queue entry records each member's tip when `land` queued it, and Stage 4 merges those tips and then deletes the
-branch. A commit made on the branch after queueing would be dropped without trace, so the landing compares each
-queued tip with the branch's head first and refuses an entry whose branch moved.
+branch. A commit made on the branch after queueing would be dropped from the branch when cleanup deletes it, kept
+only in its reflog, so the landing compares each queued tip with the branch's head first and refuses an entry whose
+branch moved.
 """
 from collections.abc import Callable
 

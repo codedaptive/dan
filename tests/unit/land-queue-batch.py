@@ -43,6 +43,7 @@ def test_legacy_ready_entry_lands_alone_before_owed_entries():
         owed.write_text(json.dumps({"wo": "owed", "review": "land", "integration": "owed"}))
         legacy.write_text(json.dumps({"wo": "old", "review": "land"}))
         with patch.object(cl, "prune_queue"), patch.object(cl, "Lock", return_value=contextlib.nullcontext()), \
+                patch.object(cl, "lane_hold_moved", return_value=False), patch.object(cl, "entry_members", return_value=[]), \
                 patch.object(cl, "land_entry", return_value=0) as land, \
                 patch.object(cl, "queue_batch", create=True) as batch:
             assert cl.advance_queue(team) is True
@@ -72,6 +73,7 @@ def test_all_ready_owed_entries_go_to_batch_outside_lock():
             assert not locked
             return True
         with patch.object(cl, "prune_queue"), patch.object(cl, "Lock", side_effect=lock), \
+                patch.object(cl, "lane_hold_moved", return_value=False), patch.object(cl, "entry_members", return_value=[]), \
                 patch.object(cl, "land_entry", return_value=0) as land, \
                 patch.object(cl, "queue_batch", side_effect=batch, create=True) as queued:
             assert cl.advance_queue(team) is True
