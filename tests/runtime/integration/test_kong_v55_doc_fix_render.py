@@ -110,7 +110,9 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
         "first review is the whole review",
         "The graders that checked your draft run in the lead's Kong check, before the work reaches you.",
         "one full list",
-        "send the code findings alone and fix the others in the same review (step 6)",
+        "When the review also has doc, comment or misfiled-test findings, send the code findings alone and fix the others in the same review (step 6).",
+        "A small-files breach in new or changed code is never sent back and holds nothing: you never edit code yourself, so once the squash is published, record it as a fix-forward to the owning zone with",
+        'finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "small-files rule <n>: <what>"',
         "a doc test, a Python docstring, a compiled snippet",
         "changing no assertion",
         "Only the moved tests run again",
@@ -140,6 +142,10 @@ def test_v55_kong_doc_fix_text(kong_text, required):
 
 def test_v55_kong_review_names_no_finding_graders(kong_text):
     assert "finding grader" not in kong_text.lower().replace("-", " ")
+
+
+def test_v55_kong_small_files_not_same_review_fix(kong_text):
+    assert "small-files or misfiled-test" not in kong_text
 
 
 @pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "9ca6b4a5", "S-61", "S-62", "S-63", "S-64"])
