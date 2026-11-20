@@ -1,6 +1,6 @@
 """Test planned runs with fake processes and clock.
 
-Python test files share a pytest leg per folder, folders and other kinds have their own legs;
+Python test files share a pytest leg per folder (a repeated basename runs alone), folders and other kinds have their own legs;
 results include leg wall seconds, and pytest legs with no tests count as neither pass nor failure.
 """
 import importlib.util
