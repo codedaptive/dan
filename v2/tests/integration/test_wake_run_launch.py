@@ -1,4 +1,4 @@
-"""Wake launch exercises plugin, launch and the start stagger together."""
+"""Wake's launch across plugin, wake_run, cli launch and the start stagger, with fake processes, clock and sleep."""
 import os
 import subprocess
 import sys

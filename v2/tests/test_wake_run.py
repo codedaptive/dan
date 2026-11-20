@@ -1,4 +1,4 @@
-"""Wake's detached launch and its unbounded stagger wait, with no real processes."""
+"""Wake's detached launch, its no-focus notice and sleep's 120 s timeout, with no real processes."""
 import subprocess
 import sys
 from pathlib import Path
