@@ -86,6 +86,13 @@ Bisect (§10.4). When the base's tip fails validation with tests no open finding
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
 the new findings go to.
 
+Validation load failures (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311; v5.4 and v5.5 alike): validate_one sorts a
+failed run's tests (sort_failures) by history (load_history, changed_since, touches_test) and one rerun alone
+(rerun_alone) into load failures, logged with the load average (load_average) to LOAD_FAILURES_FILE (load_log_rows,
+append_load_log) and never filed, the third asking the test's zone once for a fix (load_fix_request), and real ones,
+filed as before, while a commit with no product or validation-test change since the last pass gets a skip row instead
+of a run (unchanged_since_pass, skip_validation).
+
 The session/ subfolder holds bin/codeteam's session functions, bound by bin/codeteam with its own bind, not by this one.
 """
 import importlib.util
@@ -143,6 +150,9 @@ FILES = (
     "stamp_name",
     # migrate's reland work order name
     "reland_name",
+    # validation load failures (SPEC v5.5 Stage 7 steps 1, 4, 5)
+    "load_history", "changed_since", "touches_test", "rerun_alone", "load_average", "load_log_rows", "append_load_log",
+    "load_fix_request", "sort_failures", "unchanged_since_pass", "skip_validation",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"

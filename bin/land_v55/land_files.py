@@ -1,4 +1,5 @@
-"""The names of the [land] v55 files in the team's land/ folder and of the integration folder."""
+"""The names of the [land] v55 files in the team's land/ folder and of the integration folder, and of the load-failure
+log, which serves v5.4 and v5.5 alike."""
 # Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
@@ -14,4 +15,7 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 # One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"
+# In the team's land/ folder under v5.4 and v5.5: one line per load failure, real failure, fix request, run counted as
+# passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
+LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"

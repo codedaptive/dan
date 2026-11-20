@@ -70,7 +70,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
                                              under [land] v55 validate the base's tip, with no Stage 7
-  codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
+  codeteam-land MANIFEST validate-suite [--only NAME ...]   run every zone's and the repo's validation tests, or
+                                             only the named steps (a load-failure rerun: exit 1 when one names none)
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
                                              (refused under [land] v55)
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
@@ -159,6 +160,7 @@ from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
 from codeteam_rit_roots import rit_roots
 from codeteam_test_file import TEST_MARKS, is_test_file
+from codeteam_folder_kind import folder_kind
 from codeteam_zone_steps import zone_steps
 from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
@@ -4103,14 +4105,25 @@ def halted(team):
 
 
 def cmd_validate_suite(team: Team, a) -> None:
-    """Run zone and repo validation tests at class full, without a separate compile batch."""
+    """Run zone and repo validation tests at class full, without a separate compile batch. With --only, run just the
+    named steps (a load failure's rerun alone, rerun_alone; SPEC v5.5 Stage 7 step 5, creator #7311), with
+    ZONE_TEST_ONE_FLAGS empty so zone-tool runs them instead of answering from the run's own record at this tree;
+    exit 1 when a name matches no step."""
     tree = Path.cwd()
     steps = [step for zone in sorted(team.zones)
              for step in zone_tests(team, tree, zone, "full", group="validation")]
     steps.extend(repo_test_steps(tree, team.c("validation_tests", "tests/validation"), "validation", "full",
                                  str(HERE / "zone-tool")))
+    env = team_env(team, "validation")
+    if only := getattr(a, "only", None):
+        if missing := [name for name in only if name not in {step[0] for step in steps}]:
+            print(f"validate-suite: no step named {', '.join(missing)}")
+            sys.exit(1)
+        steps = [step for step in steps if step[0] in only]
+        # Empty, not unset: zone.mk's `ZONE_TEST_ONE_FLAGS ?= --cached --single` keeps a defined value.
+        env = {**env, "ZONE_TEST_ONE_FLAGS": ""}
     window = float(os.environ.get("CODETEAM_HANG_WINDOW", "600"))
-    ok = run_with_heartbeat(tree, steps, team_env(team, "validation"), window / 4, threading.Event())
+    ok = run_with_heartbeat(tree, steps, env, window / 4, threading.Event())
     sys.exit(0 if ok else 1)
 
 
@@ -5182,6 +5195,7 @@ def argparse_ns(**kw):
 REMOTE_CHECK = r"""#!/bin/sh
 # codeteam land-check (installed by codeteam-land alpha-install): validation on one landing hash.
 # usage: land-check <hash> <suite command> <toolchain-fingerprint-command> <expected fingerprint>
+# LAND_LOG, when set, names the log instead of the hash: a load-failure rerun at the same hash keeps the run's log.
 h=$1; suite=$2; fp_cmd=$3; want=$4
 # Slow-compile survey (Bob, 2026-11-07): Swift warns for each function or expression over the limit, in the log.
 [ -f "$HOME/land-slow.xcconfig" ] && export XCODE_XCCONFIG_FILE="$HOME/land-slow.xcconfig"
@@ -5203,7 +5217,7 @@ git checkout -q -f --detach "$h" && git clean -q -fd $build $keep &&
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
 mkdir -p "$HOME/land-check-logs"
-log="$HOME/land-check-logs/$h.log"
+log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"
 hung=$(mktemp)
 sh -c "$suite" > "$log" 2>&1 & pid=$!
 python3 - "$pid" "$log" "$hung" <<'PY' &
@@ -5390,9 +5404,10 @@ def clone_shell_path(path: str) -> str:
     return '"$HOME"/' + shlex.quote(path[2:]) if path.startswith("~/") else shlex.quote(path)
 
 
-def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
-    """Run the installed land-check and decode its final result line."""
-    suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
+def run_land_check(team: Team, a: dict, h: str, group: str, suite: str | None = None, log: str | None = None) -> dict:
+    """Run the installed land-check and decode its final result line. suite, when given, runs instead of the tier's;
+    log, when given, names land-check's log instead of h (LAND_LOG), so a rerun at h keeps h's log."""
+    suite = (suite or a["suite"]).replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
     keep = " ".join(a.get("keep", []))
     # ssh does not inherit the local team environment: pass the hang rule and selected group explicitly.
     settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
@@ -5401,8 +5416,9 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
     # CARGO_INCREMENTAL=0 as team_env sets it, which ssh does not carry; for the same reason a remote tier also gets
     # CODETEAM_KINDS_BY_NAME=1 when the team's switch is on (D495), and nothing added when it is off.
     kinds = "CODETEAM_KINDS_BY_NAME=1 " if not a.get("local") and kinds_by_name(getattr(team, "m", {}).get("env", {})) else ""
+    land_log = f"LAND_LOG={shlex.quote(log)} " if log else ""
     cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} GROUP={shlex.quote(group)} "
-           f"CODETEAM_TEST_GROUP={shlex.quote(group)} CARGO_INCREMENTAL=0 {kinds}"
+           f"CODETEAM_TEST_GROUP={shlex.quote(group)} CARGO_INCREMENTAL=0 {kinds}{land_log}"
            f"{'' if a.get('local') else settings + ' '}~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
@@ -5419,8 +5435,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
                                                               or ("ssh timed out" if r.returncode == 124 else "")}
 
 
-def check_at(team: Team, a: dict, h: str, group: str, before: Callable | None = None) -> dict:
-    """Push h, ensure land-check is current, then run the tier; the caller owns recording the result."""
+def check_at(team: Team, a: dict, h: str, group: str, before: Callable | None = None, suite: str | None = None,
+             log: str | None = None) -> dict:
+    """Push h, ensure land-check is current, then run the tier; the caller owns recording the result. suite and log
+    pass through to run_land_check (a rerun alone with its own log, rerun_alone)."""
     # Only install_land_check makes a local tier's clone: install first when it is missing, or the push below fails
     # on every run and the clone is never made (D389, Orc-Codeteam-jj #4075).
     if a.get("local") and not Path(a["path"], ".git").exists() and (detail := ensure_land_check(team, a)) is not None:
@@ -5435,7 +5453,7 @@ def check_at(team: Team, a: dict, h: str, group: str, before: Callable | None = 
         res = {"hash": h, "result": "toolchain", "detail": detail}
     else:
         disk = before(team, a) if before else None
-        res = run_land_check(team, a, h, group)
+        res = run_land_check(team, a, h, group, suite=suite, log=log)
         if disk is not None:
             res["disk"] = disk
     return res | {"time": now()}
@@ -5644,7 +5662,8 @@ def validation_zone(team: Team, name: str) -> str:
 
 
 def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: dict | None = None) -> None:
-    """Allocate and route one failure while the caller holds FindingsLock. Under [land] v55 a failure at a published
+    """Allocate and route one real failure while the caller holds FindingsLock; a load failure never reaches it
+    (sort_failures; SPEC v5.5 Stage 7 step 5, creator #7311). Under [land] v55 a failure at a published
     commit goes to the zone whose squash made it (§10); otherwise to the zone the test belongs to. A bisect's blame
     (bisect_blame) overrides both: the finding goes to the blamed zone, its `what` ends with the bisect's note and it
     keeps the bisect. The REQUEST asks for the fix in the zone's next squash (squash --fixes) under [land] v55, and
@@ -5786,6 +5805,10 @@ def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
 
 
 def validate_one(team: Team, a: dict, C: str) -> dict:
+    """Validate C on tier a and record the row. A failed run's tests are sorted first (sort_failures; SPEC v5.5 Stage 7
+    step 5, creator #7311): load failures are recorded as "load", never filed, and a run whose every failure is one
+    counts as passed; only the other tests go to the findings, and an open finding of a load-failed test is left as
+    it is."""
     res = check_at(team, a, C, "validation", disk_check if not a.get("local") else None)
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
@@ -5797,6 +5820,8 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
     if not team.lab:
         row["v54"] = True
+    if res["result"] in ("fail", "hung"):
+        sort_failures(team, a, C, row)
     with (team.dir / "validation-results.jsonl").open("a") as file:
         file.write(json.dumps(row) + "\n")
     if res["result"] in ("error", "toolchain"):
@@ -5804,7 +5829,8 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
         team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
         tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg)
     else:
-        apply_validation_findings(team, C, tests, row["time"], blame=bisect_blame(team, a, row))
+        apply_validation_findings(team, C, [test for test in tests if test["result"] != "load"], row["time"],
+                                  blame=bisect_blame(team, a, row))
     return row
 
 
@@ -5819,6 +5845,12 @@ def promote_validated(team: Team, C: str, row: dict) -> None:
 
 
 def run_validation_tick(team: Team, tier: dict, C: str) -> tuple[dict | None, tuple | None]:
+    # Before Stage 6 admission, so a commit that needs no run neither runs nor waits (SPEC v5.5 Stage 7 step 1,
+    # creator #7311).
+    if (P := unchanged_since_pass(team, validation_rows(team), C)) is not None:
+        row = skip_validation(team, C, P)
+        promote_validated(team, C, row)
+        return row, None
     with (stage_admit("Stage 6", f"validation at {C[:10]}") if tier.get("local") else nullcontext()):
         job = (time.time(), lambda: f"Stage 6 validation at {C[:10]}")
         row = validate_one(team, tier, C)
@@ -5907,8 +5939,11 @@ def results(team):
 
 
 def stage6_passed(rows: list[dict], C: str) -> bool:
+    """Whether C's newest validation row passed with every test passing; a load failure ("load") never holds it (SPEC
+    v5.5 Stage 7 step 5, creator #7311)."""
     row = next((row for row in reversed(rows) if row["commit"] == C), None)
-    return row is not None and row["result"] == "pass" and all(test["result"] == "pass" for test in row["tests"])
+    return row is not None and row["result"] == "pass" and all(test["result"] in ("pass", "load")
+                                                                for test in row["tests"])
 
 
 def landed_hashes(team: Team) -> dict[str, str]:
@@ -7141,7 +7176,7 @@ def main(argv):
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
-    sp.add_parser("validate-suite")
+    sp.add_parser("validate-suite").add_argument("--only", action="append", dest="only")
     sp.add_parser("migrate-v54")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
                                                                    "retire"))

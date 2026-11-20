@@ -1,0 +1,159 @@
+"""SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311."""
+import importlib.machinery
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+import pytest
+
+loader = importlib.machinery.SourceFileLoader('cl_load_wiring', str(Path(__file__).resolve().parents[2] / 'bin/codeteam-land'))
+cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+with patch.object(subprocess, 'run', return_value=SimpleNamespace(stdout='', returncode=0)):
+    loader.exec_module(cl)
+
+
+@pytest.mark.parametrize('v55', [False, True])
+def test_stage6_load_counts_as_pass(v55):
+    row = {'commit': 'C', 'result': 'pass', 'tests': [{'name': 't', 'result': 'load'}]}
+    assert cl.stage6_passed([row], 'C') is True
+
+
+@pytest.mark.parametrize('v55', [False, True])
+def test_skip_precedes_stage_admission_and_promotes(v55):
+    team = SimpleNamespace(v55=v55)
+    row = {'commit': 'C', 'result': 'pass', 'skipped': True, 'last_pass': 'P', 'tests': []}
+    with patch.object(cl, 'validation_rows', return_value=[]), \
+         patch.object(cl, 'unchanged_since_pass', return_value='P', create=True), \
+         patch.object(cl, 'skip_validation', return_value=row, create=True), \
+         patch.object(cl, 'stage_admit', side_effect=AssertionError('admission called')), \
+         patch.object(cl, 'validate_one', side_effect=AssertionError('suite called')), \
+         patch.object(cl, 'promote_validated') as promote:
+        assert cl.run_validation_tick(team, {'local': True}, 'C') == (row, None)
+    promote.assert_called_once_with(team, 'C', row)
+
+
+@pytest.mark.parametrize('v55', [False, True])
+def test_validate_one_sorts_before_recording_and_excludes_load_findings(tmp_path, v55):
+    team = SimpleNamespace(v55=v55, lab=v55, dir=tmp_path, notify=Mock())
+    tier = {'local': True}
+    tests = [{'name': 'a', 'result': 'fail', 'seconds': 2}]
+    def sort(team, tier, commit, row):
+        row['tests'][0]['result'] = 'load'
+        row['result'] = 'pass'
+        row['counted_as_passed'] = True
+        return ['a']
+    with patch.object(cl, 'check_at', return_value={'result': 'fail', 'time': 'now'}), \
+         patch.object(cl, 'validation_test_rows', return_value=tests), \
+         patch.object(cl, 'sort_failures', side_effect=sort, create=True), \
+         patch.object(cl, 'bisect_blame', return_value=None), \
+         patch.object(cl, 'apply_validation_findings') as findings:
+        row = cl.validate_one(team, tier, 'C')
+    assert row['result'] == 'pass'
+    assert json.loads((tmp_path / 'validation-results.jsonl').read_text())['tests'][0]['result'] == 'load'
+    assert findings.call_args.args[2] == []
+
+
+def test_run_land_check_overrides_suite_and_sets_log_only_when_given():
+    team = SimpleNamespace(zones={}, cfg={}, m={})
+    tier = {'path': '/fake', 'host': 'fake', 'suite': 'default suite'}
+    response = SimpleNamespace(stdout='{"result":"pass"}', stderr='', returncode=0)
+    with patch.object(cl, 'ssh', return_value=response) as ssh, patch.object(cl, 'toolchain_cmd', return_value='fp'), patch.object(cl, 'toolchain_fp', return_value='abc'):
+        cl.run_land_check(team, tier, 'C', 'validation')
+        default_cmd = ssh.call_args.args[1]
+        try:
+            cl.run_land_check(team, tier, 'C', 'validation', suite='only this', log='a log')
+        except TypeError as error:
+            pytest.fail(f'suite and log must be accepted: {error}')
+        override_cmd = ssh.call_args.args[1]
+    assert 'LAND_LOG=' not in default_cmd
+    assert "LAND_LOG='a log'" in override_cmd
+    assert "'only this'" in override_cmd
+    assert "'default suite'" not in override_cmd
+
+
+def test_check_at_forwards_suite_log_and_positional_group():
+    team = SimpleNamespace(repo=Path('/fake/repo'))
+    tier = {'host': 'fake', 'path': '/fake/remote'}
+    with patch.object(cl, 'git', return_value=SimpleNamespace(returncode=0)), \
+         patch.object(cl, 'ensure_land_check', return_value=None), \
+         patch.object(cl, 'run_land_check', return_value={'result': 'pass'}) as run, \
+         patch.object(cl, 'now', return_value='now'):
+        try:
+            cl.check_at(team, tier, 'C', 'validation', suite='only this', log='special')
+        except TypeError as error:
+            pytest.fail(f'check_at must accept suite and log: {error}')
+    assert run.call_args.args[:4] == (team, tier, 'C', 'validation')
+    assert run.call_args.kwargs == {'suite': 'only this', 'log': 'special'}
+
+
+def test_remote_check_uses_distinct_log_before_suite():
+    assert 'log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"' in cl.REMOTE_CHECK
+    assert cl.REMOTE_CHECK.index('log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"') < cl.REMOTE_CHECK.index('sh -c "$suite"')
+
+
+def test_folder_kind_is_available_to_host():
+    assert callable(getattr(cl, 'folder_kind', None))
+
+
+@pytest.mark.parametrize('only,expected,code,flags', [(['a'], [('a', 'run-a')], 0, ''), (['missing'], None, 1, None), (None, [('a', 'run-a'), ('b', 'run-b')], 0, None)])
+def test_validate_suite_selection_and_environment(only, expected, code, flags):
+    team = SimpleNamespace(zones={'a': [], 'b': []}, c=lambda key, default: default)
+    args = SimpleNamespace(only=only)
+    with patch.object(cl, 'zone_tests', side_effect=lambda team, tree, zone, cls, group: [(zone, 'run-' + zone)]), \
+         patch.object(cl, 'repo_test_steps', return_value=[]), patch.object(cl, 'team_env', return_value={'EXISTING': 'yes'}), \
+         patch.object(cl, 'run_with_heartbeat', return_value=True) as run:
+        with pytest.raises(SystemExit) as exit:
+            cl.cmd_validate_suite(team, args)
+    assert exit.value.code == code
+    if expected is None:
+        run.assert_not_called()
+    else:
+        assert run.call_args.args[1] == expected
+        env = run.call_args.args[2]
+        if flags is None:
+            assert 'ZONE_TEST_ONE_FLAGS' not in env
+        else:
+            assert env['ZONE_TEST_ONE_FLAGS'] == flags
+
+
+def test_v54_promotion_accepts_load_row():
+    team = SimpleNamespace(v55=False, lab=True, landing='C', repo=Path('/fake'), m={'base': 'main'})
+    rows = [{'commit': 'C', 'result': 'pass', 'tests': [{'name': 'a', 'result': 'load'}], 'counted_as_passed': True}]
+    with patch.object(cl, 'move_tip', return_value=None), patch.object(cl, 'validation_rows', return_value=rows), \
+         patch.object(cl, 'stage_rows', return_value=rows), patch.object(cl, 'set_inner_commits', return_value=[]), \
+         patch.object(cl, 'all_findings', return_value=[]), patch.object(cl, 'landed_hashes', return_value={}), \
+         patch.object(cl, 'ancestry', return_value=lambda a, b: True), patch.object(cl, 'out', return_value='main'):
+        try:
+            cl.check_promotion(team, 'C')
+        except cl.PromotionRefused as error:
+            pytest.fail(f'load failures must not hold promotion: {error}')
+        assert cl.promotion_target(team) == 'C'
+
+
+@pytest.mark.parametrize('v55', [False, True])
+def test_real_failure_reaches_open_validation_finding(tmp_path, v55):
+    team = SimpleNamespace(v55=v55, lab=v55, dir=tmp_path, repo=tmp_path, notify=Mock())
+    tests = [{'name': 'a', 'result': 'fail', 'seconds': 2}]
+    from contextlib import nullcontext
+    with patch.object(cl, 'check_at', return_value={'result': 'fail', 'time': 'now'}), \
+         patch.object(cl, 'validation_test_rows', return_value=tests), \
+         patch.object(cl, 'validation_rows', return_value=[]), \
+         patch.object(cl, 'validation_zone', return_value='app'), \
+         patch.object(cl, 'now', return_value='now'), \
+         patch.object(cl, 'bisect_blame', return_value=None), \
+         patch.object(cl, 'FindingsLock', return_value=nullcontext()), \
+         patch.object(cl, 'all_findings', return_value=[]), \
+         patch.object(cl, 'open_validation_finding') as opened:
+        row = cl.validate_one(team, {'local': True, 'path': tmp_path}, 'C')
+    assert row['result'] == 'fail'
+    opened.assert_called_once_with(team, 'C', tests[0], 'now', None)
+    log = tmp_path / 'load-failures.jsonl'
+    assert log.exists(), 'the real failure must be logged'
+    assert json.loads(log.read_text())['kind'] == 'real failure'
+
+
+if __name__ == '__main__':
+    sys.exit(pytest.main([__file__, '-q']))
