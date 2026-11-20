@@ -47,11 +47,9 @@ from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
 from lane_count_lines import lane_count_lines
 from lane_failing_files import lane_failing_files
-from lane_failures_gone import failures_gone
 from lane_ran_no_tests import lane_ran_no_tests
-from lane_rel_path import rel_path
 from lane_run_tmpdir import lane_run_tmpdir
-from lane_tail_paths import tail_paths
+from lane_whole_unlocked import whole_unlocked
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -408,7 +406,7 @@ def record_hit(root, key, salt, scope_arg, command=None):
     CODETEAM_KINDS_BY_NAME=1, one without "kinds" a run without it (kinds_mode), since the two select different
     tests under the same command.
     A FAIL of a DIR never answers a narrow run (a filter, or DIR not a folder) nor a whole run the guard lets through
-    (_whole_unlocked): a rerun of the same failing tests at the same tree must run, else a flake's FAIL never clears."""
+    (whole_unlocked): a rerun of the same failing tests at the same tree must run, else a flake's FAIL never clears."""
     snap = snapshot(root)
     before = code_hash(root, None, snap)
     scope = scope_dirs(root, scope_arg) if scope_arg else None
@@ -434,7 +432,7 @@ def record_hit(root, key, salt, scope_arg, command=None):
             hit = True
     _, d, filters = _key_parts(key)
     if hit and rec.get("result") == "FAIL" and d is not None and \
-            (filters or not (root / d).is_dir() or _whole_unlocked(root, key, d, rec)):
+            (filters or not (root / d).is_dir() or whole_unlocked(root, key, d, rec, _key_parts, _key_groups)):
         hit = False
     return (rec if hit else None), snap, before, scope, sbefore
 
@@ -1505,8 +1503,9 @@ def wait_job(q, ticket, max_s, runs_here=False):
 #      ZONE_CHECK_CMD, means no gate. One result is kept per scope (DIR, plus CODETEAM_OWNS at the root and a group
 #      other than unit) for the current tree hash and check command; only a clean result is reused. A key with no
 #      DIR checks the lane's zone (D354).
-#   2. after a whole-zone FAIL, the next whole run of that DIR waits until a run of just the failing tests passes, or
-#      every test file the failure named is deleted (_whole_unlocked).
+#   2. after a whole-zone FAIL, the next whole run of that DIR waits for a passing run of the failing tests (a filter,
+#      or a narrower DIR the failure named), a whole pass of a wider DIR, or every test file the failure named
+#      deleted (whole_unlocked).
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 REFUSED = 5
@@ -1624,34 +1623,6 @@ def run_check(root, d, tree_hash, g):
     return ok, tail, shown
 
 
-def _whole_unlocked(root, key, d, rec):
-    """Whether a whole run of DIR d may follow its FAIL record rec: a later PASS in the same groups of the failing
-    tests on their own, or every test file the failure named is deleted (failures_gone)."""
-    if failures_gone(rec.get("tail") or [], root):
-        return True
-    since = dt.datetime.fromisoformat(rec["time"])
-    d = rel_path(d, root)
-    named = tail_paths(rec.get("tail") or [], root)
-    for p in root.glob(".test-record-*.json"):
-        try:
-            r2 = json.loads(p.read_text())
-        except (OSError, ValueError):
-            continue
-        _, d2, f2 = _key_parts(r2.get("key") or "")
-        if not d2 or r2.get("result") != "PASS" or _key_groups(r2.get("key") or "") != _key_groups(key) \
-                or dt.datetime.fromisoformat(r2["time"]) <= since:
-            continue
-        d2 = rel_path(d2, root)
-        # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (one test file: Q-23.1,
-        # codegraph's Makefile refuses filters), as a whole word of its last lines, not a substring ('zone' is not
-        # 'bin/zone-tool'); or a whole pass of a wider DIR. Paths compare in rel_path's spelling.
-        narrower = d2 != d and (d == "." or d2.startswith(d + "/")) and d2 in named
-        wider = not f2 and d2 != d and (d2 == "." or d.startswith(d2 + "/"))
-        if (d2 == d and f2) or narrower or wider:
-            return True
-    return False
-
-
 def guard_run(root, key, tree_hash, joined):
     """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free)."""
     if joined or os.environ.get("CODETEAM_BUILDQ_TICKET") or os.environ.get("CODETEAM_LANDING") == "1":
@@ -1677,11 +1648,11 @@ def guard_run(root, key, tree_hash, joined):
     in_request = "/requests/" in str(root) or "/wo/" in str(root)        # v5 work order trees get the budget too
     if whole:
         rec = read_record(root, key)
-        if rec and rec.get("result") == "FAIL" and not _whole_unlocked(root, key, d, rec):
+        if rec and rec.get("result") == "FAIL" and not whole_unlocked(root, key, d, rec, _key_parts, _key_groups):
             return ("\n".join([
-                f"zone-test: REFUSED: the last whole run of {d} FAILED, and no run of just the failing tests (a filter,",
-                "  or DIR narrowed to their test file)",
-                "  has passed since. Do not rerun the whole zone to find out whether your fix worked: fix every",
+                f"zone-test: REFUSED: the last whole run of {d} FAILED, and since then no run of the failing tests (a",
+                "  filter, or a narrower DIR the failure named) nor a whole run of a wider DIR has passed, and not every",
+                "  test file the failure named is deleted. Do not rerun the whole zone to find out whether your fix worked: fix every",
                 "  failure that record lists in one round, get the type-check (`make zone-check`) clean, then run ONLY",
                 "  the failing tests (zone-test-one with a filter, the product layer's form). When they pass, the whole",
                 "  zone runs once. The failing run's last lines:",
