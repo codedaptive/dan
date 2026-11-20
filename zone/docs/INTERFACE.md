@@ -1184,6 +1184,15 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
   and the publish goes on.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
+- **The validation finding's owner** (`validation_zone`, bin/codeteam-land): after its fixed rules (a name that is a
+  zone, `tests <zone> (<dir>)`, the suite -> `orc`), an optional `[land] test_owners` names a repo-relative JSON file
+  of shape `{"lanes": {"<zone>": ["<test name>", ...]}}` (aimodel: `tests/lanes.json`); when it is set and a zone of
+  the team lists the failing test's name exactly, that zone owns the finding (two or more such zones: `orc`), before
+  the path lookup. A missing, unreadable or malformed file is one stderr line and the path lookup decides. The path
+  lookup (`bin/land_v55/path_owner.py`) takes the zone with the most specific owned entry holding the test's path
+  ("." counts least, globs match as the guard matches them); when two or more zones own it equally it goes to the
+  orchestrator (`orc`), never the first match, and no owner is `orc` too. Under `[land] v55` a failure at a published
+  commit still goes first to the zone whose squash made it.
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
   steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue
