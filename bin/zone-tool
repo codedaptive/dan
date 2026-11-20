@@ -720,33 +720,71 @@ def cmd_commit_record(args: list[str]) -> int:
     return 1 if failures else 0
 
 
+def _print_review_finding(f):
+    """One finding of a review FAIL: where and why, its kind, a security finding's severity and owner, its text."""
+    line = f"          | {f.get('where')} Reason: {f.get('reason')}"
+    if f.get("kind") is not None:
+        line += f" Kind: {f['kind']}"
+    if f.get("kind") == "security":
+        line += f" Severity: {f.get('severity')} Owner: {f.get('owner')}"
+    print(line)
+    for l in str(f.get("text") or "").splitlines():
+        print(f"          |   {l}")
+
+
+def _print_review_unit(unit, fails, grants, spent, log):
+    """One unit's block: its counted FAILs (review "counted", not security) against its grants and spends, each FAIL
+    with its findings, then each grant and spend logged under "review <unit>"."""
+    key = f"review {unit}"
+    counted = [r.get("review") == "counted" and r.get("security") is not True for r in fails]
+    print(f"{key}: {sum(counted)} counted FAIL(s), {grants.get(key, 0)} grant(s), {spent.get(key, 0)} spent")
+    for r, is_counted in zip(fails, counted):
+        if is_counted:
+            print(f"          FAIL {r.get('time')} counted")
+        else:
+            security = " security" if r.get("security") is True else ""
+            print(f"          FAIL {r.get('time')} {r.get('review')}{security} (not counted)")
+        findings = r.get("findings")
+        for f in findings if isinstance(findings, list) else []:
+            if isinstance(f, dict):
+                _print_review_finding(f)
+    for e in log:
+        if e.get("key") != key:
+            continue
+        if e.get("spent") is True:
+            print(f"          spent {e.get('time')}")
+        else:
+            print(f"          grant {e.get('time')} by {e.get('by')}: {e.get('reason')}")
+
+
 def _print_review_guards(root):
-    """Each unit, by name, with a review FAIL or a review grant in the guard file: its FAILs of review "unit"
-    against its grants, each FAIL of any review kind with its findings, then each grant's log entry. Prints
-    nothing when the guard file's git dir cannot be found."""
+    """Each unit, by name, with a review FAIL, a review grant or a review spend in the guard file: its block
+    (_print_review_unit). A value of the wrong shape, or an entry that is not an object, is skipped. Prints nothing
+    when the guard file's git dir cannot be found."""
     try:
         g = _guards_load(root)
     except (subprocess.CalledProcessError, OSError):
         return
-    reviews = [r for r in g.get("reviews") or [] if r.get("unit")]
-    grants, log = g.get("grants") or {}, g.get("log") or []
-    units = {r["unit"] for r in reviews if r.get("verdict") == "FAIL"}
-    units |= {k[len("review "):] for k in grants if k.startswith("review ")}
+    if not isinstance(g, dict):
+        return
+    reviews = g.get("reviews") if isinstance(g.get("reviews"), list) else []
+    log = g.get("log") if isinstance(g.get("log"), list) else []
+    grants = g.get("grants") if isinstance(g.get("grants"), dict) else {}
+    spent = g.get("spent") if isinstance(g.get("spent"), dict) else {}
+    fails = [r for r in reviews
+             if isinstance(r, dict) and isinstance(r.get("unit"), str) and r["unit"] and r.get("verdict") == "FAIL"]
+    units = {r["unit"] for r in fails}
+    units |= {k[len("review "):] for k in [*grants, *spent] if k.startswith("review ")}
+    log = [e for e in log if isinstance(e, dict)]
     for unit in sorted(units):
-        key = f"review {unit}"
-        fails = [r for r in reviews if r["unit"] == unit and r.get("verdict") == "FAIL"]
-        print(f"{key}: {sum(r.get('review') == 'unit' for r in fails)} counted FAIL(s), {grants.get(key, 0)} grant(s)")
-        for r in fails:
-            print(f"          FAIL {r.get('time')} {r.get('review')}")
-            for l in str(r.get("findings") or "").splitlines(): print(f"          | {l}")
-        for e in (e for e in log if e.get("key") == key):
-            print(f"          grant {e.get('time')} by {e.get('by')}: {e.get('reason')}")
+        _print_review_unit(unit, [r for r in fails if r["unit"] == unit], grants, spent, log)
 
 
 def cmd_test_status(args):
     """Every test record in this worktree (the zone suite's and each keyed run's): result, time, whether it matches
     the current code, its counts, and for a current failure its last lines. Before them, the guard file's review
-    lines (_print_review_guards): each unit's review FAILs with their findings, and its review grants. Exit 0 all
+    lines (_print_review_guards): each unit's review FAILs with their findings, its review grants and its review
+    spends; whole-run grants are not printed. Exit 0 all
     current PASS or NO TESTS, 1 any current failure (FAIL, HUNG, TIMEOUT, BROKEN), 2 none current."""
     root = top()
     _print_review_guards(root)
@@ -1520,9 +1558,10 @@ def wait_job(q, ticket, max_s, runs_here=False):
 #   2. after a whole-zone FAIL, the next whole run of that DIR waits until a filtered run of the failing tests passes.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
-# The same file also holds "reviews", one entry per change review, appended by cli's change-reviewer hook, and review
-# grants in "grants" under "review <unit>", granted with `zone-tool grant <worktree> review <unit> --reason TEXT` and
-# logged like whole-run grants. test-status prints both; the hook enforces the review limit, zone-tool only prints.
+# The same file also holds "reviews", one entry per change review, and "spent", the review grants used, keyed
+# "review <unit>"; cli's hooks write both, and zone-tool only reads them. Review grants sit in "grants" under
+# "review <unit>", granted with `zone-tool grant <worktree> review <unit> --reason TEXT` and logged like whole-run
+# grants. test-status prints the review grants and spends, not the whole-run grants.
 REFUSED = 5
 GUARD_FILE = "codeteam-test-guards.json"
 
@@ -1532,7 +1571,7 @@ def _guards_load(root):
     try:
         return json.loads(p.read_text())
     except (OSError, ValueError):
-        return {"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": []}
+        return {"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [], "spent": {}}
 
 
 def _guards_save(root, g):
@@ -1717,7 +1756,7 @@ def cmd_grant(args):
     """zone-tool grant <worktree> <key> --reason TEXT: one more whole run of <key> in that request worktree.
     zone-tool grant <worktree> review <unit> --reason TEXT: one more change review of <unit> there (key
     "review <unit>"). Both are the coordinator's call and logged in the worktree's guard file; test-status prints
-    the review grants and their log entries."""
+    the review grants and their log entries, not the whole-run grants."""
     if len(args) < 4 or "--reason" not in args:
         usage_error("usage: zone-tool grant <worktree> <key> --reason TEXT")
     i = args.index("--reason")
