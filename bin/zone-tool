@@ -49,7 +49,7 @@ from lane_count_lines import lane_count_lines
 from lane_failing_files import lane_failing_files
 from lane_ran_no_tests import lane_ran_no_tests
 from lane_run_tmpdir import lane_run_tmpdir
-from lane_whole_unlocked import whole_unlocked
+from lane_whole_unlocked import lane_whole_unlocked
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -406,7 +406,7 @@ def record_hit(root, key, salt, scope_arg, command=None):
     CODETEAM_KINDS_BY_NAME=1, one without "kinds" a run without it (kinds_mode), since the two select different
     tests under the same command.
     A FAIL of a DIR never answers a narrow run (a filter, or DIR not a folder) nor a whole run the guard lets through
-    (whole_unlocked): a rerun of the same failing tests at the same tree must run, else a flake's FAIL never clears."""
+    (lane_whole_unlocked): a rerun of the same failing tests at the same tree must run, else a flake's FAIL never clears."""
     snap = snapshot(root)
     before = code_hash(root, None, snap)
     scope = scope_dirs(root, scope_arg) if scope_arg else None
@@ -432,7 +432,7 @@ def record_hit(root, key, salt, scope_arg, command=None):
             hit = True
     _, d, filters = _key_parts(key)
     if hit and rec.get("result") == "FAIL" and d is not None and \
-            (filters or not (root / d).is_dir() or whole_unlocked(root, key, d, rec, _key_parts, _key_groups)):
+            (filters or not (root / d).is_dir() or lane_whole_unlocked(root, key, d, rec, _key_parts, _key_groups)):
         hit = False
     return (rec if hit else None), snap, before, scope, sbefore
 
@@ -1505,7 +1505,7 @@ def wait_job(q, ticket, max_s, runs_here=False):
 #      DIR checks the lane's zone (D354).
 #   2. after a whole-zone FAIL, the next whole run of that DIR waits for a passing run of the failing tests (a filter,
 #      or a narrower DIR the failure named), a whole pass of a wider DIR, or every test file the failure named
-#      deleted (whole_unlocked).
+#      deleted (lane_whole_unlocked).
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 REFUSED = 5
@@ -1648,7 +1648,7 @@ def guard_run(root, key, tree_hash, joined):
     in_request = "/requests/" in str(root) or "/wo/" in str(root)        # v5 work order trees get the budget too
     if whole:
         rec = read_record(root, key)
-        if rec and rec.get("result") == "FAIL" and not whole_unlocked(root, key, d, rec, _key_parts, _key_groups):
+        if rec and rec.get("result") == "FAIL" and not lane_whole_unlocked(root, key, d, rec, _key_parts, _key_groups):
             return ("\n".join([
                 f"zone-test: REFUSED: the last whole run of {d} FAILED, and since then no run of the failing tests (a",
                 "  filter, or a narrower DIR the failure named) nor a whole run of a wider DIR has passed, and not every",

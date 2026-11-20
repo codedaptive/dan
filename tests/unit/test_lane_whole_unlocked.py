@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))
-from lane_whole_unlocked import whole_unlocked
+from lane_whole_unlocked import lane_whole_unlocked
 
 FAIL_TIME = "2026-11-06T10:00:00+00:00"
 LATER = "2026-11-06T10:05:00+00:00"
@@ -42,7 +42,7 @@ def write(root, name, key, result="PASS", time=LATER):
 
 
 def unlocked(root, key="one pk/A", rec=None):
-    return whole_unlocked(root, key, "pk/A", rec or fail_record(), key_parts, key_groups)
+    return lane_whole_unlocked(root, key, "pk/A", rec or fail_record(), key_parts, key_groups)
 
 
 def test_filtered_pass_of_dir_unlocks(repo):
@@ -109,3 +109,21 @@ def test_no_pass_stays_locked(repo):
 def test_unreadable_record_is_skipped(repo):
     (repo / ".test-record-bad.json").write_text("{not json")
     assert unlocked(repo) is False
+
+
+def test_root_dir_absolute_tail_relative_file_pass_unlocks(repo):
+    write(repo, "n", "one pk/A/test_a.py")
+    rec = {"key": "one .", "result": "FAIL", "time": FAIL_TIME,
+           "tail": [f"FAIL {repo}/pk/A/test_a.py (exit 1)"]}
+    assert lane_whole_unlocked(repo, "one .", ".", rec, key_parts, key_groups) is True
+
+
+def test_pass_at_fail_time_stays_locked(repo):
+    write(repo, "same", "one pk/A -k x", time=FAIL_TIME)
+    assert unlocked(repo) is False
+
+
+def test_existing_recorded_file_keeps_deleted_tail_locked(repo):
+    rec = fail_record(["FAIL pk/A/deleted.py (exit 1)"])
+    rec["failing_files"] = ["pk/A/test_a.py"]
+    assert unlocked(repo, rec=rec) is False
