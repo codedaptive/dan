@@ -6803,8 +6803,8 @@ def cmd_migrate(team, a):
             else:
                 # The index tree is compared before and after rather than read once: staged work from before the
                 # revert is not the revert's. While REVERT_HEAD exists write-tree is skipped, since an unmerged index
-                # can't be written. An unchanged index tree means the revert applied nothing: an unknown commit, a
-                # refused start (over staged work, or local changes it would overwrite) or an empty revert.
+                # can't be written. An unchanged index tree means the revert applied nothing: e.g. an unknown
+                # commit, a refused start or an empty revert.
                 in_progress = (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists()
                 staged = not in_progress and out(rec["tree"], "write-tree") != before
                 if in_progress or staged:
