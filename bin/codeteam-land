@@ -154,6 +154,7 @@ from codeteam_owning_zone import owning_zone
 from codeteam_codegraph_complete import codegraph_complete
 from codeteam_documents_only import documents_only
 from codeteam_carried_check import carried_check
+from codeteam_carried_foreign_commits import foreign_commits
 from codeteam_finding_holds import finding_holds
 from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
@@ -1401,13 +1402,20 @@ def entry_path(team, wo):
 def check_work_order(team: Team, rec: dict) -> list[str]:
     """Refuse edits outside the zone before spending a build slot or merging integration. The zone guard's own
     exceptions hold here too (R-3): the zone's reference docs, and a lock file anywhere unless the manifest's
-    orchestrator_owns names it, so a work order can commit the lock its build regenerates (D431; Orc-Moot #4568, D540)."""
+    orchestrator_owns names it, so a work order can commit the lock its build regenerates (D431; Orc-Moot #4568, D540).
+    Walls are judged on the work order's own commits: each commit belongs to one open work order
+    (share/codeteam_carried_owners.py; Orc #6811), so a set member's tree that holds another open order's commits is
+    judged, and returns, only the files its own commits change; one whose commits are all another's returns none."""
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec)
     if not files and not declares_doc_level(team, rec):
         die(f"{rec['wo']}: nothing to land: no change against {team.integration}. A work order that only states a "
             "document's level lands with `Doc-Level: <repo path> <level>` in its own commit.")
+    if foreign := set(foreign_commits(team, rec, open_records)):
+        commits = review_range(team, out(rec["tree"], "rev-parse", "HEAD"), [])
+        own = review_files(team, [c for c in commits if c not in foreign])
+        files = [file for file in files if file in own]
     outside = outside_walls(team, rec, files)
     if outside:
         die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
@@ -2112,7 +2120,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
     by_name = kinds_by_name(getattr(team, "m", {}).get("env", {}))
     try:
         for rec in records:
-            files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
+            files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, or a member whose commits
+            # are all another open order's; either tests nothing
             no_build = no_build_kind(team, rec, files)
             if (by_name or alone) and not no_build:
                 _prove_units(team, rec, files, by_name, alone)
