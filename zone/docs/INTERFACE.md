@@ -1144,10 +1144,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     waiting for a verdict, the first member's change ID (the change itself for one squash); else the top folder's
     name. Each row's `zone` is still the zone owning its path, so the FIX-FORWARD goes to that zone's coordinator.
   - On v5.2-flow teams Stage 5's recheck already runs `compile_steps` on M, so the slot runs there with no change.
-- **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
+- **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json] [--by <session>]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
   v5.4 one prints its work orders.
+  With `--by <session>` (`bin/land_v55/findings_by.py` `findings_by`) it prints that session's latest verdict, then its
+  findings (own or agreed) on the named work order or change, open and closed, through `--open` and `--zone`. The verdict
+  is the one the review record keeps: a v5.4 work order's `reviewers` map entry with the row's tip; for Kong under v55
+  the squash's approval (`pass`, at the approved commit), else its latest sent-back round (`findings`, at that round's
+  commit); else `verdict by <session>: none recorded`. For Kong under v55 the listing also holds every sent-back round's
+  findings of the change. `--json` prints `{"verdict", "findings", "sent_back"}`. A change prefix that starts two
+  changes is refused as ambiguous. The Stage 3 ask (`stage3_request`) and the keep_moved_approval ask name the
+  command `codeteam-land <m> findings <wo|change> --by <session>`.
 - **`codeteam-land <m> findings-count [--zone <z>] [--until <time>] [--json]`** counts, on demand, every finding in
   `land/findings/*.json` (any state) and every finding of every round in the well-formed
   `land/sent-back/<change_id>.json` records (approved since or not). `send-back` keeps every round in that file: the
@@ -1348,7 +1356,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     at the moved commit (`save_approval`, how `re-record` or `re-record-fix`) and prints `re-recorded <id> <commit> (moved, no change since <approved>)` or `re-recorded <id>
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: codeteam-land <m> show <id>
-    --since-approval; your earlier findings on it: codeteam-land <m> findings <id>`, marked fresh.
+    --since-approval; your latest verdict and findings on it: codeteam-land <m> findings <id> --by <Kong>`, marked fresh.
 - **`codeteam-land <m> queue`** lists the queue in the order queue-run takes it. On a `[land]` v55 team it then also
   lists the approved squashes waiting for `land-change` (`bin/land_v55/waiting_squashes.py` `waiting_squashes(team)`),
   in batch order, one line each: `<change>  approved <time> at <commit>  waits for land-change`. A jj failure reading
