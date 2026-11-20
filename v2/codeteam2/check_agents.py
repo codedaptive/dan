@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .agent_check_action import agent_check_action
 from .allowed_agents import allowed_agents
+from .clear_wake import clear_wake
 from .herdr import HerdrError
 from .initial_agents import initial_agents
 from .resume_cancelled import resume_cancelled
@@ -111,8 +112,12 @@ def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: s
             if status.get(k) != "absent" and resume_cancelled(rec, now):
                 _alert(rt, s, rec.get("agents_missing") or [],
                        "The resume was not made because background work is running in its session")
+                upto = rec.get("wake_requested")
                 rec.update({"agents_resumed": None, "agents_resume": False, "wake_requested": None,
                             "agents_missing": None})
+                # The disk copy too: save_state's merge would copy the wake on disk back into st.
+                if upto:
+                    clear_wake(rt.team, k, upto)
             elif _due(rec, status.get(k), READY, k in held):
                 _check(rt, s, st, now, START_GRACE_S)
         except Exception as e:          # one session's check never stops the others or the loop
