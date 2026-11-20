@@ -95,6 +95,8 @@ owns = ["bin/codeteam-land", "bin/land_v55/[!s]*", "bin/land_v55/s[!e]*", "bin/l
         "share/codeteam_batch_landed.py", "share/codeteam_land_one.py",
         "share/codeteam_reaching_tests.py", "share/codeteam_doc_fix_refusal.py",
         "share/codeteam_queue_batch.py", "share/codeteam_batch_verdict.py",
+        "share/codeteam_batch_*.py", "share/codeteam_carried_*.py", "share/codeteam_recheck_*.py",
+        "share/codeteam_unlanded_commits.py",
         "tests/unit/lane-own-owns.py", "tests/unit/land-*.py", "tests/unit/test_*.py", "tests/unit/watchdog-*.py", "tests/unit/sweep-land-tmp.py",
         "docs", "MANUAL-zones.md"]
 deps = []

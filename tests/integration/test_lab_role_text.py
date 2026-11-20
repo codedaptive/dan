@@ -200,3 +200,51 @@ def test_common_values_carries_the_landing_branch_text(codeteam, lab, expected):
         assert "{{" not in text, template
         for sentence in sentences:
             assert sentence in text, (template, sentence)
+
+
+def test_v55_comment_only_request_is_committed_by_its_coordinator(codeteam):
+    t = common_team(lab=False)
+    t.m["land"]["v55"] = True
+    text = codeteam.render((ROOT / "roles/zone-v55.md").read_text(), {
+        **codeteam.common_values(t), **ROLE_KEYS,
+    })
+    paragraph = next(line for line in text.splitlines()
+                     if "A comment-only request does not go through the crew" in line)
+    assert ("one comment-integrity run makes the edit in its request folder, and you commit the change yourself, "
+            "in that request folder.") in paragraph
+    assert ("No lead, preflight, test-writer, coder or change reviewer is started, and the lead's Kong check "
+            "(`spec-guard-check`) does not run.") in paragraph
+    assert ("It goes up the normal v5.5 road (SPEC v5.5 §4 step 5), and Kong's G5 review of the zone's squash "
+            "still reads it like any other change.") in paragraph
+    assert "`doc-fix` is Kong's own, for his findings only: never use it for a comment-only request." in paragraph
+    assert paragraph.count("doc-fix") == 1
+    assert "{{" not in text
+    assert "}}" not in text
+
+
+@pytest.mark.parametrize("lab", [True, False])
+@pytest.mark.parametrize(("template", "code_route", "governing_route"), [
+    ("assistants/kong-land.md",
+     "a test moved into the unit group, a role text under `roles/`, which the code reads); record that as a code "
+     "finding (D574, D576): it goes back.",
+     "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+     "not send the work order back: revert your own edit to that file, run "
+     "`codeteam-land example.toml doc-fix <wo> -m <message>` again for your other fixes, and record the finding "
+     "with `codeteam-land example.toml finding` after the work order lands, as a fix-forward for the file's owner."),
+    ("zone-land.md",
+     "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
+     "group, a role text under `roles/`, which the code reads): Kong records a finding in one of those as a code "
+     "finding, and it comes back to you.",
+     "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+     "not send the work order back: Kong reverts his own edit to that file, runs `codeteam-land example.toml "
+     "doc-fix` again for his other fixes, and records the finding with `codeteam-land example.toml finding` after "
+     "the work order lands, as a fix-forward for the file's owner."),
+])
+def test_legacy_doc_fix_sends_code_back_and_governing_findings_forward(
+        codeteam, lab, template, code_route, governing_route):
+    text = render_role(codeteam, team(lab=lab), template)
+    assert code_route in text
+    assert governing_route in text
+    assert "after publish" not in text
+    assert "{{" not in text
+    assert "}}" not in text
