@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("cl_moved_tip", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)
