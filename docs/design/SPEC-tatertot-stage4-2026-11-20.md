@@ -19,9 +19,13 @@ context.
   (the same test `codeteam2 sleep` uses), sends `/clear`, then delivers the marked message alone in its own prompt,
   never bundled with other mail. Mail queued behind it waits for the next turn.
 - The marked message is the whole brief. Kong's ask names the squash, the commands to read it, and the command that
-  prints his own earlier findings and verdict on that squash (`codeteam-land <m> findings <change>`), so a re-review
-  holds its own history and no other squash. Nagatha's ask names what is about to land (`codeteam-land <m> queue`)
-  and the batch, and no earlier landing.
+  prints his own earlier findings and verdict on that squash, `codeteam-land <m> findings <change> --by <session>`,
+  so a re-review holds its own history and no other squash. Nagatha's ask names what is about to land
+  (`codeteam-land <m> queue`) and the batch, and no earlier landing.
+- **Built by this item:** today `findings <change>` prints every reviewer's findings on the change and no verdict
+  (`bin/codeteam-land` `cmd_findings`). The order that marks the asks adds `--by <session>`: only that session's
+  findings on the change, and before them each of its earlier reviews of the change with the verdict its review
+  record holds (pass or findings) and the time.
 - A `/clear` is neither a cold start nor a compaction (moot-memory, "Standing staff"): the session does not run the
   journal reading before the marked message. It still runs the decision check its review needs
   (`moot_fact_search` on what the squash touches).
@@ -35,26 +39,45 @@ context.
 **What is counted:** FAILs of change reviews of one unit in one request worktree, as the lead's role text counts
 them ("third FAIL: stop and return the findings to the coordinator").
 
-- **The unit is named in the brief.** A change-reviewer brief starts with one line `Unit: <name>`; a review the role
-  text asks for after a join conflict or on a resumed request adds `Review: join` or `Review: resume`. These are
-  fields for the hook, not text for the reviewer.
+- **The unit is named in the brief, by the request lead.** The lead writes, as the first lines of each
+  change-reviewer brief, `Unit: <name>`, and for a review after a join conflict or on a resumed request,
+  `Review: join` or `Review: resume`. These are fields for the hook, not text for the reviewer; the request lead's
+  agent text says to write them (catalog text, team codeteam's).
 - **Before the call:** a PreToolUse hook on `Agent` with `subagent_type` `change-reviewer` reads the brief. No
   `Unit:` line: refused, saying the line it needs. A unit with three counted FAILs and no unused grant: refused,
   saying "third FAIL on <unit>: return the findings to the coordinator; `zone-tool grant <worktree> review <unit>
-  --reason <why>` allows one more". A `Review: join` or `Review: resume` call is never refused.
+  --reason <why>` allows one more. A review after a join conflict or on a resumed request is not refused: add
+  `Review: join` or `Review: resume` to the brief". A `Review: join` or `Review: resume` call is never refused. A
+  join or resume review sent without its line is counted like any other review until the limit; at the limit the
+  refusal names the line, and the same brief with it runs.
 - **After the call:** a PostToolUse hook on the same calls reads the reviewer's return for its verdict (PASS or FAIL,
-  review-verdicts) and appends `{unit, review, verdict, time}` to the worktree's guard file, the one
-  `zone-tool grant` writes. A return with no verdict is not counted (4.3 marks it).
+  review-verdicts) and appends `{unit, review, verdict, security, time}` to the worktree's guard file, the one
+  `zone-tool grant` writes (`review` is `counted`, `join` or `resume`). A return with no verdict is not counted (4.3
+  marks it).
+- **A security finding is recorded, never counted, never refused** (objective tatertot, "What it must match" 6;
+  rule 12). The reviewer marks a security finding with `Kind: security` beside its `Reason:` line (review-verdicts
+  text, team codeteam's, routed with the lead's lines). A FAIL whose findings are all `Kind: security` is recorded
+  with `security: true` and does not add to the three; a FAIL with any other finding counts once.
 - **Join and resume reviews do not add to the three.** They review new lines (the join's resolution) or a new round
   (the zone's ZITs failed); counting them against the unit's own rework would stop a request for work it was never
   asked to redo. Their FAILs are recorded with their kind, so the count can be read.
 - **On the third FAIL** the PostToolUse hook tells the lead, in the tool result, that the unit is closed to further
-  review and that its findings go to the coordinator; the guard file keeps the three FAILs' findings, and
-  `zone-tool test-status` prints them with the grants, where the coordinator already reads them.
+  review and that its findings go to the coordinator; the guard file keeps the three FAILs' findings.
+- **The coordinator reads them in `zone-tool test-status`.** Built by this item: today `test-status` prints the
+  test records only (`bin/zone-tool` `cmd_test_status`), though `cmd_grant`'s docstring says it prints the grants.
+  The order that adds the review grant makes `test-status` print, per unit, the counted FAILs with their findings,
+  the join, resume and security FAILs, and the grants given and spent with who and why, and makes the docstring
+  true.
 - **The coordinator's grant** is `zone-tool grant <worktree> review <unit> --reason <why>`: one more review, logged
   with who and why, as for whole test runs.
-- **Proof:** a push-up on a throwaway team in which one unit gets three FAILs and the fourth review is refused, a
-  grant allows exactly one more, and a `Review: join` call after the third FAIL runs.
+- **What spends a grant:** the PreToolUse hook, when it lets a counted review of a unit past its limit. It adds one
+  to the unit's spent count in the guard file, beside the grant count, as a whole run past its limit is counted
+  today (`guard_run`, the guard file's `whole` map), and logs `{time, key: "review <unit>", spent: true}`. A grant
+  is unused while the unit's grants exceed its spends. A join, resume or under-limit review spends none.
+- **Proof:** a push-up on a throwaway team in which one unit gets three FAILs and the fourth review is refused; a
+  grant allows exactly one more and the next is refused again; after the third FAIL, with no grant, a
+  `Review: join` call runs and a `Review: resume` call runs; a FAIL with only `Kind: security` findings does not
+  add to the three.
 
 ## 4.3 A subagent's return is checked for its fields
 
@@ -80,4 +103,6 @@ count is zero, no hook is built, and the report says so.
 
 ## 4.4 `zone-tool test --cached` on its own
 
-One answer for Bob, no work order: `ledger/reports/tatertot-4.4-zone-tool-cached.md` in the designer's checkout.
+Whether `zone-tool test --cached` runs in a plain repository with no codeteam variable set (the objective's
+question, for Tensile). One answer for Bob, no work order:
+`/Users/bob/devlop/team-codeteam-jj/design/Designer-CodeteamJJ/ledger/reports/tatertot-4.4-zone-tool-cached.md`.
