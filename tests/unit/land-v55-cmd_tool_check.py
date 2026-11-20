@@ -176,6 +176,18 @@ def test_exit_six_with_quality_error_cannot_run_or_record(setup, capsys, line):
     assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
 
 
+def test_exit_six_security_then_quality_error_cannot_run_or_record(setup, capsys):
+    report = json.dumps({"exit": 6, "findings": [
+        {"severity": "error", "path": "app/a.py", "line": 3, "rule": "s1", "what": "leak", "kind": "security"},
+        {"severity": "error", "path": "app/b.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"},
+    ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    assert invoke(setup) == 2
+    setup.key.assert_not_called()
+    setup.recorder.assert_not_called()
+    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
+
+
 def test_exit_six_does_not_print_warnings(setup, capsys):
     report = '{"exit":6,"findings":[{"severity":"warning","path":"app/w.py","line":4,"rule":"w1","what":"warn","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}'
     setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")

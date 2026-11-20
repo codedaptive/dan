@@ -1036,14 +1036,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     row is new. The id is
     `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`Temperare`), `also` (`[]`),
     `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`, or the path alone when the
-    finding's `line` is null, as for dependency findings), `severity` (2), `kind` (`tm`'s
+    finding's `line` is null, as for dependency findings), `line` (the finding's int, or null; null on rule-file
+    rows), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
     `reason`. `zone` is the zone owning the path, by `owning_zone` with the guard's matcher, as G7 and the publish
     NOTEs pick it; `orc` when no zone owns it.
   - **Severity 2.** On the 1|2|3 scale a 1 is a reviewer's "exploitable now, or secrets exposed" (perkins-land), which
     a rule hit cannot judge.
   - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
-    and the same path (`where` is the path, or the path followed by `:<digits>`), from an earlier call or earlier in the same report: the
+    and the same path, from an earlier call or earlier in the same report. A row's path is its `where` itself when
+    its `line` is null, and its `where` without `:<line>` when `line` is an int; a row with no `line` key (written
+    before the field existed, when every row had an int line) has its `where` without its last `:<line>`. No digit
+    suffix of a real path is ever read, so path `a:3` with a null line and path `a` on line 3 are two rows. The
     same rule, path and message on the same work order count once; the line does not count. A deduped finding sends
     nothing again.
   - **Kind `security`.** `state` `open`, `closed` and `reason` null. After the lock is released it is raised through
@@ -1055,7 +1059,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     acts on it.
   - **Rules that cover nothing (`tm`'s 6).** Each entry of the report's `covers_nothing` (a repository rule whose paths
     match no file) is recorded after the error findings, in list order, as an open row against the rule file: kind
-    `rule-file`, `where` `temperare.toml`, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
+    `rule-file`, `where` `temperare.toml`, `line` null, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
     the work order, `state` `open`, `closed` and `reason` null, `zone` the zone owning `temperare.toml` (`orc` when
     none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
     first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`. An absent or null

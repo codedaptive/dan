@@ -25,8 +25,8 @@ def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
     when none owns it), with no wos: the rule file is at fault, not the work order, so the row neither holds the
     work order nor counts against its first time.
     A row is skipped when a Temperare row of the file, one recorded earlier in this call included, has the same
-    what and the same path (its where, or its where without a last :<digits>), so the same hit on another line is
-    recorded once.
+    what and the same path (_row_path: the row's where without its recorded :<line>, or the where itself when its line
+    is null), so the same hit on another line is recorded once.
     A security finding is recorded open and, after the findings lock is released, raised with security_fix_forward;
     an error finding of any other kind is recorded refused and closed at once, its reason that the check slot sent
     it back.
@@ -87,12 +87,18 @@ def _new_rows(team: Team, errors: list[dict], rules: list[str], wo: str, items: 
 
 
 def _same(row: dict, what: str, path: str) -> bool:
-    """row is Temperare's, with this what, at this path (its where, or its where without a :<digits> suffix)."""
-    if row.get("by") != BY or row.get("what") != what:
-        return False
+    """row is Temperare's, with this what, at this path; the line does not count."""
+    return row.get("by") == BY and row.get("what") == what and _row_path(row) == path
+
+
+def _row_path(row: dict) -> str:
+    """The path of a Temperare row, read off its where with its own recorded line, never a digit suffix of the path:
+    the where itself when the line is null, the where without `:<line>` when it is an int. A row with no line key
+    was written when every Temperare row had an int line, so its path is the where without its last `:<line>`."""
     where = row["where"]
-    rest = where[len(path) + 1:]
-    return where == path or where.startswith(path + ":") and rest.isascii() and rest.isdigit()
+    if "line" not in row:
+        return where.rsplit(":", 1)[0]
+    return where if row["line"] is None else where.removesuffix(f":{row['line']}")
 
 
 def _row(team: Team, f: dict, wo: str, fid: str, time: str, what: str) -> dict:
@@ -101,7 +107,7 @@ def _row(team: Team, f: dict, wo: str, fid: str, time: str, what: str) -> dict:
     where = f["path"] if f["line"] is None else f"{f['path']}:{f['line']}"
     return {"id": fid, "time": time, "by": BY, "also": [], "feature": wo, "wos": [wo],
             "zone": host.owning_zone(team.zones, f["path"], host.in_scope) or "orc",
-            "where": where, "severity": SEVERITY, "kind": f["kind"], "what": what,
+            "where": where, "line": f["line"], "severity": SEVERITY, "kind": f["kind"], "what": what,
             "belongs": None, "fixed_by": None, "state": "open" if security else "refused",
             "closed": None if security else time, "reason": None if security else REFUSED}
 
@@ -110,5 +116,5 @@ def _rule_row(team: Team, wo: str, fid: str, time: str, what: str) -> dict:
     """The open rule-file row for a covers_nothing rule; no wos, so it holds no work order."""
     return {"id": fid, "time": time, "by": BY, "also": [], "feature": wo, "wos": [],
             "zone": host.owning_zone(team.zones, RULE_FILE, host.in_scope) or "orc",
-            "where": RULE_FILE, "severity": SEVERITY, "kind": "rule-file", "what": what,
+            "where": RULE_FILE, "line": None, "severity": SEVERITY, "kind": "rule-file", "what": what,
             "belongs": None, "fixed_by": None, "state": "open", "closed": None, "reason": None}

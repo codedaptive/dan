@@ -75,12 +75,12 @@ def test_full_record_shape_and_severity_mapping(recorder):
     assert recorder.record(recorder.team, report, "W1") == ["W1#1", "W1#2"]
     assert recorder.store["W1"] == [
         {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": ["W1"], "zone": "cli", "where": "cli/b.py:8", "severity": 2,
+         "feature": "W1", "wos": ["W1"], "zone": "cli", "where": "cli/b.py:8", "line": 8, "severity": 2,
          "kind": "quality", "what": "Reason: style bad", "belongs": None, "fixed_by": None,
          "state": "refused", "closed": "2026-11-17T10:00:00Z",
          "reason": "refused by the check slot; sent back to the lead"},
         {"id": "W1#2", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py:3", "severity": 2,
+         "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py:3", "line": 3, "severity": 2,
          "kind": "security", "what": "Reason: secret2_x leak", "belongs": None, "fixed_by": None,
          "state": "open", "closed": None, "reason": None},
     ]
@@ -132,6 +132,14 @@ def test_duplicate_existing_finding_does_not_save(recorder):
     recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
     assert recorder.record(recorder.team, '{"findings":[' + SECURITY + ']}', "W1") == []
     assert "save" not in recorder.events
+
+
+def test_legacy_lined_finding_dedupes_different_line(recorder):
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
+    report = '{"findings":[' + SECURITY.replace('"line":3', '"line":9') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == []
+    assert "save" not in recorder.events
+    recorder.sink.assert_not_called()
 
 
 def test_non_temperare_does_not_dedupe(recorder):
@@ -201,7 +209,7 @@ def test_null_line_security_records_path_and_routes(recorder):
     assert ids == ["W1#1"]
     assert recorder.store["W1"] == [
         {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py", "severity": 2,
+         "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py", "line": None, "severity": 2,
          "kind": "security", "what": "Reason: secret2_x leak", "belongs": None, "fixed_by": None,
          "state": "open", "closed": None, "reason": None},
     ]
@@ -223,8 +231,22 @@ def test_null_and_lined_findings_dedupe_in_either_order(recorder, findings, wher
     assert recorder.sink.call_count == 1
 
 
+@pytest.mark.parametrize("findings,lines", [
+    (SECURITY.replace('app/a.py', 'a:3').replace('"line":3', '"line":null') + ','
+     + SECURITY.replace('app/a.py', 'a'), [None, 3]),
+    (SECURITY.replace('app/a.py', 'a') + ','
+     + SECURITY.replace('app/a.py', 'a:3').replace('"line":3', '"line":null'), [3, None]),
+], ids=["null-first", "lined-first"])
+def test_numeric_suffix_path_is_distinct_from_line(recorder, findings, lines):
+    assert recorder.record(recorder.team, '{"findings":[' + findings + ']}', "W1") == ["W1#1", "W1#2"]
+    assert [(row["id"], row["where"], row["line"]) for row in recorder.store["W1"]] == [
+        ("W1#1", "a:3", lines[0]), ("W1#2", "a:3", lines[1]),
+    ]
+    assert recorder.sink.call_count == 2
+
+
 def test_colon_without_numeric_suffix_is_not_a_line(recorder):
-    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "a:b.py"}]
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "a:b.py", "line": None}]
     report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
     assert recorder.store["W1"][1]["where"] == "a:3"
@@ -236,7 +258,7 @@ def test_covers_nothing_with_warning_records_rule_file_row(recorder):
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert recorder.store["W1"] == [
         {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": [], "zone": "cli", "where": "temperare.toml", "severity": 2,
+         "feature": "W1", "wos": [], "zone": "cli", "where": "temperare.toml", "line": None, "severity": 2,
          "kind": "rule-file", "what": "Reason: own-x covers nothing", "belongs": None,
          "fixed_by": None, "state": "open", "closed": None, "reason": None},
     ]
