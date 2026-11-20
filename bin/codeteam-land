@@ -3990,7 +3990,8 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
 def land_entry(team: Team, p: Path) -> int:
     """Stage 4 under Lock: merge reviewed members, compare-and-move landing once, then record and clean up. An entry
     whose members' branches moved past their queued tips is held and REFUSED before any merge (merging the queued
-    tips and deleting the branches would lose the later commits); each moved member's zone gets one NOTE."""
+    tips would leave the later commits unlanded); each moved member's zone gets one NOTE. A branch that moves after
+    that check keeps its branch and tree (cleanup_landing)."""
     entry = json.loads(p.read_text())
     # advance_queue holds a moved owed entry first; the hold here catches a lone entry and a move during a batch run.
     if lane_entry_refused(p, entry, entry_current, lambda q: set_aside_entry(team, q),
