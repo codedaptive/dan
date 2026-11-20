@@ -27,8 +27,9 @@ def cmd_tool_check(team: Team, a: object) -> None:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
     "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tm_check_run raises RuntimeError, tm
     exits with any other code, its stdout is not a JSON object whose int (not bool) "exit" equals its exit code, an
-    exit 6 report has no non-empty covers_nothing list, or the key or the recorder raises an Exception: then, after the
-    last 12 lines of tm's stderr when tm ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
+    exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding, or the key or the
+    recorder raises an Exception: then, after the last 12 lines of tm's stderr when tm ran, the last line is
+    "tool-check: REFUSED: the check could not run: <why>".
     Nothing is recorded when tm's exit code or report is wrong."""
     try:
         git = host.subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60)
@@ -49,6 +50,12 @@ def cmd_tool_check(team: Team, a: object) -> None:
     covers_nothing = report.get("covers_nothing")
     if r.returncode == COVERS_NOTHING and not (isinstance(covers_nothing, list) and covers_nothing):
         _could_not_run("tm exited 6 but its report lists no rule in covers_nothing", r.stderr)
+    # 1 and 4 rank above 6, so an exit 6 report holding an error finding contradicts itself; passing it would let a
+    # quality error through.
+    findings = report.get("findings")
+    if r.returncode == COVERS_NOTHING and isinstance(findings, list) and any(
+            isinstance(f, dict) and f.get("severity") == "error" for f in findings):
+        _could_not_run("tm exited 6 but its report holds an error finding", r.stderr)
     if r.returncode == CLEAN:
         print("tool-check: clean")
         host.sys.exit(PASS)

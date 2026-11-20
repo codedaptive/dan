@@ -129,8 +129,8 @@ def test_stderr_tail_is_limited_to_last_twelve_lines(setup, capsys):
     assert all(f"line-{i}" in out for i in range(3, 15))
 
 
-def test_exit_six_records_and_prints_findings_and_uncovered_rules(setup, capsys):
-    report = '{"exit":6,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"},{"severity":"error","path":"app/b.py","line":null,"rule":"s1","what":"leak","kind":"security"}],"covers_nothing":[{"rule":"empty1"},{"rule":"empty2"}]}'
+def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
+    report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"empty1","engine":"ruff"},{"rule":"empty2","engine":"ruff"}]}'
     setup.args.wo = "wo-123"
     setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
     setup.recorder.return_value = ["W#1", "W#2"]
@@ -141,14 +141,24 @@ def test_exit_six_records_and_prints_findings_and_uncovered_rules(setup, capsys)
 
     assert invoke(setup) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "app/a.py:7 Reason: q1 bad (quality)",
-        "app/b.py Reason: s1 leak (security)",
         "temperare.toml Reason: empty1 covers nothing (rule-file)",
         "temperare.toml Reason: empty2 covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: W#1, W#2)",
     ]
     setup.key.assert_called_once_with(setup.team, setup.top, "wo-123")
     setup.recorder.assert_called_once_with(setup.team, report, "W")
+
+
+@pytest.mark.parametrize("kind,line", [("quality", 7), ("security", None)], ids=["quality", "security-null-line"])
+def test_exit_six_with_error_cannot_run_or_record(setup, capsys, kind, line):
+    report = json.dumps({"exit": 6, "findings": [
+        {"severity": "error", "path": "app/a.py", "line": line, "rule": "r1", "what": "bad", "kind": kind},
+    ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    assert invoke(setup) == 2
+    setup.key.assert_not_called()
+    setup.recorder.assert_not_called()
+    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
 
 
 def test_exit_six_does_not_print_warnings(setup, capsys):

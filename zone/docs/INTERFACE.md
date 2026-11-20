@@ -1059,8 +1059,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the work order, `state` `open`, `closed` and `reason` null, `zone` the zone owning `temperare.toml` (`orc` when
     none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
     first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`. An absent or null
-    `covers_nothing` lists none. The entry shape (an object with a str `rule`) is assumed until Temperare's
-    WO-cli-baseline publishes the JSON shapes; a report in another shape fails closed (the check could not run).
+    `covers_nothing` lists none. The shape is confirmed by Temperare: entries `{rule, engine}`, the key always
+    present, `[]` for none; `tool-check` reads only `rule`, and a report in another shape fails closed (the check could
+    not run).
   - It returns the ids it recorded: the error findings' in report order, then the `covers_nothing` rows'.
   - **Errors.** `ValueError`, with nothing written and nothing sent, when the report is not JSON, is not an object, its
     `findings` is not a list, a finding is not an object, or an error finding lacks a str `rule`, `kind`, `path` or
@@ -1082,10 +1083,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     and it passes (rule 12: a security finding never refuses). `tm`'s 1 (a kept quality error; `tm`'s exit 1 wins over
     4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
     `tm`'s 6 (a repository rule covers nothing; `tm`'s precedence is 1, 5, 3, 4, 6, 0) is recorded and passes like 4,
-    provided the report's `covers_nothing` is a non-empty list; a 6 without one could not run.
+    provided the report's `covers_nothing` is a non-empty list and it holds no `error` finding (1 and 4 rank above 6,
+    so such a report contradicts itself); otherwise that 6 could not run.
   - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is not on `PATH`, times out or
     fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
-    not one) equal to `tm`'s code; or finding the key or recording raises any exception, the recorder's `ValueError`
+    not one) equal to `tm`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds an `error`
+    finding; or finding the key or recording raises any exception, the recorder's `ValueError`
     included. In the cases before the record call nothing is recorded.
   - **Output** (stdout): on `tm`'s 1, 4 or 6, each `error` finding in report order as
     `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each

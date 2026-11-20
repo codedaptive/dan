@@ -50,9 +50,10 @@ def recorder():
 
     sink = Mock(side_effect=send)
     sentinel = object()
+    owners = {"app/a.py": "app", "cli/b.py": "cli", "a:b.py": "app", "temperare.toml": "cli"}
     def zone(zones, path, in_scope):
         assert zones is team.zones and in_scope is sentinel
-        return {"app/a.py": "app", "cli/b.py": "cli", "a:b.py": "app"}.get(path)
+        return owners.get(path)
 
     host = SimpleNamespace(FindingsLock=Lock, load_findings=load, save_findings=save,
                            now=lambda: "2026-11-17T10:00:00Z", owning_zone=zone,
@@ -66,7 +67,7 @@ def recorder():
     module = importlib.util.module_from_spec(spec)
     module.host = host
     spec.loader.exec_module(module)
-    return SimpleNamespace(record=module.record_tool_findings, team=team, store=store, events=events, sink=sink)
+    return SimpleNamespace(record=module.record_tool_findings, team=team, store=store, events=events, sink=sink, owners=owners)
 
 
 def test_full_record_shape_and_severity_mapping(recorder):
@@ -235,7 +236,7 @@ def test_covers_nothing_with_warning_records_rule_file_row(recorder):
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert recorder.store["W1"] == [
         {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": [], "zone": "orc", "where": "temperare.toml", "severity": 2,
+         "feature": "W1", "wos": [], "zone": "cli", "where": "temperare.toml", "severity": 2,
          "kind": "rule-file", "what": "Reason: own-x covers nothing", "belongs": None,
          "fixed_by": None, "state": "open", "closed": None, "reason": None},
     ]
@@ -251,7 +252,27 @@ def test_covers_nothing_follows_error_findings_in_list_order(recorder):
         ("W1#1", "Reason: style bad"), ("W1#2", "Reason: secret2_x leak"),
         ("W1#3", "Reason: own-x covers nothing"), ("W1#4", "Reason: own-y covers nothing"),
     ]
+    assert [row["zone"] for row in recorder.store["W1"][2:]] == ["cli", "cli"]
     assert recorder.sink.call_count == 1
+
+
+def test_covers_nothing_unowned_rule_file_falls_back_to_orc(recorder):
+    recorder.owners.pop("temperare.toml")
+    report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"own-x","engine":"ruff"}]}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert recorder.store["W1"][0]["zone"] == "orc"
+    assert recorder.store["W1"][0]["where"] == "temperare.toml"
+
+
+def test_covers_nothing_duplicate_rules_in_one_report_record_once(recorder):
+    report = ('{"exit":6,"findings":[],"covers_nothing":'
+              '[{"rule":"own-x","engine":"ruff"},{"rule":"own-x","engine":"ruff"}]}')
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert [(row["id"], row["kind"], row["where"], row["zone"], row["what"])
+            for row in recorder.store["W1"]] == [
+        ("W1#1", "rule-file", "temperare.toml", "cli", "Reason: own-x covers nothing"),
+    ]
+    recorder.sink.assert_not_called()
 
 
 def test_covers_nothing_second_call_does_not_save(recorder):
@@ -260,6 +281,7 @@ def test_covers_nothing_second_call_does_not_save(recorder):
     assert recorder.record(recorder.team, report, "W1") == []
     assert recorder.events == ["enter", "save", "exit", "enter", "exit"]
     assert len(recorder.store["W1"]) == 1
+    assert recorder.store["W1"][0]["zone"] == "cli"
     recorder.sink.assert_not_called()
 
 
