@@ -78,12 +78,11 @@ def test_huge_integer_from_savings_file_renders_total_and_tool_without_overflow(
                                 "output_tokens": 1, "baseline_tokens": 10**400}) + "\n")
     now = datetime(2026, 11, 20, 12, tzinfo=timezone.utc).timestamp()
     days = savings_by_day(read_savings(tmp_path), [], now, tz=timezone.utc)
-    row = savings_panel_rows(days, 440)[1]
-    assert row[0] == ("  other       ", None)
-    assert row[1][0].startswith(" 10000000000000000000")
-    assert row[2] == ("   ts ", "dim")
-    assert row[3][0] == "10000000000000000"
-    assert row[4] == ("…", None)
+    # The saving is 10**400 - 1: worked by hand, (10**400 + 49) // 100 = 10**398 tenths, so "1", 397 zeros, ".0k".
+    thousands = "1" + "0" * 397 + ".0k"
+    row = savings_panel_rows(days, 1000)[1]
+    assert row == [("  other       ", None), (" " + thousands, "green"), ("   ts ", "dim"), (thousands, None),
+                   ("  tm ", "dim"), ("     -", None), ("  mr ", "dim"), ("     -", None)]
 
 
 @pytest.mark.parametrize("value, expected", [
