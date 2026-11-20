@@ -1199,10 +1199,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   orchestrator (`orc`), never the first match, and no owner is `orc` too. A name is read as a dotted Python module name
   too (`pkg.mod.test_x` as `pkg/mod/test_x.py`) only when every dot-separated part is a Python identifier and the
   last part is not a file extension (`py`, `ts`, `tsx`, `js`, `mjs`, `swift`, `rs`, `sh` and the like;
-  `bin/land_v55/is_module_name.py`); the most specific entry holding either form decides. Any other name (a path, or a file like `check.test.ts`,
-  which keeps the zone whose glob matches it) is read as given (Orc ruling #6998). The same lookup names the zone of
-  a migration move row's recheck finding (`share/codeteam_recheck_owner.py`). Under `[land] v55` a failure at a
-  published commit still goes first to the zone whose squash made it.
+  `bin/land_v55/is_module_name.py`); the most specific entry holding either form decides. Any other name (a path,
+  or a file like `check.test.ts`, which keeps the zone whose glob matches it) is read as given (Orc ruling #6998).
+  The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`).
+  Under `[land] v55` a failure at a published commit still goes first to the zone whose squash made it.
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
   steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue

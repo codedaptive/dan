@@ -5,8 +5,8 @@ each name of bin/codeteam-land's namespace (functions, classes, constants, impor
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
-doc_fix_crew_refusal.py and is_module_name.py read no host. land_files.py (CONSTANTS) holds no function and reads no host: it names the
-[land] v55 files, and bind hands its names to the script with the functions.
+doc_fix_crew_refusal.py and is_module_name.py read no host. land_files.py (CONSTANTS) holds no function and reads
+no host: it names the [land] v55 files, and bind hands its names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config
