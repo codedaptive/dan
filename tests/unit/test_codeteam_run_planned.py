@@ -13,7 +13,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))  # run_planned imports lane_leg_ran from share/
+sys.path.insert(0, str(ROOT / "share"))  # run_planned imports lane_leg_ran, lane_strip_colour from share/
 spec = importlib.util.spec_from_file_location("codeteam_run_planned", ROOT / "share" / "codeteam_run_planned.py")
 module = importlib.util.module_from_spec(spec)
 dont_write_bytecode = sys.dont_write_bytecode
@@ -29,11 +29,13 @@ ENV = {"HOME": "/h"}
 
 @pytest.fixture
 def runs(monkeypatch):
-    """codes: path -> exit code (default 0); calls: (cmd, cwd, env) per run."""
+    """codes: path -> exit code (default 0); calls: (cmd, cwd, env) per run. A run's exit status is pytest's: 5 only
+    when every file it runs has code 5, else the highest other code, else 0."""
     f = SimpleNamespace(codes={}, calls=[], lines={})
 
     def code(cmd):
-        paths = [arg for arg in cmd[len(PYTEST):] if not arg.startswith("-")] if cmd[:len(PYTEST)] == PYTEST else cmd[-1:]
+        is_pytest = cmd[:len(PYTEST)] == PYTEST
+        paths = [arg for arg in cmd[len(PYTEST):] if not arg.startswith("-")] if is_pytest else cmd[-1:]
         codes = [f.codes.get(path, 0) for path in paths]
         if codes and all(value == 5 for value in codes):
             return 5
