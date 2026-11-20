@@ -720,11 +720,36 @@ def cmd_commit_record(args: list[str]) -> int:
     return 1 if failures else 0
 
 
+def _print_review_guards(root):
+    """Each unit, by name, with a review FAIL or a review grant in the guard file: its FAILs of review "unit"
+    against its grants, each FAIL of any review kind with its findings, then each grant's log entry. Prints
+    nothing when the guard file's git dir cannot be found."""
+    try:
+        g = _guards_load(root)
+    except (subprocess.CalledProcessError, OSError):
+        return
+    reviews = [r for r in g.get("reviews") or [] if r.get("unit")]
+    grants, log = g.get("grants") or {}, g.get("log") or []
+    units = {r["unit"] for r in reviews if r.get("verdict") == "FAIL"}
+    units |= {k[len("review "):] for k in grants if k.startswith("review ")}
+    for unit in sorted(units):
+        key = f"review {unit}"
+        fails = [r for r in reviews if r["unit"] == unit and r.get("verdict") == "FAIL"]
+        print(f"{key}: {sum(r.get('review') == 'unit' for r in fails)} counted FAIL(s), {grants.get(key, 0)} grant(s)")
+        for r in fails:
+            print(f"          FAIL {r.get('time')} {r.get('review')}")
+            for l in str(r.get("findings") or "").splitlines(): print(f"          | {l}")
+        for e in (e for e in log if e.get("key") == key):
+            print(f"          grant {e.get('time')} by {e.get('by')}: {e.get('reason')}")
+
+
 def cmd_test_status(args):
     """Every test record in this worktree (the zone suite's and each keyed run's): result, time, whether it matches
-    the current code, its counts, and for a current failure its last lines. Exit 0 all current PASS or NO TESTS,
-    1 any current failure (FAIL, HUNG, TIMEOUT, BROKEN), 2 none current."""
+    the current code, its counts, and for a current failure its last lines. Before them, the guard file's review
+    lines (_print_review_guards): each unit's review FAILs with their findings, and its review grants. Exit 0 all
+    current PASS or NO TESTS, 1 any current failure (FAIL, HUNG, TIMEOUT, BROKEN), 2 none current."""
     root = top()
+    _print_review_guards(root)
     recs = sorted(root.glob(".test-record*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not recs:
         print("no record: run make zone-test or make zone-test-one")
@@ -1495,6 +1520,9 @@ def wait_job(q, ticket, max_s, runs_here=False):
 #   2. after a whole-zone FAIL, the next whole run of that DIR waits until a filtered run of the failing tests passes.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
+# The same file also holds "reviews", one entry per change review, appended by cli's change-reviewer hook, and review
+# grants in "grants" under "review <unit>", granted with `zone-tool grant <worktree> review <unit> --reason TEXT` and
+# logged like whole-run grants. test-status prints both; the hook enforces the review limit, zone-tool only prints.
 REFUSED = 5
 GUARD_FILE = "codeteam-test-guards.json"
 
@@ -1504,7 +1532,7 @@ def _guards_load(root):
     try:
         return json.loads(p.read_text())
     except (OSError, ValueError):
-        return {"checks": {}, "whole": {}, "grants": {}, "log": []}
+        return {"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": []}
 
 
 def _guards_save(root, g):
@@ -1686,11 +1714,15 @@ def guard_run(root, key, tree_hash, joined):
 
 
 def cmd_grant(args):
-    """zone-tool grant <worktree> <key> --reason TEXT: one more whole run of <key> in that request worktree
-    (the coordinator's call; logged in the worktree's guard file and printed by test-status)."""
+    """zone-tool grant <worktree> <key> --reason TEXT: one more whole run of <key> in that request worktree.
+    zone-tool grant <worktree> review <unit> --reason TEXT: one more change review of <unit> there (key
+    "review <unit>"). Both are the coordinator's call, logged in the worktree's guard file and printed by test-status."""
     if len(args) < 4 or "--reason" not in args:
         usage_error("usage: zone-tool grant <worktree> <key> --reason TEXT")
     i = args.index("--reason")
+    review = args[1] == "review"
+    if review and not " ".join(args[2:i]).strip():
+        usage_error("usage: zone-tool grant <worktree> review <unit> --reason TEXT")
     wt, key, reason = Path(args[0]).resolve(), " ".join(args[1:i]), " ".join(args[i + 1:])
     if not reason.strip():
         usage_error("zone-tool grant: say why")
@@ -1700,7 +1732,10 @@ def cmd_grant(args):
     g["log"].append({"time": now().isoformat(timespec="seconds"), "key": key, "reason": reason,
                      "by": os.environ.get("CODETEAM_SESSION") or "?"})
     _guards_save(wt, g)
-    print(f"granted one more whole run of {key} in {wt}: {reason}")
+    if review:
+        print(f"granted one more review of {key[len('review '):]} in {wt}: {reason}")
+    else:
+        print(f"granted one more whole run of {key} in {wt}: {reason}")
     return 0
 
 
