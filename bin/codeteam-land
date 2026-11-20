@@ -59,9 +59,13 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              every zone onto it (exit 3: publish refused); a comment-only squash
                                              needs no verdict
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
-  codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
+  codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then
+                                             queue the tested set; --fixes is the whole list of open findings and
+                                             slow-tests follow-ups the landing closes, replacing an earlier land's;
+                                             a land without --fixes keeps the list
   codeteam-land MANIFEST queue                   what waits and since when
-  codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  patrol skips a work order held on purpose
+  codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  hold a work order on purpose: patrol's
+                                             STALLED WORK ORDER skips it
   codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
@@ -169,7 +173,6 @@ from codeteam_recheck_batch import recheck_batch
 from codeteam_batch_row import batch_row
 from codeteam_batch_owner import batch_owner
 from codeteam_itest_lock import itest_lock
-from codeteam_fifo_lock import fifo_lock
 from codeteam_open_test_findings import open_test_findings
 from codeteam_add_recheck_commit import add_recheck_commit
 from codeteam_step_zone import step_zone
@@ -2011,7 +2014,7 @@ def queue_notices(team: Team, rec: dict, a) -> None:
             team.notify(f"Coord-{z}", "NOTE", f"Interface change coming from zone {rec['zone']} ({rec['wo']}): {sym}. "
                                               "Do not add callers to the old form; your work continues.")
     rec["interface_told"] = sorted(told)
-    tag_wo(team, rec, getattr(a, "feature", None), getattr(a, "fixes", None))
+    tag_wo(team, rec, getattr(a, "feature", None), getattr(a, "fixes", None), replace=True)
     if getattr(a, "doc_level", None):
         rec.setdefault("doc_level", []).append({"level": a.doc_level, "doc": getattr(a, "doc", None)})
 
@@ -2204,12 +2207,14 @@ def cmd_land(team, a):
     every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
     detached on the set's merge commits; SIGHUP added in D394). A land of a work order that a live land of the same
     team already holds is refused before it reads a record or a tree (Orc-Tessera #4090, D394). A tree that a dead
-    land left on its set's merge is put back on its branch before it is read (put_back_set_merge, D401).
+    land left on its set's merge is put back on its branch before it is read (put_back_set_merge, D401). Every --fixes
+    id is checked (check_fix_ids) before Stage 2, any notice or any record is read.
     """
     if v54_unmoved(team):
         die(NOT_MOVED)
     if a.untested:
         die("there is no --untested: the landing tool tests every landing")
+    check_fix_ids(team, getattr(a, "fixes", None))
     names = [a.wo, *(a.with_ or [])]
     with term_handlers(_exit_on_term):
         with stage_admit("Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
@@ -2848,7 +2853,13 @@ def feature_of(rec):
     return rec.get("feature") or rec["wo"]
 
 
-def tag_wo(team, rec, feature, fixes):
+def tag_wo(team, rec, feature, fixes, replace=False):
+    """Tag a work order with its feature and the findings and slow-tests follow-ups it fixes. Every id in fixes must
+    be an open finding or an open slow-tests follow-up, and is checked before tag_wo changes rec or the feature file
+    (a land's caller has already updated the record by then). A land (replace=True) with fixes makes them the whole
+    list, removing a list left empty, and keeps both lists when fixes is absent or empty; wo-tag (replace=False) adds
+    to them."""
+    check_fix_ids(team, fixes)
     if feature:
         if not re.fullmatch(r"[A-Za-z0-9._-]+", feature):
             die(f"feature name {feature!r}: letters, digits, '.', '_' and '-' only")
@@ -2857,16 +2868,15 @@ def tag_wo(team, rec, feature, fixes):
             fr = load_feature(team, feature)
             fr["tagged"] = True
             save_feature(team, fr)
-    for fid in fixes or []:
-        if re.fullmatch(r"slow#\d+", fid):
-            # R-26: a slow-tests follow-up is closed at Stage 4, never a finding.
-            if not any(x.get("id") == fid and x.get("state") == "open" for x in load_slow_tests(team)):
-                die(f"--fixes {fid}: no open slow-tests follow-up {fid} ({slow_tests_path(team)})")
-            rec["slow_fixes"] = sorted(set(rec.get("slow_fixes", [])) | {fid})
-            continue
-        if not find_finding(team, fid):
-            die(f"--fixes {fid}: no such finding (codeteam-land {team.manifest} findings)")
-        rec["fixes"] = sorted(set(rec.get("fixes", [])) | {fid})
+    if not fixes:
+        return
+    slow = {fid for fid in fixes if re.fullmatch(r"slow#\d+", fid)}
+    for key, ids in (("fixes", set(fixes) - slow), ("slow_fixes", slow)):
+        kept = ids if replace else ids | set(rec.get(key, []))
+        if kept:
+            rec[key] = sorted(kept)
+        else:
+            rec.pop(key, None)
 
 
 # features: land/features/<feature>.json
@@ -3138,10 +3148,10 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             f"{f' ({trees})' if trees else ''}, run `codeteam-land {team.manifest} doc-fix <wo> -m <message>`, "
             "read the commit it prints, then run `reviewed`; what doc-fix refuses as code (a code-read document under "
             "roles/ included) is filed as a finding, and a filed finding of any kind but security still sends the work "
-            "order back. A spec or rule document takes the request crew, so doc-fix refuses it too, but not as code, "
-            "and it holds nothing (Orc #6607): a refused document under docs/design/ or rules/ is not filed now: it is "
-            "a fix-forward for the file's owner, filed with `finding` after the work order is published. A test in "
-            "the wrong group is "
+            "order back. A spec or rule document's words govern work, so doc-fix refuses it too, but not as code, "
+            "and it holds nothing (Orc #6607): a refused document under docs/design/ or rules/ is not filed now: "
+            "revert it in the tree and run doc-fix again for the rest; it is a fix-forward for the file's owner, filed "
+            "with `finding` once the work order has landed (SPEC v5.4:61). A test in the wrong group is "
             "moved with doc-fix the same way when it moves into integration or validation (its file moved or renamed "
             "unchanged, or only its TEST_GROUP gate lines changed); a move into unit is filed as a finding.")
 
@@ -3520,10 +3530,11 @@ def cmd_wo_tag(team, a):
 
 
 def cmd_wo_hold(team, a):
-    """Mark an open work order as held on purpose, with the ruling or reason, so patrol stops calling it stalled
+    """Mark an open work order as held on purpose, with the ruling or reason, so patrol's STALLED WORK ORDER skips it
     (moot #3921, 2026-11-12: v2-SubstrateTypes carries R-295's HLC MAJOR, kept on its branch by R-340 item 2 and R-341
     item 4 until Bob decides, and woke Orc-Moot every patrol round). --release lifts the mark. With no work order:
-    list the held ones. The mark changes nothing else: the work order can still be pulled, landed or retired."""
+    list the held ones. The mark also takes the work order out of patrol's running-lead count (which SERIAL and IDLE
+    WITH WORK judge) and out of DEAD LEAD judgement; it can still be pulled, landed or retired."""
     if not a.wo:
         for f in sorted((team.dir / "wo").glob("*.json")):
             if f.name.endswith((".landed.json", ".retired.json")):
@@ -3687,9 +3698,10 @@ def doc_fix_owe_moves(team: Team, rec: dict, entry: dict, moves: list[dict]) -> 
 def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str], list[dict]]:
     """Commit the tree's uncommitted changes, new files included, onto its reviewed tip: the new commit, the files
     it changed and its test moves (doc_fix_facts). The delta is staged in a copy of the tree's index in a temporary
-    folder, so a refusal leaves the tree's files, index and HEAD as they were: doc_fix_refusal's first (code included),
-    else doc_fix_crew_refusal's for the crew documents alone. The branch moves by compare-and-swap from the tip; the
-    caller saves the records, then reads the real index from the new commit, whose files are the tree's files."""
+    folder, so a refusal leaves the tree's files, index and HEAD as they were. The refusal keeps doc_fix_refusal's
+    reason first and adds doc_fix_crew_refusal's whenever crew documents are in the tree, which names every file left
+    uncommitted. The branch moves by compare-and-swap from the tip; the caller saves the records, then reads the real
+    index from the new commit, whose files are the tree's files."""
     tree = rec["tree"]
     with tempfile.TemporaryDirectory(prefix="doc-fix-") as scratch:
         index = Path(scratch) / "index"
@@ -3697,7 +3709,7 @@ def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str],
         if real.exists():
             shutil.copyfile(real, index)
         written, facts = doc_fix_facts(team, rec, dict(os.environ, GIT_INDEX_FILE=str(index)))
-        reason = doc_fix_refusal(facts) or doc_fix_crew_refusal(facts)
+        reason = "\n".join(r for r in (doc_fix_refusal(facts), doc_fix_crew_refusal(facts)) if r is not None)
         if reason:
             die(reason)
         (Path(scratch) / "message").write_text(message)
@@ -3711,7 +3723,8 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
     doc_fix_refusal's facts about its delta from HEAD: D412's detector (diff_code_files) less the test moves into
     integration or validation (diff_test_moves), then the code-read documents (code_read_docs), as "code"; the
     documents that take the request crew (doc_fix_crew_docs) as "crew"; every test move as "moves", the paths of the
-    moves into unit as "unit_moves" (D576), and the zone's walls."""
+    moves into unit as "unit_moves" (D576), the zone's walls, and whether the team runs branch flow v5.5 as "v55"
+    (a team without the attribute is v5.4)."""
     tree, branch = rec["tree"], rec["branch"]
     git(tree, "add", "-A", env=env)
     written = git(tree, "write-tree", env=env).stdout.strip()
@@ -3726,7 +3739,8 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
                      "outside": outside_walls(team, rec, delta[0]),
                      "code": found[1] + code_read_docs(team, delta[0]), "crew": doc_fix_crew_docs(team, delta[0]),
                      "moves": found[0],
-                     "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"]}
+                     "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"],
+                     "v55": getattr(team, "v55", False) is True}
 
 
 def cmd_first_time(team, a):
@@ -5393,12 +5407,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
         cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
-        # Validation measures performance: serialize local suites, waiters served first come, first served (D592).
-        lockf = HERE.parent / "run" / "validation-local.lock"
-        lockf.parent.mkdir(parents=True, exist_ok=True)
-        with fifo_lock(lockf):
-            r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                               env=dict(team_env(team, group=None), **a.get("remote_env", {})))
+        # No machine-wide lock: each repo's local suite starts when it has a commit to validate (Bob, 2026-11-20, D614;
+        # a test proves an outcome, never how fast, rule 11, so suites of different repos need not wait on each other).
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                           env=dict(team_env(team, group=None), **a.get("remote_env", {})))
     else:
         r = ssh(a, cmd)
     line = (r.stdout.strip().splitlines() or [""])[-1]
@@ -7049,7 +7061,10 @@ def main(argv):
     p.add_argument("--paths", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
-    p.add_argument("--feature"); p.add_argument("--fixes", action="append")
+    p.add_argument("--feature")
+    p.add_argument("--fixes", action="append", metavar="ID",
+                   help="an open finding or slow-tests follow-up the landing closes; repeated, the whole list, "
+                        "replacing an earlier land's (omitted: the list is kept)")
     p.add_argument("--doc-level", dest="doc_level", choices=LEVELS, help="the version level of the documents it changes")
     p.add_argument("--doc", help="with --doc-level: that document only (a repo path)")
     p.add_argument("--untested", action="store_true")

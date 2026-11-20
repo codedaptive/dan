@@ -115,31 +115,44 @@ def test_empty_land_check_disables_check_slot(monkeypatch, tmp_path):
     cl.check_slot_steps.assert_not_called()
 
 
-def test_code_read_roles_use_code_view_for_zone_steps(monkeypatch, tmp_path):
+def test_code_read_roles_union_original_and_code_view_reach(monkeypatch, tmp_path):
     team = SimpleNamespace(c=lambda key, default=None: "rit_" if key == "rit_selector" else default,
                            marker="team attribute")
-    reach = Mock(return_value=["cli"])
+    reach = Mock(side_effect=[["zone", "cli"], ["app", "cli"]])
     steps = Mock(return_value=[])
     monkeypatch.setattr(cl, "reach", reach)
     monkeypatch.setattr(cl, "zone_steps", steps)
     cl.g7_commands(team, tmp_path, "base", ["roles/zone-v55.md"])
-    reach.assert_called_once_with(team, tmp_path, ["roles/zone-v55.md"], base="base")
+    assert reach.call_count == 2
+    assert reach.call_args_list[0].args == (team, tmp_path, ["roles/zone-v55.md"])
+    assert reach.call_args_list[0].kwargs == {"base": "base"}
     step_team, folder, zones, paths = steps.call_args.args
+    assert reach.call_args_list[1].args == (step_team, tmp_path, ["roles/zone-v55.md"])
+    assert reach.call_args_list[1].kwargs == {"base": "base"}
+    assert step_team is not team
     assert step_team.c("docs_only_suffixes", [".md"]) == []
     assert step_team.c("rit_selector", None) == "rit_"
     assert step_team.marker == "team attribute"
+    assert folder == tmp_path
+    assert zones == ["app", "cli", "zone"]
     assert paths == ["roles/zone-v55.md"]
+    cl.check_slot_steps.assert_called_once_with(team, tmp_path, ["app", "cli", "zone"])
 
 
 def test_code_read_roles_remove_plain_documents_from_zone_steps(monkeypatch, tmp_path):
     team = team_with_check()
-    reach = Mock(return_value=["cli"])
+    reach = Mock(side_effect=[["cli"], ["cli"]])
     steps = Mock(return_value=[])
     monkeypatch.setattr(cl, "reach", reach)
     monkeypatch.setattr(cl, "zone_steps", steps)
     paths = ["roles/zone-v55.md", "docs/design/SPEC.md", "bin/x.py"]
     cl.g7_commands(team, tmp_path, "base", paths)
-    reach.assert_called_once_with(team, tmp_path, paths, base="base")
+    assert reach.call_count == 2
+    assert reach.call_args_list[0].args == (team, tmp_path, paths)
+    assert reach.call_args_list[0].kwargs == {"base": "base"}
+    step_team = steps.call_args.args[0]
+    assert reach.call_args_list[1].args == (step_team, tmp_path, ["roles/zone-v55.md", "bin/x.py"])
+    assert reach.call_args_list[1].kwargs == {"base": "base"}
     assert steps.call_args.args[3] == ["roles/zone-v55.md", "bin/x.py"]
 
 

@@ -395,7 +395,7 @@ then `[land] enabled = true`, `install-hook`, `alpha-install`, `service install`
 | `adopt` | integration := exchange's tip. Refuses when integration or base has a commit exchange lacks (merging it in must change nothing), and when the tip has no passing run. A tip whose only changes since a passing ancestor are docs counts as checked (D240). `--known-failing <zones> --reason` adopts a red run whose FAILED ZONES are all named, never marked green (D236) |
 | `lanes` | a lane's diff since its last merge with exchange becomes `v2-<lane>`, cut from integration with the lane merged in; a conflict is left mid-merge for its lead and the step refuses once; a rerun skips existing work orders |
 | `requests` | each v2 request worktree with work not on integration is registered as a work order in place; the rest are retired |
-| `reverts` | each `revert(<zone>): take <sha> off exchange` becomes `v2-reland-<zone>-<sha>`, the revert reverted, unlanded; conflicts left mid-revert (D233) |
+| `reverts` | each `revert(<zone>): take <sha> off exchange` becomes `v2-reland-<zone>-<n>` (n the smallest number no record holds; the record's `reland_of` keeps the reverted commit, and no commit id reaches the reland's message), the revert reverted, unlanded; conflicts left mid-revert (D233) |
 | `retire` | every stash kept as `refs/archive/v2/stash/<n>`; lane and exchange worktrees removed (dirty ones kept and listed); branches archived under `refs/archive/v2/` (D232) |
 
 A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
