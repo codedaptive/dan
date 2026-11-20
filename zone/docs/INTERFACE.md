@@ -562,8 +562,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   v55`); a name `git check-ref-format --branch` rejects; the base (manifest `base`, default main); a name not in the
   manifest's top-level `branch_keep`; a ref the guard holds (`guarded_refs`: landing, integration, base); the branch
   checked out in any worktree of the repo (a ref move would leave that worktree's files behind; the message names the
-  path); no local branch; origin's copy not a descendant of the local one (not a fast-forward; the branch is
-  unchanged).
+  path); a branch whose local ref is a symbolic ref (checked under the lock before the fetch; the message names the
+  target, since an update-ref through it would move the target); no local branch; origin's copy not a descendant of the
+  local one (not a fast-forward; the branch is unchanged).
 - Under the team's lock (`Lock`), it fetches `+refs/heads/<branch>:refs/remotes/origin/<branch>` from `origin`; a
   failed fetch exits 1. When the two are already equal it prints `<branch> already at <12 hex>` and exits 0 with
   the branch unchanged.
@@ -575,7 +576,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - It moves no guarded position (integration, base), so `v55-positions.json` is untouched.
 - Tests: `tests/unit/land-v55-cmd_keep_sync.py` (unit) and `zone/tests/integration/land-v55-keep-sync.py` (a scratch
   team with a scratch origin: a fast-forward moves; a non-fast-forward, the base and an unlisted branch are refused;
-  a stale guard is rewritten).
+  a symbolic local `branch_keep` ref is refused, with the base, the ref and `v55-positions.json` unchanged; a stale
+  guard is rewritten).
 
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
