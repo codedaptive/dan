@@ -7,8 +7,8 @@ def unchanged_since_pass(team: Team, rows: list[dict], C: str) -> str | None:
     """The last passing validation commit P when nothing from P to C needs a validation run, else None (SPEC v5.5
     Stage 7 step 1, creator #7311: no run without product or validation-test changes). Product code is any file that
     is neither a document nor a test file; a validation test is a file in a validation folder or under the team's
-    validation_tests. A document, or a test outside the validation folders, changes nothing a validation run checks.
-    None too when there is no passing run or git cannot say what changed."""
+    validation_tests. A document changes nothing a validation run checks; a test outside the validation folders was
+    run by its zone when it landed. None too when there is no passing run or git cannot say what changed."""
     P = next((row["commit"] for row in reversed(rows) if row["commit"] != C and host.stage6_passed(rows, row["commit"])),
              None)
     if P is None or (files := host.changed_since(team, P, C)) is None:
