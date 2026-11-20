@@ -5621,9 +5621,10 @@ def validation_zone(team: Team, name: str) -> str:
         return "orc"
     if zone := mapped_test_owner(team, name):
         return zone
-    # A name with no "/" (a.b.test_x) is also read as its .py path; the most specific entry holding either decides.
-    # A name with a "/" is a path already: its dotted form (lib/foo.py as lib/foo/py.py) would invent a folder.
-    paths = (name,) if "/" in name else (name, name.replace(".", "/") + ".py")
+    # A module name (a.b.test_x: no "/", not ending in .py) is also read as its .py path; the most specific entry
+    # holding either decides. A file name is a path already: its dotted form (lib/foo.py as lib/foo/py.py) would
+    # invent a folder.
+    paths = (name,) if "/" in name or name.endswith(".py") else (name, name.replace(".", "/") + ".py")
     return path_owner(team, *paths) or "orc"
 
 

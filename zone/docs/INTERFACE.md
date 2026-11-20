@@ -1191,10 +1191,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   the path lookup. A missing, unreadable or malformed file is one stderr line and the path lookup decides. The path
   lookup (`bin/land_v55/path_owner.py`) takes the zone with the most specific owned entry holding the test's path
   ("." counts least, globs match as the guard matches them); when two or more zones own it equally it goes to the
-  orchestrator (`orc`), never the first match, and no owner is `orc` too. For a name with no `/`, the path lookup reads
-  the name and its dotted form as a `.py` path (`a.b.test_x` as `a/b/test_x.py`) together: the most specific entry
-  holding either decides; a name with a `/` is read as given. The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`). Under
-  `[land] v55` a failure at a published commit still goes first to the zone whose squash made it.
+  orchestrator (`orc`), never the first match, and no owner is `orc` too. A module name (no `/`, not ending in `.py`)
+  is read together with its dotted form as a `.py` path (`a.b.test_x` as `a/b/test_x.py`), and the most specific
+  entry holding either decides; any other name is read as given. The same lookup names the zone of a migration move
+  row's recheck finding (`share/codeteam_recheck_owner.py`). Under `[land] v55` a failure at a published commit still
+  goes first to the zone whose squash made it.
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
   steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue

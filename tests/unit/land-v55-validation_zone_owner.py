@@ -72,6 +72,11 @@ def test_slashed_name_is_not_read_in_its_dotted_form():
     assert cl.validation_zone(team, "lib/foo.py") == "lib"
 
 
+def test_root_python_file_name_is_not_read_in_its_dotted_form():
+    team = make_team({"data": ["."], "foo": ["foo"]})
+    assert cl.validation_zone(team, "foo.py") == "data"
+
+
 def test_unowned_test_goes_to_orchestrator():
     team = make_team({"app": ["src/app"]})
     assert cl.validation_zone(team, "other/test_y.py") == "orc"
