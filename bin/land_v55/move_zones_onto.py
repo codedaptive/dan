@@ -45,6 +45,7 @@ def _kept_failure(team: Team, key: str, error: str, previous: dict) -> str:
 
 def _folderless_failures(zones: list[str], folders: dict, previous: dict) -> dict:
     """The previous record values of the zones with no folder whose move had failed: already reported, so kept as
-    they are, unprinted, until a move removes them."""
+    they are, unprinted. A pass that finds the zone's folder moves it, and the zone leaves the record when it moves;
+    a pass whose zones omit it drops it (publish_landing's record after a raise lists only zones with a folder)."""
     return {z: previous[z] for z in zones
             if f"zone/{z}" not in folders and previous.get(z, "").startswith("failed")}
