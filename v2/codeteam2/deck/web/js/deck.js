@@ -1,9 +1,9 @@
 // The whole deck as one HTML string (render.render's panels in the page's layout): header and legend; FLEET; the
-// middle in two columns, team boxes and the halted box on the left, the detail panels (focus, agents, log, BUILDS,
-// DISK) on the right, and whatever one list has left over spilling into whichever column is shorter; ALERTS and the
-// keys pinned at the foot. ui.width, the px width of a middle column, goes to focus and BUILDS, which draw two
-// columns when it is wide enough (missing or 0: one). Pure: no DOM, no fetch, no clock; every age is taken against
-// snap.at. Runs in node.
+// middle in two columns, the team boxes, the halted box and the tokens saved box on the left, the detail panels
+// (focus, agents, log, BUILDS, DISK) on the right, and whatever one list has left over spilling into whichever column
+// is shorter; ALERTS and the keys pinned at the foot. ui.width, the px width of a middle column, goes to focus and
+// BUILDS, which draw two columns when it is wide enough (missing or 0: one). Pure: no DOM, no fetch, no clock; every
+// age is taken against snap.at. Runs in node.
 import { agents } from "./agents.js";
 import { alerts } from "./alerts.js";
 import { builds } from "./builds.js";
@@ -17,6 +17,7 @@ import { header } from "./header.js";
 import { messageLog } from "./messageLog.js";
 import { place } from "./place.js";
 import { rowsOf } from "./rowsOf.js";
+import { savingsPanel } from "./savingsPanel.js";
 import { teamBox } from "./teamBox.js";
 import { visible } from "./visible.js";
 
@@ -49,7 +50,7 @@ export function renderDeck(snap, ui) {
   // A team box for each team that is up or has sessions (HALTED teams keep only their halted line), the cursor's first.
   const boxed = teams.filter((t) => t.state !== "HALTED" && (t.state === "up" || (t.sessions || []).length))
     .sort((a, b) => (b === current?.team) - (a === current?.team));
-  const teamList = boxed.map((t) => teamBox(t, now, current?.id, flash, ui.motion)).concat(halted(teams));
+  const teamList = boxed.map((t) => teamBox(t, now, current?.id, flash, ui.motion)).concat(halted(teams), savingsPanel(snap.savings));
   const detailList = [
     current ? focus(current.session, current.team, now, expanded, ui.motion, ui.width) : "",
     agents(vis, now, cursor, agentScope(ui), expanded, ui.motion),
