@@ -30,8 +30,9 @@ class _InitTeam(Protocol):
 
 def init_worktrees(t: _InitTeam, team: Mapping, chosen: Mapping, v55: object) -> list[tuple[Path, str]]:
     """Each worktree cmd_init would create, with its branch; the lanes are the recorded ones with chosen merged in,
-    since the dry run returns before cmd_init records them."""
-    tiers = [] if t.lab else [(t.tier_wt(x), t.tier_branch(x)) for x in host.init_tiers(t, v55)[1:]]
+    since the dry run returns before cmd_init records them. The lane and pin lists mirror cmd_init's loops, which
+    interleave other steps per worktree, so a change to which worktrees cmd_init creates changes this list too."""
+    tiers = [(t.tier_wt(x), t.tier_branch(x)) for x in host.init_tiers(t, v55)[1:]]
     lanes = [(host.lane_wt(t, n, r), host.lane_branch(t, n, r)) for n, r in {**team["lanes"], **chosen}.items()
              if not v55 or v55.standing_worktree(r)]
     pins = [(host.Path(rec["path"]) if (rec := team.get("pins", {}).get(name)) else t.pin_path(name), t.pin_branch())

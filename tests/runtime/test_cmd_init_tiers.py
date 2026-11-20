@@ -83,7 +83,7 @@ def args(dry=False, lanes=""):
     return SimpleNamespace(all_lanes=False, lanes=lanes, dry_run=dry)
 
 
-def test_v54_landing_avoids_tier_checkouts_provisions_and_links(setup_init):
+def test_v54_landing_avoids_tier_checkouts(setup_init):
     m, t, calls, paths = setup_init
     m.cmd_init(t, args())
     assert calls["ensure_worktree"].call_count == 0
@@ -122,10 +122,22 @@ def test_nonlanding_factory_keeps_tier_checkouts_provisions_and_links(setup_init
 
 def test_v55_keeps_design_only_and_no_tier_checkout(setup_init, monkeypatch):
     m, t, calls, paths = setup_init
-    plan = SimpleNamespace(base_checked=True, tiers=["design"], branch_line=Mock(), standing_worktree=lambda r: True)
+    plan = SimpleNamespace(base_checked=True, branch_line=Mock(), standing_worktree=lambda r: True)
     monkeypatch.setattr(m, "v55_provision", lambda t: plan)
     m.cmd_init(t, args())
     assert calls["ensure_worktree"].call_count == 0
+    assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [paths["design"]]
+    assert [c.args[0] for c in calls["link"].call_args_list] == [Path("/fake/base/shared")]
+
+
+def test_v55_without_landing_enabled_keeps_design_only(setup_init, monkeypatch):
+    m, t, calls, paths = setup_init
+    t.m = {"land": {"v55": True}}
+    plan = SimpleNamespace(base_checked=True, branch_line=Mock(), standing_worktree=lambda r: True)
+    monkeypatch.setattr(m, "v55_provision", lambda t: plan)
+    m.cmd_init(t, args())
+    assert all(c.args[2] not in (paths["integration"], paths["exchange"])
+               for c in calls["ensure_worktree"].call_args_list)
     assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [paths["design"]]
     assert [c.args[0] for c in calls["link"].call_args_list] == [Path("/fake/base/shared")]
 

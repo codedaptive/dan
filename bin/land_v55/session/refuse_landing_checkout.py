@@ -1,7 +1,7 @@
 """refuse_landing_checkout: ensure_worktree's refusal to put a worktree on a branch codeteam-land moves.
 
 A landing team's integration and landing branches are moved by codeteam-land, which refuses every queue-run while a
-worktree holds either of them, so no worktree of the team's own repository may be on one.
+worktree other than a lab's base checkout holds either of them, so no worktree of the team's own repository may be on one.
 """
 from __future__ import annotations
 

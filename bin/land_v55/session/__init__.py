@@ -1,4 +1,4 @@
-"""land_v55.session: bin/codeteam's [land] v55 session, role-text, branch-audit, teardown, init (with its tiers,
+"""land_v55.session: bin/codeteam's [land] v55 and landing session, role-text, branch-audit, teardown, init (with its tiers,
 worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout), status,
 preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
 land_module, its load of codeteam-land for filing findings, and plan_check),

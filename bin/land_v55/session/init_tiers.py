@@ -1,8 +1,8 @@
 """init_tiers: the tiers cmd_init provisions, design first.
 
 A v5.4 landing team and a v5.5 team have design's checkout only: codeteam-land moves integration and the landing
-branch itself and refuses every queue-run while a worktree holds one of them (v5.5 has no exchange either). Every
-other team provisions each of its tiers (Team.tiers: a lab has design only).
+branch itself and refuses every queue-run while a worktree other than a lab's base checkout holds one of them (v5.5
+has no exchange either). Every other team provisions each of its tiers (Team.tiers: a lab has design only).
 """
 from __future__ import annotations
 
