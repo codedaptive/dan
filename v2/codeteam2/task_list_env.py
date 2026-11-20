@@ -8,6 +8,8 @@ Nagatha) none.
 from collections.abc import Mapping
 from typing import Any, Protocol
 
+from .milestones_list_id import milestones_list_id
+
 
 class _Team(Protocol):
     """What this function reads of v1's Team (bin/codeteam's `assistants`). A Protocol because v1 is
@@ -24,7 +26,7 @@ def task_list_env(cfg: Mapping[str, Any], product: str, key: str, kind: str, t: 
     if not bool(cfg.get("status_lists", False)):
         return {}
     if key == "orc" or str(t.assistants.get(key, {}).get("role", "")).lower() == "designer":
-        return {"CLAUDE_CODE_TASK_LIST_ID": f"{product}-milestones"}
+        return {"CLAUDE_CODE_TASK_LIST_ID": milestones_list_id(product)}
     if kind == "lane":
         return {"CLAUDE_CODE_TASK_LIST_ID": f"{product}-{key}"}
     return {}
