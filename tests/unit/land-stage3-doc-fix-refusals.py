@@ -1,7 +1,7 @@
 """stage3_request tells the reviewer what to do with each kind of doc-fix refusal (Orc #6607 on designer #6605): a
 refused code-read document (roles/) is a code finding that sends the work order back; a refused spec or rule document
-(docs/design/, rules/) is not filed at review: it is a fix-forward for the file's owner, filed with `finding` after the
-work order is published."""
+(docs/design/, rules/) is reverted so doc-fix can be retried, and filed as a fix-forward for the file's owner with
+`finding` once the work order has landed."""
 import importlib.machinery
 import importlib.util
 import subprocess
@@ -26,9 +26,11 @@ def text():
         return cl.stage3_request(team, [])
 
 
-def test_spec_and_rule_document_refusals_are_fix_forward_after_publication(text):
-    assert ("a refused document under docs/design/ or rules/ is not filed now: it is a fix-forward for the file's "
-            "owner, filed with `finding` after the work order is published") in text
+def test_spec_and_rule_document_refusals_are_fix_forward_after_landing(text):
+    assert ("a refused document under docs/design/ or rules/ is not filed now: revert it in the tree and run doc-fix "
+            "again for the rest; it is a fix-forward for the file's owner, filed with `finding` once the work order "
+            "has landed (SPEC v5.4:61)") in text
+    assert "after the work order is published" not in text
 
 
 def test_code_and_roles_refusals_are_still_findings_that_send_back(text):

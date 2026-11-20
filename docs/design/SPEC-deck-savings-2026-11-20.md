@@ -46,10 +46,13 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 - When more than one root holds a folder, the deepest root (the one with the most path parts) wins. When two
   manifests give the same root, the line belongs to the team whose manifest file name sorts first.
 - A folder under no team's `worktree_root` belongs to `other`.
-- The teams are the manifests the deck already reads.
+- A manifest with no `worktree_root` has v1's default root, `~/devlop/<product>-team` (`bin/codeteam:343`).
+- The teams are the manifests the deck already reads. A manifest the deck cannot load is left out, so lines under its
+  root belong to the next team whose root holds them, else to `other` (`savings_teams.py`).
 
 ## Day
-- A line's day is the date of its time in the deck machine's local time zone.
+- A line's day is the date of its time in the deck machine's local time zone. A line whose time has no local date
+  (out of the platform's range) is skipped (`savings_by_day.py` `_local_day`).
 
 ## Where it shows
 - One box titled `tokens saved (upper bound)`, in terminal and web, in the deck's left column after the milestones
