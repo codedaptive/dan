@@ -34,8 +34,9 @@ def _order(task: dict[str, str]) -> tuple[int, int, str]:
 
 
 def read_task_list(root: Any, list_id: str) -> list[dict[str, str]]:
-    """The tasks of `root / list_id`, each {"id", "subject", "status"}, numeric ids ascending then the rest by
-    id; [] when the folder is missing. A file that cannot be read or is not a JSON object is skipped."""
+    """The tasks of `root / list_id`, each {"id", "subject", "status"}, numeric ids of up to 18 digits ascending,
+    then the rest by id as text; [] when the folder is missing. A file that cannot be read or is not a JSON
+    object is skipped."""
     folder = root / list_id
     if not folder.is_dir():
         return []
