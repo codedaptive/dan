@@ -8,16 +8,22 @@ _TOOLS = (("ts", "   ts "), ("tm", "  tm "), ("mr", "  mr "))
 
 def _tok(x) -> str:
     """A token count in at most a few cells: "1.2k" from 1000 up, else whole tokens. Rounding is half-up on integers
-    so the web panel (savingsPanel.js) prints the same text; "?" for anything but a finite number."""
-    if not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x):
-        return "?"
-    a = abs(x)
-    if a >= 1000:
-        tenths = math.floor(a / 100 + 0.5)
-        magnitude = f"{tenths // 10}.{tenths % 10}k"
+    so the web panel (savingsPanel.js) prints the same text; "?" for anything but a finite number. An int is rounded
+    with integer arithmetic only, so one of any size neither overflows a float nor loses digits to one."""
+    if isinstance(x, int) and not isinstance(x, bool):
+        a = abs(x)
+        magnitude = _thousands((a + 50) // 100) if a >= 1000 else str(a)
+    elif isinstance(x, float) and math.isfinite(x):
+        a = abs(x)
+        magnitude = _thousands(math.floor(a / 100 + 0.5)) if a >= 1000 else str(math.floor(a + 0.5))
     else:
-        magnitude = str(math.floor(a + 0.5))
+        return "?"
     return "-" + magnitude if x < 0 and magnitude != "0" else magnitude
+
+
+def _thousands(tenths: int) -> str:
+    """tenths of a thousand as "<whole>.<tenth>k"."""
+    return f"{tenths // 10}.{tenths % 10}k"
 
 
 def _cut(row, width):

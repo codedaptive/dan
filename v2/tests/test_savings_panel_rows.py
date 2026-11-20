@@ -1,9 +1,13 @@
+import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2.deck.read_savings import read_savings  # noqa: E402
+from codeteam2.deck.savings_by_day import savings_by_day  # noqa: E402
 from codeteam2.deck.savings_panel_rows import savings_panel_rows  # noqa: E402
 
 
@@ -65,6 +69,45 @@ def test_invalid_tool_values_render_as_question_mark(value):
         {"team": "alpha", "total": 0, "tools": {"ts": value}}
     ]}]
     assert savings_panel_rows(days, 80)[1][3] == ("     ?", None)
+
+
+def test_huge_integer_from_savings_file_renders_total_and_tool_without_overflow(tmp_path):
+    path = tmp_path / "tessera" / "savings.jsonl"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"time": "2026-11-20T12:00:00Z", "folder": "/x",
+                                "output_tokens": 1, "baseline_tokens": 10**400}) + "\n")
+    now = datetime(2026, 11, 20, 12, tzinfo=timezone.utc).timestamp()
+    days = savings_by_day(read_savings(tmp_path), [], now, tz=timezone.utc)
+    row = savings_panel_rows(days, 440)[1]
+    assert row[0] == ("  other       ", None)
+    assert row[1][0].startswith(" 10000000000000000000")
+    assert row[2] == ("   ts ", "dim")
+    assert row[3][0] == "10000000000000000"
+    assert row[4] == ("…", None)
+
+
+@pytest.mark.parametrize("value, expected", [
+    (18014398509482049, "18014398509482.0k"),
+    (-18014398509482049, "-18014398509482.0k"),
+])
+def test_large_integer_rounds_half_up_without_float_precision_loss(value, expected):
+    days = [{"day": "2026-11-20", "teams": [
+        {"team": "alpha", "total": value, "tools": {"ts": value}}
+    ]}]
+    row = savings_panel_rows(days, 120)[1]
+    assert row[1][0].strip() == expected
+    assert row[3][0].strip() == expected
+
+
+@pytest.mark.parametrize("value, expected", [
+    (999, "999"), (1000, "1.0k"), (1250, "1.3k"), (1249, "1.2k"),
+    (-1250, "-1.3k"), (12.5, "13"), (float("inf"), "?"), (True, "?"),
+])
+def test_existing_token_formats_are_unchanged(value, expected):
+    days = [{"day": "2026-11-20", "teams": [
+        {"team": "alpha", "total": 0, "tools": {"ts": value}}
+    ]}]
+    assert savings_panel_rows(days, 80)[1][3][0].strip() == expected
 
 
 def test_row_longer_than_width_is_cut_with_ellipsis():

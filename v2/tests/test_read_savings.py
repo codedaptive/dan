@@ -97,6 +97,23 @@ def test_time_requires_zero_offset_and_accepts_z_and_plus_zero(tmp_path):
     ]
 
 
+@pytest.mark.parametrize("bad_time", [
+    "2026-11-20T12:00:00-00:00",
+    "2026-11-20T12:00:00+0000",
+    "20261120T120000Z",
+    "2026-11-20 12:00:00Z",
+])
+def test_non_extended_utc_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
+    bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
+    put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
+
+
+def test_fractional_seconds_with_z_are_accepted(tmp_path):
+    put(tmp_path, "tessera", b'{"time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}]
+
+
 def test_missing_and_empty_files_give_no_records(tmp_path):
     put(tmp_path, "tessera", b'')
     assert read_savings(tmp_path) == []
