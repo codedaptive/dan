@@ -3,14 +3,15 @@
 The designer's spec, Tatertot Stage 4 §4.3: a return without its fields is named to the lead at once, so it asks again
 instead of acting on a guess. The count behind it (workcrews/cli/ledger/reports/tt4-return-fields-count.md) found
 589 of 12,980 returns lacking fields. Six agents have a fixed return shape; every other agent gets []. The fields
-checked are the rows of the spec's §4.3 table, and each agent file gives their exact form (work order lines 11-14),
-so the other items a return carries (counts, the receipt path, receipts) are not checked.
+checked are the rows of the spec's §4.3 table, and each agent file gives their exact form (§4.3: "the lane takes the
+exact shape from each agent's own file"), so the other items a return carries (counts, the receipt path, receipts)
+are not checked.
 
 Verdict words are the uppercase words the agent files define, matched case-sensitively as whole words, so prose such
 as "passed" or "green" never counts as a verdict. Besides its file's PASS and FAIL, the test-runner's result also
 accepts PASSED and FAILED (pytest's words), UNFINISHED (team/claude/agents/test-runner.md:26), and BROKEN and REFUSED
-(team/claude/skills/zone-tests/SKILL.md, the test tool's words); the request-lead's verdict also accepts BLOCKED, the
-word a stopped lead returns."""
+(team/claude/skills/zone-tests/SKILL.md, the test tool's words); the request-lead's verdict also accepts BLOCKED,
+the word team/claude/rules/global.md rule 7 gives for work that cannot go on."""
 import re
 
 _RESULT = re.compile(r"\b(?:PASS|PASSED|FAIL|FAILED|UNFINISHED|BROKEN|REFUSED)\b")
