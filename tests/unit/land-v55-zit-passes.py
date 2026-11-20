@@ -385,9 +385,13 @@ def _fake_zit_walk(monkeypatch, folder, directories):
     return zone_tests
 
 
+def _walk_team(zones, keys=None):
+    return SimpleNamespace(zones=zones, c=lambda key, default: (keys or {}).get(key, default))
+
+
 def test_orc_excludes_repo_integration_roots(monkeypatch):
     folder = Path("/virtual-zit")
-    team = SimpleNamespace(zones={"zone": ["tests/unit/land-*.py"]})
+    team = _walk_team({"zone": ["tests/unit/land-*.py"]})
     zone_tests = _fake_zit_walk(monkeypatch, folder, {
         "tests", "tests/unit", "tests/unit/other", "tests/integration", "tests/integration/deep",
         "other", "other/pkg"})
@@ -398,7 +402,7 @@ def test_orc_excludes_repo_integration_roots(monkeypatch):
 
 def test_orc_excludes_repo_validation_roots(monkeypatch):
     folder = Path("/virtual-zit")
-    team = SimpleNamespace(zones={"zone": ["tests/unit/land-*.py"]})
+    team = _walk_team({"zone": ["tests/unit/land-*.py"]})
     zone_tests = _fake_zit_walk(monkeypatch, folder, {
         "tests", "tests/unit", "tests/unit/other", "tests/validation", "tests/validation/deep",
         "other", "other/pkg"})
@@ -409,7 +413,7 @@ def test_orc_excludes_repo_validation_roots(monkeypatch):
 
 def test_orc_descends_unowned_tests_with_repo_walls(monkeypatch):
     folder = Path("/virtual-zit")
-    team = SimpleNamespace(zones={"zone": ["owned"]})
+    team = _walk_team({"zone": ["owned"]})
     zone_tests = _fake_zit_walk(monkeypatch, folder, {
         "tests", "tests/unit", "tests/integration", "tests/validation"})
     cl.zit_passes(team, folder, "orc")
@@ -419,10 +423,22 @@ def test_orc_descends_unowned_tests_with_repo_walls(monkeypatch):
 
 def test_named_zone_with_integration_paths_uses_no_roots(monkeypatch):
     folder = Path("/virtual-zit")
-    team = SimpleNamespace(zones={"zone": ["tests/integration", "tests/validation"]})
+    team = _walk_team({"zone": ["tests/integration", "tests/validation"]})
     zone_tests = _fake_zit_walk(monkeypatch, folder, {"tests", "tests/integration", "tests/validation"})
     cl.zit_passes(team, folder, "zone")
     zone_tests.assert_called_once_with(team, folder, "zone", "post", group="integration")
+
+
+def test_orc_excludes_configured_integration_and_validation_folders(monkeypatch):
+    folder = Path("/virtual-zit")
+    team = _walk_team({"zone": ["owned"]}, {"integration_tests": "checks/rit", "validation_tests": "checks/val"})
+    zone_tests = _fake_zit_walk(monkeypatch, folder, {
+        "checks", "checks/rit", "checks/val", "checks/unit", "tests", "tests/integration"})
+    monkeypatch.setattr(cl, "test_folder", lambda root, d, path_lane: d in (
+        "checks/rit", "checks/val", "checks/unit", "tests/integration"))
+    cl.zit_passes(team, folder, "orc")
+    zone_tests.assert_called_once_with(team, folder, "orc", "post", group="integration",
+                                       roots=["checks/unit", "tests/integration"])
 
 
 if __name__ == "__main__":
