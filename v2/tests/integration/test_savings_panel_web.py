@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_deck_web_page import BASE_UI, JS, NODE, Elements, call_js, classes, integration_only, needs_node
+from test_deck_web_page import BASE_UI, JS, NODE, Elements, call_js, classes, integration_only, needs_node, snapshot
 
 
 DAYS = [
@@ -129,6 +129,24 @@ class RenderDeckSavingsTests(unittest.TestCase):
         self.assertIn("halted", names)
         self.assertIn("savings", names)
         self.assertEqual(names.index("savings"), names.index("halted") + 1)
+
+    def test_halted_milestones_and_savings_order_in_left_column(self):
+        # Fill the right column with session details so the team panels do not spill into it.
+        snap = snapshot()
+        snap["teams"] = [snap["teams"][0], snap["teams"][2]]
+        snap["teams"][1]["milestones"] = [{"id": "1", "subject": "Ship", "status": "completed"}]
+        snap["savings"] = [{"day": "2026-11-20", "teams": [{"team": "alpha", "total": 1, "tools": {}}]}]
+        markup = call_js("deck.js", "renderDeck", snap, {**BASE_UI, "allAgents": True})
+        columns = sorted((el for el in Elements(markup).found if el["tag"] == "div" and classes(el) == ["col"]),
+                         key=lambda el: el["start"])
+        self.assertEqual(len(columns), 2)
+        panels = sorted((el for el in Elements(columns[0]["markup"]).found if "data-panel" in el["attrs"]),
+                        key=lambda el: el["start"])
+        names = [el["attrs"]["data-panel"] for el in panels if el["attrs"]["data-panel"] in
+                 ("halted", "milestones", "savings")]
+        self.assertEqual(names, ["halted", "milestones", "savings"],
+                         [[el["attrs"]["data-panel"] for el in sorted(Elements(col["markup"]).found,
+                           key=lambda el: el["start"]) if "data-panel" in el["attrs"]] for col in columns])
 
     def test_no_savings_key_means_no_savings_box(self):
         snap = {"at": 1000, "teams": [{"name": "alpha", "state": "HALTED", "sessions": []}]}
