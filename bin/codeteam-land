@@ -61,7 +61,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
-  codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  patrol skips a work order held on purpose
+  codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  hold a work order on purpose: patrol's
+                                             STALLED WORK ORDER skips it
   codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
@@ -169,7 +170,6 @@ from codeteam_recheck_batch import recheck_batch
 from codeteam_batch_row import batch_row
 from codeteam_batch_owner import batch_owner
 from codeteam_itest_lock import itest_lock
-from codeteam_fifo_lock import fifo_lock
 from codeteam_open_test_findings import open_test_findings
 from codeteam_add_recheck_commit import add_recheck_commit
 from codeteam_step_zone import step_zone
@@ -3520,10 +3520,11 @@ def cmd_wo_tag(team, a):
 
 
 def cmd_wo_hold(team, a):
-    """Mark an open work order as held on purpose, with the ruling or reason, so patrol stops calling it stalled
+    """Mark an open work order as held on purpose, with the ruling or reason, so patrol's STALLED WORK ORDER skips it
     (moot #3921, 2026-11-12: v2-SubstrateTypes carries R-295's HLC MAJOR, kept on its branch by R-340 item 2 and R-341
     item 4 until Bob decides, and woke Orc-Moot every patrol round). --release lifts the mark. With no work order:
-    list the held ones. The mark changes nothing else: the work order can still be pulled, landed or retired."""
+    list the held ones. The mark also takes the work order out of patrol's running-lead count (which SERIAL and IDLE
+    WITH WORK judge) and out of DEAD LEAD judgement; it can still be pulled, landed or retired."""
     if not a.wo:
         for f in sorted((team.dir / "wo").glob("*.json")):
             if f.name.endswith((".landed.json", ".retired.json")):
@@ -5393,12 +5394,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
         cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
-        # Validation measures performance: serialize local suites, waiters served first come, first served (D592).
-        lockf = HERE.parent / "run" / "validation-local.lock"
-        lockf.parent.mkdir(parents=True, exist_ok=True)
-        with fifo_lock(lockf):
-            r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                               env=dict(team_env(team, group=None), **a.get("remote_env", {})))
+        # No machine-wide lock: each repo's local suite starts when it has a commit to validate (Bob, 2026-11-20, D614;
+        # a test proves an outcome, never how fast, rule 11, so suites of different repos need not wait on each other).
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                           env=dict(team_env(team, group=None), **a.get("remote_env", {})))
     else:
         r = ssh(a, cmd)
     line = (r.stdout.strip().splitlines() or [""])[-1]
