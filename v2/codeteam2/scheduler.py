@@ -29,7 +29,7 @@ facts instead of guesses:
   the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
 - a session started for mail gets that mail in its first prompt;
 - starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
-  ago, has not shown its first turn (start_or_hold);
+  ago, has not shown its first turn (start_or_hold); up's starts wait the same way (up_start);
 - once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
   Agent(...) allow-list (check_agents): missing ones get one resume, unless background work is running in the
   session; still missing after it, or the resume cancelled, the orchestrator gets one NOTE (none when it is that
@@ -55,7 +55,9 @@ from .patrol_text import patrol_text
 from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
 from .start_or_hold import start_or_hold
+from .staff_starts import staff_starts
 from .starving_lane import starving_lane
+from .turn_since_start import TURN_STATUSES, turn_since_start
 from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
 from .team import CODETEAM2, Session, Team
 from .transport import PromptTransport, Refused
@@ -396,10 +398,9 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         if status.get(k) == "blocked" and g(k, "stopping_at") and not g(k, "exit_confirmed"):
             acts.append(("confirm_exit", k))
 
-    # Staff with mail and not running: start (no cap).
-    for k, kind in sessions:
-        if kind == "staff" and status.get(k) == "absent" and pending.get(k) and k not in starting:
-            acts.append(("start", k))
+    # Staff not running start without a cap when they have mail or a wake was asked for (the missing-agent check's
+    # resume asks for one); a held session's wake is cleared above, so the hold carries.
+    acts += [("start", k) for k in staff_starts(sessions, status, pending, st, starting)]
 
     # Lanes: wake by oldest mail, up to the cap; at the cap, make room once per tick.
     awake = [k for k, kind in sessions if kind == "lane" and k not in leaving
@@ -1090,8 +1091,7 @@ class Runtime:
             if done_n is not None:
                 # herdr counts completed turns per terminal: a session's first turn has run once its
                 # terminal has completed more turns than when it was started there (a new terminal: 0).
-                base = rec.get("start_completion") if rec.get("start_term") == term else 0
-                if rec.get("starting_at") and not rec.get("first_turn_seen") and done_n > (base or 0):
+                if rec.get("starting_at") and not rec.get("first_turn_seen") and turn_since_start(rec, done_n, term):
                     rec["first_turn_seen"] = True
                     rec["startup_mids"] = []
                 rec.update({"completion_seq": done_n, "completion_term": term})
@@ -1144,7 +1144,7 @@ class Runtime:
                 rec["worked_at"] = now          # the team's last work, for patrol's TEAM IDLE WITH WORK (D516)
             if was != s:
                 rec.update({"status": s, "state_since": now})
-                if s in ("working", "blocked"):
+                if s in TURN_STATUSES:
                     rec["awaiting_turn"] = False
                     rec["first_turn_seen"] = True
                     rec["startup_mids"] = []

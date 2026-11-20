@@ -15,7 +15,7 @@ import math
 from .build_shown import build_shown
 from .class_chips import class_chips
 from .job_strip import job_strip
-from .milestone_rows import milestone_rows
+from .milestones_panel_rows import milestones_panel_rows
 from .teams_chips import teams_chips
 
 SPARK = "▁▂▃▄▅▆▇█"
@@ -457,7 +457,6 @@ def _team_box(t, now, current, width, motion, flash):
         # Padded here whether it flashes or not: the flash then covers the row's closing `…`, and motion on and
         # off keep the same segments.
         rows.append(_tag(_pad(row, width - 4), f"~flash:{name}:{max(ids)}" if ids else None))
-    rows += [_pad(row, width - 4) for row in milestone_rows(t, width - 4)]
     beat = _num(t.get("heartbeat_age_s"))
     right = (_c("● up", "green") + _c(" · loop ", "dim")
              + _c(_dur(beat), "amber" if beat is None else "salmon" if beat > HEARTBEAT_RED_S else "dim")) if t.get("state") == "up" else _c(_team_state(t), "salmon")
@@ -477,6 +476,11 @@ def _halted(teams, width):
         rows.append(_fit([(row, 0), (_c(f" · ✉ {_g(mail)} waiting", "amber") if mail and mail > 0 else [], 0),
                           (_c(f" · ◎ {_g(broadcasts)}", "dim") if broadcasts and broadcasts > 0 else [], 0)], width - 4))
     return _box(_c("halted", "dim bold"), rows, width) if rows else []
+
+
+def _milestones(teams, width):
+    rows = milestones_panel_rows(teams, width - 4)
+    return _box(_c("milestones", "dim bold"), [_pad(r, width - 4) for r in rows], width) if rows else []
 
 
 def _model(s):
@@ -902,6 +906,7 @@ def _left(teams, current_team, current, now, width, two_across, motion, flash):
     else:
         rows = sum(boxes, [])
     rows += _halted(teams, width)
+    rows += _milestones(teams, width)
     return rows
 
 

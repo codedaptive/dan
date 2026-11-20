@@ -31,7 +31,7 @@ as a library) and replaces the runtime with herdr:
 V2=~/devlop/codeteam/v2
 # 1. Give the manifest a [v2] table (herdr_session = "codeteam" is enough), then:
 $V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions start when mail comes
-#    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now
+#    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now, one at a time
 # 2. From then on v1's cron leaves the team's runtime alone (wake, tick, patrol skip it while
 #    team/v2/up exists) and its wake keeps herdr's server and the loop running once Bob is logged in
 #    (launchd's gui/<uid> domain). sweep and rotate still run.
@@ -49,7 +49,9 @@ brings it back within a minute for teams that are up).
 
 ```bash
 V2=~/devlop/codeteam/v2
-$V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane
+$V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane;
+                                         # each staff start waits until the one before shows its first turn,
+                                         # 30 s (START_STAGGER_S) at most
 $V2/bin/codeteam2 status <manifest>      # every session's real state and its mail
 $V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk to the team
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
@@ -83,7 +85,7 @@ A team needs a `[v2]` table in its manifest; every key is optional:
 | `patrol_min` | 30 | v1's patrol checks (0: off) |
 | `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
 | `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
-| `status_lists` | false | sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-milestones for the orchestrator and designers, <product>-<lane> for each lane's coordinator, none for other staff; the deck shows the <product>-milestones list (from ~/.claude/tasks) in the team box |
+| `status_lists` | false | sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-milestones for the orchestrator and designers, <product>-<lane> for each lane's coordinator, none for other staff; the deck shows the <product>-milestones list (from ~/.claude/tasks) in its milestones panel, a block per status_lists team whose list has tasks, whether the team is up, down or HALTED |
 | `poll_s` | 2 | seconds the loop normally pauses between iterations; after deferring a planned action, it pauses for the shorter of 1 s and `poll_s`, at most 10 times in a row before one `poll_s` pause |
 | `resume` | false | lanes the loop starts resume their last conversation instead of starting fresh; a session also resumes once after a start that came up missing agents its role allows, unless background work is running in it (then it is left as it is and reported once: a NOTE to the orchestrator (none when the session is the orchestrator) and a herdr notification) |
 | `lane_model`, `staff_model`, `agent`, `mcp` | manifest's | overrides for v2 sessions (`agent = ""`: no --agent) |
