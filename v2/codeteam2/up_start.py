@@ -7,8 +7,8 @@ from . import scheduler
 from .start_held import start_held
 from .turn_since_start import TURN_STATUSES, turn_since_start
 
-# How often up looks again while a start holds it: a first turn shows within seconds, and each look is one read of
-# the state file and one herdr observation.
+# How often up or launch looks again while a start holds it: a first turn shows within seconds, and each look is
+# one read of the state file and one herdr observation.
 UP_POLL_S = 1
 
 
@@ -40,8 +40,9 @@ def up_start(rt, ws, s, st: dict, resume: bool, now: Callable[[], float] | None 
 
 
 def _reload(rt, st: dict) -> None:
-    # The reload replaces each record, dropping the first turns up marked but never saves: they gate only up's own wait
-    # (tick works out the persisted first turn from herdr itself), so each is kept for the same start, not a newer one.
+    # The reload replaces each record, dropping the first turns up marked but never saves: they gate only up's and
+    # launch's own wait (tick works out the persisted first turn from herdr itself), so each is kept for the same
+    # start, not a newer one.
     seen = {k: rec["starting_at"] for k, rec in st.items() if rec.get("first_turn_seen") and rec.get("starting_at")}
     st.update(rt.team.load_state())
     for k, at in seen.items():

@@ -349,7 +349,8 @@ def cmd_await(team, rt, a):
 
 def cmd_launch(team, rt, a):
     """Staff start now, one at a time like up's (up_start): each waits for the one before to show its first turn,
-    or START_STAGGER_S at most. A lane is started by the loop, so the lane cap holds: launch only asks
+    or START_STAGGER_S at most, and resumes like up (start_resumes: a recorded sid plus --resume or a pending
+    agents_resume). A lane is started by the loop, so the lane cap holds: launch only asks
     for it (--now starts it regardless, in the same one-at-a-time way)."""
     if team.halted():
         sys.exit(f"{team.product} is HALTED ({team.t.home / 'HALTED'}): remove that file to start sessions")
