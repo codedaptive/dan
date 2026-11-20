@@ -49,6 +49,7 @@ def queued(tmp_path):
     land = SimpleNamespace(Lock=lock, prune_queue=Mock(side_effect=prune),
                            entry_path=Mock(side_effect=lookup), die=Mock(side_effect=die),
                            land_entry=Mock(), queue_batch=Mock(), entry_members=members,
+                           lane_entry_moved=Mock(return_value=[]), lane_branch_head=Mock(),
                            REFUSED=5, GATE=3)
     return SimpleNamespace(team=team, land=land, path=path, entry=entry, state=state)
 
@@ -102,6 +103,22 @@ def test_held_owed_entry_is_refused_with_land_hold_message(queued, capsys):
     queued.land.land_entry.assert_not_called()
 
 
+def test_held_owed_entry_with_moved_member_reports_cancel_and_requeue(queued, capsys):
+    queued.entry["hold"] = True
+    queued.path.write_text(json.dumps(queued.entry))
+    queued.land.lane_entry_moved.return_value = [("second", "1111111111aaaa", "2222222222bbbb")]
+
+    assert land_one(queued.team, "first", queued.land) == 5
+    queued.land.queue_batch.assert_not_called()
+    queued.land.land_entry.assert_not_called()
+    err = capsys.readouterr().err
+    assert "first is held: branches moved past their queued tips: second 2222222222 -> 1111111111; land-cancel first, then land first" in err
+    assert "land-hold" not in err
+    queued.land.lane_entry_moved.assert_called_once_with(
+        queued.team, [("first", "a"), ("second", "b")], queued.land.lane_branch_head
+    )
+
+
 def test_owed_entry_runs_alone_outside_lock_and_all_members_landed(queued):
     other = queued.path.parent / "other.json"
     other.write_text('{"wo": "other"}')
@@ -126,6 +143,17 @@ def test_owed_entry_remaining_in_queue_is_refused(queued):
     assert land_one(queued.team, "first", queued.land) == 5
     assert queued.path.exists()
     queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
+
+
+def test_owed_entry_remaining_with_moved_member_reports_cancel_and_requeue(queued, capsys):
+    queued.land.lane_entry_moved.return_value = [("second", "1111111111aaaa", "2222222222bbbb")]
+
+    assert land_one(queued.team, "first", queued.land) == 5
+    assert queued.path.exists()
+    queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
+    err = capsys.readouterr().err
+    assert "first is held: branches moved past their queued tips: second 2222222222 -> 1111111111; land-cancel first, then land first" in err
+    assert "did not run to a landing" not in err
 
 
 def test_removed_entry_with_missing_member_record_is_gate(queued):
