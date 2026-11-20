@@ -845,7 +845,7 @@ class Runtime:
     def transcript(self, rec):
         """The session's Claude Code transcript (~/.claude/projects/<dir>/<sid>.jsonl; a resume appends to it). After a
         /clear (rec["cleared_at"] set), the file follow_clear finds: None until it is found, so nothing is read from, or
-        delivered between turns on, a transcript not known. A follow follow_clear ends unfound goes back to the sid."""
+        delivered between turns on, a transcript not known. When follow_clear gives up without finding it, the sid's own transcript is used again."""
         if rec.get("cleared_at"):
             p = follow_clear(rec, self.store.get(rec["cleared_for"]) if rec.get("cleared_for") else None, ts())
             if p or rec.get("cleared_at"):
