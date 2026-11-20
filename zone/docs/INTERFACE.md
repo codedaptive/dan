@@ -530,6 +530,31 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   and deps entries added since its cut. It returns the paths added. When those paths differ from `rec["paths"]`,
   the record takes them and is saved after the widen returns; a failed widen saves nothing.
 
+## bin/codeteam-land keep-sync: fast-forward a branch_keep branch to origin (v5.5)
+
+- **`codeteam-land <m> keep-sync <branch>`** (`bin/land_v55/cmd_keep_sync.py`, `cmd_keep_sync`) fast-forwards a
+  local `branch_keep` branch to origin's copy. On a team whose base is not main (temperare: base develop), main is a
+  `branch_keep` branch, the Backporter's release line, moved on origin; this is how the local copy follows it. It
+  moves the branch through the reference-transaction guard, not around it.
+- Refusals, in this order, each exit 5 with nothing changed: the team is not `[land] v55` (`keep-sync needs [land]
+  v55`); a name `git check-ref-format --branch` rejects; the base (manifest `base`, default main); a name not in the
+  manifest's top-level `branch_keep`; a ref the guard holds (`guarded_refs`: landing, integration, base); the branch
+  checked out in any worktree of the repo (a ref move would leave that worktree's files behind; the message names the
+  path); no local branch; origin's copy not a descendant of the local one (not a fast-forward; the branch is
+  unchanged).
+- Under the team's lock (`Lock`), it fetches `+refs/heads/<branch>:refs/remotes/origin/<branch>` from `origin`; a
+  failed fetch exits 1. When the two are already equal it prints `<branch> already at <12 hex>` and exits 0 with
+  nothing written.
+- Otherwise it first rewrites the guard from the manifest (`cmd_install_hook`, as `install-hook`, which prints its
+  `installed ...` line), so a hook written while this branch was still the base stops guarding it and the current
+  base is guarded. Then `git update-ref`, under `CODETEAM_LAND_TOOL=1`, moves `refs/heads/<branch>` from the old hash
+  to origin's with the old value checked, and it prints `<branch> <old 12> -> <new 12>`. The guard stays rewritten
+  even if that update-ref then fails.
+- It moves no guarded position (integration, base), so `v55-positions.json` is untouched.
+- Tests: `tests/unit/land-v55-cmd_keep_sync.py` (unit) and `zone/tests/integration/land-v55-keep-sync.py` (a scratch
+  team with a scratch origin: a fast-forward moves; a non-fast-forward, the base and an unlisted branch are refused;
+  a stale guard is rewritten).
+
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
 The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The
