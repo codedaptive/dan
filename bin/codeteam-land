@@ -203,6 +203,12 @@ from codeteam_move_doc_fix_tip import move_doc_fix_tip
 from codeteam_doc_fix_message import doc_fix_message
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
+from lane_branch_head import lane_branch_head
+from lane_entry_moved import lane_entry_moved
+from lane_hold_moved import lane_hold_moved
+from lane_hold_moved_owed import lane_hold_moved_owed
+from lane_entry_refused import lane_entry_refused
+from lane_review_features import lane_review_features
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -2041,12 +2047,16 @@ def put_back_set_merge(rec: dict) -> None:
 
 def _refuse_unlandable_set(team: Team, names: list[str]) -> list[dict]:
     """Refuse a landing set that names a work order twice or one already queued, a member that is a jj request
-    folder, or an orc set the v5.4 rules refuse; else the members' records, before any is checked or merged."""
+    folder, or an orc set the v5.4 rules refuse; else the members' records, before any is checked or merged. A queued
+    work order whose entry's branches moved past their queued tips is told to cancel the entry and land again."""
     if len(set(names)) != len(names):
         die("a work order occurs more than once in the landing set")
     for wo in names:
-        if entry_path(team, wo):
-            die(f"{wo} is already queued")
+        if p := entry_path(team, wo):
+            moved = lane_entry_moved(team, entry_members(json.loads(p.read_text())), lane_branch_head)
+            die(f"{wo} is already queued" + "".join(
+                f"; {w}'s branch moved past the queued tip ({tip[:10]} -> {head[:10]}): land-cancel {wo}, then land {wo}"
+                for w, head, tip in moved))
     records = [team.wo(wo) for wo in names]
     for rec in records:
         refuse_request_folder(rec, "land checks and queues git work order trees only")
@@ -3402,7 +3412,8 @@ def cmd_finding(team, a):
     in_feature, pending = finding_work_orders(team, a.feature, a.wo or [], me)
     backlog = backlog_finding(team, a, me)
     if not in_feature and not backlog:
-        die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)")
+        die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)"
+            + lane_review_features(review_records(team), a.wo or [], a.feature))
     if a.same_as:
         agree_finding(team, a.feature, a.same_as, me)
         return
@@ -3930,7 +3941,7 @@ def merge_landing_member(team: Team, base: str, old: str, rec: dict, tip: str) -
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
     commit = git(team.repo, "commit-tree", merged.stdout.splitlines()[0], "-p", old, "-p", tip, "-m",
-                 landing_message(rec["wo"], rec["zone"], out(team.repo, "log", "--format=%h %s",
+                 landing_message(rec["wo"], rec["zone"], out(team.repo, "log", "--format=%s",
                                  f"{base}..{tip}")), env=env).stdout.strip()
     return commit, []
 
@@ -3979,15 +3990,13 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
 
 
 def land_entry(team: Team, p: Path) -> int:
-    """Stage 4 under Lock: merge reviewed members, compare-and-move landing once, then record and clean up."""
+    """Stage 4 under Lock: merge reviewed members, compare-and-move landing once, then record and clean up. An entry
+    whose members' branches moved past their queued tips is held and REFUSED before any merge (merging the queued
+    tips and deleting the branches would lose the later commits); each moved member's zone gets one NOTE."""
     entry = json.loads(p.read_text())
-    if not entry_current(entry):
-        set_aside_entry(team, p)
-        print(f"{p.name}: a queue entry without current Stage 2/3 records; "
-              f"run land again for {', '.join(map(str, entry.get('wos') or []))}", file=sys.stderr)
-        return REFUSED
-    if entry["review"] != "land":
-        print(f"{entry['wo']}: Stage 3 review is not land", file=sys.stderr)
+    # advance_queue holds a moved owed entry first; the hold here catches a lone entry and a move during a batch run.
+    if lane_entry_refused(p, entry, entry_current, lambda q: set_aside_entry(team, q),
+                          lambda q, e: lane_hold_moved(team, q, e, entry_members(e), zone_session, lane_branch_head)):
         return REFUSED
     members = entry_members(entry)
     recs = {wo: team.wo(wo) for wo, _ in members}
@@ -4381,16 +4390,16 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
     """Submit one durable stamp from proven integration, without waiting for checks, review or landing."""
     if not (team.cfg.get("docs") or {}).get("enabled"):
         return None
-    wo = f"docs-stamp-{h[:10]}"
+    known = stamp_name(team, h)
     pf = team.dir / "docs-pending.jsonl"
     pend = [json.loads(line) for line in pf.read_text().splitlines() if line.strip()] if pf.exists() else []
-    if resume_stamp(team, wo):
+    if known and resume_stamp(team, known):
         owed = [row for row in pend if ancestry(team)(row["hash"], h)]
         if owed:
-            tip = team.wo(wo)["branch"] if team.wo_file(wo).exists() else f"refs/landed/{wo}"
+            tip = team.wo(known)["branch"] if team.wo_file(known).exists() else f"refs/landed/{known}"
             settle_stamp(team, pend, owed, out(team.repo, "rev-parse", tip))
-        return wo
-    earlier = unpromoted_stamp(team, h, wo)
+        return known
+    earlier = unpromoted_stamp(team, h, known or "")
     if earlier:
         print(f"Document stamp waits: {earlier} is not on base yet; what this promotion owes is stamped by the first "
               f"promotion that holds it.", file=sys.stderr)
@@ -4399,6 +4408,7 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
     take = collect_stamps(team, h, base_hash, pend)
     if not take:
         return None
+    wo = stamp_name(team, h, new=True)
     owe_stamps(team, pend, take)
     tip = commit_stamp(team, wo, h, take, base_hash)
     settle_stamp(team, pend, take, tip)
@@ -4513,8 +4523,9 @@ def write_stamp_commit(team: Team, wo: str, h: str, take: list[dict], base_hash:
         return None
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
-    done = git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for the promotion of {h[:10]} "
-               f"({len(take)} work order{'s' if len(take) != 1 else ''})\n\n{MADE_BY}", env=env, check=False)
+    done = git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for promotion "
+               f"{wo.removeprefix('docs-stamp-')} ({len(take)} work order{'s' if len(take) != 1 else ''})\n\n{MADE_BY}",
+               env=env, check=False)
     if done.returncode:
         raise StampFailed(f"the stamp commit was refused (exit {done.returncode}):\n{stamp_step_output(done)}")
     return out(tree, "rev-parse", "HEAD")
@@ -5035,11 +5046,12 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 def advance_queue(team: Team) -> bool:
     """One step of queue-run, its identity retained for the runner's restart notice. The queue is taken in priority
-    order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). The
-    first ready entry queued without the owed integration step lands alone under Lock (ready_batch). Otherwise every
-    ready entry that owes it goes to queue_batch as one batch, in that order: its integration step once, then Stage 4.
-    On a failure, the entries whose diff holds code on the failure's path, from the run's record, go back to their
-    zones and the rest land (rule 13, D554).
+    order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). A
+    ready owed entry whose members' branches moved past their queued tips is held first (lane_hold_moved_owed), so it is
+    not taken and the rest of its batch lands. The first ready entry queued without the owed integration step lands
+    alone under Lock (ready_batch). Otherwise every ready entry that owes it goes to queue_batch as one batch, in that
+    order: its integration step once, then Stage 4. On a failure, the entries whose diff holds code on the failure's
+    path, from the run's record, go back to their zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land.
     Lands nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded
     position; under [land] v55 a pass that gets past those checks first moves the zones a publish put off (§9.3)."""
@@ -5051,6 +5063,8 @@ def advance_queue(team: Team) -> bool:
             return False
         retry_zone_moves(team)
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
+        lane_hold_moved_owed(queued, entry_current, lambda p, e: lane_hold_moved(team, p, e, entry_members(e),
+                                                                                 zone_session, lane_branch_head))
         priorities = queue_priorities(team, queued)
         alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
         if alone is not None:
@@ -5133,8 +5147,9 @@ def cmd_revert(team, a):
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
     git(rec["tree"], *args, row["hash"], env=env)
+    # git's own body names the reverted commit id; keep its subject and name the work order instead.
     git(rec["tree"], "commit", "--amend", "-q", "-m",
-        out(rec["tree"], "log", "-1", "--format=%B") + "\n\n" + MADE_BY, env=env)
+        out(rec["tree"], "log", "-1", "--format=%B").splitlines()[0] + f"\n\nThis reverts {a.wo}.\n\n" + MADE_BY, env=env)
     rec["made_by"] = "codeteam-land"
     team.save_wo(rec)
     cmd_land(team, argparse_ns(wo=rwo, with_=[], untested=False))
@@ -6769,19 +6784,25 @@ def cmd_migrate(team, a):
     if a.step == "reverts":
         bad, n = [], 0
         for sha, zone, orig in exchange_reverts(team, ex):
-            wo = f"v2-reland-{zone}-{orig[:8]}"
-            if team.wo_file(wo).exists() or team.wo_file(wo).with_suffix(".landed.json").exists():
+            wo = reland_name(team, zone, orig)
+            if wo is None:
                 continue
             wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
             rec = team.wo(wo)
             rec["migrated"] = "v2 reland"
+            rec["reland_of"] = orig
             team.save_wo(rec)
             env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                        GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
             r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
-            if r.returncode:
+            if r.returncode:        # no commit yet: the lead finishes the revert and writes its message
                 bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
             else:
+                # git's body names the reverted commit id; keep its subject and name the work order instead. No
+                # MADE_BY: this is the lead's unfinished work and is still reviewed.
+                git(rec["tree"], "commit", "--amend", "-q", "-m",
+                    out(rec["tree"], "log", "-1", "--format=%B").splitlines()[0] +
+                    f"\n\nThis brings back the work taken off exchange before the v5 move, as {wo}.\n", env=env)
                 n += 1
             team.notify(zone_coordinator(team, zone if zone in team.zones else "orc"), "NOTE",
                         f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "

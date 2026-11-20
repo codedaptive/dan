@@ -135,7 +135,7 @@ tree_b = Path(json.loads(wo_b.read_text())["tree"])
 t("that tree holds exactly the unpushed change on top of integration",
   sh("git diff --name-only integration HEAD", cwd=tree_b).stdout.split() == ["B/notes"])
 r = land("migrate", "reverts")
-rl = ROOT / "land" / "wo" / f"v2-reland-A-{UNF[:8]}.json"
+rl = ROOT / "land" / "wo" / "v2-reland-A-1.json"   # named by sequence, no commit id (docs-stamp-no-sha)
 t("reverts brings each item taken off exchange back as a work order in progress, unlanded", r.returncode == 0 and
   rl.exists() and (Path(json.loads(rl.read_text())["tree"]) / "A" / "extra").exists() and
   sh("git show integration:A/extra", check=False).returncode != 0, r.stdout + r.stderr)
