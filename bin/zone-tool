@@ -47,8 +47,11 @@ from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
 from lane_count_lines import lane_count_lines
 from lane_failing_files import lane_failing_files
+from lane_failures_gone import failures_gone
 from lane_ran_no_tests import lane_ran_no_tests
+from lane_rel_path import rel_path
 from lane_run_tmpdir import lane_run_tmpdir
+from lane_tail_paths import tail_paths
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -403,7 +406,9 @@ def record_hit(root, key, salt, scope_arg, command=None):
     wrong invocation answered the corrected one, so it could not be corrected without a code change).
     A record answers, in either way, only a run of its own kinds mode: one with "kinds": "by-name" a run with
     CODETEAM_KINDS_BY_NAME=1, one without "kinds" a run without it (kinds_mode), since the two select different
-    tests under the same command."""
+    tests under the same command.
+    A FAIL of a DIR never answers a narrow run (a filter, or DIR not a folder) nor a whole run the guard lets through
+    (_whole_unlocked): a rerun of the same failing tests at the same tree must run, else a flake's FAIL never clears."""
     snap = snapshot(root)
     before = code_hash(root, None, snap)
     scope = scope_dirs(root, scope_arg) if scope_arg else None
@@ -427,6 +432,10 @@ def record_hit(root, key, salt, scope_arg, command=None):
             rec["scope"], rec["scope_hash"] = scope, sbefore
             record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")
             hit = True
+    _, d, filters = _key_parts(key)
+    if hit and rec.get("result") == "FAIL" and d is not None and \
+            (filters or not (root / d).is_dir() or _whole_unlocked(root, key, d, rec)):
+        hit = False
     return (rec if hit else None), snap, before, scope, sbefore
 
 
@@ -1488,11 +1497,15 @@ def wait_job(q, ticket, max_s, runs_here=False):
 # edit: about 36 of 79 whole-zone hours were reruns on a worktree that had already passed, and 12 more were whole
 # reruns straight after a FAIL. Three guards, on every `zone-tool job submit` that would run (an answer from a record
 # is free and never guarded):
-#   1. the type-check first: the product's `make check` (or the manifest's ZONE_CHECK_CMD) must be clean on this code,
-#      else the run is refused (exit 5) with the check's errors. One result is kept per scope (DIR, plus
-#      CODETEAM_OWNS at the root and a group other than unit) for the current tree hash and check command; only a
-#      clean result is reused. ZONE_CHECK_CMD gets DIR's paths as arguments. A key with no DIR checks the lane's zone (D354).
-#   2. after a whole-zone FAIL, the next whole run of that DIR waits until a filtered run of the failing tests passes.
+#   1. the type-check first: the manifest's ZONE_CHECK_CMD when set, else the product's `make check`, must be clean on
+#      this code, else the run is refused (exit 5) with the check's errors. ZONE_CHECK_CMD gets DIR's paths as
+#      arguments; for a root DIR, the CODETEAM_OWNS matches (none matched: skipped, counted clean; owns empty: no
+#      arguments). `make check` gets DIR in its environment. ZONE_CHECK=0, or neither a check target nor
+#      ZONE_CHECK_CMD, means no gate. One result is kept per scope (DIR, plus CODETEAM_OWNS at the root and a group
+#      other than unit) for the current tree hash and check command; only a clean result is reused. A key with no
+#      DIR checks the lane's zone (D354).
+#   2. after a whole-zone FAIL, the next whole run of that DIR waits until a run of just the failing tests passes, or
+#      every test file the failure named is deleted (_whole_unlocked).
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 REFUSED = 5
@@ -1610,6 +1623,34 @@ def run_check(root, d, tree_hash, g):
     return ok, tail, shown
 
 
+def _whole_unlocked(root, key, d, rec):
+    """Whether a whole run of DIR d may follow its FAIL record rec: a later PASS in the same groups of the failing
+    tests on their own, or every test file the failure named is deleted (failures_gone)."""
+    if failures_gone(rec.get("tail") or [], root):
+        return True
+    since = dt.datetime.fromisoformat(rec["time"])
+    d = rel_path(d, root)
+    named = tail_paths(rec.get("tail") or [], root)
+    for p in root.glob(".test-record-*.json"):
+        try:
+            r2 = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        _, d2, f2 = _key_parts(r2.get("key") or "")
+        if not d2 or r2.get("result") != "PASS" or _key_groups(r2.get("key") or "") != _key_groups(key) \
+                or dt.datetime.fromisoformat(r2["time"]) <= since:
+            continue
+        d2 = rel_path(d2, root)
+        # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (one test file: Q-23.1,
+        # codegraph's Makefile refuses filters), as a whole word of its last lines, not a substring ('zone' is not
+        # 'bin/zone-tool'); or a whole pass of a wider DIR. Paths compare in rel_path's spelling.
+        narrower = d2 != d and (d == "." or d2.startswith(d + "/")) and d2 in named
+        wider = not f2 and d2 != d and (d2 == "." or d.startswith(d2 + "/"))
+        if (d2 == d and f2) or narrower or wider:
+            return True
+    return False
+
+
 def guard_run(root, key, tree_hash, joined):
     """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free)."""
     if joined or os.environ.get("CODETEAM_BUILDQ_TICKET") or os.environ.get("CODETEAM_LANDING") == "1":
@@ -1635,39 +1676,16 @@ def guard_run(root, key, tree_hash, joined):
     in_request = "/requests/" in str(root) or "/wo/" in str(root)        # v5 work order trees get the budget too
     if whole:
         rec = read_record(root, key)
-        if rec and rec.get("result") == "FAIL":
-            since = dt.datetime.fromisoformat(rec["time"])
-            passed = False
-            for p in root.glob(".test-record-*.json"):
-                try:
-                    r2 = json.loads(p.read_text())
-                except (OSError, ValueError):
-                    continue
-                k2 = _key_parts(r2.get("key") or "")
-                # a filtered run of DIR, or a run of a narrower DIR inside it (one test file: Q-23.1, codegraph's
-                # Makefile refuses filters), counts as the failing tests run on their own
-                # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (a whole path token of its
-                # last lines, not a substring: 'zone' is not 'bin/zone-tool'); or a whole pass of a wider DIR.
-                # Groups must match: a pass in one group never unlocks a whole rerun in another.
-                named = set(_re.findall(r"[\w./-]+", "\n".join(rec.get("tail") or [])))
-                narrower = bool(k2[1]) and k2[1] != d and (d in (".", "") or k2[1].startswith(d.rstrip("/") + "/")) \
-                    and k2[1] in named
-                wider = bool(k2[1]) and not k2[2] and k2[1] != d and (k2[1] in (".", "") or d.startswith(k2[1].rstrip("/") + "/"))
-                if ((k2[1] == d and k2[2]) or narrower or wider) and r2.get("result") == "PASS" and \
-                        _key_groups(r2.get("key") or "") == _key_groups(key) and \
-                        dt.datetime.fromisoformat(r2["time"]) > since:
-                    passed = True
-                    break
-            if not passed:
-                return ("\n".join([
-                    f"zone-test: REFUSED: the last whole run of {d} FAILED, and no run of just the failing tests (a filter,",
-                    "  or DIR narrowed to their test file)",
-                    "  has passed since. Do not rerun the whole zone to find out whether your fix worked: fix every",
-                    "  failure that record lists in one round, run `make check` clean, then run ONLY the failing tests",
-                    "  (zone-test-one with a filter, the product layer's form). When they pass, the whole zone runs once.",
-                    "  The failing run's last lines:",
-                    *[f"  | {l}" for l in (rec.get("tail") or [])[-20:]],
-                ]))
+        if rec and rec.get("result") == "FAIL" and not _whole_unlocked(root, key, d, rec):
+            return ("\n".join([
+                f"zone-test: REFUSED: the last whole run of {d} FAILED, and no run of just the failing tests (a filter,",
+                "  or DIR narrowed to their test file)",
+                "  has passed since. Do not rerun the whole zone to find out whether your fix worked: fix every",
+                "  failure that record lists in one round, get the type-check (`make zone-check`) clean, then run ONLY",
+                "  the failing tests (zone-test-one with a filter, the product layer's form). When they pass, the whole",
+                "  zone runs once. The failing run's last lines:",
+                *[f"  | {l}" for l in (rec.get("tail") or [])[-20:]],
+            ]))
         if in_request:
             budget = int(os.environ.get("ZONE_WHOLE_BUDGET", "4")) + int(g["grants"].get(key, 0))
             used = int(g["whole"].get(key, 0))
@@ -1675,7 +1693,7 @@ def guard_run(root, key, tree_hash, joined):
                 return ("\n".join([
                     f"zone-test: REFUSED: this request worktree has used its {budget} whole runs of {d}.",
                     "  Whole-zone runs are for the baseline, the final set and a review round, not for checking each",
-                    "  edit. Batch your changes, keep `make check` clean, and run only the tests your change touches",
+                    "  edit. Batch your changes, keep the type-check (`make zone-check`) clean, and run only the tests your change touches",
                     "  (a filter; `codegraph affected <files> -p <worktree>` names them). If the whole zone really must",
                     "  run again, return to your coordinator with the records: it can grant one more with",
                     f"  zone-tool grant {root} '{key}' --reason <why>",
