@@ -28,6 +28,12 @@ facts instead of guesses:
   state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106). When that prompt ends
   the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
 - a session started for mail gets that mail in its first prompt;
+- starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
+  ago, has not shown its first turn (start_or_hold);
+- once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
+  Agent(...) allow-list (check_agents): missing ones get one resume, unless background work is running in the
+  session; still missing after it, or the resume cancelled, the orchestrator gets one NOTE (none when it is that
+  session) and Bob one notice;
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
 - a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to, a
