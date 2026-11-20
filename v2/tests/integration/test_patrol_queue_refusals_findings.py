@@ -1,13 +1,22 @@
-"""ZUT: patrol.findings carries queue_refusals' line, asked for the team's land folder at the patrol's time, and that
-line wakes the orchestrator. The patrol's other checks are faked and the team root does not exist (no real files)."""
+"""Integration: patrol.findings carries queue_refusals' line, asked for the team's land folder at the patrol's time, and
+that line wakes the orchestrator. The patrol's other checks are faked; patrol.findings probes the real filesystem at
+/nonexistent-root/land, which does not exist."""
+import os
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from codeteam2 import patrol  # noqa: E402
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
 
 NOW = 2_000_000_000.0
 
