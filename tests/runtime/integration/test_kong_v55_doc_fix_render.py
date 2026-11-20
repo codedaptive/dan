@@ -244,9 +244,15 @@ def test_v54_kong_renders_legacy_landing_template(codeteam, role_team):
     assert "Stage 3: review before landing" in text
     assert "comment-integrity subagent" not in text
     assert (
-        "a test moved into the unit group, a role text under `roles/`, which the code reads, or a spec or rule `.md` "
-        "file under `docs/design/` or `rules/`); record that as a code finding (D574, D576): it goes back." in text
+        "a test moved into the unit group, a role text under `roles/`, which the code reads); record that as a code "
+        "finding (D574, D576): it goes back." in text
     )
+    assert (
+        "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+        "not send the work order back: record it with `" in text
+    )
+    assert " finding` after publish, as a fix-forward for the file's owner." in text
+    assert "or a spec or rule `.md` file under `docs/design/` or `rules/`); record that as a code finding" not in text
     assert "{{" not in text
 
 
@@ -255,7 +261,16 @@ def test_v5_zone_doc_fix_refuses_role_and_spec_text(codeteam, role_team, monkeyp
     text = render_zone(codeteam, role_team, monkeypatch)
     assert (
         "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
-        "group, a role text under `roles/`, which the code reads, or a spec or rule `.md` file under `docs/design/` "
-        "or `rules/`): Kong records a finding in one of those as a code finding, and it comes back to you." in text
+        "group, a role text under `roles/`, which the code reads): Kong records a finding in one of those as a code "
+        "finding, and it comes back to you." in text
+    )
+    assert (
+        "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+        "not send the work order back: Kong records it with `" in text
+    )
+    assert " finding` after publish, as a fix-forward for the file's owner." in text
+    assert (
+        "or a spec or rule `.md` file under `docs/design/` or `rules/`): Kong records a finding in one of those as a "
+        "code finding" not in text
     )
     assert "{{" not in text
