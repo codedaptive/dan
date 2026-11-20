@@ -71,8 +71,9 @@ zone's next squash (a security finding through security_fix_forward, which also 
 the coordinator: rule 12), change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
 violations the change added, with the [layers] order from the team manifest at each commit (manifest_at; the disk
 copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order).
-record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, a security one open
-and raised through security_fix_forward, any other kind refused, so findings-count counts them with the reviewers'. The
+record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, a security finding open
+and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
+rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
 git top (tm_check_run) and hands a report of exit 1, 4 or 6 to record_tool_findings under tool_check_key's key. The
 findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5

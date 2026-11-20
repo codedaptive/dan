@@ -28,13 +28,14 @@ def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
     what and the same path (its where, or its where without a last :<digits>), so the same hit on another line is
     recorded once.
     A security finding is recorded open and, after the findings lock is released, raised with security_fix_forward;
-    a finding of any other kind is recorded refused and closed at once, its reason that the check slot sent it back.
+    an error finding of any other kind is recorded refused and closed at once, its reason that the check slot sent
+    it back.
     The findings file is written only when a row is new.
 
     Raises ValueError, before taking the lock, so nothing is written or sent, when the report is not JSON, is not an
     object, has no findings list, holds a finding that is not an object, holds an "error" finding without a str
     rule, kind, path and what and a line that is an int (a bool is not one) or null, or has a covers_nothing that is
-    not a list of objects each with a str rule."""
+    neither absent or null (no rules) nor a list of objects each with a str rule."""
     errors, rules = _checked(report)
     new = host.append_findings(team, wo, lambda items: _new_rows(team, errors, rules, wo, items))
     m = f"codeteam-land {team.manifest}"
@@ -61,7 +62,9 @@ def _checked(report: str) -> tuple[list[dict], list[str]]:
         if not texts or not (line is None or isinstance(line, int) and not isinstance(line, bool)):
             raise ValueError(f"tm report: an error finding needs str {', '.join(TEXT_FIELDS)} and an int or null "
                              f"line: {f}")
-    covers = data.get("covers_nothing", [])
+    # Absent or null lists no rule: a run that exits 1 or 4 may carry the key empty, and must still record.
+    covers = data.get("covers_nothing")
+    covers = [] if covers is None else covers
     if not isinstance(covers, list) or not all(isinstance(c, dict) and isinstance(c.get("rule"), str)
                                                for c in covers):
         raise ValueError(f"tm report: covers_nothing needs a list of objects with a str rule: {covers}")

@@ -1036,7 +1036,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     row is new. The id is
     `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`Temperare`), `also` (`[]`),
     `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`, or the path alone when the
-    finding's `line` is null, as for dependency and whole-file findings), `severity` (2), `kind` (`tm`'s
+    finding's `line` is null, as for dependency findings), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
     `reason`. `zone` is the zone owning the path, by `owning_zone` with the guard's matcher, as G7 and the publish
     NOTEs pick it; `orc` when no zone owns it.
@@ -1058,12 +1058,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `rule-file`, `where` `temperare.toml`, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
     the work order, `state` `open`, `closed` and `reason` null, `zone` the zone owning `temperare.toml` (`orc` when
     none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
-    first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`.
+    first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`. An absent or null
+    `covers_nothing` lists none. The entry shape (an object with a str `rule`) is assumed until Temperare's
+    WO-cli-baseline publishes the JSON shapes; a report in another shape fails closed (the check could not run).
   - It returns the ids it recorded: the error findings' in report order, then the `covers_nothing` rows'.
   - **Errors.** `ValueError`, with nothing written and nothing sent, when the report is not JSON, is not an object, its
     `findings` is not a list, a finding is not an object, or an error finding lacks a str `rule`, `kind`, `path` or
     `what`, or its `line` (the key must be present) is neither an int (a bool is not one) nor null; also when
-    `covers_nothing` is present and is not a list of objects each with a str `rule`.
+    `covers_nothing` is neither absent or null (no rules) nor a list of objects each with a str `rule`.
   - **Readers.** `findings-count` counts these rows with the reviewers' (by their kind, `security` or any other, raiser
     `Temperare`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.

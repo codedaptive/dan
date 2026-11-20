@@ -263,7 +263,14 @@ def test_covers_nothing_second_call_does_not_save(recorder):
     recorder.sink.assert_not_called()
 
 
-@pytest.mark.parametrize("covers", [{}, None, "own-x", ["own-x"], [{"rule": 1}], [{}]])
+def test_null_covers_nothing_records_only_the_findings(recorder):
+    report = '{"exit":4,"findings":[' + SECURITY + '],"covers_nothing":null}'
+    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
+    assert [row["where"] for row in recorder.store["W1"]] == ["app/a.py:3"]
+    assert recorder.sink.call_count == 1
+
+
+@pytest.mark.parametrize("covers", [{}, False, "own-x", ["own-x"], [{"rule": 1}], [{}]])
 def test_invalid_covers_nothing_is_atomic_before_lock(recorder, covers):
     recorder.store["W1"] = [{"by": "Kong", "what": "existing", "where": "x:1"}]
     report = json.dumps({"findings": [json.loads(SECURITY)], "covers_nothing": covers})
