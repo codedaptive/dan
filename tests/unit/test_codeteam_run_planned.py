@@ -1,6 +1,6 @@
 """Test planned runs with fake processes and clock.
 
-Python test files share a pytest leg, folders and other kinds have their own legs;
+Python test files share a pytest leg per folder, folders and other kinds have their own legs;
 results include leg wall seconds, and pytest legs with no tests count as neither pass nor failure.
 """
 import importlib.util
@@ -31,15 +31,18 @@ def runs(monkeypatch):
     """codes: path -> exit code (default 0); calls: (cmd, cwd, env) per run."""
     f = SimpleNamespace(codes={}, calls=[], lines={})
 
+    def code(cmd):
+        return next((f.codes[path] for path in cmd if f.codes.get(path, 0)), 0)
+
     def run(cmd, cwd, env):
         f.calls.append((cmd, cwd, env))
-        return SimpleNamespace(returncode=f.codes.get(cmd[-1], 0))
+        return SimpleNamespace(returncode=code(cmd))
 
     class Popen:
         def __init__(self, cmd, cwd, env, **kwargs):
             f.calls.append((cmd, cwd, env))
-            self.stdout = iter(f.lines.get(cmd[-1], []))
-            self.code = f.codes.get(cmd[-1], 0)
+            self.stdout = iter(line for path in cmd for line in f.lines.get(path, []))
+            self.code = code(cmd)
 
         def __enter__(self):
             return self
@@ -219,6 +222,47 @@ def test_batch_files_at_first_position_preserving_other_legs(runs, capsys):
         (["bash", "after.sh"], Path("/repo"), ENV),
     ]
     assert capsys.readouterr().out.splitlines()[-1] == "test-one: 5 passed, 0 failed"
+
+
+def test_files_in_distinct_folders_run_in_separate_legs_at_first_position(runs, capsys):
+    planned = [("py", "tests/unit/test_x.py"), ("py", "zone/tests/integration/test_x.py"),
+               ("py", "tests/unit/test_y.py")]
+    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
+    assert runs.calls == [
+        (["py3", "-m", "pytest", "-q", "--continue-on-collection-errors",
+          "tests/unit/test_x.py", "tests/unit/test_y.py"], Path("/r"), ENV),
+        (["py3", "-m", "pytest", "-q", "zone/tests/integration/test_x.py"], Path("/r"), ENV),
+    ]
+    out = capsys.readouterr().out.splitlines()
+    assert "ok   2 pytest files (0.0 s)" in out
+    assert "ok   zone/tests/integration/test_x.py (0.0 s)" in out
+    assert out[-1] == "test-one: 2 passed, 0 failed"
+
+
+def test_first_file_failure_names_file_in_leg_and_summary(runs, capsys):
+    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py"),
+               ("py", "tests/unit/test_c.py")]
+    runs.codes = {"tests/unit/test_a.py": 1}
+    runs.lines = {"tests/unit/test_a.py": ["FAILED tests/unit/test_a.py::t - assert\n"]}
+    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 1
+    out = capsys.readouterr().out.splitlines()
+    assert "FAIL tests/unit/test_a.py (exit 1, 0.0 s)" in out
+    assert out[-1] == "test-one: 0 passed, 1 failed: tests/unit/test_a.py"
+
+
+def test_duplicate_normalized_basename_runs_alone_at_its_position(runs, capsys):
+    planned = [("py", "tests/unit/test_a.py"), ("sh", "between.sh"),
+               ("py", "tests/unit/./test_a.py")]
+    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
+    assert runs.calls == [
+        (["py3", "-m", "pytest", "-q", "tests/unit/test_a.py"], Path("/r"), ENV),
+        (["bash", "between.sh"], Path("/r"), ENV),
+        (["py3", "-m", "pytest", "-q", "tests/unit/./test_a.py"], Path("/r"), ENV),
+    ]
+    out = capsys.readouterr().out.splitlines()
+    assert "ok   tests/unit/test_a.py (0.0 s)" in out
+    assert "ok   tests/unit/./test_a.py (0.0 s)" in out
+    assert out[-1] == "test-one: 3 passed, 0 failed"
 
 
 def test_single_file_uses_original_command_and_file_label(runs, capsys):

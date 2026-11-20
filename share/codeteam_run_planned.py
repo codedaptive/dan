@@ -1,16 +1,21 @@
 """run_planned: zone-tool test-one runs its planned tests from the repo root and reports them (D526).
 
-Every planned pytest file (a "py" path ending in ".py") runs in one pytest process, placed where the first of them was
-planned, files in planned order: one process start instead of one per file. One file runs as `<pytest> <file>`; two or
-more as `<pytest> --continue-on-collection-errors <files>`, so one file that fails to import does not hide the rest. A
-"py" folder is its own pytest run, a "script" run `<python> <path>`, anything else `bash <path>`, in planned order.
+Planned pytest files (a "py" path ending in ".py") run as one pytest process per folder's files: each folder's files
+form one leg, placed where that folder's first file was planned, files in planned order. A file whose basename is
+already in its folder's batch (tests/unit/./test_a.py after tests/unit/test_a.py) runs alone at its own place, since
+pytest's prepend import mode cannot import two modules of one name in one interpreter. The files of a batch share one
+interpreter, as in a plain `pytest <folder>` run: sys.modules, sys.path, os.environ and module globals carry over
+between them. One file runs as `<pytest> <file>`; two or more as `<pytest> --continue-on-collection-errors <files>`,
+so one file that fails to import does not hide the rest. A "py" folder is its own pytest run, a "script" run
+`<python> <path>`, anything else `bash <path>`, in planned order.
 
 Each run is one leg; a leg that counts prints one ok or FAIL line, ending with its wall seconds so a slow report can
-be put down to a leg. A pytest leg that ran no test (lane_leg_ran: exit 5, or exit 0 with output that says no test ran, such as every test
-skipped) is not a failure and not a pass. pytest's output is echoed line by line as it arrives, so the parent's hang
-watch sees it move. A batch of files is labelled by its file count, or when it fails by the files its FAILED and ERROR
-lines name.
+be put down to a leg. A pytest leg that ran no test (lane_leg_ran: exit 5, or exit 0 with output that says no test
+ran, such as every test skipped) is not a failure and not a pass. pytest's output is echoed line by line as it
+arrives, so the parent's hang watch sees it move. A batch of files is labelled by its file count, or when it fails by
+the files its FAILED and ERROR lines name.
 """
+import os
 import shlex
 import subprocess
 import time
@@ -36,15 +41,21 @@ def _run_pytest(cmd: list[str], root: Path, env: dict[str, str]) -> tuple[int, l
 
 
 def _legs(runs: list[tuple[str, str]]) -> list[tuple[str, list[str]]]:
-    """(kind, paths) per process in planned order, every pytest file in the one leg at the first file's place."""
-    files = [rel for kind, rel in runs if kind == "py" and rel.endswith(".py")]
-    legs, batched = [], False
+    """(kind, paths) per process in planned order: one leg per folder's pytest files at its first file's place, and a
+    file whose basename is already in its folder's batch in a leg of its own at its own place."""
+    legs, batches = [], {}
     for kind, rel in runs:
         if kind != "py" or not rel.endswith(".py"):
             legs.append((kind, [rel]))
-        elif not batched:
-            batched = True
-            legs.append((kind, files))
+            continue
+        folder, name = os.path.split(os.path.normpath(rel))
+        if folder not in batches:
+            batches[folder] = []
+            legs.append((kind, batches[folder]))  # the leg holds the batch list, so later files of the folder join it
+        if name in {os.path.basename(f) for f in batches[folder]}:
+            legs.append((kind, [rel]))
+        else:
+            batches[folder].append(rel)
     return legs
 
 
@@ -69,9 +80,12 @@ def _label(paths: list[str], rc: int, lines: list[str]) -> str:
 
 def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: Path, env: dict[str, str],
                 target: str) -> int:
-    """Run the planned (kind, path) legs (every pytest file in one leg, the rest one each, in planned order), one ok
-    or FAIL line each with the leg's wall seconds, then the totals; 1 if any failed, else 0 (also when nothing ran,
-    after "no tests")."""
+    """Run the planned (kind, path) legs in planned order: one pytest process per folder's files (a file whose
+    basename its folder's batch already holds runs alone), every other run one each. The files of one folder share one
+    interpreter, so sys.modules, sys.path, os.environ and module globals carry over between them, as in a plain
+    `pytest <folder>` run. Prints one ok or FAIL line for each leg that counts (a pytest leg that ran no test prints
+    neither) with the leg's wall seconds, then the totals; 1 if any failed, else 0 (also when nothing ran, after
+    "no tests")."""
     passed, failed = 0, []
     for kind, paths in _legs(runs):
         cmd = _command(kind, paths, pytest, py)
