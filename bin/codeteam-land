@@ -5619,14 +5619,15 @@ def validation_zone(team: Team, name: str) -> str:
         return match[1]
     if name == "suite" or name == team.c("validation_tests", "tests/validation") or name.startswith("validation tests ("):
         return "orc"
-    if zone := zone_of_file(team, name):
+    if zone := mapped_test_owner(team, name):
         return zone
-    return zone_of_file(team, name.replace(".", "/") + ".py") or "orc"
+    return path_owner(team, name) or path_owner(team, name.replace(".", "/") + ".py") or "orc"
 
 
 def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: dict | None = None) -> None:
     """Allocate and route one failure while the caller holds FindingsLock. Under [land] v55 a failure at a published
-    commit goes to the zone whose squash made it (§10); otherwise to the zone the test belongs to. A bisect's blame
+    commit goes to the zone whose squash made it (§10); otherwise to the zone the test belongs to (validation_zone:
+    the test owner map's zone, else the zone owning its path, the orchestrator on a tie). A bisect's blame
     (bisect_blame) overrides both: the finding goes to the blamed zone, its `what` ends with the bisect's note and it
     keeps the bisect. The REQUEST asks for the fix in the zone's next squash (squash --fixes) under [land] v55, and
     for a work order landed with land --fixes otherwise."""

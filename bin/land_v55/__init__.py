@@ -84,6 +84,9 @@ Bisect (§10.4). When the base's tip fails validation with tests no open finding
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
 the new findings go to.
 
+Validation finding owner. A failing validation test with no other owner goes to the zone the team's test
+owner map names (mapped_test_owner), else to the zone owning its path (path_owner); a tie goes to the orchestrator.
+
 The session/ subfolder holds bin/codeteam's session functions, bound by bin/codeteam with its own bind, not by this one.
 """
 import importlib.util
@@ -124,6 +127,8 @@ FILES = (
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
+    # validation finding owner
+    "path_owner", "mapped_test_owner",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
     # folder index seed (S-59)
