@@ -9,9 +9,9 @@ from collections.abc import Callable, Iterable, Mapping
 # trips it, while a target left without a lead is caught the same working day (the moot case ran 36 h).
 STALLED_WAIT_H = 4
 
-# lane_work's token pattern. A sentence's trailing "." is stripped ("waits for B." names B). A whole token always
-# names a work order; when its leading "-" parts are wait words, as moot's stages write them, those are dropped and
-# each leading run of the rest names one too ("waits-PK-helper-promote" names PK, PK-helper and PK-helper-promote).
+# lane_work's token pattern. A sentence's trailing "." is stripped ("waits for B." names B). A whole token is
+# a candidate name, and it counts when an open work order has it; when its leading "-" parts are wait words, as moot's
+# stages write them, those are dropped and each leading run of the rest is a candidate name too ("waits-PK-helper-promote" names PK, PK-helper and PK-helper-promote).
 # No other part counts, so "Rust-half" names only Rust-half.
 _TOKEN = re.compile(r"[A-Za-z0-9._-]+")
 
