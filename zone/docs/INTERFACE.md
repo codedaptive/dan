@@ -287,7 +287,9 @@ importing it runs no command.
   `require_version` in `repo`. A commit ID is first read to its change with `log -r <commit> -T 'change_id ++
   "\n"'`, which reads a hidden commit too; then the change's visible commits come from `log -r
   change_id(<change>)` with change and commit ID together, so a prefix gives the full change ID. No visible commit
-  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. It writes nothing.
+  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. It rewrites
+  no change and no workspace; its `jj log` calls omit `--ignore-working-copy`, so jj may still snapshot a dirty
+  working copy of `repo`.
   Defined in share/codeteam_jj_current_commit.py, loaded by codeteam_jj like `fix_diff`.
 - `fix_folder(repo, parent, revision, paths, *, config, run=None, lock=None) -> tuple[str, str, Path, str]`: Kong's
   fix folder, made as a request folder is, on the current commit of the change `revision` names, returned as
