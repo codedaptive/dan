@@ -1,6 +1,7 @@
 """Integration: patrol.findings carries queue_refusals' line, asked for the team's land folder at the patrol's time, and
-that line wakes the orchestrator. The patrol's other checks are faked; patrol.findings probes the real filesystem at
-/nonexistent-root/land, which does not exist."""
+that line wakes the orchestrator. The patrol's lane_work, branch_leftovers, running_lands, waiting_reviews,
+stalled_work_orders and team_idle are faked; lane_lines and patrol_squash_held run unpatched and find nothing for this
+team, and patrol.findings probes the real filesystem at /nonexistent-root/land, which does not exist."""
 import os
 import sys
 import unittest
