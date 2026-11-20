@@ -6811,8 +6811,8 @@ def cmd_migrate(team, a):
                 staged = not in_progress and out(rec["tree"], "write-tree") != before
                 if in_progress or staged or (merge_msg.exists() and not msg_before):
                     # its lead commits from the work order's message, put in place of git's, which quotes the
-                    # historical title and names the commit id; a MERGE_MSG the revert left with nothing applied
-                    # (an empty revert) is git's too. With nothing applied, one there before the revert is not touched.
+                    # historical title and names the commit id; a MERGE_MSG that appeared during the revert with nothing
+                    # applied (e.g. an empty revert) is git's too. With nothing applied, one from before is left.
                     merge_msg.write_text(reland_message(wo))
                 if in_progress:
                     bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with its revert in "
