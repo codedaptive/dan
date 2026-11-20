@@ -145,7 +145,9 @@ def test_v55_kong_review_names_no_finding_graders(kong_text):
 
 
 def test_v55_kong_small_files_not_same_review_fix(kong_text):
-    assert "small-files or misfiled-test" not in kong_text
+    sentences = [s.strip() for s in kong_text.split(". ") if "small-files" in s.lower()]
+    assert len(sentences) == 1
+    assert sentences[0].startswith("A small-files breach in new or changed code is never sent back and holds nothing")
 
 
 @pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "9ca6b4a5", "S-61", "S-62", "S-63", "S-64"])
