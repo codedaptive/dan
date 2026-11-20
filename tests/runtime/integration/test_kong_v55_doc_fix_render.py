@@ -105,6 +105,30 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
 @pytest.mark.parametrize(
     "required",
     [
+        "A comment-only request does not go through the crew",
+        "including a fix-forward for a comment or doc finding",
+        "you make the edit in its request folder with one comment-integrity run",
+        "no lead, preflight, test-writer, coder, change reviewer or Kong check is started",
+        "G1 and G2 do not run",
+        "Its squash goes up as comment-only",
+        "so it skips G7",
+    ],
+)
+def test_v55_zone_comment_only_route_text(zone_text, required):
+    assert required in zone_text
+
+
+def test_v55_zone_comment_only_route_in_step_one(zone_text):
+    assert (
+        zone_text.index("Leads run side by side only on disjoint file sets.")
+        < zone_text.index("A comment-only request does not go through the crew")
+        < zone_text.index("2. **G1, G2:**")
+    )
+
+
+@pytest.mark.parametrize(
+    "required",
+    [
         "comment-integrity subagent",
         "test-mover helper",
         "first review is the whole review",
