@@ -261,6 +261,46 @@ class CheckAgentsTests(unittest.TestCase):
         self.assertQuiet()
         self.assertEqual(st["a"]["agents_checked"], S0)
 
+    # ---------------------------------------------------------------- a resumed start that gives up
+    def resumed_start(self, listed):
+        """The start the check's resume made (S1), after the resume asked for at S0."""
+        return {"a": self.started("a", listed, starting_at=S1, stamp="2026-11-19T19:45:04Z", agents_checked=S0,
+                                  agents_resumed=S0, agents_resume=True,
+                                  agents_missing=["change-reviewer", "test-runner"])}
+
+    def assertSettled(self, rec, start):
+        self.assertEqual(rec["agents_checked"], start)
+        self.assertIs(rec["agents_resume"], False)
+        self.assertIsNone(rec["agents_resumed"])
+        self.assertIsNone(rec["agents_missing"])
+
+    def test_a_resumed_start_with_no_listing_past_the_grace_ends_its_resume(self):
+        st = self.resumed_start(None)
+        self.run_check(st, now=S1 + 120)
+        self.assertQuiet()
+        self.assertSettled(st["a"], S1)
+
+    def test_a_resumed_start_with_no_agent_file_ends_its_resume(self):
+        self.agent_files["a"] = None
+        st = self.resumed_start(["request-lead"])
+        self.reads.clear()
+        self.run_check(st, now=S1 + 60)
+        self.assertEqual(self.reads, [])
+        self.assertQuiet()
+        self.assertSettled(st["a"], S1)
+
+    def test_after_a_resumed_start_gives_up_the_next_start_missing_agents_resumes(self):
+        st = self.resumed_start(None)
+        self.run_check(st, now=S1 + 120)
+        s2 = S1 + 600
+        st["a"].update({"starting_at": s2, "first_turn_seen": True})
+        self.records["/t/a.jsonl"] = [listing("2026-11-19T19:55:04Z", ["request-lead"])]
+        self.run_check(st, now=s2 + 60)
+        self.assertEqual(self.rt.stops, [("a", "agents", st)])
+        self.assertEqual(self.rt.notes, [])
+        self.assertEqual(self.rt.notified, [])
+        self.assertEqual(st["a"]["agents_resumed"], s2)
+
     def test_a_listing_from_before_the_start_is_no_listing(self):
         st = {"a": self.started("a", ALLOWED, starting_at=S1)}       # the listing is S0's
         self.run_check(st, now=S1 + 60)

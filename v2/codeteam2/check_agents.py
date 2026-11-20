@@ -67,14 +67,15 @@ def _alert(rt, s, missing: list[str], why: str) -> None:
 def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
     rec = st[s.key]
     expected = _expected(rt, s)
+    # Giving up settles like any outcome: a resume left pending would make every later start a --resume.
     if not expected:
-        rec["agents_checked"] = rec["starting_at"]
+        _settle(rec)
         return
     p = rt.transcript(rec)
     listed = initial_agents(_read_records(p), rec["starting_at"]) if p else None
     if listed is None:
         if now - rec["starting_at"] >= grace_s:
-            rec["agents_checked"] = rec["starting_at"]
+            _settle(rec)
             rt.log(f"agent check {s.display}: its transcript listed no agents {int(grace_s)}s after its start; "
                    "not checked")
         return
