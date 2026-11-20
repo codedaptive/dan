@@ -10,10 +10,11 @@ _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 
 def zit_passes(team: Team, folder: Path, zone: str) -> bool:
     """The zone's integration steps, run in its folder through the build queue as class post. A zone the manifest
-    does not name (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns. With no step,
-    print `zit <zone>: no zone integration tests` and pass. Before running, check the folder can start the run: a
-    Makefile when the repo has one, and every root file the repo has; each lack prints a `could not start` line and
-    fails. Otherwise run the steps and report them (_run_and_report)."""
+    does not name (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns, leaving out
+    the team's integration and validation test folders (integration_tests, validation_tests; tests/integration and
+    tests/validation by default). With no step, print `zit <zone>: no zone integration tests` and pass. Before
+    running, check the folder can start the run: a Makefile when the repo has one, and every root file the repo has;
+    each lack prints a `could not start` line and fails. Else run and report (_run_and_report)."""
     if zone in team.zones:
         steps = host.zone_tests(team, folder, zone, "post", group="integration")
     else:
@@ -68,8 +69,11 @@ def _could_not_start(team: Team, folder: Path) -> list[str]:
 
 
 def _unowned_roots(team: Team, folder: Path) -> list[str]:
-    """The test roots under folder, relative and sorted, that are neither a named zone's path nor inside one."""
-    owned = [p.strip("/") for paths in team.zones.values() for p in paths]
+    """The test roots under folder, relative and sorted, that are neither a named zone's path, the team's
+    integration or validation test folder (tests/integration and tests/validation by default), nor inside one."""
+    # RITs run at G7 and validation at G9, never as a zone's ZITs (rule 11).
+    walls = [team.c("integration_tests", "tests/integration"), team.c("validation_tests", "tests/validation")]
+    owned = [p.strip("/") for paths in team.zones.values() for p in paths] + [p.strip("/") for p in walls]
     roots: list[str] = []
     _walk(folder, folder, "", owned, roots)
     return sorted(roots)

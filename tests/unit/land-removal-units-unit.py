@@ -190,7 +190,7 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
             if args[0] == "commit-tree":
                 return SimpleNamespace(returncode=0, stdout="landed-merge\n")
             assert not entry_path.exists(), "a moved integration must consume its entry before cleanup"
-            if args[0] in ("worktree", "branch"):
+            if args[0] == "worktree" or args[:2] == ("update-ref", "-d"):
                 assert kwargs == {"check": False}
                 return SimpleNamespace(returncode=1, stdout="", stderr="cleanup refused")
             return SimpleNamespace(returncode=0)
@@ -201,6 +201,7 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
             return True
 
         with patch.object(cl, "integration_holders", return_value=[]), \
+                patch.object(cl, "lane_branch_head", return_value="checked-tip"), \
                 patch.object(cl, "out", side_effect=["old-landing", "own commits"]), \
                 patch.object(cl, "git", side_effect=git), patch.object(cl, "move_landing", side_effect=move), \
                 patch.object(cl, "intervening_landings", return_value=[]), \
@@ -210,11 +211,12 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
         assert not entry_path.exists()
         assert record_path.with_suffix(".landed.json").exists()
         assert rec["landed_commit"] == "landed-merge"
-        assert calls[-2:] == [("worktree", "remove", "--force", "tree"), ("branch", "-D", "wo/A/work")]
+        assert calls[-2:] == [("update-ref", "-d", "refs/heads/wo/A/work", "checked-tip"),
+                              ("worktree", "remove", "--force", "tree")]
         rows = [call.args[0] for call in team.log.call_args_list]
         assert rows[:2] == [
             {"time": "landed-time", "wos": ["work"], "cleanup_error": "worktree remove --force tree", "detail": "cleanup refused"},
-            {"time": "landed-time", "wos": ["work"], "cleanup_error": "branch -D wo/A/work", "detail": "cleanup refused"}]
+            {"time": "landed-time", "wos": ["work"], "cleanup_error": "update-ref -d refs/heads/wo/A/work checked-tip", "detail": "cleanup refused"}]
         assert rows[2]["hash"] == "landed-merge"
         bookkeeping.assert_called_once_with(team, [rec], [rows[2]])
 

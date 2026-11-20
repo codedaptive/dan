@@ -1,8 +1,8 @@
 """lane_entry_refused: Stage 4's refusals of a v5.4 queue entry before anything is merged.
 
 An entry without the fields queue_entry writes is set aside; one whose Stage 3 review is not "land" waits; one whose
-members' branches moved past their queued tips is held (hold, lane_hold_moved), since merging the queued tips and
-deleting the branches would lose the later commits. Each refusal says why on stderr.
+members' branches moved past their queued tips is held (hold, lane_hold_moved), since merging the queued tips would
+leave the later commits unlanded. Each refusal says why on stderr.
 """
 import sys
 from collections.abc import Callable

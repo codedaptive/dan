@@ -49,7 +49,7 @@ def collect_team(root, enabled, create_tasks):
     snapshot = collect.collect(
         teams_dir=teams, now=1_700_000_000, herdr=ReadOnlyHerdr(), ps_text="",
         queue_dir=root / "queue", metrics_dir=root / "metrics", projects_dir=root / "projects",
-        tasks_dir=tasks,
+        tasks_dir=tasks, state_dir=root / "state",
     )
     assert len(snapshot["teams"]) == 1
     assert snapshot["teams"][0]["state"] != "?", snapshot["teams"][0]

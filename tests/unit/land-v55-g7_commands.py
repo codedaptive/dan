@@ -115,5 +115,33 @@ def test_empty_land_check_disables_check_slot(monkeypatch, tmp_path):
     cl.check_slot_steps.assert_not_called()
 
 
+def test_code_read_roles_use_code_view_for_zone_steps(monkeypatch, tmp_path):
+    team = SimpleNamespace(c=lambda key, default=None: "rit_" if key == "rit_selector" else default,
+                           marker="team attribute")
+    reach = Mock(return_value=["cli"])
+    steps = Mock(return_value=[])
+    monkeypatch.setattr(cl, "reach", reach)
+    monkeypatch.setattr(cl, "zone_steps", steps)
+    cl.g7_commands(team, tmp_path, "base", ["roles/zone-v55.md"])
+    reach.assert_called_once_with(team, tmp_path, ["roles/zone-v55.md"], base="base")
+    step_team, folder, zones, paths = steps.call_args.args
+    assert step_team.c("docs_only_suffixes", [".md"]) == []
+    assert step_team.c("rit_selector", None) == "rit_"
+    assert step_team.marker == "team attribute"
+    assert paths == ["roles/zone-v55.md"]
+
+
+def test_code_read_roles_remove_plain_documents_from_zone_steps(monkeypatch, tmp_path):
+    team = team_with_check()
+    reach = Mock(return_value=["cli"])
+    steps = Mock(return_value=[])
+    monkeypatch.setattr(cl, "reach", reach)
+    monkeypatch.setattr(cl, "zone_steps", steps)
+    paths = ["roles/zone-v55.md", "docs/design/SPEC.md", "bin/x.py"]
+    cl.g7_commands(team, tmp_path, "base", paths)
+    reach.assert_called_once_with(team, tmp_path, paths, base="base")
+    assert steps.call_args.args[3] == ["roles/zone-v55.md", "bin/x.py"]
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
