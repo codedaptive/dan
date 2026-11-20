@@ -2844,8 +2844,7 @@ def tag_wo(team, rec, feature, fixes, replace=False):
     """Tag a work order with its feature and the findings and slow-tests follow-ups it fixes. Every id in fixes is
     checked before tag_wo changes rec or the feature file (a land's caller has already updated the record by then).
     A land (replace=True) with fixes makes them the whole list, removing a list left empty, and keeps both lists
-    when fixes is absent or
-    empty; wo-tag (replace=False) adds to them."""
+    when fixes is absent or empty; wo-tag (replace=False) adds to them."""
     for fid in fixes or []:
         if re.fullmatch(r"slow#\d+", fid):
             # A slow-tests follow-up is closed at Stage 4, never a finding.
