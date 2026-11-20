@@ -15,9 +15,11 @@ import math
 from .build_shown import build_shown
 from .class_chips import class_chips
 from .job_strip import job_strip
+from .left_team_order import left_team_order
 from .milestones_panel_rows import milestones_panel_rows
 from .savings_panel_rows import savings_panel_rows
 from .teams_chips import teams_chips
+from .two_across_columns import two_across_columns
 
 SPARK = "▁▂▃▄▅▆▇█"
 # The partial cell of an eighth-block bar, one to seven eighths.
@@ -484,6 +486,11 @@ def _milestones(teams, width):
     return _box(_c("milestones", "dim bold"), [_pad(r, width - 4) for r in rows], width) if rows else []
 
 
+def _savings(savings, width):
+    rows = savings_panel_rows(savings, width - 4)
+    return _box(_c("tokens saved (upper bound)", "dim bold"), [_pad(r, width - 4) for r in rows], width) if rows else []
+
+
 def _model(s):
     model = str(s.get("model") or "?").removeprefix("claude-")
     if model.startswith("opus-"):
@@ -894,23 +901,10 @@ def _join(left, right, left_width, right_width):
 
 
 def _left(teams, current_team, current, now, width, two_across, motion, flash, savings=None):
-    order = [t for t in teams if t.get("state") != "HALTED" and (t.get("state") == "up" or t.get("sessions"))]
-    order.sort(key=lambda t: t is not current_team)
     box_width = (width - 1) // 2 if two_across else width
-    boxes = [_team_box(t, now, current, box_width, motion, flash) for t in order]
-    rows = []
-    if two_across:
-        columns = [[], []]
-        for box in boxes:
-            columns[0 if len(columns[0]) <= len(columns[1]) else 1] += box
-        rows = _join(columns[0], columns[1], box_width, box_width)
-    else:
-        rows = sum(boxes, [])
-    rows += _halted(teams, width)
-    rows += _milestones(teams, width)
-    saved = savings_panel_rows(savings, width - 4)
-    rows += _box(_c("tokens saved (upper bound)", "dim bold"), [_pad(r, width - 4) for r in saved], width) if saved else []
-    return rows
+    boxes = [_team_box(t, now, current, box_width, motion, flash) for t in left_team_order(teams, current_team)]
+    rows = _join(*two_across_columns(boxes), box_width, box_width) if two_across else sum(boxes, [])
+    return rows + _halted(teams, width) + _milestones(teams, width) + _savings(savings, width)
 
 
 def _window(body, cursor_row, room):
