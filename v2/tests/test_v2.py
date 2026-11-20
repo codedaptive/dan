@@ -965,6 +965,15 @@ class KilledStartTests(unittest.TestCase):
         self.assertTrue(self.rt.start(session, self.team.load_state()))
         self.assertEqual([pane for pane, _ in self.herdr.runs], ["p-a"])
 
+    # integration: the real Runtime.start over a real DiskTeam state file and SQLite store in a temp folder
+    @integration_only
+    def test_start_clears_wake_request(self):
+        # plan starts a session again while its wake_requested is set (the missing-agent check's resume):
+        # the start clearing it is what keeps that to one start.
+        self.team.save_state({"a": {"wake_requested": 1000.0, "sid": "sid-old"}})
+        self.assertTrue(self.rt.start(self.team.session("a"), self.team.load_state(), resume=True))
+        self.assertIsNone(self.team.load_state()["a"]["wake_requested"])
+
     def test_killed_start_up_persists_first_staff(self):
         def run(pane, command):
             if pane == "p-b":
@@ -1036,6 +1045,38 @@ class KilledStartTests(unittest.TestCase):
         st = {"a": {"starting_at": 200, "agents_checked": 200, "agents_resume": False}}
         merge_starts(st, {"a": {"starting_at": 100, "agents_checked": 100, "agents_resume": True}})
         self.assertEqual(st["a"], {"starting_at": 200, "agents_checked": 200, "agents_resume": False})
+
+    def cancelled_resume_on_disk(self):
+        """A start (S=1000) whose missing-agent resume was asked at 1030 and whose exit confirm_exit cancelled."""
+        self.team.save_state({"a": {"sid": "sid-a", "starting_at": 1000.0, "first_turn_seen": True,
+                                    "agents_checked": 1000.0, "agents_resumed": 1000.0, "agents_resume": True,
+                                    "wake_requested": 1030.0, "agents_missing": ["x"], "stopping_at": None,
+                                    "stop_reason": "agents", "bg_until": 1600.0}})
+
+    def check_and_save(self, wake_after_load=None):
+        from codeteam2.check_agents import check_agents
+        st = self.team.load_state()
+        if wake_after_load is not None:
+            self.team.update_state("a", {"wake_requested": wake_after_load})    # `codeteam2 launch` meanwhile
+        check_agents(self.rt, {"a": self.team.session("a")}, {"a": "idle"}, st, 1060.0, set())
+        self.team.save_state(st)
+        return self.team.load_state()["a"]
+
+    # integration: the real check_agents and save_state over a real DiskTeam state file and SQLite store
+    @integration_only
+    def test_a_cancelled_resume_s_wake_stays_cleared_after_the_save(self):
+        # A wake left on disk would start the staff session with nothing asking.
+        self.cancelled_resume_on_disk()
+        rec = self.check_and_save()
+        self.assertIsNone(rec["wake_requested"])
+        self.assertIs(rec["agents_resume"], False)
+
+    # integration: the real check_agents and save_state over a real DiskTeam state file and SQLite store
+    @integration_only
+    def test_a_wake_asked_after_the_load_survives_a_cancelled_resume(self):
+        self.cancelled_resume_on_disk()
+        rec = self.check_and_save(wake_after_load=1500.0)
+        self.assertEqual(rec["wake_requested"], 1500.0)
 
     def test_killed_start_gap_wake_only_merge(self):
         from codeteam2.team import Team
