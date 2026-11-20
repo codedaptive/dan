@@ -22,7 +22,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     [{"step", "command"}]. The zones are production's reach from base; when paths hold code-read documents
     (code_read_docs), they are that reach joined with the reach of _code_read_view's team and paths. The check slot's
     steps for the zones come first (check_slot_steps, with the team; none when [land] check is "" or the team has no
-    slot), then the integration test steps, production's zone_steps with the arguments Stage 2's check_integration
+    slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
     gives it, but with _code_read_view's team and paths. Each command runs in a subshell
     that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
     it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
