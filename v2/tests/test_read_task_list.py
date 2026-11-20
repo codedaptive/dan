@@ -13,7 +13,7 @@ class FakeFile:
         self.text = text
 
     def read_text(self):
-        if isinstance(self.text, OSError):
+        if isinstance(self.text, Exception):
             raise self.text
         return self.text
 
@@ -104,9 +104,10 @@ def test_reader_defaults_missing_status_to_unknown():
     assert read_task_list(root, "mortar-milestones") == [{"id": "1", "subject": "Plan", "status": "?"}]
 
 
-def test_reader_skips_json_nested_past_the_recursion_limit():
-    deep = "[" * 100_000 + "]" * 100_000
-    root = root_with(FakeFile("1", deep), FakeFile("2", '{"subject":"Good", "status":"pending"}'))
+def test_reader_skips_a_file_that_hits_the_recursion_limit():
+    # What json.loads raises on deep nesting where it recurses (Python 3.11); raised here so every Python checks it.
+    root = root_with(FakeFile("1", RecursionError("deep nesting")),
+                     FakeFile("2", '{"subject":"Good", "status":"pending"}'))
     assert read_task_list(root, "mortar-milestones") == [{"id": "2", "subject": "Good", "status": "pending"}]
 
 
