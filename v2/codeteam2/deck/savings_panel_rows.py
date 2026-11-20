@@ -7,9 +7,10 @@ _TOOLS = (("ts", "   ts "), ("tm", "  tm "), ("mr", "  mr "))
 
 
 def _tok(x) -> str:
-    """A token count in at most a few cells: "1.2k" from 1000 up, else whole tokens. Rounding is half-up on integers
-    so the web panel (savingsPanel.js) prints the same text; "?" for anything but a finite number. An int is rounded
-    with integer arithmetic only, so one of any size neither overflows a float nor loses digits to one."""
+    """A token count: "1.2k" from 1000 up, else whole tokens. Rounding is half-up on integers so the web panel
+    (savingsPanel.js) prints the same text below 2**53 (above it JS has lost digits, or "?" at Infinity); "?" for
+    anything but a finite number. An int is rounded with integer arithmetic only, so one of any size neither
+    overflows a float nor loses digits to one."""
     if isinstance(x, int) and not isinstance(x, bool):
         a = abs(x)
         magnitude = _thousands((a + 50) // 100) if a >= 1000 else str(a)
