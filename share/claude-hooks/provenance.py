@@ -20,7 +20,7 @@ from shell_text import code_only
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # A Backporter's commits are public release commits and carry plain messages, so they get no trailers. Both launchers
 # set CODETEAM_SESSION to the assistant's manifest name (v1 bin/codeteam write_launch_script, v2 v2/codeteam2/team.py
-# Team.sessions/launch), which is "Backporter" in moot, mortar and temperare (Orc-Codeteam-jj #6183).
+# Team.write_launch_script), which is "Backporter" in moot, mortar and temperare (Orc-Codeteam-jj #6183).
 BACKPORTER = "Backporter"
 # `git [options] commit`: the subcommand commit itself, never commit-tree or commit-graph. A rewrite of
 # `git commit-tree <tree> -p <parent> -m ...` spliced the trailers into it and ran a porcelain commit under the
