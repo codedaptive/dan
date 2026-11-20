@@ -1065,7 +1065,7 @@ class KilledStartTests(unittest.TestCase):
     # integration: the real check_agents and save_state over a real DiskTeam state file and SQLite store
     @integration_only
     def test_a_cancelled_resume_s_wake_stays_cleared_after_the_save(self):
-        # Kong agent-abf7c62ce0d5edcb8#1: a wake left on disk would start the staff session with nothing asking.
+        # A wake left on disk would start the staff session with nothing asking.
         self.cancelled_resume_on_disk()
         rec = self.check_and_save()
         self.assertIsNone(rec["wake_requested"])
