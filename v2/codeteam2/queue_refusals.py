@@ -1,17 +1,24 @@
-"""The patrol's LANDING REFUSED check: the queue runner's last log line, when it is one of the landing tool's refusals.
+"""The patrol's LANDING REFUSED check: the queue runner's last log line, when it is one of the landing tool's refusals
+and the runner is still writing the log.
 
 The queue runner is a launchd job whose log is land/queue-run.log (bin/codeteam-land service_jobs;
 share/codeteam_runner_down.py LOGS). A refusal that `die`s ends the runner, and launchd restarts it into the same
 refusal, so the queue stops while the team only looks idle (team codegraph: 130 refusals in 9 h, reported only as
-TEAM IDLE; REQUEST #6432). The last non-blank line is what the runner said most recently: a refusal there is current.
+TEAM IDLE; REQUEST #6432). The runner prints nothing while the queue is idle (queue_idle_poll), so once a refusal
+clears its line stays last; only a log written within fresh_min says the refusal is still happening.
 """
 from pathlib import Path
 
+# A stuck runner rewrites its refusal every 10-15 s (launchd restarts it after each die; an entry kept queued is
+# retried each poll), so a live refusal is never older than seconds. 60 min outlasts the default patrol_min of 30, so
+# a one-off refusal is seen by at least one patrol, and a cleared one drops out, so when it recurs it is a new line
+# and wakes the orchestrator again.
+REFUSAL_FRESH_MIN = 60
+
 _REFUSALS = (
-    # bin/codeteam-land:3999, land_entry's die in queue-run; also :6018, :6049, :6456 and :6700
+    # bin/codeteam-land:3999, land_entry's die in queue-run (the other "is checked out in" refusals belong to
+    # promote and migrate, which do not write this log)
     "is checked out in",
-    # bin/codeteam-land:3988, land_entry
-    "Stage 3 review is not land",
     # bin/codeteam-land:3984, land_entry
     "a queue entry without current Stage 2/3 records",
     # bin/codeteam-land:2418, move_landing
@@ -21,10 +28,14 @@ _REFUSALS = (
 )
 
 
-def queue_refusals(land_dir: str | Path) -> list[str]:
-    """["LANDING REFUSED: <line>"] when the last non-blank line of land_dir/queue-run.log is a refusal; else []."""
+def queue_refusals(land_dir: str | Path, now: float, fresh_min: float = REFUSAL_FRESH_MIN) -> list[str]:
+    """["LANDING REFUSED: <line>"] when land_dir/queue-run.log was written less than fresh_min ago and its last
+    non-blank line is a refusal; else []."""
+    log = Path(land_dir, "queue-run.log")
     try:
-        text = Path(land_dir, "queue-run.log").read_text(errors="replace")
+        if now - log.stat().st_mtime >= fresh_min * 60:
+            return []
+        text = log.read_text(errors="replace")
     except OSError:
         return []
     line = next((x.strip() for x in reversed(text.splitlines()) if x.strip()), "")

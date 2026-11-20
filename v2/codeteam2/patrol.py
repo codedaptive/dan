@@ -227,7 +227,7 @@ def findings(team, status, st, store, now=None):
     except Exception:      # a patrol never fails on one check
         pass
     try:
-        flags += queue_refusals(t.root / "land")
+        flags += queue_refusals(t.root / "land", now)
     except Exception:      # a patrol never fails on one check
         pass
     try:
