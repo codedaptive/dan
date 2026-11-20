@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Land replaces a work order's fixes; wo-tag remains additive and validation is atomic."""
+"""Land replaces a work order's fixes; wo-tag remains additive and tag_wo checks every id before it changes the record or the feature."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -65,6 +65,7 @@ def test_land_only_slow_removes_findings_key():
     with dependencies():
         land(team_at(Path("/unused")), rec, ["slow#2"])
     assert "fixes" not in rec
+    assert rec["slow_fixes"] == ["slow#2"]
 
 
 def test_land_only_findings_removes_slow_key():
@@ -72,6 +73,7 @@ def test_land_only_findings_removes_slow_key():
     with dependencies():
         land(team_at(Path("/unused")), rec, ["f#7"])
     assert "slow_fixes" not in rec
+    assert rec["fixes"] == ["f#7"]
 
 
 def test_land_none_preserves_both_lists():
@@ -88,11 +90,25 @@ def test_land_empty_preserves_both_lists():
     assert (rec["fixes"], rec["slow_fixes"]) == (["f#7", "f#6"], ["slow#2", "slow#1"])
 
 
-def test_wo_tag_adds_sorted_without_duplicates():
+def test_wo_tag_adds_findings():
     rec = {"fixes": ["f#6"]}
     with dependencies():
-        cl.tag_wo(team_at(Path("/unused")), rec, None, ["f#7", "f#6", "f#7"])
+        cl.tag_wo(team_at(Path("/unused")), rec, None, ["f#7"])
     assert rec["fixes"] == ["f#6", "f#7"]
+
+
+def test_wo_tag_adds_without_duplicates():
+    rec = {"fixes": ["f#6"]}
+    with dependencies():
+        cl.tag_wo(team_at(Path("/unused")), rec, None, ["f#7", "f#7"])
+    assert rec["fixes"] == ["f#6", "f#7"]
+
+
+def test_wo_tag_adds_slow_fixes():
+    rec = {"slow_fixes": ["slow#1"]}
+    with dependencies():
+        cl.tag_wo(team_at(Path("/unused")), rec, None, ["slow#2"])
+    assert rec["slow_fixes"] == ["slow#1", "slow#2"]
 
 
 def assert_invalid_is_atomic(path, ids):

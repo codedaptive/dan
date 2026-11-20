@@ -2842,12 +2842,13 @@ def feature_of(rec):
 
 def tag_wo(team, rec, feature, fixes, replace=False):
     """Tag a work order with its feature and the findings and slow-tests follow-ups it fixes. Every id in fixes is
-    checked before anything changes, so a die leaves rec and the feature file as they were. A land (replace=True)
-    with fixes makes them the whole list, removing a list left empty, and keeps both lists when fixes is absent or
+    checked before tag_wo changes rec or the feature file (a land's caller has already updated the record by then).
+    A land (replace=True) with fixes makes them the whole list, removing a list left empty, and keeps both lists
+    when fixes is absent or
     empty; wo-tag (replace=False) adds to them."""
     for fid in fixes or []:
         if re.fullmatch(r"slow#\d+", fid):
-            # R-26: a slow-tests follow-up is closed at Stage 4, never a finding.
+            # A slow-tests follow-up is closed at Stage 4, never a finding.
             if not any(x.get("id") == fid and x.get("state") == "open" for x in load_slow_tests(team)):
                 die(f"--fixes {fid}: no open slow-tests follow-up {fid} ({slow_tests_path(team)})")
         elif not find_finding(team, fid):
