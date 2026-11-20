@@ -5,8 +5,9 @@ its call path (stack plus CodeGraph callees), matched against each entry's diff.
 the rest land. Re-running parts of the batch to find it is ruled out." Each entry's diff is its members' diffs from
 the batch's base (integration's tip) merged; each failing step's frames come from the run (queue_batch) and are
 matched on their own, so an entry goes back with only the steps that point at it. Rule 13's "the rest of the batch
-stands": every entry no step matched lands, and each failing step that matched no entry becomes a fix finding for
-the zone that owns it (batch_fix_finding), even when other steps matched.
+stands": every entry no step matched lands (one land_entry holds is skipped), and
+each failing step that matched no entry becomes a fix finding for the zone that owns it (batch_fix_finding), even when
+other steps matched.
 """
 
 from pathlib import Path
@@ -52,8 +53,8 @@ def _frames(steps: list[tuple[dict, list]]) -> list[list]:
 
 def batch_verdict(team, land, kept: list[tuple[Path, dict]], run: dict) -> bool:
     """Send back each entry of kept that a failing step's frames match, naming only those steps; land the rest; open
-    a finding for each failing step no entry matched. land_entry's refusal gives False. `land`: codeteam-land's
-    names."""
+    a finding for each failing step no entry matched. land_entry's refusal gives False unless the entry is then held
+    (a move; batch_landed skips it), like a conflict. `land`: codeteam-land's names."""
     matched, unmatched = _routes(run["results"], {str(path): _entry_changes(team, land, entry, run["base"])
                                                   for path, entry in kept})
     for item in kept:

@@ -602,7 +602,11 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   unheld entry reviewed `land` that owes the integration step and has a moved member, so it never enters a batch and
   the rest of the batch lands (`share/lane_hold_moved_owed.py`). A held entry is not picked again, so the NOTE goes
   once. The way out is `land-cancel <wo>`, then `land <wo>`. `land-hold` releases the hold, but the next pass holds
-  the entry again.
+  the entry again. An entry that `land_entry` holds in the middle of a batch is skipped and the rest of the batch
+  lands (`share/codeteam_batch_landed.py`); `land-one` on an entry whose branches moved prints
+  `<wo> is held: branches moved past their queued tips: <member> <tip 10> -> <head 10>; land-cancel <wo>, then land
+  <wo>` for a held entry, and `<wo> stays queued: ...` with the same tail for one still queued after its batch
+  (`share/codeteam_land_one.py`).
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
