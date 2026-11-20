@@ -1,4 +1,4 @@
-"""Doc-fix refuses code-read documents while allowing ordinary documents."""
+"""Doc-fix refuses code-read and crew documents while allowing ordinary documents."""
 import importlib.machinery
 import importlib.util
 import subprocess
