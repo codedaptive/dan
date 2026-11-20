@@ -373,7 +373,7 @@ def cmd_launch(team, rt, a):
             team.update_state(s.key, {"wake_requested": time.time()})
             print(f"{s.display}: asked for; the loop starts it within the lane cap ({team.cap})")
             continue
-        up_start(rt, ws, s, st, resume=a.resume and bool(st.get(s.key, {}).get("sid")))
+        up_start(rt, ws, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
 
 
 def cmd_sleep(team, rt, a):

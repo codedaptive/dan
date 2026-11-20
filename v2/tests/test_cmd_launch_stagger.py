@@ -1,4 +1,4 @@
-"""Unit tests for launch's staggered staff starts and its own resume rule, using a fake clock and runtime."""
+"""Unit tests for launch's staggered staff starts and its resume rule (up's, start_resumes), using a fake clock and runtime."""
 from types import SimpleNamespace
 from unittest import mock
 
@@ -42,7 +42,7 @@ def test_resume_flag_resumes_only_recorded_conversations():
     assert [(key, resume) for key, resume, _, _ in rt.starts] == [("a", True), ("b", False)]
 
 
-def test_agents_resume_does_not_override_disabled_resume_flag():
+def test_agents_resume_resumes_without_the_resume_flag():
     state = {"a": {"sid": "s-a", "agents_resume": True}}
     rt, _ = launch([ABSENT, A_TURNED], state=state, resume=False)
-    assert [(key, resume) for key, resume, _, _ in rt.starts] == [("a", False), ("b", False)]
+    assert [(key, resume) for key, resume, _, _ in rt.starts] == [("a", True), ("b", False)]
