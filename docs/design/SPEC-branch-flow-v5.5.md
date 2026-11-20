@@ -48,10 +48,15 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 2. The lead plans, codes and tests by its loop.
 3. **G1, ZUTs.** Each changed file's sibling tests, plus the tests CodeGraph names for the changed files. Not green: root cause, then fix or return.
 4. **G2, change review.** The change reviewer judges the code with G1's records. FAIL: the lead reworks, up to 3 tries. Fixes go into the request's own commits that last touched those lines (`jj absorb --into '<zone>..@'`).
+5. **A comment-only request does not go through the crew** (Bob, 2026-11-18, creator #4750, D574: "Only changes to code go back through the entire process"; creator RULING #6257, 2026-11-19). This is v5.5's form of v5.4's doc-fix route; v5.5 has no `doc-fix` command.
+   - **What takes it:** a request that only rewords comments or docs, including a fix-forward for a comment or doc finding. The test is §8 step 5's, applied to the request's change, with its code exceptions and two more: a directive comment (a lint allow, a type-checker or formatter pragma, a shebang) is code (D412), and a `.md` file that is a spec, a rule or a role text (`docs/design/`, `rules/`, `roles/`) is not comment-only here, since its words govern work. Anything else is code and goes through the whole of this stage.
+   - **Who:** the zone coordinator owns it from start to join. One comment-integrity run makes the edit in the RWT, and the coordinator commits it there. No lead, preflight, test-writer, coder or change reviewer is started, and the lead's Kong check (`spec-guard-check`) does not run. G1 and G2 do not run, nor G1 again at Stage 2 step 2. The coordinator joins it to the zone as Stage 2 says, in the lead's place.
+   - **Not settled this way:** a comment-integrity FAIL, a join conflict, or a G4 failure the change is traced to makes it an ordinary request: the coordinator starts a lead in the same RWT with the record, and this stage runs whole.
+   - **What still runs:** Kong's approval of the zone's squash (G5) reads it like any other change (§8 step 5), and G9 tests it with the rest (Stage 7).
 
 ## 5. Stage 2: Join the zone
 
-**Who:** the request lead. **Where:** from the RWT onto the zone.
+**Who:** the request lead (the zone coordinator, for a comment-only request: §4 step 5). **Where:** from the RWT onto the zone.
 
 1. **G3.** If the ZWT is running ZITs, wait.
 2. If the zone has moved since the RWT was made, move the request's commits onto the zone's newest commit (`jj rebase -b <request> -o <zone>`) and run G1 again.
@@ -154,8 +159,8 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 
 | Gate | What | Who | Where | Fail |
 |---|---|---|---|---|
-| G1 | ZUTs | request lead | RWT | root cause, fix or return |
-| G2 | Change review | change reviewer | RWT | lead reworks, 3 tries |
+| G1 | ZUTs; none for a comment-only request (§4 step 5) | request lead | RWT | root cause, fix or return |
+| G2 | Change review; none for a comment-only request (§4 step 5) | change reviewer | RWT | lead reworks, 3 tries |
 | G3 | Join the zone | request lead | RWT onto zone | back to the coders |
 | G4 | ZITs | zone coordinator | ZWT | same lead resumed |
 | G5 | Approval; the first review is the whole review | Kong | squash, read-only; each fix in its own folder (§7 step 3) | code findings back to the zone; doc and comment findings fixed, misfiled tests moved, by Kong's helpers |
