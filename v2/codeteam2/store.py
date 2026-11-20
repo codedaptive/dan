@@ -22,6 +22,10 @@ flags is a bitmap of per-message facts (bit assignments below); a bit, once assi
 A ride-along message (ride = 1) never starts or wakes its recipient: it waits and goes with the
 next prompt that delivers something else (codeteam's own reports, such as patrol's; the spend
 analysis, 2026-10-25: report stalls without waking the orchestrator each time).
+
+A fresh message (fresh = 1; `say --fresh`, a review or landing ask) starts from an empty context: the loop
+waits until its recipient is idle with no background work, types /clear, then delivers it alone in its own
+prompt (scheduler.py). 0 is unmarked, and rows from stores made before the column read 0.
 """
 from collections.abc import Iterable
 import datetime as dt
@@ -80,11 +84,18 @@ class Store:
                 # Two processes opening an old store at once both see no column; the second ALTER loses.
                 if "duplicate column" not in str(e):
                     raise
+        if "fresh" not in cols:         # stores made before fresh messages (2026-11-20): every row unmarked
+            try:
+                self.db.execute("ALTER TABLE messages ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError as e:
+                if "duplicate column" not in str(e):    # the same race as flags above
+                    raise
 
-    def add(self, channel, sender, kind, recipient, target, body, ride=False):
+    def add(self, channel, sender, kind, recipient, target, body, ride=False, fresh=False):
         cur = self.db.execute(
-            "INSERT INTO messages (ts, channel, sender, kind, recipient, target, body, ride) VALUES (?,?,?,?,?,?,?,?)",
-            (now(), channel, sender, kind.upper(), recipient, target, body, 1 if ride else 0))
+            "INSERT INTO messages (ts, channel, sender, kind, recipient, target, body, ride, fresh) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (now(), channel, sender, kind.upper(), recipient, target, body, 1 if ride else 0, 1 if fresh else 0))
         mid = cur.lastrowid
         if kind.upper() != RUNTIME:
             with self.log_path.open("a") as f:

@@ -2,8 +2,9 @@
 
     codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff (one start at a time), the loop
     codeteam2 run <manifest> [--once]       the loop (normally in the workspace's daemon pane)
-    codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text...>
-                                            send a message (v1's signature, so role files keep working)
+    codeteam2 say <manifest> <channel> <sender> [--fresh] <TYPE> <to> <text...>
+                                            send a message (v1's signature, so role files keep working);
+                                            --fresh: the loop types /clear first and delivers it alone
     codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
     codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
                                             push-up of that feature sends the lane a NOTE
@@ -306,7 +307,8 @@ def cmd_say(team, rt, a):
         return
     ids = []
     for s in targets:
-        mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
+        # nudge builds its own `a` without the flag: unmarked.
+        mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text, fresh=getattr(a, "fresh", False))
         ids.append(mid)
     team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)   # exactly v1's line: v1 parses it (READY)
     print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{','.join(map(str, ids))} | {a.sender} | {kind} {a.to} -> "
@@ -566,6 +568,8 @@ def main(argv=None):
     for x in ("channel", "sender", "type", "to"):
         sp.add_argument(x)
     sp.add_argument("text", nargs="+")
+    sp.add_argument("--fresh", action="store_true",
+                    help="start the recipient from an empty context: /clear first, then this message alone")
     for name in ("watch", "await"):
         sp = p(name); sp.add_argument("name")
         if name == "await":

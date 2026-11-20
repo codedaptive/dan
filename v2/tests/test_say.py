@@ -18,7 +18,7 @@ class FakeStore:
     def __init__(self):
         self.rows, self.marks = [], []
 
-    def add(self, channel, sender, kind, to, recipient, text):
+    def add(self, channel, sender, kind, to, recipient, text, fresh=False):
         self.rows.append((to, recipient, text))
         return len(self.rows)
 

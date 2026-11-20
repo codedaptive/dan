@@ -324,10 +324,11 @@ class FakeStore:
     def __init__(self):
         self.rows = {}
 
-    def add(self, channel, sender, kind, recipient, target, body, ride=False):
+    def add(self, channel, sender, kind, recipient, target, body, ride=False, fresh=False):
         mid = len(self.rows) + 1
         self.rows[mid] = {"id": mid, "ts": self.TS, "channel": channel, "sender": sender, "kind": kind.upper(),
                           "recipient": recipient, "target": target, "body": body, "ride": 1 if ride else 0,
+                          "fresh": 1 if fresh else 0,
                           "state": "queued", "attempts": 0, "flags": 0, "note": None, "delivered_at": None}
         return mid
 

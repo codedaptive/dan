@@ -10,6 +10,11 @@ facts instead of guesses:
   refuses that itself as well). Everything waiting for a session goes in one prompt, so a burst of messages costs one wake, not one each (Bob, 2026-10-25: sessions
   were woken too often). A message waits up to gather_s for others to join it;
   runtime commands (/compact, the resume line, /exit) always go alone;
+- a fresh message (store.py; a review or landing ask) waits until its recipient is ready with no background work
+  (herdr idle or done, not between_turns, no bg_until) and its missing-agent check is not due, then /clear is typed
+  (Runtime.clear) and, on a later tick, the message goes alone in its own prompt; mail before it goes first without
+  it, and mail behind it waits for the next turn. After /clear the session's transcript is followed to the file
+  that names the message (follow_clear);
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
   lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
@@ -27,7 +32,8 @@ facts instead of guesses:
   and Bob one notice, and nothing is prompted to that session until the episode ends (those changes, herdr's
   state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106). When that prompt ends
   the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
-- a session started for mail gets that mail in its first prompt;
+- a session started for mail gets that mail in its first prompt, up to the first fresh message; a fresh message
+  first in line goes in the first prompt alone (a new session's context is already empty: no /clear);
 - starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
   ago, has not shown its first turn (start_or_hold); up's and launch's starts wait the same way (up_start);
 - once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
@@ -49,7 +55,12 @@ import re
 import time
 import traceback
 
+from .agents_check_due import agents_check_due
 from .check_agents import check_agents
+from .clear_for_fresh import clear_for_fresh
+from .first_prompt_mail import first_prompt_mail
+from .follow_clear import follow_clear
+from .fresh_action import fresh_action
 from . import patrol as patrol_mod
 from .patrol_text import patrol_text
 from . import screen as screen_mod
@@ -314,28 +325,33 @@ def _ride(item):
     return bool(item[3]) if len(item) > 3 else False
 
 
+def _fresh(item):
+    return bool(item[4]) if len(item) > 4 else False
+
+
 def real(items):
     """The items that may start or wake a session: everything but ride-along messages."""
     return [it for it in (items or []) if not _ride(it)]
 
 
 def bundle(items, now, gather_s):
-    """The mids to deliver now from a session's waiting items [(mid, ts_epoch[, kind[, ride]])],
+    """The mids to deliver now from a session's waiting items [(mid, ts_epoch[, kind[, ride[, fresh]]])],
     oldest first, or () to wait. A runtime command goes alone, in order. Messages go together, up to
     BUNDLE_MAX, once the oldest real one has waited gather_s (so a burst arrives as one prompt, and
     no message waits longer than gather_s for company). Ride-along messages go only with a real
-    one, never alone."""
+    one, never alone. A fresh message is never returned: the messages before it go without it, and it and
+    everything after it wait (fresh_action delivers it alone)."""
     if not items:
         return ()
     if _kind(items[0]) == RUNTIME:
         return (items[0][0],)
     head = []
     for it in items:
-        if _kind(it) == RUNTIME:
+        if _kind(it) == RUNTIME or _fresh(it):
             break
         head.append(it)
     reals = real(head)
-    if not reals and len(head) < len(items):
+    if not reals and len(head) < len(items) and not _fresh(items[len(head)]):
         # Only ride-alongs before a runtime command: they cannot go alone, so the command goes next and they wait
         # for a real message after it. Without this the command was never first and nothing was ever delivered
         # again (aimodel's orchestrator, 2026-11-06: 124 messages stuck for 3 h behind a /compact queued after
@@ -356,16 +372,19 @@ def last_mids(rec):
 
 
 def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
-         warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset()):
+         warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset(),
+         agents_due=frozenset()):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
-    pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
+    pending: key -> [(mid, ts_epoch[, kind[, ride[, fresh]]])] oldest first; st: key -> dict (state_since,
     starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view its pane
     shows, draft_since: since when its input box has held unsent text, both set by Runtime.screen_hold);
     held: sessions the user put on hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
     nothing waiting is ended (0: never), except those in keep_awake; between_turns: sessions herdr shows
     working whose own turn has ended (a background lead keeps herdr's status at working): they take mail like a
-    ready session, and nothing else (no idle exit, no swap). Returns actions:
-    ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)),
+    ready session, and nothing else (no idle exit, no swap, no fresh message); agents_due: sessions whose
+    missing-agent check is due (agents_check_due): no fresh message goes to them yet. Returns actions:
+    ("start", key), ("deliver", key, (mid, ...)), ("clear", key, mid) (/clear before fresh mid),
+    ("redeliver", key, (mid, ...)),
     ("stop", key, "swap" | "idle"), ("confirm_exit", key), ("alert", key, minutes),
     ("starve", key, minutes, holders)."""
     acts = []
@@ -449,12 +468,13 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:
                 acts.append(("stop", k, "idle"))
 
-    # Deliveries: one prompt per turn carrying everything queued (see bundle; held mail is not in pending
-    # until the loop releases it, and a session with an open no-turn episode has none in pending either: see
-    # tick, DECISIONS 106), only to a ready
+    # Deliveries: one prompt per turn carrying everything queued up to the first fresh message (see bundle; held
+    # mail is not in pending until the loop releases it, and a session with an open no-turn episode has none in
+    # pending either: see tick, DECISIONS 106), only to a ready
     # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
     # session idle for a moment before that turn starts, and a prompt typed then is lost (seen in
-    # the smoke run, 2026-10-24).
+    # the smoke run, 2026-10-24). A fresh message next in line gets /clear first and then goes alone
+    # (fresh_action), only to a session ready with no background work.
     for k in kinds:
         s = status.get(k)
         if (s in READY or k in between_turns) and pending.get(k) and k not in leaving:
@@ -466,6 +486,11 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                     continue
             if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < grace(k) or last_mids(st.get(k, {}))):
                 continue        # still waiting for the turn, or the last prompt is being put back first
+            fa = fresh_action(k, all_pending[k], g(k, "cleared_for"),
+                              s in READY and k not in between_turns and not bg(k) and k not in agents_due)
+            if fa is not None:
+                acts += [fa] if fa else []
+                continue
             # Gather only for a session idle long enough that its cache has gone cold (a costly wake,
             # worth sharing); one that just ended its turn is prompted at once (factory smoke run,
             # 2026-10-25: gathering on every hop made the run 55% slower).
@@ -665,11 +690,13 @@ class Runtime:
             # after that, mail, a wake still pending or an up can bring it back.
             mail = []
             if getattr(self.team, "mail_in_first_prompt", True):
-                mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
+                mail = first_prompt_mail([m for m in self.store.pending(s.key) if m["kind"] != RUNTIME])[:BUNDLE_MAX]
             starting_at = ts()
             fresh.setdefault(s.key, {}).update({"starting_at": starting_at, "startup_mids": [m["id"] for m in mail]})
             self.team._write_state(fresh)
             mail = [m for m in mail if self.store.mark(m["id"], "delivered", "in the first prompt", only_from="queued")]
+            if resume:
+                self.transcript(st.get(s.key, {}))      # a follow pending since a /clear moves the sid first
             script, sid = self.team.write_launch_script(
                 s, resume_sid=st.get(s.key, {}).get("sid") if resume else None,
                 mail=self.message_text(s, mail) if mail else None)
@@ -678,6 +705,8 @@ class Runtime:
                    "last_mids": [],
                    # A stop from before this start that no tick saw end must not answer a later exit dialog.
                    "stopping_at": None, "stop_reason": None,
+                   # A new context: the next fresh message gets its own /clear, and no follow is pending.
+                   "cleared_for": None, "cleared_at": None,
                    "startup_mids": [m["id"] for m in mail],
                    # Completed turns are counted per terminal; a larger count proves the first turn ran.
                    "start_completion": st.get(s.key, {}).get("completion_seq") or 0,
@@ -812,7 +841,11 @@ class Runtime:
             self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
 
     def transcript(self, rec):
-        """The session's Claude Code transcript (~/.claude/projects/<dir>/<sid>.jsonl; a resume appends to it)."""
+        """The session's Claude Code transcript (~/.claude/projects/<dir>/<sid>.jsonl; a resume appends to it). After a
+        /clear (rec["cleared_at"] set), the file that names the cleared message, found by follow_clear: None until it
+        is found, so nothing is read from, or delivered between turns on, a transcript not known."""
+        if rec.get("cleared_at"):
+            return follow_clear(rec, self.store.get(rec["cleared_for"]) if rec.get("cleared_for") else None)
         sid = rec.get("sid")
         if not sid:
             return None
@@ -919,8 +952,10 @@ class Runtime:
         head = "[codeteam] " + ("" if len(msgs) == 1 else f"{len(msgs)} messages for you, oldest first:\n\n")
         return head + "\n\n".join(parts) + f"\n(Reply or report with: {say} \"<text>\")"
 
+    clear = clear_for_fresh
+
     def deliver(self, s: Session, mids, st):
-        mids = (mids,) if isinstance(mids, int) else tuple(mids)
+        mids =(mids,) if isinstance(mids, int) else tuple(mids)
         msgs = [m for m in (self.store.get(x) for x in mids) if m]
         if not msgs:
             return
@@ -1185,7 +1220,7 @@ class Runtime:
             if m["note"] == "broadcast" and status.get(m["target"]) == "absent":
                 continue            # a broadcast waits for its session to be awake; it does not wake it
             t = dt.datetime.fromisoformat(m["ts"]).timestamp()
-            pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
+            pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"], m["fresh"] == 1))
         sessions = {s.key: s for s in self.team.sessions()}
         held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
         # plan skips a session recorded in a subagent's view or with a draft when it picks one to stop, and
@@ -1214,11 +1249,14 @@ class Runtime:
             rec = st.get(k, {})
             if status.get(k) in READY and rec.get("awaiting_turn"):
                 self.prompt_ran(rec)
+        # A session whose missing-agent check is due may be stopped for a resume this tick: no /clear before it.
+        agents_due = {k for k in sessions if agents_check_due(st.get(k, {}), status.get(k), READY, k in held)}
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                     self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                     gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                     held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
-                    keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
+                    keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between,
+                    agents_due=agents_due)
         if (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)():
             # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
             # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start and type
@@ -1235,6 +1273,8 @@ class Runtime:
                     start_or_hold(self, s, st, now)
                 elif a[0] == "deliver":
                     self.deliver(s, a[2], st)
+                elif a[0] == "clear":
+                    self.clear(s, a[2], st)
                 elif a[0] == "stop":
                     self.stop(s, st, a[2] if len(a) > 2 else "asked")
                 elif a[0] == "alert":

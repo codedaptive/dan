@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from .agent_check_action import agent_check_action
+from .agents_check_due import agents_check_due
 from .allowed_agents import allowed_agents
 from .clear_wake import clear_wake
 from .herdr import HerdrError
@@ -95,12 +96,6 @@ def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
         rt.log(f"agent check {s.display}: missing {', '.join(missing)}; stopped to resume once")
 
 
-def _due(rec: dict, status: str | None, ready: tuple, held: bool) -> bool:
-    """A ready, unheld session whose start's first turn has shown and that is not yet checked."""
-    return bool(rec.get("starting_at") and rec.get("first_turn_seen") and status in ready and not held
-                and rec.get("agents_checked") != rec["starting_at"])
-
-
 def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: set) -> None:
     """Report each running session whose resume confirm_exit cancelled, and check each session that is due. An
     error in one session is logged and the next is checked."""
@@ -118,7 +113,7 @@ def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: s
                 # The disk copy too: save_state's merge would copy the wake on disk back into st.
                 if upto:
                     clear_wake(rt.team, k, upto)
-            elif _due(rec, status.get(k), READY, k in held):
+            elif agents_check_due(rec, status.get(k), READY, k in held):
                 _check(rt, s, st, now, START_GRACE_S)
         except Exception as e:          # one session's check never stops the others or the loop
             rt.log(f"agent check {s.display}: {type(e).__name__}: {e}")
