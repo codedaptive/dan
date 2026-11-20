@@ -61,8 +61,9 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
 
 
 def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:
-    """The team and paths zone_steps gets, and whose reach g7_commands adds to team's: team and paths themselves when no path is a code-read document, else a
-    _DocsAsCode view of team and paths without the plain documents, in their order.
+    """The team and paths zone_steps gets, and whose reach g7_commands adds to team's: team and paths themselves when
+    no path is a code-read document, else a _DocsAsCode view of team and paths without the plain documents, in their
+    order.
     share/codeteam_zone_steps.py, codeteam_reaching_tests.py and test_folders tell documents from code by suffix alone:
     with the suffixes off, a code-read document reaches its zone's tests the way code does, and leaving the plain
     documents out of the paths keeps them reaching nothing themselves. The suffixes off also keep every tracked
