@@ -1,6 +1,7 @@
 import copy
 from pathlib import Path
 
+from conftest import integration_only
 from test_deck import find_box, render_snapshot, row_text
 from codeteam2.deck import render
 
@@ -93,6 +94,8 @@ def test_no_milestones_key_renders_the_same_as_empty_lists_and_shows_no_panel():
     assert "milestones" not in "\n".join(row_text(row) for row in without)
 
 
+# Integration: it reads the golden file deck_golden_milestones_120.txt from disk.
+@integration_only
 def test_the_render_at_120_with_milestones_matches_the_golden_file():
     assert GOLDEN.exists(), f"{GOLDEN} is missing: the coder writes it from the finished render"
     got = "\n".join(row_text(row) for row in render.render(milestones_snapshot(), 120)) + "\n"

@@ -29,7 +29,7 @@ facts instead of guesses:
   the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
 - a session started for mail gets that mail in its first prompt;
 - starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
-  ago, has not shown its first turn (start_or_hold); up's starts wait the same way (up_start);
+  ago, has not shown its first turn (start_or_hold); up's and launch's starts wait the same way (up_start);
 - once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
   Agent(...) allow-list (check_agents): missing ones get one resume, unless background work is running in the
   session; still missing after it, or the resume cancelled, the orchestrator gets one NOTE (none when it is that
@@ -662,7 +662,7 @@ class Runtime:
             # Record candidates before claiming them so a later tick can recover mail marked delivered
             # if the start is killed. Only claimed non-runtime mail goes in the first prompt, saving a turn.
             # A staff start killed after this record but before pane_run stays down through the grace period;
-            # after that, mail or an up can bring it back.
+            # after that, mail, a wake still pending or an up can bring it back.
             mail = []
             if getattr(self.team, "mail_in_first_prompt", True):
                 mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]

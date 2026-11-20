@@ -906,6 +906,8 @@ class RealTickRunTests(unittest.TestCase):
         self.assertEqual(self.rt.waited, 0)
 
 
+# integration: setUp builds a real DiskTeam state file in a temp folder and a real SQLite Store
+@integration_only
 class KilledStartTests(unittest.TestCase):
     def setUp(self):
         from codeteam2 import cli
@@ -927,8 +929,6 @@ class KilledStartTests(unittest.TestCase):
         self.cmd_up = cli.cmd_up
         self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
 
-    # integration: a real thread and timed waits on the real clock (wait 0.25 s, join 2 s)
-    @integration_only
     def test_killed_start_reader_sees_complete_record(self):
         import threading
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
@@ -965,8 +965,6 @@ class KilledStartTests(unittest.TestCase):
         self.assertTrue(self.rt.start(session, self.team.load_state()))
         self.assertEqual([pane for pane, _ in self.herdr.runs], ["p-a"])
 
-    # integration: the real Runtime.start over a real DiskTeam state file and SQLite store in a temp folder
-    @integration_only
     def test_start_clears_wake_request(self):
         # plan starts a session again while its wake_requested is set (the missing-agent check's resume):
         # the start clearing it is what keeps that to one start.
@@ -975,14 +973,28 @@ class KilledStartTests(unittest.TestCase):
         self.assertIsNone(self.team.load_state()["a"]["wake_requested"])
 
     def test_killed_start_up_persists_first_staff(self):
+        from unittest import mock
+
+        class Clock:
+            # up_start waits up to START_STAGGER_S behind a's start before b's: sleep moves this clock instead.
+            t = 1000.0
+
+            def now(self):
+                return self.t
+
+            def sleep(self, s):
+                self.t += s
+
         def run(pane, command):
             if pane == "p-b":
                 raise KeyboardInterrupt()
             self.herdr.runs.append((pane, command))
 
+        clock = Clock()
         self.herdr.pane_run = run
-        with self.assertRaises(KeyboardInterrupt):
-            self.cmd_up(self.team, self.rt, self.args)
+        with mock.patch("codeteam2.scheduler.ts", clock.now), mock.patch("codeteam2.up_start.time.sleep", clock.sleep):
+            with self.assertRaises(KeyboardInterrupt):
+                self.cmd_up(self.team, self.rt, self.args)
         record = self.team.load_state().get("a", {})
         self.assertTrue(record.get("starting_at"))
         self.assertEqual(record.get("sid"), "sid-1")
@@ -1029,23 +1041,6 @@ class KilledStartTests(unittest.TestCase):
         self.assertEqual((rec.get("sid"), rec.get("starting_at"), rec.get("startup_mids"),
                           rec.get("wake_requested"), rec.get("status")), ("new", 200, [7], 300, "absent"))
 
-    def test_a_newer_disk_start_carries_its_agent_check_state(self):
-        # work order start-agent-check: the missing-agent check's fields belong to the start they were made for.
-        from codeteam2.team import merge_starts
-        st = {"a": {"starting_at": 100, "agents_checked": 100, "agents_resumed": 100, "agents_resume": True,
-                    "agents_missing": ["x"]}}
-        disk = {"a": {"starting_at": 200, "agents_checked": 200, "agents_resumed": None, "agents_resume": False,
-                      "agents_missing": None}}
-        self.assertEqual(merge_starts(st, disk), ["a"])
-        self.assertEqual(st["a"], {"starting_at": 200, "agents_checked": 200, "agents_resumed": None,
-                                   "agents_resume": False, "agents_missing": None})
-
-    def test_an_older_disk_start_leaves_the_agent_check_state(self):
-        from codeteam2.team import merge_starts
-        st = {"a": {"starting_at": 200, "agents_checked": 200, "agents_resume": False}}
-        merge_starts(st, {"a": {"starting_at": 100, "agents_checked": 100, "agents_resume": True}})
-        self.assertEqual(st["a"], {"starting_at": 200, "agents_checked": 200, "agents_resume": False})
-
     def cancelled_resume_on_disk(self):
         """A start (S=1000) whose missing-agent resume was asked at 1030 and whose exit confirm_exit cancelled."""
         self.team.save_state({"a": {"sid": "sid-a", "starting_at": 1000.0, "first_turn_seen": True,
@@ -1062,8 +1057,6 @@ class KilledStartTests(unittest.TestCase):
         self.team.save_state(st)
         return self.team.load_state()["a"]
 
-    # integration: the real check_agents and save_state over a real DiskTeam state file and SQLite store
-    @integration_only
     def test_a_cancelled_resume_s_wake_stays_cleared_after_the_save(self):
         # A wake left on disk would start the staff session with nothing asking.
         self.cancelled_resume_on_disk()
@@ -1071,8 +1064,6 @@ class KilledStartTests(unittest.TestCase):
         self.assertIsNone(rec["wake_requested"])
         self.assertIs(rec["agents_resume"], False)
 
-    # integration: the real check_agents and save_state over a real DiskTeam state file and SQLite store
-    @integration_only
     def test_a_wake_asked_after_the_load_survives_a_cancelled_resume(self):
         self.cancelled_resume_on_disk()
         rec = self.check_and_save(wake_after_load=1500.0)
@@ -1137,6 +1128,25 @@ class KilledStartTests(unittest.TestCase):
         self.assertNotIn("dropped task", self.team.launched[1] or "")
         self.assertNotIn(mid, self.team.load_state().get("a", {}).get("startup_mids", []))
         self.assertEqual(self.store.get(mid)["state"], "dropped")
+
+
+class MergeStartsTests(unittest.TestCase):
+    def test_a_newer_disk_start_carries_its_agent_check_state(self):
+        # work order start-agent-check: the missing-agent check's fields belong to the start they were made for.
+        from codeteam2.team import merge_starts
+        st = {"a": {"starting_at": 100, "agents_checked": 100, "agents_resumed": 100, "agents_resume": True,
+                    "agents_missing": ["x"]}}
+        disk = {"a": {"starting_at": 200, "agents_checked": 200, "agents_resumed": None, "agents_resume": False,
+                      "agents_missing": None}}
+        self.assertEqual(merge_starts(st, disk), ["a"])
+        self.assertEqual(st["a"], {"starting_at": 200, "agents_checked": 200, "agents_resumed": None,
+                                   "agents_resume": False, "agents_missing": None})
+
+    def test_an_older_disk_start_leaves_the_agent_check_state(self):
+        from codeteam2.team import merge_starts
+        st = {"a": {"starting_at": 200, "agents_checked": 200, "agents_resume": False}}
+        merge_starts(st, {"a": {"starting_at": 100, "agents_checked": 100, "agents_resume": True}})
+        self.assertEqual(st["a"], {"starting_at": 200, "agents_checked": 200, "agents_resume": False})
 
 
 # A Claude Code screen's bottom, as herdr returns it with --format ansi (captured from the smoke team).

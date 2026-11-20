@@ -1,0 +1,72 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2.deck.savings_panel_rows import savings_panel_rows  # noqa: E402
+
+
+DAYS = [
+    {"day": "2026-11-20", "teams": [
+        {"team": "alpha", "total": 1500, "tools": {"ts": 1200, "mr": 300}},
+        {"team": "other", "total": -5300, "tools": {"tm": -5300}},
+    ]},
+    {"day": "2026-11-19", "teams": []},
+    {"day": "2026-11-18", "teams": []},
+    {"day": "2026-11-17", "teams": []},
+    {"day": "2026-11-16", "teams": []},
+    {"day": "2026-11-15", "teams": []},
+    {"day": "2026-11-14", "teams": []},
+]
+
+
+def test_day_and_team_rows_have_the_contract_text_and_colours():
+    assert savings_panel_rows(DAYS, 80) == [
+        [("2026-11-20", "bold")],
+        [("  alpha       ", None), ("    1.5k", "green"), ("   ts ", "dim"), ("  1.2k", None),
+         ("  tm ", "dim"), ("     -", None), ("  mr ", "dim"), ("   300", None)],
+        [("  other       ", None), ("   -5.3k", "salmon"), ("   ts ", "dim"), ("     -", None),
+         ("  tm ", "dim"), (" -5.3k", None), ("  mr ", "dim"), ("     -", None)],
+        [("2026-11-19", "bold")],
+        [("2026-11-18", "bold")],
+        [("2026-11-17", "bold")],
+        [("2026-11-16", "bold")],
+        [("2026-11-15", "bold")],
+        [("2026-11-14", "bold")],
+    ]
+
+
+@pytest.mark.parametrize("days", [None, [], {}, "savings", 42])
+def test_no_rows_for_missing_empty_or_non_list(days):
+    assert savings_panel_rows(days, 80) == []
+
+
+def test_long_team_name_is_cut_to_eleven_characters_and_ellipsis():
+    days = [{"day": "2026-11-20", "teams": [
+        {"team": "abcdefghijklmnop", "total": 0, "tools": {}}
+    ]}]
+    assert savings_panel_rows(days, 80)[1][0] == ("  abcdefghijk…", None)
+
+
+def test_token_rounding_is_half_up_and_never_prints_negative_zero():
+    days = [{"day": "2026-11-20", "teams": [
+        {"team": "alpha", "total": 1250, "tools": {"ts": 1249, "tm": 12.5, "mr": -0.4}}
+    ]}]
+    assert savings_panel_rows(days, 80)[1] == [
+        ("  alpha       ", None), ("    1.3k", "green"), ("   ts ", "dim"), ("  1.2k", None),
+        ("  tm ", "dim"), ("    13", None), ("  mr ", "dim"), ("     0", None),
+    ]
+
+
+@pytest.mark.parametrize("value", [None, True, "12", float("nan"), float("inf"), -float("inf")])
+def test_invalid_tool_values_render_as_question_mark(value):
+    days = [{"day": "2026-11-20", "teams": [
+        {"team": "alpha", "total": 0, "tools": {"ts": value}}
+    ]}]
+    assert savings_panel_rows(days, 80)[1][3] == ("     ?", None)
+
+
+def test_row_longer_than_width_is_cut_with_ellipsis():
+    rows = savings_panel_rows(DAYS, 16)
+    assert "".join(text for text, _ in rows[1]) == "  alpha        …"
