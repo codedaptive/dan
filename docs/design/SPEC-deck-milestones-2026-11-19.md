@@ -20,7 +20,7 @@ As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2a
 - It re-reads the list every 5 s, as it does messages.db.
 
 ## Snapshot key
-- A team row carries `milestones`: a list of `{"id", "subject", "status"}`, all-digit ids of up to 18 digits ascending as numbers,
+- A team row carries `milestones`: a list of `{"id", "subject", "status"}`, ASCII-digit ids of up to 18 digits ascending as numbers,
   then the rest by id as text (`read_task_list.py:32`).
 - The key is absent when `status_lists` is off, or the list is missing or empty. With it absent, the snapshot and the
   render are unchanged.
