@@ -8,16 +8,18 @@ from review_limit_brief import review_brief
 
 
 @pytest.mark.parametrize(("prompt", "expected"), [
-    ("Unit: hooks\nReview it.", ("hooks", "unit")),
+    ("Unit: hooks\nReview it.", ("hooks", "counted")),
     ("Unit: a b\nReview: join", ("a b", "join")),
+    ("Unit:  a   b \n", ("a b", "counted")),
+    ("Unit: a\t b\nReview: resume", ("a b", "resume")),
     ("Review: resume\nUnit: x", ("x", "resume")),
     ("  Unit: x  \n Review: ReSuMe  ", ("x", "resume")),
-    ("Unit:   \n", (None, "unit")),
-    ("no unit here", (None, "unit")),
-    ("Unit: x\nReview: later", ("x", "unit")),
-    ("Unit: x\nUnit: y", ("x", "unit")),
-    ("Unit: \nUnit: y", (None, "unit")),
-    ("Unit: x\nReview: join extra", ("x", "unit")),
+    ("Unit:   \n", (None, "counted")),
+    ("no unit here", (None, "counted")),
+    ("Unit: x\nReview: later", ("x", "counted")),
+    ("Unit: x\nUnit: y", ("x", "counted")),
+    ("Unit: \nUnit: y", (None, "counted")),
+    ("Unit: x\nReview: join extra", ("x", "counted")),
 ])
 def test_review_brief_lines(prompt, expected):
     assert review_brief(prompt) == expected

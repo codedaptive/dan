@@ -2,11 +2,13 @@
 """PreToolUse and PostToolUse hook on Agent|Task: the three-try limit on change reviews
 (SPEC-tatertot-stage4 §4.2).
 
-Before a change-reviewer starts, its brief must name the unit (`Unit: <name>`); a unit whose own
-reviews have FAILed three times, plus any `zone-tool grant <worktree> review <unit>`, is refused.
-After it returns, its verdict is appended to the worktree's guard file (the one zone-tool grant
-writes), and the lead is told when that FAIL closes the unit. `Review: join` and `Review: resume`
-reviews are recorded but never counted or refused.
+Before a change-reviewer starts, its brief must name the unit (`Unit: <name>`). A counted review
+of a unit with three counted FAILs runs only on an unused `zone-tool grant <worktree> review <unit>`,
+which this hook then spends in the guard file; with none left it is refused. After the reviewer
+returns, its verdict, whether it is security-only, its findings and the time are appended to the
+guard file (the one zone-tool grant writes), and the lead is told when that FAIL closes the unit.
+`Review: join` and `Review: resume` reviews, and FAILs with only security findings, are recorded
+but never counted, refused or charged a grant.
 
 A hook must never break the tool call: any unexpected error gives no output and exit 0.
 """
@@ -21,10 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 try:
     from review_limit_brief import review_brief
-    from review_limit_closed import unit_closed
+    from review_limit_counted_fails import counted_fails
+    from review_limit_findings import review_findings
+    from review_limit_gate import review_gate
     from review_limit_guard_file import append_review
     from review_limit_guard_state import review_state
     from review_limit_response_text import response_text
+    from review_limit_security import security_only
+    from review_limit_spend import spend_grant
     from review_limit_verdict import review_verdict
 except Exception:
     # A broken sibling must never stop a review: the hook then does nothing.
@@ -50,31 +56,46 @@ def worktree_paths(cwd):
     return lines[0], Path(lines[1]) / GUARD_FILE
 
 
+def now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def gate(unit, paths):
+    """review_gate's answer for a counted review of unit, from the guard file."""
+    reviews, grants, spent = review_state(paths[1], unit)
+    return review_gate(counted_fails(reviews, unit), grants, spent)
+
+
 def before(unit, review, paths):
-    if review != "unit" or paths is None:
+    if review != "counted" or paths is None:
         return
-    reviews, grants = review_state(paths[1], unit)
-    if unit_closed(reviews, unit, grants):
+    decision = gate(unit, paths)
+    if decision == "spend":
+        spend_grant(paths[1], unit, now())
+    elif decision == "refuse":
         emit("PreToolUse", permissionDecision="deny", permissionDecisionReason=(
             f"third FAIL on {unit}: return the findings to the coordinator; "
-            f"`zone-tool grant {paths[0]} review {unit} --reason <why>` allows one more"))
+            f"`zone-tool grant {paths[0]} review {unit} --reason <why>` allows one more. "
+            "A review after a join conflict or on a resumed request is not refused: "
+            "add `Review: join` or `Review: resume` to the brief"))
 
 
 def after(unit, review, text, paths):
     verdict = review_verdict(text)
     if verdict is None or unit is None or paths is None:
         return
+    failed = verdict == "FAIL"
+    # A security finding's owner is the codeteam session the hook runs in; "?" outside one.
+    owner = os.environ.get("CODETEAM_SESSION") or "?"
     entry = {"unit": unit, "review": review, "verdict": verdict,
-             "time": datetime.now().astimezone().isoformat(timespec="seconds")}
-    if verdict == "FAIL":
-        entry["findings"] = text
-    reviews = append_review(paths[1], entry)
-    if reviews is None or review != "unit" or verdict != "FAIL":
+             "security": failed and security_only(text),
+             "findings": review_findings(text, owner) if failed else [], "time": now()}
+    if append_review(paths[1], entry) is None or review != "counted" or not failed or entry["security"]:
         return
-    if unit_closed(reviews, unit, review_state(paths[1], unit)[1]):
+    if gate(unit, paths) == "refuse":
         emit("PostToolUse", additionalContext=(
-            f"Unit {unit} has had its third FAIL and is closed to further review: stop and return "
-            f"its findings to the coordinator. The coordinator can allow one more review with "
+            f"Unit {unit} is closed to further review: stop and return its findings to the "
+            f"coordinator. The coordinator can allow one more review with "
             f"`zone-tool grant {paths[0]} review {unit} --reason <why>`."))
 
 

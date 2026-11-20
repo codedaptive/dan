@@ -1,24 +1,22 @@
 """Append one change review to the worktree's guard file (bin/zone-tool's codeteam-test-guards.json).
 
-The file also holds zone-tool's run budgets and grants, so a file that is not a JSON object is
-left as it is rather than replaced by one holding only the reviews.
+The file is read fresh just before it is replaced, and gains any guard key it lacks. A file
+read_guards will not have written (not a JSON object, or ill-typed reviews, spent or log) is left
+as it is, since it also holds zone-tool's run budgets and grants.
 """
 import json
 import os
 import tempfile
 from pathlib import Path
 
+from review_limit_guards_io import read_guards
+
 
 def append_review(path: Path, entry: dict) -> list | None:
     """The reviews list after appending entry, written atomically; None, with nothing written,
-    when the file exists but is not a JSON object or its "reviews" is not a list."""
-    try:
-        data = json.loads(path.read_text())
-    except FileNotFoundError:
-        data = {}
-    except ValueError:
-        return None
-    if not isinstance(data, dict) or not isinstance(data.setdefault("reviews", []), list):
+    when the file must be left as it is."""
+    data = read_guards(path)
+    if data is None:
         return None
     data["reviews"].append(entry)
     # The tmp file sits in the same folder so os.replace is an atomic rename, as _guards_save's is.

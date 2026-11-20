@@ -7,6 +7,8 @@ import pytest
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/review-limit.py"
 PYTHON = "/opt/homebrew/bin/python3"
+FAIL = "FAIL\nF1 a.py:3 bad\nReason: code-wrong"
+SECURITY_FAIL = "FAIL\nF1 x.py:1 token leak\nReason: code-wrong  Kind: security  Severity: 2"
 
 
 @pytest.fixture
@@ -31,15 +33,17 @@ def guard(repo):
 
 
 def denied(output, unit, repo):
-    assert json.loads(output) == {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": f"third FAIL on {unit}: return the findings to the coordinator; `zone-tool grant {repo} review {unit} --reason <why>` allows one more"}}
+    assert json.loads(output) == {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": f"third FAIL on {unit}: return the findings to the coordinator; `zone-tool grant {repo} review {unit} --reason <why>` allows one more. A review after a join conflict or on a resumed request is not refused: add `Review: join` or `Review: resume` to the brief"}}
 
 
-def closed_notice(output, unit):
-    notice = json.loads(output)["hookSpecificOutput"]
-    assert notice["hookEventName"] == "PostToolUse"
-    assert unit in notice["additionalContext"]
-    assert "closed to further review" in notice["additionalContext"]
-    assert "to the coordinator" in notice["additionalContext"]
+def closed_notice(output, unit, repo):
+    assert json.loads(output) == {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": f"Unit {unit} is closed to further review: stop and return its findings to the coordinator. The coordinator can allow one more review with `zone-tool grant {repo} review {unit} --reason <why>`."}}
+
+
+def three_fails(repo, prompt="Unit: u"):
+    assert invoke(repo, "PostToolUse", prompt=prompt, response=FAIL) == ""
+    assert invoke(repo, "PostToolUse", prompt=prompt, response=FAIL) == ""
+    return invoke(repo, "PostToolUse", prompt=prompt, response=FAIL)
 
 
 def test_missing_unit_is_denied_with_required_line(repo):
@@ -59,6 +63,7 @@ def test_unrelated_calls_are_ignored(repo, tool, agent, event):
 @pytest.mark.parametrize("tool", ["Agent", "Task"])
 def test_supported_tool_pre_allows_open_unit(repo, tool):
     assert invoke(repo, tool=tool) == ""
+    assert not guard(repo).exists()
 
 
 def test_not_a_git_repo_allows_named_unit(tmp_path):
@@ -73,59 +78,133 @@ def test_no_verdict_does_not_create_or_change_guard(repo):
     assert guard(repo).read_bytes() == b'{"grants":{"review u":1}}\n'
 
 
-def test_pass_records_time_without_findings(repo):
+def test_pass_records_time_and_false_security_without_findings(repo):
     assert invoke(repo, "PostToolUse", response={"content": [{"type": "text", "text": "**Verdict: PASS**"}]}, tool="Task") == ""
     entry = json.loads(guard(repo).read_text())["reviews"][0]
-    assert set(entry) == {"unit", "review", "verdict", "time"}
+    assert set(entry) == {"unit", "review", "verdict", "security", "time", "findings"}
+    assert entry["findings"] == []
     assert entry["unit"] == "u"
-    assert entry["review"] == "unit"
+    assert entry["review"] == "counted"
     assert entry["verdict"] == "PASS"
+    assert entry["security"] is False
     assert datetime.fromisoformat(entry["time"])
 
 
-def test_three_failures_grant_and_one_more_failure(repo):
-    text = "FAIL\nReasons: code-wrong 1"
-    assert invoke(repo, "PostToolUse", response=text) == ""
-    assert invoke(repo, "PostToolUse", response=text) == ""
-    closed_notice(invoke(repo, "PostToolUse", response=text), "u")
+def test_three_counted_fails_close_and_fourth_pre_is_denied(repo):
+    closed_notice(three_fails(repo), "u", repo)
     denied(invoke(repo), "u", repo)
-    assert invoke(repo, prompt="Unit: u\nReview: join") == ""
-    assert invoke(repo, prompt="Unit: u\nReview: resume") == ""
-    state = json.loads(guard(repo).read_text())
-    assert len(state["reviews"]) == 3
-    for entry in state["reviews"]:
-        assert set(entry) == {"unit", "review", "verdict", "time", "findings"}
-        assert entry["unit"] == "u"
-        assert entry["review"] == "unit"
-        assert entry["verdict"] == "FAIL"
-        assert entry["findings"] == text
+    entries = json.loads(guard(repo).read_text())["reviews"]
+    assert len(entries) == 3
+    for entry in entries:
+        assert set(entry) == {"unit", "review", "verdict", "security", "time", "findings"}
+        assert (entry["unit"], entry["review"], entry["verdict"], entry["security"], entry["findings"]) == ("u", "counted", "FAIL", False, [{"where": "a.py:3", "reason": "code-wrong", "kind": None, "text": "F1 a.py:3 bad"}])
         assert datetime.fromisoformat(entry["time"])
+
+
+def test_grant_is_spent_on_pre_before_review_returns(repo):
+    closed_notice(three_fails(repo), "u", repo)
+    state = json.loads(guard(repo).read_text())
     state["grants"] = {"review u": 1}
     guard(repo).write_text(json.dumps(state))
     assert invoke(repo) == ""
-    closed_notice(invoke(repo, "PostToolUse", response=text), "u")
+    state = json.loads(guard(repo).read_text())
+    assert state["spent"]["review u"] == 1
+    assert len(state["log"]) == 1
+    assert state["log"][0]["key"] == "review u"
+    assert state["log"][0]["spent"] is True
+    assert datetime.fromisoformat(state["log"][0]["time"])
     denied(invoke(repo), "u", repo)
+
+
+def test_join_and_resume_at_limit_never_spend(repo):
+    closed_notice(three_fails(repo), "u", repo)
+    before = guard(repo).read_bytes()
+    assert invoke(repo, prompt="Unit: u\nReview: join") == ""
+    assert invoke(repo, prompt="Unit: u\nReview: resume") == ""
+    assert guard(repo).read_bytes() == before
+
+
+def test_security_only_fail_is_recorded_but_not_counted(repo, monkeypatch):
+    monkeypatch.setenv("CODETEAM_SESSION", "cli")
+    assert invoke(repo, "PostToolUse", response=FAIL) == ""
+    assert invoke(repo, "PostToolUse", response=FAIL) == ""
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL) == ""
+    entry = json.loads(guard(repo).read_text())["reviews"][-1]
+    assert entry["security"] is True
+    assert entry["findings"] == [{"where": "x.py:1", "reason": "code-wrong", "kind": "security", "severity": 2, "owner": "cli", "text": "F1 x.py:1 token leak"}]
+    assert entry["review"] == "counted"
+    assert invoke(repo) == ""
+
+
+def test_default_review_denial_explains_join_and_resume(repo):
+    closed_notice(three_fails(repo), "u", repo)
+    decision = json.loads(invoke(repo, prompt="Unit: u"))["hookSpecificOutput"]
+    assert decision["permissionDecision"] == "deny"
+    assert "Review: join" in decision["permissionDecisionReason"]
+    assert "Review: resume" in decision["permissionDecisionReason"]
+    assert invoke(repo, prompt="Unit: u\nReview: resume") == ""
+
+
+def test_unit_whitespace_is_collapsed_across_post_and_pre(repo):
+    closed_notice(three_fails(repo, "Unit: a  b"), "a b", repo)
+    denied(invoke(repo, prompt="Unit: a b"), "a b", repo)
+    assert [entry["unit"] for entry in json.loads(guard(repo).read_text())["reviews"]] == ["a b", "a b", "a b"]
 
 
 def test_join_and_resume_failures_record_but_never_close(repo):
     for kind in ["join", "join", "join", "resume", "resume", "resume"]:
-        assert invoke(repo, "PostToolUse", prompt=f"Unit: u\nReview: {kind}", response="FAIL") == ""
+        assert invoke(repo, "PostToolUse", prompt=f"Unit: u\nReview: {kind}", response=FAIL) == ""
     assert invoke(repo) == ""
     entries = json.loads(guard(repo).read_text())["reviews"]
-    assert [(e["unit"], e["review"], e["verdict"], e["findings"]) for e in entries] == [("u", "join", "FAIL", "FAIL"), ("u", "join", "FAIL", "FAIL"), ("u", "join", "FAIL", "FAIL"), ("u", "resume", "FAIL", "FAIL"), ("u", "resume", "FAIL", "FAIL"), ("u", "resume", "FAIL", "FAIL")]
+    assert [(e["unit"], e["review"], e["verdict"], e["security"]) for e in entries] == [("u", "join", "FAIL", False), ("u", "join", "FAIL", False), ("u", "join", "FAIL", False), ("u", "resume", "FAIL", False), ("u", "resume", "FAIL", False), ("u", "resume", "FAIL", False)]
 
 
 def test_post_preserves_other_guard_keys(repo):
-    guard(repo).write_text(json.dumps({"whole": {"tests": 1}, "grants": {"review u": 2}, "log": [{"reason": "why"}]}))
-    assert invoke(repo, "PostToolUse", response="FAIL") == ""
+    guard(repo).write_text(json.dumps({"whole": {"tests": 1}, "checks": {"x": 2}, "spent": {"review u": 1}, "grants": {"review u": 2}, "log": [{"reason": "why"}]}))
+    assert invoke(repo, "PostToolUse", response=FAIL) == ""
     state = json.loads(guard(repo).read_text())
     assert state["whole"] == {"tests": 1}
+    assert state["checks"] == {"x": 2}
+    assert state["spent"] == {"review u": 1}
     assert state["grants"] == {"review u": 2}
     assert state["log"] == [{"reason": "why"}]
-    assert state["reviews"][0]["findings"] == "FAIL"
+    assert state["reviews"][0]["findings"] == [{"where": "a.py:3", "reason": "code-wrong", "kind": None, "text": "F1 a.py:3 bad"}]
 
 
-def test_post_leaves_unparseable_guard_byte_identical(repo):
+def test_closed_notice_names_unit_exactly(repo):
+    closed_notice(three_fails(repo, "Unit: unit-alpha-7"), "unit-alpha-7", repo)
+
+
+def test_pass_after_spent_grant_does_not_reopen_unit(repo):
+    closed_notice(three_fails(repo), "u", repo)
+    state = json.loads(guard(repo).read_text())
+    state["grants"] = {"review u": 1}
+    guard(repo).write_text(json.dumps(state))
+    assert invoke(repo) == ""
+    assert invoke(repo, "PostToolUse", response="PASS") == ""
+    denied(invoke(repo), "u", repo)
+
+
+def test_later_join_brief_does_not_uncount_plain_reviews(repo):
+    closed_notice(three_fails(repo), "u", repo)
+    denied(invoke(repo), "u", repo)
+    assert invoke(repo, prompt="Unit: u\nReview: join") == ""
+    assert [entry["review"] for entry in json.loads(guard(repo).read_text())["reviews"]] == ["counted", "counted", "counted"]
+
+
+@pytest.mark.parametrize("owner", [None, ""])
+def test_security_finding_owner_defaults_to_question_mark(repo, monkeypatch, owner):
+    if owner is None:
+        monkeypatch.delenv("CODETEAM_SESSION", raising=False)
+    else:
+        monkeypatch.setenv("CODETEAM_SESSION", owner)
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL) == ""
+    assert json.loads(guard(repo).read_text())["reviews"][0]["findings"] == [{"where": "x.py:1", "reason": "code-wrong", "kind": "security", "severity": 2, "owner": "?", "text": "F1 x.py:1 token leak"}]
+
+
+def test_invalid_guard_remains_byte_identical_after_post_and_pre(repo):
     guard(repo).write_bytes(b"{bad json\n")
-    assert invoke(repo, "PostToolUse", response="FAIL") == ""
+    assert invoke(repo, "PostToolUse", response=FAIL) == ""
+    assert guard(repo).read_bytes() == b"{bad json\n"
+    assert invoke(repo) == ""
     assert guard(repo).read_bytes() == b"{bad json\n"
