@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("message_test_setup", str(ROOT / "tests/unit/land-v54.py"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 setup = importlib.util.module_from_spec(spec)
