@@ -1229,9 +1229,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     with its own `suite` and `log` (`<C>.rerun-<8 hex>`): the default local tier as `validate-suite --only <name>`,
     another tier through its `rerun` command (`{test}` is the name). pass: a load failure. fail or hung: a real
     failure. No way to rerun, or any other result: a real failure.
-  - A load failure gets test result `load` and `load_rule` 1 or 2, files nothing and sends nothing; it gets one line in
-    `land/load-failures.jsonl` (`LOAD_FAILURES_FILE`; `append_load_log`, read by `load_log_rows`). A real failure is
-    filed as before (`apply_validation_findings` gets only the tests whose result is not `load`; an open finding for
+  - A load failure gets test result `load` and `load_rule` 1 or 2, files nothing and sends nothing, except that a
+    test's third load failure sends rule 4's one request (below); it gets one line in `land/load-failures.jsonl`
+    (`LOAD_FAILURES_FILE`; `append_load_log`, read by `load_log_rows`). A real failure is filed as before (`apply_validation_findings` gets only the tests whose result is not `load`; an open finding for
     a load-failed test is left as it is), and `bisect_blame` gets the sorted row.
   - **Rule 3, never a hold.** A fail or hung row whose only failures are load failures becomes result `pass` with
     `counted_as_passed`, and `stage6_passed` takes a `load` test as passing, so it never holds a v5.4 promote.

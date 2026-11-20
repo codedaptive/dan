@@ -15,10 +15,24 @@ with patch.object(subprocess, 'run', return_value=SimpleNamespace(stdout='', ret
     loader.exec_module(cl)
 
 
-@pytest.mark.parametrize('v55', [False, True])
-def test_stage6_load_counts_as_pass(v55):
+def test_stage6_load_counts_as_pass():
     row = {'commit': 'C', 'result': 'pass', 'tests': [{'name': 't', 'result': 'load'}]}
     assert cl.stage6_passed([row], 'C') is True
+
+
+@pytest.mark.parametrize('v55', [False, True])
+@pytest.mark.parametrize('last_pass,expected', [('P', ({'host': 'remote', 'path': '/clone'}, 'C')), (None, None)])
+def test_reserved_host_holds_only_a_needed_run(v55, last_pass, expected):
+    # Rule 5 (SPEC v5.5 Stage 7 step 1): a commit that needs no run neither runs nor waits, a reserved host included.
+    team = SimpleNamespace(v55=v55, c=lambda key, default: default)
+    tier = {'host': 'remote', 'path': '/clone'}
+    with patch.object(cl, 'halted', return_value=False), patch.object(cl, 'runner_unmoved', return_value=False), \
+         patch.object(cl, 'stage6_target', return_value='C'), patch.object(cl, 'alpha_cfg', return_value=tier), \
+         patch.object(cl, 'move_tip', return_value=None), patch.object(cl, 'validation_rows', return_value=[]), \
+         patch.object(cl, 'stage_rows', return_value=[]), patch.object(cl, 'validate_due', return_value=True), \
+         patch.object(cl, 'unchanged_since_pass', return_value=last_pass), \
+         patch.object(cl, 'host_reserved', return_value={'by': 'other', 'until': '0'}):
+        assert cl.due_validation(team) == expected
 
 
 @pytest.mark.parametrize('v55', [False, True])

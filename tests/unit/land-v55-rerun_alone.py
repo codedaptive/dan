@@ -24,6 +24,14 @@ def test_steps_rerun_alone_uses_dedicated_log(v55):
 
 
 @pytest.mark.parametrize('v55', [False, True])
+@pytest.mark.parametrize('result', ['fail', 'hung'])
+def test_failed_or_hung_rerun_is_returned(v55, result):
+    team = SimpleNamespace(v55=v55)
+    with patch.object(cl, 'check_at', return_value={'result': result}):
+        assert cl.rerun_alone(team, {'steps': True, 'suite': 'validate-suite'}, 'abcdef', 'a test') == result
+
+
+@pytest.mark.parametrize('v55', [False, True])
 def test_template_and_unrunnable_tiers(v55):
     team = SimpleNamespace(v55=v55)
     tier = {'rerun': 'make one TEST={test}'}

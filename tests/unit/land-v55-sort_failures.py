@@ -38,6 +38,7 @@ def test_history_failure_becomes_load_and_run_passes(tmp_path, v55):
     failure = next(line for line in lines if line['kind'] == 'load failure')
     assert {k: failure[k] for k in ('time', 'rule', 'commit', 'test', 'zone', 'run_seconds', 'test_seconds', 'load_average', 'passed_at', 'load_failures')} == {'time': 'now', 'rule': 1, 'commit': 'C', 'test': 'a', 'zone': 'app', 'run_seconds': 20, 'test_seconds': 7, 'load_average': 1.2, 'passed_at': 'P', 'load_failures': 1}
     assert 'SPEC v5.5 Stage 7 step' in failure['reason'] and 'creator #7311' in failure['reason']
+    assert failure['reason'].startswith('rule 1:') and 'SPEC v5.5 Stage 7 step 5' in failure['reason']
     assert any(line['kind'] == 'run counted as passed' and line['tests'] == ['a'] for line in lines)
 
 
@@ -61,6 +62,7 @@ def test_no_history_rerun_result_and_log(tmp_path, v55, rerun, result, rule, kin
     assert (line['rule'], line['test'], line['zone']) == (2, 'a', 'app')
     if rule:
         assert line['passed_at'] is None
+        assert line['reason'].startswith('rule 2:') and 'SPEC v5.5 Stage 7 step 5' in line['reason']
 
 
 @pytest.mark.parametrize('v55', [False, True])
