@@ -86,5 +86,44 @@ def test_same_failure_after_put_off_pass_is_sent_again(setup, capsys):
     assert json.loads(path.read_text()) == {"a": "failed: divergent squash: two commits"}
 
 
+@pytest.mark.parametrize("failure", ["failed: boom", "failed-after-publish"])
+def test_missing_failed_zone_remains_without_repeated_report(setup, capsys, failure):
+    team, jj = setup
+    path = team.dir / "v55-moves.json"
+    path.write_text(json.dumps({"b": failure}))
+    jj.move_zones.return_value = {}
+
+    cl.move_zones_onto(team, "main", ["b"], team.dir / "jj.toml")
+
+    team.notify.assert_not_called()
+    assert capsys.readouterr().out == ""
+    assert path.is_file(), "missing failed zone must remain listed for retry"
+    assert json.loads(path.read_text()) == {"b": failure}
+
+
+def test_missing_failed_zone_remains_when_another_moves(setup, monkeypatch):
+    team, jj = setup
+    path = team.dir / "v55-moves.json"
+    path.write_text(json.dumps({"a": "later", "b": "failed: boom"}))
+    jj.move_zones.return_value = {"zone/a": ZoneMove("moved", {}, None, None, None)}
+    monkeypatch.setattr(cl, "report_moved_zone", Mock())
+
+    cl.move_zones_onto(team, "main", ["a", "b"], team.dir / "jj.toml")
+
+    assert path.is_file(), "missing failed zone must remain after another zone moves"
+    assert json.loads(path.read_text()) == {"b": "failed: boom"}
+
+
+def test_missing_put_off_zone_is_dropped(setup):
+    team, jj = setup
+    path = team.dir / "v55-moves.json"
+    path.write_text(json.dumps({"b": "later"}))
+    jj.move_zones.return_value = {}
+
+    cl.move_zones_onto(team, "main", ["b"], team.dir / "jj.toml")
+
+    assert not path.exists()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
