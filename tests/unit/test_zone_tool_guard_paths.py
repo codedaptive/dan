@@ -1,7 +1,6 @@
 import importlib.machinery
 import importlib.util
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -26,12 +25,12 @@ def zt():
 
 
 @pytest.fixture
-def repo(tmp_path, monkeypatch):
+def repo(tmp_path, monkeypatch, zt):
     for name in ("CODETEAM_LANDING", "CODETEAM_BUILDQ_TICKET", "ZONE_CHECK_CMD", "ZONE_WHOLE_BUDGET",
                  "CODETEAM_TEST_GROUP", "GROUP"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ZONE_CHECK", "0")
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.setattr(zt, "git_dir", lambda root: tmp_path)
     (tmp_path / "pk/A").mkdir(parents=True)
     return tmp_path
 
