@@ -734,3 +734,34 @@ def test_sweep_owing_set_member_with_recent_activity_is_not_stalled():
                           lambda rec: times[rec["wo"]], NOW)
 
     assert lines == []
+
+
+def test_boundary_commit_at_request_is_not_ready():
+    records = [RECORDS[0], {"wo": "C", "zone": "z", "tree": "/trees/C"}]
+    times = {"A": (False, NOW - 3600, NOW - 10 * 3600),
+             "C": (False, NOW - 12 * 3600, NOW - 12 * 3600)}
+    lines = stalled_waits(records, {}, [(["A", "C"], NOW - 10 * 3600, {"A", "C"})],
+                          lambda rec: times[rec["wo"]], NOW)
+
+    assert lines == []
+
+
+def test_boundary_set_member_commit_at_request_and_activity_at_four_hours_is_stalled():
+    records = [RECORDS[0], {"wo": "C", "zone": "z", "tree": "/trees/C"}]
+    times = {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
+             "C": (False, NOW - 4 * 3600, NOW - 10 * 3600)}
+    lines = stalled_waits(records, {}, [(["A", "C"], NOW - 10 * 3600, {"A", "C"})],
+                          lambda rec: times[rec["wo"]], NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on C:")
+    assert "A wait for it" in lines[0]
+
+
+def test_boundary_named_target_quiet_exactly_four_hours_is_stalled():
+    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
+                          lambda rec: (False, NOW - 4 * 3600, NOW - 4 * 3600), NOW)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("z: STALLED WAIT on B:")
+    assert "A wait for it" in lines[0]
