@@ -2,10 +2,12 @@
 """Landing and revert messages omit commit IDs."""
 import importlib.machinery
 import importlib.util
+import io
 import json
 import re
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -113,6 +115,40 @@ def test_reland_revert_message_names_work_order_not_commit_id():
         assert message == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n", repr(message)
         assert not re.search(r"[0-9a-f]{7,}", message)
         assert amend[1].get("env") == revert[1].get("env")
+
+
+def test_reland_conflict_leaves_work_order_message_not_git_title():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        merge_msg = Path(tmp) / "MERGE_MSG"
+        merge_msg.write_text(GIT_REVERT_BODY)
+        calls = []
+        def git(repo, *args, **kwargs):
+            calls.append(args)
+            return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
+        def out(repo, *args):
+            if args == ("rev-parse", "--git-path", "MERGE_MSG"):
+                return str(merge_msg)
+            return "/common" if "--git-common-dir" in args else "tip"
+        def cut_tree(team, zone, wo, staff_as_orc=False):
+            team.save_wo({"wo": wo, "tree": str(team.root / wo)})
+        kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+        output = io.StringIO()
+        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
+                patch.object(cl, "v2_layout", return_value=("exchange", "lane/", kinds, [])), \
+                patch.object(cl, "exchange_reverts", return_value=[(SHA1, "a", ORIG1)]), \
+                patch.object(cl, "wo_cut_git", side_effect=cut_tree), redirect_stdout(output):
+            try:
+                cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
+            except SystemExit as exc:
+                assert exc.code == cl.REFUSED
+            else:
+                raise AssertionError("conflicting revert did not exit REFUSED")
+        assert "v2-reland-a-1: re-applying 1111111111 conflicts" in output.getvalue()
+        assert not any(args[:2] == ("commit", "--amend") for args in calls)
+        message = merge_msg.read_text()
+        assert message == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n", repr(message)
+        assert not re.search(r"[0-9a-f]{7,}", message)
 
 
 def test_reland_names_count_up_and_rerun_cuts_nothing():

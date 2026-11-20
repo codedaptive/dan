@@ -6790,7 +6790,10 @@ def cmd_migrate(team, a):
             env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                        GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
             r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
-            if r.returncode:        # no commit yet: the lead finishes the revert and writes its message
+            if r.returncode:        # no commit yet: the lead finishes the revert, from the work order's message
+                # migrate puts in MERGE_MSG in place of git's, which quotes the historical title
+                (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")).write_text(
+                    reland_message(wo))
                 bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
             else:
                 # git's revert subject quotes the historical title (an exchange revert's names the commit id) and its
