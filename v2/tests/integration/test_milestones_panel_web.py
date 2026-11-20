@@ -73,6 +73,22 @@ class MilestonesPanelWebTests(unittest.TestCase):
                 self.assertTrue(any(row["start"] < el["start"] < end and el["text"] == glyph
                                     and colour in classes(el) for el in elements), row["markup"])
 
+    def test_milestones_panel_object_member_statuses_show_question_mark(self):
+        markup = call_js("milestonesPanel.js", "milestonesPanel", [{"name": "alpha", "milestones": [
+            {"id": "1", "subject": "Ctor", "status": "constructor"},
+            {"id": "2", "subject": "Str", "status": "toString"},
+            {"id": "3", "subject": "Proto", "status": "__proto__"},
+            {"id": "4", "subject": "Own", "status": "hasOwnProperty"},
+        ]}])
+        elements = Elements(markup).found
+        rows = rows_of(markup)
+        self.assertEqual([row["text"] for row in rows], ["alpha 0/4 done", "? Ctor", "? Str", "? Proto", "? Own"])
+        for row in rows[1:]:
+            with self.subTest(row=row["text"]):
+                end = row["start"] + len(row["markup"])
+                self.assertTrue(any(row["start"] < el["start"] < end and el["text"] == "?"
+                                    and "c-amber" in classes(el) for el in elements), row["markup"])
+
     def test_milestones_panel_escapes_subject_and_name(self):
         markup = call_js("milestonesPanel.js", "milestonesPanel", [{"name": "<i>a</i>", "milestones": [
             {"id": "1", "subject": "<b>x</b>", "status": "pending"},
@@ -123,6 +139,15 @@ class RenderDeckMilestonesTests(unittest.TestCase):
         box = panel(markup, "milestones")
         self.assertEqual([row["text"] for row in rows_of(box["markup"])],
                          ["alpha 1/1 done", "✓ Ship", "gamma 0/1 done", "○ Wait"])
+
+    def test_render_deck_constructor_status_still_renders(self):
+        markup = self.render([
+            {"name": "alpha", "state": "up", "heartbeat_age_s": 2, "sessions": [{"key": "orc", "name": "Orc-Alpha"}],
+             "milestones": [{"id": "1", "subject": "Build it", "status": "constructor"}]},
+        ])
+        box = panel(markup, "milestones")
+        self.assertIsNotNone(box)
+        self.assertEqual([row["text"] for row in rows_of(box["markup"])], ["alpha 0/1 done", "? Build it"])
 
     def test_render_deck_without_milestones_has_no_panel(self):
         markup = self.render([

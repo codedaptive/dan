@@ -47,7 +47,8 @@ export function renderDeck(snap, ui) {
   const current = vis[cursor] || null;
   const expanded = current !== null && ui.expanded.includes(current.id);
   const alertList = fmt.dicts(Array.isArray(snap.alert_log) ? snap.alert_log : snap.alerts);
-  // A team box for each team that is up or has sessions (HALTED teams keep only their halted line), the cursor's first.
+  // A team box for each team that is up or has sessions (HALTED teams keep no box: their halted line and
+  // milestones block stand alone), the cursor's first.
   const boxed = teams.filter((t) => t.state !== "HALTED" && (t.state === "up" || (t.sessions || []).length))
     .sort((a, b) => (b === current?.team) - (a === current?.team));
   const teamList = boxed.map((t) => teamBox(t, now, current?.id, flash, ui.motion)).concat(halted(teams), milestonesPanel(teams));
