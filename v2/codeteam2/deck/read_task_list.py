@@ -1,13 +1,14 @@
 """One Claude Code task list read from disk, for the deck.
 
 Claude Code keeps a list's tasks as one JSON file per task in `<tasks root>/<list id>/`, beside a `.lock` and
-other non-JSON files, which are not read. Nothing here writes, locks or raises.
+other non-JSON files, which are not read. Nothing here writes or locks; a task file that cannot be read, is not
+JSON or is not a JSON object is skipped.
 """
 import json
 from typing import Any
 
 # The task states Claude Code writes; anything else shows as "?".
-STATUSES = ("pending", "in_progress", "completed")
+_STATUSES = ("pending", "in_progress", "completed")
 
 
 def _task(file: Any) -> dict[str, str] | None:
@@ -20,7 +21,7 @@ def _task(file: Any) -> dict[str, str] | None:
     tid = data.get("id")
     status = data.get("status")
     return {"id": file.stem if tid is None else str(tid), "subject": str(data.get("subject") or ""),
-            "status": status if status in STATUSES else "?"}
+            "status": status if status in _STATUSES else "?"}
 
 
 def _order(task: dict[str, str]) -> tuple[int, int, str]:
