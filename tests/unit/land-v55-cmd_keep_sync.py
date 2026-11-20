@@ -22,7 +22,7 @@ NEW = "2222222222222222222222222222222222222222"
 @pytest.fixture
 def unit(monkeypatch, tmp_path):
     state = SimpleNamespace(invalid=False, checked_out=False, missing=False,
-                            same=False, diverged=False, fetch_fails=False, events=[])
+                            symbolic=False, same=False, diverged=False, fetch_fails=False, events=[])
     team = SimpleNamespace(v55=True, repo=tmp_path / "repo", dir=tmp_path,
                            m={"base": "develop", "branch_keep": ["release", "integration"]},
                            landing="landing", integration="integration", lab=False,
@@ -35,6 +35,9 @@ def unit(monkeypatch, tmp_path):
             rc = int(state.invalid)
         elif args[:3] == ("worktree", "list", "--porcelain"):
             output = "worktree /scratch/other\nbranch refs/heads/release\n" if state.checked_out else ""
+        elif args[:2] == ("symbolic-ref", "-q"):
+            rc = int(not state.symbolic)
+            output = "refs/heads/develop" if state.symbolic else ""
         elif args[0] == "fetch":
             rc = int(state.fetch_fails)
         elif args[0] == "rev-parse":
@@ -115,6 +118,12 @@ def test_guarded_kept_branch_refused_before_fetch(unit, capsys):
 def test_checked_out_branch_refused_under_lock_before_fetch(unit, capsys):
     unit.state.checked_out = True
     assert_refused(unit, capsys, "checked out")
+    assert ("lock",) in unit.state.events
+
+
+def test_symbolic_kept_branch_refused_under_lock_before_fetch(unit, capsys):
+    unit.state.symbolic = True
+    assert_refused(unit, capsys, "is a symbolic ref to refs/heads/develop")
     assert ("lock",) in unit.state.events
 
 

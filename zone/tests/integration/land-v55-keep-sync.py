@@ -111,5 +111,38 @@ def test_stale_guard_is_regenerated_before_fast_forward(case):
     assert git(case, "rev-parse", "refs/heads/main").stdout.strip() == old
 
 
+def test_symbolic_kept_branch_refused_without_changing_base_or_positions(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               CODETEAM_QUEUE_DIR=str(tmp_path / "queue"))
+    env.pop("CODETEAM_LAND_TOOL", None)
+    case = SimpleNamespace(root=tmp_path, repo=repo, env=env, manifest=tmp_path / "scratch.toml")
+    git(case, "init", "-q", "-b", "develop")
+    git(case, "commit", "-q", "--allow-empty", "-m", "initial")
+    old = git(case, "rev-parse", "refs/heads/develop").stdout.strip()
+    git(case, "branch", "release")
+    git(case, "init", "-q", "--bare", str(tmp_path / "origin.git"))
+    git(case, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    git(case, "push", "-q", "origin", "release:release")
+    manifest(case, "develop")
+    land(case, "install-hook", check=True)
+    git(case, "branch", "-D", "release")
+    git(case, "symbolic-ref", "refs/heads/release", "refs/heads/develop")
+    push_release(case, commit(case, old))
+    positions = tmp_path / "team" / "land" / "v55-positions.json"
+    positions.parent.mkdir(parents=True, exist_ok=True)
+    positions.write_bytes(b'{"fixture": "unchanged"}\n')
+    before = positions.read_bytes()
+
+    result = land(case, "keep-sync", "release")
+
+    assert result.returncode == 5, result.stderr
+    assert "is a symbolic ref to refs/heads/develop" in result.stderr
+    assert git(case, "rev-parse", "refs/heads/develop").stdout.strip() == old
+    assert git(case, "symbolic-ref", "refs/heads/release").stdout.strip() == "refs/heads/develop"
+    assert positions.read_bytes() == before
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

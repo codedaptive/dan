@@ -72,9 +72,38 @@ def test_vitest_no_tests_classification(line, expected):
     assert module.lane_ran_no_tests([line]) is expected
 
 
+@pytest.mark.parametrize('summary', [
+    ' Test Files  2 skipped (2)',
+    '\x1b[2m Test Files \x1b[22m \x1b[33m2 skipped\x1b[39m (2)',
+    ' Test Files  2 todo (2)',
+    ' Test Files  2 skipped | 1 todo (3)',
+], ids=['plain-skipped', 'coloured-skipped', 'todo', 'skipped-todo'])
+def test_vitest_files_only_no_tests(summary):
+    assert module.lane_ran_no_tests(['', summary, '   Duration  123ms']) is True
+
+
+def test_vitest_files_skipped_tests_passed_ran():
+    assert module.lane_ran_no_tests([
+        '', ' Test Files  2 skipped (2)', '      Tests  3 passed (3)', '   Duration  123ms',
+    ]) is False
+
+
+def test_vitest_files_passed_alone_not_no_tests():
+    assert module.lane_ran_no_tests(['', ' Test Files  1 passed (1)', '   Duration  123ms']) is False
+
+
 def test_vitest_ran_tests_overrides_no_tests_signal():
     assert module.lane_ran_no_tests(['No test files found, exiting with code 0',
                                      '\x1b[2m Tests \x1b[22m \x1b[32m5 passed\x1b[39m (5)']) is False
+
+
+@pytest.mark.parametrize('lines', [
+    [' Test Files  1 passed (1)', '      Tests  2 skipped | 1 todo (3)'],
+    ['\x1b[2m Test Files \x1b[22m \x1b[32m1 passed\x1b[39m (1)',
+     '\x1b[2m      Tests \x1b[22m \x1b[33m2 skipped\x1b[39m | \x1b[36m1 todo\x1b[39m (3)'],
+], ids=['plain', 'coloured'])
+def test_vitest_files_passed_tests_skipped_todo(lines):
+    assert module.lane_ran_no_tests(lines) is True
 
 
 # 856545bcb3e44a1d9ffd5a18045a065a22538307.log:1196-1197;

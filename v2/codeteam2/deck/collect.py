@@ -36,6 +36,7 @@ from .live_fields import live_fields
 from .read_savings import read_savings
 from .savings_by_day import savings_by_day
 from .savings_teams import savings_teams
+from .team_milestones import team_milestones
 
 # How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck
 # limits initial reads to 64 KB, enough for its latest records.
@@ -1648,6 +1649,9 @@ def _v2_team(ctx, path, v1t, t2):
             since = rec.get("state_since") if rec.get("status") == status else None
             rows.append(_session_row(ctx, tm, s, rec, status, since))
     running = [r for r in rows if r["herdr"]["status"] not in ("absent", "?")]
+    # The milestone list every 5 s, like messages.db: {} (no key) while `[v2] status_lists` is off.
+    milestones = ctx.cache.every(("milestones", str(t2.dir)), ctx.now, 5,
+                                 lambda: team_milestones(t2.cfg, t2.product, ctx.tasks))
     return {"name": t2.product, "manifest": str(path), "home": str(v1t.home), "root": str(v1t.root),
             **team_flags(v1t.home, ctx.now), "cap": t2.cap, "running": len(running),
             "lanes_running": sum(r["role"] == "lane" for r in running),
@@ -1655,7 +1659,7 @@ def _v2_team(ctx, path, v1t, t2):
             "broadcasts_waiting": messages and messages["broadcasts_waiting"],
             "msgs_last_hour": messages and messages["last_hour"],
             "messages": messages and {k: v for k, v in messages.items() if k != "recent"},
-            "disk": _state_file(ctx.cache, t2.dir / "deck" / "disk.json"), "sessions": rows}
+            "disk": _state_file(ctx.cache, t2.dir / "deck" / "disk.json"), "sessions": rows, **milestones}
 
 
 def _team_row(ctx, path):
@@ -1739,7 +1743,7 @@ def team_manifests(teams_dir=None, *, home=None, devlop=None):
 
 def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None,
             queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None,
-            state_dir=None):
+            tasks_dir=None, state_dir=None):
     """One snapshot of the named teams (all of team_manifests(teams_dir) when none are named) with model.derive's flags and
     alerts. Every directory defaults to the live one; tests over a fixture pass their own. disk is a
     DiskScanner.result(): its entry for a team replaces what the team's disk.json says (and gives a team with no
@@ -1747,7 +1751,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own.
     queue_dir is the build queue's folder (else $CODETEAM_QUEUE_DIR, else run/queue under CT_HOME) and queue_conf its
     config (else $CODETEAM_QUEUE_CONF, else queue.toml in the folder's parent); the runner's state is read from
-    queue-runner.json in the folder's parent. state_dir holds the tools' savings.jsonl folders (else ~/.local/state);
+    queue-runner.json in the folder's parent. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks),
+    read for each team's milestone list. state_dir holds the tools' savings.jsonl folders (else ~/.local/state);
     their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
     "savings" (no key when none of their lines fall in those days)."""
     started = time.monotonic()
@@ -1759,6 +1764,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
         ctx = SimpleNamespace(
             now=now, cache=cache, herdr=herdr, views={}, errors=errors, pool=pool, alive=None,
             projects=Path(projects_dir or Path.home() / ".claude" / "projects"), project_dirs=None,
+            tasks=Path(tasks_dir or Path.home() / ".claude" / "tasks"),
             metrics=Path(metrics_dir or os.environ.get("CLAUDE_METRICS_DIR")
                          or Path.home() / "devlop" / "ddfactory" / "control" / "gauntlet" / "statusline"),
             queue=Path(queue_dir or os.environ.get("CODETEAM_QUEUE_DIR") or CT_HOME / "run" / "queue"))

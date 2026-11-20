@@ -2,9 +2,10 @@
 
 A kept branch is one the team keeps beside the landing flow (the manifest's branch_keep): no landing moves it, and
 the guard does not hold it, so this is the codeteam-land command that brings it to origin's copy. The move is a plain
-fast-forward under the team's lock; anything that is not one is refused and leaves
-the branch as it was. The guard is regenerated from the manifest just before the move: a hook written while this
-branch was the base still guards it and would refuse the move, and regenerating keeps the current base guarded.
+fast-forward under the team's lock; anything that is not one is refused and leaves the branch as it was, and a
+branch that is a symbolic ref is refused before the fetch. The guard is regenerated from the manifest just before
+the move: a hook written while this branch was the base still guards it and would refuse the move, and regenerating
+keeps the current base guarded.
 """
 from __future__ import annotations
 
@@ -27,6 +28,11 @@ def cmd_keep_sync(team, a):
         where = _checked_out_in(team, ref)
         if where:
             host.die(f"keep-sync: {b} is checked out in {where}; a move would leave that worktree behind its branch")
+        symref = host.git(team.repo, "symbolic-ref", "-q", ref, check=False)
+        if not symref.returncode:
+            target = symref.stdout.strip()
+            host.die(f"keep-sync: {ref} is a symbolic ref to {target}; keep-sync moves only a branch of its own, "
+                     f"and an update through it would move {target}")
         host.git(team.repo, "fetch", "origin", f"+{ref}:refs/remotes/origin/{b}")
         new = host.git(team.repo, "rev-parse", "--verify", f"refs/remotes/origin/{b}").stdout.strip()
         local = host.git(team.repo, "rev-parse", "--verify", "-q", ref, check=False)

@@ -26,7 +26,14 @@ pytestmark = _fixtures['pytestmark']
      [' Test Files  1 failed | 1 passed (2)', '      Tests  1 failed | 4 passed (5)'], ['src/b.test.ts']),
     ('No test files found, exiting with code 0\n', 0, 'NO TESTS', 0,
      ['    no tests', 'zit app: no zone integration tests', 'zit app: PASS'], [], []),
-], ids=['pass', 'fail', 'nothing-ran'])
+    ('\x1b[2m Test Files \x1b[22m \x1b[32m1 passed\x1b[39m (1)\n'
+     '\x1b[2m      Tests \x1b[22m \x1b[33m2 skipped\x1b[39m | \x1b[36m1 todo\x1b[39m (3)\n', 0, 'NO TESTS', 0,
+     ['    no tests', 'zit app: no zone integration tests', 'zit app: PASS'],
+     [' Test Files  1 passed (1)', '      Tests  2 skipped | 1 todo (3)'], []),
+    ('\x1b[2m Test Files \x1b[22m \x1b[33m2 skipped\x1b[39m (2)\n', 0, 'NO TESTS', 0,
+     ['    no tests', 'zit app: no zone integration tests', 'zit app: PASS'],
+     [' Test Files  2 skipped (2)'], []),
+], ids=['pass', 'fail', 'nothing-ran', 'files-passed-tests-skipped', 'files-skipped-no-tests-line'])
 def test_vitest_zit_record_and_report(sandbox, output, exit_code, expected_result, expected_exit,
                                       expected_lines, expected_counts, expected_files):
     box = sandbox

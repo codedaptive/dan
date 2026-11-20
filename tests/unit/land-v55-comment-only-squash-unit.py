@@ -1,4 +1,4 @@
-"""Unit contract for comment detection's v5.4 three-argument diff, with fake Git blobs."""
+"""Unit contracts for comment detection's v5.4 diff and v5.5 squash classification."""
 import importlib.machinery
 import importlib.util
 import os
@@ -34,6 +34,44 @@ def test_v54_three_argument_diff_defaults_to_head(monkeypatch):
     git = set_diff(monkeypatch, "src/a.py", "x = 1 # old\n", "x = 1 # new\n")
     assert cl.comment_only("/t", "B", (".md",)) is True
     git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "B", "HEAD", check=False)
+
+
+def test_squash_default_roles_docs_are_code_and_diff_parent(monkeypatch):
+    cfg = {}
+    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
+    git = set_diff(monkeypatch, "roles/zone-v55.md", "old\n", "new\n")
+    result = cl.comment_only_squash(team, "C")
+    git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "C^", "C", check=False)
+    assert result is False
+
+
+@pytest.mark.parametrize("path", ["docs/design/SPEC-x.md", "rules/global.md", "README.md"])
+def test_squash_default_other_docs_are_comment_only(monkeypatch, path):
+    cfg = {}
+    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
+    set_diff(monkeypatch, path, "old\n", "new\n")
+    assert cl.comment_only_squash(team, "C") is True
+
+
+def test_squash_comment_only_code_under_prefix_is_comment_only(monkeypatch):
+    cfg = {}
+    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
+    set_diff(monkeypatch, "roles/render.py", "x = 1  # old\n", "x = 1  # new\n")
+    assert cl.comment_only_squash(team, "C") is True
+
+
+def test_squash_configured_prefix_docs_are_code(monkeypatch):
+    cfg = {"code_read_docs": ["prompts/"]}
+    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
+    set_diff(monkeypatch, "prompts/a.md", "old\n", "new\n")
+    assert cl.comment_only_squash(team, "C") is False
+
+
+def test_squash_configured_prefix_replaces_roles_default(monkeypatch):
+    cfg = {"code_read_docs": ["prompts/"]}
+    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
+    set_diff(monkeypatch, "roles/zone-v55.md", "old\n", "new\n")
+    assert cl.comment_only_squash(team, "C") is True
 
 
 if __name__ == "__main__":

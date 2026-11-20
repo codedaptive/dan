@@ -1,0 +1,15 @@
+"""The team box's milestone list: the product's <product>-milestones task list, when `[v2] status_lists` is on."""
+from collections.abc import Mapping
+from typing import Any
+
+from ..milestones_list_id import milestones_list_id
+from .read_task_list import read_task_list
+
+
+def team_milestones(cfg: Mapping[str, Any], product: str, tasks_root: Any) -> dict[str, list[dict[str, str]]]:
+    """{"milestones": tasks} for the team row, or {} when the switch is off (tasks_root is not touched) or the
+    list is missing or empty, so the row gets no key."""
+    if not cfg.get("status_lists"):
+        return {}
+    tasks = read_task_list(tasks_root, milestones_list_id(product))
+    return {"milestones": tasks} if tasks else {}
