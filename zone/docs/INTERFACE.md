@@ -935,6 +935,26 @@ The latest result is stored in the worktree's git dir (`codeteam-test-guards.jso
 at the root; a stored result without a command is not reused. Only a clean result is reused; a check on another tree drops it, and a check of the same scope with another command replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
+**Change reviews in the guard file.** `<git-dir>/codeteam-test-guards.json` also holds the following, all optional so
+older files load. `"reviews"` is a list appended by cli's change-reviewer PostToolUse hook, one entry per change review:
+`{"unit": str, "review": "unit"|"join"|"resume", "verdict": "PASS"|"FAIL", "time": ISO-8601, "findings": str}`, with
+`findings` (the reviewer's findings text) only on a FAIL. Review grants live in the `"grants"` map under the key
+`review <unit>` (whole-run keys start `one `, so the two never collide); each grant appends `{"time", "key", "reason",
+"by"}` to `"log"`, where `by` is `CODETEAM_SESSION`, else `?`. Writers replace the file atomically (a temporary file,
+then `os.replace`). zone-tool's default for a missing or unreadable file includes `"reviews": []`.
+
+`zone-tool grant <worktree> review <unit> --reason TEXT` adds one review grant for `<unit>`; with no unit or no reason
+it is a usage error (exit 2). `zone-tool grant <worktree> <key...> --reason TEXT` with any other key grants one more
+whole run of that key. The hook's rule is cli's; zone-tool only prints the counts: a `review: "unit"` review of
+`<unit>` is refused when that unit's FAILs with review `"unit"` number 3 + `grants["review <unit>"]` or more. Join and
+resume reviews never count and are never refused.
+
+`zone-tool test-status` prints, before the test records and whatever its exit, one block per unit (sorted by name)
+that has a review FAIL or a review grant: `review <unit>: <c> counted FAIL(s), <g> grant(s)`, where `<c>` counts the
+FAILs of review kind `"unit"`; then each FAIL of any kind with its time and kind, and its findings lines prefixed
+`| `; then each review grant's time, `by` and reason. PASS reviews are not printed, and review FAILs never change
+test-status's exit code. A worktree whose guard file cannot be found prints no review lines.
+
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
