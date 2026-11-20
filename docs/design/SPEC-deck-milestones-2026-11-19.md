@@ -1,0 +1,35 @@
+# Deck: the milestone lists (addendum to SPEC-deck-2026-11-02)
+
+Designer-CodeteamJJ, 2026-11-19, for the status-lists objective (~/dev_docs/forge-design/15-OBJECTIVE-status-lists.md,
+Bob 2026-11-18). SPEC-deck-2026-11-02.md and SPEC-deck-look-2026-11-04.md stay where Bob's specs live
+(team-codeteam/design/Designer-Codeteam/specs/). This file adds only what the objective needs. Where
+SPEC-deck-look's "Not in this version: new data, new keys" (:27, :153) and this file differ, this file wins for the
+milestone lists: the objective is newer (Orc-Codeteam-jj, 2026-11-19, #6379).
+
+## Source
+As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2aaf04268, tip aabcc590, queued
+2026-11-19); the files named below are in that change.
+- A team's milestone list is the Claude Code task list `<product>-milestones`
+  (`v2/codeteam2/milestones_list_id.py`), the list its designer and orchestrator share when the manifest has
+  `[v2] status_lists = true`.
+- The deck reads it from disk: one JSON file per task in `~/.claude/tasks/<list id>/<n>.json`
+  (`read_task_list.py`). It reads `id`, `subject` and `status` (`pending`, `in_progress`, `completed`; anything else
+  shows as `?`) and nothing else. A file it cannot read, or that is not a JSON object, is skipped. The deck never
+  writes or locks the folder.
+- It re-reads the list every 5 s, as it does messages.db.
+
+## Snapshot key
+- A team row carries `milestones`: a list of `{"id", "subject", "status"}`, numeric ids ascending, then the rest by id.
+- The key is absent when `status_lists` is off, or the list is missing or empty. With it absent, the snapshot and the
+  render are unchanged.
+
+## Where it shows
+- The objective says: "the deck shows each team's milestone list as one panel, read from the list files", and its
+  Done line says "The deck shows every team's milestone list" (15-OBJECTIVE-status-lists.md, How it works item 6;
+  Done).
+- So the lists show in one milestones panel. It has a block for each team whose manifest has `status_lists` on, read
+  from the list files whether or not the team has sessions running.
+- A team that is down has no team box, so a list shown only in team boxes would miss it, and the Done line would not
+  hold. The first build (status-lists-deck, 2026-11-19) shows the list in the team box. Moving it into the panel is
+  the follow-up this file asks for.
+- Each line shows the task's subject and its state.
