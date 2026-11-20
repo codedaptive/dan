@@ -76,6 +76,10 @@ def run_reverts(team, reverts):
     cut, calls = [], []
     def git(repo, *args, **kwargs):
         calls.append((args, kwargs))
+        if args == ("write-tree",):
+            return SimpleNamespace(returncode=0, stdout="tree-before\n", stderr="")
+        if args[:2] == ("rev-parse", "--git-path"):
+            return SimpleNamespace(returncode=0, stdout=str(team.root / (Path(repo).name + "-" + args[2])), stderr="")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
     def out(repo, *args):
         if args == ("log", "-1", "--format=%B"):
@@ -130,12 +134,13 @@ def test_reland_amend_that_fails_is_reported():
                 if kwargs.get("check", True):
                     raise SystemExit(1)
                 return SimpleNamespace(returncode=1, stdout="", stderr="signer failed")
+            if args[:2] == ("rev-parse", "--git-path"):
+                path = Path(tmp) / args[2] if repo == str(tree) else Path(tmp) / "other-git-dir" / args[2]
+                return SimpleNamespace(returncode=0, stdout=str(path), stderr="")
+            if args == ("write-tree",):
+                return SimpleNamespace(returncode=0, stdout="tree-before" if repo == str(tree) else "other-tree", stderr="")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         def out(repo, *args):
-            if args == ("rev-parse", "--git-path", "MERGE_MSG"):
-                return str(merge_msg if repo == str(tree) else Path(tmp) / "other-git-dir" / "MERGE_MSG")
-            if args == ("write-tree",):
-                return "tree-before" if repo == str(tree) else "other-tree"
             return "/common" if "--git-common-dir" in args else "tip"
         def cut_tree(team, zone, wo, staff_as_orc=False):
             team.save_wo({"wo": wo, "tree": str(tree)})
@@ -175,17 +180,14 @@ def test_reland_conflict_leaves_work_order_message_not_git_title():
         def git(repo, *args, **kwargs):
             calls.append(args)
             events.append(("git", repo, args))
+            if args == ("write-tree",):
+                return SimpleNamespace(returncode=0, stdout="tree-before" if repo == tree else "other-tree", stderr="")
+            if args[:2] == ("rev-parse", "--git-path"):
+                path = {"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == tree \
+                    else Path(tmp) / "other-git-dir" / args[2]
+                return SimpleNamespace(returncode=0, stdout=str(path), stderr="")
             return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
-            if args == ("write-tree",):
-                events.append(("out", repo, args))
-                return "tree-before"
-            # Only the reland tree's git dir holds the revert in progress; any other repo's has neither file.
-            if args == ("diff", "--cached", "--name-only"):
-                return "A/extra" if repo == tree else ""
-            if args[:2] == ("rev-parse", "--git-path"):
-                return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == tree
-                           else Path(tmp) / "other-git-dir" / args[2])
             return "/common" if "--git-common-dir" in args else "tip"
         def cut_tree(team, zone, wo, staff_as_orc=False):
             team.save_wo({"wo": wo, "tree": str(team.root / wo)})
@@ -207,8 +209,8 @@ def test_reland_conflict_leaves_work_order_message_not_git_title():
         message = merge_msg.read_text()
         assert message == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n", repr(message)
         assert not re.search(r"[0-9a-f]{7,}", message)
-        assert [event for event in events if event[0] == "out"] == [("out", tree, ("write-tree",))]
-        assert events.index(("out", tree, ("write-tree",))) < next(
+        assert [event for event in events if event[2] == ("write-tree",)] == [("git", tree, ("write-tree",))]
+        assert events.index(("git", tree, ("write-tree",))) < next(
             i for i, event in enumerate(events) if event[0] == "git" and event[2][0] == "revert")
 
 
@@ -222,19 +224,19 @@ def test_reland_revert_that_never_starts_applies_nothing():
         calls = []
         def git(repo, *args, **kwargs):
             calls.append(args)
-            return SimpleNamespace(returncode=128 if args[0] == "revert" else 0, stdout="", stderr="")
-        def out(repo, *args):
-            # The reland tree's git dir: no revert in progress there. Another repo's dir holds one, so a lookup in
-            # the wrong repo would take the conflict branch.
             if args == ("write-tree",):
-                return "tree-before" if repo == str(tree) else "other-tree"
+                return SimpleNamespace(returncode=0, stdout="tree-before" if repo == str(tree) else "other-tree", stderr="")
             if args[:2] == ("rev-parse", "--git-path"):
                 if repo == str(tree):
-                    return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]])
-                other = Path(tmp) / "other-git-dir"
-                other.mkdir(exist_ok=True)
-                (other / "REVERT_HEAD").write_text(SHA1 + "\n")
-                return str(other / args[2])
+                    path = {"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]]
+                else:
+                    other = Path(tmp) / "other-git-dir"
+                    other.mkdir(exist_ok=True)
+                    (other / "REVERT_HEAD").write_text(SHA1 + "\n")
+                    path = other / args[2]
+                return SimpleNamespace(returncode=0, stdout=str(path), stderr="")
+            return SimpleNamespace(returncode=128 if args[0] == "revert" else 0, stdout="", stderr="")
+        def out(repo, *args):
             return "/common" if "--git-common-dir" in args else ""
         def cut_tree(team, zone, wo, staff_as_orc=False):
             team.save_wo({"wo": wo, "tree": str(tree)})
@@ -273,15 +275,15 @@ def test_reland_revert_whose_commit_fails_leaves_reland_title_in_merge_msg():
         trees = iter(["tree-before", "tree-after"])
         def git(repo, *args, **kwargs):
             calls.append(args)
+            if args == ("write-tree",):
+                value = next(trees) if repo == str(tree) else "other-tree"
+                return SimpleNamespace(returncode=0, stdout=value, stderr="")
+            if args[:2] == ("rev-parse", "--git-path"):
+                path = {"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree) \
+                    else Path(tmp) / "other-git-dir" / args[2]
+                return SimpleNamespace(returncode=0, stdout=str(path), stderr="")
             return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
-            if args == ("write-tree",):
-                return next(trees) if repo == str(tree) else "other-tree"
-            if args == ("diff", "--cached", "--name-only"):
-                return "A/extra" if repo == str(tree) else ""
-            if args[:2] == ("rev-parse", "--git-path"):
-                return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree)
-                           else Path(tmp) / "other-git-dir" / args[2])
             return "/common" if "--git-common-dir" in args else "tip"
         def cut_tree(team, zone, wo, staff_as_orc=False):
             team.save_wo({"wo": wo, "tree": str(tree)})
@@ -321,15 +323,16 @@ def test_reland_revert_with_only_unstaged_changes_applies_nothing():
         calls = []
         def git(repo, *args, **kwargs):
             calls.append(args)
+            if args == ("write-tree",):
+                return SimpleNamespace(returncode=0, stdout="tree-before" if repo == str(tree) else "other-tree", stderr="")
+            if args[:2] == ("rev-parse", "--git-path"):
+                path = {"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree) \
+                    else Path(tmp) / "other-git-dir" / args[2]
+                return SimpleNamespace(returncode=0, stdout=str(path), stderr="")
+            if args == ("status", "--porcelain", "--untracked-files=no"):
+                return SimpleNamespace(returncode=0, stdout=" M A/extra" if repo == str(tree) else "", stderr="")
             return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
-            if args == ("status", "--porcelain", "--untracked-files=no"):
-                return " M A/extra" if repo == str(tree) else ""
-            if args == ("write-tree",):
-                return "tree-before" if repo == str(tree) else "other-tree"
-            if args[:2] == ("rev-parse", "--git-path"):
-                return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree)
-                           else Path(tmp) / "other-git-dir" / args[2])
             return "/common" if "--git-common-dir" in args else ""
         def cut_tree(team, zone, wo, staff_as_orc=False):
             team.save_wo({"wo": wo, "tree": str(tree)})
@@ -356,7 +359,7 @@ def test_reland_revert_with_only_unstaged_changes_applies_nothing():
             f"(1111111111) (exit 1); its work order tree, {tree}, is as it was before the revert.")
 
 
-def run_revert_with_unchanged_index(tmp, code, staged, existing_message=None, revert_message=None):
+def run_revert_with_unchanged_index(tmp, code, staged, existing_message=None, revert_message=None, tree_versions=None):
     team = setup.team_at(Path(tmp))
     team.zones["a"] = ["a"]
     tree = team.root / "v2-reland-a-1"
@@ -365,23 +368,26 @@ def run_revert_with_unchanged_index(tmp, code, staged, existing_message=None, re
         merge_msg.write_text(existing_message)
     revert_head = Path(tmp) / "REVERT_HEAD"
     calls = []
+    trees = iter(tree_versions) if tree_versions is not None else None
     def git(repo, *args, **kwargs):
         calls.append(args)
         if args[0] == "revert" and revert_message is not None:
             assert repo == str(tree)
             assert not merge_msg.exists()
             merge_msg.write_text(revert_message)
+        if args == ("write-tree",):
+            value = (next(trees) if trees is not None else "tree-with-staged-work") if repo == str(tree) else "other-tree"
+            return SimpleNamespace(returncode=0, stdout=value, stderr="")
+        if args == ("diff", "--cached", "--name-only"):
+            return SimpleNamespace(returncode=0, stdout="B/staged" if repo == str(tree) and staged else "", stderr="")
+        if args == ("status", "--porcelain", "--untracked-files=no"):
+            return SimpleNamespace(returncode=0, stdout="M  B/staged" if repo == str(tree) and staged else "", stderr="")
+        if args[:2] == ("rev-parse", "--git-path"):
+            path = {"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree) \
+                else Path(tmp) / "other-git-dir" / args[2]
+            return SimpleNamespace(returncode=0, stdout=str(path), stderr="")
         return SimpleNamespace(returncode=code if args[0] == "revert" else 0, stdout="", stderr="")
     def out(repo, *args):
-        if args == ("write-tree",):
-            return "tree-with-staged-work" if repo == str(tree) else "other-tree"
-        if args == ("diff", "--cached", "--name-only"):
-            return "B/staged" if repo == str(tree) and staged else ""
-        if args == ("status", "--porcelain", "--untracked-files=no"):
-            return "M  B/staged" if repo == str(tree) and staged else ""
-        if args[:2] == ("rev-parse", "--git-path"):
-            return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree)
-                       else Path(tmp) / "other-git-dir" / args[2])
         return "/common" if "--git-common-dir" in args else "tip"
     def cut_tree(team, zone, wo, staff_as_orc=False):
         team.save_wo({"wo": wo, "tree": str(tree)})
@@ -434,6 +440,118 @@ def test_reland_revert_keeps_merge_msg_from_before():
         assert merge_msg.read_text() == "unrelated message\n"
         assert ("v2-reland-a-1: git revert applied nothing of 1111111111 (exit 128); "
                 "the tree's index is as it was before the revert") in output.splitlines(), output
+
+
+def test_reland_unreadable_tree_before_revert_is_reported():
+    for failed_args in (("write-tree",), ("rev-parse", "--git-path", "MERGE_MSG"),
+                        ("rev-parse", "--git-path", "REVERT_HEAD")):
+        with tempfile.TemporaryDirectory() as tmp:
+            team = setup.team_at(Path(tmp))
+            team.zones["a"] = ["a"]
+            tree = team.root / "v2-reland-a-1"
+            next_tree = team.root / "v2-reland-a-2"
+            calls = []
+            def git(repo, *args, **kwargs):
+                calls.append((repo, args))
+                if repo == str(tree) and args == failed_args:
+                    if kwargs.get("check", True):
+                        raise SystemExit(1)
+                    return SimpleNamespace(returncode=128, stdout="ignored", stderr="unreadable")
+                if args == ("write-tree",):
+                    return SimpleNamespace(returncode=0, stdout="tree-before\n", stderr="")
+                if args[:2] == ("rev-parse", "--git-path"):
+                    return SimpleNamespace(returncode=0, stdout=str(Path(tmp) / (Path(repo).name + "-" + args[2])), stderr="")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            def out(repo, *args):
+                if args == ("write-tree",) or args[:2] == ("rev-parse", "--git-path"):
+                    return cl.git(repo, *args).stdout.strip()
+                return "/common" if "--git-common-dir" in args else "tip"
+            def cut_tree(team, zone, wo, staff_as_orc=False):
+                team.save_wo({"wo": wo, "tree": str(team.root / wo)})
+            kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+            output = io.StringIO()
+            with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
+                    patch.object(cl, "v2_layout", return_value=("exchange", "lane/", kinds, [])), \
+                    patch.object(cl, "exchange_reverts", return_value=[(SHA1, "a", ORIG1), (SHA2, "a", ORIG2)]), \
+                    patch.object(cl, "wo_cut_git", side_effect=cut_tree), redirect_stdout(output):
+                try:
+                    cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
+                except SystemExit as exc:
+                    assert exc.code == cl.REFUSED, f"{failed_args}: exit {exc.code}, expected {cl.REFUSED}"
+                else:
+                    raise AssertionError("unreadable tree did not exit REFUSED")
+            assert not any(repo == str(tree) and args[0] == "revert" for repo, args in calls)
+            assert any(repo == str(next_tree) and args[0] == "revert" for repo, args in calls)
+            assert not (Path(tmp) / "v2-reland-a-1-MERGE_MSG").exists()
+            assert ("v2-reland-a-1: git could not read its tree's index or git dir before re-applying 1111111111; "
+                    "nothing was applied") in output.getvalue().splitlines(), output.getvalue()
+            team.notify.assert_any_call(
+                "Coord-a", "NOTE",
+                "v2-reland-a-1: the work taken off exchange before the v5 move (1111111111) was not re-applied: "
+                f"git could not read its work order tree, {tree}. Re-apply it there and land it "
+                "(codeteam-land land v2-reland-a-1).")
+
+
+def test_reland_unwritable_index_after_failed_revert_is_reported():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        team.zones["a"] = ["a"]
+        tree = team.root / "v2-reland-a-1"
+        merge_msg = Path(tmp) / "MERGE_MSG"
+        revert_head = Path(tmp) / "REVERT_HEAD"
+        writes = []
+        calls = []
+        def git(repo, *args, **kwargs):
+            calls.append((repo, args))
+            if args == ("write-tree",):
+                assert repo == str(tree)
+                writes.append(args)
+                if len(writes) == 2:
+                    if kwargs.get("check", True):
+                        raise SystemExit(1)
+                    return SimpleNamespace(returncode=128, stdout="ignored", stderr="unmerged")
+                return SimpleNamespace(returncode=0, stdout="tree-before\n", stderr="")
+            if args[:2] == ("rev-parse", "--git-path"):
+                path = {"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree) \
+                    else Path(tmp) / "other-git-dir" / args[2]
+                return SimpleNamespace(returncode=0, stdout=str(path), stderr="")
+            return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
+        def out(repo, *args):
+            if args == ("write-tree",) or args[:2] == ("rev-parse", "--git-path"):
+                return cl.git(repo, *args).stdout.strip()
+            return "/common" if "--git-common-dir" in args else "tip"
+        def cut_tree(team, zone, wo, staff_as_orc=False):
+            team.save_wo({"wo": wo, "tree": str(tree)})
+        kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+        output = io.StringIO()
+        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
+                patch.object(cl, "v2_layout", return_value=("exchange", "lane/", kinds, [])), \
+                patch.object(cl, "exchange_reverts", return_value=[(SHA1, "a", ORIG1)]), \
+                patch.object(cl, "wo_cut_git", side_effect=cut_tree), redirect_stdout(output):
+            try:
+                cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
+            except SystemExit as exc:
+                assert exc.code == cl.REFUSED, f"exit {exc.code}, expected {cl.REFUSED}"
+            else:
+                raise AssertionError("unwritable index did not exit REFUSED")
+        assert any(args[0] == "revert" for _, args in calls)
+        assert merge_msg.read_text() == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n"
+        assert ("v2-reland-a-1: re-applying 1111111111 stopped (exit 1) with an index git cannot write; "
+                "the tree is left for its lead") in output.getvalue().splitlines(), output.getvalue()
+        team.notify.assert_called_once_with(
+            "Coord-a", "NOTE",
+            "v2-reland-a-1: the work taken off exchange before the v5 move (1111111111) is back in a work order "
+            f"tree, {tree}, unfinished as it was. Finish it there and land it (codeteam-land land v2-reland-a-1).")
+
+
+def test_reland_staged_revert_overwrites_merge_msg_from_before():
+    with tempfile.TemporaryDirectory() as tmp:
+        _, _, merge_msg, output, calls = run_revert_with_unchanged_index(
+            tmp, 1, True, existing_message="unrelated message\n", tree_versions=["tree-before", "tree-after"])
+        assert not any(args[:2] == ("commit", "--amend") for args in calls)
+        assert merge_msg.read_text() == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n"
+        assert ("v2-reland-a-1: re-applying 1111111111 is applied and staged but not committed (exit 1); "
+                "its lead commits it from the work order's message") in output.splitlines(), output
 
 
 def test_reland_names_count_up_and_rerun_cuts_nothing():

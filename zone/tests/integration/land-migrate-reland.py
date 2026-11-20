@@ -33,13 +33,19 @@ def migrate_revert(tmp_path):
             integration="integration",
         )
         cut = Mock()
+        def git(repo, *args, **kwargs):
+            if args == ("write-tree",):
+                return SimpleNamespace(returncode=0, stdout="tree-before\n", stderr="")
+            if args[:2] == ("rev-parse", "--git-path"):
+                return SimpleNamespace(returncode=0, stdout=str(tmp_path / args[2]), stderr="")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
         with patch.multiple(
             cl,
             v2_layout=Mock(return_value=("exchange", "lane/", {"request": []}, [])),
             out=Mock(side_effect=lambda repo, *args: str(tmp_path / "git") if "--git-common-dir" in args else "exchange-sha"),
             exchange_reverts=Mock(return_value=[("revert-sha", zone, "1234567890abcdef")]),
             wo_cut_git=cut,
-            git=Mock(return_value=SimpleNamespace(returncode=0)),
+            git=Mock(side_effect=git),
         ):
             with pytest.raises(SystemExit) as exited:
                 cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
