@@ -56,7 +56,7 @@ from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
 from .start_or_hold import start_or_hold
 from .starving_lane import starving_lane
-from .turn_since_start import turn_since_start
+from .turn_since_start import TURN_STATUSES, turn_since_start
 from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
 from .team import CODETEAM2, Session, Team
 from .transport import PromptTransport, Refused
@@ -1144,7 +1144,7 @@ class Runtime:
                 rec["worked_at"] = now          # the team's last work, for patrol's TEAM IDLE WITH WORK (D516)
             if was != s:
                 rec.update({"status": s, "state_since": now})
-                if s in ("working", "blocked"):
+                if s in TURN_STATUSES:
                     rec["awaiting_turn"] = False
                     rec["first_turn_seen"] = True
                     rec["startup_mids"] = []

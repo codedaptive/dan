@@ -1,5 +1,5 @@
-"""up_start (work order up-stagger): up starts each session the way the loop does, waiting while another session's start
-is under START_STAGGER_S old and has not shown its first turn. Unit tests: a fake clock, sleep and runtime; the runtime
+"""up_start (work order up-stagger): up starts each session through the stagger it shares with the loop (start_held),
+waiting while another session's start is under START_STAGGER_S old and has not shown its first turn. Unit tests: a fake clock, sleep and runtime; the runtime
 replays scripted herdr observations, one per poll, and keeps a fake state file."""
 import copy
 import sys

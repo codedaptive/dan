@@ -1,6 +1,9 @@
 """Whether a session's terminal has completed a turn since its start."""
 from collections.abc import Mapping
 
+# herdr statuses that show a session has begun a turn: a start that reaches one has shown its first turn.
+TURN_STATUSES = ("working", "blocked")
+
 
 def turn_since_start(rec: Mapping, done_n: int | None, term) -> bool:
     """True when the terminal term has completed more turns (done_n) than it had at the start recorded in rec.
