@@ -5621,9 +5621,8 @@ def validation_zone(team: Team, name: str) -> str:
         return "orc"
     if zone := mapped_test_owner(team, name):
         return zone
-    # A tie ("orc") in the name as given must not hide one owner of its dotted form read as a .py path.
-    return next((zone for zone in (path_owner(team, name), path_owner(team, name.replace(".", "/") + ".py"))
-                 if zone not in (None, "orc")), "orc")
+    # A dotted test name (a.b.test_x) is also read as its .py path; the most specific entry holding either decides.
+    return path_owner(team, name, name.replace(".", "/") + ".py") or "orc"
 
 
 def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: dict | None = None) -> None:

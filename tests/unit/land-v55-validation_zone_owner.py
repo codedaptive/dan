@@ -57,6 +57,11 @@ def test_dotted_name_tied_as_is_goes_to_its_python_path_owner():
     assert cl.validation_zone(team, "tests.unit.test_x") == "app"
 
 
+def test_dotted_name_more_specific_as_python_path_beats_raw_name_owner():
+    team = make_team({"data": ["."], "app": ["tests/unit"]})
+    assert cl.validation_zone(team, "tests.unit.test_x") == "app"
+
+
 def test_dotted_name_tied_in_both_forms_goes_to_orchestrator():
     team = make_team({"data": ["."], "training": ["."]})
     assert cl.validation_zone(team, "tests.unit.test_x") == "orc"

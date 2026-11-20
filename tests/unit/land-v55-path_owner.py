@@ -32,5 +32,15 @@ def test_path_owner_uses_longest_holding_entry_and_distinct_zone_ties(zones, pat
     assert cl.path_owner(SimpleNamespace(zones=zones), path) == expected
 
 
+@pytest.mark.parametrize("zones,paths,expected", [
+    ({"data": ["."], "app": ["tests/unit"]}, ("tests.unit.test_x", "tests/unit/test_x.py"), "app"),
+    ({"a": ["x.py"], "b": ["."]}, ("x.py", "x/py.py"), "a"),
+    ({"a": ["tests"], "b": ["tests"]}, ("p", "tests/p.py"), "orc"),
+    ({"a": ["src"]}, ("lib/x", "lib/x.py"), None),
+])
+def test_path_owner_takes_most_specific_entry_holding_any_path(zones, paths, expected):
+    assert cl.path_owner(SimpleNamespace(zones=zones), *paths) == expected
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
