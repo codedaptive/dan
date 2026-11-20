@@ -44,7 +44,7 @@ def test_v54_crew_refusal_gives_fix_forward_after_landing(version):
     facts = {"wo": "wo-example", "crew": ["docs/design/SPEC-x.md"], **version}
     reason = cl.doc_fix_crew_refusal(facts)
     assert reason.startswith(
-        "wo-example: changes spec or rule documents, which take the request crew (SPEC v5.4:61):"
+        "wo-example: changes spec or rule documents, whose words govern work (SPEC v5.4:61):"
     )
     assert "file it with `finding` once the work order has landed:" in reason
     assert "is published" not in reason

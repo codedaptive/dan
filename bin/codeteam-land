@@ -3137,7 +3137,7 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             f"{f' ({trees})' if trees else ''}, run `codeteam-land {team.manifest} doc-fix <wo> -m <message>`, "
             "read the commit it prints, then run `reviewed`; what doc-fix refuses as code (a code-read document under "
             "roles/ included) is filed as a finding, and a filed finding of any kind but security still sends the work "
-            "order back. A spec or rule document takes the request crew, so doc-fix refuses it too, but not as code, "
+            "order back. A spec or rule document's words govern work, so doc-fix refuses it too, but not as code, "
             "and it holds nothing (Orc #6607): a refused document under docs/design/ or rules/ is not filed now: "
             "revert it in the tree and run doc-fix again for the rest; it is a fix-forward for the file's owner, filed "
             "with `finding` once the work order has landed (SPEC v5.4:61). A test in the wrong group is "
