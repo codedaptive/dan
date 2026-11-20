@@ -6801,7 +6801,7 @@ def cmd_migrate(team, a):
                 # body names the commit id, so the message is written fresh from the work order name. No MADE_BY: this
                 # is the lead's unfinished work and is still reviewed.
                 amend = git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), check=False, env=env)
-                if amend.returncode:        # a hook or signer refused it: say so rather than die mid-step
+                if amend.returncode:        # non-zero exit (e.g. a hook or signer refusing): report it, don't die
                     bad.append(f"{wo}: re-applied {orig[:10]} but could not retitle its commit "
                                f"(exit {amend.returncode}); the commit still has git's title")
                     note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) is back in its work "
