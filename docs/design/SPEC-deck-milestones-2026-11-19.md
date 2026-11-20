@@ -3,7 +3,8 @@
 Designer-CodeteamJJ, 2026-11-19, for the status-lists objective (~/dev_docs/forge-design/15-OBJECTIVE-status-lists.md,
 Bob 2026-11-18). SPEC-deck-2026-11-02.md and SPEC-deck-look-2026-11-04.md stay where Bob's specs live
 (team-codeteam/design/Designer-Codeteam/specs/). This file adds only what the objective needs. Where
-SPEC-deck-look's "Not in this version: new data, new keys" (:27, :153) and this file differ, this file wins for the
+SPEC-deck-look's "Not in this version" (:151) section, which reads "New data, new keys, mouse input, animation
+(Flightdeck's moving connectors), a web view." (:153), and this file differ, this file wins for the
 milestone lists: the objective is newer (Orc-Codeteam-jj, 2026-11-19, #6379).
 
 ## Source
@@ -19,7 +20,8 @@ As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2a
 - It re-reads the list every 5 s, as it does messages.db.
 
 ## Snapshot key
-- A team row carries `milestones`: a list of `{"id", "subject", "status"}`, numeric ids ascending, then the rest by id.
+- A team row carries `milestones`: a list of `{"id", "subject", "status"}`, all-digit ids of up to 18 digits ascending as numbers,
+  then the rest by id as text (`read_task_list.py:32`).
 - The key is absent when `status_lists` is off, or the list is missing or empty. With it absent, the snapshot and the
   render are unchanged.
 
@@ -29,7 +31,8 @@ As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2a
   Done).
 - So the lists show in one milestones panel. It has a block for each team whose manifest has `status_lists` on, read
   from the list files whether or not the team has sessions running.
-- A team that is down has no team box, so a list shown only in team boxes would miss it, and the Done line would not
+- A halted team, and a team that is down with no sessions, have no team box (`render.py:889-894`), so a list shown
+  only in team boxes would miss them, and the Done line would not
   hold. The first build (status-lists-deck, 2026-11-19) shows the list in the team box. Moving it into the panel is
   the follow-up this file asks for.
 - Each line shows the task's subject and its state.
