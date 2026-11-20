@@ -131,8 +131,6 @@ def test_reland_conflict_leaves_work_order_message_not_git_title():
             return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
             # Only the reland tree's git dir holds the revert in progress; any other repo's has neither file.
-            if args == ("status", "--porcelain", "--untracked-files=no"):
-                return "UU A/extra" if repo == tree else ""
             if args == ("diff", "--cached", "--name-only"):
                 return "A/extra" if repo == tree else ""
             if args[:2] == ("rev-parse", "--git-path"):
@@ -175,8 +173,6 @@ def test_reland_revert_that_never_starts_writes_no_merge_msg():
         def out(repo, *args):
             # The reland tree's git dir: no revert in progress there. Another repo's dir holds one, so a lookup in
             # the wrong repo would take the conflict branch.
-            if args == ("status", "--porcelain", "--untracked-files=no"):
-                return "" if repo == str(tree) else "M  other"
             if args == ("diff", "--cached", "--name-only"):
                 return "" if repo == str(tree) else "other"
             if args[:2] == ("rev-parse", "--git-path"):
@@ -225,8 +221,6 @@ def test_reland_revert_whose_commit_fails_leaves_reland_title_in_merge_msg():
             calls.append(args)
             return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
-            if args == ("status", "--porcelain", "--untracked-files=no"):
-                return "M  A/extra" if repo == str(tree) else ""
             if args == ("diff", "--cached", "--name-only"):
                 return "A/extra" if repo == str(tree) else ""
             if args[:2] == ("rev-parse", "--git-path"):
