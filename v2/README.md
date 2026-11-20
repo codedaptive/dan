@@ -31,7 +31,7 @@ as a library) and replaces the runtime with herdr:
 V2=~/devlop/codeteam/v2
 # 1. Give the manifest a [v2] table (herdr_session = "codeteam" is enough), then:
 $V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions start when mail comes
-#    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now
+#    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now, one at a time
 # 2. From then on v1's cron leaves the team's runtime alone (wake, tick, patrol skip it while
 #    team/v2/up exists) and its wake keeps herdr's server and the loop running once Bob is logged in
 #    (launchd's gui/<uid> domain). sweep and rotate still run.
@@ -49,7 +49,9 @@ brings it back within a minute for teams that are up).
 
 ```bash
 V2=~/devlop/codeteam/v2
-$V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane
+$V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane;
+                                         # each staff start waits until the one before shows its first turn,
+                                         # 30 s (START_STAGGER_S) at most
 $V2/bin/codeteam2 status <manifest>      # every session's real state and its mail
 $V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk to the team
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
