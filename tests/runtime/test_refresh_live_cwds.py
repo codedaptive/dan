@@ -50,6 +50,8 @@ def test_refresh_live_cwds_reloads_the_cached_process_listing(codeteam, monkeypa
     assert len(calls) == 1
 
     assert codeteam.refresh_live_cwds() is None
+    assert codeteam._CWDS is None
+    assert len(calls) == 1
     assert codeteam._someone_inside(Path("/nonexistent-root-xyz/first")) is False
     assert codeteam._someone_inside(Path("/nonexistent-root-xyz/second")) is True
     assert len(calls) == 2
