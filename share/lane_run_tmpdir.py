@@ -1,4 +1,4 @@
-"""A test run's own TMPDIR: a fresh folder under the caller's, removed when the run ends.
+"""A test run's own TMPDIR: a fresh folder under the caller's (else the system's), removed when the run ends.
 
 Side-by-side runs in one lane shared one TMPDIR, and so shared pytest's $TMPDIR/pytest-of-<user>/pytest-current:
 one run's cleanup removed that folder while another run was still writing in it. Each run gets its own folder,

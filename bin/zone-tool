@@ -532,7 +532,7 @@ def cmd_test(args):
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
                A hit through the scope alone restamps the record with the current whole-tree
                hash, and still needs the same salt.
-    The command runs with its own TMPDIR, a fresh folder under the caller's, removed when the run ends.
+    The command runs with its own TMPDIR, a fresh folder under the caller's (the system's when the caller has none), removed when the run ends.
     With no options: run, record, return the exit code."""
     import signal
     def options():
