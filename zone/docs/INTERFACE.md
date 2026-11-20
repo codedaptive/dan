@@ -602,7 +602,11 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   unheld entry reviewed `land` that owes the integration step and has a moved member, so it never enters a batch and
   the rest of the batch lands (`share/lane_hold_moved_owed.py`). A held entry is not picked again, so the NOTE goes
   once. The way out is `land-cancel <wo>`, then `land <wo>`. `land-hold` releases the hold, but the next pass holds
-  the entry again.
+  the entry again. An entry that `land_entry` holds in the middle of a batch is skipped and the rest of the batch
+  lands (`share/codeteam_batch_landed.py`); `land-one` on an entry whose branches moved prints
+  `<wo> is held: branches moved past their queued tips: <member> <tip 10> -> <head 10>; land-cancel <wo>, then land
+  <wo>` for a held entry, and `<wo> stays queued: ...` with the same tail for one still queued after its batch
+  (`share/codeteam_land_one.py`).
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
@@ -1072,7 +1076,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
     findings on work order `<wo>`. `report` is the stdout of `tm check --json` (Temperare's contract: team-temperare
     Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
-    next entry), hands it the report of every `tm` run that exits 1 or 4; exit 1's report also holds any
+    next entry), hands it the report of every `tm` run that exits 1, 4 or 6; exit 1's report also holds any
     security errors. Each finding's `path` must be relative to the repository top (`tm` run at the git top level with
     the top-level `temperare.toml`); it is used as given.
   - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
@@ -1087,16 +1091,22 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock only when a
     row is new. The id is
     `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`Temperare`), `also` (`[]`),
-    `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`), `severity` (2), `kind` (`tm`'s
+    `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`, or the path alone when the
+    finding's `line` is null, as for dependency findings), `line` (the finding's int, or null; null on rule-file
+    rows), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
     `reason`. `zone` is the zone owning the path, by `owning_zone` with the guard's matcher, as G7 and the publish
     NOTEs pick it; `orc` when no zone owns it.
   - **Severity 2.** On the 1|2|3 scale a 1 is a reviewer's "exploitable now, or secrets exposed" (perkins-land), which
     a rule hit cannot judge.
   - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
-    and the same path (`where` without its last `:<line>`), from an earlier call or earlier in the same report: the
-    same rule, path and message on the same work order count once; the line does not count. A deduped finding sends
-    nothing again.
+    and the same path, from an earlier call or earlier in the same report. A row's path is its `where` itself when
+    its `line` is null, and its `where` without `:<line>` when `line` is an int; a row with no `line` key (written
+    before the field existed, by a recorder that refused a null line, so its `where` is `<path>:<int>`) has its
+    `where` without one trailing `:<digits>`, or the whole `where` when there is none. Such a row cannot show whether
+    a path ending in `:<digits>` had a line; it is read as lined. A row that has the key never has a digit suffix of
+    its path read, so path `a:3` with a null line and path `a` on line 3 are two rows. The same rule, path and
+    message on the same work order count once; the line does not count. A deduped finding sends nothing again.
   - **Kind `security`.** `state` `open`, `closed` and `reason` null. After the lock is released it is raised through
     `security_fix_forward` with about `work orders <wo>` and fix `codeteam-land <m> squash <zone> --fixes <id>` under
     `[land] v55`, else `codeteam-land <m> land <wo> --fixes <id>`: one FIX-FORWARD REQUEST to the zone's coordinator,
@@ -1104,13 +1114,24 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Any other kind (such as quality).** `state` `refused`, `closed` its time, `reason` `refused by the check slot; sent back
     to the lead`. No message: the slot's refusal already sent the work back, and no reader that acts on open findings
     acts on it.
-  - It returns the ids it recorded, in report order.
+  - **Rules that cover nothing (`tm`'s 6).** Each entry of the report's `covers_nothing` (a repository rule whose paths
+    match no file) is recorded after the error findings, in list order, as an open row against the rule file: kind
+    `rule-file`, `where` `temperare.toml`, `line` null, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
+    the work order, `state` `open`, `closed` and `reason` null, `zone` the zone owning `temperare.toml` (`orc` when
+    none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
+    first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`. An absent or null
+    `covers_nothing` lists none. The shape is confirmed by Temperare: entries `{rule, engine}`, the key always
+    present, `[]` for none; `tool-check` reads only `rule`, and a report in another shape fails closed (the check could
+    not run).
+  - It returns the ids it recorded: the error findings' in report order, then the `covers_nothing` rows'.
   - **Errors.** `ValueError`, with nothing written and nothing sent, when the report is not JSON, is not an object, its
     `findings` is not a list, a finding is not an object, or an error finding lacks a str `rule`, `kind`, `path` or
-    `what` or an int `line` (a bool is not one).
+    `what`, or its `line` (the key must be present) is neither an int (a bool is not one) nor null; also when
+    `covers_nothing` is neither absent nor null (no rules) nor a list of objects each with a str `rule`.
   - **Readers.** `findings-count` counts these rows with the reviewers' (by their kind, `security` or any other, raiser
     `Temperare`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
+    First-time and the Stage 3 hold read `wos`, so a `rule-file` row (`wos` `[]`) counts for neither.
 - **Check command (tatertot 2.1; S-54).**
   - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
     `tm_check_run.py` and `tool_check_key.py`) is the check a team's `ZONE_CHECK_CMD` calls after
@@ -1122,14 +1143,21 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`tool-check: clean`). `tm`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
     and it passes (rule 12: a security finding never refuses). `tm`'s 1 (a kept quality error; `tm`'s exit 1 wins over
     4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
-  - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any other code; `tm` is not on `PATH`, times out or
+    `tm`'s 6 (a repository rule covers nothing; `tm`'s precedence is 1, 5, 3, 4, 6, 0) is recorded and passes like 4,
+    provided the report's `covers_nothing` is a non-empty list and it holds no quality `error` finding (1 ranks above
+    6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
+    recorded and printed, and the run passes (rule 12).
+  - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is not on `PATH`, times out or
     fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
-    not one) equal to `tm`'s code; or finding the key or recording raises any exception, the recorder's `ValueError`
+    not one) equal to `tm`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds a quality `error`
+    finding; or finding the key or recording raises any exception, the recorder's `ValueError`
     included. In the cases before the record call nothing is recorded.
-  - **Output** (stdout): on `tm`'s 1 or 4, each `error` finding in report order as
-    `<path>:<line> Reason: <rule> <what> (<kind>)`, then the verdict line `tool-check: passes with security findings
-    only (recorded: <IDs or none new>)` or `tool-check: REFUSED: tm found a quality error (recorded: <IDs or none
-    new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
+  - **Output** (stdout): on `tm`'s 1, 4 or 6, each `error` finding in report order as
+    `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
+    `covers_nothing` entry as `temperare.toml Reason: <rule> covers nothing (rule-file)`; then the verdict line
+    `tool-check: passes with security findings only (recorded: <IDs or none new>)`, `tool-check: REFUSED: tm found a
+    quality error (recorded: <IDs or none new>)` or, on 6, `tool-check: passes with rules that cover nothing
+    (recorded: <IDs or none new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
     `tool-check: REFUSED: the check could not run: <why>`.
   - **The key** the findings are recorded on (`land/findings/<key>.json`): `--wo` when given and non-empty; else the
     work order whose `land/wo` record's tree is the top level; else, in the team's integration folder with a landing
@@ -1230,8 +1258,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
   Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
   `zone_steps` (D491, called, not copied, S-12). When a landing's files include a code-read document (a document under
-  a `[land] code_read_docs` prefix), zone_steps gets the team with no `docs_only_suffixes` and the files without the
-  plain documents (`_code_read_view`), so that document reaches its zone's tests as code does; the plain documents left out
+  a `[land] code_read_docs` prefix), the zones are production's reach joined with the reach of the team with no
+  `docs_only_suffixes` and the files without the plain documents (`_code_read_view`), and zone_steps gets that team
+  and those files (the check slot keeps the real team), so that document reaches its zone's tests as code does, and a
+  plain document still feeds its docs-only zone's reach; the plain documents left out
   of the files reach nothing themselves, but with the suffixes off every tracked document is a naming node in
   `share/codeteam_reaching_tests.py`'s `_nodes`, so a document that names a code-read document can pull in the scripts
   that name it: the view can reach more than code would, never less.
@@ -1256,8 +1286,15 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   back), and also refuses every other document under `docs/design/` or `rules/` (fixed folders, not a setting; read by
   `bin/land_v55/doc_fix_crew_docs.py` `doc_fix_crew_docs(team, paths)`, which returns those crew documents and not the
   code-read ones) with `bin/land_v55/doc_fix_crew_refusal.py` `doc_fix_crew_refusal(facts)`: that is not a finding and
-  the work order does not go back; it is a fix-forward for the file's owner, filed with `finding` after the work order
-  is published; G7 and `comment_only_squash` count
+  the work order does not go back for them; it is a fix-forward for the file's owner, filed with `finding` once the
+  work order has landed under v5.4 (SPEC v5.4:61; doc-fix's facts carry `"v55": False`, as for a team without the
+  setting) and after it is published under v5.5 (SPEC v5.5:92, :119; G8). The refusal also names every file doc-fix
+  left uncommitted (the crew documents, then the rest of the tree's changes) and tells Kong to revert the spec or rule
+  edit and run doc-fix again for the rest. When the tree also holds code, doc-fix prints the code refusal first and the
+  crew refusal after it. The Stage 3 review request (`stage3_request`, v5.4) tells the reviewer the same: revert a
+  refused spec or rule document in the tree, run doc-fix again for the rest, and file the fix-forward with `finding`
+  once the work order has landed (SPEC v5.4:61); G7 and
+  `comment_only_squash` count
   the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
