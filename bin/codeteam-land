@@ -6800,7 +6800,7 @@ def cmd_migrate(team, a):
                 git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), env=env)
                 n += 1
             else:
-                # REVERT_HEAD alone does not say the tree holds nothing: a clean revert whose commit then fails (a
+                # No REVERT_HEAD does not say the tree holds nothing: a clean revert whose commit then fails (a
                 # failing signer, say) leaves none, with its change staged. Only a tree that still matches HEAD never
                 # started.
                 in_progress = (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists()
