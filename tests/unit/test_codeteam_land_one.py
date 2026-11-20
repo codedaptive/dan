@@ -152,7 +152,7 @@ def test_owed_entry_remaining_with_moved_member_reports_cancel_and_requeue(queue
     assert queued.path.exists()
     queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
     err = capsys.readouterr().err
-    assert "first is held: branches moved past their queued tips: second 2222222222 -> 1111111111; land-cancel first, then land first" in err
+    assert "first stays queued: branches moved past their queued tips: second 2222222222 -> 1111111111; land-cancel first, then land first" in err
     assert "did not run to a landing" not in err
 
 
