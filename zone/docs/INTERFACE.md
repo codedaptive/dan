@@ -577,6 +577,31 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   team with a scratch origin: a fast-forward moves; a non-fast-forward, the base and an unlisted branch are refused;
   a stale guard is rewritten).
 
+## bin/codeteam-land: a queued work order whose branch moved (v5.4 Stage 4, `land`, `finding`)
+
+- `land` queues each member's tip, its branch head at that moment. Stage 4 merges those tips and then deletes the
+  branches, so a commit made after queueing would be lost. A member has moved when `refs/heads/<branch>` (its
+  record's `branch`) resolves to a commit other than its queued tip; a record with no branch, or a branch git cannot
+  resolve, is not moved (`share/lane_branch_head.py`, `share/lane_moved_tips.py`, `share/lane_entry_moved.py`).
+- **Stage 4 (`land_entry`):** a current entry reviewed `land` with a moved member is held, not landed: `"hold": true`
+  is written to the entry, each moved member's zone gets one NOTE (`<wo>: its branch moved past the tip queued for
+  landing (<tip 10> -> <head 10>), so its queue entry is held. To land the new commits: land-cancel <wo>, then land
+  <wo>.`), stderr names each moved member as `<wo> <tip 10> -> <head 10>` and `land-cancel <entry wo>, then land
+  <entry wo>`, and it returns REFUSED (5) with nothing merged and no branch deleted (`share/lane_hold_moved.py`,
+  `share/lane_entry_refused.py`).
+- **queue-run (`advance_queue`):** before it picks the next entry or batch, it holds the same way every current,
+  unheld entry reviewed `land` that owes the integration step and has a moved member, so it never enters a batch and
+  the rest of the batch lands (`share/lane_hold_moved_owed.py`). A held entry is not picked again, so the NOTE goes
+  once. The way out is `land-cancel <wo>`, then `land <wo>`. `land-hold` releases the hold, but the next pass holds
+  the entry again.
+- **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
+  whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
+  <wo>, then land <wo>`.
+- **`finding <feature> --wo <wo> ...`** refused with `feature <feature> has no work orders under review (...)` adds
+  `; <wo> is under review in feature <G>` for each `--wo` whose Stage 3 review is pending under another feature
+  (`share/lane_review_features.py`).
+- Tests: `tests/unit/land-moved-tip.py` and the `tests/unit/test_lane_*.py` file of each helper named above.
+
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
 The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The
