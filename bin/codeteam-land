@@ -5043,8 +5043,9 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 def advance_queue(team: Team) -> bool:
     """One step of queue-run, its identity retained for the runner's restart notice. The queue is taken in priority
     order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). A
-    ready entry whose members' branches moved past their queued tips is held first (lane_hold_moved), so it is not
-    taken and the rest of a batch lands. The first ready entry queued without the owed integration step lands alone under Lock (ready_batch). Otherwise every
+    ready owed entry whose members' branches moved past their queued tips is held first (lane_hold_moved), so it is
+    not taken and the rest of its batch lands. The first ready entry queued without the owed integration step lands
+    alone under Lock (ready_batch). Otherwise every
     ready entry that owes it goes to queue_batch as one batch, in that order: its integration step once, then Stage 4.
     On a failure, the entries whose diff holds code on the failure's path, from the run's record, go back to their
     zones and the rest land (rule 13, D554).
@@ -5059,8 +5060,10 @@ def advance_queue(team: Team) -> bool:
             return False
         retry_zone_moves(team)
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
-        for p, entry in queued.items():  # held here, so ready_batch leaves a moved entry and the rest of a batch lands
-            if not entry.get("hold") and entry.get("review") == "land":
+        # A moved owed entry is held here, so ready_batch leaves it out and the rest of its batch lands; an entry that
+        # lands alone meets the same check in land_entry.
+        for p, entry in queued.items():
+            if not entry.get("hold") and entry.get("review") == "land" and entry.get("integration") == "owed":
                 lane_hold_moved(team, p, entry, entry_members(entry), zone_session, lane_branch_head)
         priorities = queue_priorities(team, queued)
         alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
