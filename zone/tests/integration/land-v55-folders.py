@@ -477,5 +477,15 @@ def test_wo_cut_git_uses_git_even_when_v55_is_enabled():
         assert calls == [] and not (team.dir / "jj-config.toml").exists()
 
 
+def test_wo_cut_git_saves_the_callers_record_keys_in_its_one_save():
+    with fixture() as (team, calls):
+        saves, save = [], team.save_wo
+        team.save_wo = lambda rec: (saves.append(dict(rec)), save(rec))[1]
+        cl.wo_cut_git(team, "app", "w", record={"migrated": "v2 reland", "reland_of": "1" * 40})
+        assert len(saves) == 1, saves
+        assert (saves[0]["migrated"], saves[0]["reland_of"]) == ("v2 reland", "1" * 40), saves[0]
+        assert (team.wo("w")["migrated"], team.wo("w")["reland_of"]) == ("v2 reland", "1" * 40)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
