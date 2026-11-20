@@ -1103,9 +1103,9 @@ def cmd_test_one(args):
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
     the root; an owned file runs only if it is a test by name or a script in a repo test
-    folder of this run's group, and each run happens once. With CODETEAM_OWNS empty or
-    unset, the root is refused (exit 2) rather than passing with no tests or running the
-    whole repo.
+    folder of this run's group, and each run happens once (the pytest files it names run one process per folder; a
+    repeated basename runs alone). With CODETEAM_OWNS empty or unset, the root is refused (exit 2) rather than
+    passing with no tests or running the whole repo.
     With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip; kinds_mode), the run selects its group's tests by name
     (Bob's V55-25 item 1): pytest loads codeteam_kinds_pytest with --codeteam-kind=<group>, from codeteam's share
     folder put first on the children's PYTHONPATH, and runs only the tests under a folder named the group; a test
@@ -1117,6 +1117,10 @@ def cmd_test_one(args):
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
     CODETEAM_LANDING, CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
     MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
+    The pytest files planned (a .py given as DIR or owned) run as one pytest process per folder's files, at that folder's
+    first file's place, with --continue-on-collection-errors when a process has two or more files; a file whose basename
+    is already in its folder's batch runs alone; a folder, script or .sh is a process of its own. Each
+    that counts ends with one ok or FAIL line carrying its wall seconds (a pytest run that ran no test prints neither).
     Exit 1 if any test failed, else 0. The paths, the children's command and environment, and the run and its
     report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
