@@ -22,3 +22,8 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 - A repeat on unchanged code is answered from its record without queueing.
 - Interface: `INTERFACE.md`. How the queue works: `build-queue.md`. Its decisions are 134-160 in
   `v2/DECISIONS.md`, and its acceptance results are in `v2/RESULTS.md` (Bob's orders #1243, point 3).
+
+## Zone moves after a publish
+
+- A zone whose move onto base failed, a divergent squash included, stays listed for retry and is moved again at each
+  queue-run pass until it moves; the orchestrator hears of each failure once, and again only when the error changes.

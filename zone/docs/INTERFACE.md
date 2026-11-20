@@ -1268,6 +1268,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
     --since-approval`.
+  - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
+    `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`, `"requests"`) and the
+    failed ones (a `Divergent` squash included) as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
+    `retry_zone_moves(team)` moves them again at each queue-run pass; a moved zone leaves the record, and an empty
+    record is removed. A failure prints `zone/<zone>: failed: <error>` and sends the orchestrator `NOTE move of
+    zone/<zone> failed: <error>` once per zone and failure: a pass whose failure equals the record's value is silent.
+    When the moves raise after a publish, `publish_landing` replaces the record with `"failed-after-publish"` for every
+    zone with a folder.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`

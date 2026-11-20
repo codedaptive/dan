@@ -1,0 +1,70 @@
+"""Failed zone moves remain visible and only new failures are reported."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
+
+import pytest
+
+loader = importlib.machinery.SourceFileLoader("cl_move_zones_test", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+    loader.exec_module(cl)
+ZoneMove = cl.codeteam_jj.ZoneMove
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    (tmp_path / "zwt/a").mkdir(parents=True)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(), c=lambda key, default: default)
+    jj = SimpleNamespace(squash_out=Mock(return_value="change"), move_zones=Mock())
+    monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
+    return team, jj
+
+
+def test_failed_zone_stays_in_moves_record(setup):
+    team, jj = setup
+    jj.move_zones.return_value = {"zone/a": ZoneMove("failed", {}, None, None, "divergent squash: two commits")}
+    cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
+    path = team.dir / "v55-moves.json"
+    assert path.is_file(), "failed zone must remain listed for retry"
+    assert json.loads(path.read_text()) == {"a": "failed: divergent squash: two commits"}
+
+
+def test_same_failure_notifies_and_prints_once(setup, capsys):
+    team, jj = setup
+    jj.move_zones.return_value = {"zone/a": ZoneMove("failed", {}, None, None, "divergent squash: two commits")}
+    for _ in range(2):
+        cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
+    assert team.notify.call_args_list == [call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")]
+    assert capsys.readouterr().out.splitlines() == ["zone/a: failed: divergent squash: two commits"]
+
+
+def test_changed_failure_sends_second_note_and_prints(setup, capsys):
+    team, jj = setup
+    jj.move_zones.side_effect = [
+        {"zone/a": ZoneMove("failed", {}, None, None, "divergent squash: two commits")},
+        {"zone/a": ZoneMove("failed", {}, None, None, "jj rebase exited 1: boom")},
+    ]
+    for _ in range(2):
+        cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
+    assert team.notify.call_args_list == [
+        call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits"),
+        call("orc", "NOTE", "move of zone/a failed: jj rebase exited 1: boom"),
+    ]
+    assert capsys.readouterr().out.splitlines() == [
+        "zone/a: failed: divergent squash: two commits", "zone/a: failed: jj rebase exited 1: boom",
+    ]
+    path = team.dir / "v55-moves.json"
+    assert path.is_file(), "latest failure must remain listed for retry"
+    assert json.loads(path.read_text()) == {"a": "failed: jj rebase exited 1: boom"}
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
