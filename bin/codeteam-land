@@ -3118,8 +3118,8 @@ def stage3_request(team: Team, items: list[dict]) -> str:
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
                               *landed, *seen])
         line = (f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
-                f"codeteam-land {team.manifest} reviewed {row['wo']}; your earlier findings on feature "
-                f"{row['feature']}: codeteam-land {team.manifest} findings {row['feature']}")
+                f"codeteam-land {team.manifest} reviewed {row['wo']}; your latest verdict and findings on it: "
+                f"codeteam-land {team.manifest} findings {row['wo']} --by {row['recipient']}")
         if row.get("with"):
             others = ", ".join(f"{o['wo']} (zone {o['zone']}, tip {o['tip'][:10]})" for o in row["with"])
             whole = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"],
@@ -3493,7 +3493,11 @@ def all_findings(team):
 
 def cmd_findings(team, a):
     """The findings of one feature or published change, or all of them, with --open and --zone filters; under
-    [land] v55 the listing of all of them also holds the findings Kong sent back and has not approved since."""
+    [land] v55 the listing of all of them also holds the findings Kong sent back and has not approved since. With --by,
+    one session's latest verdict on the work order or change, then its findings there (findings_by)."""
+    if getattr(a, "by", None):
+        findings_by(team, a)
+        return
     key = findings_key(team, a.feature)
     items = filtered_findings(load_findings(team, key) if key else list(all_findings(team)), a)
     # A named feature or change has no sent-back findings of its own.
@@ -7080,6 +7084,7 @@ def main(argv):
     p.add_argument("--open", action="store_true")
     p.add_argument("--zone")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--by", metavar="session")
     p = sp.add_parser("findings-count"); p.add_argument("--zone"); p.add_argument("--until")
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("tool-check"); p.add_argument("paths", nargs="*")

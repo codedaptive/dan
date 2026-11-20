@@ -66,7 +66,7 @@ def test_keep_moved_approval_not_kept_requests_review(state, capsys):
     team.notify.assert_called_once_with(
         "Kong", "REQUEST",
         "webchange of zone/web changed in the move onto main; review it: codeteam-land team.toml show webchange "
-        "--since-approval; your earlier findings on it: codeteam-land team.toml findings webchange",
+        "--since-approval; your latest verdict and findings on it: codeteam-land team.toml findings webchange --by Kong",
         fresh=True,
     )
     assert capsys.readouterr() == ("", "")
@@ -83,7 +83,7 @@ def test_keep_moved_approval_jj_error_requests_review(state, capsys):
     team.notify.assert_called_once_with(
         "Kong", "REQUEST",
         "webchange of zone/web changed in the move onto main; review it: codeteam-land team.toml show webchange "
-        "--since-approval; your earlier findings on it: codeteam-land team.toml findings webchange",
+        "--since-approval; your latest verdict and findings on it: codeteam-land team.toml findings webchange --by Kong",
         fresh=True,
     )
     assert capsys.readouterr() == ("", "")
@@ -100,7 +100,7 @@ def test_keep_moved_approval_no_approval_requests_review(state, capsys):
     team.notify.assert_called_once_with(
         "Kong", "REQUEST",
         "webchange of zone/web changed in the move onto main; review it: codeteam-land team.toml show webchange "
-        "--since-approval; your earlier findings on it: codeteam-land team.toml findings webchange",
+        "--since-approval; your latest verdict and findings on it: codeteam-land team.toml findings webchange --by Kong",
         fresh=True,
     )
     assert capsys.readouterr() == ("", "")

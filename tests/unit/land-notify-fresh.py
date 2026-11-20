@@ -72,9 +72,8 @@ def test_stage3_request_names_each_features_findings(monkeypatch):
     ]
     monkeypatch.setattr(cl, "landed_refs", lambda team, repo: ["refs/heads/landing"])
     text = cl.stage3_request(team, rows)
-    assert "; your earlier findings on feature feature-alpha: codeteam-land team.toml findings feature-alpha" in text
-    assert "; your earlier findings on feature feature-beta: codeteam-land team.toml findings feature-beta" in text
-    assert "verdict" not in text
+    assert "; your latest verdict and findings on it: codeteam-land team.toml findings wo-one --by Kong" in text
+    assert "; your latest verdict and findings on it: codeteam-land team.toml findings wo-two --by Kong" in text
 
 
 @pytest.fixture
