@@ -68,7 +68,7 @@ class FakeRuntime:
         return True
 
     def start(self, s, st, resume=False):
-        # The fields scheduler.py's Runtime.start writes into the new start's record; its clearing of
+        # Some of the fields scheduler.py's Runtime.start writes into the new start's record; its clearing of
         # wake_requested is what keeps the resume to one start (test_v2's
         # KilledStartTests.test_start_clears_wake_request checks that on the real Runtime.start).
         self.starts.append((s.key, resume))
