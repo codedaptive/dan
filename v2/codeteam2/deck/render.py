@@ -15,6 +15,7 @@ import math
 from .build_shown import build_shown
 from .class_chips import class_chips
 from .job_strip import job_strip
+from .savings_panel_rows import savings_panel_rows
 from .teams_chips import teams_chips
 
 SPARK = "▁▂▃▄▅▆▇█"
@@ -477,6 +478,11 @@ def _halted(teams, width):
     return _box(_c("halted", "dim bold"), rows, width) if rows else []
 
 
+def _savings(days, width):
+    rows = savings_panel_rows(days, width - 4)
+    return _box(_c("tokens saved (upper bound)", "dim bold"), [_pad(r, width - 4) for r in rows], width) if rows else []
+
+
 def _model(s):
     model = str(s.get("model") or "?").removeprefix("claude-")
     if model.startswith("opus-"):
@@ -886,7 +892,7 @@ def _join(left, right, left_width, right_width):
             + _pad(right[i] if i < len(right) else [], right_width) for i in range(max(len(left), len(right)))]
 
 
-def _left(teams, current_team, current, now, width, two_across, motion, flash):
+def _left(teams, current_team, current, now, width, two_across, motion, flash, savings=None):
     order = [t for t in teams if t.get("state") != "HALTED" and (t.get("state") == "up" or t.get("sessions"))]
     order.sort(key=lambda t: t is not current_team)
     box_width = (width - 1) // 2 if two_across else width
@@ -900,6 +906,7 @@ def _left(teams, current_team, current, now, width, two_across, motion, flash):
     else:
         rows = sum(boxes, [])
     rows += _halted(teams, width)
+    rows += _savings(savings, width)
     return rows
 
 
@@ -978,7 +985,7 @@ def render(snap: dict, width: int, *, cursor=0, expanded=None, all_agents=False,
     # A 53-column dock plus one separator leaves 66 columns for teams at width 120;
     # wider screens give the additional space to the team boxes.
     left_width, right_width = (width - 54, 53) if width >= 120 else (width, width)
-    left = _left(teams, team, session, now, left_width, width >= 180, motion, flash)
+    left = _left(teams, team, session, now, left_width, width >= 180, motion, flash, snap.get("savings"))
 
     def focus(room):
         return _focus(session, team, now, right_width, is_expanded, room, motion) if session is not None else []
