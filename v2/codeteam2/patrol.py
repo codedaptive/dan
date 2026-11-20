@@ -21,6 +21,7 @@ from .own_work_time import own_work_time
 from .patrol_landing import patrol_landing
 from .patrol_squash_held import patrol_squash_held
 from .patrol_stalled_waits import patrol_stalled_waits
+from .queue_refusals import queue_refusals
 from .team_idle import team_idle
 from .work_order_records import work_order_records
 
@@ -33,8 +34,9 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 
 STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
 REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
-WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",      # findings that wake the
-         "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD", "STALLED WAIT")      # orchestrator
+WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
+         "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD",
+         "LANDING REFUSED", "STALLED WAIT")      # findings that wake the orchestrator
 
 
 # Free space on the machine's data volume, every team's builds and shells on it (moot #3885, 2026-11-11: it filled
@@ -219,6 +221,10 @@ def findings(team, status, st, store, now=None):
     flags += patrol_stalled_waits(t, tj["lanes"], records, held, landing, now)
     try:
         flags += waiting_reviews(t.root / "land", now)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        flags += queue_refusals(t.root / "land", now)
     except Exception:      # a patrol never fails on one check
         pass
     try:

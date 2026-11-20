@@ -31,8 +31,6 @@ class _V55Team(Protocol):
 class _Plan:
     """What cmd_init does differently for a v55 team; truthy, so cmd_init can test the plan itself."""
 
-    tiers = ["design"]
-
     def __init__(self, t: _V55Team, base_checked: bool) -> None:
         self._t = t
         self.base_checked = base_checked

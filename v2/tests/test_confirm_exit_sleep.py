@@ -39,6 +39,15 @@ def test_sleep_cancels_exit_and_holds_background_work():
     assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
 
 
+def test_agents_resume_cancels_exit_and_holds_background_work():
+    # The missing-agent check's resume never ends background work (work order start-agent-check).
+    keys, rec, logs = confirm("agents")
+    assert keys == ["esc"]
+    assert rec["stopping_at"] is None
+    assert rec["bg_until"] == NOW + 600
+    assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
+
+
 def test_asked_exit_stops_background_work():
     keys, _, logs = confirm("asked")
     assert keys == ["enter"]
