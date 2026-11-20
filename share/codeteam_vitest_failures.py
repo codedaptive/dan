@@ -7,7 +7,8 @@ are stripped first, since a log written from a terminal keeps them between every
 
 import re
 
-_CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+# Every CSI parameter byte (0x30-0x3F: digits and : ; < = > ?), so no colour code is left between tokens (zone #6070).
+_CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _SUMMARY = re.compile(r"^\s*FAIL\s+(?:\S+\s+)?(\S+\.[A-Za-z0-9]+)(?:( > .+)| \[ .* \])?$")
 
 

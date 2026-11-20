@@ -17,7 +17,8 @@ land-change and land-verdict land, publish and move the zones in jj.
 Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
-squash, or sends its findings back to the zone (§7.3-7.4). An approval holds at a later commit of the change while
+squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
+change's current commit, holding the paths of the zone whose squash it is. An approval holds at a later commit of the change while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
 (kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
@@ -46,7 +47,8 @@ zone, and lands the rest again and publishes them at once, with no second G7. A 
 the batch goes to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward in
 the zone that owns the failing test; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
-commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder;
+commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
+holds a change's squash is zone_for_squash's, which land-change, the batch landing, send-back and fix-folder share;
 land-change also holds the zone's ZIT lock while it lands.
 
 Orc is a zone here too (SPEC v5.5 §2): its folder zwt/orc holds the whole repository, and the mail a zone's
@@ -93,10 +95,10 @@ FILES = (
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
     "wo_cut_folder", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "zit_slow_tests", "slow_squash_request",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined",
     "cmd_squash", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
-    "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval", "cmd_send_back",
+    "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
@@ -108,7 +110,7 @@ FILES = (
     "squash_hunks", "publish_batch",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "keep_moved_approval",
     "retry_zone_moves",
-    "v55_zones", "zone_coordinator", "v54_orc_refusal",
+    "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
     "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings",
@@ -116,9 +118,9 @@ FILES = (
     "cmd_tool_check", "tm_check_run", "tool_check_key",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
-    # guarded positions (S-1)
+    # guarded positions (S-1), and keep-sync, which moves none of them
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
-    "cmd_accept_positions",
+    "cmd_accept_positions", "cmd_keep_sync",
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
