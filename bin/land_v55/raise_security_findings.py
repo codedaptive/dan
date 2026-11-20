@@ -33,8 +33,9 @@ def raise_security_findings(team: Team, rec: dict) -> None:
 
 
 def _security_findings(guard: Path) -> list[dict]:
-    """The findings of kind security in every reviews entry of the guard file, in order; [] for a missing or unreadable
-    file, text that is not JSON, and any part not of the shape {"reviews": [{"findings": [{...}]}]}."""
+    """The findings of kind security in every reviews entry of the guard file, in order. [] for a missing or unreadable
+    file, text that is not JSON, or a root or `reviews` not of the shape {"reviews": [...]}; a review or finding not
+    of the shape {"findings": [{...}]} is skipped."""
     try:
         data = host.json.loads(guard.read_text())
     except (OSError, ValueError):

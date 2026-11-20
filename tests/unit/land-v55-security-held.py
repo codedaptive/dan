@@ -248,7 +248,9 @@ def test_failed_filing_stays_held_while_other_lines_file(unit, monkeypatch, caps
     errors = capsys.readouterr().err.splitlines()
     assert len(errors) == 1 and "filing failed" in errors[0]
     assert held_rows(unit.held) == [original[0]]
-    assert any(row["where"] == "src/b.py:4" for row in findings(unit.team))
+    assert [(row["where"], row["what"]) for row in findings(unit.team) if row["state"] == "open"] == [
+        ("src/b.py:4", "unsafe input"),
+    ]
     assert any(call.args[1] == "REQUEST" and "src/b.py:4" in call.args[2]
                for call in unit.team.notify.call_args_list)
 

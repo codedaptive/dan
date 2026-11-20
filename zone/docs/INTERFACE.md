@@ -934,18 +934,21 @@ environment. The command or Makefile determines what is actually checked. A stoc
 takes the path arguments (one that works per crate or package maps the paths itself); a finding (non-zero exit) fails
 the check, so the test run is refused.
 
-The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
+The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`). The file holds the top-level keys
+`checks`, `whole`, `grants`, `log`, `reviews` and `spent`; the last two, and the review entries in `grants` and `log`,
+are described under "Change reviews in the guard file" below. A check result is keyed by tree hash, normalized
 `DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
 at the root; a stored result without a command is not reused. Only a clean result is reused; a check on another tree drops it, and a check of the same scope with another command replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
 **Change reviews in the guard file.** `<git-dir>/codeteam-test-guards.json` also holds the following, all optional so
-older files load. `"reviews"` is a list appended by cli's change-reviewer PostToolUse hook, one entry per change review:
+older files load. `"reviews"` is a list appended by cli's change-reviewer PostToolUse hook, one entry per change review
+that returns a verdict:
 `{"unit": str, "review": "counted"|"join"|"resume", "verdict": "PASS"|"FAIL", "security": bool, "findings": list,
-"time": ISO-8601}`, with `unit` whitespace-collapsed. Each finding is `{"where": "file:line", "reason": str, "kind":
-str|null, "text": str}`; a finding of kind `security` also has `"severity"` (1, 2 or 3) and `"owner"` (the worktree's
-zone). A PASS has `"findings": []`. `security` is true on a FAIL whose every finding is of kind `security`, else false;
-such a FAIL never counts. Review grants live in the `"grants"` map under the key `review <unit>`; each grant appends `{"time", "key",
+"time": ISO-8601}`, with `unit` whitespace-collapsed. Each finding is `{"where": "file:line"|"", "reason": str, "kind":
+str|null, "text": str}`, `kind` in lower case; a finding of kind `security` also has `"severity"` (1, 2 or 3) and
+`"owner"` (the worktree's zone). A PASS has `"findings": []`. `security` is true on a FAIL with
+at least one finding and every finding of kind `security`, else false; such a FAIL never counts. Review grants live in the `"grants"` map under the key `review <unit>`; each grant appends `{"time", "key",
 "reason", "by"}` to `"log"`, where `by` is `CODETEAM_SESSION`, else `?`. Spends live in the top-level `"spent"` map
 under the same key: cli's PreToolUse hook adds 1 when it lets a counted review past the limit and logs `{"time", "key",
 "spent": true}`. zone-tool reads both maps and saves them as loaded; of the review fields it changes only `"grants"` and `"log"`. Writers re-read the file, then replace it
@@ -968,10 +971,33 @@ counted)`; under each FAIL its findings, each as `| <where> Reason: <reason>[ Ki
 <zone>]` (severity and owner for kind `security`) with its text lines below; then the unit's grants (time, `by`,
 reason) and spends (time) in log order. PASS reviews are not printed, and review entries never change test-status's
 exit code. A guard file that cannot be found, is not a JSON object, or holds entries that are not objects prints only
-what it can (entries that are not objects are skipped). Under v5.5 the landing tool raises and files each security
-finding shown (see "Security findings outlive the request folder" under `bin/codeteam-land: the review after each
-publish`); under v5.4 the coordinator files each with `codeteam-land <m> finding <landing> --kind security` while the
+what it can (entries that are not objects are skipped). Under v5.5 the landing tool raises each security finding when
+its request folder is removed, and files a joined folder's findings on the zone's next publish (see "Security findings
+outlive the request folder" under `bin/codeteam-land: the review after each publish`); under v5.4 the coordinator files each with `codeteam-land <m> finding <landing> --kind security` while the
 worktree exists.
+
+**The review-limit hook (cli's).** `share/claude-hooks/review-limit.py`, with its `review_limit_*.py` modules beside it,
+is cli's PreToolUse and PostToolUse hook on `Agent` and `Task` calls whose `subagent_type` is `change-reviewer`; other
+calls pass untouched. It reads the brief's first `Unit: <name>` line (whitespace collapsed) and a `Review: join` or
+`Review: resume` line; without one the review is `counted`. It finds the guard file through `git rev-parse` in the
+hook's `cwd`. Any unexpected error, or a module that fails to import, gives no output and exit 0.
+- **Before the review (PreToolUse).** A brief with no `Unit:` line, or an empty one, is refused, inside a git
+  repository or not, with a message naming the `Unit:` and `Review:` lines. A counted review is refused when the
+  unit's counted FAILs number 3 or more and its grants are not more than its spends, with a message that begins `third
+  FAIL on <unit>: return the findings to the coordinator;`, says `zone-tool grant <worktree> review <unit> --reason
+  <why>` allows one more, and points to `Review: join` and `Review: resume`. With an unused grant at the limit, the hook
+  spends it (re-reading the file, adding 1 to `spent["review <unit>"]` and logging `{"time", "key", "spent": true}`)
+  and lets the review run; when the spend cannot be written, the review is refused with the same message. Join and
+  resume reviews, and counted reviews under the limit, are never refused and spend nothing.
+- **After the review (PostToolUse).** It reads the reviewer's report (a backgrounded call has none) and takes the
+  verdict from the first line starting with `PASS`, `PASS WITH FINDINGS` (recorded as `PASS`) or `FAIL`, ignoring
+  markdown and a leading `Verdict:`. A return with no verdict is not recorded or counted. On a FAIL it reads each
+  finding as the paragraph ending at its `Reason:` line, with `Kind:` and `Severity:` on that line or on lines of their
+  own just after it, and sets `security` as above. It appends the entry to `"reviews"`; a guard file that is not a JSON
+  object, or whose `reviews`, `spent` or `log` has the wrong type, is left as it is and nothing is recorded. When a
+  counted, non-security FAIL leaves the unit at or past the limit with no unused grant, the hook tells the lead the unit `is
+  closed to further review: stop and return its findings to the coordinator`, naming the same `zone-tool grant`
+  command.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);

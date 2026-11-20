@@ -56,6 +56,28 @@ def test_review_grants_increment_and_log_each_grant(zt, tmp_path, guards):
     ]
 
 
+def test_review_grant_defaults_non_object_grants(zt, tmp_path, guards):
+    guards.write_text(json.dumps({"grants": 5}))
+    assert zt._guards_load(tmp_path)["grants"] == {}
+    assert zt.cmd_grant([str(tmp_path), "review", "u", "--reason", "why"]) == 0
+    data = json.loads(guards.read_text())
+    assert data["grants"] == {"review u": 1}
+    assert data["log"] == [
+        {"time": "2026-11-20T12:00:00+00:00", "key": "review u", "reason": "why", "by": "Coord"},
+    ]
+
+
+def test_review_grant_defaults_non_list_log(zt, tmp_path, guards):
+    guards.write_text(json.dumps({"log": "x"}))
+    assert zt._guards_load(tmp_path)["log"] == []
+    assert zt.cmd_grant([str(tmp_path), "review", "u", "--reason", "why"]) == 0
+    data = json.loads(guards.read_text())
+    assert data["grants"] == {"review u": 1}
+    assert data["log"] == [
+        {"time": "2026-11-20T12:00:00+00:00", "key": "review u", "reason": "why", "by": "Coord"},
+    ]
+
+
 def test_review_grant_message(zt, tmp_path, guards, capsys):
     assert zt.cmd_grant([str(tmp_path), "review", "u", "--reason", "why"]) == 0
     assert capsys.readouterr().out == f"granted one more review of u in {tmp_path.resolve()}: why\n"

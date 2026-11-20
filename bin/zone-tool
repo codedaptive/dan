@@ -1579,13 +1579,17 @@ GUARD_FILE = "codeteam-test-guards.json"
 def _guards_load(root):
     """The guard file with every key present: a loaded object's keys over the defaults, so a file that holds only the
     hook's keys ("reviews", "spent") still has "checks", "whole", "grants" and "log". A missing or unreadable file,
-    or one that is not a JSON object, gives the defaults. Built fresh each call: callers mutate the result."""
+    or one that is not a JSON object, gives the defaults, and so does each of those keys whose value is not of its
+    default's kind (an object for checks, whole, grants and spent; a list for log and reviews). Built fresh each
+    call: callers mutate the result."""
     defaults = {"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [], "spent": {}}
     try:
         loaded = json.loads((git_dir(root) / GUARD_FILE).read_text())
     except (OSError, ValueError):
         return defaults
-    return {**defaults, **loaded} if isinstance(loaded, dict) else defaults
+    if not isinstance(loaded, dict):
+        return defaults
+    return {**loaded, **{k: loaded[k] if isinstance(loaded.get(k), type(v)) else v for k, v in defaults.items()}}
 
 
 def _guards_save(root, g):
