@@ -13,7 +13,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     the refused path above) and `land-verdict <change> fail` puts integration back on the record's base.
     Published, §9 follows: the findings and slow-tests follow-ups the change fixes are closed, then those of every
     earlier published change whose entry is still in FIXES_FILE (_close_fixes; a failure to close is one stderr line
-    and the publish goes on), each zone that reach names for the changed list from the record's base, other than the
+    and the publish goes on), the security findings held for the publishing zone are filed on the change
+    (file_held_findings; anything it raises is one stderr line and the publish goes on), each zone that reach names for the changed list from the record's base, other than the
     publishing one, gets a NOTE at its coordinator (a failure of reach is one stderr line), and the reviewers after
     publish are asked to read it (ask_review, which never raises); then the zones move. The publish stands
     when the zone moves raise: every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1.
@@ -37,6 +38,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
     _close_fixes(team, rec["change_id"])
+    try:
+        host.file_held_findings(team, rec["zone"], rec["change_id"], target)
+    except Exception as e:
+        print(f"held security findings of zone {rec['zone']} not filed: {e}", file=host.sys.stderr)
     try:
         zones = host.reach(team, folder, rec["changed"], base=rec["base"])
     except Exception as e:

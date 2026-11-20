@@ -69,9 +69,13 @@ entry, drop_fixes) and asks the reviewers after publish (owners) to read the cha
 them. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
 prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
-the coordinator: rule 12), change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
+the coordinator: rule 12; new_change_finding builds and stores the record), change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
 violations the change added, with the [layers] order from the team manifest at each commit (manifest_at; the disk
 copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order).
+The security findings in a request folder's guard file
+are raised to the orchestrator as the folder is removed (raise_security_findings, called by remove_joined,
+folder-remove and wo-retire); a joined folder's are held in SECURITY_HELD_DIR until the zone's next squash publishes,
+when file_held_findings files them on that change through new_change_finding and security_fix_forward.
 record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, a security finding open
 and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
 rule-file row, so findings-count counts them with the reviewers'. The
@@ -117,6 +121,7 @@ FILES = (
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
     "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings",
+    "new_change_finding", "raise_security_findings", "file_held_findings",
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)

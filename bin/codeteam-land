@@ -2369,6 +2369,7 @@ def cmd_wo_retire(team, a):
     if tip:
         git(team.repo, "update-ref", f"refs/archive/wo/{a.wo}", tip)
     if tree.is_dir():
+        raise_security_findings(team, rec)
         # --force for git only on ours: git's own refusal backs the check up (Kong F-1: untracked files were dropped)
         r = git(team.repo, "worktree", "remove", *(["--force", "--force"] if a.force else []), str(tree), check=False)
         if r.returncode:

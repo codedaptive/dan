@@ -15,3 +15,8 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
+# Security findings of joined request folders, held per zone (<zone>.jsonl) from the folder's removal until the zone's
+# next squash publishes and files them (SPEC tatertot stage 4 §4.2).
+SECURITY_HELD_DIR = "security-held"
+# The review guard file in a request folder's git dir; its "reviews" entries carry the reviewers' findings.
+GUARD_FILE = "codeteam-test-guards.json"
