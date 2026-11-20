@@ -41,8 +41,8 @@ RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccac
 SCCACHE_CACHE_SIZE = "80G"   # one machine-wide cache, as temperare's (Bob 2026-11-11)
 ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/tensile.toml tool-check"   # tm in the check slot from day one (creator #7261; rules in temperare.toml)
 
-# The crate graph (mission, Layout): procio and checks depend on nothing; receipts and runners build on them; cli on
-# all. The designer refines the cut before the first orders.
+# The crate graph (S-76): procio and checks use nothing; receipts uses checks; runners uses procio, checks and
+# receipts; cli (bin tn) uses all. No cycle. The orchestrator owns the root, docs and make accept (Done).
 [[lanes]]
 name = "procio"
 path = "crates/procio"
@@ -66,14 +66,14 @@ job = "runners: runs each declared check as a program through procio, the first 
 [[lanes]]
 name = "cli"
 path = "crates/cli"
-job = "cli: the tn command, its arguments, plain and --json output with the next step last, fixed exit codes, safe to repeat, built on the other crates; and the acceptance drive (make accept)."
+job = "cli: the tn command, its arguments, plain and --json output with the next step last, fixed exit codes, safe to repeat, built on the other crates."
 
 [[assistants]]
 name = "Nagatha"
 agent = "integration-builder"
 model = "gpt-6.1-sol(high)"   # as temperare's
 effort = "high"
-job = "Builder: owns the shared build files and the integration tests, and the acceptance run (make accept)"
+job = "Builder: owns the shared build files and the integration tests"
 tier = "integration"
 permission_mode = "bypassPermissions"
 
