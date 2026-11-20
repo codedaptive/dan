@@ -1,4 +1,5 @@
 import copy
+from pathlib import Path
 
 from test_deck import find_box, render_snapshot, row_text
 from codeteam2.deck import render
@@ -8,6 +9,21 @@ TASKS = [
     {"id": "2", "subject": "Review the panel", "status": "in_progress"},
     {"id": "3", "subject": "Publish the panel", "status": "pending"},
 ]
+
+GOLDEN = Path(__file__).resolve().parent / "deck_golden_milestones_120.txt"
+
+
+def milestones_snapshot():
+    """render_snapshot() with milestones on alpha (up), beta (down, its one session removed so it has no team box)
+    and gamma (HALTED), covering all four glyphs."""
+    snap = render_snapshot()
+    alpha, beta, gamma = snap["teams"]
+    alpha["milestones"] = copy.deepcopy(TASKS) + [{"id": "4", "subject": "Archive the old box", "status": "deleted"}]
+    beta["sessions"] = []
+    beta["milestones"] = [{"id": "1", "subject": "Wire the guard", "status": "in_progress"},
+                          {"id": "2", "subject": "Land the guard", "status": "pending"}]
+    gamma["milestones"] = [{"id": "1", "subject": "Halt cleanly", "status": "completed"}]
+    return snap
 
 
 def box_lines(texts, title):
@@ -75,3 +91,9 @@ def test_no_milestones_key_renders_the_same_as_empty_lists_and_shows_no_panel():
     without = render.render(snap, 120)
     assert without == render.render(empty, 120)
     assert "milestones" not in "\n".join(row_text(row) for row in without)
+
+
+def test_the_render_at_120_with_milestones_matches_the_golden_file():
+    assert GOLDEN.exists(), f"{GOLDEN} is missing: the coder writes it from the finished render"
+    got = "\n".join(row_text(row) for row in render.render(milestones_snapshot(), 120)) + "\n"
+    assert got == GOLDEN.read_text(encoding="utf-8")
