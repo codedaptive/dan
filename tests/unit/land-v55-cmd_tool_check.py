@@ -129,5 +129,106 @@ def test_stderr_tail_is_limited_to_last_twelve_lines(setup, capsys):
     assert all(f"line-{i}" in out for i in range(3, 15))
 
 
+def test_exit_six_records_and_prints_findings_and_uncovered_rules(setup, capsys):
+    report = '{"exit":6,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"},{"severity":"error","path":"app/b.py","line":null,"rule":"s1","what":"leak","kind":"security"}],"covers_nothing":[{"rule":"empty1"},{"rule":"empty2"}]}'
+    setup.args.wo = "wo-123"
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    setup.recorder.return_value = ["W#1", "W#2"]
+    def key_before_recording(team, top, wo):
+        setup.recorder.assert_not_called()
+        return "W"
+    setup.key.side_effect = key_before_recording
+
+    assert invoke(setup) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "app/a.py:7 Reason: q1 bad (quality)",
+        "app/b.py Reason: s1 leak (security)",
+        "temperare.toml Reason: empty1 covers nothing (rule-file)",
+        "temperare.toml Reason: empty2 covers nothing (rule-file)",
+        "tool-check: passes with rules that cover nothing (recorded: W#1, W#2)",
+    ]
+    setup.key.assert_called_once_with(setup.team, setup.top, "wo-123")
+    setup.recorder.assert_called_once_with(setup.team, report, "W")
+
+
+def test_exit_six_does_not_print_warnings(setup, capsys):
+    report = '{"exit":6,"findings":[{"severity":"warning","path":"app/w.py","line":4,"rule":"w1","what":"warn","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}'
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    assert invoke(setup) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tool-check: passes with rules that cover nothing (recorded: W#1)",
+    ]
+    setup.recorder.assert_called_once_with(setup.team, report, "W")
+
+
+def test_exit_six_with_no_new_recorded_ids(setup, capsys):
+    report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"empty"}]}'
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    setup.recorder.return_value = []
+    assert invoke(setup) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tool-check: passes with rules that cover nothing (recorded: none new)",
+    ]
+    setup.recorder.assert_called_once_with(setup.team, report, "W")
+
+
+@pytest.mark.parametrize("report", [
+    '{"exit":6,"findings":[]}',
+    '{"exit":6,"findings":[],"covers_nothing":[]}',
+], ids=["missing", "empty"])
+def test_exit_six_without_uncovered_rules_cannot_run(setup, capsys, report):
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    assert invoke(setup) == 2
+    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
+    setup.key.assert_not_called()
+    setup.recorder.assert_not_called()
+
+
+def test_exit_one_null_line_prints_without_colon(setup, capsys):
+    report = '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"q1","what":"bad","kind":"quality"}]}'
+    setup.tm.return_value = SimpleNamespace(returncode=1, stdout=report, stderr="")
+    assert invoke(setup) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "app/a.py Reason: q1 bad (quality)",
+        "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
+    ]
+
+
+def test_exit_one_prints_uncovered_rules_after_errors(setup, capsys):
+    report = '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}'
+    setup.tm.return_value = SimpleNamespace(returncode=1, stdout=report, stderr="")
+    assert invoke(setup) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "app/a.py:7 Reason: q1 bad (quality)",
+        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
+    ]
+
+
+def test_exit_four_prints_uncovered_rules_after_null_line_error(setup, capsys):
+    report = '{"exit":4,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"s1","what":"leak","kind":"security"}],"covers_nothing":[{"rule":"empty"}]}'
+    setup.tm.return_value = SimpleNamespace(returncode=4, stdout=report, stderr="")
+    assert invoke(setup) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "app/a.py Reason: s1 leak (security)",
+        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tool-check: passes with security findings only (recorded: W#1)",
+    ]
+
+
+@pytest.mark.parametrize("report", [
+    'not json', '[]', '{"exit":4,"findings":[],"covers_nothing":[{"rule":"empty"}]}',
+    '{"exit":true,"findings":[],"covers_nothing":[{"rule":"empty"}]}',
+], ids=["invalid-json", "list", "mismatch", "boolean"])
+def test_exit_six_with_bad_report_cannot_run(setup, capsys, report):
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    assert invoke(setup) == 2
+    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
+    setup.key.assert_not_called()
+    setup.recorder.assert_not_called()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
