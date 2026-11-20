@@ -965,6 +965,8 @@ class KilledStartTests(unittest.TestCase):
         self.assertTrue(self.rt.start(session, self.team.load_state()))
         self.assertEqual([pane for pane, _ in self.herdr.runs], ["p-a"])
 
+    # integration: the real Runtime.start over a real DiskTeam state file and SQLite store in a temp folder
+    @integration_only
     def test_start_clears_wake_request(self):
         # plan starts a session again while its wake_requested is set (the missing-agent check's resume):
         # the start clearing it is what keeps that to one start.
