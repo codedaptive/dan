@@ -1176,8 +1176,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
   Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
   `zone_steps` (D491, called, not copied, S-12).
-  It prints `G7: run these commands in <folder>, and only these:` and then each command, each line of it indented two
-  spaces. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration;
+  It prints `G7: run these commands in <folder>, and only these:` and then each command, unindented, between a line
+  `--- G7 step <i> of <n>: <step> ---` and a line `--- end of G7 step <i> ---`. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration;
   <command>` with `)` on the next line, so a trailing `#` comment in the step command cannot swallow it; it sets both
   variables as Stage 2 does. The export (not an assignment prefix, which binds to a leading `export` only in bash and
   zsh) reaches every part of a compound command; the parentheses run it in a subshell, so a G7 command run by hand in
