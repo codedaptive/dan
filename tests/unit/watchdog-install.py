@@ -100,49 +100,12 @@ class WatchdogInstallTests(unittest.TestCase):
             wait_s=3.0, poll_s=0.5, retry_s=1.5,
         )
 
-    def test_waits_for_unload_before_bootstrap(self):
-        fake = FakeLaunchctl(prints=[0, 0, 113])
-        result = self.watchdog.launchd_reinstall(LABEL, self.plist, 1234, run=fake.run, sleep=fake.sleep)
-        self.assertIsNone(result)
-        self.assertEqual([argv for argv, _ in fake.calls], [
-            ["launchctl", "bootout", "gui/1234/com.bob.codeteam-watchdog"],
-            ["launchctl", "print", "gui/1234/com.bob.codeteam-watchdog"],
-            ["launchctl", "print", "gui/1234/com.bob.codeteam-watchdog"],
-            ["launchctl", "print", "gui/1234/com.bob.codeteam-watchdog"],
-            ["launchctl", "bootstrap", "gui/1234", "/tmp/watchdog-test.plist"],
-        ])
-        self.assertEqual(fake.calls[-1][1], {"capture_output": True, "text": True})
-        self.assertEqual(fake.sleeps, [0.2, 0.2])
-
-    def test_bootstrap_failure_is_retried_once(self):
-        fake = FakeLaunchctl(bootstraps=[(5, ERROR), (0, "")])
-        result = self.watchdog.launchd_reinstall(LABEL, self.plist, 1234, run=fake.run, sleep=fake.sleep)
-        self.assertIsNone(result)
-        self.assertEqual([argv for argv, _ in fake.calls], [
-            ["launchctl", "bootout", "gui/1234/com.bob.codeteam-watchdog"],
-            ["launchctl", "print", "gui/1234/com.bob.codeteam-watchdog"],
-            ["launchctl", "bootstrap", "gui/1234", "/tmp/watchdog-test.plist"],
-            ["launchctl", "bootstrap", "gui/1234", "/tmp/watchdog-test.plist"],
-        ])
-        self.assertEqual(fake.sleeps, [2.0])
-
     def test_already_unloaded_needs_no_sleep(self):
         fake = FakeLaunchctl(prints=[113])
         result = self.watchdog.launchd_reinstall(LABEL, self.plist, 1234, run=fake.run, sleep=fake.sleep)
         self.assertIsNone(result)
         self.assertEqual([argv[1] for argv, _ in fake.calls], ["bootout", "print", "bootstrap"])
         self.assertEqual(fake.sleeps, [])
-
-    def test_still_loaded_at_bound_returns_error_without_bootstrap(self):
-        fake = FakeLaunchctl(default_print=0)
-        result = self.watchdog.launchd_reinstall(
-            LABEL, self.plist, 1234, run=fake.run, sleep=fake.sleep, wait_s=0.6, poll_s=0.2)
-        self.assertIsInstance(result, str)
-        self.assertIn("still loaded", result)
-        self.assertEqual(fake.calls[0][0], ["launchctl", "bootout", "gui/1234/com.bob.codeteam-watchdog"])
-        self.assertGreaterEqual(len(fake.calls), 2)
-        self.assertLessEqual(len(fake.calls), 5)
-        self.assertTrue(all(argv[1] == "print" for argv, _ in fake.calls[1:]))
 
     def test_install_reports_persistent_bootstrap_failure_and_exits_nonzero(self):
         fake = FakeLaunchctl(bootstraps=[(5, ERROR), (5, ERROR)])

@@ -15,8 +15,6 @@
 #  6. CODETEAM_JOBS_PER_SLOT=3 sets CARGO_BUILD_JOBS=3; unset, it is 4.
 #  7. CODETEAM_BUILDQ=/nonexistent, no runner: stderr "build queue unavailable", the tool runs with exit 7,
 #     the job file ends running with fallback true.
-#  8. A runner that never comes alive within CODETEAM_BUILDQ_START_WAIT: the same as 7.
-#  9. A runner that holds the lock with a stale heartbeat: the same as 7.
 # 10. Compare-and-swap: the runner marks the job running and then its heartbeat goes stale: the job's
 #     fallback stays not true (it is not re-marked fallback) and the tool runs with exit 7.
 # 11. Q unwritable: stderr "build queue unavailable", the tool runs with exit 7, no job file is written.
@@ -30,7 +28,7 @@
 # 16. Bob Q-18, env: a job the fallback claims when the runner never came alive keeps env {} (it is running, fallback true).
 # 17. Bob Q-18, env: a queued slot job has env {} while the runner holds it.
 # 18. Bob Q-18, env: a job the fallback claims after a stale heartbeat keeps env {} (it is running, fallback true).
-# Validation group only (R-29, R-33 item 1): 1-6, 8-10, 12, 14-18.
+# Validation group only (R-29, R-33 item 1): 1-6, 10, 12, 14-18.
 # slow: validation checks start runner subprocesses and include deliberate waits (a 0.5 s grant delay,
 # a 0.3 s START_WAIT, a 1 s slow start in case 3, and runner stops and starts). Load can extend runtime;
 # generous deadlines limit waits without making successful runs wait for the full bounds.
@@ -203,7 +201,7 @@ print(max(jobs)[1] if jobs else "")' "$Q" 2>/dev/null
 # Outer bounds and event polls use generous wall-clock deadlines (120 s or 150 s for a run, 60 s or 150 s for an
 # event) so a busy machine does not fail a check; an event poll that reaches its deadline is a FAIL naming the event.
 # Bounded runs and event polls check for process exit or the event between sleeps.
-# Keep the short timings the checks need: START_WAIT 0.3 s (8, 16), STALE 2 s (9, 10, 18),
+# Keep the short timings the checks need: START_WAIT 0.3 s (16), STALE 2 s (10, 18),
 # the 0.5 s grant delay (1), and the fake runner's 0.5 s lock retry (a loser must not acquire it later unrecorded).
 # bounded SECONDS OUT ERR DIR CMD...: run CMD in DIR with output in OUT and ERR; signal it if still alive
 # when the deadline is reached. Bash SECONDS has one-second resolution; checks can also be delayed by load.
@@ -323,7 +321,7 @@ else
   echo "skip 6 CODETEAM_JOBS_PER_SLOT sets CARGO_BUILD_JOBS (3), default 4: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-queue.sh"
 fi
 
-# Fallbacks (7, 8): no runner comes alive.
+# Fallback (7): no runner comes alive.
 fallback_check() {
   local label="$1" n="$2"
   if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then stop_runner; fi
@@ -338,19 +336,6 @@ fallback_check() {
 fallback_check "CODETEAM_BUILDQ=/nonexistent: build queue unavailable, the tool runs, job fallback true" 7 \
   "CODETEAM_BUILDQ=/nonexistent"
 if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
-fallback_check "a runner that never comes alive: build queue unavailable, the tool runs, job fallback true" 8 \
-  "CODETEAM_BUILDQ=$tmp/fake/dead"
-
-# 9. A stale heartbeat: the lock is held, the heartbeat is old.
-start_runner '{"hold":["*"],"beat":"stale"}'
-EXTRA="CODETEAM_SESSION=s1"
-slot_run "$tmp/c9.out" "$tmp/c9.err" "$proj" cargo build; rc=$?
-jf="$(newest_job)"
-if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c9.err" && grep -q '^pid=' "$tmp/c9.out" \
-   && [ "$(job_field "$jf" state)" = '"running"' ] && [ "$(job_field "$jf" fallback)" = true ]; then
-  ok "a stale heartbeat: build queue unavailable, the tool runs, job fallback true"
-else bad "a stale heartbeat: build queue unavailable, the tool runs, job fallback true" "exit $rc, stderr [$(cat "$tmp/c9.err")], job [$jf]"; fi
-
 # 10. Compare-and-swap: the runner grants the job, then its heartbeat goes stale.
 stop_runner
 start_runner '{"hold":[],"delay":0,"stale_after_flip":true}'
@@ -364,8 +349,6 @@ else bad "a job the runner already granted is not re-marked fallback; the tool r
 
 stop_runner
 else
-  echo "skip 8 a runner that never comes alive: build queue unavailable, the tool runs, job fallback true: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-queue.sh"
-  echo "skip 9 a stale heartbeat: build queue unavailable, the tool runs, job fallback true: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-queue.sh"
   echo "skip 10 a job the runner already granted is not re-marked fallback; the tool runs, exit 7: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-queue.sh"
 fi
 

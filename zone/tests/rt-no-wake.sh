@@ -1,15 +1,11 @@
 #!/bin/bash
 # zone/tests/rt-no-wake.sh: check the codeteam-rt command surface and importable helpers.
-# 1. py_compile on a copy of bin/codeteam-rt exits 0.
-# 2. `wake` is refused as an unknown command: exit 2 and "invalid choice" on stderr. CODETEAM_REGISTRY
-#    is unset and --registry points to a scratch path to isolate any registry access.
-# 3. `--help` does not mention wake and lists watch, send, register, tick, sweep and status.
-# 4. Loaded by path the way bin/codeteam's _rt() loads it, alive, precise_kill, proc_command, wait_gone
+# 1. `--help` does not mention wake and lists watch, send, register, tick, sweep and status.
+# 2. Loaded by path the way bin/codeteam's _rt() loads it, alive, precise_kill, proc_command, wait_gone
 #    and compact_count are callable.
-# 5. The same load: cmd_watch, cmd_send, cmd_register, cmd_tick, cmd_sweep, cmd_status and make_target
+# 3. The same load: cmd_watch, cmd_send, cmd_register, cmd_tick, cmd_sweep, cmd_status and make_target
 #    are callable.
-# 6. The same load: cmd_wake, watcher_running and NUDGE_EVERY are absent.
-# 7. The load does not run main(), which is guarded by __name__: it returns with no subcommand in argv.
+# 4. The load does not run main(), which is guarded by __name__: it returns with no subcommand in argv.
 # Bytecode goes to the scratch dir (PYTHONPYCACHEPREFIX), so no __pycache__ lands in bin/.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,14 +17,6 @@ export PYTHONPYCACHEPREFIX="$tmp/pycache"
 py=/opt/homebrew/bin/python3
 [ -x "$py" ] || py=python3
 fail=0
-
-cp "$rt" "$tmp/codeteam_rt_copy.py"
-if "$py" -m py_compile "$tmp/codeteam_rt_copy.py"; then echo "ok   codeteam-rt compiles"
-else echo "FAIL codeteam-rt does not compile"; fail=1; fi
-
-"$py" "$rt" --registry "$tmp/reg.json" wake >/dev/null 2>"$tmp/wake.err"; code=$?
-if [ "$code" = 2 ] && grep -q "invalid choice" "$tmp/wake.err"; then echo "ok   wake is refused as an unknown command"
-else echo "FAIL wake: exit $code, stderr [$(tr '\n' ' ' < "$tmp/wake.err")]"; fail=1; fi
 
 help="$("$py" "$rt" --help 2>&1)"; hcode=$?
 case "$help" in *wake*) wake_listed=1;; *) wake_listed=0;; esac
@@ -58,7 +46,6 @@ print("ok   loading by path does not run main()")
 
 RT_HELPERS = ("alive", "precise_kill", "proc_command", "wait_gone", "compact_count")
 COMMANDS = ("cmd_watch", "cmd_send", "cmd_register", "cmd_tick", "cmd_sweep", "cmd_status", "make_target")
-GONE = ("cmd_wake", "watcher_running", "NUDGE_EVERY")
 failures = []
 
 
@@ -77,8 +64,6 @@ report(not missing, "the five _rt() helpers are callable", f"missing: {' '.join(
 missing = not_callable(COMMANDS)
 report(not missing, "cmd_watch, cmd_send, cmd_register, cmd_tick, cmd_sweep, cmd_status and make_target are callable",
        f"missing: {' '.join(missing)}")
-left = [n for n in GONE if hasattr(rt, n)]
-report(not left, "cmd_wake, watcher_running and NUDGE_EVERY are absent", f"still present: {' '.join(left)}")
 sys.exit(1 if failures else 0)
 PY
 

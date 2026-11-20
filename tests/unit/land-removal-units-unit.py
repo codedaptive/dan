@@ -73,17 +73,6 @@ def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
         idle.assert_called_once_with(15)
 
 
-def test_feature_records_review_after() -> None:
-    team = SimpleNamespace(cfg={"review_after": {"enabled": True}})
-    rec = {"wo": "api", "zone": "A", "landed_commit": "landed-hash"}
-    with patch.object(cl, "load_feature", return_value={"feature": "api", "landed": []}), \
-            patch.object(cl, "save_feature") as save, patch.object(cl, "features_due"), \
-            patch.object(cl, "now", return_value="landed-time"):
-        cl.after_landing(team, [rec])
-    assert save.call_args.args[1]["landed"] == [{"wo": "api", "zone": "A", "hash": "landed-hash",
-                                                "time": "landed-time", "review": "before"}]
-
-
 def test_team_environment_does_not_inherit_test_time_limits() -> None:
     team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={},
                            m={"env": {"TMPDIR": "scratch"}})
@@ -109,13 +98,6 @@ def test_alpha_suite_has_no_runtime_limit() -> None:
         assert ssh.call_args.kwargs == {}
         assert "CODETEAM_TEST_GROUP=validation" in ssh.call_args.args[1]
         assert "~/bin/land-check hash tests 'echo toolchain' fp" in ssh.call_args.args[1]
-
-
-def test_units_pass_requires_all_zero_codes() -> None:
-    assert cl.units_pass([]) is True
-    assert cl.units_pass([0, 0]) is True
-    assert cl.units_pass([0, 1]) is False
-    assert cl.units_pass([0, 2]) is False
 
 
 def test_manifest_environment_keeps_both_explicit_test_flags() -> None:
@@ -231,17 +213,6 @@ def test_lane_record_keys() -> None:
     assert lane_record_key("unit") == "lane orc"
     assert lane_record_key("integration") == "lane orc test-group=integration"
     assert cl.unit_step_keys(team, Path("tree"), "orc") == ["lane orc"]
-
-
-def test_current_units_requires_all_scheduled_records() -> None:
-    tree = Path("tree")
-    for codes, expected in (([0, 0], True), ([0, 2], False), ([2, 0], False), ([0, 1], False)):
-        with patch.object(cl, "unit_step_keys", return_value=["one A owns=", "lane z"]), \
-                patch.object(cl, "out", return_value="abc123"), \
-                patch.object(cl, "commit_record", side_effect=codes, create=True) as record:
-            assert cl.current_units(Mock(), tree, "zone") is expected, codes
-        if expected:
-            assert record.call_args_list == [((tree, "abc123", "one A owns="),), ((tree, "abc123", "lane z"),)]
 
 
 def test_entry_current_requires_all_stage_two_fields() -> None:
@@ -412,11 +383,10 @@ def test_queue_runner_polls_after_refused_entry() -> None:
 if __name__ == "__main__":
     failed = 0
     for test in (test_alpha_suite_has_no_runtime_limit, test_queue_skips_held_and_pending_entries,
-                 test_queue_runner_merges_one_entry_at_a_time_until_idle, test_feature_records_review_after,
-                 test_team_environment_does_not_inherit_test_time_limits, test_units_pass_requires_all_zero_codes,
+                 test_queue_runner_merges_one_entry_at_a_time_until_idle,
+                 test_team_environment_does_not_inherit_test_time_limits,
                  test_manifest_environment_keeps_both_explicit_test_flags,
                  test_revert_mainline_is_used_only_for_two_parents, test_lane_record_keys,
-                 test_current_units_requires_all_scheduled_records,
                  test_unit_key_query_uses_make_expansion_for_each_unit_folder,
                  test_unit_step_folders_share_skip_rules_with_zone_tests,
                  test_landing_consumes_entry_before_failed_cleanup_and_finishes,

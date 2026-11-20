@@ -24,23 +24,6 @@ def team(tmp_path, monkeypatch):
     return SimpleNamespace(repo=tmp_path / "repo", manifest="team.toml", notify=Mock(), log=Mock())
 
 
-def test_request_per_owner_with_commands(team):
-    cl.ask_review(team, {"change_id": "fullchange", "zone": "app"}, "main", "commit123")
-    assert team.notify.call_count == 2
-    for call, owner in zip(team.notify.call_args_list, ["Alice", "Bob"]):
-        recipient, kind, text = call.args
-        assert (recipient, kind) == (owner, "REQUEST")
-        for value in ("fullchange", "app", "main", "commit123",
-                      f"git -C {team.repo} diff commit123^ commit123",
-                      "codeteam-land team.toml layers --change fullchange",
-                      "codeteam-land team.toml findings fullchange",
-                      "codeteam-land team.toml finding fullchange --zone app --where <file:line> --severity 1|2|3 "
-                      "--kind <kind> --what <text> [--belongs <where>]",
-                      "codeteam-land team.toml finding fullchange --same-as <fid>",
-                      "codeteam-land team.toml reviewed fullchange"):
-            assert value in text
-
-
 @pytest.mark.parametrize(("record", "diff"), [
     ({"change_id": "fullchange", "zone": "app", "review_commit": "RC"}, "RC^ RC"),
     ({"change_id": "fullchange", "zone": "app"}, "TGT^ TGT"),

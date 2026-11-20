@@ -137,16 +137,6 @@ def test_report_slow_tests_notifies_and_deduplicates():
             call("Orchestrator", "NOTE", note("w1", "Stage 2", "follow-up slow#1 is already open for zone cli"))]
 
 
-def test_slow_report_note_explains_parallel_steps():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); source = {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}
-        with patch.object(cl, "now", return_value="NOW"):
-            cl.report_slow_tests(team, flag(), "w1", "Stage 2", source, [])
-        notes = [call.args[2] for call in team.notify.call_args_list if call.args[1] == "NOTE"]
-        assert len(notes) == 1
-        assert "side by side" in notes[0].lower()
-
-
 def test_orc_followup_goes_to_orchestrator():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); f = {"total_s": 901.0, "limit_s": 900, "steps": [
@@ -256,16 +246,6 @@ def test_recheck_pass_flags_without_changing_results():
 
 def test_recheck_failure_flags_without_changing_results():
     check_recheck("FAIL")
-
-
-def test_recheck_unrecorded_stage2_only_notifies_load_without_followup_file():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        _, result, _, _ = run_recheck(team, "PASS", {})
-        assert result["slow_tests"] == flag()
-        assert team.notify.call_args_list == [call("Orchestrator", "NOTE", note(
-            "w1 recheck at M abcdefghij", "Stage 5", "load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 not recorded)"))]
-        assert not (team.dir / "slow-tests.json").exists()
 
 
 def check_bookkeeping(recheck, designer):

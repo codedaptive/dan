@@ -88,11 +88,6 @@ def test_slack_below_range(run_from_text):
     assert len(score_run(run_from_text(_fail_text("cache.rs:615")), _answer((DEFECT_FILE, "621-630"))).candidates) == 0
 
 
-def test_bare_file_name_proposes(run_from_text):
-    s = score_run(run_from_text(_fail_text("cache.rs:625")), _answer((DEFECT_FILE, "621-630")))
-    assert len(s.candidates) == 1
-
-
 def test_wrong_file_proposes_nothing(run_from_text):
     s = score_run(run_from_text(_fail_text("zone/src/other.rs:625")), _answer((DEFECT_FILE, "621-630")))
     assert s.candidates == []

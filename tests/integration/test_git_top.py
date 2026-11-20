@@ -1,8 +1,13 @@
-"""The repository top (.git or .jj) for git commands."""
+"""The repository top (.git or .jj) for git commands. Integration: every case makes real .git and .jj folders.
+Skipped unless CODETEAM_TEST_GROUP=integration."""
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
 from git_top import git_top

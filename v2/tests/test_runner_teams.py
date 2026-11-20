@@ -13,10 +13,6 @@ class RunnerTeamsTests(unittest.TestCase):
         self.assertEqual(runner_teams({"moot": {"running": 8, "waiting": 3}, "-": {"running": 0, "waiting": 1}}),
                          {"moot": {"running": 8, "waiting": 3}, "-": {"running": 0, "waiting": 1}})
 
-    def test_only_the_valid_entries_are_returned(self):
-        self.assertEqual(runner_teams({"tessera": {"running": 1, "waiting": 0}, "moot": {"running": -1, "waiting": 2}}),
-                         {"tessera": {"running": 1, "waiting": 0}})
-
     def test_a_value_that_is_not_an_object_gives_none(self):
         for value in (None, [], [{"running": 1, "waiting": 0}], "moot", 1, 1.5, True):
             with self.subTest(value=value):

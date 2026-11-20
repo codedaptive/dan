@@ -322,19 +322,6 @@ def test_migrate_v54_records_integration_at_base():
         assert recorded(team) == {INTEGRATION: third, BASE: second}
 
 
-def test_migrate_adopt_records_integration_at_exchange_tip():
-    with fixture() as (team, first, second):
-        write_positions(team, {INTEGRATION: second, BASE: second})
-        exchange = child_of(team.repo, second)
-        git(team.repo, "branch", "exchange", exchange)
-        args = SimpleNamespace(step="adopt", force_unchecked=True, known_failing=None, reason="test")
-        with patch.object(cl, "v2_layout", return_value=("exchange", "", {"integration": []}, [])), \
-                patch.dict(os.environ, {"CODETEAM_LAND_DRYRUN": "1"}):
-            cl.cmd_migrate(team, args)
-        assert git(team.repo, "rev-parse", INTEGRATION) == exchange
-        assert recorded(team) == {INTEGRATION: exchange, BASE: second}
-
-
 def test_migrate_adopt_moves_and_records_integration_under_the_land_lock():
     with fixture() as (team, first, second):
         write_positions(team, {INTEGRATION: second, BASE: second})

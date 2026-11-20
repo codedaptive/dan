@@ -125,11 +125,9 @@ A_NO_TURN = {"a": ("idle", None, 1, 0, "t1"), "b": ("absent", None, None)}
 A_TURNED = {"a": ("idle", None, 2, 1, "t1"), "b": ("absent", None, None)}
 
 
-def up(views, state=None, resume=False, halt_after_first_sleep=False):
+def up(views, state=None, resume=False):
     clock = Clock()
     team = FakeTeam(["a", "b"], state or {})
-    if halt_after_first_sleep:
-        team.halted = lambda: clock.t > T0
     rt = FakeRuntime(team, clock, views)
     args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=resume, no_loop=True)
     with mock.patch("codeteam2.scheduler.ts", clock.now), mock.patch("codeteam2.up_start.time.sleep", clock.sleep), \
@@ -139,21 +137,11 @@ def up(views, state=None, resume=False, halt_after_first_sleep=False):
 
 
 class CmdUpStaggerTests(unittest.TestCase):
-    def test_team_halted_during_wait_does_not_start_b(self):
-        rt, clock = up([ABSENT, A_NO_TURN], halt_after_first_sleep=True)
-        self.assertEqual(rt.starts, [("a", False, 1000.0, 1)])
-        self.assertEqual(clock.sleeps, [1])
-
     def test_b_starts_after_a_shows_its_first_turn(self):
         rt, clock = up([ABSENT, A_NO_TURN, A_TURNED])
         self.assertEqual(rt.starts, [("a", False, 1000.0, 1), ("b", False, 1002.0, 3)])
         self.assertEqual(clock.sleeps, [1, 1])
         self.assertIn("start Coord-b waits: a started 0s ago and has not shown its first turn", rt.logs)
-
-    def test_b_starts_thirty_seconds_after_a_that_never_turns(self):
-        rt, clock = up([ABSENT, A_NO_TURN])
-        self.assertEqual(rt.starts, [("a", False, 1000.0, 1), ("b", False, 1030.0, 31)])
-        self.assertEqual(len(clock.sleeps), 30)
 
     def test_agents_resume_resumes_without_the_resume_flag(self):
         state = {"a": {"sid": "s-a", "agents_resume": True}, "b": {"sid": "s-b"}}

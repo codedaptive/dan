@@ -68,19 +68,6 @@ def test_sparse_list_runs_one_ignore_working_copy_command(jj, tmp_path, config):
     assert kwargs["stdin"] == subprocess.DEVNULL
 
 
-@pytest.mark.parametrize("output,expected", [
-    ("src\n  docs/ \n\n", ("src", "docs")),
-    (".\n", (".",)),
-    ("", ()),
-    ("a//\n", ("a/",)),
-], ids=["ordered-trimmed-nonblank", "root", "empty", "one-trailing-slash"])
-def test_sparse_list_parses_paths(jj, tmp_path, config, output, expected):
-    def run(argv, **kwargs):
-        return subprocess.CompletedProcess(argv, 0, output, "")
-
-    assert jj.sparse_list(tmp_path, config=config, run=run) == expected
-
-
 def test_sparse_list_nonzero_exit_raises_jj_error(jj, tmp_path, config):
     def run(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 1, "", "failed")

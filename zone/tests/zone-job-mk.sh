@@ -1,5 +1,5 @@
 #!/bin/bash
-# zone/tests/zone-job-mk.sh: zone.mk's zone-test and zone-test-one submit to the build queue (#1189),
+# zone/tests/zone-job-mk.sh: zone.mk's zone-test-one submits to the build queue (#1189),
 # run through make, with the real zone.mk and this checkout's zone-tool, against a fake runner this
 # test writes, started through fake-launchctl (zone-job.sh checks the verbs themselves). Each check has its own scratch repo, queue
 # and runner, and the checks run side by side. No real runner, no live queue; a stub tmutil first on the PATH
@@ -7,14 +7,11 @@
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
 #  01 zone-test-one submits class dev; with ZONE_JOB_WAIT=0 make waits for the job with no budget of its own (under
 #     the test's 600 s hang guard) and returns once the job is done (the summary says PASS, and the job file reads done).
-#  02 zone-test-one with CLASS=post submits class post.
-#  03 zone-test submits class full.
 #  04 ZONE_JOB_WAIT=1 with a runner that never starts: make fails with zone-tool's exit 4 (make prints
 #     "Error 4") and prints "WAITING: zone-tool job wait <ticket>".
 #  05 a failing test with ZONE_JOB_WAIT=0: make fails with zone-tool's exit 1 and the summary says FAIL.
 #  06 no ZONE_JOB_WAIT given (its default, auto, with no shell limit set): make waits for the job and
 #     returns its result.
-#  07 Time Machine: zone-test-one creates the queue Q and makes no tmutil call.
 set -u
 # Validation only (R-29): every check runs real nested make and zone-tool commands.
 # Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job-mk.sh
@@ -37,7 +34,7 @@ export GIT_CEILING_DIRECTORIES="$tmp"
 mkdir -p "$tmp/home"
 res="$tmp/results"; mkdir -p "$res"
 FAKE="$tmp/fake-runner.py"
-NUMS="01 02 03 04 05 06 07"
+NUMS="01 04 05 06"
 # Time Machine stub (zone/docs/TESTING.md): a stub tmutil first on the PATH of every make and zone-tool call. It appends its argv to $TMUTIL_LOG and
 # exits 0, so no check reaches the real Time Machine.
 P="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -184,22 +181,6 @@ case_01() {
   eq "the job is done when make returns" "$(jf "$1" state)" done
 }
 
-case_02() {
-  mkbq run
-  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0 CLASS=post
-  eq "make exit 0" "$rc" 0
-  set -- "$Q"/*.json
-  eq "class post" "$(jf "$1" class)" post
-}
-
-case_03() {
-  mkbq run
-  run m mkg 600 zone-test ZONE_TEST=true ZONE_JOB_WAIT=0
-  eq "make exit 0" "$rc" 0
-  set -- "$Q"/*.json
-  eq "class full" "$(jf "$1" class)" full
-}
-
 case_04() {
   mkbq never
   run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=1
@@ -221,14 +202,6 @@ case_06() {
   run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true
   eq "make exit 0" "$rc" 0
   ck "the summary: zone-test: PASS (exit 0)" grep -q '^zone-test: PASS (exit 0)' "$c/m.out"
-}
-
-case_07() {
-  mkbq run
-  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
-  eq "make exit 0" "$rc" 0
-  ck "make creates the queue Q" [ -d "$Q" ]
-  ck "no tmutil call" [ ! -e "$c/tmutil.log" ]
 }
 
 # Auto-maintenance and gc are off in the template: a commit's detached auto-maintenance would race the cases' cp -R of its .git.

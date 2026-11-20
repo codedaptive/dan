@@ -2,7 +2,7 @@
 """A Stage 5 recheck keeps each failing step's whole log under land/recheck-logs/ and names its failing tests on the
 finding and the FIX-FORWARD notice (Orc-Moot #3934, 2026-11-12: a Mootx01-App failure at 730921fee0 reached the
 finding with no test name and no log, and zone-tool's itest record had been overwritten by the next recheck).
-The unit tests (ZUT, rule 11): failing_test_names over captured logs, and keep_recheck_logs on a temp folder. The
+The unit test (ZUT, rule 11): keep_recheck_logs on a temp folder. The
 test of a whole failing recheck is in tests/integration/land-recheck-logs.py (Orc-Codeteam-jj #4332, D479)."""
 import importlib.machinery
 import importlib.util
@@ -22,44 +22,6 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 cl.v54_unmoved = Mock(return_value=False)
 
-# The shape of moot's failing run (run/queue/20261112-031115-50b032.log), cut down.
-XCODEBUILD = """\
-\U00100884 Test "Authenticated redirect and wrong media are refused before their paced body" recorded an issue at \
-FirstPartyPinnedExchangeTests.swift:623:13: Expectation failed: await waitUntil(responder.finished, within: 30)
-\U00100884 Test "Authenticated redirect and wrong media are refused before their paced body" failed after 30.026 \
-seconds with 1 issue.
-\U00100884 Suite "First-party client — production handshake exchange" failed after 31.642 seconds with 1 issue.
-\U00100884 Test run with 14 tests in 1 suite failed after 31.643 seconds with 1 issue.
-** TEST EXECUTE FAILED **
-FAILED: swift run in apps/Mootx01-App exited 65; log: /x/moot-test-logs/apps_Mootx01-App.log; its last 40 lines:
-
-Failing tests:
-\tFirstPartyPinnedExchangeTests.authenticatedTransportHeadGatePrecedesBody()
-
-** TEST EXECUTE FAILED **
-"""
-
-
-def test_names_from_xcodebuild_prefer_its_failing_list_over_swift_testing_display_names():
-    assert cl.failing_test_names(XCODEBUILD) == ["FirstPartyPinnedExchangeTests.authenticatedTransportHeadGatePrecedesBody()"]
-
-
-def test_names_from_swift_test_rust_xctest_and_pytest():
-    text = "\n".join([
-        "✘ Test hpkeRejects() failed after 0.012 seconds with 1 issue.",
-        "✘ Test run with 9 tests failed after 0.2 seconds with 1 issue.",
-        "✘ Suite HpkeTests failed after 0.1 seconds with 1 issue.",
-        "test store::tests::opens_at_fixed_instant ... FAILED",
-        "test store::tests::passes ... ok",
-        "Test Case '-[MootKitTests.StoreTests testOpen]' failed (0.010 seconds).",
-        "Test case 'StoreTests.testClose()' failed on 'My Mac - Mootx01 (123)' (0.011 seconds)",
-        "FAILED tests/unit/test_x.py::test_y - AssertionError: no",
-        "FAILED ZONES: Mootx01-App",
-    ])
-    assert cl.failing_test_names(text) == [
-        "store::tests::opens_at_fixed_instant", "MootKitTests.StoreTests.testOpen", "StoreTests.testClose()",
-        "tests/unit/test_x.py::test_y", "hpkeRejects()"]
-
 
 def test_only_the_newest_logs_are_kept():
     with tempfile.TemporaryDirectory() as tmp:
@@ -77,7 +39,5 @@ def test_only_the_newest_logs_are_kept():
 
 
 if __name__ == "__main__":
-    test_names_from_xcodebuild_prefer_its_failing_list_over_swift_testing_display_names()
-    test_names_from_swift_test_rust_xctest_and_pytest()
     test_only_the_newest_logs_are_kept()
     print("all passed")

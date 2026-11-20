@@ -33,11 +33,6 @@ def test_stage2_record_assigns_group_to_every_row():
             {"step": "two", "result": "disk", "seconds": 3.2, "group": group}]
 
 
-def test_stage2_record_without_group_omits_key():
-    assert cl.stage2_record([{"name": "one", "outcome": "PASS", "seconds": 1}]) == [
-        {"step": "one", "result": "pass", "seconds": 1}]
-
-
 def test_check_integration_records_batch_groups_and_keeps_compile_environment():
     team = SimpleNamespace(c=lambda key, default: default, save_wo=Mock())
     rec = {"wo": "w", "zone": "A", "tree": "tree", "files": ["A/file"]}

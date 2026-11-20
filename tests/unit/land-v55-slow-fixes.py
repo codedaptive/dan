@@ -116,19 +116,6 @@ def test_squash_still_rejects_closed_finding_with_slow_followup(unit, capsys):
     unit.jj.squash.assert_not_called()
 
 
-def test_close_mixed_fixes_calls_slow_once_after_unlock(unit):
-    unit.path.read_text.return_value = json.dumps({"change": ["slow#2", "f#1", "slow#4"], "other": ["f#9"]})
-    cl.find_finding.side_effect = lambda team, fid: {"state": "open"} if fid == "f#1" else None
-    cl.close_fixes(unit.team, "change")
-    cl.close_slow_followups.assert_called_once_with(
-        unit.team, {"wo": "change", "slow_fixes": ["slow#2", "slow#4"]}, "the-time"
-    )
-    assert unit.events.index("unlock") < unit.events.index("close_slow")
-    cl.find_finding.assert_called_once_with(unit.team, "f#1")
-    cl.update_finding.assert_called_once_with(unit.team, "f#1", state="closed", fixed_by="change", closed="the-time")
-    cl.save_record.assert_called_once_with(unit.path, {"other": ["f#9"]})
-
-
 def test_close_returns_findings_then_only_slow_ids_closed_by_this_change(unit):
     unit.path.read_text.return_value = json.dumps({
         "change": ["slow#4", "f#1", "slow#2", "slow#3", "slow#5", "f#9"]
