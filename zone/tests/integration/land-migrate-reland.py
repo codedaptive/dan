@@ -20,19 +20,22 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
 @pytest.fixture
 def migrate_revert(tmp_path):
     def run(zone):
+        records = {}
         team = SimpleNamespace(
             zones={"app": []},
             c=lambda key, default: {"orchestrator": "Orc-Custom"}.get(key, default),
             wo_file=lambda name: tmp_path / f"{name}.json",
-            wo=lambda name: {"tree": str(tmp_path / "tree"), "zone": zone},
-            save_wo=Mock(),
+            wo=lambda name: records[name].copy(),
+            save_wo=Mock(side_effect=lambda rec: records.update({rec["wo"]: rec.copy()})),
             notify=Mock(),
             repo=str(tmp_path / "repo"),
             root=tmp_path,
             dir=tmp_path,
             integration="integration",
         )
-        cut = Mock()
+        def cut_tree(team, zone, wo, staff_as_orc=False, record=None):
+            team.save_wo({"wo": wo, "tree": str(tmp_path / "tree"), "zone": zone, **(record or {})})
+        cut = Mock(side_effect=cut_tree)
         def git(repo, *args, **kwargs):
             if args == ("write-tree",):
                 return SimpleNamespace(returncode=0, stdout="tree-before\n", stderr="")
@@ -57,7 +60,9 @@ def migrate_revert(tmp_path):
 
 def test_orc_reland_notifies_configured_orchestrator(migrate_revert, tmp_path):
     team, cut = migrate_revert("orc")
-    cut.assert_called_once_with(team, "orc", "v2-reland-orc-1", staff_as_orc=True)
+    assert cut.call_count == 1
+    assert cut.call_args.args == (team, "orc", "v2-reland-orc-1")
+    assert cut.call_args.kwargs["staff_as_orc"] is True
     team.notify.assert_called_once_with(
         "Orc-Custom", "NOTE",
         f"v2-reland-orc-1: the work taken off exchange before the v5 move (1234567890) "
@@ -68,7 +73,9 @@ def test_orc_reland_notifies_configured_orchestrator(migrate_revert, tmp_path):
 
 def test_real_zone_reland_notifies_its_coordinator(migrate_revert, tmp_path):
     team, cut = migrate_revert("app")
-    cut.assert_called_once_with(team, "app", "v2-reland-app-1", staff_as_orc=True)
+    assert cut.call_count == 1
+    assert cut.call_args.args == (team, "app", "v2-reland-app-1")
+    assert cut.call_args.kwargs["staff_as_orc"] is True
     team.notify.assert_called_once_with(
         "Coord-app", "NOTE",
         f"v2-reland-app-1: the work taken off exchange before the v5 move (1234567890) "

@@ -1236,8 +1236,9 @@ def cmd_wo_cut(team, a):
     print(path)
 
 
-def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Path:
-    """A work order tree: a git worktree and branch wo/<zone>/<wo> from integration's tip. Prints its path."""
+def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False, record: dict | None = None) -> Path:
+    """A work order tree: a git worktree and branch wo/<zone>/<wo> from integration's tip. Prints its path. record's
+    keys go into the work order record at its one save, so a caller's tags are there as soon as the record is."""
     zone = cut_zone(team, zone, wo, staff_as_orc)
     path = team.root / "wo" / zone / wo
     branch = f"wo/{zone}/{wo}"
@@ -1252,7 +1253,7 @@ def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Pa
     # The record first: a step after it that fails or is killed leaves a work order that can be retired, not a tree
     # nobody knows (moot, 2026-11-09: the index step ran past 120 s twice and left two unregistered AriaMcpKit trees).
     team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "branch": branch, "cut": now(),
-                  "base": out(team.repo, "rev-parse", team.integration)})
+                  "base": out(team.repo, "rev-parse", team.integration), **(record or {})})
     seed = HERE / "codeteam-seed-index"
     if seed.exists() and team.c("seed_index", True):
         # The CodeGraph index is copied in the background when it takes more than a moment: wo-cut runs inside Claude
@@ -6806,13 +6807,13 @@ def cmd_migrate(team, a):
                 continue
             coord = zone_coordinator(team, zone if zone in team.zones else "orc")
             # The reland record is saved early, so an item that stopped migrate would have no line or NOTE, and a
-            # rerun would skip it (or, untagged, cut it twice). SystemExit too: die() inside wo_cut_git raises it.
+            # rerun would skip it. SystemExit too: die() inside wo_cut_git raises it.
             try:
-                wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
+                # Tagged in the cut's one save: a record that exists is a reland a rerun skips and landing takes as
+                # one; there is no later tag save that could fail and leave it untagged for a second cut.
+                wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True,
+                           record={"migrated": "v2 reland", "reland_of": orig})
                 rec = team.wo(wo)
-                rec["migrated"] = "v2 reland"
-                rec["reland_of"] = orig
-                team.save_wo(rec)
                 env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                            GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
                 before = read_git(rec["tree"], "write-tree")
@@ -6882,14 +6883,6 @@ def cmd_migrate(team, a):
                                 f"was before the revert.")
                 team.notify(coord, "NOTE", note)
             except (Exception, SystemExit) as e:
-                # tag a record the cut saved as the success path does, so a rerun skips it rather than cutting it
-                # twice, and landing takes it as a reland (an untagged orc record is refused as a v5.4 orc order)
-                try:
-                    if team.wo_file(wo).exists() and "reland_of" not in (rec := team.wo(wo)):
-                        rec["migrated"], rec["reland_of"] = "v2 reland", orig
-                        team.save_wo(rec)
-                except (Exception, SystemExit):
-                    pass
                 bad.append(f"{wo}: migrate stopped while re-applying {orig[:10]} ({type(e).__name__}); "
                            f"check its work order tree and record")
                 try:                # the bad line is already recorded
