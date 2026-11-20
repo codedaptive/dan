@@ -3138,9 +3138,9 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             "read the commit it prints, then run `reviewed`; what doc-fix refuses as code (a code-read document under "
             "roles/ included) is filed as a finding, and a filed finding of any kind but security still sends the work "
             "order back. A spec or rule document takes the request crew, so doc-fix refuses it too, but not as code, "
-            "and it holds nothing (Orc #6607): a refused document under docs/design/ or rules/ is not filed now: it is "
-            "a fix-forward for the file's owner, filed with `finding` after the work order is published. A test in "
-            "the wrong group is "
+            "and it holds nothing (Orc #6607): a refused document under docs/design/ or rules/ is not filed now: "
+            "revert it in the tree and run doc-fix again for the rest; it is a fix-forward for the file's owner, filed "
+            "with `finding` once the work order has landed (SPEC v5.4:61). A test in the wrong group is "
             "moved with doc-fix the same way when it moves into integration or validation (its file moved or renamed "
             "unchanged, or only its TEST_GROUP gate lines changed); a move into unit is filed as a finding.")
 
@@ -3686,9 +3686,10 @@ def doc_fix_owe_moves(team: Team, rec: dict, entry: dict, moves: list[dict]) -> 
 def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str], list[dict]]:
     """Commit the tree's uncommitted changes, new files included, onto its reviewed tip: the new commit, the files
     it changed and its test moves (doc_fix_facts). The delta is staged in a copy of the tree's index in a temporary
-    folder, so a refusal leaves the tree's files, index and HEAD as they were: doc_fix_refusal's first (code included),
-    else doc_fix_crew_refusal's for the crew documents alone. The branch moves by compare-and-swap from the tip; the
-    caller saves the records, then reads the real index from the new commit, whose files are the tree's files."""
+    folder, so a refusal leaves the tree's files, index and HEAD as they were. The refusal keeps doc_fix_refusal's
+    reason first and adds doc_fix_crew_refusal's whenever crew documents are in the tree, which names every file left
+    uncommitted. The branch moves by compare-and-swap from the tip; the caller saves the records, then reads the real
+    index from the new commit, whose files are the tree's files."""
     tree = rec["tree"]
     with tempfile.TemporaryDirectory(prefix="doc-fix-") as scratch:
         index = Path(scratch) / "index"
@@ -3696,7 +3697,7 @@ def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str],
         if real.exists():
             shutil.copyfile(real, index)
         written, facts = doc_fix_facts(team, rec, dict(os.environ, GIT_INDEX_FILE=str(index)))
-        reason = doc_fix_refusal(facts) or doc_fix_crew_refusal(facts)
+        reason = "\n".join(r for r in (doc_fix_refusal(facts), doc_fix_crew_refusal(facts)) if r is not None)
         if reason:
             die(reason)
         (Path(scratch) / "message").write_text(message)
@@ -3710,7 +3711,8 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
     doc_fix_refusal's facts about its delta from HEAD: D412's detector (diff_code_files) less the test moves into
     integration or validation (diff_test_moves), then the code-read documents (code_read_docs), as "code"; the
     documents that take the request crew (doc_fix_crew_docs) as "crew"; every test move as "moves", the paths of the
-    moves into unit as "unit_moves" (D576), and the zone's walls."""
+    moves into unit as "unit_moves" (D576), the zone's walls, and whether the team runs branch flow v5.5 as "v55"
+    (a team without the attribute is v5.4)."""
     tree, branch = rec["tree"], rec["branch"]
     git(tree, "add", "-A", env=env)
     written = git(tree, "write-tree", env=env).stdout.strip()
@@ -3725,7 +3727,8 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
                      "outside": outside_walls(team, rec, delta[0]),
                      "code": found[1] + code_read_docs(team, delta[0]), "crew": doc_fix_crew_docs(team, delta[0]),
                      "moves": found[0],
-                     "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"]}
+                     "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"],
+                     "v55": getattr(team, "v55", False) is True}
 
 
 def cmd_first_time(team, a):

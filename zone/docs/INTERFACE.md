@@ -1231,9 +1231,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   back), and also refuses every other document under `docs/design/` or `rules/` (fixed folders, not a setting; read by
   `bin/land_v55/doc_fix_crew_docs.py` `doc_fix_crew_docs(team, paths)`, which returns those crew documents and not the
   code-read ones) with `bin/land_v55/doc_fix_crew_refusal.py` `doc_fix_crew_refusal(facts)`: that is not a finding and
-  the work order does not go back; it is a fix-forward for the file's owner, filed with `finding` after the work order
-  is published. The refusal also names every file doc-fix left uncommitted (the crew documents, then the rest of the
-  tree's changes) and tells Kong to revert the spec or rule edit and run doc-fix again for the rest; G7 and
+  the work order does not go back for them; it is a fix-forward for the file's owner, filed with `finding` once the
+  work order has landed under v5.4 (SPEC v5.4:61; doc-fix's facts carry `"v55": False`, as for a team without the
+  setting) and after it is published under v5.5 (SPEC v5.5:92, :119; G8). The refusal also names every file doc-fix
+  left uncommitted (the crew documents, then the rest of the tree's changes) and tells Kong to revert the spec or rule
+  edit and run doc-fix again for the rest. When the tree also holds code, doc-fix prints the code refusal first and the
+  crew refusal after it. The Stage 3 review request (`stage3_request`, v5.4) tells the reviewer the same: revert a
+  refused spec or rule document in the tree, run doc-fix again for the rest, and file the fix-forward with `finding`
+  once the work order has landed (SPEC v5.4:61); G7 and
   `comment_only_squash` count
   the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
