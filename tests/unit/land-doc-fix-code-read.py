@@ -37,13 +37,21 @@ def facts_for(monkeypatch, paths, config):
     return cl.doc_fix_facts(team, rec, {})[1]
 
 
-@pytest.mark.parametrize("path", ["roles/zone-v55.md", "docs/design/SPEC-x.md", "rules/global.md"])
-def test_default_crew_documents_refused(monkeypatch, path):
+@pytest.mark.parametrize("path", ["docs/design/SPEC-x.md", "rules/global.md"])
+def test_default_crew_documents_are_not_code_findings(monkeypatch, path):
     facts = facts_for(monkeypatch, [path], {})
-    assert facts["code"] == [path]
+    assert facts["code"] == []
+    assert facts["crew"] == [path]
+    assert cl.doc_fix_refusal(facts) is None
+
+
+def test_default_code_read_document_is_a_code_finding(monkeypatch):
+    facts = facts_for(monkeypatch, ["roles/zone-v55.md"], {})
+    assert facts["code"] == ["roles/zone-v55.md"]
+    assert facts["crew"] == []
     refusal = cl.doc_fix_refusal(facts)
     assert refusal.startswith("wo-example: not comment- or doc-only")
-    assert path in refusal
+    assert "roles/zone-v55.md" in refusal
 
 
 @pytest.mark.parametrize("path", ["README.md", "docs/guide.md"])
@@ -74,7 +82,26 @@ def test_crew_docs_follow_detected_code_after_test_moves(monkeypatch):
     team = SimpleNamespace(c=lambda key, default=None: default)
     rec = {"tree": "/scratch/tree", "branch": "work", "wo": "wo-example", "tip": "reviewed"}
     facts = cl.doc_fix_facts(team, rec, {})[1]
-    assert facts["code"] == ["src/a.py", "docs/design/SPEC-x.md", "roles/a.md", "rules/global.md"]
+    assert facts["code"] == ["src/a.py", "roles/a.md"]
+    assert facts["crew"] == ["docs/design/SPEC-x.md", "rules/global.md"]
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [([], "does not go back"), (["src/a.py"], "not comment- or doc-only")],
+    ids=["crew-only", "code-and-crew"],
+)
+def test_doc_fix_commit_refuses_with_correct_reason(monkeypatch, tmp_path, capsys, code, expected):
+    rec = {"tree": str(tmp_path), "tip": "t", "branch": "b", "wo": "wo-example"}
+    facts = {"wo": "wo-example", "branch": "b", "on_branch": True, "head": "t", "tip": "t",
+             "changed": ["docs/design/SPEC-x.md", *code], "outside": [], "code": code,
+             "crew": ["docs/design/SPEC-x.md"], "moves": [], "unit_moves": []}
+    monkeypatch.setattr(cl, "doc_fix_facts", lambda *args: ("tree", facts))
+    monkeypatch.setattr(cl, "out", lambda *args: "index")
+    monkeypatch.setattr(cl, "git", lambda *args, **kwargs: None)
+    with pytest.raises(SystemExit):
+        cl.doc_fix_commit(SimpleNamespace(), rec, "msg")
+    assert expected in capsys.readouterr().err
 
 
 if __name__ == "__main__":

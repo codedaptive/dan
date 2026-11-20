@@ -4,9 +4,9 @@ Host rule: every file that calls into bin/codeteam-land annotates a module globa
 each name of bin/codeteam-land's namespace (functions, classes, constants, imported modules) as `host.<name>`;
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
-patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py reads no
-host. land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files, and bind hands its
-names to the script with the functions.
+patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py and
+doc_fix_crew_refusal.py read no host. land_files.py (CONSTANTS) holds no function and reads no host: it names the
+[land] v55 files, and bind hands its names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config
@@ -102,7 +102,7 @@ FILES = (
     "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
-    "integration_folder", "zone_squash", "try_exclusive", "code_read_docs", "doc_fix_crew_docs",
+    "integration_folder", "zone_squash", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_steps", "g7_commands", "g7_slow_tests",

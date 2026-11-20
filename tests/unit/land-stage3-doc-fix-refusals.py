@@ -1,7 +1,7 @@
 """stage3_request tells the reviewer what to do with each kind of doc-fix refusal (Orc #6607 on designer #6605): a
 refused code-read document (roles/) is a code finding that sends the work order back; a refused spec or rule document
 (docs/design/, rules/) is not filed at review: it is a fix-forward for the file's owner, filed with `finding` after the
-work order lands."""
+work order is published."""
 import importlib.machinery
 import importlib.util
 import subprocess
@@ -26,14 +26,18 @@ def text():
         return cl.stage3_request(team, [])
 
 
-def test_spec_and_rule_document_refusals_are_fix_forward_after_landing(text):
+def test_spec_and_rule_document_refusals_are_fix_forward_after_publication(text):
     assert ("a refused document under docs/design/ or rules/ is not filed now: it is a fix-forward for the file's "
-            "owner, filed with `finding` after the work order lands") in text
+            "owner, filed with `finding` after the work order is published") in text
 
 
-def test_other_refusals_are_still_findings_that_send_back(text):
-    assert "what doc-fix refuses as code is filed as a finding" in text
-    assert "a filed finding of any kind but security still sends the work order back" in text
+def test_code_and_roles_refusals_are_still_findings_that_send_back(text):
+    assert ("what doc-fix refuses as code (a code-read document under roles/ included) is filed as a finding, and a "
+            "filed finding of any kind but security still sends the work order back") in text
+
+
+def test_spec_and_rule_document_refusals_are_not_refused_as_code(text):
+    assert "doc-fix refuses it too, but not as code, and it holds nothing" in text
 
 
 if __name__ == "__main__":
