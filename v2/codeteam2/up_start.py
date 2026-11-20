@@ -16,8 +16,8 @@ def up_start(rt, ws, s, st: dict, resume: bool, now: Callable[[], float] | None 
     """Start s with rt.start once no other session's start holds it (start_held). While held: poll every UP_POLL_S,
     reloading the state file (so a running loop's starts hold too) and marking the first turn of each start herdr
     shows working, blocked or past its start's completion count. start_held lets a start hold for at most
-    START_STAGGER_S, which bounds the wait. now and sleep default to scheduler.ts and time.sleep, looked up at the
-    call. True when the start was made."""
+    START_STAGGER_S, which bounds the wait behind each one. now and sleep default to scheduler.ts and time.sleep,
+    looked up at the call. True when the start was made."""
     now = now or scheduler.ts
     sleep = sleep or time.sleep
     logged = False

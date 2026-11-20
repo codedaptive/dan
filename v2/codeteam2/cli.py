@@ -1,6 +1,6 @@
 """codeteam2: codeteam's runtime on herdr.
 
-    codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff, the loop
+    codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff (one start at a time), the loop
     codeteam2 run <manifest> [--once]       the loop (normally in the workspace's daemon pane)
     codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text...>
                                             send a message (v1's signature, so role files keep working)
