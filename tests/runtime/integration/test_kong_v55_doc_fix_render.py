@@ -243,6 +243,7 @@ def test_v54_kong_renders_legacy_landing_template(codeteam, role_team):
     text = (role_team.home / "roles" / "Kong.md").read_text()
     assert "Stage 3: review before landing" in text
     assert "comment-integrity subagent" not in text
+    assert "Except a spec or rule finding (below), a comment, doc or test-group finding is not recorded" in text
     assert (
         "a test moved into the unit group, a role text under `roles/`, which the code reads); record that as a code "
         "finding (D574, D576): it goes back." in text
@@ -259,6 +260,7 @@ def test_v54_kong_renders_legacy_landing_template(codeteam, role_team):
 def test_v5_zone_doc_fix_refuses_role_and_spec_text(codeteam, role_team, monkeypatch):
     role_team.m = {"land": {"enabled": True}}
     text = render_zone(codeteam, role_team, monkeypatch)
+    assert "Except a spec or rule finding (below), Kong fixes comment, doc and test-group findings himself" in text
     assert (
         "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
         "group, a role text under `roles/`, which the code reads): Kong records a finding in one of those as a code "
