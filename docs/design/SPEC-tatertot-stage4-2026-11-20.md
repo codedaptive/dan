@@ -38,10 +38,14 @@ context.
 - A `/clear` is neither a cold start nor a compaction (moot-memory, "Standing staff"): the session does not run the
   journal reading before the marked message. It still runs the decision check its review needs
   (`moot_fact_search` on what the squash touches).
-- **Counting:** tokens re-read are the `cache_read_input_tokens` of the session's assistant calls, summed from the
-  delivery of one marked message to the delivery of the next. Before: Kong's and Nagatha's transcripts of
-  2026-11-19 (Kong 111.0 M, 213 k a call). After: the first full day after the change promotes. Both numbers, per
-  review and per landing, go in one report under the building lane's `ledger/reports/`, named in its hand-back.
+- **Counting:** one metric and one cohort, before and after. The metric is raw `cache_read_input_tokens`, summed over
+  the session's assistant calls (not the weighted tokens of `token_summary.py`, which the 21-TO note's 111.0 M is).
+  The cohort is codeteam-jj's Kong and Nagatha sessions, where this is built first. Before: their transcripts of
+  2026-11-19 (Kong's raw figure there is 226,582,892; Nagatha's is counted the same way), divided by the review and
+  landing asks delivered to each that day. After: the first full day after the change promotes, the same sum
+  divided the same way, which is then the sum from one marked message to the next. Both numbers, per review and per
+  landing, with the call counts, go in one report under the building lane's `ledger/reports/`, named in its
+  hand-back.
 
 ## 4.2 The three-try limit of G2 is kept by the harness
 
@@ -69,13 +73,22 @@ them ("third FAIL: stop and return the findings to the coordinator").
   line (review-verdicts text, team codeteam's, routed with the lead's lines). A FAIL whose findings are all
   `Kind: security` is recorded with `security: true` and does not add to the three; a FAIL with any other finding
   counts once.
-- **The security raise to the orchestrator** is the landing tool's own, filed by the coordinator with
-  `codeteam-land <m> finding <change> --kind security` for each security finding test-status shows for the request;
-  the guard file holds it until then. Under v5.5 it is filed once the change is published (`bin/codeteam-land`
-  usage, "filed after publish"): `change_finding` records it in `findings/<change_id>.json` and raises it through
-  `security_fix_forward` (`bin/land_v55/security_fix_forward.py`), a fix-forward REQUEST to the zone's coordinator
-  and a NOTE to the orchestrator when that coordinator is not the orchestrator. Under v5.4 it is filed on the
-  landing, and `notify_finding` sends it to the orchestrator at once as a fix-forward.
+- **The security raise to the orchestrator** is the landing tool's own finding route, and a security finding must
+  outlive the request worktree whose guard file first holds it (the guard file is in the worktree's git-dir,
+  `bin/zone-tool` `_guards_save`; a passing v5.5 ZIT removes the zone's joined request folders before the squash
+  publishes, `bin/land_v55/remove_joined.py`).
+  - **v5.5: held, then filed at publish by the landing tool.** Before it removes a joined request folder,
+    `remove_joined` (and any other command that removes a request folder) appends each security finding in that
+    folder's guard file to the zone's held record, `<land dir>/security-held/<zone>.jsonl` (`team.dir`), with its
+    file:line, severity, owner (the zone), text and the work order it came from. When the zone's next squash
+    publishes (`publish_landing`, beside `_close_fixes`), the landing tool files each held finding of that zone on
+    the published change through `change_finding`'s security route: `findings/<change_id>.json`, then
+    `security_fix_forward` (`bin/land_v55/security_fix_forward.py`), a fix-forward REQUEST to the zone's coordinator
+    and a NOTE to the orchestrator when that coordinator is not the orchestrator; then it empties the held record.
+    A finding that fails to file is one stderr line, stays held for the next publish, and the publish stands. No
+    coordinator step: the zone's next squash is the one that carries the joined work.
+  - **v5.4:** the coordinator files `codeteam-land <m> finding <landing> --kind security` from test-status while
+    the worktree exists, and `notify_finding` sends it to the orchestrator at once as a fix-forward.
 - **Join and resume reviews do not add to the three.** They review new lines (the join's resolution) or a new round
   (the zone's ZITs failed); counting them against the unit's own rework would stop a request for work it was never
   asked to redo. Their FAILs are recorded with their kind, so the count can be read. The hook knows a join or a
@@ -99,7 +112,9 @@ them ("third FAIL: stop and return the findings to the coordinator").
   `Review: join` call runs and a `Review: resume` call runs; a FAIL with only `Kind: security` findings does not
   add to the three. The proof quotes `zone-tool test-status` three times: after a join FAIL (shown uncounted, with
   its findings), after a security FAIL (shown uncounted, with its findings, severity and owner), and after a grant
-  is given and spent (shown with who, why and the spend).
+  is given and spent (shown with who, why and the spend). On v5.5 it also shows the security finding in
+  `security-held/<zone>.jsonl` after the ZIT removes the request folder, then filed on the published change
+  (`findings <change>`) with the coordinator's REQUEST and the held record empty.
 
 ## 4.3 A subagent's return is checked for its fields
 
