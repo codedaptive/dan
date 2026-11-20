@@ -1,0 +1,188 @@
+# INTERFACE
+
+The deck's public surface: `collect`, which reads every source the dashboard shows into one snapshot dict, and the
+snapshot it returns.
+
+## codeteam2.deck.collect.collect: one snapshot
+
+Import it by path: put `<CODETEAM_HOME>/v2` on `sys.path` and `from codeteam2.deck import collect`, then call
+`collect.collect(...)`. The result is plain JSON data (str paths, epoch floats, ints, bools, None).
+`codeteam2 deck --json` prints one snapshot.
+
+`collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None, queue_conf=None,
+metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None, tasks_dir=None, state_dir=None)`
+
+Every keyword is optional; a falsy value (`None`, `""`) takes the default, except `now`, which is defaulted only when
+`None`. Every folder defaults to the live one; a test
+over a fixture passes its own.
+
+- `names`: team names (manifest file stems) to show. Empty (the default) shows every manifest. It filters only
+  `teams`; `savings` places lines under every manifest's team whatever `names` is.
+- `teams_dir`: a folder whose `*.toml` are the only manifests. Default: production's `<CODETEAM_HOME>/teams/*.toml`, plus the
+  manifest of each `~/devlop/team-<x>` that keeps its own at `design/*/teams/<x>.toml` and has none in `teams/`.
+- `now`: epoch seconds the snapshot is as of. Default: `time.time()`.
+- `herdr`: an object with `run(*args, timeout=)`, serving every herdr session. Default: a `Herdr` for the `codeteam`
+  session; a team whose manifest names another session fetches its own.
+- `ps_text`: the text of `ps -axo pid,etime,args`. Default: the deck runs `ps` itself. A `ps_text` the caller gives is
+  parsed on every call.
+- `queue_dir`: the build queue's folder. Default: `$CODETEAM_QUEUE_DIR`, else `run/queue` under the codeteam checkout.
+- `queue_conf`: the queue's config. Default: `$CODETEAM_QUEUE_CONF`, else `queue.toml` in `queue_dir`'s parent. The
+  runner's state is read from `queue-runner.json` in `queue_dir`'s parent.
+- `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: `$CLAUDE_METRICS_DIR`, else
+  `~/devlop/ddfactory/control/gauntlet/statusline`.
+- `projects_dir`: Claude Code's transcripts folder. Default: `~/.claude/projects`.
+- `cache`: a `collect.Cache`, kept by the caller between refreshes so each refresh reads little. Default: a fresh
+  `Cache`, which reads every source once.
+- `thresholds`: overrides of `model.THRESHOLDS`, key by key (`stall_s`, `blocked_alert_s`, `heartbeat_red_s`,
+  `disk_red_gb`, `build_out_alert_gb`, `child_grace_s`). Default: none.
+- `disk`: a `DiskScanner.result()`, `{"at", "teams": {name: entry}}`. Its entry for a team replaces what the team's
+  `disk.json` says, and gives a team with no v2 folder its disk. Default: none, so each team shows its own `disk.json`.
+- `tasks_dir`: Claude Code's task lists folder, read for each team's milestone list
+  (`<tasks_dir>/<product>-milestones/*.json`). Default: `~/.claude/tasks`.
+- `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `temperare`, `mortar`). Default: the literal
+  `~/.local/state`, as `Path.home() / ".local" / "state"`. `$XDG_STATE_HOME` is not read: the ruling names these
+  paths, and if the tools ever write under XDG, the spec and the deck change together.
+
+### What it reads, and what it never writes
+
+It reads the manifests, each team's `team.json`, `v2/state.json`, `v2/messages.db` (read-only; immutable when there is
+no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers and `v2/deck/disk.json`; transcripts,
+subagent folders and status-line logs; the build queue's job files, `queue.toml` and `queue-runner.json`; each
+worktree's warm lock; the milestone task lists; the savings files; the free space of each team's root; the output of `ps`
+and of herdr's `pane list` and `agent list`.
+
+It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
+are `ps` and herdr's two list commands. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
+it makes no v2 folder. `collect` itself writes no file. The one file the deck writes is each team's
+`<team home>/v2/deck/disk.json`, and `DiskScanner` writes it (a `.tmp` file, then a rename; it creates only the `deck`
+folder, and only when `v2` exists), in the live deck's background thread, never in `collect`. A source that fails gives
+None, an empty value or `"?"`, so one broken source never stops a refresh.
+
+### Cadences
+
+Per `Cache`, a source is read again only when its interval has passed:
+
+- state.json: every refresh (parsed only when its size or mtime changed).
+- ps: at most every 5 s. messages.db, each team's milestone list, the build queue and runner state: at most every 5 s.
+  Each session's transcript, status-line record and subagents: at most every 5 s.
+- Warm locks: every 10 s. Compaction counts and the search of every projects folder for a missing transcript: every 30 s.
+- Savings: at most every 30 s, for the whole deck.
+
+## The snapshot
+
+`collect` returns this dict, after `model.derive` has added the flags and the alerts.
+
+- `version`: `1`.
+- `at`: the `now` the snapshot is as of.
+- `took_s`: seconds the call took, rounded to 3 places.
+- `errors`: strings, one for each source that failed as a whole: `ps: <error>` and `herdr <session>: <error>`.
+- `volume`: `{"free_gb"}`, the first non-None `free_gb` of the team rows, else None.
+- `teams`: team rows, in manifest order (below).
+- `builds`: `{"queue", "warms", "largest", "procs"}` (below).
+- `disk_at`: the newest `at` of the team rows' `disk`, else None.
+- `alerts`: from `model.derive` (below).
+- `savings`: only when a line falls in the last seven days (below).
+
+### A team row
+
+A manifest that loads as a v2 team (its `v2/launch` folder exists) gives:
+`name`, `manifest` (the manifest's path), `home`, `root` (the manifest's `worktree_root`, else `~/devlop/<product>-team`),
+`state` (`"HALTED"`, `"up"`, `"down"` or `"?"`, from the marker files), `heartbeat_age_s` (None when `v2/heartbeat` is
+unreadable), `cap`, `running` (sessions whose herdr status is not `"absent"` or `"?"`), `lanes_running`, `mail_waiting`
+(queued plus held), `broadcasts_waiting`, `msgs_last_hour`, `messages`, `disk`, `sessions`, `free_gb` and, only when
+present, `milestones`. `mail_waiting`, `broadcasts_waiting`, `msgs_last_hour` and `messages` are None when the team has no
+messages.db.
+
+- `messages`: the messages.db summary without its `recent` list: `hourly` (24 counts, oldest first), `last_hour`, `top_senders`
+  and `top_recipients` (up to 5 `[name, count]` of today), `broadcasts_today`, `queued`, `held`, `broadcasts_waiting`,
+  `delivered_today`, `last` (the newest 10 `{id, ts, sender, kind, recipient, target, text}`), `by_target` (per target
+  `{waiting, held, delivered_today, oldest_waiting_ts, broadcasts, oldest_mail_ts}`) and `max_id`.
+- `disk`: `{"size_gb", "worktrees", "at"}` from the scanner or `disk.json`, else None; `worktrees` is up to 5
+  `{path, size_gb, parts}` with `parts` mapping a folder name to GB.
+- `milestones`: the team's `<product>-milestones` task list, a list of `{"id", "subject", "status"}`. `status` is `pending`,
+  `in_progress`, `completed` or `?`. Ids that are 1 to 18 ASCII digits come first, ascending as numbers; the rest follow
+  by id as text. The key is absent when `[v2] status_lists` is not true (the folder is then not touched), the list's folder is
+  missing, or it holds no readable task. A task file that cannot be read or is not a JSON object is skipped.
+
+A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manifest`, `home`, `root`, `state` (`"v1"`),
+`heartbeat_age_s` (None), `cap` (None), `running` (0), `lanes_running` (0), `mail_waiting` (None), `msgs_last_hour`
+(None), `messages` (None), `disk`, `sessions` (`[]`) and `free_gb`. It has no `broadcasts_waiting` and no `milestones`.
+
+A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
+`error` (the message), `sessions` (`[]`) and `disk` (None). It has no `free_gb`.
+
+`free_gb` is the free space of the team's `root` in GB, rounded to 2 places, or None.
+
+### A session row
+
+In `sessions`, one for each session herdr shows, or that ended within the last hour and has a session id:
+
+- `team`, `key`, `name`, `role` (`orc`, `lane`, `designer`, `guard`, `builder` or `assistant`), `agent`, `cwd`, `worktree`
+  (the first folder at or above `cwd` that holds a `.git`, else None), `sid`.
+- `herdr`: `{"status", "since"}`; `status` is herdr's agent status, `"absent"` or `"?"` (herdr did not answer).
+- `transcript_state` (`"ended"`, `"in-turn"` or `"?"`) and `transcript_mtime`.
+- `model` and `effort`, and `context` `{used_pct, window, compactions, compactions_partial}`, `cache`
+  `{warm, hit_ratio, expires_in_s}`, `cost` `{session_usd, seat_today_usd, seat_today_partial}`: all five are None
+  when the session has no status-line record.
+- `mail`: `{waiting, held, delivered_today, oldest_waiting_s, broadcasts, oldest_mail_s}`, None when the team has no messages.db.
+- `draft_since`, `api_error`, `idle_exit_in_s` (None unless herdr shows the session idle or done and the loop will end it).
+- `recent`: `{"tools", "trace", "messages"}`: up to 5 `{name, summary}` tool calls, up to 12 tool names, oldest first, and up
+  to 5 `{ts, dir, peer, kind, text}` messages (`dir` is `in` or `out`).
+- `turns`: up to 12 entries, oldest first, each the turn's output tokens, or `{"compacted": true}` where a compaction fell;
+  `turns_left`: about how many turns fit in the context window, or None.
+- `agents`: the session's subagents written within 6 hours, each `{id, type, description, depth, parent, finished,
+  worktree, started, last_write, last_state, tokens}`. `last_state` is `"ended"`, `"in-turn"` or `"?"` (always `"?"` for a finished
+  agent).
+- `flags` (added by `model.derive`): `{between_turns, blocked, blocked_for_s, held, typing, api_error,
+  waiting_on_finished_child}`. Each agent has `flags` too: `{stalled, waiting_on_finished_child, orphan}`.
+
+### builds
+
+- `queue`: `{"state", "unknown", "runner", "classes"}`. `state` is `"ok"`, or `"?"` when the queue folder cannot be read;
+  `unknown` counts `*.json` files that are not jobs. `runner` is `{state, pid, beat_age_s, budget, used, load, load_max,
+  swap, swap_max, load_hold, swap_hold}` plus `teams` (per team `{running, waiting}`) when a live runner's file has a
+  `teams` object; `state` is `"none"`, `"?"`, `"stale"` or `"live"`, and only a live runner has numbers. `classes` is
+  four entries in the order `full`, `post`, `pre`, `dev`, each `{class, guaranteed, ceiling, held, running, queued,
+  waits, broken}`: `held` counts queued jobs held for `warm`, `load` and `swap`; `running` and `queued` are job dicts
+  (`ticket`, `class`, `key`, `worktree`, `team`, `session`, `submitted`, `started`, `finished`, `pid`, `state`, `cost`,
+  `estimated_start`, `kind`, `position`, `hold`), with `running_s` and `pid_alive` added to a running job and
+  `waiting_s` to a queued one; `waits` is `{n, median_s, max_s, window_h}`; `broken` counts broken jobs in the window.
+- `warms`: the warms in progress, each `{state: "held", pid, team, session, worktree, tool, since, elapsed_s}`, or
+  `{state: "?", worktree}` for a lock whose holder cannot be read.
+- `largest`: up to 5 `{path, part, size_gb}`, the biggest build-output folders (`cargo-target`, `target`, `.build`) of the
+  worktrees the disk scan found, largest first.
+- `procs`: worktree path -> pids of its build processes; None when `ps` did not answer, so no agent is called stalled.
+
+### alerts (added by `model.derive`)
+
+A list, newest `since` first, of every condition that holds now: `{key, kind, team, session, text, since}`. `kind` is
+`disk_low`, `heartbeat`, `over_cap`, `build_output`, `blocked`, `held`, `child_finished` or `stalled`.
+
+### savings
+
+A list of 7 `{"day", "teams"}` entries, today first (`day` is an ISO date in the deck machine's local time zone). Each team
+entry is `{"team", "total", "tools"}`: `total` is the team's saving that day, `tools` maps `ts`, `tm` and `mr` to that
+tool's saving, only for tools with a line that day. Teams are in name order with `other` last; a day with no line
+has `teams` `[]`. The key is absent when no line falls in the seven days.
+
+Each tool appends one line per answer to `<state_dir>/<folder>/savings.jsonl`: `ts` is tessera, `tm` temperare and `mr`
+mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `output_tokens` and `baseline_tokens`.
+
+- The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`; other keys are ignored. A line is skipped
+  when it is not a JSON object, lacks one of those four, has a `time` that is not an ISO 8601 string with a zero offset
+  (`Z` or `+00:00`), has a token value that is not a whole JSON number (`1500.0` is bad, and so is a bool), or has a `folder`
+  that is not an absolute path. A missing or unreadable file gives no lines.
+- A line's saving is `baseline_tokens - output_tokens`, as written; a negative one is not clamped.
+- A line is placed under the team whose root holds its folder (the folder, or a folder above it, by whole path parts;
+  `.` and `..` are resolved by their text, symlinks are not followed, no file system call is made). The deepest root wins;
+  of equal roots, the manifest whose file name sorts first. A line under no root is `other`. The roots are those of
+  every manifest the deck reads, not only the teams `names` shows; a manifest that fails to load counts for nothing, so
+  its lines fall to `other`.
+- A line whose `time` has no local date is skipped.
+- Files are read whole, never written, truncated or locked.
+
+### Files
+
+`collect.py` builds the snapshot; `model.py` derives flags and alerts; `read_savings.py`, `savings_teams.py`,
+`savings_team.py` and `savings_by_day.py` build `savings`; `team_milestones.py` and `read_task_list.py` build
+`milestones`.
