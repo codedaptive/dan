@@ -13,8 +13,8 @@ from pathlib import Path
 
 
 def _moved_line(team, wo: str, entry: dict, land, state: str) -> str | None:
-    """"<wo> <state>: ..." telling wo to cancel its entry and land again when members' branches moved past their
-    queued tips, or None when none moved."""
+    """The line "<wo> <state>: ..." telling wo to cancel its entry and land again when members' branches moved past
+    their queued tips, or None when none moved."""
     moved = land.lane_entry_moved(team, land.entry_members(entry), land.lane_branch_head)
     if not moved:
         return None
