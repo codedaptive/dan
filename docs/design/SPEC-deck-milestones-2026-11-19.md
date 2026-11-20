@@ -25,7 +25,7 @@ As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2a
   then the rest by id as text (`read_task_list.py:32`).
 - The key is absent when `status_lists` is off, or the list is missing or empty. With it absent, the snapshot and the
   render are unchanged.
-- A team the deck reads as v1 (no `team/v2/launch` folder in its home, `collect.py:1609`) carries no `milestones`: the
+- A team the deck reads as v1 (no `v2/launch` folder under the team home, `<worktree_root>/team`; `collect.py:1609`) carries no `milestones`: the
   list is shared by v2 sessions, so a v1 team has no block in the panel (Coord-v2's deck-interface-doc gaps, item 1).
 
 ## Where it shows
