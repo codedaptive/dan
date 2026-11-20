@@ -3126,7 +3126,10 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             "A comment or doc finding is not filed: fix it yourself in the work order's tree"
             f"{f' ({trees})' if trees else ''}, run `codeteam-land {team.manifest} doc-fix <wo> -m <message>`, "
             "read the commit it prints, then run `reviewed`; what doc-fix refuses as code is filed as a finding, and a "
-            "filed finding of any kind but security still sends the work order back. A test in the wrong group is "
+            "filed finding of any kind but security still sends the work order back. A spec or rule document takes the "
+            "request crew, so doc-fix refuses it too, but it holds nothing (Orc #6607): a refused document under "
+            "docs/design/ or rules/ is not filed now: it is a fix-forward for the file's owner, filed with `finding` "
+            "after the work order lands. A test in the wrong group is "
             "moved with doc-fix the same way when it moves into integration or validation (its file moved or renamed "
             "unchanged, or only its TEST_GROUP gate lines changed); a move into unit is filed as a finding.")
 
