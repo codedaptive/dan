@@ -10,5 +10,7 @@ def wake_run(a) -> None:
     and the session would never start.
     """
     from .plugin import ct2, notify  # plugin imports this module for its COMMANDS
-    r = ct2("launch", a.rest[0], a.rest[1], capture=True, timeout=None)
+    if len(a.rest) != 2:  # launch takes any number of targets, so the count is checked here
+        raise ValueError(f"wake-run takes a manifest and an agent, got {a.rest!r}")
+    r = ct2("launch", *a.rest, capture=True, timeout=None)
     notify("codeteam launch", ((r.stdout or r.stderr).strip() or "done")[-300:])

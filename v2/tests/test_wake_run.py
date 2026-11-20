@@ -47,6 +47,18 @@ def test_wake_without_focus_notifies_without_starting(team, agent):
     notify.assert_called_once_with("codeteam", "launch: focus a codeteam session's pane first")
 
 
+@pytest.mark.parametrize("rest", [[MANIFEST, AGENT, "extra"], [MANIFEST]], ids=["extra", "missing"])
+def test_wake_run_rejects_wrong_argument_count_without_launching(rest):
+    result = subprocess.CompletedProcess([], 0, stdout="launched", stderr="")
+    with mock.patch.object(plugin.subprocess, "run", return_value=result) as run, \
+            mock.patch.object(plugin, "notify") as notify:
+        with pytest.raises(ValueError):
+            plugin.main(["wake-run", *rest])
+
+    run.assert_not_called()
+    notify.assert_not_called()
+
+
 def test_sleep_keeps_its_120_second_timeout():
     result = subprocess.CompletedProcess([], 0, stdout="asleep", stderr="")
     with mock.patch.object(plugin, "focused_team", return_value=MANIFEST), \
