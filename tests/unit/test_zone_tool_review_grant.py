@@ -88,8 +88,10 @@ def test_whole_run_grant_is_unchanged(zt, tmp_path, guards, capsys):
     assert capsys.readouterr().out == f"granted one more whole run of one pk/A in {tmp_path.resolve()}: r\n"
 
 
-def test_missing_guards_include_empty_reviews(zt, tmp_path, guards):
-    assert zt._guards_load(tmp_path) == {"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": []}
+def test_missing_guards_include_empty_reviews_and_spent(zt, tmp_path, guards):
+    assert zt._guards_load(tmp_path) == {
+        "checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [], "spent": {},
+    }
 
 
 def test_old_guards_accept_review_grant_and_preserve_whole_grant(zt, tmp_path, guards):
@@ -102,49 +104,123 @@ def test_old_guards_accept_review_grant_and_preserve_whole_grant(zt, tmp_path, g
     assert data["log"] == [{"time": "2026-11-20T12:00:00+00:00", "key": "review u", "reason": "why", "by": "Coord"}]
 
 
-def test_status_prints_sorted_failures_findings_and_grants_before_pass_record(zt, status, pass_record, capsys):
+def test_status_prints_sorted_failures_findings_grants_and_spends_before_pass_record(zt, status, pass_record, capsys):
     status.write_text(json.dumps({
         "checks": {}, "whole": {}, "grants": {"review u1": 1, "review a": 1},
+        "spent": {"review u1": 1, "review u2": 1},
         "reviews": [
-            {"unit": "u1", "review": "unit", "verdict": "FAIL", "time": "t1", "findings": "f1\nf2"},
-            {"unit": "u1", "review": "unit", "verdict": "PASS", "time": "t2"},
-            {"unit": "u1", "review": "join", "verdict": "FAIL", "time": "t3", "findings": "j"},
-            {"unit": "u2", "review": "unit", "verdict": "PASS", "time": "t4"},
-            {"unit": "z", "review": "resume", "verdict": "FAIL", "time": "t5", "findings": "resume finding"},
+            {"unit": "u1", "review": "counted", "verdict": "FAIL", "security": False, "time": "t1", "findings": [
+                {"where": "bin/x:12", "reason": "code-wrong", "kind": None, "text": "off by one\nsee :14"},
+                {"where": "bin/z:1", "reason": "missing", "kind": "test", "text": "missing test"},
+            ]},
+            {"unit": "u1", "review": "counted", "verdict": "PASS", "security": False, "time": "t2", "findings": []},
+            {"unit": "u1", "review": "join", "verdict": "FAIL", "security": False, "time": "t3", "findings": [
+                {"where": "bin/j:2", "reason": "code-wrong", "kind": None, "text": "join finding"},
+            ]},
+            {"unit": "u1", "review": "counted", "verdict": "FAIL", "security": False, "time": "t4", "findings": [
+                {"where": "bin/x:4", "reason": "code-wrong", "kind": None, "text": "second failure"},
+            ]},
+            {"unit": "u1", "review": "counted", "verdict": "FAIL", "security": True, "time": "t5", "findings": [
+                {"where": "bin/y:3", "reason": "code-wrong", "kind": "security", "severity": 2, "owner": "zone", "text": "token logged"},
+            ]},
+            {"unit": "u1", "review": "resume", "verdict": "FAIL", "security": True, "time": "t6", "findings": [
+                {"where": "bin/s:6", "reason": "code-wrong", "kind": "security", "severity": 1, "owner": "zone", "text": "secret exposed"},
+            ]},
+            {"unit": "u1", "review": "resume", "verdict": "FAIL", "security": False, "time": "t7", "findings": [
+                {"where": "bin/r:7", "reason": "code-wrong", "kind": None, "text": "resume finding"},
+            ]},
+            {"unit": "z", "review": "counted", "verdict": "PASS", "security": False, "time": "t8", "findings": []},
         ],
         "log": [
             {"time": "g1", "key": "review u1", "reason": "why", "by": "Coord"},
             {"time": "g2", "key": "review a", "reason": "extra", "by": "Lead"},
+            {"time": "s1", "key": "review u1", "spent": True},
+            {"time": "s2", "key": "review u2", "spent": True},
         ],
     }))
     assert zt.cmd_test_status([]) == 0
     assert capsys.readouterr().out == (
-        "review a: 0 counted FAIL(s), 1 grant(s)\n"
+        "review a: 0 counted FAIL(s), 1 grant(s), 0 spent\n"
         "          grant g2 by Lead: extra\n"
-        "review u1: 1 counted FAIL(s), 1 grant(s)\n"
-        "          FAIL t1 unit\n"
-        "          | f1\n"
-        "          | f2\n"
-        "          FAIL t3 join\n"
-        "          | j\n"
+        "review u1: 2 counted FAIL(s), 1 grant(s), 1 spent\n"
+        "          FAIL t1 counted\n"
+        "          | bin/x:12 Reason: code-wrong\n"
+        "          |   off by one\n"
+        "          |   see :14\n"
+        "          | bin/z:1 Reason: missing Kind: test\n"
+        "          |   missing test\n"
+        "          FAIL t3 join (not counted)\n"
+        "          | bin/j:2 Reason: code-wrong\n"
+        "          |   join finding\n"
+        "          FAIL t4 counted\n"
+        "          | bin/x:4 Reason: code-wrong\n"
+        "          |   second failure\n"
+        "          FAIL t5 counted security (not counted)\n"
+        "          | bin/y:3 Reason: code-wrong Kind: security Severity: 2 Owner: zone\n"
+        "          |   token logged\n"
+        "          FAIL t6 resume security (not counted)\n"
+        "          | bin/s:6 Reason: code-wrong Kind: security Severity: 1 Owner: zone\n"
+        "          |   secret exposed\n"
+        "          FAIL t7 resume (not counted)\n"
+        "          | bin/r:7 Reason: code-wrong\n"
+        "          |   resume finding\n"
         "          grant g1 by Coord: why\n"
-        "review z: 0 counted FAIL(s), 0 grant(s)\n"
-        "          FAIL t5 resume\n"
-        "          | resume finding\n"
+        "          spent s1\n"
+        "review u2: 0 counted FAIL(s), 0 grant(s), 1 spent\n"
+        "          spent s2\n"
         "PASS    11-14 12:00  matches current code  k\n"
     )
 
 
 def test_status_prints_failures_without_test_records_and_returns_two(zt, status, capsys):
-    status.write_text(json.dumps({"checks": {}, "whole": {}, "grants": {}, "log": [], "reviews": [
-        {"unit": "u", "review": "unit", "verdict": "FAIL", "time": "t1", "findings": "oops"},
+    status.write_text(json.dumps({"checks": {}, "whole": {}, "grants": {}, "spent": {}, "log": [], "reviews": [
+        {"unit": "u", "review": "counted", "verdict": "FAIL", "security": False, "time": "t1", "findings": [
+            {"where": "bin/x:1", "reason": "code-wrong", "kind": None, "text": "oops"},
+        ]},
     ]}))
     assert zt.cmd_test_status([]) == 2
     assert capsys.readouterr().out == (
-        "review u: 1 counted FAIL(s), 0 grant(s)\n"
-        "          FAIL t1 unit\n"
-        "          | oops\n"
+        "review u: 1 counted FAIL(s), 0 grant(s), 0 spent\n"
+        "          FAIL t1 counted\n"
+        "          | bin/x:1 Reason: code-wrong\n"
+        "          |   oops\n"
         "no record: run make zone-test or make zone-test-one\n"
+    )
+
+
+def test_status_ignores_non_object_guard_file(zt, status, pass_record, capsys):
+    status.write_text(json.dumps([1]))
+    assert zt.cmd_test_status([]) == 0
+    assert capsys.readouterr().out == "PASS    11-14 12:00  matches current code  k\n"
+
+
+def test_status_skips_non_object_review_and_prints_good_review(zt, status, pass_record, capsys):
+    status.write_text(json.dumps({"reviews": ["x", {
+        "unit": "u", "review": "counted", "verdict": "FAIL", "security": False,
+        "time": "t1", "findings": [{"where": "bin/x:1", "reason": "code-wrong", "kind": None, "text": "oops"}],
+    }]}))
+    assert zt.cmd_test_status([]) == 0
+    assert capsys.readouterr().out == (
+        "review u: 1 counted FAIL(s), 0 grant(s), 0 spent\n"
+        "          FAIL t1 counted\n"
+        "          | bin/x:1 Reason: code-wrong\n"
+        "          |   oops\n"
+        "PASS    11-14 12:00  matches current code  k\n"
+    )
+
+
+def test_status_skips_non_object_finding_and_prints_good_finding(zt, status, pass_record, capsys):
+    status.write_text(json.dumps({"reviews": [{
+        "unit": "u", "review": "counted", "verdict": "FAIL", "security": False, "time": "t1",
+        "findings": ["text", {"where": "bin/x:1", "reason": "code-wrong", "kind": None, "text": "oops"}],
+    }]}))
+    assert zt.cmd_test_status([]) == 0
+    assert capsys.readouterr().out == (
+        "review u: 1 counted FAIL(s), 0 grant(s), 0 spent\n"
+        "          FAIL t1 counted\n"
+        "          | bin/x:1 Reason: code-wrong\n"
+        "          |   oops\n"
+        "PASS    11-14 12:00  matches current code  k\n"
     )
 
 
