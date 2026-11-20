@@ -1,14 +1,21 @@
 """Clear, first-prompt boundaries, and transcript following."""
 import json
 import os
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codeteam2.scheduler import Runtime
 from codeteam2.transport import Refused
 from test_v2 import FakeHerdr, FakeStore, FakeTeam
+
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only")
 
 
 @pytest.fixture

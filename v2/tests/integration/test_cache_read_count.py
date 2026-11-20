@@ -1,8 +1,14 @@
+import os
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import cache_read_count
+
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only")
 
 
 def test_cli_day_filters_records_by_timestamp_not_file_time(tmp_path, capsys):

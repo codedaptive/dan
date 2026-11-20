@@ -1,7 +1,16 @@
 """Fresh flags survive storage and migration of an existing database."""
+import os
 import sqlite3
+import sys
+from pathlib import Path
 
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from codeteam2.store import Store
+
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only")
 
 
 def test_fresh_and_plain_rows(tmp_path):
