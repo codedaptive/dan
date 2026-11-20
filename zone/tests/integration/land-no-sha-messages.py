@@ -310,15 +310,21 @@ def test_reland_revert_with_only_unstaged_changes_applies_nothing():
             f"(1111111111) (exit 1); its work order tree, {tree}, is as it was before the revert.")
 
 
-def run_revert_with_unchanged_index(tmp, code, staged):
+def run_revert_with_unchanged_index(tmp, code, staged, existing_message=None, revert_message=None):
     team = setup.team_at(Path(tmp))
     team.zones["a"] = ["a"]
     tree = team.root / "v2-reland-a-1"
     merge_msg = Path(tmp) / "MERGE_MSG"
+    if existing_message is not None:
+        merge_msg.write_text(existing_message)
     revert_head = Path(tmp) / "REVERT_HEAD"
     calls = []
     def git(repo, *args, **kwargs):
         calls.append(args)
+        if args[0] == "revert" and revert_message is not None:
+            assert repo == str(tree)
+            assert not merge_msg.exists()
+            merge_msg.write_text(revert_message)
         return SimpleNamespace(returncode=code if args[0] == "revert" else 0, stdout="", stderr="")
     def out(repo, *args):
         if args == ("write-tree",):
@@ -365,10 +371,22 @@ def test_reland_revert_refused_over_staged_work_applies_nothing():
 
 def test_reland_empty_revert_applies_nothing():
     with tempfile.TemporaryDirectory() as tmp:
-        _, _, merge_msg, output, calls = run_revert_with_unchanged_index(tmp, 1, False)
+        _, _, merge_msg, output, calls = run_revert_with_unchanged_index(tmp, 1, False, revert_message=GIT_REVERT_BODY)
         assert not any(args[:2] == ("commit", "--amend") for args in calls)
-        assert not merge_msg.exists(), "empty revert must not get a MERGE_MSG"
+        message = merge_msg.read_text()
+        assert message == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n", repr(message)
+        assert not re.search(r"[0-9a-f]{7,}", message)
         assert ("v2-reland-a-1: git revert applied nothing of 1111111111 (exit 1); "
+                "the tree's index is as it was before the revert") in output.splitlines(), output
+
+
+def test_reland_revert_keeps_merge_msg_from_before():
+    with tempfile.TemporaryDirectory() as tmp:
+        _, _, merge_msg, output, calls = run_revert_with_unchanged_index(
+            tmp, 128, False, existing_message="unrelated message\n")
+        assert not any(args[:2] == ("commit", "--amend") for args in calls)
+        assert merge_msg.read_text() == "unrelated message\n"
+        assert ("v2-reland-a-1: git revert applied nothing of 1111111111 (exit 128); "
                 "the tree's index is as it was before the revert") in output.splitlines(), output
 
 

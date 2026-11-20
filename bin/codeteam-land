@@ -6790,6 +6790,8 @@ def cmd_migrate(team, a):
             env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                        GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
             before = out(rec["tree"], "write-tree")
+            merge_msg = Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")
+            msg_before = merge_msg.exists()
             r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
             note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
                     f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
@@ -6807,11 +6809,11 @@ def cmd_migrate(team, a):
                 # commit, a refused start or an empty revert.
                 in_progress = (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists()
                 staged = not in_progress and out(rec["tree"], "write-tree") != before
-                if in_progress or staged:
-                    # its lead commits it from the work order's message, put in place of git's, which quotes the
-                    # historical title and names the commit id
-                    (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")).write_text(
-                        reland_message(wo))
+                if in_progress or staged or (merge_msg.exists() and not msg_before):
+                    # its lead commits from the work order's message, put in place of git's, which quotes the
+                    # historical title and names the commit id; a MERGE_MSG the revert left with nothing applied
+                    # (an empty revert) is git's too. One that was there before the revert is not touched.
+                    merge_msg.write_text(reland_message(wo))
                 if in_progress:
                     bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with its revert in "
                                f"progress; the tree is left mid-revert for its lead")
