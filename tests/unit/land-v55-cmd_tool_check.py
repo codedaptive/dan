@@ -149,10 +149,25 @@ def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
     setup.recorder.assert_called_once_with(setup.team, report, "W")
 
 
-@pytest.mark.parametrize("kind,line", [("quality", 7), ("security", None)], ids=["quality", "security-null-line"])
-def test_exit_six_with_error_cannot_run_or_record(setup, capsys, kind, line):
+def test_exit_six_with_security_error_records_and_passes(setup, capsys):
     report = json.dumps({"exit": 6, "findings": [
-        {"severity": "error", "path": "app/a.py", "line": line, "rule": "r1", "what": "bad", "kind": kind},
+        {"severity": "error", "path": "app/a.py", "line": None, "rule": "s1", "what": "leak", "kind": "security"},
+    ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    setup.recorder.return_value = ["W#1", "W#2"]
+    assert invoke(setup) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "app/a.py Reason: s1 leak (security)",
+        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tool-check: passes with rules that cover nothing (recorded: W#1, W#2)",
+    ]
+    setup.recorder.assert_called_once_with(setup.team, report, "W")
+
+
+@pytest.mark.parametrize("line", [7, None], ids=["line", "null-line"])
+def test_exit_six_with_quality_error_cannot_run_or_record(setup, capsys, line):
+    report = json.dumps({"exit": 6, "findings": [
+        {"severity": "error", "path": "app/a.py", "line": line, "rule": "r1", "what": "bad", "kind": "quality"},
     ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
     setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
     assert invoke(setup) == 2

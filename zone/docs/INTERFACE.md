@@ -1083,11 +1083,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     and it passes (rule 12: a security finding never refuses). `tm`'s 1 (a kept quality error; `tm`'s exit 1 wins over
     4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
     `tm`'s 6 (a repository rule covers nothing; `tm`'s precedence is 1, 5, 3, 4, 6, 0) is recorded and passes like 4,
-    provided the report's `covers_nothing` is a non-empty list and it holds no `error` finding (1 and 4 rank above 6,
-    so such a report contradicts itself); otherwise that 6 could not run.
+    provided the report's `covers_nothing` is a non-empty list and it holds no quality `error` finding (1 ranks above
+    6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
+    recorded and printed, and the run passes (rule 12).
   - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is not on `PATH`, times out or
     fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
-    not one) equal to `tm`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds an `error`
+    not one) equal to `tm`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds a quality `error`
     finding; or finding the key or recording raises any exception, the recorder's `ValueError`
     included. In the cases before the record call nothing is recorded.
   - **Output** (stdout): on `tm`'s 1, 4 or 6, each `error` finding in report order as
