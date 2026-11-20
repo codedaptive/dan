@@ -134,6 +134,8 @@ FILES = (
     "approval_record", "kept_approval", "save_kept_approval",
     # request folder widened on use
     "widen_request_folder", "cmd_folder_widen",
+    # the docs stamp's name (v5.4 and v5.5)
+    "stamp_name",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"
