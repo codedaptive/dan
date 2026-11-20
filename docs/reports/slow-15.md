@@ -107,8 +107,7 @@ Zone steps in land/itest an hour earlier (production queue jobs and their logs):
 | 21:32:48 | 20261119-213125-840fed (this run) | 926 | 384 | 630.17 | 254.7 |
 
 - **The tests did not change materially.** The tree differs from 20:30's (landed as f09e8aba and fab5429840) in 9
-  files (`git diff --stat fab5429840 3a86d4337f`). The only test added is one parametrized case in
-  test_land_v55_zit_vitest.py. Its 5 cases took 32.53 s in the lead's run (fork queue job 20261119-211152-7d2a39).
+  files (`git diff --stat fab5429840 3a86d4337f`). The only test added to the zone's integration group is one parametrized case in test_land_v55_zit_vitest.py; the unit file tests/unit/test_lane_ran_no_tests.py gained three test functions, which the zone step does not run. Its 5 cases took 32.53 s in the lead's run (fork queue job 20261119-211152-7d2a39).
 - **The work did not change.** CPU 251.6 s against 254.7 s. The wall time rose 58% (586 to 926 s), and the pytest
   block 59% (396.08 to 630.17 s). The ZITs start real git, jj, Python and shell processes, and each step mostly waits
   on them (254.7 CPU-s in 923 s). They waited longer here.
