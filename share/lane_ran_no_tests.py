@@ -3,16 +3,17 @@
 zone-tool records such a run as NO TESTS rather than PASS, and test-one's lane_leg_ran judges each pytest leg by the
 same rule. One run holds several legs (zone.mk's ZONE_TEST runs test-one on $(ZONE), then on $(ZONE)/rust, which
 usually finds no tests), so one empty leg never outweighs another that ran. Each line is judged with its colour codes
-stripped (lane_strip_colour): vitest writes them between the tokens of its summaries.
+stripped (lane_strip_colour): vitest writes them between the tokens of its summaries. A vitest "Test Files" summary
+is never evidence that a test ran: its "1 passed" counts a file whose tests may all be skipped or todo.
 """
 import re
 
 from lane_strip_colour import lane_strip_colour
 from lane_vitest_summary import lane_vitest_summary
 
-# A test ran: a count above 0 passed, failed, xfailed or xpassed (cargo's, pytest's and vitest's summaries), or
+# A test ran: a count above 0 passed, failed, xfailed or xpassed (cargo's, pytest's and vitest's Tests summaries), or
 # XCTest's "Executed N tests" with N of 1 or more. pytest's "error" is not here: an error exits nonzero, so FAIL
-# decides it.
+# decides it. A vitest Test Files summary never counts (_shows_ran skips it): it counts files, not tests.
 _RAN = re.compile(r"\b[1-9]\d* (passed|failed|xfailed|xpassed)\b|\bExecuted [1-9]\d* tests?\b")
 # test-one's summary after at least one test file ran, whatever its counts.
 _TEST_ONE_RAN = re.compile(r"test-one: \d+ passed, \d+ failed\b.*")
@@ -43,9 +44,19 @@ def _no_tests_signal(line: str) -> bool:
     return bool(stats) and "skipped" in {item.split()[1] for item in stats.group(1).split(", ")}
 
 
+def _shows_ran(line: str) -> bool:
+    """A _RAN count or a test-one summary, outside a vitest Test Files summary: "Test Files  1 passed (1)" counts
+    files whose tests may all be skipped or todo."""
+    stripped = line.strip()
+    if _TEST_ONE_RAN.fullmatch(stripped):
+        return True
+    vitest = lane_vitest_summary(stripped)
+    return not (vitest is not None and vitest[0] == "Test Files") and bool(_RAN.search(line))
+
+
 def lane_ran_no_tests(lines: list[str]) -> bool:
     """True when no line shows a test ran and at least one line is a no-tests signal, each line colour stripped."""
     plain = [lane_strip_colour(line) for line in lines]
-    if any(_RAN.search(line) or _TEST_ONE_RAN.fullmatch(line.strip()) for line in plain):
+    if any(_shows_ran(line) for line in plain):
         return False
     return any(_no_tests_signal(line) for line in plain)
