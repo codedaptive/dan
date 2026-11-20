@@ -33,6 +33,8 @@ from ..store import RUNTIME
 from ..team import CT_HOME, Team, v1
 from . import model
 from .live_fields import live_fields
+from .read_savings import read_savings
+from .savings_by_day import savings_by_day
 
 # How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck
 # limits initial reads to 64 KB, enough for its latest records.
@@ -1735,7 +1737,8 @@ def team_manifests(teams_dir=None, *, home=None, devlop=None):
 
 
 def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None,
-            queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None):
+            queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None,
+            state_dir=None):
     """One snapshot of the named teams (all of team_manifests(teams_dir) when none are named) with model.derive's flags and
     alerts. Every directory defaults to the live one; tests over a fixture pass their own. disk is a
     DiskScanner.result(): its entry for a team replaces what the team's disk.json says (and gives a team with no
@@ -1743,7 +1746,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own.
     queue_dir is the build queue's folder (else $CODETEAM_QUEUE_DIR, else run/queue under CT_HOME) and queue_conf its
     config (else $CODETEAM_QUEUE_CONF, else queue.toml in the folder's parent); the runner's state is read from
-    queue-runner.json in the folder's parent."""
+    queue-runner.json in the folder's parent. state_dir holds the tools' savings.jsonl folders (else $XDG_STATE_HOME
+    when set and non-empty, else ~/.local/state); their last seven days, read at most every 30 s, are "savings"."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
@@ -1762,6 +1766,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, None))
         _start_herdr(ctx, DEFAULT_HERDR_SESSION)
         teams = [_team_row(ctx, p) for p in team_manifests(teams_dir) if not names or p.stem in names]
+        state = Path(state_dir or os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+        days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(state), teams, now))
         ps, ps_error = ps_job.result()
         if ps_error:
             errors.append(ps_error)
@@ -1772,6 +1778,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
                 "volume": {"free_gb": next((t["free_gb"] for t in teams if t.get("free_gb") is not None), None)},
                 "teams": teams, "builds": _builds(ctx, teams, ps), "disk_at": max(disks, default=None), "alerts": []}
+        if days:
+            snap["savings"] = days
     cache.prune(now)
     snap["took_s"] = round(time.monotonic() - started, 3)
     return model.derive(snap, now, thresholds)

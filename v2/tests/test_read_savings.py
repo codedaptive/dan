@@ -1,0 +1,66 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2.deck.read_savings import TOOLS, read_savings
+
+
+def put(root, tool, content):
+    path = root / tool / "savings.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    return path
+
+
+def test_tools_use_product_folders_in_label_order():
+    assert TOOLS == (("ts", "tessera"), ("tm", "temperare"), ("mr", "mortar"))
+
+
+def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
+    put(tmp_path, "mortar", b'{"time":"1970-01-01T00:00:03Z","folder":"/m","output_tokens":8,"baseline_tokens":2}\n')
+    put(tmp_path, "temperare", b'{"time":"1970-01-01T00:00:02+00:00","folder":"/t","output_tokens":1.5,"baseline_tokens":4}\n')
+    path = put(tmp_path, "tessera", b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n{"time":"1970-01-01T00:00:04Z","folder":"/b","output_tokens":3,"baseline_tokens":4}\n')
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert read_savings(tmp_path) == [
+        {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8},
+        {"tool": "ts", "time": 4.0, "folder": "/b", "saving": 1},
+        {"tool": "tm", "time": 2.0, "folder": "/t", "saving": 2.5},
+        {"tool": "mr", "time": 3.0, "folder": "/m", "saving": -6},
+    ]
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize("bad", [
+    b'not json', b'[]', b'null',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","baseline_tokens":10}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":true,"baseline_tokens":10}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":false}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":"2","baseline_tokens":10}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":"10"}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":NaN,"baseline_tokens":10}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":Infinity}',
+    b'{"time":"1970-01-01T00:00:01","folder":"/a","output_tokens":2,"baseline_tokens":10}',
+    b'{"time":"bad","folder":"/a","output_tokens":2,"baseline_tokens":10}',
+    b'{"time":42,"folder":"/a","output_tokens":2,"baseline_tokens":10}',
+    b'{"time":"1970-01-01T00:00:01Z","output_tokens":2,"baseline_tokens":10}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":"","output_tokens":2,"baseline_tokens":10}',
+    b'{"time":"1970-01-01T00:00:01Z","folder":3,"output_tokens":2,"baseline_tokens":10}',
+    b'\xff',
+])
+def test_bad_line_is_skipped_without_losing_next_line(tmp_path, bad):
+    put(tmp_path, "tessera", bad + b'\n{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}]
+
+
+def test_missing_and_empty_files_give_no_records(tmp_path):
+    put(tmp_path, "tessera", b'')
+    assert read_savings(tmp_path) == []
+
+
+def test_unreadable_tool_file_does_not_hide_other_tools(tmp_path):
+    (tmp_path / "tessera" / "savings.jsonl").mkdir(parents=True)
+    put(tmp_path, "mortar", b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "mr", "time": 1.0, "folder": "/a", "saving": 8}]
