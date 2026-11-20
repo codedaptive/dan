@@ -131,6 +131,8 @@ def test_reland_conflict_leaves_work_order_message_not_git_title():
             return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
         def out(repo, *args):
             # Only the reland tree's git dir holds the revert in progress; any other repo's has neither file.
+            if args == ("status", "--porcelain", "--untracked-files=no"):
+                return "UU A/extra" if repo == tree else ""
             if args[:2] == ("rev-parse", "--git-path"):
                 return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == tree
                            else Path(tmp) / "other-git-dir" / args[2])
@@ -171,6 +173,8 @@ def test_reland_revert_that_never_starts_writes_no_merge_msg():
         def out(repo, *args):
             # The reland tree's git dir: no revert in progress there. Another repo's dir holds one, so a lookup in
             # the wrong repo would take the conflict branch.
+            if args == ("status", "--porcelain", "--untracked-files=no"):
+                return "" if repo == str(tree) else "M  other"
             if args[:2] == ("rev-parse", "--git-path"):
                 if repo == str(tree):
                     return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]])
@@ -202,6 +206,53 @@ def test_reland_revert_that_never_starts_writes_no_merge_msg():
             "Coord-a", "NOTE",
             "v2-reland-a-1: git revert could not re-apply the work taken off exchange before the v5 move "
             f"(1111111111) (exit 128); its work order tree, {tree}, holds none of it yet.")
+
+
+def test_reland_revert_whose_commit_fails_leaves_reland_title_in_merge_msg():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = setup.team_at(Path(tmp))
+        team.zones["a"] = ["a"]
+        tree = team.root / "v2-reland-a-1"
+        merge_msg = Path(tmp) / "MERGE_MSG"
+        merge_msg.write_text(GIT_REVERT_BODY)
+        revert_head = Path(tmp) / "REVERT_HEAD"
+        calls = []
+        def git(repo, *args, **kwargs):
+            calls.append(args)
+            return SimpleNamespace(returncode=1 if args[0] == "revert" else 0, stdout="", stderr="")
+        def out(repo, *args):
+            if args == ("status", "--porcelain", "--untracked-files=no"):
+                return "M  A/extra" if repo == str(tree) else ""
+            if args[:2] == ("rev-parse", "--git-path"):
+                return str({"MERGE_MSG": merge_msg, "REVERT_HEAD": revert_head}[args[2]] if repo == str(tree)
+                           else Path(tmp) / "other-git-dir" / args[2])
+            return "/common" if "--git-common-dir" in args else "tip"
+        def cut_tree(team, zone, wo, staff_as_orc=False):
+            team.save_wo({"wo": wo, "tree": str(tree)})
+        kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+        output = io.StringIO()
+        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
+                patch.object(cl, "v2_layout", return_value=("exchange", "lane/", kinds, [])), \
+                patch.object(cl, "exchange_reverts", return_value=[(SHA1, "a", ORIG1)]), \
+                patch.object(cl, "wo_cut_git", side_effect=cut_tree), redirect_stdout(output):
+            try:
+                cl.cmd_migrate(team, SimpleNamespace(step="reverts"))
+            except SystemExit as exc:
+                assert exc.code == cl.REFUSED
+            else:
+                raise AssertionError("failed revert did not exit REFUSED")
+        assert not any(args[:2] == ("commit", "--amend") for args in calls)
+        message = merge_msg.read_text()
+        assert message == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n", repr(message)
+        assert not re.search(r"[0-9a-f]{7,}", message)
+        assert ("v2-reland-a-1: re-applying 1111111111 is applied and staged but not committed (exit 1); "
+                "its lead commits it from the work order's message") in output.getvalue().splitlines()
+        assert "holds none of it" not in output.getvalue()
+        team.notify.assert_called_once_with(
+            "Coord-a", "NOTE",
+            "v2-reland-a-1: the work taken off exchange before the v5 move (1111111111) is applied and staged "
+            f"in its work order tree, {tree}, but git could not commit it (exit 1). Commit it there with the work "
+            "order's message (in MERGE_MSG) and land it (codeteam-land land v2-reland-a-1).")
 
 
 def test_reland_names_count_up_and_rerun_cuts_nothing():

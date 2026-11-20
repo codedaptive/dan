@@ -6799,19 +6799,33 @@ def cmd_migrate(team, a):
                 # is the lead's unfinished work and is still reviewed.
                 git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), env=env)
                 n += 1
-            elif (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists():
-                # REVERT_HEAD is in the tree's git dir: the revert stopped and is still in progress for its lead, who
-                # finishes it from the work order's message, put in place of git's, which quotes the historical title
-                (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")).write_text(
-                    reland_message(wo))
-                bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with its revert in progress; "
-                           f"the tree is left mid-revert for its lead")
             else:
-                # the revert never started (an unknown commit, say): nothing is in progress, so no message to write
-                bad.append(f"{wo}: git revert could not start re-applying {orig[:10]} (exit {r.returncode}); "
-                           f"the tree holds none of it")
-                note = (f"{wo}: git revert could not re-apply the work taken off exchange before the v5 move "
-                        f"({orig[:10]}) (exit {r.returncode}); its work order tree, {rec['tree']}, holds none of it yet.")
+                # REVERT_HEAD alone does not say the tree holds nothing: a clean revert whose commit then fails (a
+                # failing signer, say) leaves none, with its change staged. Only a tree that still matches HEAD never
+                # started.
+                in_progress = (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "REVERT_HEAD")).exists()
+                staged = bool(out(rec["tree"], "status", "--porcelain", "--untracked-files=no"))
+                if in_progress or staged:
+                    # its lead commits it from the work order's message, put in place of git's, which quotes the
+                    # historical title and names the commit id
+                    (Path(rec["tree"]) / out(rec["tree"], "rev-parse", "--git-path", "MERGE_MSG")).write_text(
+                        reland_message(wo))
+                if in_progress:
+                    bad.append(f"{wo}: re-applying {orig[:10]} stopped (exit {r.returncode}) with its revert in "
+                               f"progress; the tree is left mid-revert for its lead")
+                elif staged:
+                    bad.append(f"{wo}: re-applying {orig[:10]} is applied and staged but not committed "
+                               f"(exit {r.returncode}); its lead commits it from the work order's message")
+                    note = (f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) is applied and staged "
+                            f"in its work order tree, {rec['tree']}, but git could not commit it (exit {r.returncode}). "
+                            f"Commit it there with the work order's message (in MERGE_MSG) and land it "
+                            f"(codeteam-land land {wo}).")
+                else:
+                    bad.append(f"{wo}: git revert could not start re-applying {orig[:10]} (exit {r.returncode}); "
+                               f"the tree holds none of it")
+                    note = (f"{wo}: git revert could not re-apply the work taken off exchange before the v5 move "
+                            f"({orig[:10]}) (exit {r.returncode}); its work order tree, {rec['tree']}, holds none of "
+                            f"it yet.")
             team.notify(zone_coordinator(team, zone if zone in team.zones else "orc"), "NOTE", note)
         print(f"{n} reverted item(s) back as work orders in progress")
         for b in bad:
