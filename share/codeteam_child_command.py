@@ -1,5 +1,5 @@
-"""child_command: the pytest command and environment zone-tool test-one gives the tests it runs (D526; moved
-unchanged from cmd_test_one).
+"""child_command: the pytest command and environment zone-tool test-one gives the tests it runs (D526; called by
+cmd_test_one).
 
 Children drop CODETEAM_* and HERDR_* except the keep list: an inherited CODETEAM_MANIFEST can make a hook test act
 on a live team. Kept: codeteam's location, the build queue's variables, landing, D281's test group and the RIT

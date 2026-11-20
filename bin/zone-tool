@@ -528,7 +528,8 @@ def cmd_test(args):
                by-name whatever its command, including landing's direct runs of a repo test folder,
                where the folder already names the kind.
     --single   one run at a time per worktree and key; a second caller waits for the first,
-               then is answered only by a matching PASS or FAIL record with the same salt and command.
+               then is answered only by a matching PASS or FAIL record with the same salt and command (a FAIL of a DIR
+               answers as record_hit says).
     --timeout  accepted as --timeout SECONDS or --timeout=SECONDS and ignored; no effect since v5.2.
                CODETEAM_HANG_WINDOW (default 600 s) and CODETEAM_HANG_CPU_PCT (default 1) govern
                HUNG: no output and tree CPU below the threshold over a whole window. There is
