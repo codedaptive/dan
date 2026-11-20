@@ -16,30 +16,34 @@ with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(
     loader.exec_module(cl)
 
 
-@pytest.fixture
-def team(tmp_path):
+def test_failed_value_is_kept():
+    assert cl.folderless_failures(["gone"], set(), {"gone": "failed: boom"}) == {"gone": "failed: boom"}
+
+
+def test_failed_after_publish_is_kept():
+    assert cl.folderless_failures(["gone"], set(), {"gone": "failed-after-publish"}) == {"gone": "failed-after-publish"}
+
+
+def test_put_off_value_is_dropped():
+    assert cl.folderless_failures(["gone"], set(), {"gone": "later"}) == {}
+
+
+def test_zone_with_folder_is_dropped():
+    assert cl.folderless_failures(["here"], {"here"}, {"here": "failed: boom"}) == {}
+
+
+def test_zone_not_in_zones_is_dropped():
+    assert cl.folderless_failures(["gone"], set(), {"gone": "failed: boom", "other": "failed: x"}) == {"gone": "failed: boom"}
+
+
+def test_snapshot_excludes_folder_that_exists_on_disk(tmp_path, monkeypatch):
     (tmp_path / "zwt/here").mkdir(parents=True)
-    return SimpleNamespace(root=tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert cl.folderless_failures(["here"], set(), {"here": "failed: boom"}) == {"here": "failed: boom"}
 
 
-def test_failed_value_is_kept(team):
-    assert cl.folderless_failures(team, ["gone"], {"gone": "failed: boom"}) == {"gone": "failed: boom"}
-
-
-def test_failed_after_publish_is_kept(team):
-    assert cl.folderless_failures(team, ["gone"], {"gone": "failed-after-publish"}) == {"gone": "failed-after-publish"}
-
-
-def test_put_off_value_is_dropped(team):
-    assert cl.folderless_failures(team, ["gone"], {"gone": "later"}) == {}
-
-
-def test_zone_with_folder_is_dropped(team):
-    assert cl.folderless_failures(team, ["here"], {"here": "failed: boom"}) == {}
-
-
-def test_zone_not_in_zones_is_dropped(team):
-    assert cl.folderless_failures(team, ["gone"], {"gone": "failed: boom", "other": "failed: x"}) == {"gone": "failed: boom"}
+def test_non_string_previous_value_is_dropped():
+    assert cl.folderless_failures(["gone"], {"other"}, {"gone": 3}) == {}
 
 
 if __name__ == "__main__":

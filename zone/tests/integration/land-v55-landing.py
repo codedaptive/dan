@@ -430,7 +430,7 @@ def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch
     monkeypatch.setattr(jj, "move_zones", moves)
     monkeypatch.setattr(cl, "prune_queue", Mock())
     assert invoke(landing, "land-verdict", "X", "pass") == 1
-    assert capsys.readouterr() == ("published fullchange to main at targetcommit\n", "land-verdict X: moves after the publish failed: move broke; every zone is retried at the next queue-run pass\n")
+    assert capsys.readouterr() == ("published fullchange to main at targetcommit\n", "land-verdict X: moves after the publish failed: move broke; every zone with a folder is retried at the next queue-run pass, and a failed zone with no folder stays listed until its folder returns\n")
     assert refs(landing)["refs/heads/main"] == "targetcommit"
     row = json.loads((landing.team.dir / "v55-published.jsonl").read_text())
     assert {k: row[k] for k in ("commit", "change_id", "zone")} == {"commit": "targetcommit", "change_id": "fullchange", "zone": "app"}

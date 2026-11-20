@@ -1302,11 +1302,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     zone leaves the record, and an empty record is removed. A failure prints `zone/<zone>: failed: <error>` and sends
     the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
     the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
-    When the moves raise after a publish, `publish_landing` replaces the record with the folderless failures it held
-    and `"failed-after-publish"` for every zone with a folder; a record it cannot read counts as empty. On both paths
-    `bin/land_v55/folderless_failures.py` `folderless_failures(team, zones, previous)` keeps a listed zone with no
-    folder that holds a failure (`"failed: <error>"` or `"failed-after-publish"`) as it is, with no print and no NOTE,
-    until a pass finds its folder and moves it or a pass's zones omit it; a put-off zone with no folder leaves the record.
+    `bin/land_v55/moves_record.py` `moves_record(path)` is the one reader of the record (for `move_zones_onto`,
+    `publish_landing` and `retry_zone_moves`, once each): a missing or unreadable file, text that is not JSON and
+    JSON that is not an object all read as `{}`, and it never raises; so a damaged record is replaced by the next
+    write, and `retry_zone_moves` on one moves no zones. When the moves raise after a publish, `publish_landing`
+    replaces the record with the folderless failures it held and `"failed-after-publish"` for every zone with a
+    folder, and exits 1 with `<step> <change>: moves after the publish failed: <error>; every zone with a folder is
+    retried at the next queue-run pass, and a failed zone with no folder stays listed until its folder returns`. On
+    both paths one snapshot of which zones have a `zwt/<zone>` folder, taken by the caller, decides each zone, and
+    `bin/land_v55/folderless_failures.py` `folderless_failures(zones, with_folder, previous)`, which reads no disk,
+    keeps a listed zone outside that snapshot that holds a failure (a string starting `"failed"`: `"failed: <error>"`
+    or `"failed-after-publish"`) as it is, with no print and no NOTE, until a pass finds its folder and moves it or a
+    pass's zones omit it; a put-off zone with no folder leaves the record.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`

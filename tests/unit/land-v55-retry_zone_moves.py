@@ -28,5 +28,17 @@ def test_jj_error_leaves_record_byte_identical_and_reports_one_line(tmp_path, mo
     assert capsys.readouterr().err.splitlines() == ["v55 zone moves not retried: move broke"]
 
 
+def test_null_record_retries_with_no_zones(tmp_path, monkeypatch):
+    (tmp_path / "v55-moves.json").write_text("null")
+    team = SimpleNamespace(dir=tmp_path, v55=True, m={"base": "main"}, notify=Mock())
+    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "jj.toml"))
+    move = Mock()
+    monkeypatch.setattr(cl, "move_zones_onto", move)
+
+    cl.retry_zone_moves(team)
+
+    move.assert_called_once_with(team, "main", [], tmp_path / "jj.toml")
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

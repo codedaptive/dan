@@ -125,5 +125,17 @@ def test_missing_put_off_zone_is_dropped(setup):
     assert not path.exists()
 
 
+def test_non_object_record_is_replaced_and_failure_notified(setup):
+    team, jj = setup
+    path = team.dir / "v55-moves.json"
+    path.write_text('["a"]')
+    jj.move_zones.return_value = {"zone/a": ZoneMove("failed", {}, None, None, "boom")}
+
+    cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
+
+    assert json.loads(path.read_text()) == {"a": "failed: boom"}
+    team.notify.assert_called_once_with("orc", "NOTE", "move of zone/a failed: boom")
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

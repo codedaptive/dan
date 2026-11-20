@@ -10,14 +10,16 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
     checks. A failure is printed and sent to the orchestrator as a NOTE unless the record already holds that same
     failure for the zone. A zone with no folder whose record value is a failure ("failed: <error>" or
     "failed-after-publish") keeps that value, with no print and no NOTE; a put-off zone with no folder leaves the
-    record. Each zone's squash out and its approval are read before the moves."""
+    record. Which zones have a folder is decided once, by the snapshot taken before the moves. The record is read
+    through moves_record, so one that is missing or not a JSON object counts as empty and is replaced. Each zone's
+    squash out and its approval are read before the moves."""
     path = team.dir / host.MOVES_FILE
-    previous = host.json.loads(path.read_text()) if path.is_file() else {}
+    previous = host.moves_record(path)
     folders = {f"zone/{z}": team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
     squashes = {key: change_id for key, folder in folders.items()
                 if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, key, config=cfg))}
     approved = {key: commit for key, change_id in squashes.items() if (commit := host.approved_commit(team, change_id))}
-    kept = host.folderless_failures(team, zones, previous)
+    kept = host.folderless_failures(zones, {key.removeprefix("zone/") for key in folders}, previous)
     for key, move in host.codeteam_jj.move_zones(team.repo, base, folders, config=cfg, approved=approved).items():
         if move.status in ("later", "requests"):
             kept[key.removeprefix("zone/")] = move.status
