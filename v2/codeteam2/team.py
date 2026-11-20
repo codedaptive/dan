@@ -33,7 +33,8 @@ RUNTIME_VERBS = {"say", "watch", "await", "launch", "sleep", "status", "nudge", 
 
 
 START_FIELDS = ("sid", "starting_at", "awaiting_turn", "alerted", "wake_requested", "first_turn_seen",
-                "last_mid", "last_mids", "startup_mids", "start_completion", "start_term")
+                "last_mid", "last_mids", "startup_mids", "start_completion", "start_term",
+                "agents_checked", "agents_resumed", "agents_resume", "agents_missing")
 
 
 def merge_starts(st: dict, disk: dict) -> list[str]:

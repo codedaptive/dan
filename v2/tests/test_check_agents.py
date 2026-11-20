@@ -187,6 +187,61 @@ class CheckAgentsTests(unittest.TestCase):
         self.assertEqual(len(self.rt.stops), 2)
         self.assertIs(st["a"]["agents_resume"], True)
 
+    # ---------------------------------------------------------------- the resume cancelled for background work
+    def test_the_resume_records_the_missing_names(self):
+        st = {"a": self.started("a", ["request-lead"])}
+        self.run_check(st)
+        self.assertEqual(st["a"]["agents_missing"], ["change-reviewer", "test-runner"])
+
+    def resumed(self, **fields):
+        """A start the check stopped for its resume, whose exit confirm_exit then cancelled (unless fields say)."""
+        rec = self.started("a", ["request-lead"], agents_checked=S0, agents_resumed=S0, agents_resume=True,
+                           wake_requested=S0 + 30, agents_missing=["change-reviewer", "test-runner"],
+                           stopping_at=None, stop_reason="agents", bg_until=NOW + 500)
+        rec.update(fields)
+        return {"a": rec}
+
+    def test_a_cancelled_resume_alerts_at_once_and_only_once(self):
+        st = self.resumed()
+        self.run_check(st)
+        self.assertEqual(self.rt.stops, [])
+        self.assertEqual(len(self.rt.notes), 1)
+        channel, sender, kind, recipient, target, text = self.rt.notes[0]
+        self.assertEqual((channel, sender, kind, recipient, target), ("general", "codeteam", "NOTE", "Orc-Fake", "orc"))
+        self.assertIn("change-reviewer", text)
+        self.assertIn("test-runner", text)
+        self.assertIn("background work", text)
+        self.assertEqual(len(self.rt.notified), 1)
+        self.assertIn("change-reviewer", self.rt.notified[0][1])
+        self.assertIn("test-runner", self.rt.notified[0][1])
+        self.assertIsNone(st["a"]["agents_resumed"])
+        self.assertIs(st["a"]["agents_resume"], False)
+        self.assertIsNone(st["a"]["wake_requested"])
+        self.assertIsNone(st["a"]["agents_missing"])
+        for _ in range(3):
+            self.run_check(st)
+        self.assertEqual(len(self.rt.notes), 1)
+        self.assertEqual(len(self.rt.notified), 1)
+        self.assertEqual(self.rt.stops, [])
+
+    def test_a_cancelled_resume_in_a_working_session_alerts(self):
+        st = self.resumed()
+        self.run_check(st, status={"a": "working"})
+        self.assertEqual(len(self.rt.notified), 1)
+
+    def test_an_exit_still_pending_is_not_a_cancelled_resume(self):
+        st = self.resumed(stopping_at=NOW - 5, bg_until=None)
+        self.run_check(st)
+        self.assertQuiet()
+        self.assertIs(st["a"]["agents_resume"], True)
+        self.assertEqual(st["a"]["wake_requested"], S0 + 30)
+
+    def test_an_absent_session_is_not_a_cancelled_resume(self):
+        st = self.resumed()
+        self.run_check(st, status={"a": "absent"})
+        self.assertQuiet()
+        self.assertIs(st["a"]["agents_resume"], True)
+
     # ---------------------------------------------------------------- no listing yet
     def test_no_listing_within_the_start_grace_decides_nothing(self):
         st = {"a": self.started("a", None)}
