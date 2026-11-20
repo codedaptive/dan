@@ -1,9 +1,14 @@
 """The mail a starting session's first prompt carries."""
 
 
-def first_prompt_mail(rows: list) -> list:
-    """From a starting session's waiting non-runtime rows, oldest first: the rows before the first fresh one, or,
-    when the first row is fresh, that row alone (a new session's context is already empty, so it needs no /clear).
-    The rest waits for the loop."""
-    cut = next((i for i, m in enumerate(rows) if m["fresh"] == 1), len(rows))
-    return rows[:1] if cut == 0 else rows[:cut]
+def first_prompt_mail(rows: list, resume: bool) -> list:
+    """From a starting session's waiting non-runtime rows, oldest first: all of them when none is fresh; the rows
+    before the first fresh one when real (not ride-along) mail is among them; otherwise the fresh one alone for a new
+    session, whose context is already empty so it needs no /clear, and nothing for a resumed one, whose context is not
+    (the loop types /clear first). Ride-alongs never go alone. The rest waits for the loop."""
+    cut = next((i for i, m in enumerate(rows) if m["fresh"] == 1), None)
+    if cut is None:
+        return rows
+    if any(not m["ride"] for m in rows[:cut]):
+        return rows[:cut]
+    return [] if resume else [rows[cut]]

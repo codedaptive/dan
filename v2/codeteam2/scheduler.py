@@ -14,7 +14,7 @@ facts instead of guesses:
   (herdr idle or done, not between_turns, no bg_until) and its missing-agent check is not due, then /clear is typed
   (Runtime.clear) and, on a later tick, the message goes alone in its own prompt; mail before it goes first without
   it, and mail behind it waits for the next turn. After /clear the session's transcript is followed to the file
-  that names the message (follow_clear);
+  that names the message, or, once the message is dropped, the file that records the /clear (follow_clear);
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
   lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
@@ -33,7 +33,8 @@ facts instead of guesses:
   state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106). When that prompt ends
   the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
 - a session started for mail gets that mail in its first prompt, up to the first fresh message; a fresh message
-  first in line goes in the first prompt alone (a new session's context is already empty: no /clear);
+  with no real mail before it goes alone in a new session's first prompt (its context is already empty: no
+  /clear), and never in a resumed session's (its context is not: the loop types /clear first);
 - starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
   ago, has not shown its first turn (start_or_hold); up's and launch's starts wait the same way (up_start);
 - once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
@@ -690,7 +691,8 @@ class Runtime:
             # after that, mail, a wake still pending or an up can bring it back.
             mail = []
             if getattr(self.team, "mail_in_first_prompt", True):
-                mail = first_prompt_mail([m for m in self.store.pending(s.key) if m["kind"] != RUNTIME])[:BUNDLE_MAX]
+                mail = first_prompt_mail([m for m in self.store.pending(s.key) if m["kind"] != RUNTIME],
+                                         resume)[:BUNDLE_MAX]
             starting_at = ts()
             fresh.setdefault(s.key, {}).update({"starting_at": starting_at, "startup_mids": [m["id"] for m in mail]})
             self.team._write_state(fresh)
@@ -705,7 +707,7 @@ class Runtime:
                    "last_mids": [],
                    # A stop from before this start that no tick saw end must not answer a later exit dialog.
                    "stopping_at": None, "stop_reason": None,
-                   # A new context: the next fresh message gets its own /clear, and no follow is pending.
+                   # Every start, new or resumed: the next fresh message gets its own /clear, and no follow is pending.
                    "cleared_for": None, "cleared_at": None,
                    "startup_mids": [m["id"] for m in mail],
                    # Completed turns are counted per terminal; a larger count proves the first turn ran.
@@ -842,10 +844,12 @@ class Runtime:
 
     def transcript(self, rec):
         """The session's Claude Code transcript (~/.claude/projects/<dir>/<sid>.jsonl; a resume appends to it). After a
-        /clear (rec["cleared_at"] set), the file that names the cleared message, found by follow_clear: None until it
-        is found, so nothing is read from, or delivered between turns on, a transcript not known."""
+        /clear (rec["cleared_at"] set), the file follow_clear finds: None until it is found, so nothing is read from, or
+        delivered between turns on, a transcript not known. A follow follow_clear ends unfound goes back to the sid."""
         if rec.get("cleared_at"):
-            return follow_clear(rec, self.store.get(rec["cleared_for"]) if rec.get("cleared_for") else None)
+            p = follow_clear(rec, self.store.get(rec["cleared_for"]) if rec.get("cleared_for") else None, ts())
+            if p or rec.get("cleared_at"):
+                return p
         sid = rec.get("sid")
         if not sid:
             return None
