@@ -125,7 +125,7 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
         "no send-back, no second full review and no rebuild",
         "jj interdiff",
         "misfiled-test findings",
-        "They never send work back and are never held for a later re-review.",
+        "Doc, comment and misfiled-test findings that you fix in the same review never send work back and are never held for a later re-review.",
         "Record each finding you fix as fixed by you, or as gone when a rework removed its lines.",
         "12c82fd6",
         "Your comment-integrity subagent fixes doc and comment findings in the same review. The comment-only test runs where the fix is made, on the fix alone. A finding whose fix does not pass it (a doc test, a Python docstring, a compiled snippet) is a code finding: send it back (step 5).",
