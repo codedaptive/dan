@@ -1,6 +1,6 @@
 """staff_starts (work order staff-agent-resume): the absent staff sessions plan starts, in session order: those not
-already starting that have real mail waiting or a wake asked for (the missing-agent check's resume asks for one).
-Lanes are never among them. Unit tests: plain dicts in, a list of keys out."""
+already starting that have pending mail waiting (plan passes only real mail) or a wake asked for (the missing-agent
+check's resume asks for one). Lanes are never among them. Unit tests: plain dicts in, a list of keys out."""
 import sys
 import unittest
 from pathlib import Path

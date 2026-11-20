@@ -1,6 +1,6 @@
 """The staff sessions the scheduler starts on a tick, outside the lane cap.
 
-A staff session that is down starts when real mail waits for it or a wake was asked for: the missing-agent check
+A down staff session starts on pending mail (plan passes only real mail) or a wake asked for: the missing-agent check
 (check_agents) stops a session and asks for one so it comes back with --resume.
 """
 
