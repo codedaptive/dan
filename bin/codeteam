@@ -2794,7 +2794,7 @@ def require_record(t, wt, lane):
 
 def originals(repo, rng):
     revs = rng if isinstance(rng, (list, tuple)) else [rng]
-    return out(repo, "log", "--reverse", "--format=%h %s", *revs)
+    return out(repo, "log", "--reverse", "--format=%s", *revs)
 
 
 def push_range(wt, tgt, lane):
@@ -3319,7 +3319,8 @@ def cmd_promote(t: Team, args):
         sys.exit(f"no features on {t.integration} waiting for {t.base}")
     tip = out(t.repo, "rev-parse", t.integration)
     require_ready(t, "promote", feats, tip)
-    body = originals(t.repo, f"{t.base}..{t.integration}")
+    # Orc #6695 (fact 0f3df94a): promote keeps short ids; moot's changelog-from-kong.py reads them.
+    body = out(t.repo, "log", "--reverse", "--format=%h %s", f"{t.base}..{t.integration}")
     new = squash_onto(t, iw, t.base, f"{args.message}\n\nFeatures: {', '.join(feats)}\nPromotes:\n{body}")
     if new is None:
         sys.exit(f"{t.base} has moved; merge it into {t.integration} first "
