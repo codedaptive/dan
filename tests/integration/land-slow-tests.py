@@ -189,7 +189,7 @@ def test_stage2_saves_flag_and_still_queues():
         team = team_at(Path(tmp)); records = run_stage2(team, stage2_records(rows()))
         assert all(r["slow_tests"] == flag() for r in records)
         assert team.save_wo.call_count == 2
-        assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review"),
+        assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review", fresh=True),
             call("Coord-cli", "REQUEST", request()),
             call("Orchestrator", "NOTE", note("w1, w2", "Stage 2", "follow-up slow#1 opened for zone cli"))]
 
