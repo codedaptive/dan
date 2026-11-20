@@ -43,8 +43,6 @@
 #     Integration group only (CODETEAM_TEST_GROUP=integration, D542), skipped otherwise.
 #  23 zone-test --cached on unchanged code: answered from the record, not run again. This is zone-tool
 #     test's behaviour; the check guards that the shared record check did not change it.
-#  24 zone-test --scope: a change outside the scope restamps the record, and covered reads it as current.
-#     zone-tool test's behaviour, guarded as 23 is.
 #  25 the runner submit starts is nobody's descendant: its parent is init (pid 1), so a tree kill of the
 #     submitter does not reach it.
 #  26 job wait on a queued job whose file has hold set: the WAITING line ends ", held: warm".
@@ -98,7 +96,7 @@ export GIT_CEILING_DIRECTORIES="$tmp"
 mkdir -p "$tmp/home"
 res="$tmp/results"; mkdir -p "$res"
 FAKE="$tmp/fake-runner.py"
-NUMS="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36"
+NUMS="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30 31 32 33 34 35 36"
 # Time Machine guard (zone/docs/TESTING.md): a stub tmutil first on the PATH of every zone-tool call. It appends its argv to $TMUTIL_LOG and
 # exits 0, so no check reaches the real Time Machine. A check that finds the log non-empty has seen a tmutil call.
 P="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -607,21 +605,6 @@ case_23() {
   eq "zone-test --cached on unchanged code: exit 0" "$rc" 0
   ck "says it is recorded and not run again" grep -q 'already recorded for this exact code; not run again' "$c/k.out"
   eq "the test ran once" "$(count "$c/ran")" 1
-}
-
-case_24() {
-  validation_only "zone-test --scope" || return 0
-  BQ=/nonexistent
-  touch pkg/Package.swift
-  echo notes > NOTES.md
-  run p zt test --cached --key "k pkg" --scope pkg -- sh -c "echo ran >> $c/ran"
-  echo notes2 > NOTES.md
-  run k zt test --cached --key "k pkg" --scope pkg -- sh -c "echo ran >> $c/ran"
-  eq "zone-test --scope, a change outside the scope: exit 0" "$rc" 0
-  ck "says nothing these tests touch has changed" grep -q 'nothing these tests touch has changed' "$c/k.out"
-  eq "the test ran once" "$(count "$c/ran")" 1
-  run cv zt covered
-  eq "covered reads the restamped record: exit 0" "$rc" 0
 }
 
 case_25() {

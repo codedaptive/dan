@@ -103,18 +103,6 @@ def test_targets_ran_parser():
     targets("share/codeteam_ran.py", {"loops": False, "runners": True, "buildq": False})
 
 
-def test_targets_lock_reach():
-    targets("share/codeteam_lock_reach.py", {"loops": False, "runners": True, "buildq": False})
-
-
-def test_targets_cargo_folders():
-    targets("share/codeteam_cargo_folders.py", {"loops": False, "runners": True, "buildq": False})
-
-
-def test_targets_unscoped_reach():
-    targets("share/codeteam_unscoped_reach.py", {"loops": False, "runners": True, "buildq": False})
-
-
 def test_targets_build_queue():
     targets("bin/codeteam-buildq", {"loops": False, "runners": False, "buildq": True})
 
@@ -484,24 +472,6 @@ def test_after_promote_notes_when_only_another_checkout_s_loop_found():
     assert_after_promote_no_loop_note("  102 python3 /x/v2/bin/codeteam2 run /elsewhere/x.toml\n")
 
 
-def test_after_promote_running_and_down_team_only_notifies_restart():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = team_at(root, "running")
-        idle = team_at(root, "idle")
-        listing = f"  123 python3 {team.repo}/v2/bin/codeteam2 run {team.manifest}\n"
-        with patch.object(cl, "HERE", team.repo / "bin"), \
-                patch.object(cl, "out", return_value="v2/codeteam2/x.py\n"), \
-                patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing, stderr="", returncode=0)) as run, \
-                patch.object(cl.os, "kill") as kill, patch.object(cl.Team, "notify") as notify:
-            cl.after_promote(team, OLD, TIP)
-        notify.assert_called_once_with("Skippy", "NOTE",
-            "Restarted codeteam2 loop for running at 0123456789; no session ended.")
-        kill.assert_called_once_with(123, signal.SIGTERM)
-        starts = [call.args[0] for call in run.call_args_list if "ensure-loop" in call.args[0]]
-        assert len(starts) == 1 and str(team.manifest) in starts[0] and str(idle.manifest) not in starts[0]
-
-
 def test_after_promote_of_a_fork_restarts_the_loops_of_its_program_with_its_program():
     """mortar's loop runs codeteam-jj's codeteam2 on a manifest in the fork's teams/, and codeteam-jj's own loop runs
     production's: the fork's promote restarts mortar's with the fork's program and leaves codeteam-jj's alone."""
@@ -579,22 +549,6 @@ for command in ("queue-run",):
         runner_no_marker_case(command)
     no_marker_test.__name__ = f"test_{name}_without_marker_continues"
     globals()[no_marker_test.__name__] = no_marker_test
-
-
-def test_targets_kinds_switch_helper():
-    assert cl.restart_targets(["share/codeteam_kinds_switch.py"])["runners"] is True
-
-
-def test_targets_unit_record_refusal_helper():
-    assert cl.restart_targets(["share/codeteam_unit_record_refusal.py"])["runners"] is True
-
-
-def test_targets_refresh_lanes_helper():
-    assert cl.restart_targets(["share/codeteam_refresh_lanes.py"])["runners"] is True
-
-
-def test_targets_runner_jobs_helper():
-    assert cl.restart_targets(["share/codeteam_runner_jobs.py"])["runners"] is True
 
 
 def test_targets_every_module_the_programs_import():

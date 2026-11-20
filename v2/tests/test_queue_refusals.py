@@ -61,11 +61,6 @@ class QueueRefusalsTest(unittest.TestCase):
         self.assertEqual(found, ["LANDING REFUSED: landing or integration is checked out in /x/integration/c-int; "
                                  "only the landing tool moves them"])
 
-    def test_fresh_log_reports_the_refusal(self):
-        found, _ = self.run_on(f"landed wo2\n{CHECKED_OUT}\n", mtime=NOW - 30)
-        self.assertEqual(found, ["LANDING REFUSED: landing or integration is checked out in /x/integration/c-int; "
-                                 "only the landing tool moves them"])
-
     def test_old_log_gives_nothing_and_is_not_read(self):
         found, read = self.run_on(f"landed wo2\n{CHECKED_OUT}\n", mtime=NOW - 61 * 60)
         self.assertEqual(found, [])

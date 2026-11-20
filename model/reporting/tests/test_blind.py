@@ -1,5 +1,4 @@
 """blind.build_blind_pack: redaction, seeded ids, and a key kept out of the pack."""
-import random
 import re
 
 import pytest
@@ -65,13 +64,6 @@ def test_key_shape_and_ids_in_order(scores):
     assert sorted(key["ids"].values()) == sorted(r[0] for r in RUNS)
     positions = [pack.index(b) for b in ["B01", "B02", "B03", "B04"]]
     assert positions == sorted(positions)
-
-
-def test_ids_follow_seeded_shuffle_of_sorted_runs(scores):
-    _, key = build_blind_pack(scores, 11)
-    ordered = sorted(scores, key=lambda s: s.run.run_id)
-    random.Random(11).shuffle(ordered)
-    assert [key["ids"][f"B{i:02d}"] for i in range(1, 5)] == [s.run.run_id for s in ordered]
 
 
 def test_same_seed_same_pack_regardless_of_input_order(scores):

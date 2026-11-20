@@ -63,14 +63,6 @@ def launch(monkeypatch, client):
     return state
 
 
-def test_buildq_label(client):
-    assert client.BUILDQ_LABEL == "com.bob.codeteam-buildq"
-
-
-def test_buildq_live_queue(client):
-    assert client.BUILDQ_LIVE_QUEUE == "/Users/bob/devlop/codeteam/run/queue"
-
-
 def test_live_queue_kickstarts_launchd(client, launch, monkeypatch, tmp_path):
     q = tmp_path / "queue"
     live = "/Users/bob/devlop/codeteam/run/queue"

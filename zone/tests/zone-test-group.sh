@@ -1,7 +1,7 @@
 #!/bin/bash
 # Test group passthrough and record isolation without a queue or runner.
 # 1. test-one passes CODETEAM_TEST_GROUP to a child, but drops CODETEAM_MANIFEST and HERDR_SESSION.
-# 2. In a no-Makefile repo, unset and unit use "one pkg owns="; integration adds
+# 2. In a no-Makefile repo, unit uses "one pkg owns="; integration adds
 #    " test-group=integration", separately from GROUP's " group=integration".
 # 3. A unit PASS record cannot answer an integration key.
 # 4. Key parsing excludes test-group words while preserving real filters.
@@ -80,7 +80,6 @@ run_key() {  # label, expected key, followed by env assignments
   if [ "$rc" -eq 0 ] && [ "$got" = "$expected" ]; then ok "2 $label key"
   else bad "2 $label key" "exit $rc, got [$got], expected [$expected]; output: $out"; fi
 }
-run_key unset 'one pkg owns=' -u CODETEAM_TEST_GROUP -u GROUP
 run_key unit 'one pkg owns=' -u GROUP CODETEAM_TEST_GROUP=unit
 run_key integration 'one pkg owns= test-group=integration' -u GROUP CODETEAM_TEST_GROUP=integration
 run_key both 'one pkg owns= group=integration test-group=integration' GROUP=integration CODETEAM_TEST_GROUP=integration

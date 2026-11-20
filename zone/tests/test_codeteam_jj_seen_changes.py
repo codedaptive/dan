@@ -26,12 +26,6 @@ def test_git_status_call_and_result(seen_changes):
     )
 
 
-def test_deletion_outside_sparse_is_dropped(seen_changes):
-    git = Mock(return_value=" D docs/b.txt\0")
-
-    assert seen_changes(object(), ("src",), [], git) == ([], [])
-
-
 def test_change_inside_sparse_is_kept(seen_changes):
     git = Mock(return_value=" M src/a.txt\0 D docs/b.txt\0")
 

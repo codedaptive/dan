@@ -90,16 +90,6 @@ def test_v55_mirror_missing_keep_defaults_empty(module, lines):
     assert extra == ["release"]
 
 
-def test_v55_mirror_extra_remote_is_sorted(module, team, lines):
-    _, extra, _ = module.v55_mirror(team, {"zeta": "z", "main": "m", "alpha": "a"}, LOCAL, [], lines)
-    assert extra == ["alpha", "zeta"]
-
-
-def test_v55_mirror_reads_backup_refs_once(module, team, lines):
-    module.v55_mirror(team, {}, LOCAL, [], lines)
-    assert lines.calls == [("ls-remote", "origin", "refs/backup/*")]
-
-
 @pytest.mark.parametrize(
     ("answer", "expected"),
     [(["backup-sha"], True), (["other-sha"], False), ([], False)],

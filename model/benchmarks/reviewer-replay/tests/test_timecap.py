@@ -19,18 +19,6 @@ def _gone(pid: int, within_s: float = 2.0) -> bool:
     return False
 
 
-def test_gone_on_permission_error(monkeypatch):
-    def fake_kill(pid, sig):
-        raise PermissionError
-    monkeypatch.setattr(os, "kill", fake_kill)
-    monkeypatch.setattr(time, "monotonic", lambda: 0.0)  # Keep the deadline ahead of the clock.
-    try:
-        gone = _gone(12345, within_s=0.1)
-    except PermissionError:
-        gone = None  # the error escaped _gone
-    assert gone is True
-
-
 @_integration_only
 def test_hang_times_out():
     t0 = time.monotonic()

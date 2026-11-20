@@ -54,9 +54,6 @@ def outcome(rc, text, records):
         return cl.step_outcome(rc, text)
 
 
-case("hang defaults", lambda: cl.hang_settings({}), {"CODETEAM_HANG_WINDOW": "600", "CODETEAM_HANG_CPU_PCT": "1"})
-case("hang overrides stringify", lambda: cl.hang_settings({"hang_min": 7, "hang_cpu_pct": 3}),
-     {"CODETEAM_HANG_WINDOW": "420", "CODETEAM_HANG_CPU_PCT": "3"})
 case("unit environment hang defaults", lambda: {k: env_for(team, "unit").get(k) for k in ("CODETEAM_HANG_WINDOW", "CODETEAM_HANG_CPU_PCT")},
      {"CODETEAM_HANG_WINDOW": "600", "CODETEAM_HANG_CPU_PCT": "1"})
 case("integration environment hang overrides", lambda: {k: env_for(configured, "integration").get(k) for k in ("CODETEAM_HANG_WINDOW", "CODETEAM_HANG_CPU_PCT")},

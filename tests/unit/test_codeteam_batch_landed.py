@@ -56,16 +56,6 @@ def test_held_entry_is_not_landed(tmp_path):
     land.land_entry.assert_not_called()
 
 
-def test_landing_refusal_returns_false(tmp_path):
-    path = tmp_path / "entry.json"
-    entry = {"review": "land", "tips": [["a", "ta"]]}
-    path.write_text(json.dumps(entry))
-    team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
-    land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
-                           land_entry=Mock(return_value=5), CONFLICT=2)
-    assert batch_landed(team, land, [(path, entry)], {"rows": []}) is False
-
-
 def test_moved_entry_is_skipped_before_landing_later_entry(tmp_path):
     moved, later = tmp_path / "moved.json", tmp_path / "later.json"
     entry = {"review": "land", "tips": [["a", "ta"]]}

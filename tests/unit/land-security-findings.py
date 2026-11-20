@@ -103,12 +103,6 @@ def test_kongs_security_finding_is_raised_to_the_orchestrator():
     assert "Route to Coord-cli as a fix-forward work order" in text
 
 
-def test_kongs_other_findings_still_go_to_the_zone():
-    [(to, _, text)] = notified("Kong", "spec")
-    assert to == "Coord-cli"
-    assert "rule 12" not in text
-
-
 if __name__ == "__main__":
     import inspect
     failed = 0

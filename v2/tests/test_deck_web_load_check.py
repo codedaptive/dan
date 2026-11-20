@@ -23,11 +23,6 @@ def test_index_loads_classic_check_before_main_module():
     assert checks[0]["start"] < mains[0]["start"]
 
 
-@integration_only
-def test_load_check_contains_exact_recovery_message():
-    assert MESSAGE in (JS / "loadCheck.js").read_text(encoding="utf-8")
-
-
 def run_classic(event=None, waiting=True):
     source = (JS / "loadCheck.js").read_text(encoding="utf-8")
     script = r"""

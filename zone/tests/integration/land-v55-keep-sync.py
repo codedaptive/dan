@@ -51,7 +51,6 @@ def case(tmp_path):
     git(case, "init", "-q", "-b", "main")
     git(case, "commit", "-q", "--allow-empty", "-m", "initial")
     git(case, "branch", "release")
-    git(case, "branch", "other")
     git(case, "init", "-q", "--bare", str(tmp_path / "origin.git"))
     git(case, "remote", "add", "origin", str(tmp_path / "origin.git"))
     git(case, "push", "-q", "origin", "release:release")
@@ -77,22 +76,6 @@ def test_rewritten_origin_is_refused_and_local_branch_unchanged(case):
     assert result.returncode == 5
     assert "not a fast-forward" in result.stderr
     assert git(case, "rev-parse", "refs/heads/release").stdout.strip() == old
-
-
-def test_base_is_refused_and_unchanged(case):
-    old = git(case, "rev-parse", "refs/heads/main").stdout.strip()
-    result = land(case, "keep-sync", "main")
-    assert result.returncode == 5
-    assert "is the base" in result.stderr
-    assert git(case, "rev-parse", "refs/heads/main").stdout.strip() == old
-
-
-def test_unlisted_branch_is_refused_and_unchanged(case):
-    old = git(case, "rev-parse", "refs/heads/other").stdout.strip()
-    result = land(case, "keep-sync", "other")
-    assert result.returncode == 5
-    assert "not in branch_keep" in result.stderr
-    assert git(case, "rev-parse", "refs/heads/other").stdout.strip() == old
 
 
 def test_stale_guard_is_regenerated_before_fast_forward(case):

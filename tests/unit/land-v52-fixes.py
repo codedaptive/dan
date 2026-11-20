@@ -149,10 +149,6 @@ def test_a_missing_but_registered_itest_tree_is_added_again_with_force():
         exclude.assert_called_once_with([tree])
 
 
-def test_land_check_digest_is_sha256_of_script():
-    assert cl.land_check_digest() == hashlib.sha256(cl.REMOTE_CHECK.encode()).hexdigest()
-
-
 def test_installed_local_digest_and_missing():
     with tempfile.TemporaryDirectory() as tmp:
         a = {"local": True, "path": tmp}

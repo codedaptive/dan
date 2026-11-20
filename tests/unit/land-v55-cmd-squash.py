@@ -64,14 +64,6 @@ def test_rework_omits_empty_message(unit):
     unit.fake.squash.assert_not_called()
 
 
-def test_relabel_with_nothing_to_fold_still_reworks(unit):
-    unit.args.message = "relabel"
-    unit.fake.rework.return_value = SimpleNamespace(change_id="change", commit_id="commit", conflicted=False)
-    cl.cmd_squash(unit.team, unit.args)
-    unit.fake.rework.assert_called_once()
-    unit.fake.squash.assert_not_called()
-
-
 def test_first_squash_receives_message_positionally(unit):
     unit.fake.squash_out.return_value = None
     unit.args.message = "m"

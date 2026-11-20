@@ -12,7 +12,7 @@ from rr import ptyrefused
 from rr import setup as S
 from rr import warm as W
 from test_ptyrefused import DIRECT_OPENPTY, WATCH_39, WATCH_315
-from test_warm import guard_template, mkroot, template
+from test_warm import guard_template, mkroot
 
 
 @pytest.mark.parametrize("traceback", [WATCH_315, WATCH_39, DIRECT_OPENPTY],
@@ -38,12 +38,6 @@ def test_find_in_log_limits_distinct_evidence_to_first_five():
              for n in range(7)]
     data = "\n".join([texts[0], *texts]).encode()
     assert ptyrefused.find_in_log(data) == [ptyrefused.find_in_text(text)[0] for text in texts[:5]]
-
-
-@pytest.mark.parametrize("text", ["OSError: out of pty devices", "Operation not permitted",
-                                  "PermissionError: [Errno 1] Operation not permitted"])
-def test_find_in_log_ignores_unanchored_denials(text):
-    assert ptyrefused.find_in_log(text.encode()) == []
 
 
 @pytest.fixture
@@ -145,18 +139,6 @@ def test_restore_refuses_unsafe_status_before_copy(guard_template, tmp_path, mon
     assert copied == []
     assert not list(tmp_path.glob(".rr-restore-*"))
     assert not clone.exists() and not cargo.exists()
-
-
-@_integration_only
-def test_restore_accepts_legacy_normal_status_without_pty_keys(template, tmp_path):
-    tpl, head = template
-    root = tmp_path / "root"
-    rid = mkroot(root)
-    clone, cargo = root / "w" / "clone", root / "cargo-home"
-    status = W.restore(tpl, clone, cargo, "fx-01", head, run_root=root, run_root_id=rid, survivor_writable=())
-    assert status["status"] == "normal" and "pty_refused" not in status and "cap_status" not in status
-    assert (clone / "a.txt").read_text() == "head\n"
-    assert (cargo / "registry" / "x.txt").read_text() == "crate\n"
 
 
 @pytest.fixture

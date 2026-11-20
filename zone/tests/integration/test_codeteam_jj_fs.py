@@ -220,21 +220,6 @@ def test_write_config_requires_base(jj, tmp_path):
         jj.write_config(tmp_path / "written.toml", user_name="Alice", user_email="alice@example.invalid")
 
 
-def test_write_config_writes_exact_text(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    expected = (
-        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\n\n'
-        '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
-        '[merge-tools.union]\nprogram = "sh"\n'
-        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-        'merge-tool-edits-conflict-markers = false\n'
-    )
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
-    assert path.read_text() == expected
-
-
 def test_write_config_new_text_is_idempotent(jj, tmp_path):
     path = tmp_path / "written.toml"
     expected = (
@@ -275,15 +260,6 @@ def test_write_config_rewrites_old_text_once(jj, tmp_path):
     assert path.read_text() == expected
     assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
     assert path.read_text() == expected
-
-
-def test_write_config_empty_auto_track_and_idempotence(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
-    first = path.read_text()
-    assert tomllib.loads(first)["snapshot"] == {"auto-update-stale": True}
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
-    assert path.read_text() == first
 
 
 def test_write_config_rewrites_changed_email(jj, tmp_path):

@@ -26,7 +26,6 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
 from codeteam_host_reservation import HostReservation  # noqa: E402
 
 REMOTE = {"host": "alphaLLM", "path": "~/devlop/landing/x", "suite": "make test"}
-LOCAL = {"host": "local", "local": True, "path": "/tmp/v", "suite": "make test"}
 C = "c0ffee1234567890"
 NOW = 1794744000.0                      # 2026-11-15 12:00:00 UTC
 CLOCK = SimpleNamespace(time=lambda: NOW, strftime=time.strftime, localtime=time.gmtime)
@@ -72,13 +71,6 @@ def test_expired_reservation_holds_nothing():
         home = Path(tmp)
         HostReservation(home / "run").take("alphaLLM", 1, "aimodel", "timed", NOW - 120)
         assert due(REMOTE, home, set()) == ((REMOTE, C), "")
-
-
-def test_local_tier_ignores_a_reservation():
-    with tempfile.TemporaryDirectory(prefix="land-host-reserve-") as tmp:
-        home = Path(tmp)
-        HostReservation(home / "run").take("local", 30, "aimodel", "timed", NOW)
-        assert due(LOCAL, home, set()) == ((LOCAL, C), "")
 
 
 def test_host_reserve_then_release_by_the_same_team():

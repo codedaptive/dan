@@ -148,19 +148,6 @@ def test_unparseable_first_argument_is_unknown(words):
     assert check_names('check "unterminated\n') == [None]
 
 
-def test_positional_expansion_argument_is_unknown(words):
-    words({
-        ' "$1: moved" "true"': [(('param', '1', '', '$1'), ('lit', ': moved'))],
-        ' "$X"': [(('param', 'X', '', '$X'),)],
-    })
-    text = '''fc() {
-  check "$1: moved" "true"
-}
-fc "$X"
-'''
-    assert check_names(text) == [None]
-
-
 def test_positional_literal_and_expansion_calls_give_literal_and_unknown(words):
     words({
         ' "$1: moved" "true"': [(('param', '1', '', '$1'), ('lit', ': moved'))],

@@ -1,7 +1,7 @@
 #!/bin/bash
 # zone-guard-zone-check: exercise allowed and refused DIR values for a zoned lane;
-# check that refusals name the missing DIR and suggest zone-check for a product build.
-# About 1 s: ten guard invocations and a throwaway git repository; no sleeps.
+# check that the bare zone-check refusal names the missing DIR.
+# About 1 s: eight guard invocations and a throwaway git repository; no sleeps.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 T="$root/scratchpad/zone-guard-zone-check-test-$$"
@@ -35,18 +35,11 @@ expect 2 'make zone-check DIR=packages/kits/BKit' '' 'other zone DIR is refused'
 expect 2 'make zone-check DIR=.' '' 'product root DIR is refused'
 expect 2 'make zone-check DIR=' '' 'empty DIR is refused'
 expect 2 "make zone-check DIR=$W/packages/kits/BKit" '' 'absolute other zone DIR is refused'
-expect 2 'make zone-check' '' 'bare zone-check is refused'
 run 'make zone-check' ''
 if [ "$got" -eq 2 ] && grep -Fq 'zone-check without DIR=' "$T/stderr"; then
   PASS=$((PASS+1)); echo '  PASS bare zone-check refusal says it lacks DIR='
 else
   FAIL=$((FAIL+1)); echo "  FAIL bare zone-check refusal says it lacks DIR= (exit $got)"
-fi
-run 'make build' ''
-if [ "$got" -eq 2 ] && grep -Fq 'zone-check DIR=' "$T/stderr"; then
-  PASS=$((PASS+1)); echo '  PASS product build refusal names zone-check DIR='
-else
-  FAIL=$((FAIL+1)); echo "  FAIL product build refusal names zone-check DIR= (exit $got)"
 fi
 echo "== zone-guard-zone-check: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

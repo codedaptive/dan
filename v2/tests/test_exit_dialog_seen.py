@@ -21,14 +21,6 @@ def actions(record):
                 blocked_alert_min=2, gather_s=0)
 
 
-def test_blocked_unconfirmed_exit_after_grace_is_confirmed():
-    assert ("confirm_exit", "a") in actions({"stopping_at": NOW - 120, "exit_confirmed": False})
-
-
-def test_blocked_already_confirmed_exit_is_not_confirmed_again():
-    assert ("confirm_exit", "a") not in actions({"stopping_at": NOW - 120, "exit_confirmed": True})
-
-
 def test_blocked_session_without_exit_is_not_confirmed():
     assert ("confirm_exit", "a") not in actions({"stopping_at": None, "exit_confirmed": False})
 

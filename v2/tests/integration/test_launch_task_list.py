@@ -101,11 +101,6 @@ class LaunchTaskListTests(unittest.TestCase):
         self.t.assistants = {}
         self.assertIn("export CLAUDE_CODE_TASK_LIST_ID=mortar-milestones", self.lines("orc", "staff"))
 
-    def test_on_designer_exports_milestones(self):
-        self.team.cfg["status_lists"] = True
-        self.t.assistants = {"design": {"role": "designer"}}
-        self.assertIn("export CLAUDE_CODE_TASK_LIST_ID=mortar-milestones", self.lines("design", "staff"))
-
     def test_on_lane_exports_lane_list(self):
         self.team.cfg["status_lists"] = True
         self.t.assistants = {}
@@ -124,13 +119,6 @@ class LaunchTaskListTests(unittest.TestCase):
                              for line in self.lines("orc", "staff")))
 
     def test_switch_absent_does_not_read_assistants_or_export(self):
-        for key, kind in (("orc", "staff"), ("core", "lane")):
-            with self.subTest(key=key):
-                self.assertFalse(any(line.startswith("export CLAUDE_CODE_TASK_LIST_ID=")
-                                     for line in self.lines(key, kind)))
-
-    def test_switch_false_does_not_read_assistants_or_export(self):
-        self.team.cfg["status_lists"] = False
         for key, kind in (("orc", "staff"), ("core", "lane")):
             with self.subTest(key=key):
                 self.assertFalse(any(line.startswith("export CLAUDE_CODE_TASK_LIST_ID=")

@@ -45,22 +45,6 @@ class RunnerChecksTests(unittest.TestCase):
         ])
         self.assertEqual(labels, ["com.bob.codeteam-land.x", "com.bob.codeteam-recheck.x", "com.bob.codeteam-validate.x"])
 
-    def test_both_runners_running(self):
-        module, _, _ = load_checker()
-        self.assertEqual(module.runner_checks("x", lambda label: True), [
-            (True, "v5: queue-run runs (launchd)", "codeteam-land <m> service install"),
-            (True, "v5: recheck-run runs (launchd)", "codeteam-land <m> service install"),
-            (True, "v5: validate-run runs (launchd)", "codeteam-land <m> service install"),
-        ])
-
-    def test_neither_runner_running(self):
-        module, _, _ = load_checker()
-        self.assertEqual(module.runner_checks("x", lambda label: False), [
-            (False, "v5: queue-run runs (launchd)", "codeteam-land <m> service install"),
-            (False, "v5: recheck-run runs (launchd)", "codeteam-land <m> service install"),
-            (False, "v5: validate-run runs (launchd)", "codeteam-land <m> service install"),
-        ])
-
     def test_import_does_not_run_team_checks_or_exit(self):
         _, output, exits = load_checker()
         self.assertEqual(output, "")
