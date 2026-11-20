@@ -96,11 +96,15 @@ def make_env(tmp_path):
     return env
 
 
-def test_g7_prints_each_command_line_indented(commands):
-    repo, steps, printed = commands
+def test_g7_prints_commands_verbatim_between_markers(commands):
+    repo, _, printed = commands
     assert printed == [f"G7: run these commands in {repo}, and only these:",
-                       f"  {steps['tests store (crates/store)'].splitlines()[0]}", "  )",
-                       f"  {steps['rits sync (crates/app/tests/sync)'].splitlines()[0]}", "  )"]
+                       "--- G7 step 1 of 2: tests store (crates/store) ---",
+                       "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=crates/store CLASS=land", ")",
+                       "--- end of G7 step 1 ---",
+                       "--- G7 step 2 of 2: rits sync (crates/app/tests/sync) ---",
+                       "( export GROUP=integration CODETEAM_TEST_GROUP=integration; export CODETEAM_RIT_SELECTOR=rit_; make --no-print-directory zone-test-one DIR=crates/app/tests/sync CLASS=land CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'", ")",
+                       "--- end of G7 step 2 ---"]
 
 
 @pytest.mark.parametrize("commands", [" # why"], indirect=True)

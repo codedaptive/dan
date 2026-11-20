@@ -23,7 +23,8 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     (check_slot_steps; none when [land] check is "" or the team has no slot), then the integration test steps,
     production's zone_steps with the arguments Stage 2's check_integration gives it. Each command runs in a subshell
     that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
-    it keeps neither; the closing `)` is on a line of its own, and each line of a command prints indented two spaces.
+    it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
+    line "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---".
     When there are check steps, one more line says how to give their findings to land-verdict
     fail, and that a check step that could not run names no code, so the verdict is held and the orchestrator told.
     No paths, or no steps: one line that no integration tests reach, and []."""
@@ -43,9 +44,12 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
         return []
     commands = [{"step": name, "command": _IN_ENV.format(command)} for name, command in steps]
     print(f"G7: run these commands in {folder}, and only these:")
-    for step in commands:
-        for line in step["command"].splitlines():
-            print(f"  {line}")
+    # Verbatim, not indented: a here-document terminator or a multiline quoted string must reach the shell unchanged
+    # when the block is copied whole.
+    for i, step in enumerate(commands, 1):
+        print(f"--- G7 step {i} of {len(commands)}: {step['step']} ---")
+        print(step["command"])
+        print(f"--- end of G7 step {i} ---")
     if checks:
         print(_CHECK_GUIDE)
     return commands
