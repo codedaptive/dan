@@ -4,9 +4,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 # Stage 2 runs its integration steps with both set in the environment (D360); a printed command exports them itself
 # inside a subshell: every part of a compound command (a RIT step's `export ...; make ...`) sees them, since a prefixed
-# assignment binds to `export` only in bash and zsh, and nothing leaks into a shell that runs the line by hand. The
-# spaces inside the parentheses keep `(` and `)` as words of their own when the command is split with shlex.
-_IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {} )"
+# assignment binds to `export` only in bash and zsh, and nothing leaks into a shell that runs the command by hand. The
+# `)` goes on a line of its own, always: a step command ending in a `#` comment would otherwise swallow it, and telling
+# a comment from a `#` inside quotes needs a shell parser. The space after `(` and the newline before `)` keep both as
+# words of their own when the command is split with shlex.
+_IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its finding's <path>:<line> picks the squash that goes
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
 # code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
@@ -21,7 +23,9 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     (check_slot_steps; none when [land] check is "" or the team has no slot), then the integration test steps,
     production's zone_steps with the arguments Stage 2's check_integration gives it. Each command runs in a subshell
     that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
-    the line keeps neither; when there are check steps, one more line says how to give their findings to land-verdict
+    it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
+    line "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---".
+    When there are check steps, one more line says how to give their findings to land-verdict
     fail, and that a check step that could not run names no code, so the verdict is held and the orchestrator told.
     No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
@@ -40,8 +44,12 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
         return []
     commands = [{"step": name, "command": _IN_ENV.format(command)} for name, command in steps]
     print(f"G7: run these commands in {folder}, and only these:")
-    for step in commands:
-        print(f"  {step['command']}")
+    # Verbatim, not indented: a here-document terminator or a multiline quoted string must reach the shell unchanged
+    # when the block is copied whole.
+    for i, step in enumerate(commands, 1):
+        print(f"--- G7 step {i} of {len(commands)}: {step['step']} ---")
+        print(step["command"])
+        print(f"--- end of G7 step {i} ---")
     if checks:
         print(_CHECK_GUIDE)
     return commands

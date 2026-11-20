@@ -1,4 +1,4 @@
-"""Unit contracts for looking up the zone that owns an out squash."""
+"""Contracts for looking up the zone that owns an out squash, over real zone folders in a scratch team."""
 import importlib.machinery
 import importlib.util
 from pathlib import Path
@@ -9,8 +9,8 @@ from unittest.mock import Mock, call, patch
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_zone_for_squash_unit", str(ROOT / "bin/codeteam-land"))
+ROOT = Path(__file__).resolve().parents[3]
+loader = importlib.machinery.SourceFileLoader("cl_zone_for_squash_integration", str(ROOT / "bin/codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)

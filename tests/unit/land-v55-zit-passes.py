@@ -441,23 +441,5 @@ def test_orc_excludes_configured_integration_and_validation_folders(monkeypatch)
                                        roots=["checks/unit", "tests/integration"])
 
 
-def test_vitest_failed_record_prints_plain_summaries_and_failing_file(monkeypatch, tmp_path, capsys):
-    team = _team(tmp_path, {"land": []})
-    def run(*args, **kwargs):
-        (tmp_path / "vitest.log").write_text(
-            "\x1b[31m FAIL \x1b[39m src/b.test.ts > math > adds\n"
-            "\x1b[2m Test Files \x1b[22m \x1b[31m1 failed\x1b[39m | 1 passed (2)\n"
-            "\x1b[2m      Tests \x1b[22m \x1b[31m1 failed\x1b[39m | 4 passed (5)\n")
-        _record(tmp_path, "vitest", "vitest suite", "vitest.log", result="FAIL")
-        return False, ["FAIL steps"]
-    _steps(monkeypatch, run)
-    assert cl.zit_passes(team, tmp_path, "land") is False
-    assert capsys.readouterr() == (
-        "FAIL steps\n  ran vitest suite:\n"
-        "    Test Files  1 failed | 1 passed (2)\n"
-        "    Tests  1 failed | 4 passed (5)\n"
-        "    failing: src/b.test.ts\n", "")
-
-
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

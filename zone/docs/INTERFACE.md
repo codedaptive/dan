@@ -287,7 +287,9 @@ importing it runs no command.
   `require_version` in `repo`. A commit ID is first read to its change with `log -r <commit> -T 'change_id ++
   "\n"'`, which reads a hidden commit too; then the change's visible commits come from `log -r
   change_id(<change>)` with change and commit ID together, so a prefix gives the full change ID. No visible commit
-  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. It writes nothing.
+  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. It rewrites
+  no change and no workspace; its `jj log` calls omit `--ignore-working-copy`, so jj may still snapshot a dirty
+  working copy of `repo`.
   Defined in share/codeteam_jj_current_commit.py, loaded by codeteam_jj like `fix_diff`.
 - `fix_folder(repo, parent, revision, paths, *, config, run=None, lock=None) -> tuple[str, str, Path, str]`: Kong's
   fix folder, made as a request folder is, on the current commit of the change `revision` names, returned as
@@ -562,8 +564,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   v55`); a name `git check-ref-format --branch` rejects; the base (manifest `base`, default main); a name not in the
   manifest's top-level `branch_keep`; a ref the guard holds (`guarded_refs`: landing, integration, base); the branch
   checked out in any worktree of the repo (a ref move would leave that worktree's files behind; the message names the
-  path); no local branch; origin's copy not a descendant of the local one (not a fast-forward; the branch is
-  unchanged).
+  path); a branch whose local ref is a symbolic ref (checked under the lock before the fetch; the message names the
+  target, since an update-ref through it would move the target); no local branch; origin's copy not a descendant of the
+  local one (not a fast-forward; the branch is unchanged).
 - Under the team's lock (`Lock`), it fetches `+refs/heads/<branch>:refs/remotes/origin/<branch>` from `origin`; a
   failed fetch exits 1. When the two are already equal it prints `<branch> already at <12 hex>` and exits 0 with
   the branch unchanged.
@@ -575,7 +578,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - It moves no guarded position (integration, base), so `v55-positions.json` is untouched.
 - Tests: `tests/unit/land-v55-cmd_keep_sync.py` (unit) and `zone/tests/integration/land-v55-keep-sync.py` (a scratch
   team with a scratch origin: a fast-forward moves; a non-fast-forward, the base and an unlisted branch are refused;
-  a stale guard is rewritten).
+  a symbolic local `branch_keep` ref is refused, with the base, the ref and `v55-positions.json` unchanged; a stale
+  guard is rewritten).
 
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
@@ -631,7 +635,7 @@ These fields belong to the test record, not the queue job:
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (in a colocated jj workspace, jj's `@-`, the commit landing's Stage 2 reads); null when there is no HEAD |
 | `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD, and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `CODETEAM_TEST_GROUP`, stripped; unset or empty means `unit` |
-| `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Tests` summary counting only skipped and todo tests; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` with N of 1 or more, or a test-one summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
+| `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; null for other results. This is distinct from the queue job's `reason` |
 
@@ -1174,10 +1178,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
   Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
   `zone_steps` (D491, called, not copied, S-12).
-  It prints `G7: run these commands in <folder>, and only these:` and one line per command, each of the form
-  `( export GROUP=integration CODETEAM_TEST_GROUP=integration; <command> )` as Stage 2 sets both. The export (not an
-  assignment prefix, which binds to a leading `export` only in bash and zsh) reaches every part of a compound command;
-  the parentheses run it in a subshell, so a G7 line run by hand in a persistent shell leaves neither variable set.
+  It prints `G7: run these commands in <folder>, and only these:` and then each command, unindented, between a line
+  `--- G7 step <i> of <n>: <step> ---` and a line `--- end of G7 step <i> ---`. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration;
+  <command>` with `)` on the next line, so a trailing `#` comment in the step command cannot swallow it; it sets both
+  variables as Stage 2 does. The export (not an assignment prefix, which binds to a leading `export` only in bash and
+  zsh) reaches every part of a compound command; the parentheses run it in a subshell, so a G7 command run by hand in
+  a persistent shell leaves neither variable set.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each `<path>:<line>` finding line of a
@@ -1186,7 +1192,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
   and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
-  lines and no `"g7"`, so it skips the check slot too.
+  lines and no `"g7"`, so it skips the check slot too. In `bin/land_v55/comment_only_squash.py`
+  `comment_only_squash(team, commit)`, a changed document under a `[land] code_read_docs` prefix (repo path prefixes,
+  default `["roles/"]`) counts as code, so such a squash is not comment-only and runs G7.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
