@@ -25,19 +25,36 @@ def test_complete_return_has_no_missing_fields(agent, text):
     ("preflight-checker", ["GREEN, AMBER or RED"]),
     ("comment-integrity", ["PASS, FIXED or FAIL"]),
     ("spec-guard-check", ["CLEAR or FINDINGS on the first line"]),
-    ("request-lead", ["the commit, or why none", "a verdict"]),
+    ("request-lead", ["a verdict", "the commit, or why none"]),
 ])
 def test_empty_return_names_each_missing_field(agent, expected):
     assert return_fields_missing(agent, "") == expected
 
 
 @pytest.mark.parametrize("command", [
-    "make", "zone-tool", "zone-test", "pytest", "run.sh", "cargo", "swift", "npm",
-    "npx", "xcodebuild", "vitest", "go test", "bash script", "sh -c 'true'",
-    "py_compile", "jj", "git",
+    "zone-tool", "zone-test", "zone-test-one", "zone-check", "pytest", "run.sh",
+    "npx", "xcodebuild", "vitest", "py_compile",
 ])
-def test_runner_recognizes_each_command(command):
+def test_runner_recognizes_unambiguous_command_words(command):
     assert return_fields_missing("test-runner", f"{command}: PASS") == []
+
+
+@pytest.mark.parametrize("word", ["make", "git", "swift", "cargo", "npm", "jj", "bash", "sh", "go"])
+def test_runner_bare_prose_word_is_not_a_command(word):
+    assert return_fields_missing("test-runner", f"{word}: PASS") == ["a command"]
+
+
+@pytest.mark.parametrize("command", [
+    "make zone-test-one DIR=x", "git -C /x status", "`cargo test`", "bash tests/run.sh",
+    "`swift test`", "npm --version", "jj log=/tmp/log", "sh -c 'true'", "go /tmp/test",
+])
+def test_runner_recognizes_prose_word_with_command_form(command):
+    assert return_fields_missing("test-runner", f"{command}: PASS") == []
+
+
+@pytest.mark.parametrize("text", ["Could not make it run: FAIL", "make sure tests/runtime is green: PASS"])
+def test_runner_does_not_find_command_in_prose(text):
+    assert return_fields_missing("test-runner", text) == ["a command"]
 
 
 def test_runner_requires_command_as_a_word():
@@ -55,24 +72,74 @@ def test_runner_requires_a_result():
 
 def test_runner_counts_results_for_distinct_brief_commands():
     brief = "Run `make zone-test-one DIR=one`\nand `make zone-check DIR=two`"
-    assert return_fields_missing("test-runner", "make zone-test-one: PASS", brief) == [
-        "a result per command (1 of 2)"
+    assert return_fields_missing("test-runner", "make zone-test-one DIR=one: PASS", brief) == [
+        "a result for make zone-check DIR=two"
     ]
 
 
 def test_runner_does_not_add_count_when_no_results():
     brief = "make zone-test-one DIR=one\nmake zone-check DIR=two"
-    assert return_fields_missing("test-runner", "make ran", brief) == ["PASS or FAIL"]
+    assert return_fields_missing("test-runner", "make zone-test-one DIR=one ran", brief) == ["PASS or FAIL"]
 
 
 def test_runner_accepts_one_result_per_distinct_command():
     brief = "make zone-test-one DIR=one\nmake zone-check DIR=two"
-    assert return_fields_missing("test-runner", "make: PASS\nmake: FAIL", brief) == []
+    assert return_fields_missing(
+        "test-runner", "make zone-test-one DIR=one: PASS\nmake zone-check DIR=two: FAIL", brief
+    ) == []
 
 
 def test_runner_collapses_whitespace_to_deduplicate_brief_commands():
     brief = "make zone-test-one   DIR=one\nmake zone-test-one DIR=one"
-    assert return_fields_missing("test-runner", "make: PASS", brief) == []
+    assert return_fields_missing("test-runner", "make zone-test-one DIR=one: PASS", brief) == []
+
+
+def test_runner_duplicate_receipts_do_not_cover_another_command():
+    brief = "make zone-test-one DIR=one\nmake zone-check DIR=two"
+    text = "make zone-test-one DIR=one: PASS\nmake zone-test-one DIR=one: PASSED"
+    assert return_fields_missing("test-runner", text, brief) == ["a result for make zone-check DIR=two"]
+
+
+def test_runner_bare_make_receipts_name_no_owed_commands():
+    brief = "make zone-test-one DIR=one\nmake zone-check DIR=two"
+    assert return_fields_missing("test-runner", "make: PASS\nmake: PASS", brief) == [
+        "a command", "a result for make zone-test-one DIR=one", "a result for make zone-check DIR=two"
+    ]
+
+
+def test_runner_receipts_in_markdown_sections():
+    brief = "make zone-test-one DIR=one\nmake zone-check DIR=two"
+    text = "**1. `make zone-test-one DIR=one`**\n- PASS, 3 passed\n**2. `make zone-check DIR=two`**\n- clean, PASS"
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
+def test_runner_longest_match_keeps_short_command_separate():
+    brief = "make zone-test-one DIR=t\nmake zone-test-one DIR=t CODETEAM_TEST_GROUP=integration"
+    text = "make zone-test-one DIR=t CODETEAM_TEST_GROUP=integration: PASS\nmake zone-test-one DIR=t: FAIL"
+    assert return_fields_missing("test-runner", text, brief) == []
+
+
+def test_runner_longest_match_does_not_cover_short_command():
+    brief = "make zone-test-one DIR=t\nmake zone-test-one DIR=t CODETEAM_TEST_GROUP=integration"
+    text = "make zone-test-one DIR=t CODETEAM_TEST_GROUP=integration: PASS"
+    assert return_fields_missing("test-runner", text, brief) == ["a result for make zone-test-one DIR=t"]
+
+
+@pytest.mark.parametrize("negation", ["not", "never", "don't", "do not", "NOT"])
+def test_runner_negative_brief_line_owes_no_receipt(negation):
+    brief = f"Do {negation} run make zone-test-one DIR=x\nmake zone-check DIR=y"
+    assert return_fields_missing("test-runner", "make zone-check DIR=y: PASS", brief) == []
+
+
+def test_runner_more_than_five_commands_need_no_individual_receipts():
+    brief = ("make zone-test-one DIR=a\nmake zone-test-one DIR=b\nmake zone-test-one DIR=c\n"
+             "make zone-test-one DIR=d\nmake zone-test-one DIR=e\nmake zone-check DIR=f")
+    assert return_fields_missing("test-runner", "pytest: PASS", brief) == []
+
+
+@pytest.mark.parametrize("text", ["PASS\n**Reasons**: none", "PASS\n**Reasons:** none", "PASS\n- Reasons: none"])
+def test_change_reviewer_accepts_decorated_reasons_label(text):
+    assert return_fields_missing("change-reviewer", text) == []
 
 
 def test_change_reviewer_requires_verdict_and_reasons_independently():
@@ -128,15 +195,36 @@ def test_request_lead_red_is_reason_and_verdict():
 
 
 def test_request_lead_accepts_jj_change_id():
-    assert return_fields_missing("request-lead", "PASS\nChange: klmnopqr") == []
+    assert return_fields_missing("request-lead", "PASS\nChange: `ksmyzwqo`") == []
 
 
 @pytest.mark.parametrize("text", [
     "DONE\nTip: abcdefa", "DONE\nTip: 1234567", "DONE\nTip: a1b2c3", "DONE\na1b2c3d",
-    "DONE\nTip: abcdefgh", "DONE\nTip: klmnopq",
+    "DONE\nTip: abcdefgh", "DONE\nTip: klmnopq", "PASS\nChange: klmnopqr",
 ])
 def test_request_lead_rejects_invalid_or_unlabelled_id(text):
     assert return_fields_missing("request-lead", text) == ["the commit, or why none"]
+
+
+def test_request_lead_accepts_commit_ids_in_label_block():
+    text = "DONE\n## Commits\n- 4c610a7f the unit\n- d9bae2de fixes"
+    assert return_fields_missing("request-lead", text) == []
+
+
+def test_request_lead_accepts_commit_after_initial_blank_in_label_block():
+    assert return_fields_missing("request-lead", "PASS\nCommits:\n\n- `a1b2c3d`") == []
+
+
+def test_request_lead_rejects_commit_after_end_of_label_block():
+    assert return_fields_missing("request-lead", "PASS\nCommits:\n- x\n\nlater a1b2c3d") == [
+        "the commit, or why none"
+    ]
+
+
+def test_request_lead_does_not_treat_prose_as_change_id():
+    assert return_fields_missing("request-lead", "PASS\nCommits will follow tomorrow") == [
+        "the commit, or why none"
+    ]
 
 
 def test_request_lead_requires_verdict_independently():
