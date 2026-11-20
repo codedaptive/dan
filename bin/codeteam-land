@@ -5059,9 +5059,9 @@ def advance_queue(team: Team) -> bool:
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land.
     Lands nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded
     position; under [land] v55 a pass that gets past those checks first retries the zones a publish put off or failed
-    to move (§9.3): each listed zone that has a folder is moved onto base again, and a zone with no folder
-    that holds a failure stays listed, unmoved, until its folder returns or a pass's zones omit it (a put-off one
-    leaves the record)."""
+    to move (§9.3): each listed zone that has a folder is tried onto base again (one put off or failed again stays
+    listed), and a zone with no folder that holds a failure stays listed, unmoved, until its folder returns or a
+    publish's zones omit it (a put-off one with no folder leaves the record)."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
