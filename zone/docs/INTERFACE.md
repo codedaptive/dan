@@ -1127,12 +1127,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
   `zone_steps` (D491, called, not copied, S-12).
   It prints `G7: run these commands in <folder>, and only these:` and then each command, each line of it indented two
-  spaces. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration; <command>`
-  with `)` on the next line, so a trailing `#` comment in the step command cannot swallow it; it sets both variables
-  as Stage 2 does. The
-  export (not an assignment prefix, which binds to a leading `export` only in bash and zsh) reaches every part of a
-  compound command; the parentheses run it in a subshell, so a G7 command run by hand in a persistent shell leaves
-  neither variable set.
+  spaces. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration;
+  <command>` with `)` on the next line, so a trailing `#` comment in the step command cannot swallow it; it sets both
+  variables as Stage 2 does. The export (not an assignment prefix, which binds to a leading `export` only in bash and
+  zsh) reaches every part of a compound command; the parentheses run it in a subshell, so a G7 command run by hand in
+  a persistent shell leaves neither variable set.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each `<path>:<line>` finding line of a
