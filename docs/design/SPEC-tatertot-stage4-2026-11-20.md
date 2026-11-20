@@ -80,7 +80,10 @@ them ("third FAIL: stop and return the findings to the coordinator").
   - **v5.5: held, then filed at publish by the landing tool.** Before it removes a joined request folder,
     `remove_joined` (and any other command that removes a request folder) appends each security finding in that
     folder's guard file to the zone's held record, `<land dir>/security-held/<zone>.jsonl` (`team.dir`), with its
-    file:line, severity, owner (the zone), text and the work order it came from. When the zone's next squash
+    file:line, severity, owner (the zone), text and the work order it came from, and raises each to the
+    orchestrator at once with one NOTE (severity, file:line, owner, work order): rule 12's raise does not wait for
+    a publish that may never come. A request folder removed without being joined (`wo-retire`, `folder-remove`)
+    raises the NOTE the same way but holds nothing, since its code never lands. When the zone's next squash
     publishes (`publish_landing`, beside `_close_fixes`), the landing tool files each held finding of that zone on
     the published change through `change_finding`'s security route: `findings/<change_id>.json`, then
     `security_fix_forward` (`bin/land_v55/security_fix_forward.py`), a fix-forward REQUEST to the zone's coordinator
