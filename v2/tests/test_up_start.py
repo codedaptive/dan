@@ -145,6 +145,15 @@ class UpStartTests(unittest.TestCase):
         self.assertEqual(rt.starts, [("a", False, 1000.0, 0), ("b", False, 1001.0, 1)])
         self.assertEqual(rt.observes, 1)
 
+    def test_waiting_start_proceeds_when_last_observation_omits_the_session(self):
+        clock = Clock()
+        rt = FakeRuntime(clock, views=[IDLE_A, TURNED_A])
+
+        self.assertEqual(up(rt, clock, {}, ["a", "b"]), [True, True])
+        self.assertEqual(rt.starts, [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)])
+        self.assertEqual(rt.observes, 2)
+        self.assertFalse(any("already running" in line for line in rt.logs))
+
     def test_halt_wins_when_waiting_session_is_already_present(self):
         clock = Clock()
         rt = FakeRuntime(clock, views=[{**TURNED_A, "b": ("idle", None, 1, 0, "t2")}])
