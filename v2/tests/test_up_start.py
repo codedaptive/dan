@@ -41,7 +41,7 @@ class FakeRuntime:
         self.logs = []
         self.log = self.logs.append
         self.result = result
-        self.team = SimpleNamespace(load_state=self.load_state)
+        self.team = SimpleNamespace(load_state=self.load_state, halted=lambda: False)
 
     def load_state(self):
         self.loads += 1
@@ -74,6 +74,31 @@ TURNED_A = {"a": ("idle", None, 2, 6, "t1")}          # one turn completed on th
 
 
 class UpStartTests(unittest.TestCase):
+    def test_halt_during_wait_stops_without_starting(self):
+        clock = Clock()
+        rt = FakeRuntime(clock, views=[IDLE_A])
+        rt.team.halted = lambda: clock.t > T0
+        st = {"a": {"starting_at": T0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"}}
+
+        self.assertFalse(up_start(rt, "ws-1", session("b"), st, False, now=clock.now, sleep=clock.sleep))
+        self.assertEqual(rt.starts, [])
+        self.assertEqual(clock.sleeps, [1])
+        halt_logs = [line for line in rt.logs if "HALTED" in line]
+        self.assertEqual(len(halt_logs), 1)
+        self.assertIn("Coord-b", halt_logs[0])
+
+    def test_halted_before_call_stops_without_waiting_or_starting(self):
+        clock = Clock()
+        rt = FakeRuntime(clock)
+        rt.team.halted = lambda: True
+
+        self.assertFalse(up_start(rt, "ws-1", session("b"), {}, False, now=clock.now, sleep=clock.sleep))
+        self.assertEqual(rt.starts, [])
+        self.assertEqual(clock.sleeps, [])
+        self.assertEqual(len(rt.logs), 1)
+        self.assertIn("HALTED", rt.logs[0])
+        self.assertIn("Coord-b", rt.logs[0])
+
     def test_no_holder_starts_at_once(self):
         clock = Clock()
         rt = FakeRuntime(clock)
