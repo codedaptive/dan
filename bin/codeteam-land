@@ -204,6 +204,7 @@ from codeteam_owe_test_moves import owe_test_moves
 from lane_branch_head import lane_branch_head
 from lane_entry_moved import lane_entry_moved
 from lane_hold_moved import lane_hold_moved
+from lane_hold_moved_owed import lane_hold_moved_owed
 from lane_review_features import lane_review_features
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
@@ -5043,12 +5044,11 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 def advance_queue(team: Team) -> bool:
     """One step of queue-run, its identity retained for the runner's restart notice. The queue is taken in priority
     order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). A
-    ready owed entry whose members' branches moved past their queued tips is held first (lane_hold_moved), so it is
+    ready owed entry whose members' branches moved past their queued tips is held first (lane_hold_moved_owed), so it is
     not taken and the rest of its batch lands. The first ready entry queued without the owed integration step lands
-    alone under Lock (ready_batch). Otherwise every
-    ready entry that owes it goes to queue_batch as one batch, in that order: its integration step once, then Stage 4.
-    On a failure, the entries whose diff holds code on the failure's path, from the run's record, go back to their
-    zones and the rest land (rule 13, D554).
+    alone under Lock (ready_batch). Otherwise every ready entry that owes it goes to queue_batch as one batch, in that
+    order: its integration step once, then Stage 4. On a failure, the entries whose diff holds code on the failure's
+    path, from the run's record, go back to their zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land.
     Lands nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded
     position; under [land] v55 a pass that gets past those checks first moves the zones a publish put off (§9.3)."""
@@ -5060,11 +5060,8 @@ def advance_queue(team: Team) -> bool:
             return False
         retry_zone_moves(team)
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
-        # A moved owed entry is held here, so ready_batch leaves it out and the rest of its batch lands; an entry that
-        # lands alone meets the same check in land_entry.
-        for p, entry in queued.items():
-            if not entry.get("hold") and entry.get("review") == "land" and entry.get("integration") == "owed":
-                lane_hold_moved(team, p, entry, entry_members(entry), zone_session, lane_branch_head)
+        lane_hold_moved_owed(queued, entry_current, lambda p, e: lane_hold_moved(team, p, e, entry_members(e),
+                                                                                 zone_session, lane_branch_head))
         priorities = queue_priorities(team, queued)
         alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
         if alone is not None:
