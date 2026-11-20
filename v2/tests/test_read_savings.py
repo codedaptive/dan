@@ -101,9 +101,40 @@ def test_time_requires_zero_offset_and_accepts_z_and_plus_zero(tmp_path):
     "2026-11-20T12:00:00-00:00",
     "2026-11-20T12:00:00+0000",
     "20261120T120000Z",
-    "2026-11-20 12:00:00Z",
+    "2026-11-20T12:00:00+01:00",
+    "2026-11-20T12:00:60Z",
+    "2026-11-20T23:59:61Z",
 ])
 def test_non_extended_utc_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
+    bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
+    put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
+
+
+@pytest.mark.parametrize(("time", "epoch"), [
+    pytest.param("2026-11-20t12:00:00Z", 1795176000.0, id="lowercase_t"),
+    pytest.param("2026-11-20 12:00:00Z", 1795176000.0, id="space_separator"),
+    pytest.param("2026-11-20T12:00:00z", 1795176000.0, id="lowercase_z"),
+    pytest.param("2026-11-20t12:00:00z", 1795176000.0, id="lowercase_t_and_z"),
+    pytest.param("2026-11-20 12:00:00+00:00", 1795176000.0, id="space_plus_zero"),
+    pytest.param("2026-11-20T12:00:00.25Z", 1795176000.25, id="fraction"),
+    pytest.param("2026-11-20T23:59:60Z", 1795219199.0, id="leap_second"),
+    pytest.param("2026-11-20T23:59:60.5Z", 1795219199.5, id="fractional_leap_second"),
+])
+def test_rfc3339_utc_spelling_is_accepted_without_losing_next_line(tmp_path, time, epoch):
+    first = ('{"time":"' + time + '","folder":"/accepted","output_tokens":1,"baseline_tokens":10}\n').encode()
+    put(tmp_path, "tessera", first + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
+    assert read_savings(tmp_path) == [
+        {"tool": "ts", "time": epoch, "folder": "/accepted", "saving": 9},
+        {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8},
+    ]
+
+
+@pytest.mark.parametrize("bad_time", [
+    "٢٠٢٦-11-20T12:00:00Z",
+    "2026-13-20T12:00:00Z",
+], ids=["non_ascii_year", "month_out_of_range"])
+def test_invalid_calendar_or_non_ascii_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
     bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
     put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
     assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]

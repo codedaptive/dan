@@ -5,14 +5,16 @@ Read-only: the files are opened for reading and never written, truncated or lock
 import json
 import os.path
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 
 # (label the panel prints, the tool's folder under the state root), in the panel's order.
 TOOLS = (("ts", "tessera"), ("tm", "temperare"), ("mr", "mortar"))
 
-# The only time shape a line may carry; fromisoformat alone also takes naive, basic-form and space-separated times.
-_UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|\+00:00)")
+# RFC 3339 in UTC, ASCII digits only: fromisoformat alone also takes naive, basic-form and non-ASCII-digit times,
+# and rejects second 60.
+_UTC_TIME = re.compile(
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt ]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?(?:[Zz]|\+00:00)")
 
 
 def read_savings(state_root) -> list[dict]:
@@ -36,17 +38,27 @@ def _tokens(value):
 
 
 def _time(value):
-    """The epoch seconds of an extended RFC 3339 UTC time string, `YYYY-MM-DDTHH:MM:SS` with an optional `.fraction`
-    and ending `Z` or `+00:00`, else None. Bad: a non-string, a naive time, any other offset (`-00:00` and `+0000`
-    too), the basic form (`20261120T120000Z`), a space for the `T`, non-ASCII digits, and a date or time out of range
-    (month 13)."""
-    if not isinstance(value, str) or not _UTC_TIME.fullmatch(value):
+    """The epoch seconds of an RFC 3339 UTC time string, else None.
+
+    Accepted: `YYYY-MM-DD`, then `T`, `t` or a space, then `HH:MM:SS` with an optional `.fraction` of any number of
+    ASCII digits, ending `Z`, `z` or `+00:00`. Second 60 is a leap second, taken only at 23:59 and counted as the last
+    second of that UTC day: `23:59:60.5Z` gives the epoch of `23:59:59.5Z`.
+    None: a non-string, a naive time, any other offset (`-00:00` and `+0000` too), the basic form
+    (`20261120T120000Z`), non-ASCII digits, a date or time out of range (month 13, hour 24, `:61`), and `:60` at
+    any minute but 23:59."""
+    match = _UTC_TIME.fullmatch(value) if isinstance(value, str) else None
+    if not match:
         return None
+    year, month, day, hour, minute, second = map(int, match.groups()[:6])
+    if second == 60:
+        if (hour, minute) != (23, 59):
+            return None
+        second = 59
     try:
-        at = datetime.fromisoformat(value)
+        at = datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
     except ValueError:
         return None
-    return at.timestamp() if at.utcoffset() == timedelta(0) else None
+    return at.timestamp() + (float("0." + match[7]) if match[7] else 0.0)
 
 
 def _parse(line):
