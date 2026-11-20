@@ -48,6 +48,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 2. The lead plans, codes and tests by its loop.
 3. **G1, ZUTs.** Each changed file's sibling tests, plus the tests CodeGraph names for the changed files. Not green: root cause, then fix or return.
 4. **G2, change review.** The change reviewer judges the code with G1's records. FAIL: the lead reworks, up to 3 tries. Fixes go into the request's own commits that last touched those lines (`jj absorb --into '<zone>..@'`).
+5. **A comment-only request does not go through the crew** (Bob, 2026-11-18, creator #4750, D574: "Only changes to code go back through the entire process"; creator RULING #6257, 2026-11-19). A request that only rewords comments or docs, including a fix-forward for a comment or doc finding, is v5.5's doc-fix: the zone coordinator makes the edit in the RWT with one comment-integrity run, and no lead, preflight, test-writer, coder, change reviewer or Kong check is started. G1 and G2 do not run, nor G1 again at Stage 2 step 2; it joins the zone as Stage 2 says. Whether it is comment-only is §8 step 5's test applied to the request's change; a change that fails it is code and goes through the whole of this stage.
 
 ## 5. Stage 2: Join the zone
 
