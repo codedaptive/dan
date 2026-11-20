@@ -4,8 +4,8 @@
 
 Before a change-reviewer starts, its brief must name the unit (`Unit: <name>`). A counted review
 of a unit with three counted FAILs runs only on an unused `zone-tool grant <worktree> review <unit>`,
-which this hook then spends in the guard file; with none left it is refused. After the reviewer
-returns, its verdict, whether it is security-only, its findings and the time are appended to the
+which this hook then spends in the guard file; with none left it is refused. After a foreground
+reviewer returns (a backgrounded one returns no report, so nothing is recorded), its verdict, whether it is security-only, its findings and the time are appended to the
 guard file (the one zone-tool grant writes), and the lead is told when that FAIL closes the unit.
 `Review: join` and `Review: resume` reviews, and FAILs with only security findings, are recorded
 but never counted, refused or charged a grant.
