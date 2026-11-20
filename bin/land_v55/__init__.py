@@ -4,8 +4,8 @@ Host rule: every file that calls into bin/codeteam-land annotates a module globa
 each name of bin/codeteam-land's namespace (functions, classes, constants, imported modules) as `host.<name>`;
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
-patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py and
-doc_fix_crew_refusal.py read no host. land_files.py (CONSTANTS) holds no function and reads no host: it names the
+patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
+doc_fix_crew_refusal.py and is_module_name.py read no host. land_files.py (CONSTANTS) holds no function and reads no host: it names the
 [land] v55 files, and bind hands its names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
@@ -130,7 +130,7 @@ FILES = (
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
     # validation finding owner
-    "path_owner", "mapped_test_owner",
+    "path_owner", "mapped_test_owner", "is_module_name",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
     # folder index seed (S-59)

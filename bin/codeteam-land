@@ -5619,19 +5619,12 @@ def team_validation_tests(res: dict, open_names: list[str]) -> list[dict]:
     return file_test_rows(res, open_names) or [suite]
 
 
-# File extensions a validation test's name can end in (Orc ruling #6998): a name ending in one is a file, never a
-# dotted Python module name, so check.test.ts is not read as check/test/ts.py.
-FILE_EXTENSIONS = frozenset({"py", "pyi", "ts", "tsx", "js", "jsx", "mjs", "cjs", "swift", "rs", "sh", "bash", "zsh",
-                             "go", "rb", "java", "kt", "kts", "c", "h", "cc", "cpp", "hpp", "m", "mm", "cs", "php",
-                             "json", "toml", "yaml", "yml", "md", "txt"})
-
-
 def validation_zone(team: Team, name: str) -> str:
     """The zone a failing validation test's finding goes to: a name that is a zone; X for `tests X (Y)`; the
     orchestrator for the suite; else the zone the [land] test_owners map names (mapped_test_owner); else the zone
     owning the test's path (path_owner), the orchestrator on a tie or when no zone owns it. A name is also read as a
-    dotted Python module name (pkg.mod.test_x as pkg/mod/test_x.py) only when every dot-separated part is a Python
-    identifier and the last part is not a file extension (FILE_EXTENSIONS); the most specific entry holding either
+    dotted Python module name (pkg.mod.test_x as pkg/mod/test_x.py) only when is_module_name says it is one (every
+    dot-separated part a Python identifier, the last not a file extension); the most specific entry holding either
     form decides. Any other name (a path, check.test.ts) is read as given (Orc ruling #6998)."""
     if name in team.zones:
         return name
@@ -5641,9 +5634,7 @@ def validation_zone(team: Team, name: str) -> str:
         return "orc"
     if zone := mapped_test_owner(team, name):
         return zone
-    parts = name.split(".")
-    module = all(part.isidentifier() for part in parts) and parts[-1] not in FILE_EXTENSIONS
-    paths = (name, name.replace(".", "/") + ".py") if module else (name,)
+    paths = (name, name.replace(".", "/") + ".py") if is_module_name(name) else (name,)
     return path_owner(team, *paths) or "orc"
 
 

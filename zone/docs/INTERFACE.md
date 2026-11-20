@@ -1198,8 +1198,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   ("." counts least, globs match as the guard matches them); when two or more zones own it equally it goes to the
   orchestrator (`orc`), never the first match, and no owner is `orc` too. A name is read as a dotted Python module name
   too (`pkg.mod.test_x` as `pkg/mod/test_x.py`) only when every dot-separated part is a Python identifier and the
-  last part is not a file extension (`FILE_EXTENSIONS`: `py`, `ts`, `tsx`, `js`, `mjs`, `swift`, `rs`, `sh` and the
-  like); the most specific entry holding either form decides. Any other name (a path, or a file like `check.test.ts`,
+  last part is not a file extension (`py`, `ts`, `tsx`, `js`, `mjs`, `swift`, `rs`, `sh` and the like;
+  `bin/land_v55/is_module_name.py`); the most specific entry holding either form decides. Any other name (a path, or a file like `check.test.ts`,
   which keeps the zone whose glob matches it) is read as given (Orc ruling #6998). The same lookup names the zone of
   a migration move row's recheck finding (`share/codeteam_recheck_owner.py`). Under `[land] v55` a failure at a
   published commit still goes first to the zone whose squash made it.
