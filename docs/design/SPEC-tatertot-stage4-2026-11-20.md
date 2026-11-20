@@ -1,0 +1,83 @@
+# Tatertot Stage 4: the mechanics (milestone codeteam-jj 9)
+
+Designer-CodeteamJJ, 2026-11-20, for Bob's #7126. The items, and what each is done by, are objective tatertot's Stage 4
+(`~/dev_docs/forge-design/12-OBJECTIVE-tatertot.md:65-74`); the reasons and the 2026-11-19 token numbers are in
+`21-TO-CODETEAM-JJ-pstack-and-plugins.md`. Bob: "These need to be converted to instructions to the teams". The
+objective leaves the mechanics to the designer; this file rules them. Each item is a mechanism in the harness: none
+adds a rule or a paragraph to a role file, and where a brief or an ask needs a field, the field is named here.
+
+## 4.1 A review or a landing starts with nothing earlier in context
+
+**How:** a `/clear` sent by the loop, not a new session and not a compaction. A compaction keeps a summary of the
+earlier reviews, which the done line forbids; a new session costs a restart and its launch for the same empty
+context.
+
+- The landing tool marks each message that asks Kong for a review of one squash (or one landing, under v5.4) and each
+  that asks Nagatha to review a landing or to run an integration batch: the message record carries `fresh: true`.
+  Nothing else is marked: a NOTE, a ruling, a question to Kong or Nagatha keeps today's delivery.
+- Before it delivers a marked message, the loop waits until the session is idle with no background work running
+  (the same test `codeteam2 sleep` uses), sends `/clear`, then delivers the marked message alone in its own prompt,
+  never bundled with other mail. Mail queued behind it waits for the next turn.
+- The marked message is the whole brief. Kong's ask names the squash, the commands to read it, and the command that
+  prints his own earlier findings and verdict on that squash (`codeteam-land <m> findings <change>`), so a re-review
+  holds its own history and no other squash. Nagatha's ask names what is about to land (`codeteam-land <m> queue`)
+  and the batch, and no earlier landing.
+- A `/clear` is neither a cold start nor a compaction (moot-memory, "Standing staff"): the session does not run the
+  journal reading before the marked message. It still runs the decision check its review needs
+  (`moot_fact_search` on what the squash touches).
+- **Counting:** tokens re-read are the `cache_read_input_tokens` of the session's assistant calls, summed from the
+  delivery of one marked message to the delivery of the next. Before: Kong's and Nagatha's transcripts of
+  2026-11-19 (Kong 111.0 M, 213 k a call). After: the first full day after the change promotes. Both numbers, per
+  review and per landing, go in one report under the building lane's `ledger/reports/`, named in its hand-back.
+
+## 4.2 The three-try limit of G2 is kept by the harness
+
+**What is counted:** FAILs of change reviews of one unit in one request worktree, as the lead's role text counts
+them ("third FAIL: stop and return the findings to the coordinator").
+
+- **The unit is named in the brief.** A change-reviewer brief starts with one line `Unit: <name>`; a review the role
+  text asks for after a join conflict or on a resumed request adds `Review: join` or `Review: resume`. These are
+  fields for the hook, not text for the reviewer.
+- **Before the call:** a PreToolUse hook on `Agent` with `subagent_type` `change-reviewer` reads the brief. No
+  `Unit:` line: refused, saying the line it needs. A unit with three counted FAILs and no unused grant: refused,
+  saying "third FAIL on <unit>: return the findings to the coordinator; `zone-tool grant <worktree> review <unit>
+  --reason <why>` allows one more". A `Review: join` or `Review: resume` call is never refused.
+- **After the call:** a PostToolUse hook on the same calls reads the reviewer's return for its verdict (PASS or FAIL,
+  review-verdicts) and appends `{unit, review, verdict, time}` to the worktree's guard file, the one
+  `zone-tool grant` writes. A return with no verdict is not counted (4.3 marks it).
+- **Join and resume reviews do not add to the three.** They review new lines (the join's resolution) or a new round
+  (the zone's ZITs failed); counting them against the unit's own rework would stop a request for work it was never
+  asked to redo. Their FAILs are recorded with their kind, so the count can be read.
+- **On the third FAIL** the PostToolUse hook tells the lead, in the tool result, that the unit is closed to further
+  review and that its findings go to the coordinator; the guard file keeps the three FAILs' findings, and
+  `zone-tool test-status` prints them with the grants, where the coordinator already reads them.
+- **The coordinator's grant** is `zone-tool grant <worktree> review <unit> --reason <why>`: one more review, logged
+  with who and why, as for whole test runs.
+- **Proof:** a push-up on a throwaway team in which one unit gets three FAILs and the fourth review is refused, a
+  grant allows exactly one more, and a `Review: join` call after the third FAIL runs.
+
+## 4.3 A subagent's return is checked for its fields
+
+**First, the count.** Over the seven days before the order starts, every subagent transcript of the teams on this
+machine (`~/.claude/projects/*/<session>/subagents/**/*.jsonl`): the last assistant text of each, checked for the
+fields its agent hands back. The fields, for the count:
+
+| Agent | Its return must hold |
+|---|---|
+| `test-runner` | one receipt per command briefed: the command and its exit code |
+| `change-reviewer` | `PASS` or `FAIL` |
+| `preflight-checker` | `GREEN`, `AMBER` or `RED` |
+| `comment-integrity` | `PASS`, `FIXED` or `FAIL` |
+| `spec-guard-check` | `CLEAR` or findings |
+| `request-lead` | the commit, or the reason it has none |
+
+The lane takes the exact shape from each agent's own file and says where a file names a different one. The count,
+by agent and by day, goes in one report under its `ledger/reports/`.
+
+**Then, only if the count is not zero:** a PostToolUse hook on `Agent` adds one line to the tool result its parent
+reads: `return without its fields: <agent> lacks <fields>`. The return itself is passed through unchanged. If the
+count is zero, no hook is built, and the report says so.
+
+## 4.4 `zone-tool test --cached` on its own
+
+One answer for Bob, no work order: `ledger/reports/tatertot-4.4-zone-tool-cached.md` in the designer's checkout.
