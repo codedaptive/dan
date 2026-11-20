@@ -1255,7 +1255,7 @@ class QueueCollectTests(unittest.TestCase):
 
     def snapshot(self, now=NOW, cache=None):
         return self.c.collect(teams_dir=self.teams, now=now, herdr=self.herdr, ps_text=PS_RUNNER,
-                              queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects, cache=cache)
+                              queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects, cache=cache, state_dir=self.root / "empty-state")
 
     def record_run(self):
         """Every path under run/ with its kind, bytes and mtime: a write, a new file or a moved mtime shows here."""
@@ -1301,14 +1301,14 @@ class QueueCollectTests(unittest.TestCase):
         put_job(self.queue, "env-job", job("env-job", state="running", started=NOW - 60, pid=111))
         with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(self.queue)}):
             snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text="",
-                                  metrics_dir=self.metrics, projects_dir=self.projects)
+                                  metrics_dir=self.metrics, projects_dir=self.projects, state_dir=self.root / "empty-state")
         self.assertEqual(tickets(queue_class(snap["builds"]["queue"], "full")["running"]), ["env-job"])
 
     def test_an_empty_codeteam_queue_dir_means_unset_and_the_run_queue_is_read(self):
         put_job(self.queue, "run-job", job("run-job", state="running", started=NOW - 60, pid=111))
         with patch("codeteam2.deck.collect.CT_HOME", self.root), patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": ""}):
             snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
-                                  metrics_dir=self.metrics, projects_dir=self.projects)
+                                  metrics_dir=self.metrics, projects_dir=self.projects, state_dir=self.root / "empty-state")
         self.assertEqual(tickets(queue_class(snap["builds"]["queue"], "full")["running"]), ["run-job"])
 
     def test_codeteam_queue_conf_points_the_config_elsewhere(self):
@@ -1326,7 +1326,7 @@ class QueueCollectTests(unittest.TestCase):
         with patch.dict(os.environ, {"CODETEAM_QUEUE_CONF": str(env_conf)}):
             snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
                                   queue_dir=self.queue, queue_conf=explicit, metrics_dir=self.metrics,
-                                  projects_dir=self.projects)
+                                  projects_dir=self.projects, state_dir=self.root / "empty-state")
         self.assertEqual(queue_class(snap["builds"]["queue"], "full")["ceiling"], 3)
 
     def test_an_empty_codeteam_queue_conf_means_unset_and_the_queue_toml_beside_the_queue_is_read(self):
@@ -1344,7 +1344,7 @@ class QueueCollectTests(unittest.TestCase):
 
         with patch("codeteam2.deck.collect.subprocess.run", side_effect=refuse):
             self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
-                           queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects)
+                           queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects, state_dir=self.root / "empty-state")
         self.assertEqual([argv for argv in calls if "sysctl" in str(argv)], [])
 
     def test_an_explicit_queue_dir_beats_codeteam_queue_dir(self):
@@ -3726,7 +3726,7 @@ class IntegrationTests(unittest.TestCase):
                    {"pane_id": "p-a", "workspace_id": "w1", "label": "tessa-a"}])
         self.snap = collect.collect(teams_dir=teams_dir, now=NOW, herdr=herdr, ps_text="", queue_dir=queue,
                                     metrics_dir=metrics,
-                                    projects_dir=projects)
+                                    projects_dir=projects, state_dir=root / "empty-state")
 
     def _team(self, name):
         return next(t for t in self.snap["teams"] if t["name"] == name)
@@ -3828,7 +3828,7 @@ def silent_lane_fixture(root, wt):
     write_jsonl(subs / "agent-s1.jsonl", [USER_TURN])
     os.utime(subs / "agent-s1.jsonl", (NOW - 13 * MIN, NOW - 13 * MIN))
     return {"teams_dir": folders["teams"], "projects_dir": folders["projects"],
-            "metrics_dir": folders["metrics"], "queue_dir": queue}
+            "metrics_dir": folders["metrics"], "queue_dir": queue, "state_dir": root / "empty-state"}
 
 
 def silent_lane_snapshot(collect, root, wt, ps_text=""):
@@ -3935,7 +3935,7 @@ class DiskScanTests(unittest.TestCase):
                                         "bramble": {"at": NOW, "size_gb": 4.0, "worktrees": []}}}
         folders = dict(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
                        queue_dir=root / "run" / "queue",
-                       metrics_dir=root / "metrics", projects_dir=root / "projects")
+                       metrics_dir=root / "metrics", projects_dir=root / "projects", state_dir=root / "empty-state")
         with_scan = {t["name"]: t for t in self.c.collect(**folders, disk=scanned)["teams"]}
         alone = {t["name"]: t for t in self.c.collect(**folders)["teams"]}
         self.assertEqual(with_scan["bramble"]["state"], "v1")
@@ -4053,7 +4053,7 @@ class NoGitTests(unittest.TestCase):
                 patch("subprocess.check_output", side_effect=refuse):
             snap = self.c.collect(teams_dir=teams, now=NOW, herdr=herdr, ps_text="",
                                   queue_dir=root / "run" / "queue",
-                                  metrics_dir=root / "metrics", projects_dir=root / "projects")
+                                  metrics_dir=root / "metrics", projects_dir=root / "projects", state_dir=root / "empty-state")
         git_calls = [c for c in calls if c and os.path.basename(c[0]) == "git"]
         self.assertEqual(git_calls, [], calls)
         tessa = snap["teams"][0]
@@ -4195,7 +4195,7 @@ class CacheRefreshTests(unittest.TestCase):
             panes=[{"pane_id": f"p-{k}", "label": f"tessa-{k}"} for k in lanes])
         return self.c.collect(teams_dir=self.teams, now=at, herdr=herdr, ps_text=ps_text, queue_dir=self.queue,
                               metrics_dir=self.metrics,
-                              projects_dir=self.projects, cache=self.cache)
+                              projects_dir=self.projects, cache=self.cache, state_dir=self.teams.parent / "empty-state")
 
     def row(self, snap, key="a"):
         return next(s for s in snap["teams"][0]["sessions"] if s["key"] == key)
@@ -4871,7 +4871,7 @@ def orc_team(root, repo_name="repo-tessa"):
         "a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
     (folders["projects"] / "-tessa").mkdir()
     return ({"teams_dir": folders["teams"], "projects_dir": folders["projects"], "metrics_dir": folders["metrics"],
-             "queue_dir": queue}, home / "v2", repo)
+             "queue_dir": queue, "state_dir": root / "empty-state"}, home / "v2", repo)
 
 
 def orc_team_snapshot(collect, dirs):

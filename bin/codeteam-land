@@ -204,6 +204,7 @@ from codeteam_doc_fix_message import doc_fix_message
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
 from lane_branch_head import lane_branch_head
+from lane_cleanup_landing import lane_cleanup_landing
 from lane_entry_moved import lane_entry_moved
 from lane_hold_moved import lane_hold_moved
 from lane_hold_moved_owed import lane_hold_moved_owed
@@ -3135,8 +3136,12 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             "fix-forward for the owning zone, and the work order lands if nothing else is found. "
             "A comment or doc finding is not filed: fix it yourself in the work order's tree"
             f"{f' ({trees})' if trees else ''}, run `codeteam-land {team.manifest} doc-fix <wo> -m <message>`, "
-            "read the commit it prints, then run `reviewed`; what doc-fix refuses as code is filed as a finding, and a "
-            "filed finding of any kind but security still sends the work order back. A test in the wrong group is "
+            "read the commit it prints, then run `reviewed`; what doc-fix refuses as code (a code-read document under "
+            "roles/ included) is filed as a finding, and a filed finding of any kind but security still sends the work "
+            "order back. A spec or rule document takes the request crew, so doc-fix refuses it too, but not as code, "
+            "and it holds nothing (Orc #6607): a refused document under docs/design/ or rules/ is not filed now: it is "
+            "a fix-forward for the file's owner, filed with `finding` after the work order is published. A test in "
+            "the wrong group is "
             "moved with doc-fix the same way when it moves into integration or validation (its file moved or renamed "
             "unchanged, or only its TEST_GROUP gate lines changed); a move into unit is filed as a finding.")
 
@@ -3681,9 +3686,10 @@ def doc_fix_owe_moves(team: Team, rec: dict, entry: dict, moves: list[dict]) -> 
 
 def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str], list[dict]]:
     """Commit the tree's uncommitted changes, new files included, onto its reviewed tip: the new commit, the files
-    it changed and its test moves (doc_fix_facts). The delta is staged in a copy of the tree's index in a temporary folder, so a refusal (doc_fix_refusal)
-    leaves the tree's files, index and HEAD as they were. The branch moves by compare-and-swap from the tip; the caller
-    saves the records, then reads the real index from the new commit, whose files are the tree's files."""
+    it changed and its test moves (doc_fix_facts). The delta is staged in a copy of the tree's index in a temporary
+    folder, so a refusal leaves the tree's files, index and HEAD as they were: doc_fix_refusal's first (code included),
+    else doc_fix_crew_refusal's for the crew documents alone. The branch moves by compare-and-swap from the tip; the
+    caller saves the records, then reads the real index from the new commit, whose files are the tree's files."""
     tree = rec["tree"]
     with tempfile.TemporaryDirectory(prefix="doc-fix-") as scratch:
         index = Path(scratch) / "index"
@@ -3691,7 +3697,7 @@ def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str],
         if real.exists():
             shutil.copyfile(real, index)
         written, facts = doc_fix_facts(team, rec, dict(os.environ, GIT_INDEX_FILE=str(index)))
-        reason = doc_fix_refusal(facts)
+        reason = doc_fix_refusal(facts) or doc_fix_crew_refusal(facts)
         if reason:
             die(reason)
         (Path(scratch) / "message").write_text(message)
@@ -3703,8 +3709,9 @@ def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str],
 def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
     """The tree object the tree's files would commit as, staged with `add -A` in the index file env names, and
     doc_fix_refusal's facts about its delta from HEAD: D412's detector (diff_code_files) less the test moves into
-    integration or validation (diff_test_moves) as "code", every test move as "moves", the paths of the moves into
-    unit as "unit_moves" (D576), and the zone's walls."""
+    integration or validation (diff_test_moves), then the code-read documents (code_read_docs), as "code"; the
+    documents that take the request crew (doc_fix_crew_docs) as "crew"; every test move as "moves", the paths of the
+    moves into unit as "unit_moves" (D576), and the zone's walls."""
     tree, branch = rec["tree"], rec["branch"]
     git(tree, "add", "-A", env=env)
     written = git(tree, "write-tree", env=env).stdout.strip()
@@ -3716,7 +3723,9 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
     head_ref = git(tree, "symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
     return written, {"wo": rec["wo"], "branch": branch, "on_branch": head_ref == f"refs/heads/{branch}" and not merging,
                      "head": out(tree, "rev-parse", "HEAD"), "tip": rec["tip"], "changed": delta[0],
-                     "outside": outside_walls(team, rec, delta[0]), "code": found[1], "moves": found[0],
+                     "outside": outside_walls(team, rec, delta[0]),
+                     "code": found[1] + code_read_docs(team, delta[0]), "crew": doc_fix_crew_docs(team, delta[0]),
+                     "moves": found[0],
                      "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"]}
 
 
@@ -3923,12 +3932,9 @@ def landing_bookkeeping(team: Team, recs: list[dict], rows: list[dict]) -> None:
             team.log({"time": now(), "after_landing_error": f"{type(ex).__name__}: {ex}"})
 
 
-def cleanup_landing(team: Team, rec: dict) -> None:
-    for args in (("worktree", "remove", "--force", rec["tree"]), ("branch", "-D", rec["branch"])):
-        result = git(team.repo, *args, check=False)
-        if result.returncode:
-            team.log({"time": now(), "wos": [rec["wo"]], "cleanup_error": " ".join(args),
-                      "detail": result.stdout + result.stderr})
+def cleanup_landing(team: Team, rec: dict, tip: str) -> None:
+    """Delete the landed member's branch only while it points at tip (the queued tip that landed), then its tree."""
+    lane_cleanup_landing(team, rec, tip, git=git, branch_head=lane_branch_head, session_of=zone_session, now=now)
 
 
 def merge_landing_member(team: Team, base: str, old: str, rec: dict, tip: str) -> tuple[str | None, list[str]]:
@@ -3969,7 +3975,7 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
         rec = recs[wo]
         git(team.repo, "update-ref", f"refs/landed/{wo}", tips[wo])
         rec["stage2"] = keep_stage2_records(team.dir, wo, rec.get("stage2", []))     # before cleanup removes the tree
-        cleanup_landing(team, rec)
+        cleanup_landing(team, rec, tips[wo])
         rec["landed_commit"] = commit
         row = {"time": now(), "wos": [wo], "zone": rec["zone"], "hash": commit, "range": f"{old}..{commit}",
                "base": entry["base"], "zones": entry["zones"], "recheck": recheck, "review": "before", "stage2": rec.get("stage2", []),
@@ -3992,7 +3998,8 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
 def land_entry(team: Team, p: Path) -> int:
     """Stage 4 under Lock: merge reviewed members, compare-and-move landing once, then record and clean up. An entry
     whose members' branches moved past their queued tips is held and REFUSED before any merge (merging the queued
-    tips and deleting the branches would lose the later commits); each moved member's zone gets one NOTE."""
+    tips would leave the later commits unlanded); each moved member's zone gets one NOTE. A branch that moves after
+    that check keeps its branch and tree (cleanup_landing)."""
     entry = json.loads(p.read_text())
     # advance_queue holds a moved owed entry first; the hold here catches a lone entry and a move during a batch run.
     if lane_entry_refused(p, entry, entry_current, lambda q: set_aside_entry(team, q),

@@ -21,7 +21,9 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are production's reach from base; the check slot's steps for them come first
     (check_slot_steps; none when [land] check is "" or the team has no slot), then the integration test steps,
-    production's zone_steps with the arguments Stage 2's check_integration gives it. Each command runs in a subshell
+    production's zone_steps with the arguments Stage 2's check_integration gives it, except when paths hold code-read
+    documents (code_read_docs): then zone_steps gets the team with no docs_only_suffixes and paths without the plain
+    documents (_code_read_view). Each command runs in a subshell
     that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
     it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
     line "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---".
@@ -33,7 +35,8 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
         zones = host.reach(team, folder, paths, base=base)
         # [land] check = "" turns the check slot off, as it does in compile_steps.
         checks = [] if team.c("check", None) == "" else (host.check_slot_steps(team, folder, zones) or [])
-        steps = checks + host.zone_steps(team, folder, zones, paths, in_scope=host.in_scope,
+        step_team, step_paths = _code_read_view(team, paths)
+        steps = checks + host.zone_steps(step_team, folder, zones, step_paths, in_scope=host.in_scope,
                                          zone_tests=host.zone_tests, test_folders=host.test_folders,
                                          rit_roots=host.rit_roots, lane_rec=host.lane_rec,
                                          lane_test_key=host.lane_test_key,
@@ -53,3 +56,31 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     if checks:
         print(_CHECK_GUIDE)
     return commands
+
+
+def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:
+    """The team and paths zone_steps gets: team and paths themselves when no path is a code-read document, else a
+    _DocsAsCode view of team and paths without the plain documents, in their order.
+    share/codeteam_zone_steps.py, codeteam_reaching_tests.py and test_folders tell documents from code by suffix alone:
+    with the suffixes off, a code-read document reaches its zone's tests the way code does, and leaving the plain
+    documents out of the paths keeps them reaching nothing themselves. The suffixes off also keep every tracked
+    document as a naming node in codeteam_reaching_tests._nodes, so a document that names a code-read document can
+    pull in the scripts that name it: the view can reach more than code would, never less."""
+    code_read = host.code_read_docs(team, paths)
+    if not code_read:
+        return team, paths
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+    return _DocsAsCode(team), [path for path in paths if path in code_read or not path.endswith(docs)]
+
+
+class _DocsAsCode:
+    """team with no docs_only_suffixes; every other config key and attribute is team's."""
+
+    def __init__(self, team: Team) -> None:
+        self._team = team
+
+    def c(self, key: str, default: object = None) -> object:
+        return [] if key == "docs_only_suffixes" else self._team.c(key, default)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._team, name)
