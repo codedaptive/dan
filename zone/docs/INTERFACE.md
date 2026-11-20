@@ -897,7 +897,7 @@ only runs with it off.
 `PYTEST_ARGS` and `PYTEST_ADDOPTS`, when non-empty after stripping whitespace, append ` pytest=<value>` and
 ` pytest-addopts=<value>` before the group terms; unset, empty or whitespace-only values leave the key unchanged.
 `PYTEST_ARGS` can reach a repo Makefile's `test-one`, but zone.mk's own does not pass it to pytest. An exported
-`PYTEST_ADDOPTS` reaches zone.mk's pytest; a repo Makefile controls whether it reaches pytest there. The labels distinguish these from
+`PYTEST_ADDOPTS` reaches zone.mk's pytest as command-line options, not the scripts' environment; a repo Makefile controls whether it reaches pytest there. The labels distinguish these from
 unlabelled SWIFT/CARGO terms, with two accepted collision limits: values containing label words can still collide,
 and `zone-tool job submit` collapses whitespace in `--key`, so values differing only in inner whitespace share a record.
 Either variable with a non-whitespace value makes the key a filtered run for zone-tool's whole-run guard: `_key_parts` treats any word
