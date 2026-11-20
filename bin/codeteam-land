@@ -2338,7 +2338,8 @@ def cmd_land_cancel(team, a):
 def cmd_wo_retire(team, a):
     """Close one git work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
     <wo>.retired.json. Refused for a v5.5 request folder (folder-remove closes it) and while queued, and for a tree with
-    uncommitted changes unless --force."""
+    uncommitted changes unless --force. Before the tree is removed the security findings in its guard file are raised to
+    the orchestrator (raise_security_findings)."""
     if not team.wo_file(a.wo).exists():
         # A tree with no record (a wo-cut that died before writing it): found by its folder, wo/<zone>/<wo>.
         found = [p for p in (team.root / "wo").glob(f"*/{a.wo}") if p.is_dir()]
