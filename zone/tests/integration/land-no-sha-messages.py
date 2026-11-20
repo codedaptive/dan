@@ -65,7 +65,8 @@ def test_revert_message_names_work_order_not_commit_id():
         assert not re.search(r"[0-9a-f]{7,}", message)
 
 
-GIT_REVERT_BODY = 'Revert "Revert \\"x\\""\n\nThis reverts commit 89abcdef0123456789abcdef0123456789abcdef.\n'
+GIT_REVERT_BODY = ('Revert "revert(a): take 1111111111 off exchange before the v5 move"\n\n'
+                   'This reverts commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n')
 
 
 def run_reverts(team, reverts):
@@ -100,14 +101,16 @@ SHA2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 
 def test_reland_revert_message_names_work_order_not_commit_id():
+    subject = GIT_REVERT_BODY.splitlines()[0].removeprefix('Revert "').removesuffix('"')
+    match = cl.REVERT_SUBJECT.match(subject)
+    assert match and match.groupdict() == {"zone": "a", "sha": "1111111111"}
     with tempfile.TemporaryDirectory() as tmp:
         team = setup.team_at(Path(tmp))
         _, calls = run_reverts(team, [(SHA1, "a", ORIG1)])
         revert = next(c for c in calls if c[0][0] == "revert")
         amend = next(c for c in calls if c[0][:2] == ("commit", "--amend"))
         message = amend[0][amend[0].index("-m") + 1]
-        assert message == ('Revert "Revert \\"x\\""\n\n'
-                           'This brings back the work taken off exchange before the v5 move, as v2-reland-a-1.\n')
+        assert message == "v2-reland-a-1: bring back the work taken off exchange before the v5 move\n", repr(message)
         assert not re.search(r"[0-9a-f]{7,}", message)
         assert amend[1].get("env") == revert[1].get("env")
 

@@ -6793,11 +6793,10 @@ def cmd_migrate(team, a):
             if r.returncode:        # no commit yet: the lead finishes the revert and writes its message
                 bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
             else:
-                # git's body names the reverted commit id; keep its subject and name the work order instead. No
-                # MADE_BY: this is the lead's unfinished work and is still reviewed.
-                git(rec["tree"], "commit", "--amend", "-q", "-m",
-                    out(rec["tree"], "log", "-1", "--format=%B").splitlines()[0] +
-                    f"\n\nThis brings back the work taken off exchange before the v5 move, as {wo}.\n", env=env)
+                # git's revert subject quotes the historical title (an exchange revert's names the commit id) and its
+                # body names the commit id, so the message is written fresh from the work order name. No MADE_BY: this
+                # is the lead's unfinished work and is still reviewed.
+                git(rec["tree"], "commit", "--amend", "-q", "-m", reland_message(wo), env=env)
                 n += 1
             team.notify(zone_coordinator(team, zone if zone in team.zones else "orc"), "NOTE",
                         f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "

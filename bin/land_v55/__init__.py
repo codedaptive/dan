@@ -4,9 +4,9 @@ Host rule: every file that calls into bin/codeteam-land annotates a module globa
 each name of bin/codeteam-land's namespace (functions, classes, constants, imported modules) as `host.<name>`;
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
-patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py and
-doc_fix_crew_refusal.py read no host. land_files.py (CONSTANTS) holds no function and reads no host: it names the
-[land] v55 files, and bind hands its names to the script with the functions.
+patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
+doc_fix_crew_refusal.py and reland_message.py read no host. land_files.py (CONSTANTS) holds no function and reads no
+host: it names the [land] v55 files, and bind hands its names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config
@@ -138,8 +138,8 @@ FILES = (
     "widen_request_folder", "cmd_folder_widen",
     # the docs stamp's name (v5.4 and v5.5)
     "stamp_name",
-    # migrate's reland work order name
-    "reland_name",
+    # migrate's reland work order name and commit message
+    "reland_name", "reland_message",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"
