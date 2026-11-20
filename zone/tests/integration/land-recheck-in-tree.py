@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 queue_dir = tempfile.TemporaryDirectory(prefix="land-queue-")
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(queue_dir.name) / "queue")
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("cl_recheck_in_tree", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)

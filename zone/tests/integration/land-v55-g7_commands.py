@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-loader = importlib.machinery.SourceFileLoader("cl_g7_commands", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
+loader = importlib.machinery.SourceFileLoader("cl_g7_commands", str(Path(__file__).resolve().parents[3] / "bin/codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):

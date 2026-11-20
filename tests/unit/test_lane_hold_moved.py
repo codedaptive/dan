@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_hold_moved import lane_hold_moved
 
 OLD = "1111111111222222222233333333334444444444"

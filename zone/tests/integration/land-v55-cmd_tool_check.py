@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_cmd_tool_check", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
+loader = importlib.machinery.SourceFileLoader("cl_cmd_tool_check", str(Path(__file__).resolve().parents[3] / "bin/codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)

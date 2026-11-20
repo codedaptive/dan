@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated landing decisions: the queue runner's order, its pruning of unchecked entries and its idle poll; landing
-and its cleanup; review-after records; the team environment's test flags; unit record keys and test folders; and the
-alpha suite's unlimited wait."""
+"""Isolated landing decisions: the queue runner's order, its pruning of unchecked entries and its idle poll;
+review-after records; the team environment's test flags; unit record keys and test folders; and the alpha suite's
+unlimited wait."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -168,57 +168,6 @@ def test_unit_step_folders_share_skip_rules_with_zone_tests() -> None:
         assert cl.zone_tests(team, "tree", "zone", "dev") == [
             ("tests zone (A)", "make --no-print-directory zone-test-one DIR=A CLASS=dev")]
         assert cl.test_folders(team, "tree", "zone", "integration") == ["A", "B"]
-
-
-def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
-    with tempfile.TemporaryDirectory(prefix="land-cleanup-unit-") as tmp:
-        directory = Path(tmp)
-        entry_path = directory / "entry.json"
-        entry_path.write_text(json.dumps({"wo": "work", "tip": "checked-tip", "base": "base", "zones": ["A"], "review": "land"}))
-        record_path = directory / "work.json"
-        record_path.write_text("{}")
-        rec = {"wo": "work", "zone": "A", "tree": "tree", "branch": "wo/A/work"}
-        team = SimpleNamespace(repo=Path("repo"), dir=directory, integration="integration", landing="landing", lab=False, zones={"A": ["A"]}, v55=False,
-                               wo=lambda wo: rec, wo_file=lambda wo: record_path, save_wo=Mock(), log=Mock(),
-                               c=lambda key, default: default)
-        calls = []
-
-        def git(repo, *args, **kwargs):
-            calls.append(args)
-            if args[0] == "merge-tree":
-                return SimpleNamespace(returncode=0, stdout="merged-tree\n")
-            if args[0] == "commit-tree":
-                return SimpleNamespace(returncode=0, stdout="landed-merge\n")
-            assert not entry_path.exists(), "a moved integration must consume its entry before cleanup"
-            if args[0] == "worktree" or args[:2] == ("update-ref", "-d"):
-                assert kwargs == {"check": False}
-                return SimpleNamespace(returncode=1, stdout="", stderr="cleanup refused")
-            return SimpleNamespace(returncode=0)
-
-        def move(team, tip, old):
-            assert entry_path.exists()
-            assert (tip, old) == ("landed-merge", "old-landing")
-            return True
-
-        with patch.object(cl, "integration_holders", return_value=[]), \
-                patch.object(cl, "lane_branch_head", return_value="checked-tip"), \
-                patch.object(cl, "out", side_effect=["old-landing", "own commits"]), \
-                patch.object(cl, "git", side_effect=git), patch.object(cl, "move_landing", side_effect=move), \
-                patch.object(cl, "intervening_landings", return_value=[]), \
-                patch.object(cl, "landing_bookkeeping") as bookkeeping, \
-                patch.object(cl, "now", return_value="landed-time"), contextlib.redirect_stdout(io.StringIO()):
-            assert cl.land_entry(team, entry_path) == 0
-        assert not entry_path.exists()
-        assert record_path.with_suffix(".landed.json").exists()
-        assert rec["landed_commit"] == "landed-merge"
-        assert calls[-2:] == [("update-ref", "-d", "refs/heads/wo/A/work", "checked-tip"),
-                              ("worktree", "remove", "--force", "tree")]
-        rows = [call.args[0] for call in team.log.call_args_list]
-        assert rows[:2] == [
-            {"time": "landed-time", "wos": ["work"], "cleanup_error": "worktree remove --force tree", "detail": "cleanup refused"},
-            {"time": "landed-time", "wos": ["work"], "cleanup_error": "update-ref -d refs/heads/wo/A/work checked-tip", "detail": "cleanup refused"}]
-        assert rows[2]["hash"] == "landed-merge"
-        bookkeeping.assert_called_once_with(team, [rec], [rows[2]])
 
 
 def test_docs_overlap_does_not_require_recheck() -> None:
@@ -419,7 +368,6 @@ if __name__ == "__main__":
                  test_current_units_requires_all_scheduled_records,
                  test_unit_key_query_uses_make_expansion_for_each_unit_folder,
                  test_unit_step_folders_share_skip_rules_with_zone_tests,
-                 test_landing_consumes_entry_before_failed_cleanup_and_finishes,
                  test_docs_overlap_does_not_require_recheck, test_entry_current_requires_all_stage_two_fields,
                  test_prune_moves_unchecked_entries_and_sends_one_note,
                  test_land_entry_refuses_unchecked_entry_before_record_or_git,

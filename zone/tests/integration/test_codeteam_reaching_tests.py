@@ -1,11 +1,17 @@
 """D562: unnamed changed test files do not force the whole integration folder."""
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share"))
 from codeteam_reaching_tests import reaching_tests
 
 

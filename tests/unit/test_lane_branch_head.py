@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_branch_head import lane_branch_head
 
 

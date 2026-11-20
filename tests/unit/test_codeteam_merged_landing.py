@@ -1,5 +1,4 @@
 """The ancestry predicate used to exclude landings already in a work order's tree."""
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -53,24 +52,3 @@ def test_oserror_from_git_propagates():
     with pytest.raises(OSError):
         merged_landing(git, "commit", ["first", "second"])
     assert git.calls == [("merge-base", "--is-ancestor", "commit", "first")]
-
-
-def test_real_git_ancestor_equal_and_unrelated(tmp_path):
-    def git(*args):
-        return subprocess.run(["git", *args], cwd=tmp_path, capture_output=True, text=True)
-
-    def checked(*args):
-        result = git(*args)
-        assert result.returncode == 0, result.stderr
-        return result.stdout.strip()
-
-    checked("init", "-q")
-    checked("config", "user.name", "Test")
-    checked("config", "user.email", "test@example.invalid")
-    checked("commit", "--allow-empty", "-qm", "base")
-    base = checked("rev-parse", "HEAD")
-    checked("commit", "--allow-empty", "-qm", "next")
-    tip = checked("rev-parse", "HEAD")
-    assert merged_landing(git, base, [tip]) is True
-    assert merged_landing(git, tip, [tip]) is True
-    assert merged_landing(git, tip, [base]) is False

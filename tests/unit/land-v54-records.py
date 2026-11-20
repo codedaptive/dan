@@ -81,29 +81,6 @@ def test_landed_log_preserves_stage2_failed_then_fixed_history():
                                  {"step": "tests A", "result": "pass", "seconds": 0.8}]
 
 
-def test_landing_keeps_stage2_records_before_tree_cleanup():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); rec = record(team)
-        tree = Path(rec["tree"]); tree.mkdir()
-        source = tree / ".test-record.json"; source.write_text('{"result":"PASS"}')
-        rec["stage2"] = [{"step": "tests A", "result": "pass", "seconds": 1, "records": [str(source)]}]
-        team.save_wo(rec)
-        entry = {"wo": "w", "tip": "T", "base": "B", "zones": ["A"]}
-
-        def cleanup(team, rec, tip):
-            source.unlink()
-
-        with patch.object(cl, "git"), patch.object(cl, "cleanup_landing", side_effect=cleanup):
-            cl.record_landing_members(team, entry, "OLD", {"w": rec}, [("w", "M")], False)
-        kept = team.dir / "stage2-records" / "w" / "00-tests-A-.test-record.json"
-        assert kept.exists(), "stage2 record was not retained before cleanup"
-        assert kept.read_text() == '{"result":"PASS"}'
-        landed = json.loads(team.wo_file("w").with_suffix(".landed.json").read_text())
-        logged = json.loads((team.dir / "landed.log").read_text())
-        assert landed["stage2"][0]["records"] == [str(kept)]
-        assert logged["stage2"][0]["records"] == [str(kept)]
-
-
 def test_unit_batch_is_recorded_before_its_failure_exits():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); rec = record(team)

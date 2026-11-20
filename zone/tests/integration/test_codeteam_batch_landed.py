@@ -1,5 +1,6 @@
 import contextlib
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,7 +8,12 @@ from unittest.mock import Mock, call
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share"))
 from codeteam_batch_landed import batch_landed
 
 
