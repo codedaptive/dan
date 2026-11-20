@@ -18,7 +18,8 @@ D554's union counting and D562 were both in force, and the run still counted 100
 2. **Known (fd9ff949), continuing: the zone ZIT group keeps growing.** 384 pytest ZITs now against 314 at slow-14
    and 233 at slow-13.
 3. **Minor: the build queue started the zone step 83 s after its submit** (slow-14's cause, 335 s there). It added
-   69.5 s to the union. Without it the run would still count about 935 s (estimate).
+   69.5 s to the union. Without it the zone step would start at its submit and hold the other two intervals, so the
+   run would still count about 926 s (estimate).
 The integration step (613 s) ran 71 of the folder's 74 files. That is 9f033295's accepted reach, with D562 dropping
 the three unnamed files. It is not the cause, and alone it is under the limit.
 
@@ -47,7 +48,8 @@ queue's copies, cited below, remain. The load figures are context only (rule 11)
 - zone: 21:32:48.4 to 21:48:14.4.
 The integration interval lies inside the zone interval except for its first 69.5 s, so the two give 995.5 s. Add
 cli's 9 s and the total is 1004.5 s, the follow-up's `total_s`. A plain sum would be 1548 s. With every step started
-together, the union would be the zone step's 926 s plus cli's 9 s, about 935 s (estimate). That is still over 900.
+together, the cli and integration intervals would lie inside the zone step's 926 s, so the union would be about 926 s
+(estimate). That is still over 900.
 
 ### The 83 s queue wait (slow-14's cause, small here)
 The production queue's job file for 840fed shows `submitted` 21:31:25.7 and `started` 21:32:48.2. The cli and
@@ -151,21 +153,21 @@ zone-tool-rit-selector.py (13). The quiet runs at 20:30-20:53 already took 568-6
 Neither is a clock wait. Rule 11 makes a test that starts real processes a ZIT, so neither is a validation candidate
 on that ground. Designer fact bd4d489c adds that a move needs a test scout's reading per file.
 
-## 4. Tests that wait on a clock (candidates for validation)
+## 4. Tests that wait on a clock
 Read at 3a86d4337f. Each one ran in this Stage 2.
 
-| Test | Lines | What it waits on |
-|---|---|---|
-| tests/integration/zone-guard-stop-compact.py | :62 (called with 0.6 at :97 and 5.0 at :102) | a thread sleeps 0.6 s (5.0 s in the third test) before writing the late reply, and the test joins it (:87) |
-| tests/integration/land-term-steps.py | :36-37 | a real `sleep 20` step (stopped by the interrupt) and a step polling up to 600 x 0.05 s for its pid file |
-| tests/integration/land-term-steps.py | :50-53 | polls up to 100 x 0.1 s for the stopped step to be reaped |
-| tests/integration/test_hang_e2e.py | :93, :102 | a silent `sleep 300 & wait` child is stopped only after the 2 s hang window (:29), and a child prints for 10 x 0.5 s (:102) |
-| tests/integration/test_own_e2e.py | :126 | a stub that runs `sleep 20` (:46) is ended by `/usr/bin/timeout 1` after 1 s |
-| tests/integration/test_codeteam_fifo_lock.py | :75-79, :82-86, :129; :70-71 | `wait_for` polls every 0.05 s up to 30 s (10 s at :129) for each waiter's ticket; the waiter children poll every 0.05 s for their go file. New since slow-14 |
-| zone/tests/integration/disk-and-gate.py | :87 | sleeps 1 s before checking the background trash emptying |
-| zone/tests/integration/queue-sweeper.py | :27 | sleeps 0.5 s after the sweep before checking which real `sleep 60` processes (:16, :23) were stopped |
-| zone/tests/integration/test_land_v55_slow_publish.py | :66-72 | polls up to 30 s at 0.05 s for a notification line |
-| zone/tests/integration/test_land_v55_slow_zit.py | :48-54 | `_notifications` polls up to 30 s at 0.05 s |
+| Test | Lines | What it waits on | Kind (deciding line) |
+|---|---|---|---|
+| tests/integration/zone-guard-stop-compact.py | :62 (called with 0.6 at :97 and 5.0 at :102) | a thread sleeps 0.6 s (5.0 s in the third test) before writing the late reply, and the test joins it (:87) | outcome check (:93, :98, :103: compact-now was called, `compact_sent` set) |
+| tests/integration/land-term-steps.py | :36-37 | a real `sleep 20` step (stopped by the interrupt) and a step polling up to 600 x 0.05 s for its pid file | outcome check (:48, :54-55: the slow step was stopped, not left to finish) |
+| tests/integration/land-term-steps.py | :50-53 | polls up to 100 x 0.1 s for the stopped step to be reaped | outcome check (:54: the pid is gone) |
+| tests/integration/test_hang_e2e.py | :93, :102 | a silent `sleep 300 & wait` child is stopped only after the 2 s hang window (:29), and a child prints for 10 x 0.5 s (:102) | outcome check (:94, :97, :104-108: exit 124 and HUNG recorded; exit 0 and PASS recorded) |
+| tests/integration/test_own_e2e.py | :126 | a stub that runs `sleep 20` (:46) is ended by `/usr/bin/timeout 1` after 1 s | outcome check (:127: exit 124) |
+| tests/integration/test_codeteam_fifo_lock.py | :75-79, :82-86, :129; :70-71 | `wait_for` polls every 0.05 s up to 30 s (10 s at :129) for each waiter's ticket; the waiter children poll every 0.05 s for their go file. New since slow-14 | outcome check (:132-133, :149-151: arrival order, tickets removed) |
+| zone/tests/integration/disk-and-gate.py | :87 | sleeps 1 s before checking the background trash emptying | outcome check (:88: the trash is empty) |
+| zone/tests/integration/queue-sweeper.py | :27 | sleeps 0.5 s after the sweep before checking which real `sleep 60` processes (:16, :23) were stopped | outcome check (:28-33: which jobs and processes were stopped or left) |
+| zone/tests/integration/test_land_v55_slow_publish.py | :66-72 | polls up to 30 s at 0.05 s for a notification line | outcome check (:73-74: the notices that were sent) |
+| zone/tests/integration/test_land_v55_slow_zit.py | :48-54 | `_notifications` polls up to 30 s at 0.05 s | outcome check (:64-67, :80: the flag, the record and the notices) |
 
 - **Not clock waits, though they call sleep.** tests/integration/land-stopped-by-signal.py:59, :79 and
   zone/tests/integration/land-v52-sets.py:58 sleep 5 s after signalling their own process, and the signal ends the
@@ -179,10 +181,11 @@ Read at 3a86d4337f. Each one ran in this Stage 2.
   harness-guard.py:46, zone-guard-stop-compact.py:82, test_own_e2e.py:116, :120,
   test_cli_and_land_link_team_skills_match_expected.py:40, :88, land-check-bytecode.py:92,
   land-team-skills-tracked.py:34, :54, test_land_v55_g7_tool_check.py:51, :60, test_land_v55_tm_check_run.py:42 and
-  test_zone_check_linter.py:42, :52, :76. These are not candidates.
+  test_zone_check_linter.py:42, :52, :76. These are not clock waits.
 
 Together the listed sleeps and limits come to about 15 s on a pass (the polls return as soon as their event happens;
-not measured). Moving them would be a rule 11 grouping fix, not a fix for this run's time.
+not measured). No test compares a time or rate with a target, so none is a validation test (rule 11), and no test
+moves: each asserts what the code produced.
 
 ## 5. Options
 | Option | What it saves | Owner | Rule change |
@@ -191,11 +194,10 @@ not measured). Moving them would be a rule 11 grouping fix, not a fix for this r
 | B. Keep a Stage 2 land job from sharing the machine with the same team's lead whole-zone runs: hold the fork queue's dev runs while that team's Stage 2 test steps run, or give Stage 2 a share both queues respect | here about 240-340 s of the zone step (926 to the 568-687 s of the quiet hour, estimate) | production codeteam (bin/codeteam-buildq and the two queues' budgets), via Orc-Codeteam-jj | no (queue scheduling) |
 | C. A shared seed for test_land_v55_batch.py's fixture (slow-13's option B), and the same for the other per-test real-repo fixtures in zone/tests/integration | part of the pytest block; per file 152-476 s today, its share of this run not measured | zone | no |
 | D. Keep each Stage 2 step's .log with its .json in land/stage2-records (slow-14's B): land/itest's two logs were 0 bytes 1 min after landing | none directly; the queue's copy lasts 6 h | production codeteam-land | no |
-| E. Move the 10 clock waits in section 4 to validation | about 15 s | zone (zone/tests/integration), Nagatha (tests/integration) | no; designer fact bd4d489c asks a test scout's reading per file first |
+| E. Leave the 10 clock-wait tests in section 4 where they are | none | none | no; each is an outcome check, so it stays an integration test (designer fact bd4d489c declined the move) |
 
 **Recommendation: A and B first.** A is zone's own and cheap. B is the only option that addresses this run's cause.
-C after A shows the batch file's share. D rides with the next codeteam-land change. E only with a scout's
-reading.
+C after A shows the batch file's share. D rides with the next codeteam-land change.
 
 ## Conclusion
 - The 1004.5 s is D554's union. The zone step alone ran 926 s, so this Stage 2 was over 900 s however its steps were
@@ -206,5 +208,6 @@ reading.
   The 83 s queue wait is slow-14's cause, worth 69.5 s here. **Not new.**
 - The zone ZIT group keeps growing (233, 314 and now 384 tests at slow-13, slow-14 and here). That is fd9ff949's cause,
   continuing.
-- 9 files wait on a clock (section 4). Together they cost seconds. land-v55-keep-sync.py and test_land_v55_batch.py
-  wait on real git and jj processes, not on a clock, and are ZITs by rule 11.
+- 9 files wait on a clock (section 4). Together they cost seconds, and each checks an outcome, so none moves to
+  validation. land-v55-keep-sync.py and test_land_v55_batch.py wait on real git and jj processes, not on a clock, and
+  are ZITs by rule 11.
