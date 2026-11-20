@@ -1303,7 +1303,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
     the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
     `bin/land_v55/moves_record.py` `moves_record(path)` is the one reader of the record (for `move_zones_onto`,
-    `publish_landing` and `retry_zone_moves`, once each): a missing or unreadable file, text that is not JSON and
+    `publish_landing` and `retry_zone_moves`; each call reads it once, so a retry pass reads it twice): a missing or unreadable file, text that is not JSON and
     JSON that is not an object all read as `{}`, with no exception for those cases; so a damaged record is replaced by
     the next write, and `retry_zone_moves` on one moves no zones and removes it when jj's checks pass (when jj refuses,
     it stays for the next pass). When the moves raise after a publish, `publish_landing`
