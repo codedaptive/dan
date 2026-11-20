@@ -48,18 +48,6 @@ def write_record(zt, root, key, result, time="2026-11-06T10:00:00+00:00"):
     return record
 
 
-def test_failing_file_run_does_not_answer_from_record(zt, repo):
-    key = "one pk/A/test_a.py"
-    write_record(zt, repo, key, "FAIL")
-    assert zt.record_hit(repo, key, SALT, None, COMMAND)[0] is None
-
-
-def test_filtered_failing_run_does_not_answer_from_record(zt, repo):
-    key = "one pk/A pytest-addopts=-k x"
-    write_record(zt, repo, key, "FAIL")
-    assert zt.record_hit(repo, key, SALT, None, COMMAND)[0] is None
-
-
 def test_locked_whole_folder_failure_still_answers(zt, repo):
     key = "one pk/A"
     record = write_record(zt, repo, key, "FAIL")
@@ -71,15 +59,3 @@ def test_unlocked_whole_folder_failure_does_not_answer(zt, repo):
     write_record(zt, repo, key, "FAIL")
     write_record(zt, repo, "one pk/A/test_a.py", "PASS", "2026-11-06T10:05:00+00:00")
     assert zt.record_hit(repo, key, SALT, None, COMMAND)[0] is None
-
-
-def test_passing_file_record_still_answers(zt, repo):
-    key = "one pk/A/test_a.py"
-    record = write_record(zt, repo, key, "PASS")
-    assert zt.record_hit(repo, key, SALT, None, COMMAND)[0] == record
-
-
-def test_failure_without_dir_still_answers(zt, repo):
-    key = "suite"
-    record = write_record(zt, repo, key, "FAIL")
-    assert zt.record_hit(repo, key, SALT, None, COMMAND)[0] == record

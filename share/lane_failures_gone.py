@@ -1,9 +1,9 @@
 """lane_failures_gone: whether every test file a failing run named has since been deleted.
 
 The files named are every name in a record's failing_files plus those its last lines give, each line's colour
-stripped first: test-one's "FAIL <files> (exit N)" and pytest's "FAILED <file>::<test>" and "ERROR <file>::<test>".
-Of those lines' words, one with a suffix of any kind is a file; one without ("FAIL 2 pytest files (exit 1)") is
-not, and other lines name none. A deleted failure cannot be rerun on its own, so zone-tool's whole-run guard counts
+stripped first. A FAIL line (test-one's "FAIL <files> (exit N)") names its words before "(exit"; a FAILED or ERROR
+line (pytest's "FAILED <file>::<test>") names only its first word, the part before "::". Of those words, one with a
+suffix of any kind is a file; one without ("FAIL 2 pytest files (exit 1)") is not, and other lines name none. A deleted failure cannot be rerun on its own, so zone-tool's whole-run guard counts
 it as unlocked.
 """
 from pathlib import Path
