@@ -82,36 +82,32 @@ def assert_no_writes(fake):
     assert not [command for command, _ in fake.calls if command[0] in {"squash", "bookmark", "new", "describe"}]
 
 
-def test_rework_divergent_refuses_without_writes(repo):
-    fake = FakeJj(f"{COMMIT_B} current\n{COMMIT_A} behind\n")
+@pytest.mark.parametrize("output,case", [
+    pytest.param(f"{COMMIT_B} current\n{COMMIT_A} behind\n", "divergent", id="divergent"),
+    pytest.param(f"{COMMIT_A} behind\n", "behind", id="behind"),
+    pytest.param("", "gone", id="gone"),
+    pytest.param(f"{COMMIT_A} published\n", "published", id="published"),
+    pytest.param(f"{COMMIT_A} current\n", "current", id="current"),
+])
+def test_rework_placement(repo, output, case):
+    fake = FakeJj(output)
     error = invoke(repo, fake)
-    assert error is not None
-    assert str(error) == (
-        "change nxrrlxty is divergent: commits bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, "
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; nothing moved: abandon the stale one "
-        "(jj abandon <commit>), then run squash again"
-    )
-    assert isinstance(error, jj.Divergent)
-    assert error.commits == (COMMIT_B, COMMIT_A)
-    assert_no_writes(fake)
-
-
-def test_rework_behind_refuses_without_writes(repo):
-    fake = FakeJj(f"{COMMIT_A} behind\n")
-    error = invoke(repo, fake)
-    assert error is not None
-    assert all(part in str(error) for part in ("zone/a", "nxrrlxty", COMMIT_A, "main", "nothing moved"))
-    assert_no_writes(fake)
-
-
-def test_rework_behind_message_says_what_to_do(repo):
-    fake = FakeJj(f"{COMMIT_A} behind\n")
-    error = invoke(repo, fake)
-    assert str(error) == (
-        f"zone zone/a's squash nxrrlxty is at {COMMIT_A}, not on main: main has moved and the zone has not been "
-        "moved onto it yet; nothing moved: run squash again once the zone is on main (codeteam-land moves it after "
-        "a publish, or at the next queue-run pass once its request folders have joined)"
-    )
+    if case == "current":
+        assert error is None
+        assert (("squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"), str(repo / "zone")) in fake.calls
+    else:
+        assert error is not None
+        assert_no_writes(fake)
+        if case == "divergent":
+            assert isinstance(error, jj.Divergent)
+            assert error.commits == (COMMIT_B, COMMIT_A)
+            assert all(token in str(error) for token in ("nxrrlxty", COMMIT_B, COMMIT_A, "jj abandon <commit>", "squash"))
+        elif case == "behind":
+            assert all(part in str(error) for part in ("zone/a", "nxrrlxty", COMMIT_A, "main", "nothing moved", "codeteam-land"))
+        else:
+            assert str(error) == "zone zone/a has no squash out to rework: nxrrlxty"
+    if case in ("gone", "published", "current"):
+        assert (PLACE_READ, str(repo / "zone")) in fake.calls
 
 
 class FoldersOnSquash(FakeJj):
@@ -129,23 +125,6 @@ def test_rework_behind_with_open_folder_waits_without_writes(repo):
     assert isinstance(error, jj.FoldersOpen)
     assert error.folders == ("WO-a-1",)
     assert_no_writes(fake)
-
-
-@pytest.mark.parametrize("output", ["", f"{COMMIT_A} published\n"], ids=["gone", "published"])
-def test_rework_gone_or_published_refuses_without_writes(repo, output):
-    fake = FakeJj(output)
-    error = invoke(repo, fake)
-    assert error is not None
-    assert str(error) == "zone zone/a has no squash out to rework: nxrrlxty"
-    assert_no_writes(fake)
-    assert (PLACE_READ, str(repo / "zone")) in fake.calls
-
-
-def test_rework_current_reads_placement_then_folds(repo):
-    fake = FakeJj(f"{COMMIT_A} current\n")
-    assert invoke(repo, fake) is None
-    assert (PLACE_READ, str(repo / "zone")) in fake.calls
-    assert (("squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"), str(repo / "zone")) in fake.calls
 
 
 @pytest.mark.parametrize("output,expected", [

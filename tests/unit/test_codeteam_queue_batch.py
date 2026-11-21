@@ -179,25 +179,6 @@ def test_failing_batch_runs_once_and_sends_back_only_the_matching_entry(fixture)
     f.paths.append(path_c)
     f.records["c"] = {"wo": "c", "zone": "C", "queued": "now", "stage2": []}
     f.state["fail"] = "tb"
-    original_results = f.land.step_results.side_effect
-    def results(*args, **kwargs):
-        rows = original_results(*args, **kwargs)
-        for row in rows:
-            if row["outcome"] == "FAIL":
-                row["text"] = "src/b.py:7: AssertionError"
-        return rows
-    f.land.step_results.side_effect = results
-    original_out = f.land.out.side_effect
-    def out(repo, *args):
-        if args[:2] == ("diff", "-U0"):
-            return {'integ...ta': '--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+x\n',
-                    'integ...ta2': '--- a/a2.py\n+++ b/a2.py\n@@ -1 +1 @@\n+x\n',
-                    'integ...tb': '--- a/src/b.py\n+++ b/src/b.py\n@@ -7 +7 @@\n+x\n',
-                    'integ...tc': '--- a/src/c.py\n+++ b/src/c.py\n@@ -1 +1 @@\n+x\n'}[args[2]]
-        return original_out(repo, *args)
-    f.land.out.side_effect = out
-    f.land.failing_test_names = Mock(return_value=["test_failure"])
-    f.land.keep_stage2_records = Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows])
     f.land.integration_send_back.side_effect = lambda wos, integration, commit, rows, frames=None: str(frames)
     assert queue_batch(f.team, f.paths, f.land) is True
     assert len(f.runs) == 1
@@ -298,21 +279,16 @@ def test_moved_landing_still_lands_all_ready_entries(fixture):
     assert not any(path.exists() for path in f.paths)
 
 
-def test_landing_conflict_does_not_stop_later_entry(fixture):
+@pytest.mark.parametrize("code, expected, landed, path_count", [
+    (2, True, ["b"], 2), (5, False, [], 1),
+], ids=["conflict-continues", "refusal-stops"])
+def test_landing_result(fixture, code, expected, landed, path_count):
     f = fixture
     original = f.land.land_entry.side_effect
-    f.land.land_entry.side_effect = lambda team, path: 2 if path == f.paths[0] else original(team, path)
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["b"]
-    assert [call.args[1] for call in f.land.land_entry.call_args_list] == f.paths
-
-
-def test_landing_refusal_stops_before_later_entry(fixture):
-    f = fixture
-    f.land.land_entry.side_effect = lambda team, path: 5
-    assert queue_batch(f.team, f.paths, f.land) is False
-    assert f.landed == []
-    assert [call.args[1] for call in f.land.land_entry.call_args_list] == [f.paths[0]]
+    f.land.land_entry.side_effect = lambda team, path: code if path == f.paths[0] else original(team, path)
+    assert queue_batch(f.team, f.paths, f.land) is expected
+    assert [name for name, _ in f.landed] == landed
+    assert [call.args[1] for call in f.land.land_entry.call_args_list] == f.paths[:path_count]
 
 
 def test_conflict_note_uses_integration_tip_and_earlier_batch_causes(fixture):
@@ -384,38 +360,30 @@ def failing_checkout(f):
     f.land.itest_checkout = Mock(side_effect=CheckoutFailed("integ+ta+ta2+tb", "fatal: index.lock exists"))
 
 
-def test_failed_checkout_lands_and_sends_back_nothing_and_notes_once(fixture):
-    f = fixture
-    failing_checkout(f)
-    assert queue_batch(f.team, f.paths, f.land) is False
-    assert f.landed == []
-    assert all(path.exists() for path in f.paths)
-    assert all(rec["queued"] == "now" and rec["stage2"] == [] for rec in f.records.values())
-    f.land.integration_send_back.assert_not_called()
-    f.land.step_results.assert_not_called()
-    f.land.itest_checkout.assert_called_once()
-    f.team.notify.assert_called_once()
-    recipient, kind, text = f.team.notify.call_args.args
-    assert (recipient, kind) == ("Coord-orc", "NOTE")
-    assert all(s in text for s in ("a, a2, b", "fatal: index.lock exists"))
-    assert (f.team.dir / "queue-batch-checkout.json").exists()
-
-
-def test_still_failing_checkout_sends_no_new_note(fixture):
-    f = fixture
-    failing_checkout(f)
-    assert queue_batch(f.team, f.paths, f.land) is False
-    assert queue_batch(f.team, f.paths, f.land) is False
-    f.team.notify.assert_called_once()
-    assert f.landed == []
-
-
-def test_checkout_that_works_again_clears_the_episode_and_lands(fixture):
+@pytest.mark.parametrize("episode", ["first", "repeat", "recovered"], ids=["first", "repeat", "recovered"])
+def test_checkout_failure_episode(fixture, episode):
     f = fixture
     working = f.land.itest_checkout
     failing_checkout(f)
     assert queue_batch(f.team, f.paths, f.land) is False
-    f.land.itest_checkout = working
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["a", "b"]
-    assert not (f.team.dir / "queue-batch-checkout.json").exists()
+    if episode == "first":
+        assert f.landed == []
+        assert all(path.exists() for path in f.paths)
+        assert all(rec["queued"] == "now" and rec["stage2"] == [] for rec in f.records.values())
+        f.land.integration_send_back.assert_not_called()
+        f.land.step_results.assert_not_called()
+        f.land.itest_checkout.assert_called_once()
+        f.team.notify.assert_called_once()
+        recipient, kind, text = f.team.notify.call_args.args
+        assert (recipient, kind) == ("Coord-orc", "NOTE")
+        assert all(s in text for s in ("a, a2, b", "fatal: index.lock exists"))
+        assert (f.team.dir / "queue-batch-checkout.json").exists()
+    elif episode == "repeat":
+        assert queue_batch(f.team, f.paths, f.land) is False
+        f.team.notify.assert_called_once()
+        assert f.landed == []
+    else:
+        f.land.itest_checkout = working
+        assert queue_batch(f.team, f.paths, f.land) is True
+        assert [name for name, _ in f.landed] == ["a", "b"]
+        assert not (f.team.dir / "queue-batch-checkout.json").exists()

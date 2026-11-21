@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from unittest.mock import Mock
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_seed_zones import seed_zones
 
@@ -23,42 +25,22 @@ def complete():
             "definitions": [{"callers": [{"filePath": "B/caller.rs"}], "total": 1, "truncated": False}]}
 
 
-def test_command_requests_full_limit():
-    run = Mock(return_value=json.dumps(complete()))
-    seed_zones("cg", "/tree", SEED, zones, "A", run=run)
-    run.assert_called_once_with(["cg", "callers", "own", "-f", "A/own.rs", "-p", "/tree", "-j", "-l", "10000"])
-
-
-def test_complete_answer_zones_are_sorted_filtered_and_deduplicated():
-    run = Mock(return_value=json.dumps(complete()))
-    assert seed_zones("cg", "/tree", SEED, zones, "A", run=run) == (["B", "C"], {})
-
-
-def test_truncated_answer_retains_zones_and_reports_incomplete():
+@pytest.mark.parametrize("mode, expected", [
+    ("complete", (["B", "C"], {})),
+    ("truncated", (["B", "C"], ERROR)),
+    ("short-definition", (["B", "C"], ERROR)),
+    ("null", ([], ERROR)),
+    ("timeout", ([], {"interface_error": "codegraph callers own: TimeoutExpired"})),
+    ("bad-json", ([], {"interface_error": "codegraph callers own: JSONDecodeError"})),
+], ids=["complete", "truncated", "short-definition", "null", "timeout", "bad-json"])
+def test_seed_zones(mode, expected):
     data = complete()
-    data["truncated"] = True
-    data["total"] = 300
-    run = Mock(return_value=json.dumps(data))
-    assert seed_zones("cg", "/tree", SEED, zones, "A", run=run) == (["B", "C"], ERROR)
-
-
-def test_short_definition_retains_zones_and_reports_incomplete():
-    data = complete()
-    data["definitions"][0]["total"] = 2
-    run = Mock(return_value=json.dumps(data))
-    assert seed_zones("cg", "/tree", SEED, zones, "A", run=run) == (["B", "C"], ERROR)
-
-
-def test_null_answer_is_incomplete():
-    assert seed_zones("cg", "/tree", SEED, zones, "A", run=Mock(return_value="null")) == ([], ERROR)
-
-
-def test_timeout_reports_exception():
-    run = Mock(side_effect=subprocess.TimeoutExpired("cg", 60))
-    assert seed_zones("cg", "/tree", SEED, zones, "A", run=run) == (
-        [], {"interface_error": "codegraph callers own: TimeoutExpired"})
-
-
-def test_bad_json_reports_exception():
-    assert seed_zones("cg", "/tree", SEED, zones, "A", run=Mock(return_value="not json")) == (
-        [], {"interface_error": "codegraph callers own: JSONDecodeError"})
+    if mode == "truncated":
+        data["truncated"], data["total"] = True, 300
+    if mode == "short-definition":
+        data["definitions"][0]["total"] = 2
+    response = {"null": "null", "bad-json": "not json"}.get(mode, json.dumps(data))
+    run = Mock(side_effect=subprocess.TimeoutExpired("cg", 60)) if mode == "timeout" else Mock(return_value=response)
+    assert seed_zones("cg", "/tree", SEED, zones, "A", run=run) == expected
+    if mode == "complete":
+        run.assert_called_once_with(["cg", "callers", "own", "-f", "A/own.rs", "-p", "/tree", "-j", "-l", "10000"])

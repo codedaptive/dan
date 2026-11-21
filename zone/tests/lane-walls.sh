@@ -228,39 +228,35 @@ check("zoned: the zone folder itself is in the lane's area", True, lambda: V2().
 check("zoned: v2x/y is a sibling folder, not the zone; no owner, so orchestrator",
       (False, ORC), lambda: (V2().in_area("v2x/y"), refused("v2x/y", V2())))
 
-# ---- reference docs: own, another zone's, outside the folders, unclaimed
-check("own SPEC in docs/reference and own INTERFACE in docs/_public/reference may be edited",
-      (True, True, None, None), lambda: (AK().owns_doc("docs/reference/AKIT_SPEC.md"),
-                                         AK().owns_doc("docs/_public/reference/AKit_INTERFACE.md"),
-                                         refused("docs/reference/AKIT_SPEC.md", AK()),
-                                         refused("docs/_public/reference/AKit_INTERFACE.md", AK())))
-check("another zone's SPEC (BKIT_SPEC.md) is not AKit's and is refused, owner BKit",
-      (False, "BKit"), lambda: (AK().owns_doc("docs/reference/BKIT_SPEC.md"),
-                                refused("docs/reference/BKIT_SPEC.md", AK())))
-check("another zone's INTERFACE in docs/_public/reference is refused, owner BKit", "BKit",
-      lambda: refused("docs/_public/reference/BKit_INTERFACE.md", AK()))
-check("a doc outside the two reference folders is no zone doc (owner orchestrator)",
-      (False, False, ORC), lambda: (AK().owns_doc("docs/other/AKIT_SPEC.md"),
-                                    AK().owns_doc("docs/reference/old/AKIT_SPEC.md"),
-                                    refused("docs/other/AKIT_SPEC.md", AK())))
-check("a reference doc no zone claims is refused, owner orchestrator", ORC,
-      lambda: refused("docs/reference/NOBODY_SPEC.md", AK()))
-check("longest stem: MOOTX01_APP_SPEC.md is Mootx01-App's, not mootx01's", (False, True),
-      lambda: (MX().owns_doc("docs/reference/MOOTX01_APP_SPEC.md"),
-               MA().owns_doc("docs/reference/MOOTX01_APP_SPEC.md")))
-check("longest stem: mootx01 refused MOOTX01_APP_SPEC.md, owner Mootx01-App", "Mootx01-App",
-      lambda: refused("docs/reference/MOOTX01_APP_SPEC.md", MX()))
+# Reference docs: own, another zone's, outside the folders, unclaimed, and the longest stem.
+for name, walls, path, expected in [
+    ("own SPEC", AK, "docs/reference/AKIT_SPEC.md", True),
+    ("own INTERFACE", AK, "docs/_public/reference/AKit_INTERFACE.md", True),
+    ("other SPEC", AK, "docs/reference/BKIT_SPEC.md", False),
+    ("outside", AK, "docs/other/AKIT_SPEC.md", False),
+    ("nested", AK, "docs/reference/old/AKIT_SPEC.md", False),
+    ("short stem", MX, "docs/reference/MOOTX01_APP_SPEC.md", False),
+    ("long stem", MA, "docs/reference/MOOTX01_APP_SPEC.md", True),
+]:
+    check(f"owns_doc {name}", expected, lambda: walls().owns_doc(path))
+for name, walls, path, expected in [
+    ("own SPEC", AK, "docs/reference/AKIT_SPEC.md", None),
+    ("own INTERFACE", AK, "docs/_public/reference/AKit_INTERFACE.md", None),
+    ("other SPEC", AK, "docs/reference/BKIT_SPEC.md", "BKit"),
+    ("other INTERFACE", AK, "docs/_public/reference/BKit_INTERFACE.md", "BKit"),
+    ("outside", AK, "docs/other/AKIT_SPEC.md", ORC),
+    ("unclaimed", AK, "docs/reference/NOBODY_SPEC.md", ORC),
+    ("long stem", MX, "docs/reference/MOOTX01_APP_SPEC.md", "Mootx01-App"),
+]:
+    check(f"refused doc {name}", expected, lambda: refused(path, walls()))
 
-# ---- lockfiles: allowed inside, outside and in another lane's area
-check("lockfile: Cargo.lock inside, outside and in another lane's area may be edited",
-      (None, None, None), lambda: (refused("v2/sub/Cargo.lock", V2()), refused("Cargo.lock", V2()),
-                                   refused("model/benchmarks/Package.resolved", V2())))
-check("lockfile: Cargo.lock.bak is not a lockfile; no owner, so orchestrator", ORC,
-      lambda: refused("Cargo.lock.bak", V2()))
-# Walls.lockfile is what the landing tool's wall check asks (Orc-Moot #4568, D540).
-check("Walls.lockfile: Cargo.lock at the root and Package.resolved in another lane's area are; Cargo.lock.bak and v2/x.rs are not",
-      (True, True, False, False), lambda: (V2().lockfile("Cargo.lock"), V2().lockfile("model/benchmarks/Package.resolved"),
-                                           V2().lockfile("Cargo.lock.bak"), V2().lockfile("v2/x.rs")))
+# Lockfile decisions through both public interfaces.
+for path, expected in [("v2/sub/Cargo.lock", None), ("Cargo.lock", None),
+                       ("model/benchmarks/Package.resolved", None), ("Cargo.lock.bak", ORC)]:
+    check(f"refused lockfile {path}", expected, lambda: refused(path, V2()))
+for path, expected in [("Cargo.lock", True), ("model/benchmarks/Package.resolved", True),
+                       ("Cargo.lock.bak", False), ("v2/x.rs", False)]:
+    check(f"Walls.lockfile {path}", expected, lambda: V2().lockfile(path))
 
 # ---- a walled lane (zone '.' with other lanes' areas)
 for name, path, owner in [
@@ -448,20 +444,22 @@ check("unwalled '.' lane with no other lane's area: entry v2/x -> ORCHESTRATOR, 
                                              orchestrator_owns=("v2/x",))),
                             refused("v2/x", solo())))
 
-# docs/internal/reference (Q-8): an own SPEC is the lane's, another zone's goes to its owner.
-check("docs/internal/reference: AKit's own SPEC is AKit's (None), BKIT_SPEC.md is refused, owner BKit",
-      (True, None, False, "BKit"),
-      lambda: (AK().owns_doc("docs/internal/reference/AKIT_SPEC.md"),
-               refused("docs/internal/reference/AKIT_SPEC.md", AK()),
-               AK().owns_doc("docs/internal/reference/BKIT_SPEC.md"),
-               refused("docs/internal/reference/BKIT_SPEC.md", AK())))
-check("docs/internal/reference, walled lane: BKIT_SPEC.md is named for BKit, owner BKit (S-7)", "BKit",
-      lambda: refused("docs/internal/reference/BKIT_SPEC.md", WT()))
-check("docs/internal alone is no reference folder: the reference SPEC is AKit's, docs/internal/AKIT_SPEC.md "
-      "and docs/internal/other/AKIT_SPEC.md are no zone doc, owner orchestrator",
-      (True, False, False, ORC),
-      lambda: (AK().owns_doc("docs/internal/reference/AKIT_SPEC.md"), AK().owns_doc("docs/internal/AKIT_SPEC.md"),
-               AK().owns_doc("docs/internal/other/AKIT_SPEC.md"), refused("docs/internal/AKIT_SPEC.md", AK())))
+# docs/internal/reference (Q-8): own and other SPECs, with non-reference paths.
+for name, path, expected in [
+    ("own", "docs/internal/reference/AKIT_SPEC.md", True),
+    ("other", "docs/internal/reference/BKIT_SPEC.md", False),
+    ("own control", "docs/internal/reference/AKIT_SPEC.md", True),
+    ("outside", "docs/internal/AKIT_SPEC.md", False),
+    ("nested", "docs/internal/other/AKIT_SPEC.md", False),
+]:
+    check(f"internal owns_doc {name}", expected, lambda: AK().owns_doc(path))
+for name, walls, path, expected in [
+    ("own", AK, "docs/internal/reference/AKIT_SPEC.md", None),
+    ("other", AK, "docs/internal/reference/BKIT_SPEC.md", "BKit"),
+    ("other walled", WT, "docs/internal/reference/BKIT_SPEC.md", "BKit"),
+    ("outside", AK, "docs/internal/AKIT_SPEC.md", ORC),
+]:
+    check(f"internal refused {name}", expected, lambda: refused(path, walls()))
 
 # ---- Walls.orchestrator_owned (REQUEST #1015, contract A): the answer the unwalled '.' lane's guard
 # uses. True when rel matches an entry of orchestrator_owns the way owns matches (the folder and what is

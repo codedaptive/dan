@@ -78,13 +78,13 @@ class TestConfigText:
         ) == develop
         assert main != develop
 
-    def test_empty_base_rejected(self, jj):
-        with pytest.raises(ValueError, match="base bookmark"):
-            jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="")
-
-    def test_base_is_required(self, jj):
-        with pytest.raises(TypeError, match="base_bookmark"):
-            jj.config_text(user_name="Alice", user_email="alice@example.invalid")
+    @pytest.mark.parametrize("base,error,match", [
+        pytest.param({"base_bookmark": ""}, ValueError, "base bookmark", id="empty"),
+        pytest.param({}, TypeError, "base_bookmark", id="missing"),
+    ])
+    def test_invalid_base(self, jj, base, error, match):
+        with pytest.raises(error, match=match):
+            jj.config_text(user_name="Alice", user_email="alice@example.invalid", **base)
 
 
 class FakeRunner:
@@ -557,59 +557,36 @@ def widen_environment(jj, tmp_path, monkeypatch):
     })
 
 
-def test_widen_folder_adds_only_missing_paths_in_order(jj, tmp_path, widen_environment):
-    fake = FakeRunner(responses={
-        ("--ignore-working-copy", "sparse", "list"): (0, "crates/oplog\n", ""),
-    })
-    paths = ["crates/oplog", "crates/gitio", "Cargo.toml", "Makefile", "scripts"]
-    assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=fake) == (
-        "crates/gitio", "Cargo.toml", "Makefile", "scripts")
-    assert fake.events == [
-        jj_event(tmp_path, "--version"),
-        jj_event(tmp_path, "--ignore-working-copy", "sparse", "list"),
-        jj_event(tmp_path, "sparse", "set", "--add", "crates/gitio", "--add", "Cargo.toml",
-                 "--add", "Makefile", "--add", "scripts"),
-    ]
+@pytest.mark.parametrize("listing,paths,added,command", [
+    pytest.param("crates/oplog\n", ["crates/oplog", "crates/gitio", "Cargo.toml", "Makefile", "scripts"],
+                 ("crates/gitio", "Cargo.toml", "Makefile", "scripts"),
+                 ("sparse", "set", "--add", "crates/gitio", "--add", "Cargo.toml", "--add", "Makefile", "--add", "scripts"), id="missing-in-order"),
+    pytest.param("crates/\nCargo.toml\n", ["crates", "Cargo.toml"], (), None, id="trailing-slash"),
+    pytest.param("  crates  \n Cargo.toml \n", [" crates/ ", "Cargo.toml/"], (), None, id="normalize-both"),
+])
+def test_widen_folder(jj, tmp_path, widen_environment, listing, paths, added, command):
+    fake = FakeRunner(responses={("--ignore-working-copy", "sparse", "list"): (0, listing, "")})
+    assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=fake) == added
+    expected = [jj_event(tmp_path, "--version"), jj_event(tmp_path, "--ignore-working-copy", "sparse", "list")]
+    if command:
+        expected.append(jj_event(tmp_path, *command))
+    assert fake.events == expected
 
 
-def test_widen_folder_skips_existing_paths_with_trailing_slash(jj, tmp_path, widen_environment):
-    fake = FakeRunner(responses={
-        ("--ignore-working-copy", "sparse", "list"): (0, "crates/\nCargo.toml\n", ""),
-    })
-    assert jj.widen_folder(tmp_path, ["crates", "Cargo.toml"], config=tmp_path / "settings.toml", run=fake) == ()
-    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "--ignore-working-copy", "sparse", "list")]
-
-
-def test_widen_folder_normalizes_both_sides(jj, tmp_path, widen_environment):
-    fake = FakeRunner(responses={
-        ("--ignore-working-copy", "sparse", "list"): (0, "  crates  \n Cargo.toml \n", ""),
-    })
-    assert jj.widen_folder(tmp_path, [" crates/ ", "Cargo.toml/"], config=tmp_path / "settings.toml", run=fake) == ()
-    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "--ignore-working-copy", "sparse", "list")]
-
-
-def test_widen_folder_set_failure_raises_jj_error(jj, tmp_path, widen_environment):
-    fake = FakeRunner(fail_command=["sparse", "set", "--add", "scripts"])
-    with pytest.raises(jj.JjError, match="operation failed"):
+@pytest.mark.parametrize("version,fail_command,list_response,commands,match", [
+    pytest.param("jj 0.47.1\n", ["sparse", "set", "--add", "scripts"], (0, "", ""),
+                 [("--version",), ("--ignore-working-copy", "sparse", "list"), ("sparse", "set", "--add", "scripts")],
+                 "operation failed", id="set-fails"),
+    pytest.param("jj 0.47.1\n", None, (7, "", "operation failed"),
+                 [("--version",), ("--ignore-working-copy", "sparse", "list")], "operation failed", id="list-fails"),
+    pytest.param("jj 0.47.0\n", None, (0, "", ""), [("--version",)], None, id="old-version"),
+])
+def test_widen_folder_failure(jj, tmp_path, widen_environment, version, fail_command, list_response, commands, match):
+    fake = FakeRunner(version=version, fail_command=fail_command,
+                      responses={("--ignore-working-copy", "sparse", "list"): list_response})
+    with pytest.raises(jj.JjError, match=match):
         jj.widen_folder(tmp_path, ["scripts"], config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "--ignore-working-copy", "sparse", "list"),
-                           jj_event(tmp_path, "sparse", "set", "--add", "scripts")]
-
-
-def test_widen_folder_list_failure_raises_jj_error(jj, tmp_path, widen_environment):
-    fake = FakeRunner(responses={
-        ("--ignore-working-copy", "sparse", "list"): (7, "", "operation failed"),
-    })
-    with pytest.raises(jj.JjError, match="operation failed"):
-        jj.widen_folder(tmp_path, ["scripts"], config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "--ignore-working-copy", "sparse", "list")]
-
-
-def test_widen_folder_rejects_old_version_before_listing(jj, tmp_path, widen_environment):
-    fake = FakeRunner(version="jj 0.47.0\n")
-    with pytest.raises(jj.JjError):
-        jj.widen_folder(tmp_path, ["scripts"], config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [jj_event(tmp_path, "--version")]
+    assert fake.events == [jj_event(tmp_path, *command) for command in commands]
 
 
 def test_put_folder_on_requires_revision(jj, tmp_path, public_call_events):
@@ -947,28 +924,25 @@ def git_event(cwd, *args):
     return call_event(["/opt/homebrew/bin/git", *args], cwd)
 
 
-def test_land_publish_union_empty(jj, tmp_path):
-    fake = FakeRunner()
+@pytest.mark.parametrize("paths,output,expected", [
+    pytest.param([], "", (), id="empty"),
+    pytest.param(["sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt"],
+                 "sub dir/x_CHANGELOG.md\0merge\0union\0DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0",
+                 ("sub dir/x_CHANGELOG.md", "DECISIONS.md"), id="ordered"),
+    pytest.param(["DECISIONS.md"], "DECISIONS.md\0merge\0", None, id="missing-value"),
+    pytest.param(["DECISIONS.md"], "DECISIONS.md\0other\0union\0", None, id="wrong-attribute"),
+    pytest.param(["DECISIONS.md"], "DECISIONS.md\0merge\0union", None, id="missing-terminator"),
+])
+def test_land_publish_union(jj, tmp_path, paths, output, expected):
+    command = ("check-attr", "-z", "merge", "--", *paths)
+    fake = FakeRunner(responses={command: (0, output, "")})
     assert jj.GIT == "/opt/homebrew/bin/git"
-    assert jj.union_paths(tmp_path, [], config=tmp_path / "settings.toml", run=fake) == ()
-    assert fake.events == []
-
-
-def test_land_publish_union_order(jj, tmp_path):
-    fake = FakeRunner(responses={
-        ("check-attr", "-z", "merge", "--", "sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt"):
-            (0, "sub dir/x_CHANGELOG.md\0merge\0union\0DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0", ""),
-    })
-    assert jj.union_paths(tmp_path, ["sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt"], config=tmp_path / "settings.toml", run=fake) == ("sub dir/x_CHANGELOG.md", "DECISIONS.md")
-    assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt")]
-
-
-@pytest.mark.parametrize("output", ["DECISIONS.md\0merge\0", "DECISIONS.md\0other\0union\0", "DECISIONS.md\0merge\0union"])
-def test_land_publish_union_unreadable(jj, tmp_path, output):
-    fake = FakeRunner(responses={("check-attr", "-z", "merge", "--", "DECISIONS.md"): (0, output, "")})
-    with pytest.raises(jj.JjError):
-        jj.union_paths(tmp_path, ["DECISIONS.md"], config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md")]
+    if expected is None:
+        with pytest.raises(jj.JjError):
+            jj.union_paths(tmp_path, paths, config=tmp_path / "settings.toml", run=fake)
+    else:
+        assert jj.union_paths(tmp_path, paths, config=tmp_path / "settings.toml", run=fake) == expected
+    assert fake.events == ([git_event(tmp_path, *command)] if paths else [])
 
 
 def test_land_publish_union_missing_config(jj, tmp_path):

@@ -24,19 +24,20 @@ COMMIT_B = "b" * 40
 
 
 @pytest.mark.parametrize("output,expected", [
-    ("", ("gone", None)),
-    ("a1 published\n", ("published", "a1")),
-    ("b2 current\n", ("current", "b2")),
-    ("c3 behind\n", ("behind", "c3")),
+    pytest.param("", ("gone", None), id="gone"),
+    pytest.param("a1 published\n", ("published", "a1"), id="published"),
+    pytest.param("b2 current\n", ("current", "b2"), id="current"),
+    pytest.param("c3 behind\n", ("behind", "c3"), id="behind"),
+    pytest.param("only-one-field\n", None, id="one-field"),
+    pytest.param("a b c\n", None, id="three-fields"),
+    pytest.param("a unknown\n", None, id="unknown-placement"),
 ])
-def test_squash_place_single_or_gone(output, expected):
-    assert divergent._squash_place("nxrrlxty", output) == expected
-
-
-@pytest.mark.parametrize("output", ["only-one-field\n", "a b c\n", "a unknown\n"])
-def test_squash_place_rejects_unreadable_line(output):
-    with pytest.raises(JjError):
-        divergent._squash_place("nxrrlxty", output)
+def test_squash_place(output, expected):
+    if expected is None:
+        with pytest.raises(JjError):
+            divergent._squash_place("nxrrlxty", output)
+    else:
+        assert divergent._squash_place("nxrrlxty", output) == expected
 
 
 def test_squash_place_divergence_reports_ordered_full_commits():
@@ -51,25 +52,21 @@ def test_squash_place_divergence_reports_ordered_full_commits():
     )
 
 
-def test_divergent_error_contract():
-    error = divergent.Divergent("nxrrlxty", ["COMMIT1", "COMMIT2"])
+@pytest.mark.parametrize("change,options,retry,message", [
+    pytest.param("nxrrlxty", {}, "squash",
+                 "change nxrrlxty is divergent: commits COMMIT1, COMMIT2; nothing moved: "
+                 "abandon the stale one (jj abandon <commit>), then run squash again", id="default"),
+    pytest.param("ID", {"retry": "squash-withdraw"}, "squash-withdraw",
+                 "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
+                 "abandon the stale one (jj abandon <commit>), then run squash-withdraw again", id="withdraw"),
+])
+def test_divergent_error_contract(change, options, retry, message):
+    error = divergent.Divergent(change, ["COMMIT1", "COMMIT2"], **options)
     assert isinstance(error, JjError)
-    assert error.change_id == "nxrrlxty"
+    assert error.change_id == change
     assert error.commits == ("COMMIT1", "COMMIT2")
-    assert error.retry == "squash"
-    assert str(error) == (
-        "change nxrrlxty is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash again"
-    )
-
-
-def test_divergent_retry_message():
-    error = divergent.Divergent("ID", ["COMMIT1", "COMMIT2"], retry="squash-withdraw")
-    assert error.retry == "squash-withdraw"
-    assert str(error) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
-    )
+    assert error.retry == retry
+    assert str(error) == message
 
 
 def test_squash_place_passes_retry_to_divergent():
