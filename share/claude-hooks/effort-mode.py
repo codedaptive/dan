@@ -12,7 +12,6 @@ Usage (settings.json): effort-mode.py   (reads the hook event from stdin)
 The code is in the effort_mode package beside this file, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it."""
 import sys
 
-sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 from effort_mode.main import main
 
 if __name__ == "__main__":
