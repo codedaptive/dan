@@ -1,3 +1,5 @@
+import importlib.machinery
+import importlib.util
 import os
 import subprocess
 from types import SimpleNamespace
@@ -10,11 +12,18 @@ LIVE = "/Users/bob/devlop/codeteam/run/queue"
 KICKSTART = ["kickstart", "gui/501/com.bob.codeteam-buildq"]
 
 
+def _load_slot(root):
+    loader = importlib.machinery.SourceFileLoader("codeteam_slot", str(root / "bin" / "codeteam-slot"))
+    slot = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(slot)
+    return slot
+
+
 @pytest.fixture(params=["zone-tool", "codeteam-slot"])
-def client(request, monkeypatch, load_bin):
+def client(request, monkeypatch, root):
     monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
     monkeypatch.delenv("CODETEAM_QUEUE_DIR", raising=False)
-    return zone_tool.start_runner if request.param == "zone-tool" else load_bin(request.param)
+    return zone_tool.start_runner if request.param == "zone-tool" else _load_slot(root)
 
 
 class OSProxy:
@@ -84,8 +93,8 @@ def test_override_launch(client, launch, monkeypatch, tmp_path, rc, stderr, erro
     assert ("launchctl bootstrap" in reason) == (rc == 113)
 
 
-def test_slot_ensure_runner_raises_start_failure(monkeypatch, tmp_path, load_bin):
-    slot = load_bin("codeteam-slot")
+def test_slot_ensure_runner_raises_start_failure(monkeypatch, tmp_path, root):
+    slot = _load_slot(root)
     reason = "build-queue runner job com.bob.codeteam-buildq is not loaded in launchd"
     monkeypatch.setattr(slot, "runner_alive", lambda q: False)
     monkeypatch.setattr(slot, "start_runner", lambda q: reason, raising=False)

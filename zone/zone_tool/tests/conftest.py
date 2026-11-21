@@ -45,12 +45,6 @@ def root():
 
 
 @pytest.fixture(scope="session")
-def load_bin():
-    """load_bin(filename): a fresh module loaded from bin/<filename>."""
-    return lambda filename: load(filename, filename.replace("-", "_"))
-
-
-@pytest.fixture(scope="session")
 def zt():
     return load("zone-tool", f"zone_tool_entry_{HERE.name}")
 

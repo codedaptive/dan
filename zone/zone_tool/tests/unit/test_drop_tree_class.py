@@ -1,4 +1,6 @@
 import contextlib
+import importlib.machinery
+import importlib.util
 import json
 import subprocess
 from types import SimpleNamespace
@@ -30,8 +32,15 @@ def test_submit_ignores_tree_class(tree_class_pre, job_class):
     assert parse_submit(["--class", job_class, "--", "true"])["class"] == job_class
 
 
-def test_slot_job_dev_ignores_tree_class(tree_class_pre, load_bin, tmp_path, monkeypatch):
-    slot = load_bin("codeteam-slot")
+def _load_slot(root):
+    loader = importlib.machinery.SourceFileLoader("codeteam_slot", str(root / "bin" / "codeteam-slot"))
+    slot = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(slot)
+    return slot
+
+
+def test_slot_job_dev_ignores_tree_class(tree_class_pre, root, tmp_path, monkeypatch):
+    slot = _load_slot(root)
     tree_class_pre()
     monkeypatch.setattr(slot, "queue_lock", lambda q: contextlib.nullcontext())
     assert json.loads(slot.write_job(tmp_path / "queue", "cargo", ["check"]).read_text())["class"] == "dev"
