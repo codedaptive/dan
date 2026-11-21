@@ -2,6 +2,8 @@
 import json
 import subprocess
 
+import pytest
+
 from conftest import integration_only
 from deck_support import Elements, JS, NODE, WEB, needs_node
 
@@ -65,49 +67,26 @@ process.stdin.on('end', () => {
     return json.loads(done.stdout)
 
 
-@integration_only
-@needs_node
-def test_registers_one_capturing_window_error_listener():
-    assert run_classic()["listeners"] == [{"type": "error", "capture": True}]
+ERROR_LISTENER = [{"type": "error", "capture": True}]
+PAGE = "http" + "://127.0.0.1:8770"
 
 
 @integration_only
 @needs_node
-def test_script_resource_error_replaces_placeholder():
-    result = run_classic({"target": {"tagName": "SCRIPT"}})
-    assert "#deck .waiting" in result["selectors"]
-    assert result["text"] == MESSAGE
-
-
-@integration_only
-@needs_node
-def test_page_module_filename_error_replaces_placeholder():
-    url = "http" + "://127.0.0.1:8770/js/teamsRow.js"
-    result = run_classic({"filename": url})
-    assert "#deck .waiting" in result["selectors"]
-    assert result["text"] == MESSAGE
-
-
-@integration_only
-@needs_node
-def test_link_resource_error_leaves_placeholder_unchanged():
-    result = run_classic({"target": {"tagName": "LINK"}})
-    assert result["text"] == WAITING
-    assert result["listeners"] == [{"type": "error", "capture": True}]
-
-
-@integration_only
-@needs_node
-def test_filename_outside_js_path_leaves_placeholder_unchanged():
-    url = "http" + "://127.0.0.1:8770/other/teamsRow.js"
-    result = run_classic({"filename": url})
-    assert result["text"] == WAITING
-    assert result["listeners"] == [{"type": "error", "capture": True}]
-
-
-@integration_only
-@needs_node
-def test_script_error_after_placeholder_removed_does_not_throw():
-    result = run_classic({"target": {"tagName": "SCRIPT"}}, waiting=False)
-    assert "#deck .waiting" in result["selectors"]
-    assert result["text"] is None
+@pytest.mark.parametrize(("event", "waiting", "text", "queried"), [
+    (None, True, WAITING, None),
+    ({"target": {"tagName": "SCRIPT"}}, True, MESSAGE, True),
+    ({"filename": f"{PAGE}/js/teamsRow.js"}, True, MESSAGE, True),
+    ({"target": {"tagName": "LINK"}}, True, WAITING, None),
+    ({"filename": f"{PAGE}/other/teamsRow.js"}, True, WAITING, None),
+    ({"target": {"tagName": "SCRIPT"}}, False, None, True),
+], ids=["no error", "script resource", "page module file", "link resource", "file outside js",
+        "script after the placeholder is gone"])
+def test_load_check(event, waiting, text, queried):
+    """One capturing window error listener; a script or page-module error replaces the placeholder with the
+    recovery message (and does not throw once the placeholder is gone); any other error leaves it."""
+    result = run_classic(event, waiting)
+    assert result["listeners"] == ERROR_LISTENER
+    assert result["text"] == text
+    if queried:
+        assert "#deck .waiting" in result["selectors"]

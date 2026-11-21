@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from deck_support import find_box, render_snapshot, row_text
 from codeteam2.deck import render
 
@@ -24,34 +26,28 @@ def savings_snapshot():
     return snap
 
 
-def test_savings_box_sits_directly_below_halted_box():
-    texts = [row_text(row) for row in render.render(savings_snapshot(), 120)]
-    halted_top, left, right = find_box(texts, "halted")
-    savings_top, savings_left, savings_right = find_box(texts, "tokens saved (upper bound)")
-    halted_bottom = next(y for y in range(halted_top + 1, len(texts))
-                         if texts[y][left] == "╰" and texts[y][right] == "╯")
-    assert (savings_left, savings_right) == (left, right)
-    assert savings_top == halted_bottom + 1
+def spans(texts, title):
+    """(top row, bottom row, left column, right column) of the box titled `title`."""
+    top, left, right = find_box(texts, title)
+    bottom = next(y for y in range(top + 1, len(texts)) if texts[y][left] == "╰" and texts[y][right] == "╯")
+    return top, bottom, left, right
 
 
-def test_halted_milestones_and_savings_boxes_are_adjacent_in_order():
+@pytest.mark.parametrize("milestones", [False, True], ids=["savings under halted", "halted, milestones, savings"])
+def test_halted_milestones_and_savings_boxes_stack_in_order_on_one_column(milestones):
     snap = savings_snapshot()
-    snap["teams"][0]["milestones"] = [
-        {"id": "1", "subject": "Ship the deck panel", "status": "completed"},
-        {"id": "2", "subject": "Review the panel", "status": "in_progress"},
-    ]
+    titles = ["halted", "tokens saved (upper bound)"]
+    if milestones:
+        snap["teams"][0]["milestones"] = [
+            {"id": "1", "subject": "Ship the deck panel", "status": "completed"},
+            {"id": "2", "subject": "Review the panel", "status": "in_progress"},
+        ]
+        titles.insert(1, "milestones")
     texts = [row_text(row) for row in render.render(snap, 120)]
-    halted_top, left, right = find_box(texts, "halted")
-    milestones_top, milestones_left, milestones_right = find_box(texts, "milestones")
-    savings_top, savings_left, savings_right = find_box(texts, "tokens saved (upper bound)")
-    halted_bottom = next(y for y in range(halted_top + 1, len(texts))
-                         if texts[y][left] == "╰" and texts[y][right] == "╯")
-    milestones_bottom = next(y for y in range(milestones_top + 1, len(texts))
-                             if texts[y][left] == "╰" and texts[y][right] == "╯")
-    assert (milestones_left, milestones_right) == (left, right)
-    assert (savings_left, savings_right) == (left, right)
-    assert milestones_top == halted_bottom + 1
-    assert savings_top == milestones_bottom + 1
+    boxes = [spans(texts, title) for title in titles]
+    for above, below in zip(boxes, boxes[1:]):
+        assert below[2:] == above[2:]
+        assert below[0] == above[1] + 1
 
 
 def test_the_render_at_120_with_savings_matches_the_golden_file():

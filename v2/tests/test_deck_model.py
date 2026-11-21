@@ -1,5 +1,5 @@
 """Tests for codeteam2.deck.model: the flags and alerts derived from plain session, team and snapshot dicts, and the
-alert log. Each flag has a fixture that raises it and one that does not.
+alert log. Each flag has a row that raises it and one that does not.
 """
 import sys
 import unittest
@@ -8,9 +8,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from deck_support import HOUR, MIN, NOW  # noqa: E402
 
+HELD = {"key": "held:tessa:Coord-a", "kind": "held", "team": "tessa", "session": "Coord-a",
+        "text": "Coord-a has held mail", "since": NOW}
+BLOCKED = {"key": "blocked:tessa:Coord-b", "kind": "blocked", "team": "tessa", "session": "Coord-b",
+           "text": "Coord-b blocked", "since": NOW + 60}
+
 
 class ModelTests(unittest.TestCase):
-    """model.py: pure functions over plain dicts. Each flag has a fixture that raises it and one that does not."""
+    """model.py: pure functions over plain dicts."""
 
     def setUp(self):
         from codeteam2.deck import model
@@ -41,151 +46,107 @@ class ModelTests(unittest.TestCase):
                 "builds": {"queue": {}, "warms": [], "largest": [], "procs": {}},
                 "disk_at": None, "alerts": []}
 
-    def _kinds(self, snap, th=None):
-        th = th or self.th
-        self.m.derive(snap, NOW, th)
-        return {a["kind"] for a in self.m.alerts(snap, NOW, th)}
+    def test_session_flags(self):
+        # (case, _sess arguments, flags expected among session_flags' result)
+        rows = [
+            ("working, turn ended", {"status": "working", "transcript": "ended"}, {"between_turns": True}),
+            ("working, in turn", {"status": "working", "transcript": "in-turn"}, {"between_turns": False}),
+            ("idle, turn ended", {"status": "idle", "transcript": "ended"}, {"between_turns": False}),
+            ("working, turn unknown", {"status": "working", "transcript": "?"}, {"between_turns": False}),
+            ("blocked 150 s", {"status": "blocked", "since": NOW - 150}, {"blocked": True, "blocked_for_s": 150}),
+            ("working", {"status": "working"}, {"blocked": False, "blocked_for_s": None}),
+            ("held mail", {"held": 2}, {"held": True}),
+            ("no held mail", {"held": 0}, {"held": False}),
+        ]
+        for case, sess, expected in rows:
+            with self.subTest(case):
+                flags = self.m.session_flags(self._sess(**sess), NOW, self.th)
+                self.assertEqual({k: flags[k] for k in expected}, expected)
 
-    def test_between_turns_when_working_and_the_turn_has_ended(self):
-        flags = self.m.session_flags(self._sess("working", transcript="ended"), NOW, self.th)
-        self.assertTrue(flags["between_turns"])
+    def test_agent_flags(self):
+        stale, recent = NOW - 13 * MIN, NOW - 60
+        # (case, the agent, its child or None, session status, builds by worktree, flag, expected)
+        rows = [
+            ("no write 13 min, no build", {"last_write": stale}, None, "working", {}, "stalled", True),
+            ("a build in its worktree", {"last_write": stale}, None, "working", {"/t/wt-a": [4242]}, "stalled",
+             False),
+            ("a recent write", {"last_write": recent}, None, "working", {}, "stalled", False),
+            ("finished", {"finished": True, "last_write": stale}, None, "working", {}, "stalled", False),
+            ("turn ended before the child finished",
+             {"agent_id": "p1", "last_write": NOW - 600, "last_state": "ended"},
+             {"agent_id": "c1", "finished": True, "last_write": NOW - 100, "parent": "p1"},
+             "working", {}, "waiting_on_finished_child", True),
+            ("parent still in turn",
+             {"agent_id": "p1", "last_write": NOW - 600, "last_state": "in-turn"},
+             {"agent_id": "c1", "finished": True, "last_write": NOW - 100, "parent": "p1"},
+             "working", {}, "waiting_on_finished_child", False),
+            ("child finished before the parent last wrote",
+             {"agent_id": "p1", "last_write": NOW - 600, "last_state": "ended"},
+             {"agent_id": "c1", "finished": True, "last_write": NOW - 700, "parent": "p1"},
+             "working", {}, "waiting_on_finished_child", False),
+            ("session exited, recent agent", {"last_write": recent}, None, "absent", {}, "orphan", True),
+            ("session working", {"last_write": recent}, None, "working", {}, "orphan", False),
+        ]
+        for case, agent_args, child_args, status, builds, flag, expected in rows:
+            with self.subTest(case):
+                agent = self._agent(**agent_args)
+                agents = [agent] + ([self._agent(**child_args)] if child_args else [])
+                flags = self.m.agent_flags(agent, agents, self._sess(status), builds, NOW, self.th)
+                self.assertIs(flags[flag], expected)
 
-    def test_not_between_turns_while_the_turn_runs_or_the_session_is_idle_or_unknown(self):
-        for status, transcript in (("working", "in-turn"), ("idle", "ended"), ("working", "?")):
-            with self.subTest(status=status, transcript=transcript):
-                flags = self.m.session_flags(self._sess(status, transcript=transcript), NOW, self.th)
-                self.assertFalse(flags["between_turns"])
-
-    def test_blocked_session_raises_blocked_with_how_long(self):
-        flags = self.m.session_flags(self._sess("blocked", since=NOW - 150), NOW, self.th)
-        self.assertTrue(flags["blocked"])
-        self.assertEqual(flags["blocked_for_s"], 150)
-
-    def test_working_session_is_not_blocked(self):
-        flags = self.m.session_flags(self._sess("working"), NOW, self.th)
-        self.assertFalse(flags["blocked"])
-        self.assertIsNone(flags["blocked_for_s"])
-
-    def test_held_mail_flags_the_session(self):
-        self.assertTrue(self.m.session_flags(self._sess(held=2), NOW, self.th)["held"])
-
-    def test_no_held_mail_does_not_flag_the_session(self):
-        self.assertFalse(self.m.session_flags(self._sess(held=0), NOW, self.th)["held"])
-
-    def test_agent_with_no_write_for_13_minutes_and_no_build_is_stalled(self):
-        agent = self._agent(last_write=NOW - 13 * MIN)
-        flags = self.m.agent_flags(agent, [agent], self._sess(), {}, NOW, self.th)
-        self.assertTrue(flags["stalled"])
-
-    def test_a_build_in_the_agent_worktree_is_not_a_stall(self):
-        agent = self._agent(last_write=NOW - 13 * MIN)
-        flags = self.m.agent_flags(agent, [agent], self._sess(), {"/t/wt-a": [4242]}, NOW, self.th)
-        self.assertFalse(flags["stalled"])
-
-    def test_a_recent_write_is_not_a_stall(self):
-        agent = self._agent(last_write=NOW - 60)
-        self.assertFalse(self.m.agent_flags(agent, [agent], self._sess(), {}, NOW, self.th)["stalled"])
-
-    def test_a_finished_agent_is_not_stalled(self):
-        agent = self._agent(finished=True, last_write=NOW - 13 * MIN)
-        self.assertFalse(self.m.agent_flags(agent, [agent], self._sess(), {}, NOW, self.th)["stalled"])
-
-    def test_subagent_waits_on_a_finished_child_when_its_turn_ended_before_the_child_finished(self):
-        parent = self._agent("p1", last_write=NOW - 600, last_state="ended")
-        child = self._agent("c1", finished=True, last_write=NOW - 100, parent="p1")
-        flags = self.m.agent_flags(parent, [parent, child], self._sess(), {}, NOW, self.th)
-        self.assertTrue(flags["waiting_on_finished_child"])
-
-    def test_parent_still_in_turn_is_not_waiting_on_its_child(self):
-        parent = self._agent("p1", last_write=NOW - 600, last_state="in-turn")
-        child = self._agent("c1", finished=True, last_write=NOW - 100, parent="p1")
-        flags = self.m.agent_flags(parent, [parent, child], self._sess(), {}, NOW, self.th)
-        self.assertFalse(flags["waiting_on_finished_child"])
-
-    def test_child_finished_before_the_parent_last_wrote_is_not_waiting(self):
-        parent = self._agent("p1", last_write=NOW - 600, last_state="ended")
-        child = self._agent("c1", finished=True, last_write=NOW - 700, parent="p1")
-        flags = self.m.agent_flags(parent, [parent, child], self._sess(), {}, NOW, self.th)
-        self.assertFalse(flags["waiting_on_finished_child"])
-
-    def test_session_waits_on_a_finished_child_when_its_turn_ended(self):
+    def test_derive_raises_alerts(self):
         child = self._agent("c1", finished=True, last_write=NOW - 100)
-        ended = self._sess("working", transcript="ended", transcript_mtime=NOW - 600, agents=[child])
-        self.assertIn("child_finished", self._kinds(self._snap([self._team([ended])])))
+        build_disk = {"size_gb": 1.0, "worktrees": [{"path": "/t/wt-x", "size_gb": 1.0,
+                                                      "parts": {"cargo-target": 1.0}}]}
+        # (case, snapshot, threshold overrides, alert kind, raised)
+        rows = [
+            ("turn ended, child finished", self._snap([self._team([self._sess(
+                "working", transcript="ended", transcript_mtime=NOW - 600, agents=[child])])]),
+             {}, "child_finished", True),
+            ("in turn, child finished", self._snap([self._team([self._sess(
+                "working", transcript="in-turn", transcript_mtime=NOW - 600, agents=[child])])]),
+             {}, "child_finished", False),
+            ("blocked 150 s", self._snap([self._team([self._sess("blocked", since=NOW - 150)])]), {}, "blocked",
+             True),
+            ("blocked 60 s", self._snap([self._team([self._sess("blocked", since=NOW - 60)])]), {}, "blocked", False),
+            ("held mail", self._snap([self._team([self._sess(held=2)])]), {}, "held", True),
+            ("no held mail", self._snap([self._team([self._sess(held=0)])]), {}, "held", False),
+            ("up team, beat 90 s", self._snap([self._team(state="up", heartbeat_age_s=90)]), {}, "heartbeat", True),
+            ("down team, beat 90 s", self._snap([self._team(state="down", heartbeat_age_s=90)]), {}, "heartbeat",
+             False),
+            ("silent subagent", self._snap([self._team([self._sess(agents=[self._agent(last_write=NOW - 13 * MIN)])])]),
+             {}, "stalled", True),
+            ("recent subagent", self._snap([self._team([self._sess(agents=[self._agent(last_write=NOW - 60)])])]),
+             {}, "stalled", False),
+            ("30 GB free", self._snap(free_gb=30.0), {}, "disk_low", True),
+            ("120 GB free", self._snap(free_gb=120.0), {}, "disk_low", False),
+            ("3 lanes over cap 2", self._snap([self._team(cap=2, lanes_running=3)]), {}, "over_cap", True),
+            ("2 lanes at cap 2", self._snap([self._team(cap=2, lanes_running=2)]), {}, "over_cap", False),
+            ("1 GB build output, default threshold", self._snap([self._team(disk=build_disk)]), {}, "build_output",
+             False),
+            ("1 GB build output, 0.5 GB threshold", self._snap([self._team(disk=build_disk)]),
+             {"build_out_alert_gb": 0.5}, "build_output", True),
+        ]
+        for case, snap, overrides, kind, raised in rows:
+            with self.subTest(case):
+                th = dict(self.th, **overrides)
+                self.m.derive(snap, NOW, th)
+                self.assertIs(kind in {a["kind"] for a in self.m.alerts(snap, NOW, th)}, raised)
 
-    def test_session_in_turn_with_a_finished_child_is_not_waiting(self):
-        child = self._agent("c1", finished=True, last_write=NOW - 100)
-        in_turn = self._sess("working", transcript="in-turn", transcript_mtime=NOW - 600, agents=[child])
-        self.assertNotIn("child_finished", self._kinds(self._snap([self._team([in_turn])])))
-
-    def test_agent_orphaned_when_its_session_has_exited_and_it_is_recent(self):
-        agent = self._agent(last_write=NOW - 60)
-        self.assertTrue(self.m.agent_flags(agent, [agent], self._sess("absent"), {}, NOW, self.th)["orphan"])
-
-    def test_agent_of_a_working_session_is_not_orphaned(self):
-        agent = self._agent(last_write=NOW - 60)
-        self.assertFalse(self.m.agent_flags(agent, [agent], self._sess("working"), {}, NOW, self.th)["orphan"])
-
-    def test_blocked_alert_is_raised_past_two_minutes_only(self):
-        self.assertIn("blocked", self._kinds(self._snap([self._team([self._sess("blocked", since=NOW - 150)])])))
-        self.assertNotIn("blocked", self._kinds(self._snap([self._team([self._sess("blocked", since=NOW - 60)])])))
-
-    def test_held_alert_is_raised_only_with_held_mail(self):
-        self.assertIn("held", self._kinds(self._snap([self._team([self._sess(held=2)])])))
-        self.assertNotIn("held", self._kinds(self._snap([self._team([self._sess(held=0)])])))
-
-    def test_heartbeat_alert_is_raised_for_an_up_team_only(self):
-        self.assertIn("heartbeat", self._kinds(self._snap([self._team(state="up", heartbeat_age_s=90)])))
-        self.assertNotIn("heartbeat", self._kinds(self._snap([self._team(state="down", heartbeat_age_s=90)])))
-
-    def test_stalled_alert_is_raised_for_a_silent_subagent(self):
-        stalled = self._sess(agents=[self._agent(last_write=NOW - 13 * MIN)])
-        quiet = self._sess(agents=[self._agent(last_write=NOW - 60)])
-        self.assertIn("stalled", self._kinds(self._snap([self._team([stalled])])))
-        self.assertNotIn("stalled", self._kinds(self._snap([self._team([quiet])])))
-
-    def test_disk_low_alert_is_raised_under_50_gb_free(self):
-        self.assertIn("disk_low", self._kinds(self._snap(free_gb=30.0)))
-        self.assertNotIn("disk_low", self._kinds(self._snap(free_gb=120.0)))
-
-    def test_over_cap_alert_is_raised_past_the_lane_cap(self):
-        self.assertIn("over_cap", self._kinds(self._snap([self._team(cap=2, lanes_running=3)])))
-        self.assertNotIn("over_cap", self._kinds(self._snap([self._team(cap=2, lanes_running=2)])))
-
-    def test_build_output_alert_follows_the_threshold(self):
-        def snap():
-            disk = {"size_gb": 1.0, "worktrees": [{"path": "/t/wt-x", "size_gb": 1.0,
-                                                   "parts": {"cargo-target": 1.0}}]}
-            return self._snap([self._team(disk=disk)])
-        self.assertNotIn("build_output", self._kinds(snap()))
-        self.assertIn("build_output", self._kinds(snap(), dict(self.th, build_out_alert_gb=0.5)))
-
-    def test_alert_log_keeps_one_line_per_key_with_its_first_seen_time(self):
-        log = self.m.AlertLog()
-        held = {"key": "held:tessa:Coord-a", "kind": "held", "team": "tessa", "session": "Coord-a",
-                "text": "Coord-a has held mail", "since": NOW}
-        blocked = {"key": "blocked:tessa:Coord-b", "kind": "blocked", "team": "tessa", "session": "Coord-b",
-                   "text": "Coord-b blocked", "since": NOW + 60}
-        first = log.update([held], NOW)[0]
-        second = log.update([held, blocked], NOW + 60)
-        self.assertEqual([x["key"] for x in second], ["blocked:tessa:Coord-b", "held:tessa:Coord-a"])
-        self.assertEqual(second[1], first)
-
-    def test_alert_log_keeps_an_alert_after_its_condition_clears(self):
-        log = self.m.AlertLog()
-        held = {"key": "held:tessa:Coord-a", "kind": "held", "team": "tessa", "session": "Coord-a",
-                "text": "Coord-a has held mail", "since": NOW}
-        blocked = {"key": "blocked:tessa:Coord-b", "kind": "blocked", "team": "tessa", "session": "Coord-b",
-                   "text": "Coord-b blocked", "since": NOW + 60}
-        log.update([held, blocked], NOW + 60)
-        after = log.update([blocked], NOW + 120)
-        self.assertEqual([x["key"] for x in after], ["blocked:tessa:Coord-b", "held:tessa:Coord-a"])
-
-    def test_alert_log_has_one_line_when_a_key_repeats(self):
-        log = self.m.AlertLog()
-        held = {"key": "held:tessa:Coord-a", "kind": "held", "team": "tessa", "session": "Coord-a",
-                "text": "Coord-a has held mail", "since": NOW}
-        self.assertEqual([x["key"] for x in log.update([held, dict(held)], NOW)], ["held:tessa:Coord-a"])
+    def test_alert_log_update(self):
+        # (case, update calls as (alerts, now), the last call's lines): one line per key, newest first, each with
+        # the time it was first seen, kept after its condition clears.
+        rows = [
+            ("a second key arrives", [([HELD], NOW), ([HELD, BLOCKED], NOW + 60)], [BLOCKED, HELD]),
+            ("a condition clears", [([HELD, BLOCKED], NOW + 60), ([BLOCKED], NOW + 120)], [BLOCKED, HELD]),
+            ("a key repeats", [([HELD, dict(HELD)], NOW)], [HELD]),
+        ]
+        for case, calls, expected in rows:
+            with self.subTest(case):
+                log = self.m.AlertLog()
+                for alerts, now in calls:
+                    lines = log.update(alerts, now)
+                self.assertEqual(lines, expected)
 
 
 if __name__ == "__main__":

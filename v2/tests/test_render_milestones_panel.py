@@ -1,6 +1,8 @@
 import copy
 from pathlib import Path
 
+import pytest
+
 from conftest import integration_only
 from deck_support import find_box, render_snapshot, row_text
 from codeteam2.deck import render
@@ -49,39 +51,36 @@ def assert_block(body, header):
     assert body.index("◐ Review the panel") < body.index("○ Publish the panel")
 
 
-def test_a_down_team_with_no_sessions_shows_its_block_in_the_panel_without_a_team_box():
-    snap = render_snapshot()
-    beta = snap["teams"][1]
-    beta["sessions"] = []
-    beta["milestones"] = copy.deepcopy(TASKS)
-    texts = rendered(snap)
+def no_team_box(texts):
     assert not any("beta · " in text and "╭" in text for text in texts)
-    box = box_lines(texts, "milestones")
-    assert all(len(line) == len(box[0]) and line.endswith(("│", "╮", "╯")) for line in box)
-    assert_block("\n".join(box), "beta  1/3 done")
 
 
-def test_a_halted_team_shows_its_block_in_the_panel():
-    snap = render_snapshot()
-    snap["teams"][2]["milestones"] = copy.deepcopy(TASKS)
-    box = box_lines(rendered(snap), "milestones")
-    assert all(len(line) == len(box[0]) and line.endswith(("│", "╮", "╯")) for line in box)
-    assert_block("\n".join(box), "gamma  1/3 done")
-
-
-def test_an_up_teams_milestones_are_in_the_panel_not_in_its_team_box():
-    snap = render_snapshot()
-    snap["teams"][0]["milestones"] = copy.deepcopy(TASKS)
-    texts = rendered(snap)
+def tasks_not_in_the_team_box(texts):
     team = "\n".join(box_lines(texts, "alpha · 3 sessions"))
     assert "Coord-b" in team
-    assert "done" not in team
-    assert "Ship the deck panel" not in team
-    assert "Review the panel" not in team
-    assert "Publish the panel" not in team
+    for word in ("done", "Ship the deck panel", "Review the panel", "Publish the panel"):
+        assert word not in team
+
+
+# (team index, its sessions removed, the block's header, a further check of the screen)
+BLOCKS = {"a down team with no sessions, without a team box": (1, True, "beta  1/3 done", no_team_box),
+          "a halted team": (2, False, "gamma  1/3 done", None),
+          "an up team, not in its team box": (0, False, "alpha  1/3 done", tasks_not_in_the_team_box)}
+
+
+@pytest.mark.parametrize(("index", "no_sessions", "header", "check"), list(BLOCKS.values()), ids=list(BLOCKS))
+def test_a_teams_milestones_show_as_a_block_in_the_panel(index, no_sessions, header, check):
+    snap = render_snapshot()
+    team = snap["teams"][index]
+    if no_sessions:
+        team["sessions"] = []
+    team["milestones"] = copy.deepcopy(TASKS)
+    texts = rendered(snap)
+    if check:
+        check(texts)
     box = box_lines(texts, "milestones")
     assert all(len(line) == len(box[0]) and line.endswith(("│", "╮", "╯")) for line in box)
-    assert_block("\n".join(box), "alpha  1/3 done")
+    assert_block("\n".join(box), header)
 
 
 def test_no_milestones_key_renders_the_same_as_empty_lists_and_shows_no_panel():

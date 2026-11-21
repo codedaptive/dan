@@ -1,6 +1,7 @@
 """The deck tests' shared setup (one file for every v2/tests deck test): the fixed clock, the fixture writers
 (jsonl, manifests, messages, queue jobs), the fixture snapshots and session rows render and the page draw, the fake
-herdrs, the screen readers (rows, boxes, colours), RenderCase, the collect() end-to-end fixture, and the page helpers
+herdrs, the screen readers (rows, boxes, colours), the screen-table rows (case and its fixture tweaks) RenderCase
+checks, the collect() end-to-end fixture, and the page helpers
 that run web/js under node. It holds no tests. Kept as one file past the 150-line limit because it is the one setup
 file the small-files rule gives the deck tests' folder.
 """
@@ -361,6 +362,30 @@ def stress_snapshot():
             "disk_at": NOW - 600, "alerts": alerts}
 
 
+def fleet_snapshot():
+    """8 up teams, 60 sessions (7 or 8 each), every session working with a running subagent, and two more running
+    jobs in every build class on top of render_queue's: the most motion the deck can show."""
+    teams = []
+    for n in range(8):
+        name = f"team-{n}"
+        sessions = [render_session(name, f"s{k}", f"Lane-{n}-{k}", "lane", status="working",
+                                   agents=[render_agent(f"a{n}{k}")]) for k in range(8 if n < 4 else 7)]
+        teams.append({"name": name, "manifest": f"/m/{name}.toml", "home": f"/t/{name}/team", "root": f"/t/{name}",
+                      "state": "up", "heartbeat_age_s": 5, "cap": 4, "running": len(sessions), "lanes_running": 2,
+                      "mail_waiting": 0, "msgs_last_hour": 7, "free_gb": 300.0, "messages": render_messages(),
+                      "disk": {"size_gb": 20.0 + n, "worktrees": [{"path": f"/t/{name}/wt", "size_gb": 10.0,
+                                                                    "parts": {"target": 2.0}}]},
+                      "sessions": sessions})
+    queue = render_queue()
+    for cls in ("full", "post", "pre", "dev"):
+        queue_class(queue, cls)["running"] += [
+            render_job(f"{cls}-r{i}", cls, "running", team=f"team-{i}", session=f"Lane-{i}-0", started=NOW - 60,
+                       pid=7000 + i, cost=1.0, running_s=60, pid_alive=True) for i in range(2)]
+    builds = {"queue": queue, "warms": [], "largest": [], "procs": {}}
+    return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
+            "builds": builds, "disk_at": NOW - 600, "alerts": []}
+
+
 def a_session(snap, name):
     return next(s for t in snap["teams"] for s in t["sessions"] if s["name"] == name)
 
@@ -369,8 +394,120 @@ def a_team(snap, name):
     return next(t for t in snap["teams"] if t["name"] == name)
 
 
+# Fixture tweaks for screen cases: each returns a function that changes a snapshot in place.
+def set_team(name, **fields):
+    return lambda snap: a_team(snap, name).update(fields)
+
+
+def set_session(name, **fields):
+    return lambda snap: a_session(snap, name).update(fields)
+
+
+def set_flags(name, **fields):
+    return lambda snap: a_session(snap, name)["flags"].update(fields)
+
+
+def set_mail(name, **fields):
+    return lambda snap: a_session(snap, name)["mail"].update(fields)
+
+
+def set_volume(free_gb):
+    return lambda snap: snap["volume"].update(free_gb=free_gb)
+
+
+def chain(*tweaks):
+    def tweak(snap):
+        for one in tweaks:
+            one(snap)
+    return tweak
+
+
+def case(name, box=None, line=None, *, snap=None, tweak=None, builds=None, empty=None, before=(), order=(), has=(),
+         absent=(), lower=False, regex=None, not_regex=None, exact=None, colours=(), uncoloured=(), coloured=(),
+         count=None, **view):
+    """One row of a screen table, checked by RenderCase.check_case.
+
+    The rows are render((snap or render_snapshot)() changed by tweak, width, **view), width 120 unless view names it;
+    or, with builds, the BUILDS body rows _builds(builds) gives. box narrows them to the box with that title. line
+    picks one of them: an index, a substring or a compiled pattern that exactly one row holds; None takes the text of
+    them all. The checks: empty (whether there are no rows at all), before (selectors whose rows come in that order),
+    order (texts in that order), has, absent (on the lowered text with lower), regex, not_regex, exact (the whole
+    text), colours ((needle, "word word"[, after]): the colour under needle, searched from after, carries each word),
+    uncoloured ((needle, word): it does not), coloured (words some non-blank segment of the row carries), count
+    ((needle, n): n rows hold needle)."""
+    return {"name": name, "box": box, "line": line, "snap": snap, "tweak": tweak, "builds": builds, "empty": empty,
+            "before": before, "order": order, "has": has, "absent": absent, "lower": lower, "regex": regex,
+            "not_regex": not_regex, "exact": exact, "colours": colours, "uncoloured": uncoloured,
+            "coloured": coloured, "count": count, "view": view}
+
+
 class RenderCase(unittest.TestCase):
-    """What every render test class shares: the module, the fixture and ways to find a box or a row on screen."""
+    """What every render test class shares: the module, the fixture, ways to find a box or a row on screen, and the
+    check of one screen-table row (case)."""
+
+    def check_cases(self, cases):
+        for one in cases:
+            with self.subTest(one["name"]):
+                self.check_case(one)
+
+    def check_case(self, c):
+        entries = self.case_entries(c)
+        if c["empty"] is not None:
+            self.assertEqual(entries == [], c["empty"], [e[1] for e in entries])
+        picked = [self.pick(entries, sel) for sel in c["before"]]
+        self.assertEqual(picked, sorted(picked), c["before"])
+        if c["line"] is None:
+            row, text, x0 = None, "\n".join(e[1] for e in entries), 0
+        else:
+            row, text, x0 = entries[self.pick(entries, c["line"])]
+        self.check_text(text, c)
+        self.check_colours(row, text, x0, c)
+        if c["count"]:
+            needle, n = c["count"]
+            self.assertEqual(sum(needle in e[1] for e in entries), n, [e[1] for e in entries])
+
+    def case_entries(self, c):
+        """(row, text, left column) for each row a case looks at."""
+        if c["builds"] is not None:
+            return [(row, row_text(row), 0) for row in self.r._builds(c["builds"])]
+        snap = (c["snap"] or render_snapshot)()
+        if c["tweak"]:
+            c["tweak"](snap)
+        view = dict(c["view"])
+        rows = self.r.render(snap, view.pop("width", 120), **view)
+        return [(row, row_text(row), 0) for row in rows] if c["box"] is None else self.box(rows, c["box"])
+
+    def pick(self, entries, sel):
+        """The index of the entry sel names: an index, or the one entry holding a substring or matching a pattern."""
+        if isinstance(sel, int):
+            return sel
+        found = [n for n, e in enumerate(entries) if (sel in e[1] if isinstance(sel, str) else sel.search(e[1]))]
+        self.assertEqual(len(found), 1, f"rows holding {sel!r}: {[e[1] for e in entries]}")
+        return found[0]
+
+    def check_text(self, text, c):
+        seen = text.lower() if c["lower"] else text
+        self.assertInOrder(text, *c["order"])
+        for part in c["has"]:
+            self.assertIn(part, seen)
+        for part in c["absent"]:
+            self.assertNotIn(part, seen)
+        if c["regex"]:
+            self.assertRegex(text, c["regex"])
+        if c["not_regex"]:
+            self.assertNotRegex(text, c["not_regex"])
+        if c["exact"] is not None:
+            self.assertEqual(text, c["exact"])
+
+    def check_colours(self, row, text, x0, c):
+        for needle, words, *after in c["colours"]:
+            at = x0 + (text.index(after[0]) if after else 0)
+            for word in words.split():
+                self.assertWord(colour_of(row, needle, at), word, needle)
+        for needle, word in c["uncoloured"]:
+            self.assertFalse(has(colour_of(row, needle, x0), word), f"{needle!r} is {word} in {text!r}")
+        for word in c["coloured"]:
+            self.assertTrue("".join(t for t, colour in row if has(colour, word)).strip(), f"no {word} in {text!r}")
 
     def setUp(self):
         from codeteam2.deck import render

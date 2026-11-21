@@ -38,86 +38,47 @@ class FakeList:
         return self.files
 
 
-def root_with(*files):
-    return FakeFolder({"mortar-milestones": list(files)})
+GOOD = ("2", '{"subject":"Good", "status":"pending"}')
+GOOD_TASK = {"id": "2", "subject": "Good", "status": "pending"}
+LONG_ID = "9" * 5000
 
-
-@pytest.mark.parametrize("status", ["pending", "in_progress", "completed"])
-def test_reader_preserves_known_status(status):
-    root = root_with(FakeFile("1", '{"id":"1", "subject":"Plan", "status":"' + status + '"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "1", "subject": "Plan", "status": status}]
-
-
-def test_reader_replaces_unknown_status():
-    root = root_with(FakeFile("1", '{"id":"1", "subject":"Plan", "status":"waiting"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "1", "subject": "Plan", "status": "?"}]
-
-
-def test_reader_missing_folder_is_empty():
-    assert read_task_list(FakeFolder({}), "mortar-milestones") == []
-
-
-def test_reader_orders_numeric_ids_then_non_numeric_ids():
-    root = root_with(
-        FakeFile("x", '{"id":"z", "subject":"Z", "status":"completed"}'),
-        FakeFile("10", '{"id":"10", "subject":"Ten", "status":"pending"}'),
-        FakeFile("9", '{"id":"9", "subject":"Nine", "status":"pending"}'),
-        FakeFile("2", '{"id":"2", "subject":"Two", "status":"pending"}'),
-        FakeFile("y", '{"id":"a", "subject":"A", "status":"in_progress"}'),
-    )
-    assert read_task_list(root, "mortar-milestones") == [
-        {"id": "2", "subject": "Two", "status": "pending"},
-        {"id": "9", "subject": "Nine", "status": "pending"},
-        {"id": "10", "subject": "Ten", "status": "pending"},
-        {"id": "a", "subject": "A", "status": "in_progress"},
-        {"id": "z", "subject": "Z", "status": "completed"},
-    ]
-
-
-def test_reader_skips_invalid_json():
-    root = root_with(FakeFile("1", "{"), FakeFile("2", '{"subject":"Good", "status":"pending"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "2", "subject": "Good", "status": "pending"}]
-
-
-def test_reader_skips_non_object_json():
-    root = root_with(FakeFile("1", '["not an object"]'), FakeFile("2", '{"subject":"Good", "status":"pending"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "2", "subject": "Good", "status": "pending"}]
-
-
-def test_reader_skips_file_that_cannot_be_read():
-    root = root_with(FakeFile("1", OSError("unreadable")), FakeFile("2", '{"subject":"Good", "status":"pending"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "2", "subject": "Good", "status": "pending"}]
-
-
-def test_reader_defaults_missing_subject_to_empty():
-    root = root_with(FakeFile("1", '{"id":"1", "status":"pending"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "1", "subject": "", "status": "pending"}]
-
-
-def test_reader_defaults_missing_id_to_stem():
-    root = root_with(FakeFile("42", '{"subject":"Plan", "status":"completed"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "42", "subject": "Plan", "status": "completed"}]
-
-
-def test_reader_defaults_missing_status_to_unknown():
-    root = root_with(FakeFile("1", '{"id":"1", "subject":"Plan"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "1", "subject": "Plan", "status": "?"}]
-
-
-def test_reader_skips_a_file_that_hits_the_recursion_limit():
+ROWS = [
+    *(pytest.param([("1", '{"id":"1", "subject":"Plan", "status":"' + status + '"}')],
+                   [{"id": "1", "subject": "Plan", "status": status}], id=f"known_status_{status}")
+      for status in ("pending", "in_progress", "completed")),
+    pytest.param([("1", '{"id":"1", "subject":"Plan", "status":"waiting"}')],
+                 [{"id": "1", "subject": "Plan", "status": "?"}], id="unknown_status_replaced"),
+    pytest.param(None, [], id="missing_folder_is_empty"),
+    pytest.param([("x", '{"id":"z", "subject":"Z", "status":"completed"}'),
+                  ("10", '{"id":"10", "subject":"Ten", "status":"pending"}'),
+                  ("9", '{"id":"9", "subject":"Nine", "status":"pending"}'),
+                  ("2", '{"id":"2", "subject":"Two", "status":"pending"}'),
+                  ("y", '{"id":"a", "subject":"A", "status":"in_progress"}')],
+                 [{"id": "2", "subject": "Two", "status": "pending"},
+                  {"id": "9", "subject": "Nine", "status": "pending"},
+                  {"id": "10", "subject": "Ten", "status": "pending"},
+                  {"id": "a", "subject": "A", "status": "in_progress"},
+                  {"id": "z", "subject": "Z", "status": "completed"}], id="numeric_ids_then_non_numeric"),
+    pytest.param([("1", "{"), GOOD], [GOOD_TASK], id="invalid_json_skipped"),
+    pytest.param([("1", '["not an object"]'), GOOD], [GOOD_TASK], id="non_object_json_skipped"),
+    pytest.param([("1", OSError("unreadable")), GOOD], [GOOD_TASK], id="unreadable_file_skipped"),
     # What json.loads raises on deep nesting where it recurses (Python 3.11); raised here so every Python checks it.
-    root = root_with(FakeFile("1", RecursionError("deep nesting")),
-                     FakeFile("2", '{"subject":"Good", "status":"pending"}'))
-    assert read_task_list(root, "mortar-milestones") == [{"id": "2", "subject": "Good", "status": "pending"}]
+    pytest.param([("1", RecursionError("deep nesting")), GOOD], [GOOD_TASK], id="recursion_limit_skipped"),
+    pytest.param([("1", '{"id":"1", "status":"pending"}')], [{"id": "1", "subject": "", "status": "pending"}],
+                 id="missing_subject_is_empty"),
+    pytest.param([("42", '{"subject":"Plan", "status":"completed"}')],
+                 [{"id": "42", "subject": "Plan", "status": "completed"}], id="missing_id_is_the_stem"),
+    pytest.param([("1", '{"id":"1", "subject":"Plan"}')], [{"id": "1", "subject": "Plan", "status": "?"}],
+                 id="missing_status_is_unknown"),
+    pytest.param([("a", '{"id":"' + LONG_ID + '", "subject":"Long", "status":"pending"}'),
+                  ("3", '{"id":"3", "subject":"Three", "status":"pending"}')],
+                 [{"id": "3", "subject": "Three", "status": "pending"},
+                  {"id": LONG_ID, "subject": "Long", "status": "pending"}], id="id_too_long_for_int_sorts_last"),
+]
 
 
-def test_reader_sorts_an_id_too_long_for_int_after_the_numbered_ids():
-    long_id = "9" * 5000
-    root = root_with(
-        FakeFile("a", '{"id":"' + long_id + '", "subject":"Long", "status":"pending"}'),
-        FakeFile("3", '{"id":"3", "subject":"Three", "status":"pending"}'),
-    )
-    assert read_task_list(root, "mortar-milestones") == [
-        {"id": "3", "subject": "Three", "status": "pending"},
-        {"id": long_id, "subject": "Long", "status": "pending"},
-    ]
+@pytest.mark.parametrize(("files", "want"), ROWS)
+def test_read_task_list(files, want):
+    """files: (stem, text or the exception reading it raises) in the mortar-milestones folder; None: no folder."""
+    folders = {} if files is None else {"mortar-milestones": [FakeFile(stem, text) for stem, text in files]}
+    assert read_task_list(FakeFolder(folders), "mortar-milestones") == want

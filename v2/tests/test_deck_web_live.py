@@ -60,50 +60,44 @@ class LiveServerTests(unittest.TestCase):
     def test_binds_only_loopback(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
 
-    def test_page_is_rendered_html_with_security_headers(self):
-        status, headers, body = self.request("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b'data-motion="on"', body)
-        self.assertIn(b'data-interval="2.0"', body)
-        self.assertEqual(headers["Cache-Control"], "no-store")
-        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
-        self.assertEqual(headers["Content-Security-Policy"],
-                         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
-                         "base-uri 'none'; form-action 'none'")
-
-    def test_snapshot_contains_alert_log(self):
-        status, headers, body = self.request("GET", "/snapshot.json")
-        self.assertEqual(status, 200)
-        self.assertTrue(headers["Content-Type"].startswith("application/json"))
-        self.assertEqual(json.loads(body), {"teams": [{"name": "alpha"}], "alert_log": [{"text": "warning"}]})
-
-    def test_untrusted_host_is_forbidden(self):
-        status, _, _ = self.request("GET", "/", {"Host": f"evil.example:{self.port}"})
-        self.assertEqual(status, 403)
-
-    def test_disk_now_without_origin_is_forbidden(self):
-        status, _, _ = self.request("POST", "/disk-now")
-        self.assertEqual(status, 403)
-        self.assertEqual(self.collector.scans, 0)
-
-    def test_disk_now_cross_origin_is_forbidden(self):
-        status, _, _ = self.request("POST", "/disk-now", {"Origin": "http://evil.example"})
-        self.assertEqual(status, 403)
-        self.assertEqual(self.collector.scans, 0)
-
-    def test_disk_now_same_origin_is_accepted_once(self):
-        status, _, body = self.request("POST", "/disk-now", {"Origin": f"http://127.0.0.1:{self.port}"})
-        self.assertEqual(status, 204)
-        self.assertEqual(body, b"")
-        self.assertEqual(self.collector.scans, 1)
-
-    def test_static_css_is_served_with_content_type(self):
-        status, headers, body = self.request("GET", "/deck.css")
-        self.assertEqual(status, 200)
-        self.assertTrue(headers["Content-Type"].startswith("text/css"))
-        self.assertEqual(body, b"body { color: red; }")
+    def test_requests(self):
+        csp = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+               "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        same_origin = {"Origin": f"http://127.0.0.1:{self.port}"}
+        # (case, method, path, headers, what the answer shows, disk scans the request started). An answer shows
+        # status, content_type (its start), headers (exact values), body (exact), body_has (substrings) or json.
+        rows = [
+            ("the page", "GET", "/", {},
+             {"status": 200, "content_type": "text/html", "body_has": (b'data-motion="on"', b'data-interval="2.0"'),
+              "headers": {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                          "Content-Security-Policy": csp}}, 0),
+            ("the snapshot with the alert log", "GET", "/snapshot.json", {},
+             {"status": 200, "content_type": "application/json",
+              "json": {"teams": [{"name": "alpha"}], "alert_log": [{"text": "warning"}]}}, 0),
+            ("an untrusted host", "GET", "/", {"Host": f"evil.example:{self.port}"}, {"status": 403}, 0),
+            ("disk-now without an origin", "POST", "/disk-now", {}, {"status": 403}, 0),
+            ("disk-now from another origin", "POST", "/disk-now", {"Origin": "http://evil.example"}, {"status": 403},
+             0),
+            ("disk-now from the page's origin", "POST", "/disk-now", same_origin, {"status": 204, "body": b""}, 1),
+            ("a stylesheet", "GET", "/deck.css", {},
+             {"status": 200, "content_type": "text/css", "body": b"body { color: red; }"}, 0),
+        ]
+        for case, method, path, headers, shows, scans in rows:
+            with self.subTest(case):
+                self.collector.scans = 0
+                status, got_headers, body = self.request(method, path, headers)
+                self.assertEqual(status, shows["status"])
+                if "content_type" in shows:
+                    self.assertTrue(got_headers["Content-Type"].startswith(shows["content_type"]))
+                for name, value in shows.get("headers", {}).items():
+                    self.assertEqual(got_headers[name], value)
+                if "body" in shows:
+                    self.assertEqual(body, shows["body"])
+                for part in shows.get("body_has", ()):
+                    self.assertIn(part, body)
+                if "json" in shows:
+                    self.assertEqual(json.loads(body), shows["json"])
+                self.assertEqual(self.collector.scans, scans)
 
 
 @integration_only
@@ -138,14 +132,10 @@ class LiveFileLookupTests(unittest.TestCase):
         except http.client.RemoteDisconnected:
             return None, {}, b""
 
-    def test_symlink_to_javascript_outside_web_folder_is_not_found(self):
-        self.assertEqual(self.request("/js/link.js")[0], 404)
-
-    def test_disallowed_text_file_is_not_found(self):
-        self.assertEqual(self.request("/notes.txt")[0], 404)
-
-    def test_parent_path_to_javascript_outside_web_folder_is_not_found(self):
-        self.assertEqual(self.request("/../outside.js")[0], 404)
+    def test_paths_outside_the_served_files_are_not_found(self):
+        for path in ("/js/link.js", "/notes.txt", "/../outside.js"):
+            with self.subTest(path):
+                self.assertEqual(self.request(path)[0], 404)
 
 
 @integration_only
@@ -184,30 +174,18 @@ class PortZeroTests(unittest.TestCase):
 
 @integration_only
 class BusyPortTests(unittest.TestCase):
-    def test_listening_port_returns_one_line_naming_port_option(self):
+    def test_busy_port_returns_one_line_naming_port_option(self):
         from codeteam2.deck.server.serve import serve
 
-        with tempfile.TemporaryDirectory() as tmp, socket.socket() as held:
-            held.bind(("127.0.0.1", 0))
-            held.listen()
-            port = held.getsockname()[1]
-            lines = []
-            with patch.dict(os.environ, {"CODETEAM_DECK_LOG": str(Path(tmp) / "deck.log")}):
-                result = serve([], port=port, interval=2.0, thresholds=None, motion_on=False,
-                               out=lines.append, web_dir=Path(tmp))
-            self.assertEqual(result, 1)
-            self.assertEqual(lines, [f"codeteam2 deck: port {port} is busy; choose another with --port"])
-
-    def test_port_held_on_every_address_returns_one_line_naming_port_option(self):
-        from codeteam2.deck.server.serve import serve
-
-        with tempfile.TemporaryDirectory() as tmp, socket.socket() as held:
-            held.bind(("0.0.0.0", 0))
-            held.listen()
-            port = held.getsockname()[1]
-            lines = []
-            with patch.dict(os.environ, {"CODETEAM_DECK_LOG": str(Path(tmp) / "deck.log")}):
-                result = serve([], port=port, interval=2.0, thresholds=None, motion_on=False,
-                               out=lines.append, web_dir=Path(tmp))
-            self.assertEqual(result, 1)
-            self.assertEqual(lines, [f"codeteam2 deck: port {port} is busy; choose another with --port"])
+        # The port held on the loopback address the deck binds, and on every address.
+        for address in ("127.0.0.1", "0.0.0.0"):
+            with self.subTest(address), tempfile.TemporaryDirectory() as tmp, socket.socket() as held:
+                held.bind((address, 0))
+                held.listen()
+                port = held.getsockname()[1]
+                lines = []
+                with patch.dict(os.environ, {"CODETEAM_DECK_LOG": str(Path(tmp) / "deck.log")}):
+                    result = serve([], port=port, interval=2.0, thresholds=None, motion_on=False,
+                                   out=lines.append, web_dir=Path(tmp))
+                self.assertEqual(result, 1)
+                self.assertEqual(lines, [f"codeteam2 deck: port {port} is busy; choose another with --port"])

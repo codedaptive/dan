@@ -70,130 +70,114 @@ def records_with_contexts(*contexts):
     return records
 
 
-class TurnsCase(unittest.TestCase):
+def contexts(entries):
+    return [t["context"] for t in entries]
+
+
+def output_and_context(entries):
+    return [(t["output"], t["context"]) for t in entries]
+
+
+def count_and_first_output(entries):
+    return len(entries), entries[0]["output"]
+
+
+def thirteen_turns_with_a_compaction_after_the_tenth():
+    records = []
+    for i in range(1, 14):
+        records += [user(), assistant(f"m{i}", out=i)]
+        if i == 10:
+            records.append(BOUNDARY)
+    return records
+
+
+BARE = {"type": "assistant", "message": {"role": "assistant", "content": [text()]}}
+
+# (case, records, n or None for the default, the trace)
+TRACES = (
+    ("the last twelve tool names oldest first", [assistant(f"m{i}", tools=(f"tool{i}",)) for i in range(15)], None,
+     [f"tool{i}" for i in range(3, 15)]),
+    ("fewer than twelve, from assistant records only",
+     [user(), assistant("m1", tools=("Read", "Grep")), user_blocks(tool_result()),
+      {"type": "user", "message": {"content": [{"type": "tool_use", "name": "NotMine"}]}},
+      assistant("m2", tools=("Edit",))], None, ["Read", "Grep", "Edit"]),
+    ("n bounds the trace", [assistant("m1", tools=("Read", "Grep", "Edit", "Bash"))], 2, ["Edit", "Bash"]),
+    ("no tool calls", [user(), assistant("m1")], None, []),
+    ("no records", [], None, []),
+)
+
+# (case, records, what of the entries is compared, its value)
+TURN_STATS = (
+    ("a tool result continues the turn and a prompt starts one",
+     [user(), assistant("m1", out=10, tools=("Read",)), user_blocks(tool_result()), assistant("m2", out=20),
+      user("next"), assistant("m3", out=5)], outputs, [30, 5]),
+    ("a user record with text beside tool results starts a turn",
+     [user(), assistant("m1", out=10), user_blocks(tool_result(), text("and also")), assistant("m2", out=4),
+      user_blocks(text("plain blocks")), assistant("m3", out=2)], outputs, [10, 4, 2]),
+    ("a message id repeated across records is counted once",
+     [user(), assistant("m1", out=40, tools=("Read",)), assistant("m1", out=40, tools=("Edit",)),
+      assistant("m2", out=2)], outputs, [42]),
+    ("context is input plus cache read plus cache creation of the last usage",
+     [user(), assistant("m1", out=1, inp=10, read=1000, create=5), user_blocks(tool_result()),
+      assistant("m2", out=1, inp=20, read=2000, create=30)], contexts, [2050]),
+    ("a compaction is an entry in sequence", [user(), assistant("m1", out=3), BOUNDARY, user(), assistant("m2", out=4)],
+     outputs, [3, {"compacted": True}, 4]),
+    ("only the last twelve entries, compactions included", thirteen_turns_with_a_compaction_after_the_tenth(), outputs,
+     [3, 4, 5, 6, 7, 8, 9, 10, {"compacted": True}, 11, 12, 13]),
+    ("records without usage are tolerated",
+     [user(), BARE, assistant("m2", out=6), user("next"), BARE, {"type": "assistant"}], count_and_first_output, (2, 6)),
+    ("no records", [], outputs, []),
+    ("a meta user record continues the turn",
+     [user(), assistant("m1", out=10), meta_user(), assistant("m2", out=5), meta_user([text("skill body")]),
+      assistant("m3", out=1), user("next"), assistant("m4", out=2)], outputs, [16, 2]),
+    ("a synthetic reply is not the turn's last usage",
+     [user(), assistant("m1", out=10, inp=5000, read=40000), synthetic("s1")], output_and_context, [(10, 45000)]),
+    ("a turn answered only by synthetic replies is not listed",
+     [user(), assistant("m1", out=3), user("retry"), synthetic("s1"), synthetic("s2"), user("again"),
+      assistant("m2", out=4)], outputs, [3, 4]),
+)
+
+# (case, records, window, turns left)
+TURNS_LEFT = (
+    ("window less context over the mean growth", records_with_contexts(100000, 110000, 120000, 130000), 200000, 7),
+    ("the estimate is rounded down", records_with_contexts(100000, 103000), 200000, 32),
+    ("growth over the last five turns only",
+     records_with_contexts(10000, 50000, 100000, 110000, 120000, 130000, 140000), 200000, 6),
+    ("growth after the last compaction", records_with_contexts(100000, 150000, "C", 20000, 30000, 40000), 200000, 16),
+    ("one turn since the compaction", records_with_contexts(100000, 150000, "C", 20000), 200000, None),
+    ("one turn", records_with_contexts(100000), 200000, None),
+    ("no turns", [], 200000, None),
+    ("no growth", records_with_contexts(50000, 50000, 50000), 200000, None),
+    ("shrinking context", records_with_contexts(60000, 50000, 40000), 200000, None),
+    ("no window", records_with_contexts(100000, 110000, 120000), None, None),
+    ("context past the window", records_with_contexts(180000, 195000, 210000), 200000, 0),
+    ("a synthetic reply leaves the estimate standing",
+     records_with_contexts(100000, 110000, 120000) + [synthetic("s1"), user("retry"), synthetic("s2")], 200000, 8),
+)
+
+
+class TurnsTests(unittest.TestCase):
+    """recent_trace, turn_stats and turns_left over transcript records."""
+
     def setUp(self):
         from codeteam2.deck import collect
         self.c = collect
 
-    def turns(self, *contexts):
-        return self.c.turn_stats(records_with_contexts(*contexts))
+    def test_recent_trace(self):
+        for name, records, n, trace in TRACES:
+            with self.subTest(name):
+                got = self.c.recent_trace(records) if n is None else self.c.recent_trace(records, n=n)
+                self.assertEqual(got, trace)
 
+    def test_turn_stats(self):
+        for name, records, part, value in TURN_STATS:
+            with self.subTest(name):
+                self.assertEqual(part(self.c.turn_stats(records)), value)
 
-class RecentTraceTests(TurnsCase):
-    def test_the_last_twelve_tool_names_oldest_first(self):
-        records = [assistant(f"m{i}", tools=(f"tool{i}",)) for i in range(15)]
-        self.assertEqual(self.c.recent_trace(records), [f"tool{i}" for i in range(3, 15)])
-
-    def test_fewer_than_twelve_are_all_given_in_order_from_assistant_records_only(self):
-        records = [user(), assistant("m1", tools=("Read", "Grep")), user_blocks(tool_result()),
-                   {"type": "user", "message": {"content": [{"type": "tool_use", "name": "NotMine"}]}},
-                   assistant("m2", tools=("Edit",))]
-        self.assertEqual(self.c.recent_trace(records), ["Read", "Grep", "Edit"])
-
-    def test_n_bounds_the_trace(self):
-        records = [assistant("m1", tools=("Read", "Grep", "Edit", "Bash"))]
-        self.assertEqual(self.c.recent_trace(records, n=2), ["Edit", "Bash"])
-
-    def test_no_tool_calls_give_an_empty_trace(self):
-        self.assertEqual(self.c.recent_trace([user(), assistant("m1")]), [])
-        self.assertEqual(self.c.recent_trace([]), [])
-
-
-class TurnStatsTests(TurnsCase):
-    def test_a_tool_result_continues_the_turn_and_a_prompt_starts_one(self):
-        records = [user(), assistant("m1", out=10, tools=("Read",)), user_blocks(tool_result()),
-                   assistant("m2", out=20), user("next"), assistant("m3", out=5)]
-        self.assertEqual(outputs(self.c.turn_stats(records)), [30, 5])
-
-    def test_a_user_record_with_text_beside_tool_results_starts_a_turn(self):
-        records = [user(), assistant("m1", out=10), user_blocks(tool_result(), text("and also")),
-                   assistant("m2", out=4), user_blocks(text("plain blocks")), assistant("m3", out=2)]
-        self.assertEqual(outputs(self.c.turn_stats(records)), [10, 4, 2])
-
-    def test_a_message_id_repeated_across_records_is_counted_once(self):
-        records = [user(), assistant("m1", out=40, tools=("Read",)), assistant("m1", out=40, tools=("Edit",)),
-                   assistant("m2", out=2)]
-        self.assertEqual(outputs(self.c.turn_stats(records)), [42])
-
-    def test_context_is_input_plus_cache_read_plus_cache_creation_of_the_last_usage(self):
-        records = [user(), assistant("m1", out=1, inp=10, read=1000, create=5),
-                   user_blocks(tool_result()), assistant("m2", out=1, inp=20, read=2000, create=30)]
-        self.assertEqual([t["context"] for t in self.c.turn_stats(records)], [2050])
-
-    def test_a_compaction_is_an_entry_in_sequence(self):
-        records = [user(), assistant("m1", out=3), BOUNDARY, user(), assistant("m2", out=4)]
-        entries = self.c.turn_stats(records)
-        self.assertEqual(outputs(entries), [3, {"compacted": True}, 4])
-        self.assertEqual(entries[1], {"compacted": True})
-
-    def test_only_the_last_twelve_entries_compactions_included(self):
-        records = []
-        for i in range(1, 14):
-            records += [user(), assistant(f"m{i}", out=i)]
-            if i == 10:
-                records.append(BOUNDARY)
-        want = [3, 4, 5, 6, 7, 8, 9, 10, {"compacted": True}, 11, 12, 13]
-        self.assertEqual(outputs(self.c.turn_stats(records)), want)
-
-    def test_records_without_usage_are_tolerated(self):
-        bare = {"type": "assistant", "message": {"role": "assistant", "content": [text()]}}
-        records = [user(), bare, assistant("m2", out=6), user("next"), bare, {"type": "assistant"}]
-        entries = self.c.turn_stats(records)
-        self.assertEqual(len(entries), 2)
-        self.assertEqual(entries[0]["output"], 6)
-
-    def test_no_records_give_no_turns(self):
-        self.assertEqual(self.c.turn_stats([]), [])
-
-    def test_a_meta_user_record_continues_the_turn(self):
-        records = [user(), assistant("m1", out=10), meta_user(), assistant("m2", out=5),
-                   meta_user([text("skill body")]), assistant("m3", out=1), user("next"), assistant("m4", out=2)]
-        self.assertEqual(outputs(self.c.turn_stats(records)), [16, 2])
-
-    def test_a_synthetic_reply_is_not_the_turns_last_usage(self):
-        records = [user(), assistant("m1", out=10, inp=5000, read=40000), synthetic("s1")]
-        entries = self.c.turn_stats(records)
-        self.assertEqual([(t["output"], t["context"]) for t in entries], [(10, 45000)])
-
-    def test_a_turn_answered_only_by_synthetic_replies_is_not_listed(self):
-        records = [user(), assistant("m1", out=3), user("retry"), synthetic("s1"), synthetic("s2"),
-                   user("again"), assistant("m2", out=4)]
-        self.assertEqual(outputs(self.c.turn_stats(records)), [3, 4])
-
-
-class TurnsLeftTests(TurnsCase):
-    def test_window_less_context_over_the_mean_growth(self):
-        self.assertEqual(self.c.turns_left(self.turns(100000, 110000, 120000, 130000), 200000), 7)
-
-    def test_the_estimate_is_rounded_down(self):
-        self.assertEqual(self.c.turns_left(self.turns(100000, 103000), 200000), 32)
-
-    def test_growth_is_read_over_the_last_five_turns_only(self):
-        turns = self.turns(10000, 50000, 100000, 110000, 120000, 130000, 140000)
-        self.assertEqual(self.c.turns_left(turns, 200000), 6)
-
-    def test_growth_is_read_after_the_last_compaction(self):
-        turns = self.turns(100000, 150000, "C", 20000, 30000, 40000)
-        self.assertEqual(self.c.turns_left(turns, 200000), 16)
-
-    def test_fewer_than_two_turns_since_the_compaction_give_none(self):
-        self.assertIsNone(self.c.turns_left(self.turns(100000, 150000, "C", 20000), 200000))
-        self.assertIsNone(self.c.turns_left(self.turns(100000), 200000))
-        self.assertIsNone(self.c.turns_left([], 200000))
-
-    def test_no_growth_gives_none(self):
-        self.assertIsNone(self.c.turns_left(self.turns(50000, 50000, 50000), 200000))
-        self.assertIsNone(self.c.turns_left(self.turns(60000, 50000, 40000), 200000))
-
-    def test_no_window_gives_none(self):
-        self.assertIsNone(self.c.turns_left(self.turns(100000, 110000, 120000), None))
-
-    def test_context_past_the_window_gives_zero(self):
-        self.assertEqual(self.c.turns_left(self.turns(180000, 195000, 210000), 200000), 0)
-
-    def test_a_synthetic_reply_leaves_the_estimate_standing(self):
-        records = records_with_contexts(100000, 110000, 120000) + [synthetic("s1"), user("retry"), synthetic("s2")]
-        self.assertEqual(self.c.turns_left(self.c.turn_stats(records), 200000), 8)
+    def test_turns_left(self):
+        for name, records, window, left in TURNS_LEFT:
+            with self.subTest(name):
+                self.assertEqual(self.c.turns_left(self.c.turn_stats(records), window), left)
 
 
 # Expected nonvolatile Orc-Tessa fields from IntegrationTests' fixture; cwd, transcript_mtime and the mail's time
@@ -245,48 +229,52 @@ class SessionRowExistingKeysTests(unittest.TestCase):
 
 
 class SessionRowTurnsTests(unittest.TestCase):
-    """collect() over silent_lane_fixture with the lane's transcript and status-line log replaced."""
+    """collect() over a fresh silent_lane_fixture per case, the lane's transcript and status-line log replaced."""
 
     def setUp(self):
         from codeteam2.deck import collect
         self.c = collect
+
+    def row(self, records):
+        """The lane's session row and its transcript's size in bytes, with a status-line window of 200000."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.folders = silent_lane_fixture(self.root, self.root / "wt")
-        self.transcript = self.folders["projects_dir"] / "-tessa" / "sid-a.jsonl"
-
-    def row(self, records, window=200000):
-        write_jsonl(self.transcript, records)
-        cwd = self.root / "team-tessa" / "workcrews" / "a" / "tessa-exchange-a"
-        write_jsonl(self.folders["metrics_dir"] / f"{cwd.name}.jsonl", [{
+        root = Path(tmp.name)
+        folders = silent_lane_fixture(root, root / "wt")
+        transcript = folders["projects_dir"] / "-tessa" / "sid-a.jsonl"
+        write_jsonl(transcript, records)
+        cwd = root / "team-tessa" / "workcrews" / "a" / "tessa-exchange-a"
+        write_jsonl(folders["metrics_dir"] / f"{cwd.name}.jsonl", [{
             "ts": deck_support.iso(NOW - 60), "session_id": "sid-a", "cwd": str(cwd),
             "raw": {"session_id": "sid-a", "context_window": {"used_percentage": 10.0,
-                                                              "context_window_size": window}}}])
+                                                              "context_window_size": 200000}}}])
         herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
                               panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-        snap = self.c.collect(now=NOW, herdr=herdr, ps_text="", **self.folders)
+        snap = self.c.collect(now=NOW, herdr=herdr, ps_text="", **folders)
         json.dumps(snap)
-        return snap["teams"][0]["sessions"][0]
+        return snap["teams"][0]["sessions"][0], transcript.stat().st_size
 
-    def test_the_row_carries_the_trace_and_the_turns_with_their_compaction(self):
-        s = self.row([user(), assistant("m1", out=100, tools=("Read",)), assistant("m1", out=100, tools=("Edit",)),
-                      user_blocks(tool_result()), assistant("m2", out=30), BOUNDARY,
-                      user("next"), assistant("m3", out=7, tools=("Bash",))])
-        self.assertEqual(s.get("recent", {}).get("trace"), ["Read", "Edit", "Bash"])
-        self.assertEqual(s.get("turns"), [130, {"compacted": True}, 7])
-
-    def test_turns_left_uses_the_status_line_window(self):
-        records = records_with_contexts(100000, 110000, 120000)
-        self.assertEqual(self.row(records, window=200000).get("turns_left"), 8)
-
-    def test_only_turns_in_the_last_64_kb_of_the_transcript_appear(self):
+    def test_the_row_carries_the_trace_the_turns_and_turns_left(self):
         filler = {"type": "system", "subtype": "turn_duration", "pad": "x" * (self.c.TAIL + 4096)}
-        s = self.row([user(), assistant("m0", out=999, tools=("Grep",)), filler,
-                      user("next"), assistant("m1", out=5, tools=("Bash",))])
-        self.assertGreater(self.transcript.stat().st_size, self.c.TAIL)
-        self.assertEqual(s.get("turns"), [5])
-        self.assertEqual(s.get("recent", {}).get("trace"), ["Bash"])
+        cases = (("the trace and the turns with their compaction",
+                  [user(), assistant("m1", out=100, tools=("Read",)), assistant("m1", out=100, tools=("Edit",)),
+                   user_blocks(tool_result()), assistant("m2", out=30), BOUNDARY,
+                   user("next"), assistant("m3", out=7, tools=("Bash",))],
+                  {"trace": ["Read", "Edit", "Bash"], "turns": [130, {"compacted": True}, 7]}),
+                 ("turns left from the status line's window", records_with_contexts(100000, 110000, 120000),
+                  {"turns_left": 8}),
+                 ("only the turns in the last 64 KB of the transcript",
+                  [user(), assistant("m0", out=999, tools=("Grep",)), filler,
+                   user("next"), assistant("m1", out=5, tools=("Bash",))],
+                  {"turns": [5], "trace": ["Bash"]}))
+        for name, records, want in cases:
+            with self.subTest(name):
+                s, size = self.row(records)
+                if filler in records:
+                    self.assertGreater(size, self.c.TAIL)
+                got = {"trace": s.get("recent", {}).get("trace"), "turns": s.get("turns"),
+                       "turns_left": s.get("turns_left")}
+                self.assertEqual({key: got[key] for key in want}, want)
 
 
 class IncrementalTurnWindowTests(unittest.TestCase):

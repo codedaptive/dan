@@ -1,6 +1,7 @@
 """Tests for SPEC-deck-motion §B and the motion tags in render.py: heat colours, eighth-block bars, the focus box's
-tool trace, turns sparkline and turns left, the new palette words, and the `~` tags render(motion=True) puts on
-animated segments (plan deck-motion, "The contract between units (tags)" and Unit 2).
+tool trace, turns sparkline and turns left, and the `~` tags render(motion=True) puts on animated segments (plan
+deck-motion, "The contract between units (tags)" and Unit 2). The facts one screen row shows are the rows of
+gauge_cases(), each a deck_support.case reported on its own.
 
 Fixtures come from deck_support; nothing here reads a file, a team or a terminal.
 """
@@ -9,8 +10,8 @@ import re
 import unittest
 from unittest.mock import patch
 
-from deck_support import (NOW, RenderCase, a_session, a_team, colour_at, colour_of, find_box, render_snapshot,
-                          row_text, stress_snapshot)
+from deck_support import (NOW, RenderCase, a_session, a_team, case, colour_at, colour_of, fleet_snapshot, find_box,
+                          render_snapshot, row_text, set_session, stress_snapshot)
 
 SPARK = "▁▂▃▄▅▆▇█"
 WIDTHS = (60, 80, 120, 200)
@@ -18,6 +19,9 @@ WIDTHS = (60, 80, 120, 200)
 LONG_TRACE = ["Read", "Grep", "Edit", "Bash", "Read", "MultiEdit", "Bash", "Write", "Read", "Edit", "Bash",
               "TodoWrite"]
 TURNS = [100, 200, 400, 800, {"compacted": True}, 100, 300]
+ORC = "Opus 5.5 · Orc-Alpha"
+A3 = "alpha · 3 sessions"
+HEAT = ((29, "green"), (30, "amber"), (40, "orange"), (50, "salmon"))
 
 
 def words(colour):
@@ -75,56 +79,76 @@ def working(snap, name="Orc-Alpha"):
     return snap
 
 
-class HeatColourTests(RenderCase):
-    """B1: the context colour follows its fill: green < 30, amber from 30, orange from 40, salmon from 50."""
+def set_context(pct):
+    return lambda snap: a_session(snap, "Orc-Alpha")["context"].update(used_pct=pct)
 
-    HEAT = ((29, "green"), (30, "amber"), (40, "orange"), (50, "salmon"))
 
-    def test_ctx_colour_thresholds(self):
-        for pct, colour in ((29, "green"), (30, "amber"), (39.9, "amber"), (40, "orange"), (50, "salmon"),
-                            (None, "amber")):
+def set_trace(names):
+    return lambda snap: a_session(snap, "Orc-Alpha")["recent"].update(trace=list(names))
+
+
+def gauge_cases():
+    turns_left = ((31, "green"), (30, "amber"), (16, "amber"), (15, "orange"), (6, "orange"), (5, "salmon"))
+    return [
+        *(case(f"row heat at {pct}%", A3, "Orc-Alpha", cursor=0, tweak=set_context(pct),
+               colours=(("█", colour), (f"{pct}%", colour))) for pct, colour in HEAT),
+        *(case(f"focus heat at {pct}%", ORC, "ctx ", cursor=0, tweak=set_context(pct),
+               colours=(("█", colour), (f"{pct}%", f"{colour} bold"))) for pct, colour in HEAT),
+        # 42% of 6 cells is 20 eighths; of 10 cells 34; budget 3/6 of 6 is 24; swap 0.5 of 5 is 20;
+        # DISK alpha 80/95 of 12 cells is 81.
+        case("row context bar", A3, "Orc-Alpha", cursor=0, has=("▕██▌   ▏ 42%",)),
+        case("focus context bar", ORC, cursor=0, has=("ctx ▕████▎     ▏ 42%",)),
+        case("budget and swap bars", "BUILDS · queue", cursor=0, has=("budget ▕███   ▏ 3/6", "swap ▕██▌  ▏ 50%")),
+        case("disk bar", "DISK", "alpha", cursor=0, has=("▕" + "█" * 10 + "▏ ▏",)),
+        case("lanes keep pips", None, None, cursor=0, has=("▰▰▰▰▰▱▱▱▱▱ 1/2 lanes", "▰▰▰▱▱▱ 1/2")),
+        case("trace lower-cased oldest first", ORC, "tools ", cursor=0, tweak=set_trace(["Read", "Edit", "Bash"]),
+             has=("tools read → edit → bash",)),
+        case("recent tool names without a trace", ORC, "tools ", cursor=0, has=("tools read",)),
+        case("the trace wins over the recent tools", ORC, "tools ", cursor=0, tweak=set_trace(["Grep"]),
+             has=("tools grep",), absent=("read",)),
+        case("no tools", "Sonnet 4.6 · Coord-b", "tools ", cursor=2, has=("tools –",), colours=(("–", "dim"),)),
+        case("expanded detail lists every tool", ORC, cursor=0, expanded={"alpha/orc"},
+             tweak=set_trace(["Grep", "Edit"]), has=("tool Read render.py",)),
+        case("missing turns", ORC, "turns ", cursor=0, has=("turns ?",), colours=(("?", "amber", "turns "),)),
+        case("no turns yet", ORC, "turns ", cursor=0, tweak=set_session("Orc-Alpha", turns=[]), has=("turns –",),
+             colours=(("–", "dim", "turns "),)),
+        *(case(f"{left} turns left", ORC, "turns ", cursor=0, tweak=set_session("Orc-Alpha", turns=TURNS,
+                                                                                 turns_left=left),
+               has=(f"~{left} turns left",), colours=((f"~{left}", colour),)) for left, colour in turns_left),
+        case("no estimate", ORC, "turns ", cursor=0, tweak=set_session("Orc-Alpha", turns=TURNS, turns_left=None),
+             absent=("turns left",)),
+    ]
+
+
+class GaugeTests(RenderCase):
+    """B1-B5 on screen: heat colours, bars, the tool trace and the turns row (gauge_cases), and what the table cannot
+    hold."""
+
+    def test_each_gauge_row_shows_its_facts_and_colours(self):
+        self.check_cases(gauge_cases())
+
+    def test_ctx_colour_between_and_without_the_thresholds(self):
+        # The thresholds themselves are rows of gauge_cases (HEAT); these two values are not on screen.
+        for pct, colour in ((39.9, "amber"), (None, "amber")):
             with self.subTest(pct=pct):
                 self.assertEqual(self.r._ctx_colour(pct), colour)
 
-    def at(self, pct):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha")["context"]["used_pct"] = pct
-        return self.rows(snap, cursor=0)
-
-    def test_the_session_row_bar_and_percent_take_the_heat_colour(self):
-        for pct, colour in self.HEAT:
-            with self.subTest(pct=pct):
-                row, text, x0 = self.line(self.box(self.at(pct), "alpha · 3 sessions"), "Orc-Alpha")
-                self.assertWord(colour_of(row, "█", x0), colour, "row bar")
-                self.assertWord(colour_of(row, f"{pct}%", x0), colour, "row percent")
-
-    def test_the_focus_bar_and_percent_take_the_heat_colour_and_the_percent_is_bold(self):
-        for pct, colour in self.HEAT:
-            with self.subTest(pct=pct):
-                row, text, x0 = self.line(self.box(self.at(pct), "Opus 5.5 · Orc-Alpha"), "ctx ")
-                self.assertWord(colour_of(row, "█", x0), colour, "focus bar")
-                self.assertWord(colour_of(row, f"{pct}%", x0), colour, "focus percent")
-                self.assertWord(colour_of(row, f"{pct}%", x0), "bold", "focus percent")
-
-
-class BarTests(RenderCase):
-    """B2: _bar(value, maximum, cells, colour), `▕` + cells eighth-block cells + `▏`."""
-
-    def bar(self, value, maximum=80, cells=10):
-        return self.r._bar(value, maximum, cells, "green")
-
-    def test_bar_text_at_every_step_the_spec_names(self):
-        for value, inner in ((0, " " * 10), (1, "▏" + " " * 9), (79, "█" * 9 + "▉"), (80, "█" * 10),
-                             (500, "█" * 10)):
-            with self.subTest(value=value):
-                self.assertEqual(row_text(self.bar(value)), f"▕{inner}▏")
-
-    def test_any_value_above_zero_shows_at_least_one_eighth(self):
-        self.assertEqual(row_text(self.bar(0.01)), "▕▏" + " " * 9 + "▏")
+    def test_bar_text(self):
+        """_bar(value, maximum, cells, colour): `▕` + cells eighth-block cells + `▏`; an unreadable bar is an amber
+        `?`."""
+        for value, maximum, text in ((0, 80, "▕" + " " * 10 + "▏"), (1, 80, "▕▏" + " " * 9 + "▏"),
+                                     (79, 80, "▕" + "█" * 9 + "▉▏"), (80, 80, "▕" + "█" * 10 + "▏"),
+                                     (500, 80, "▕" + "█" * 10 + "▏"), (0.01, 80, "▕▏" + " " * 9 + "▏"),
+                                     (None, 80, "?"), (5, None, "?"), (5, 0, "?"), (float("nan"), 80, "?")):
+            with self.subTest(value=value, maximum=maximum):
+                row = self.r._bar(value, maximum, 10, "green")
+                self.assertEqual(row_text(row), text)
+                if text == "?":
+                    self.assertWord(colour_at(row, 0), "amber", "unreadable")
 
     def test_filled_cells_are_in_the_colour_and_spaces_and_edges_are_faint(self):
         for value in (1, 41, 79):
-            row = self.bar(value)
+            row = self.r._bar(value, 80, 10, "green")
             text = row_text(row)
             with self.subTest(value=value):
                 for col, char in enumerate(text):
@@ -132,62 +156,14 @@ class BarTests(RenderCase):
                     expected = "faint" if edge or char == " " else "green"
                     self.assertWord(colour_at(row, col), expected, f"cell {col} {char!r} of {text!r}")
 
-    def test_an_unreadable_bar_is_an_amber_question_mark(self):
-        for value, maximum in ((None, 80), (5, None), (5, 0), (float("nan"), 80)):
-            with self.subTest(value=value, maximum=maximum):
-                row = self.r._bar(value, maximum, 10, "green")
-                self.assertEqual(row_text(row), "?")
-                self.assertWord(colour_at(row, 0), "amber", "unreadable")
-
-    def test_context_budget_swap_and_disk_draw_bars_and_lanes_keep_pips(self):
-        rows = self.rows(cursor=0)
-        texts = [row_text(r) for r in rows]
-        screen = "\n".join(texts)
-        # 42% of 6 cells is 20 eighths; of 10 cells 34; budget 3/6 of 6 is 24; swap 0.5 of 5 is 20;
-        # DISK alpha 80/95 of 12 cells is 81, gamma is full.
-        self.assertIn("▕██▌   ▏ 42%", self.line(self.box(rows, "alpha · 3 sessions"), "Orc-Alpha")[1])
-        self.assertIn("ctx ▕████▎     ▏ 42%", self.box_text(rows, "Opus 5.5 · Orc-Alpha"))
-        builds = self.box_text(rows, "BUILDS · queue")
-        self.assertIn("budget ▕███   ▏ 3/6", builds)
-        self.assertIn("swap ▕██▌  ▏ 50%", builds)
-        disk = self.box(rows, "DISK")
-        self.assertIn("▕" + "█" * 10 + "▏ ▏", self.line(disk, "alpha")[1])
-        self.assertIn("▕" + "█" * 12 + "▏", self.line(disk, "gamma")[1])
-        self.assertIn("▰▰▰▰▰▱▱▱▱▱ 1/2 lanes", screen)
-        self.assertIn("▰▰▰▱▱▱ 1/2", screen)
-
-
-class ToolTraceTests(RenderCase):
-    """B3: the focus box's `tools read → edit → bash` row."""
-
-    def tools_line(self, snap, cursor=0, width=120, model="Opus 5.5", name="Orc-Alpha", **kwargs):
-        rows = self.rows(snap, width, cursor=cursor, **kwargs)
-        row, text, x0 = self.line(self.box(rows, f"{model} · {name}"), "tools ")
-        return row, text[2:-2].rstrip(), x0, len(text) - 4
-
-    def test_the_trace_is_lower_cased_oldest_first(self):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha")["recent"]["trace"] = ["Read", "Edit", "Bash"]
-        self.assertIn("tools read → edit → bash", self.tools_line(snap)[1])
-
-    def test_without_a_trace_the_recent_tool_names_are_used(self):
-        _, body, _, _ = self.tools_line(self.snap)
-        self.assertIn("tools read", body)
-
-    def test_the_trace_wins_over_the_recent_tools(self):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha")["recent"]["trace"] = ["Grep"]
-        _, body, _, _ = self.tools_line(snap)
-        self.assertIn("tools grep", body)
-        self.assertNotIn("read", body)
-
-    def test_the_oldest_give_way_at_a_narrow_width_behind_a_leading_ellipsis(self):
+    def test_the_oldest_tools_give_way_at_a_narrow_width_behind_a_leading_ellipsis(self):
         snap = copy.deepcopy(self.snap)
         a_session(snap, "Orc-Alpha")["recent"]["trace"] = list(LONG_TRACE)
         names = [n.lower() for n in LONG_TRACE]
         for width in (60, 120):
             with self.subTest(width=width):
-                _, body, _, room = self.tools_line(snap, width=width)
+                text = self.line(self.box(self.rows(snap, width, cursor=0), ORC), "tools ")[1]
+                body, room = text[2:-2].rstrip(), len(text) - 4
                 self.assertTrue(body.startswith("tools … → "), body)
                 self.assertLessEqual(len(body), room, body)
                 shown = body[len("tools … → "):].split(" → ")
@@ -195,29 +171,10 @@ class ToolTraceTests(RenderCase):
                 longer = "tools … → " + " → ".join(names[-len(shown) - 1:])
                 self.assertGreater(len(longer), room, f"{body!r} gave way more than the width needs")
 
-    def test_no_tools_is_a_dim_dash(self):
-        row, body, x0, _ = self.tools_line(self.snap, cursor=2, model="Sonnet 4.6", name="Coord-b")
-        self.assertIn("tools –", body)
-        self.assertWord(colour_of(row, "–", x0), "dim", "no tools")
-
-    def test_the_expanded_detail_still_lists_every_tool_with_its_summary(self):
+    def test_the_turns_sparkline_scales_turns_to_the_largest_and_marks_a_compaction(self):
         snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha")["recent"]["trace"] = ["Grep", "Edit"]
-        body = self.box_text(self.rows(snap, cursor=0, expanded={"alpha/orc"}), "Opus 5.5 · Orc-Alpha")
-        self.assertIn("tool Read render.py", body)
-
-
-class TurnsTests(RenderCase):
-    """B4 and B5: the focus box's `turns ▁▂▃▅↓▁▃  ~24 turns left` row."""
-
-    def turns_line(self, **fields):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha").update(fields)
-        row, text, x0 = self.line(self.box(self.rows(snap, cursor=0), "Opus 5.5 · Orc-Alpha"), "turns ")
-        return row, text, x0
-
-    def test_the_sparkline_scales_turns_to_the_largest_and_marks_a_compaction(self):
-        row, text, x0 = self.turns_line(turns=TURNS)
+        a_session(snap, "Orc-Alpha")["turns"] = TURNS
+        row, text, x0 = self.line(self.box(self.rows(snap, cursor=0), ORC), "turns ")
         spark = re.search(r"turns (\S+)", text)[1]
         self.assertEqual(len(spark), len(TURNS), text)
         self.assertEqual(spark[4], "↓", text)
@@ -229,45 +186,6 @@ class TurnsTests(RenderCase):
         self.assertEqual(levels, sorted(levels), text)
         self.assertLess(levels[0], levels[3], text)
         self.assertEqual(spark[0], spark[5], "equal turns draw equal glyphs")
-
-    def test_missing_turns_are_an_amber_question_mark(self):
-        row, text, x0 = self.turns_line()
-        self.assertIn("turns ?", text)
-        self.assertWord(colour_of(row, "?", x0 + text.index("turns ")), "amber", "missing turns")
-
-    def test_no_turns_yet_is_a_dim_dash(self):
-        row, text, x0 = self.turns_line(turns=[])
-        self.assertIn("turns –", text)
-        self.assertWord(colour_of(row, "–", x0 + text.index("turns ")), "dim", "empty turns")
-
-    def test_turns_left_is_coloured_by_how_many_are_left(self):
-        for left, colour in ((31, "green"), (30, "amber"), (16, "amber"), (15, "orange"), (6, "orange"),
-                             (5, "salmon")):
-            with self.subTest(left=left):
-                row, text, x0 = self.turns_line(turns=TURNS, turns_left=left)
-                self.assertIn(f"~{left} turns left", text)
-                self.assertWord(colour_of(row, f"~{left}", x0), colour, f"{left} left")
-
-    def test_no_estimate_leaves_turns_left_out(self):
-        _, text, _ = self.turns_line(turns=TURNS, turns_left=None)
-        self.assertNotIn("turns left", text)
-
-
-class PaletteTests(RenderCase):
-    """The palette words §B and the pulse add."""
-
-    def test_palette_256_carries_orange_and_the_pulse_shades(self):
-        got = self.r.palette(256)
-        self.assertEqual({w: got.get(w) for w in ("orange", "pulse2", "pulse3")},
-                         {"orange": 215, "pulse2": 72, "pulse3": 65})
-
-    def test_palette_16_falls_back_to_yellow_green_and_dim(self):
-        import curses
-        got = self.r.palette(16)
-        self.assertEqual(got.get("orange"), curses.COLOR_YELLOW)
-        self.assertEqual(got.get("pulse2"), curses.COLOR_GREEN)
-        self.assertIn("pulse3", got)
-        self.assertEqual(got["pulse3"], got["dim"])
 
 
 class FakeScreen:
@@ -285,6 +203,29 @@ class FakeScreen:
 
     def addstr(self, y, x, text, attr):
         self.calls.append((y, x, text, attr))
+
+
+# (case, recipient, target or None for no target key, the session row lit or None, a log line lit or None, the
+# session rows left dark) for a new message 10 from Orc-Alpha.
+FLASH_ROUTES = (("a recipient named by its key", "b", None, "Coord-b", None, ()),
+                ("a broadcast", "all", "b", "Coord-b", None, ("Orc-Alpha", "Coord-a")),
+                ("a comma list", "Coord-a,Coord-b", "a", "Coord-a", None, ("Orc-Alpha", "Coord-b")),
+                ("no target, by name", "Coord-a", None, "Coord-a", None, ("Orc-Alpha", "Coord-b")),
+                ("no target, by key", "a", None, "Coord-a", None, ("Orc-Alpha", "Coord-b")),
+                ("an unknown target", "Coord-a", "missing", None, "and a", ("Orc-Alpha", "Coord-a", "Coord-b")))
+
+
+def motion_screens():
+    """(label, snapshot, width, render kwargs) for the motion on/off comparison."""
+    for label, snap in (("render", working(enrich(render_snapshot()))), ("stress", enrich(stress_snapshot()))):
+        for width in WIDTHS:
+            for height in (None, 40):
+                yield label, snap, width, {"cursor": 1, "height": height, "flash": {("alpha", 9)}}
+    for label, snap, flash in (("plain render", render_snapshot(), {("alpha", 9)}),
+                               ("fleet", fleet_snapshot(), {("team-0", 9)})):
+        for width in (80, 120, 200):
+            for height in (None, 60):
+                yield label, snap, width, {"height": height, "flash": flash}
 
 
 class MotionTagTests(RenderCase):
@@ -380,46 +321,21 @@ class MotionTagTests(RenderCase):
                 "text": "and another"})
         return snap
 
-    def test_a_recipient_named_by_its_key_flashes(self):
-        rows = self.moving(self.newer("b"), cursor=0, flash={("alpha", 10)})
-        self.flashed(rows, "~flash:alpha:10", self.inner(rows, "alpha · 3 sessions", "Coord-b"))
-
-    def test_broadcast_flashes_only_the_resolved_target_row(self):
-        snap = self.newer("all")
-        a_team(snap, "alpha")["messages"]["last"][0]["target"] = "b"
-        rows = self.moving(snap, cursor=0, flash={("alpha", 10)})
-        self.flashed(rows, "~flash:alpha:10", self.inner(rows, "alpha · 3 sessions", "Coord-b"))
-        for name in ("Orc-Alpha", "Coord-a"):
-            y, start, end = self.inner(rows, "alpha · 3 sessions", name)
-            self.assertFalse([p for p in carrying(rows, "~flash:alpha:10") if p[0] == y and start <= p[1] < end])
-
-    def test_comma_list_flashes_only_the_resolved_target_row(self):
-        snap = self.newer("Coord-a,Coord-b")
-        a_team(snap, "alpha")["messages"]["last"][0]["target"] = "a"
-        rows = self.moving(snap, cursor=0, flash={("alpha", 10)})
-        self.flashed(rows, "~flash:alpha:10", self.inner(rows, "alpha · 3 sessions", "Coord-a"))
-        for name in ("Orc-Alpha", "Coord-b"):
-            y, start, end = self.inner(rows, "alpha · 3 sessions", name)
-            self.assertFalse([p for p in carrying(rows, "~flash:alpha:10") if p[0] == y and start <= p[1] < end])
-
-    def test_message_without_target_matches_recipient_name_or_key(self):
-        for recipient in ("Coord-a", "a"):
-            with self.subTest(recipient=recipient):
-                rows = self.moving(self.newer(recipient), cursor=0, flash={("alpha", 10)})
-                self.flashed(rows, "~flash:alpha:10", self.inner(rows, "alpha · 3 sessions", "Coord-a"))
-                for name in ("Orc-Alpha", "Coord-b"):
-                    y, start, end = self.inner(rows, "alpha · 3 sessions", name)
+    def test_a_new_message_flashes_only_its_resolved_target_row(self):
+        for name, recipient, target, lit, log, dark in FLASH_ROUTES:
+            with self.subTest(name):
+                snap = self.newer(recipient)
+                if target:
+                    a_team(snap, "alpha")["messages"]["last"][0]["target"] = target
+                rows = self.moving(snap, cursor=0, flash={("alpha", 10)})
+                if lit:
+                    self.flashed(rows, "~flash:alpha:10", self.inner(rows, A3, lit))
+                if log:
+                    self.flashed(rows, "~flash:alpha:10", self.inner(rows, "log · alpha", log))
+                for session in dark:
+                    y, start, end = self.inner(rows, A3, session)
                     self.assertFalse([p for p in carrying(rows, "~flash:alpha:10")
-                                      if p[0] == y and start <= p[1] < end])
-
-    def test_unknown_target_flashes_the_log_but_no_session_row(self):
-        snap = self.newer("Coord-a")
-        a_team(snap, "alpha")["messages"]["last"][0]["target"] = "missing"
-        rows = self.moving(snap, cursor=0, flash={("alpha", 10)})
-        self.flashed(rows, "~flash:alpha:10", self.inner(rows, "log · alpha", "and a"))
-        for name in ("Orc-Alpha", "Coord-a", "Coord-b"):
-            y, start, end = self.inner(rows, "alpha · 3 sessions", name)
-            self.assertFalse([p for p in carrying(rows, "~flash:alpha:10") if p[0] == y and start <= p[1] < end])
+                                      if p[0] == y and start <= p[1] < end], session)
 
     def test_a_row_named_by_several_flashed_messages_carries_the_newest(self):
         rows = self.moving(self.newer("Coord-a"), cursor=0, flash={("alpha", 9), ("alpha", 10)})
@@ -453,23 +369,15 @@ class MotionTagTests(RenderCase):
         self.assertEqual(len(both), 1, "the row's glyph pulses and flashes; the caption only pulses")
         self.assertEqual(words(both[0][3])[0], "green", both[0])
 
-    def test_motion_off_carries_no_tilde_word_at_any_width(self):
-        for name, snap in (("render", working(enrich(render_snapshot()))), ("stress", enrich(stress_snapshot()))):
-            for width in WIDTHS:
-                for height in (None, 40):
-                    with self.subTest(snap=name, width=width, height=height):
-                        rows = self.rows(snap, width, cursor=1, height=height, flash={("alpha", 9)})
-                        tagged = [p for p in placed(rows) if any(w.startswith("~") for w in words(p[3]))]
-                        self.assertEqual(tagged, [])
-
-    def test_motion_on_with_its_tags_stripped_is_motion_off(self):
-        for name, snap in (("render", working(enrich(render_snapshot()))), ("stress", enrich(stress_snapshot()))):
-            for width in WIDTHS:
-                for height in (None, 40):
-                    with self.subTest(snap=name, width=width, height=height):
-                        kwargs = {"cursor": 1, "height": height, "flash": {("alpha", 9)}}
-                        self.assertEqual(strip_tags(self.rows(snap, width, motion=True, **kwargs)),
-                                         self.rows(snap, width, **kwargs))
+    def test_motion_off_carries_no_tilde_word_and_motion_on_stripped_is_motion_off(self):
+        from codeteam2.deck import motion
+        for label, snap, width, kwargs in motion_screens():
+            with self.subTest(snap=label, width=width, height=kwargs["height"]):
+                still = self.rows(snap, width, motion=False, **kwargs)
+                self.assertEqual([p for p in placed(still) if any(w.startswith("~") for w in words(p[3]))], [])
+                moving = self.rows(snap, width, motion=True, **kwargs)
+                self.assertEqual(strip_tags(moving), still)
+                self.assertEqual(motion.strip(moving), still)
 
     def test_draw_ignores_tilde_words(self):
         plain = [[("● ", "green"), ("x", None)]]

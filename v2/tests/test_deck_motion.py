@@ -21,8 +21,7 @@ V2 = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(V2))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
-from deck_support import (FakeDeckHerdr, NOW, queue_class, render_agent, render_job,  # noqa: E402
-                          render_messages, render_queue, render_session, render_snapshot)
+from deck_support import FakeDeckHerdr, NOW, fleet_snapshot, render_snapshot  # noqa: E402
 
 PULSE_SHADES = {"green", "pulse2", "pulse3"}
 CTX_KEY = "row:alpha/a:ctx"
@@ -68,30 +67,6 @@ def mail_snapshot(max_id=41, ids=(41, 40)):
                       {"name": "beta", "messages": None}]}
 
 
-def fleet_snapshot():
-    """8 up teams, 60 sessions (7 or 8 each), every session working with a running subagent, and two more running
-    jobs in every build class on top of render_queue's: the most motion the deck can show."""
-    teams = []
-    for n in range(8):
-        name = f"team-{n}"
-        sessions = [render_session(name, f"s{k}", f"Lane-{n}-{k}", "lane", status="working",
-                                   agents=[render_agent(f"a{n}{k}")]) for k in range(8 if n < 4 else 7)]
-        teams.append({"name": name, "manifest": f"/m/{name}.toml", "home": f"/t/{name}/team", "root": f"/t/{name}",
-                      "state": "up", "heartbeat_age_s": 5, "cap": 4, "running": len(sessions), "lanes_running": 2,
-                      "mail_waiting": 0, "msgs_last_hour": 7, "free_gb": 300.0, "messages": render_messages(),
-                      "disk": {"size_gb": 20.0 + n, "worktrees": [{"path": f"/t/{name}/wt", "size_gb": 10.0,
-                                                                    "parts": {"target": 2.0}}]},
-                      "sessions": sessions})
-    queue = render_queue()
-    for cls in ("full", "post", "pre", "dev"):
-        queue_class(queue, cls)["running"] += [
-            render_job(f"{cls}-r{i}", cls, "running", team=f"team-{i}", session=f"Lane-{i}-0", started=NOW - 60,
-                       pid=7000 + i, cost=1.0, running_s=60, pid_alive=True) for i in range(2)]
-    builds = {"queue": queue, "warms": [], "largest": [], "procs": {}}
-    return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
-            "builds": builds, "disk_at": NOW - 600, "alerts": []}
-
-
 class MotionTests(unittest.TestCase):
     """motion.py on hand-built tagged rows: the switch, strip, cells and the frames."""
 
@@ -109,26 +84,23 @@ class MotionTests(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], cwd=V2, capture_output=True, text=True, timeout=30)
         self.assertEqual(out.stdout.strip(), "False", out.stderr)
 
-    def test_enabled_is_off_with_the_no_motion_flag(self):
-        self.assertTrue(self.m.enabled(False, {"TERM": "xterm-256color"}))
-        self.assertFalse(self.m.enabled(True, {"TERM": "xterm-256color"}))
-
-    def test_enabled_is_off_when_no_motion_is_set_non_empty(self):
-        self.assertFalse(self.m.enabled(False, {"NO_MOTION": "1", "TERM": "xterm-256color"}))
-        self.assertTrue(self.m.enabled(False, {"NO_MOTION": "", "TERM": "xterm-256color"}))
-
-    def test_enabled_is_off_on_a_dumb_terminal(self):
-        self.assertFalse(self.m.enabled(False, {"TERM": "dumb"}))
+    def test_enabled_is_off_with_the_flag_a_non_empty_no_motion_or_a_dumb_terminal(self):
+        for no_motion, env, on in ((False, {"TERM": "xterm-256color"}, True),
+                                   (True, {"TERM": "xterm-256color"}, False),
+                                   (False, {"NO_MOTION": "1", "TERM": "xterm-256color"}, False),
+                                   (False, {"NO_MOTION": "", "TERM": "xterm-256color"}, True),
+                                   (False, {"TERM": "dumb"}, False)):
+            with self.subTest(no_motion=no_motion, env=env):
+                self.assertEqual(bool(self.m.enabled(no_motion, env)), on)
 
     def test_strip_removes_every_tilde_word_and_leaves_an_emptied_colour_none(self):
-        rows = [[("ab", None), ("●", "green ~pulse"), ("x", "dim")],
-                [("▰▰", "~ease:row:alpha/a:ctx"), ("━━", "green bold ~flow ~flash:alpha:41")]]
-        self.assertEqual(self.m.strip(rows), [[("ab", None), ("●", "green"), ("x", "dim")],
-                                              [("▰▰", None), ("━━", "green bold")]])
-
-    def test_strip_leaves_untagged_rows_as_they_are(self):
-        rows = [[("plain ", None), ("text", "blue bold")], []]
-        self.assertEqual(self.m.strip(rows), rows)
+        for rows, stripped in (([[("ab", None), ("●", "green ~pulse"), ("x", "dim")],
+                                 [("▰▰", "~ease:row:alpha/a:ctx"), ("━━", "green bold ~flow ~flash:alpha:41")]],
+                                [[("ab", None), ("●", "green"), ("x", "dim")], [("▰▰", None), ("━━", "green bold")]]),
+                               ([[("plain ", None), ("text", "blue bold")], []],
+                                [[("plain ", None), ("text", "blue bold")], []])):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.m.strip(rows), stripped)
 
     def test_cells_lists_the_tagged_segments_with_x_in_cells_and_their_effects(self):
         rows = [[("▰▰", "green"), ("●", "green ~pulse"), (" ", None), ("██", "teal ~sweep")],
@@ -183,20 +155,16 @@ class MotionTests(unittest.TestCase):
             shades |= colour
         self.assertEqual(shades, PULSE_SHADES)
 
-    def assert_head_moves(self, text, colour, effect):
-        rows = [[("ab", None), (text, f"{colour} ~{effect}")]]
-        cycle = len(text) + 2
-        for k in range(2 * cycle + 1):
-            g = grid(self.frame_at(rows, (k + 0.5) / self.m.FPS))
-            for i in range(len(text)):
-                want = {"sky", "bold"} if i == k % cycle else {colour}
-                self.assertEqual(g[(0, 2 + i)], (text[i], want), f"frame {k} cell {i}")
-
-    def test_sweep_head_moves_one_cell_a_frame_and_wraps(self):
-        self.assert_head_moves("████", "teal", "sweep")
-
-    def test_flow_head_moves_one_cell_a_frame_and_wraps(self):
-        self.assert_head_moves("━━━━━", "blue", "flow")
+    def test_sweep_and_flow_heads_move_one_cell_a_frame_and_wrap(self):
+        for text, colour, effect in (("████", "teal", "sweep"), ("━━━━━", "blue", "flow")):
+            with self.subTest(effect=effect):
+                rows = [[("ab", None), (text, f"{colour} ~{effect}")]]
+                cycle = len(text) + 2
+                for k in range(2 * cycle + 1):
+                    g = grid(self.frame_at(rows, (k + 0.5) / self.m.FPS))
+                    for i in range(len(text)):
+                        want = {"sky", "bold"} if i == k % cycle else {colour}
+                        self.assertEqual(g[(0, 2 + i)], (text[i], want), f"frame {k} cell {i}")
 
     def test_one_cell_sweep_is_lit_then_dark_for_two_frames(self):
         rows = [[("█", "teal ~sweep")]]
@@ -278,41 +246,38 @@ class MotionTests(unittest.TestCase):
         settled = self.m.frame(after, self.m.FLASH_S + 1.0, state)
         self.assertEqual(gauge(settled, 0, 4), (" 60%", [frozenset({"salmon", "bold"})] * 4))
 
-    def test_a_pips_gauge_eases_over_ease_frames_in_the_target_colours(self):
+    def test_a_gauge_eases_over_ease_frames_in_the_target_colours(self):
         key = f"~ease:{CTX_KEY}"
-        before = [[("ctx ", None), ("▰", f"green {key}"), ("▱▱▱▱▱", f"faint {key}"), (" 9%", None)]]
-        after = [[("ctx ", None), ("▰▰▰▰▰", f"salmon {key}"), ("▱", f"faint {key}"), (" 9%", None)]]
-        frames = self.ease_frames(before, after)
-        texts = [gauge(f, 4, 6)[0] for f in frames]
-        self.assertEqual(texts, ["▰▱▱▱▱▱", "▰▰▱▱▱▱", "▰▰▰▱▱▱", "▰▰▰▰▱▱", "▰▰▰▰▰▱"])
-        for f in frames:
-            text, colours = gauge(f, 4, 6)
-            for ch, colour in zip(text, colours):
-                self.assertEqual(colour, {"salmon"} if ch == "▰" else {"faint"}, text)
 
-    def test_an_eighth_bar_eases_over_ease_frames_in_the_target_colours(self):
-        key = f"~ease:{CTX_KEY}"
-        before = [[("▕", f"faint {key}"), ("▌", f"green {key}"), ("     ", f"faint {key}"), ("▏", f"faint {key}")]]
-        after = [[("▕", f"faint {key}"), ("████▌", f"amber {key}"), (" ", f"faint {key}"), ("▏", f"faint {key}")]]
-        frames = self.ease_frames(before, after)
-        texts = [gauge(f, 0, 8)[0] for f in frames]
-        self.assertEqual(texts, ["▕▌     ▏", "▕█▌    ▏", "▕██▌   ▏", "▕███▌  ▏", "▕████▌ ▏"])
-        for f in frames:
-            text, colours = gauge(f, 0, 8)
-            self.assertEqual((colours[0], colours[-1]), ({"faint"}, {"faint"}), text)
-            for ch, colour in zip(text[1:-1], colours[1:-1]):
-                if ch != " ":
-                    self.assertEqual(colour, {"amber"}, text)
+        def pips(text, colours):
+            return [{"salmon"} if ch == "▰" else {"faint"} for ch in text] == colours
 
-    def test_a_number_eases_right_aligned_to_the_target_width_in_its_colour(self):
-        key = f"~ease:{CTX_KEY}:n"
-        before = [[("ctx ", None), ("5%", f"green {key}")]]
-        after = [[("ctx ", None), (" 45%", f"salmon bold {key}")]]
-        frames = self.ease_frames(before, after)
-        self.assertEqual([gauge(f, 4, 4)[0] for f in frames], ["  5%", " 15%", " 25%", " 35%", " 45%"])
-        for f in frames:
-            self.assertEqual(len(grid(f)), 8)
-            self.assertEqual(set(gauge(f, 4, 4)[1]), {frozenset({"salmon", "bold"})})
+        def bar(text, colours):
+            inner = [colour for ch, colour in zip(text[1:-1], colours[1:-1]) if ch != " "]
+            return (colours[0], colours[-1]) == ({"faint"}, {"faint"}) and all(c == {"amber"} for c in inner)
+
+        def number(text, colours):
+            return set(colours) == {frozenset({"salmon", "bold"})}
+
+        cases = (("pips", [[("ctx ", None), ("▰", f"green {key}"), ("▱▱▱▱▱", f"faint {key}"), (" 9%", None)]],
+                  [[("ctx ", None), ("▰▰▰▰▰", f"salmon {key}"), ("▱", f"faint {key}"), (" 9%", None)]],
+                  (4, 6), ["▰▱▱▱▱▱", "▰▰▱▱▱▱", "▰▰▰▱▱▱", "▰▰▰▰▱▱", "▰▰▰▰▰▱"], pips),
+                 ("eighth bar",
+                  [[("▕", f"faint {key}"), ("▌", f"green {key}"), ("     ", f"faint {key}"), ("▏", f"faint {key}")]],
+                  [[("▕", f"faint {key}"), ("████▌", f"amber {key}"), (" ", f"faint {key}"), ("▏", f"faint {key}")]],
+                  (0, 8), ["▕▌     ▏", "▕█▌    ▏", "▕██▌   ▏", "▕███▌  ▏", "▕████▌ ▏"], bar),
+                 # A number eases right-aligned to the target's width: the frames stay 8 cells wide.
+                 ("number", [[("ctx ", None), ("5%", f"green {key}:n")]],
+                  [[("ctx ", None), (" 45%", f"salmon bold {key}:n")]],
+                  (4, 4), ["  5%", " 15%", " 25%", " 35%", " 45%"], number))
+        for name, before, after, (x0, width), texts, coloured in cases:
+            with self.subTest(name):
+                frames = self.ease_frames(before, after)
+                self.assertEqual([gauge(f, x0, width)[0] for f in frames], texts)
+                for f in frames:
+                    self.assertTrue(coloured(*gauge(f, x0, width)), gauge(f, x0, width))
+                    if name == "number":
+                        self.assertEqual(len(grid(f)), 8)
 
     def test_a_gauge_stays_at_its_target_after_ease_frames(self):
         key = f"~ease:{CTX_KEY}:n"
@@ -404,28 +369,23 @@ class MotionAppTests(unittest.TestCase):
         self.assertIn("--no-motion", command.split())
         self.assertIn("moot", command.split())
 
-    def test_motion_is_on_by_default(self):
-        self.assertIs(self.motion_on([], {"TERM": "xterm-256color"}), True)
-
-    def test_no_motion_flag_turns_motion_off(self):
-        self.assertIs(self.motion_on(["--no-motion"], {"TERM": "xterm-256color"}), False)
-
-    def test_no_motion_env_turns_motion_off(self):
-        self.assertIs(self.motion_on([], {"NO_MOTION": "1", "TERM": "xterm-256color"}), False)
-
-    def test_a_dumb_terminal_turns_motion_off(self):
-        self.assertIs(self.motion_on([], {"TERM": "dumb"}), False)
+    def test_motion_is_on_unless_the_flag_no_motion_or_a_dumb_terminal_turns_it_off(self):
+        for argv, env, on in (([], {"TERM": "xterm-256color"}, True),
+                              (["--no-motion"], {"TERM": "xterm-256color"}, False),
+                              ([], {"NO_MOTION": "1", "TERM": "xterm-256color"}, False),
+                              ([], {"TERM": "dumb"}, False)):
+            with self.subTest(argv=argv, env=env):
+                self.assertIs(self.motion_on(argv, env), on)
 
 
 class MotionIntegrationTests(unittest.TestCase):
-    """The engine over render(motion=True): stripping gives today's render, frames move only tagged cells, and the
-    frame loop's CPU cost is measured at 8 teams and 60 sessions."""
+    """The engine over render(motion=True): frames move only tagged cells, and the frame loop's CPU cost is measured
+    at 8 teams and 60 sessions. That stripping the motion render gives the still render is test_deck_gauges'
+    MotionTagTests."""
 
     @pytest.fixture
     def motion_capture(self, capsys):
         self.motion_capsys = capsys
-
-    WIDTHS = (80, 120, 200)
 
     def setUp(self):
         from codeteam2.deck import motion, render
@@ -434,23 +394,6 @@ class MotionIntegrationTests(unittest.TestCase):
 
     def snapshots(self):
         return [("render_snapshot", render_snapshot(), {("alpha", 9)}), ("fleet", self.fleet, {("team-0", 9)})]
-
-    def test_stripping_the_motion_render_gives_the_still_render(self):
-        for label, snap, flash in self.snapshots():
-            for width in self.WIDTHS:
-                for height in (None, 60):
-                    with self.subTest(snapshot=label, width=width, height=height):
-                        moving = self.r.render(snap, width, height=height, motion=True, flash=flash)
-                        self.assertEqual(self.m.strip(moving), self.r.render(snap, width, height=height))
-
-    def test_the_still_render_carries_no_tilde_word(self):
-        for label, snap, _ in self.snapshots():
-            for width in self.WIDTHS:
-                for height in (None, 60):
-                    for row in self.r.render(snap, width, height=height, motion=False):
-                        for _, colour in row:
-                            self.assertFalse(any(w.startswith("~") for w in words(colour)),
-                                             f"{label} {width}x{height}: {colour!r}")
 
     def test_two_frames_of_one_render_differ_only_in_tagged_cells(self):
         fps = self.m.FPS

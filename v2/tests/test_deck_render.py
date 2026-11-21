@@ -2,7 +2,9 @@
 agents, log, DISK, ALERTS, BUILDS), the layout and space budget at every width and height, draw's placements, and
 the golden screen at 120 columns (deck_golden_120.txt).
 
-The snapshots are hand-built fixtures; nothing here reads a team or a terminal.
+The facts one screen row shows are the rows of the screen tables (the *_cases functions), and the BUILDS body rows
+_builds gives are the rows of builds_cases(); each row is a deck_support.case, checked and reported on its own. The
+snapshots are hand-built fixtures; nothing here reads a team or a terminal.
 """
 import copy
 import datetime as dt
@@ -13,9 +15,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from deck_support import (NOW, RUNNER_KEYS, STRESS_HOLDS, STRESS_PARTS, STRESS_TEAM, RenderCase,  # noqa: E402
-                          a_session, a_team, colour_at, colour_of, find_box, has, job, queue_class, render_agent,
-                          render_class, render_job, render_messages, render_queue, render_runner, render_session,
-                          render_snapshot, row_text, stress_name, stress_snapshot)
+                          a_session, a_team, case, chain, colour_at, colour_of, find_box, has, queue_class,
+                          render_agent, render_class, render_job, render_messages, render_queue, render_runner,
+                          render_session, render_snapshot, row_text, set_flags, set_mail, set_session, set_team,
+                          set_volume, stress_name, stress_snapshot)
 
 
 def render_empty_queue():
@@ -23,11 +26,6 @@ def render_empty_queue():
     runner = {key: None for key in RUNNER_KEYS} | {"state": "none"}
     return {"state": "ok", "unknown": 0, "runner": runner,
             "classes": [render_class(name, 1) for name in ("full", "post", "pre", "dev")]}
-
-
-def colour_text(row, word):
-    """The text of the row's segments whose colour carries `word`."""
-    return "".join(text for text, colour in row if has(colour, word))
 
 
 def hhmm(ts, secs=False):
@@ -119,42 +117,301 @@ KEY_LINE = "↑↓ j k move   ⏎ expand   a all agents   t team   d disk now   
 CURSOR = {"Orc-Alpha": 0, "Coord-a": 1, "Coord-b": 2, "Kong": 3}
 
 
+A3, B1 = "alpha · 3 sessions", "beta · 1 session"
+FLEET3, BUILDS, LOG = "FLEET · 3 teams", "BUILDS · queue", "log · alpha"
+MODEL_WORDS = ("Opus", "Sonnet", "opus", "sonnet", "high", "max", "◆", "◇", "cache", "warm", "cold")
+WARM = {"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}
+LARGEST = {"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}
+
+
+def focus(name, model="Opus 5.5"):
+    return f"{model} · {name}"
+
+
+def set_status(name, status):
+    """name's herdr status, not between turns."""
+    return chain(set_flags(name, between_turns=False),
+                 lambda snap: a_session(snap, name)["herdr"].update(status=status))
+
+
+def no_agents(snap):
+    for team in snap["teams"]:
+        for session in team["sessions"]:
+            session["agents"] = []
+
+
+def set_queue(**fields):
+    return lambda snap: snap["builds"]["queue"].update(fields)
+
+
+def set_builds(queue, warms=()):
+    return lambda snap: snap.update(builds={"queue": queue(), "warms": list(warms), "largest": [], "procs": {}})
+
+
+def unknown_empty_queue():
+    return {**render_empty_queue(), "state": "?"}
+
+
+def header_cases():
+    return [
+        case("header counts and clock", None, 0,
+             order=("CODETEAM DECK", "1 UP", "2 HALTED", "1 LANES WORKING", "▲ 2 ALERTS", hhmm(NOW)),
+             colours=(("UP", "green bold"), ("HALTED", "salmon bold"), ("LANES", "blue bold"),
+                      ("ALERTS", "amber bold"))),
+        case("header team filter and source errors", None, 0, tweak=lambda snap: snap.update(errors=["ps failed"]),
+             team_filter="alpha", order=(hhmm(NOW), "team alpha", "1 source errors"),
+             colours=(("team alpha", "blue"), ("1 source errors", "salmon"))),
+        case("legend", None, 1, order=("■ orc", "■ designer", "■ guard", "■ lane", "■ crew", "● working",
+                                       "◐ between turns", "○ idle", "✓ done", "■ blocked"),
+             colours=(("■ orc", "coral"), ("■ designer", "purple"), ("■ guard", "teal"), ("■ lane", "blue"),
+                      ("■ crew", "dim"))),
+        case("blank row under the legend", None, 2, regex=r"^\s*$"),
+        case("every name at 80", None, None, width=80, cursor=1,
+             has=("Orc-Alpha", "Coord-a", "Coord-b", "Kong", "agents · ")),
+        *(case(f"{title} box at 80", title, width=80, cursor=1)
+          for title in ("FLEET", A3, B1, "halted", focus("Coord-a"), BUILDS, LOG, "DISK", "ALERTS")),
+        case("agents panel", None, None, cursor=1, all_agents=True, has=("agents · ",)),
+        case("no agents, no agents panel", None, None, tweak=no_agents, cursor=1, all_agents=True,
+             absent=("agents · ",)),
+    ]
+
+
+def fleet_cases():
+    return [
+        case("fleet cells", FLEET3, has=("● alpha", "1/2", "✉2", "7/h", "■ beta", "down", "loop off", "■ gamma",
+                                         "halted", "✉3", "300G free", "all beating")),
+        case("fleet all beating", FLEET3, 0, colours=(("all beating", "green"),)),
+        case("fleet up and down cells", FLEET3, 1,
+             colours=(("● alpha", "green"), ("alpha", "bold"), ("■ beta", "salmon"))),
+        case("fleet halted cell", FLEET3, 2, colours=(("halted", "salmon"),)),
+        case("fleet mail on a halted team", FLEET3, 3, colours=(("✉3", "amber"),)),
+        case("fleet late loop", FLEET3, 0, tweak=set_team("alpha", heartbeat_age_s=90), absent=("all beating",),
+             colours=(("alpha", "salmon", "loops"),)),
+        case("fleet free under 50 GB", FLEET3, 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
+        case("fleet free unknown", FLEET3, 0, tweak=set_volume(None), regex=r"\?G? free"),
+        case("fleet lanes over the cap", FLEET3, "3/2", tweak=set_team("alpha", lanes_running=3),
+             colours=(("3/2", "salmon"),)),
+        case("fleet up teams first", FLEET3, 1, order=("alpha", "beta", "gamma")),
+        case("fleet by sessions running", FLEET3, 1, tweak=set_team("beta", state="up", running=5),
+             order=("beta", "alpha", "gamma")),
+        case("fleet title one team", "FLEET", 0, team_filter="alpha", has=("FLEET · 1 team ",), absent=("1 teams",)),
+        case("fleet title three teams", "FLEET", 0, has=("FLEET · 3 teams ",)),
+    ]
+
+
+def team_cases():
+    from codeteam2.deck.render import sparkline
+    spark = sparkline(render_messages()["hourly"])
+    badges = (("child done", chain(set_flags("Orc-Alpha", waiting_on_finished_child=True, typing=True),
+                                   set_session("Orc-Alpha", draft_since=NOW - 5)),
+               " child done ", "salmon bold", ("typing",)),
+              ("held", chain(set_flags("Orc-Alpha", held=True),
+                             set_mail("Orc-Alpha", waiting=2, held=2, oldest_waiting_s=300)),
+               "held 2", "salmon", ("✉2",)),
+              ("api error", chain(set_flags("Orc-Alpha", api_error=True),
+                                  set_session("Orc-Alpha", api_error="overloaded", idle_exit_in_s=18000)),
+               "api error", "amber", ("exit",)),
+              ("mail", set_mail("Orc-Alpha", waiting=1, held=0, oldest_waiting_s=120), "✉1 2m", "amber", ()),
+              ("exit", set_session("Orc-Alpha", idle_exit_in_s=18000), "exit 5h", "faint", ()))
+    return [
+        case("team title", A3, 0, order=(A3, "● up · loop 5s"), colours=(("● up", "green"),)),
+        case("team not up", B1, 0, colours=(("down", "salmon", "session"),)),
+        case("team late loop", A3, 0, tweak=set_team("alpha", heartbeat_age_s=90), coloured=("salmon",)),
+        case("team unknown loop", A3, 0, tweak=set_team("alpha", heartbeat_age_s=None), has=("loop ?",)),
+        case("team lanes mail cost", A3, 1, order=("1/2 lanes", "✉ 2", "$9.60 today"),
+             colours=(("✉ 2", "amber"), ("$9.60", "coral"))),
+        case("team unknown cost", B1, 1, regex=r"\$?\? today"),
+        # The first count is zero, a faint dot; the second is the first bar.
+        case("team sparkline", A3, 2, order=("24h ", spark, "7/h"), colours=((spark[1:], "blue"),)),
+        case("team no messages", B1, 2, has=("24h ?",)),
+        case("row between turns", A3, "Orc-Alpha", order=("◐", "Orc-Alpha", "10m", "42%", "$3.20"),
+             colours=(("◐", "sky"),)),
+        case("row blocked", A3, "Coord-a", order=("■", "Coord-a", "3m", "85%", "$3.20", "blocked"),
+             colours=(("■", "salmon"), ("blocked", "salmon bold")), absent=("held",)),
+        case("row idle", A3, "Coord-b", order=("○", "Coord-b", "1m", "60%", "$3.20", "typing"),
+             colours=(("○", "dim"), ("typing", "amber")), absent=("api error", "exit")),
+        case("row unknown state", B1, "Kong", colours=(("?", "amber"),)),
+        *(case(f"row {status}", A3, "Orc-Alpha", tweak=set_status("Orc-Alpha", status), order=(glyph, "Orc-Alpha"),
+               colours=((glyph, colour),))
+          for status, glyph, colour in (("working", "●", "green"), ("done", "✓", "green"), ("absent", "·", "faint"))),
+        *(case(f"badge {name}", A3, "Orc-Alpha", tweak=tweak, has=(badge,), colours=((badge, colours),),
+               absent=absent) for name, tweak, badge, colours, absent in badges),
+        case("cursor row", A3, "Coord-a", cursor=1, has=("▸",), colours=(("▸", "coral bold"), ("Coord-a", "bold"))),
+        case("one cursor mark", A3, cursor=1, count=("▸", 1)),
+        case("no cursor mark in another box", B1, cursor=1, count=("▸", 0)),
+        *(case(f"no model on {name}'s row", box, name, absent=MODEL_WORDS)
+          for box, name in ((A3, "Orc-Alpha"), (A3, "Coord-a"), (A3, "Coord-b"), (B1, "Kong"))),
+        *(case(f"role colour of {name}", box, name, cursor=2, colours=((name, colour),),
+               not_regex=r"\b(orc|lane|guard)\b")
+          for box, name, colour in ((A3, "Orc-Alpha", "coral"), (A3, "Coord-a", "blue"), (B1, "Kong", "teal"))),
+        case("crew role colour", A3, "Coord-b", tweak=set_session("Coord-b", role="builder"),
+             colours=(("Coord-b", "dim"),)),
+    ]
+
+
+def halted_cases():
+    return [
+        case("halted title", "halted", 0, colours=(("halted", "dim bold"),)),
+        case("halted down team", "halted", "beta", order=("■ beta", "down", "loop off never started"),
+             colours=(("■", "salmon"),)),
+        case("halted halted team", "halted", "gamma", order=("■ gamma", "halted", "loop off 2h14m", "✉ 3 waiting"),
+             colours=(("✉ 3 waiting", "amber"),)),
+        case("halted no up team", "halted", absent=("alpha",)),
+    ]
+
+
+def focus_cases():
+    orc, lane, idle, kong = focus("Orc-Alpha"), focus("Coord-a"), focus("Coord-b", "Sonnet 4.6"), focus("Kong", "?")
+    haiku = set_session("Orc-Alpha", model="claude-haiku-4-5-20251001")
+    return [
+        case("focus orc caption", orc, 0, cursor=0, order=("Orc-Alpha", "◐ between 10m"),
+             colours=(("╭", "coral"), ("Opus 5.5", "coral bold"))),
+        case("focus orc body", orc, cursor=0, has=("effort ▮▮▮▯▯ high", "flags none")),
+        case("focus orc role", orc, "role orc", cursor=0, has=("role orc · alpha",),
+             colours=(("orc", "coral", "role "),)),
+        case("focus orc ctx", orc, "ctx", cursor=0, order=("ctx", "42%", "420k/1.0M", "⟲2")),
+        case("focus orc cost", orc, "session", cursor=0, order=("$3.20 session", "$10.10 seat today")),
+        case("focus orc cache", orc, "cache", cursor=0, order=("◆ warm", "20m left", "hit 90%"),
+             colours=(("◆", "purple"),)),
+        case("focus orc mail", orc, "mail", cursor=0, order=("✉ 0 waiting", "↓4 today", "oldest –")),
+        case("focus blocked caption", lane, 0, cursor=1, has=("■ blocked 3m",)),
+        case("focus blocked body", lane, cursor=1, has=("role lane · alpha",)),
+        case("focus blocked ctx", lane, "ctx", cursor=1, has=("85%",)),
+        case("focus held mail", lane, "mail", cursor=1, order=("✉ 2 waiting", "↓4 today", "oldest 5m", "held 2"),
+             colours=(("held 2", "salmon bold"),)),
+        case("focus blocked flags", lane, "flags", cursor=1, has=("blocked 3m",)),
+        case("focus idle caption", idle, 0, cursor=2, has=("○ idle 1m",)),
+        case("focus idle body", idle, cursor=2, has=("effort ▮▮▮▮▮ max", "◇ cold", "$10.10+ seat today", "⟲2+")),
+        case("focus idle flags", idle, "flags", cursor=2, order=("typing", "api error", "exit 5h")),
+        case("focus unknown effort", kong, cursor=3, has=("effort ▯▯▯▯▯ ?",)),
+        case("focus unknown role", kong, "role guard", cursor=3, has=("role guard · beta",),
+             colours=(("guard", "teal", "role "),)),
+        case("focus unknown ctx", kong, "ctx", cursor=3, has=("?",)),
+        case("focus unknown cost", kong, "session", cursor=3, has=("?",)),
+        case("focus short model name", "haiku-4-5-20 · Orc-Alpha", tweak=haiku),
+        case("no claude- prefix", None, None, tweak=haiku, absent=("claude-",)),
+        case("not expanded, no detail", None, None, cursor=0, absent=("render.py",)),
+        case("expanded with nothing recent", None, None, cursor=2, expanded={"alpha/b"}, has=("nothing recent",)),
+        case("expanded away from the cursor", None, None, cursor=1, expanded={"alpha/orc"}, absent=("render.py",)),
+    ]
+
+
+def log_cases():
+    beta_v1 = set_team("beta", state="v1")
+    return [
+        case("log title", LOG, 0, order=(LOG, "↓9", "held 2", "queued 2", "bcast 1"),
+             colours=(("held 2", "salmon"),)),
+        case("log message", LOG, "REQUEST", order=(hhmm(NOW - 60, secs=True), "Orc-Alpha", "→", "Coord-a", "REQUEST"),
+             regex=r"→\s*Coord-a",
+             colours=((hhmm(NOW - 60, secs=True), "faint"), ("Orc-Alpha", "coral"), ("Coord-a", "blue"),
+                      ("REQUEST", "amber bold"))),
+        case("log stranger", LOG, "Stranger", order=("Stranger", "→", "all", "NOTE"),
+             colours=(("Stranger", "dim"), ("NOTE", "purple"))),
+        case("log top senders", LOG, "from", order=("from", "Orc-Alpha 5", "Coord-a 3")),
+        case("log top recipients", LOG, "Coord-a 4", order=("to", "Coord-a 4")),
+        case("log follows the cursor", "log · beta", "messages ?", cursor=3, colours=(("messages ?", "amber"),)),
+        case("one log", None, None, cursor=3, absent=(LOG,)),
+        case("an up team's log beside a v1 team", LOG, tweak=beta_v1, cursor=0),
+        case("a v1 team has no log", None, None, tweak=beta_v1, cursor=3, absent=("log · ",)),
+    ]
+
+
+def disk_and_alert_cases():
+    return [
+        case("disk title", "DISK", 0, order=("DISK", "300G free", "10m ago"), colours=(("DISK", "blue bold"),)),
+        case("disk teams largest first", "DISK", order=("gamma", "95.0G", "alpha", "80.0G")),
+        case("disk largest team bar", "DISK", "gamma", has=("▕" + "█" * 12 + "▏",)),
+        case("disk build output over the line", "DISK", "cargo-target 12.0G", has=("40.0G",),
+             colours=(("cargo-target 12.0G", "salmon"),)),
+        case("disk build output under the line", "DISK", "target 2.0G", has=("6.0G",),
+             uncoloured=(("target 2.0G", "salmon"),)),
+        case("disk largest build folders", "DISK", "largest", order=("largest", "12.0G", "cargo-target"),
+             colours=(("largest", "dim"),)),
+        case("disk free under 50 GB", "DISK", 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
+        case("alerts title", "ALERTS", 0, has=("newest first",), colours=(("╭", "amber"),)),
+        case("alert warning", "ALERTS", "build output",
+             order=("▲", hhmm(NOW - 60), "alpha", "/t/alpha/wt build output 12.0 GB"),
+             colours=(("▲", "amber"), (hhmm(NOW - 60), "faint"), ("alpha", "dim"), ("/t/alpha", "amber"))),
+        case("alert red kind", "ALERTS", "blocked for 3 min", order=("▲", hhmm(NOW - 180), "alpha", "Coord-a blocked"),
+             colours=(("▲", "salmon"), ("Coord-a blocked", "salmon"))),
+        case("alerts newest first", "ALERTS", order=("build output", "blocked for 3 min")),
+    ]
+
+
+def builds_screen_cases():
+    title_rows = [case(f"BUILDS title, {unknown} unreadable, queue {state}", BUILDS, 0, width=80,
+                       tweak=set_queue(unknown=unknown, state=state), order=(BUILDS, "6 jobs"),
+                       colours=(("╭", "green"),), has=("queue ?",) if state == "?" else (),
+                       absent=("unreadable",) if state == "?" else ("unreadable", "queue ?"))
+                  for unknown in (1, 0, 7) for state in ("ok", "?")]
+    return title_rows + [
+        case("queue ? beside a warm", BUILDS, 0, width=80, tweak=set_builds(unknown_empty_queue, [WARM]),
+             has=("queue ?",), colours=(("queue ?", "amber"),)),
+        case("queue ? alone, no box", None, None, width=80, tweak=set_builds(unknown_empty_queue),
+             absent=("BUILDS",)),
+        *(case(f"no {word} in BUILDS at {width}", BUILDS, width=width, lower=True, absent=(word,))
+          for width in (80, 120) for word in ("load", "broken", "unreadable")),
+        case("hold uncut at 120", BUILDS, "#1 alpha · Coord-b", order=("#1 alpha · Coord-b", "held warm", "wait 3m")),
+        case("pid gone uncut at 120", BUILDS, "● alpha · Coord-b", has=("pid gone",)),
+    ]
+
+
+def broadcast_cases():
+    team = "alpha · 2 sessions"
+    return [
+        case("fleet mail apart from broadcasts", "FLEET", tweak=broadcasts, regex=r"✉2(?!\d)", has=("◎287",),
+             absent=("✉289",)),
+        case("team mail apart from broadcasts", team, "lanes", tweak=broadcasts, regex=r"✉ 2(?!\d)",
+             order=("lanes", "✉ 2", "◎ 287", "today"), absent=("289",)),
+        case("badge mail with its age", team, "Sess-A", tweak=broadcasts, has=("✉2 5m",)),
+        case("badge broadcasts only", team, "Sess-B", tweak=broadcasts, has=("◎12",), absent=("✉",)),
+        case("focus mail and broadcasts", focus("Sess-B"), tweak=broadcasts, cursor=1,
+             has=("✉ 0 waiting", "◎ 12 broadcasts")),
+    ]
+
+
+def fitting_screens():
+    """(label, snapshot maker, width, render kwargs, checks) for every screen that must fit its width; checks names
+    what else holds: every box whole, FLEET and ALERTS present, the broadcast ring in FLEET."""
+    views = ({}, {"cursor": 1, "expanded": {"alpha/a", "alpha/orc"}}, {"cursor": 3, "all_agents": True})
+    for label, snap in (("render", render_snapshot), ("tall", tall_snapshot)):
+        for width in (30, 80, 120, 180, 240):
+            for view in views:
+                yield label, snap, width, view, {"boxes", "fleet"}
+    for width in (1, 10, 20, 29):
+        for height in (None, 8):
+            yield "tall", tall_snapshot, width, {"cursor": 5, "height": height}, set()
+    sparse = {"teams": [{"name": "t", "sessions": [{"name": "Coord-a", "herdr": {}}]}]}
+    for label, snap in (("sparse", sparse), ("no teams", {"teams": []}), ("empty", {})):
+        for width in (30, 80, 120, 180):
+            for height in (None, 10):
+                yield label, lambda snap=snap: copy.deepcopy(snap), width, {"height": height}, set()
+    for width in sorted({30, 80, 120, 180, *BUDGET_WIDTHS}):
+        for cursor in (0, 1):
+            yield "moot", broadcast_snapshot, width, {"cursor": cursor}, {"boxes", "ring"}
+
+
 class RenderTests(RenderCase):
-    """render.py: widths, boxes, the header, legend and key line, the golden file, sparkline."""
+    """render.py: the screen tables, every screen's width, the golden file, the key line, sparkline."""
 
-    def test_no_row_is_wider_than_the_screen_and_every_box_is_intact(self):
-        views = ({}, {"cursor": 1, "expanded": {"alpha/a", "alpha/orc"}}, {"cursor": 3, "all_agents": True})
-        for name, snap in (("render", render_snapshot()), ("tall", tall_snapshot())):
-            for width in (30, 80, 120, 180, 240):
-                for view in views:
-                    with self.subTest(snap=name, width=width, view=view):
-                        texts = self.texts(snap, width, **view)
-                        self.assertEqual([t for t in texts if len(t) > width], [])
-                        self.assertEqual(broken_boxes(texts), [])
-                        find_box(texts, "FLEET")
-                        find_box(texts, "ALERTS")
+    def test_each_screen_row_shows_its_facts_and_colours(self):
+        self.check_cases(header_cases() + fleet_cases() + team_cases() + halted_cases() + focus_cases()
+                         + log_cases() + disk_and_alert_cases() + builds_screen_cases() + broadcast_cases())
 
-    def test_below_30_columns_nothing_raises_and_no_row_is_wider(self):
-        for width in (1, 10, 20, 29):
-            for height in (None, 8):
-                with self.subTest(width=width, height=height):
-                    texts = self.texts(tall_snapshot(), width, cursor=5, height=height)
-                    self.assertEqual([t for t in texts if len(t) > width], [])
-
-    def test_every_session_name_and_every_box_title_shows_at_80(self):
-        text = self.screen(width=80, cursor=1)
-        for name in ("Orc-Alpha", "Coord-a", "Coord-b", "Kong"):
-            self.assertIn(name, text)
-        texts = self.texts(width=80, cursor=1)
-        for title in ("FLEET", "alpha · 3 sessions", "beta · 1 session", "halted", "Opus 5.5 · Coord-a",
-                      "BUILDS · queue", "log · alpha", "DISK", "ALERTS"):
-            find_box(texts, title)
-        self.assertIn("agents · ", text)
-
-    def test_blocked_and_held_segments_are_salmon(self):
-        salmon = "".join(colour_text(row, "salmon") for row in self.rows(cursor=1))
-        self.assertIn("blocked", salmon)
-        self.assertIn("held", salmon)
+    def test_every_screen_fits_its_width(self):
+        for label, snap, width, view, checks in fitting_screens():
+            with self.subTest(snap=label, width=width, view=view):
+                rows = self.r.render(snap(), width, **view)
+                self.assertIsInstance(rows, list)
+                texts = [row_text(row) for row in rows]
+                self.assertEqual([t for t in texts if len(t) > width], [])
+                if "boxes" in checks:
+                    self.assertEqual(broken_boxes(texts), [])
+                if "fleet" in checks:
+                    find_box(texts, "FLEET")
+                    find_box(texts, "ALERTS")
+                if "ring" in checks:
+                    self.assertIn("◎287", "\n".join(box_bodies(texts, "FLEET")))
 
     def test_a_failed_source_shows_a_question_mark(self):
         healthy = copy.deepcopy(self.snap)
@@ -164,23 +421,12 @@ class RenderTests(RenderCase):
         a_session(healthy, "Kong")["herdr"]["status"] = "idle"
         self.assertGreater(self.screen().count("?"), self.screen(healthy).count("?"))
 
-    def test_a_panel_with_nothing_to_show_takes_no_rows(self):
-        bare = copy.deepcopy(self.snap)
-        for team in bare["teams"]:
-            for session in team["sessions"]:
-                session["agents"] = []
-        self.assertIn("agents · ", self.screen(cursor=1, all_agents=True))
-        self.assertNotIn("agents · ", self.screen(bare, cursor=1, all_agents=True))
-
-    def test_a_sparse_snapshot_renders_without_raising(self):
-        sparse = {"teams": [{"name": "t", "sessions": [{"name": "Coord-a", "herdr": {}}]}]}
-        for snap in (sparse, {"teams": []}, {}):
-            for width in (30, 80, 120, 180):
-                for height in (None, 10):
-                    with self.subTest(snap=snap, width=width, height=height):
-                        rows = self.r.render(snap, width, height=height)
-                        self.assertIsInstance(rows, list)
-                        self.assertEqual([r for r in rows if len(row_text(r)) > width], [])
+    def test_fleet_cells_wrap_onto_more_rows_when_they_do_not_fit(self):
+        box = self.box(self.rows(width=30), "FLEET")
+        text = "\n".join(entry[1] for entry in box)
+        for name in ("alpha", "beta", "gamma"):
+            self.assertIn(name, text)
+        self.assertGreater(len(box), 5, text)
 
     def test_sparkline_has_one_character_per_count_and_a_zero_is_a_dot(self):
         for counts in ([], [0] * 24, [1, 5, 9], list(range(24)), ["x", None, 3]):
@@ -197,245 +443,14 @@ class RenderTests(RenderCase):
         got = "\n".join(row_text(row) for row in self.r.render(render_snapshot(), 120)) + "\n"
         self.assertEqual(got, GOLDEN.read_text(encoding="utf-8"))
 
-    def test_the_header_counts_up_halted_lanes_and_alerts_with_the_clock(self):
-        row = self.rows()[0]
-        self.assertInOrder(row_text(row), "CODETEAM DECK", "1 UP", "2 HALTED", "1 LANES WORKING", "▲ 2 ALERTS",
-                           hhmm(NOW))
-        for word, colour in (("UP", "green"), ("HALTED", "salmon"), ("LANES", "blue"), ("ALERTS", "amber")):
-            self.assertWord(colour_of(row, word), colour, word)
-            self.assertWord(colour_of(row, word), "bold", word)
-
-    def test_the_header_names_the_team_filter_and_the_source_errors(self):
-        snap = copy.deepcopy(self.snap)
-        snap["errors"] = ["ps failed"]
-        row = self.rows(snap, team_filter="alpha")[0]
-        self.assertInOrder(row_text(row), hhmm(NOW), "team alpha", "1 source errors")
-        self.assertWord(colour_of(row, "team alpha"), "blue", "team")
-        self.assertWord(colour_of(row, "1 source errors"), "salmon", "errors")
-
-    def test_the_legend_keys_the_roles_by_colour_then_the_state_glyphs_then_a_blank_row(self):
-        rows = self.rows()
-        legend = rows[1]
-        self.assertInOrder(row_text(legend), "■ orc", "■ designer", "■ guard", "■ lane", "■ crew", "● working",
-                           "◐ between turns", "○ idle", "✓ done", "■ blocked")
-        for role, colour in (("orc", "coral"), ("designer", "purple"), ("guard", "teal"), ("lane", "blue"),
-                             ("crew", "dim")):
-            self.assertWord(colour_of(legend, f"■ {role}"), colour, role)
-        self.assertEqual(row_text(rows[2]).strip(), "")
-
     def test_the_key_line_is_the_last_row_centred(self):
         last = self.texts()[-1]
         self.assertEqual(last.strip(), KEY_LINE)
         self.assertLessEqual(abs(len(last) - len(last.lstrip()) - (120 - len(KEY_LINE)) // 2), 1, last)
 
 
-class RenderFleetTests(RenderCase):
-    """The FLEET box: one cell per team, the free space and the loops."""
-
-    def test_each_team_has_a_cell_with_its_state_lanes_and_mail(self):
-        text = self.box_text(self.rows(), "FLEET · 3 teams")
-        for fact in ("● alpha", "1/2", "✉2", "7/h", "■ beta", "down", "loop off", "■ gamma", "halted", "✉3",
-                     "300G free", "all beating"):
-            self.assertIn(fact, text)
-
-    def test_the_cell_colours(self):
-        box = self.box(self.rows(), "FLEET · 3 teams")
-        top, x0 = box[0][0], box[0][2]
-        self.assertWord(colour_of(top, "all beating", x0), "green", "all beating")
-        first, second, third = (entry[0] for entry in box[1:4])
-        self.assertWord(colour_of(first, "● alpha", x0), "green", "up dot")
-        self.assertWord(colour_of(first, "alpha", x0), "bold", "up name")
-        self.assertWord(colour_of(first, "■ beta", x0), "salmon", "down glyph")
-        self.assertWord(colour_of(second, "halted", x0), "salmon", "halted")
-        self.assertWord(colour_of(third, "✉3", x0), "amber", "mail waiting on a halted team")
-
-    def test_a_late_loop_is_named_in_salmon_instead_of_all_beating(self):
-        snap = copy.deepcopy(self.snap)
-        a_team(snap, "alpha")["heartbeat_age_s"] = 90
-        top = self.box(self.rows(snap), "FLEET · 3 teams")[0]
-        self.assertNotIn("all beating", top[1])
-        self.assertWord(colour_of(top[0], "alpha", top[1].index("loops") + top[2]), "salmon", "late loop")
-
-    def test_low_or_unknown_free_space(self):
-        snap = copy.deepcopy(self.snap)
-        snap["volume"]["free_gb"] = 30.0
-        top = self.box(self.rows(snap), "FLEET · 3 teams")[0]
-        self.assertWord(colour_of(top[0], "30", top[2]), "salmon", "free < 50 GB")
-        snap["volume"]["free_gb"] = None
-        self.assertRegex(self.box(self.rows(snap), "FLEET · 3 teams")[0][1], r"\?G? free")
-
-    def test_lanes_over_the_cap_are_salmon(self):
-        snap = copy.deepcopy(self.snap)
-        a_team(snap, "alpha")["lanes_running"] = 3
-        row, text, x0 = self.line(self.box(self.rows(snap), "FLEET · 3 teams"), "3/2")
-        self.assertWord(colour_of(row, "3/2", x0), "salmon", "over cap")
-
-    def test_up_teams_come_first_by_sessions_running_then_the_rest_in_snapshot_order(self):
-        names = self.box(self.rows(), "FLEET · 3 teams")[1][1]
-        self.assertLess(names.index("alpha"), names.index("beta"))
-        self.assertLess(names.index("beta"), names.index("gamma"))
-        snap = copy.deepcopy(self.snap)
-        a_team(snap, "beta").update(state="up", running=5)
-        names = self.box(self.rows(snap), "FLEET · 3 teams")[1][1]
-        self.assertLess(names.index("beta"), names.index("alpha"))
-        self.assertLess(names.index("alpha"), names.index("gamma"))
-
-    def test_cells_wrap_onto_more_rows_when_they_do_not_fit(self):
-        box = self.box(self.rows(width=30), "FLEET")
-        text = "\n".join(entry[1] for entry in box)
-        for name in ("alpha", "beta", "gamma"):
-            self.assertIn(name, text)
-        self.assertGreater(len(box), 5, text)
-
-
-class RenderTeamBoxTests(RenderCase):
-    """A team box: title, lanes, mail and cost, the sparkline, and one short row per session."""
-
-    def test_the_title_shows_the_name_the_sessions_and_the_loop(self):
-        row, text, x0 = self.box(self.rows(), "alpha · 3 sessions")[0]
-        self.assertInOrder(text, "alpha · 3 sessions", "● up · loop 5s")
-        self.assertWord(colour_of(row, "● up", x0), "green", "up")
-
-    def test_a_team_that_is_not_up_shows_its_state_in_salmon(self):
-        row, text, x0 = self.box(self.rows(), "beta · 1 session")[0]
-        self.assertWord(colour_of(row, "down", x0 + text.index("session")), "salmon", "down")
-
-    def test_a_late_loop_is_salmon_and_an_unknown_one_a_question_mark(self):
-        snap = copy.deepcopy(self.snap)
-        a_team(snap, "alpha")["heartbeat_age_s"] = 90
-        row, text, x0 = self.box(self.rows(snap), "alpha · 3 sessions")[0]
-        self.assertTrue(colour_text(row, "salmon").strip(), text)
-        a_team(snap, "alpha")["heartbeat_age_s"] = None
-        self.assertIn("loop ?", self.box(self.rows(snap), "alpha · 3 sessions")[0][1])
-
-    def test_line_one_shows_lanes_mail_and_the_cost_today(self):
-        row, text, x0 = self.box(self.rows(), "alpha · 3 sessions")[1]
-        self.assertInOrder(text, "1/2 lanes", "✉ 2", "$9.60 today")
-        self.assertWord(colour_of(row, "✉ 2", x0), "amber", "mail")
-        self.assertWord(colour_of(row, "$9.60", x0), "coral", "cost")
-        self.assertRegex(self.box(self.rows(), "beta · 1 session")[1][1], r"\$?\? today")
-
-    def test_line_two_shows_the_24h_sparkline_and_the_last_hour(self):
-        row, text, x0 = self.box(self.rows(), "alpha · 3 sessions")[2]
-        spark = self.r.sparkline(render_messages()["hourly"])
-        self.assertInOrder(text, "24h ", spark, "7/h")
-        # The first count is zero, a faint dot; the second is the first bar.
-        self.assertWord(colour_of(row, spark[1:], x0), "blue", "sparkline")
-        self.assertIn("24h ?", self.box(self.rows(), "beta · 1 session")[2][1])
-
-    def test_a_session_row_shows_glyph_name_age_context_cost_and_one_badge(self):
-        box = self.box(self.rows(), "alpha · 3 sessions")
-        cases = {"Orc-Alpha": ("◐", "sky", ("10m", "42%", "$3.20")),
-                 "Coord-a": ("■", "salmon", ("3m", "85%", "$3.20", "blocked")),
-                 "Coord-b": ("○", "dim", ("1m", "60%", "$3.20", "typing"))}
-        for name, (glyph, colour, facts) in cases.items():
-            row, text, x0 = self.line(box, name)
-            self.assertInOrder(text, glyph, name, *facts)
-            self.assertWord(colour_of(row, glyph, x0), colour, name)
-        row, text, x0 = self.line(self.box(self.rows(), "beta · 1 session"), "Kong")
-        self.assertWord(colour_of(row, "?", x0), "amber", "unknown state")
-
-    def test_working_done_and_ended_glyphs(self):
-        for status, glyph, colour in (("working", "●", "green"), ("done", "✓", "green"), ("absent", "·", "faint")):
-            snap = copy.deepcopy(self.snap)
-            orc = a_session(snap, "Orc-Alpha")
-            orc["herdr"]["status"] = status
-            orc["flags"]["between_turns"] = False
-            row, text, x0 = self.line(self.box(self.rows(snap), "alpha · 3 sessions"), "Orc-Alpha")
-            self.assertLess(text.index(glyph), text.index("Orc-Alpha"), status)
-            self.assertWord(colour_of(row, glyph, x0), colour, status)
-
-    def test_one_badge_the_first_that_applies(self):
-        def child_done(s):
-            s["flags"].update(waiting_on_finished_child=True, typing=True)
-            s["draft_since"] = NOW - 5
-
-        def held(s):
-            s["flags"]["held"] = True
-            s["mail"].update(waiting=2, held=2, oldest_waiting_s=300)
-
-        def api_error(s):
-            s["flags"]["api_error"] = True
-            s.update(api_error="overloaded", idle_exit_in_s=18000)
-
-        def mail(s):
-            s["mail"].update(waiting=1, held=0, oldest_waiting_s=120)
-
-        def idle_exit(s):
-            s["idle_exit_in_s"] = 18000
-
-        cases = (("child done", child_done, " child done ", ("salmon", "bold"), ("typing",)),
-                 ("held", held, "held 2", ("salmon",), ("✉2",)),
-                 ("api error", api_error, "api error", ("amber",), ("exit",)),
-                 ("mail", mail, "✉1 2m", ("amber",), ()),
-                 ("exit", idle_exit, "exit 5h", ("faint",), ()))
-        for name, change, badge, colours, absent in cases:
-            with self.subTest(name):
-                snap = copy.deepcopy(self.snap)
-                change(a_session(snap, "Orc-Alpha"))
-                row, text, x0 = self.line(self.box(self.rows(snap), "alpha · 3 sessions"), "Orc-Alpha")
-                self.assertIn(badge, text)
-                for colour in colours:
-                    self.assertWord(colour_of(row, badge, x0), colour, name)
-                for other in absent:
-                    self.assertNotIn(other, text)
-        box = self.box(self.rows(), "alpha · 3 sessions")
-        row, text, x0 = self.line(box, "Coord-a")
-        self.assertWord(colour_of(row, "blocked", x0), "salmon", "blocked")
-        self.assertWord(colour_of(row, "blocked", x0), "bold", "blocked")
-        self.assertNotIn("held", text)
-        row, text, x0 = self.line(box, "Coord-b")
-        self.assertWord(colour_of(row, "typing", x0), "amber", "typing")
-        self.assertNotIn("api error", text)
-        self.assertNotIn("exit", text)
-
-    def test_the_cursor_row_is_marked_and_its_name_bold(self):
-        rows = self.rows(cursor=1)
-        box = self.box(rows, "alpha · 3 sessions")
-        row, text, x0 = self.line(box, "Coord-a")
-        self.assertIn("▸", text)
-        self.assertWord(colour_of(row, "▸", x0), "coral", "cursor")
-        self.assertWord(colour_of(row, "▸", x0), "bold", "cursor")
-        self.assertWord(colour_of(row, "Coord-a", x0), "bold", "cursor name")
-        others = [t for _, t, _ in box if "▸" in t] + [t for _, t, _ in self.box(rows, "beta · 1 session") if "▸" in t]
-        self.assertEqual(len(others), 1, others)
-
-    def test_a_session_row_has_no_model_effort_or_cache(self):
-        for box_title, names in (("alpha · 3 sessions", ("Orc-Alpha", "Coord-a", "Coord-b")),
-                                 ("beta · 1 session", ("Kong",))):
-            box = self.box(self.rows(), box_title)
-            for name in names:
-                text = self.line(box, name)[1]
-                for word in ("Opus", "Sonnet", "opus", "sonnet", "high", "max", "◆", "◇", "cache", "warm", "cold"):
-                    self.assertNotIn(word, text, name)
-
-    def test_the_role_is_the_name_colour_not_a_word_in_the_row(self):
-        for box_title, name, colour in (("alpha · 3 sessions", "Orc-Alpha", "coral"),
-                                        ("alpha · 3 sessions", "Coord-a", "blue"),
-                                        ("beta · 1 session", "Kong", "teal")):
-            row, text, x0 = self.line(self.box(self.rows(cursor=2), box_title), name)
-            self.assertWord(colour_of(row, name, x0), colour, name)
-            self.assertNotRegex(text, r"\b(orc|lane|guard)\b")
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Coord-b")["role"] = "builder"
-        row, text, x0 = self.line(self.box(self.rows(snap), "alpha · 3 sessions"), "Coord-b")
-        self.assertWord(colour_of(row, "Coord-b", x0), "dim", "crew")
-
-
 class RenderHaltedTests(RenderCase):
-    """The halted box: one line per team that is not up."""
-
-    def test_each_team_that_is_not_up_has_a_line(self):
-        box = self.box(self.rows(), "halted")
-        self.assertWord(colour_of(box[0][0], "halted", box[0][2]), "dim", "title")
-        self.assertWord(colour_of(box[0][0], "halted", box[0][2]), "bold", "title")
-        row, text, x0 = self.line(box, "beta")
-        self.assertInOrder(text, "■ beta", "down", "loop off never started")
-        self.assertWord(colour_of(row, "■", x0), "salmon", "glyph")
-        row, text, x0 = self.line(box, "gamma")
-        self.assertInOrder(text, "■ gamma", "halted", "loop off 2h14m", "✉ 3 waiting")
-        self.assertWord(colour_of(row, "✉ 3 waiting", x0), "amber", "mail")
-        self.assertNotIn("alpha", "\n".join(t for _, t, _ in box))
+    """A halted team with sessions: no box, no visible sessions, never under the cursor."""
 
     def halted_with_sessions(self):
         """render_snapshot with HALTED gamma holding two sessions, one with a subagent (Q-21)."""
@@ -481,53 +496,7 @@ class RenderHaltedTests(RenderCase):
 
 
 class RenderFocusTests(RenderCase):
-    """The focus box: the cursor's session, every SPEC-deck per-session field."""
-
-    def focus(self, name, model="Opus 5.5", **kwargs):
-        rows = self.rows(cursor=CURSOR[name], **kwargs)
-        return rows, self.box(rows, f"{model} · {name}")
-
-    def test_an_orc_between_turns(self):
-        rows, box = self.focus("Orc-Alpha")
-        top, text, x0 = box[0]
-        self.assertWord(colour_at(top, x0), "coral", "border")
-        self.assertWord(colour_of(top, "Opus 5.5", x0), "coral", "title")
-        self.assertWord(colour_of(top, "Opus 5.5", x0), "bold", "title")
-        self.assertInOrder(text, "Orc-Alpha", "◐ between 10m")
-        body = "\n".join(t for _, t, _ in box)
-        self.assertIn("effort ▮▮▮▯▯ high", body)
-        row, line, x = self.line(box, "role orc")
-        self.assertIn("role orc · alpha", line)
-        self.assertWord(colour_of(row, "orc", x + line.index("role ")), "coral", "role")
-        self.assertInOrder(self.line(box, "ctx")[1], "ctx", "42%", "420k/1.0M", "⟲2")
-        self.assertInOrder(self.line(box, "session")[1], "$3.20 session", "$10.10 seat today")
-        row, line, x = self.line(box, "cache")
-        self.assertInOrder(line, "◆ warm", "20m left", "hit 90%")
-        self.assertWord(colour_of(row, "◆", x), "purple", "warm cache")
-        self.assertInOrder(self.line(box, "mail")[1], "✉ 0 waiting", "↓4 today", "oldest –")
-        self.assertIn("flags none", body)
-
-    def test_a_blocked_lane_with_held_mail(self):
-        rows, box = self.focus("Coord-a")
-        self.assertIn("■ blocked 3m", box[0][1])
-        body = "\n".join(t for _, t, _ in box)
-        self.assertIn("role lane · alpha", body)
-        self.assertIn("85%", self.line(box, "ctx")[1])
-        row, line, x = self.line(box, "mail")
-        self.assertInOrder(line, "✉ 2 waiting", "↓4 today", "oldest 5m", "held 2")
-        self.assertWord(colour_of(row, "held 2", x), "salmon", "held")
-        self.assertWord(colour_of(row, "held 2", x), "bold", "held")
-        self.assertIn("blocked 3m", self.line(box, "flags")[1])
-
-    def test_an_idle_lane_typing_with_an_api_error_and_an_idle_exit(self):
-        rows, box = self.focus("Coord-b", model="Sonnet 4.6")
-        self.assertIn("○ idle 1m", box[0][1])
-        body = "\n".join(t for _, t, _ in box)
-        self.assertIn("effort ▮▮▮▮▮ max", body)
-        self.assertIn("◇ cold", body)
-        self.assertIn("$10.10+ seat today", body)
-        self.assertIn("⟲2+", body)
-        self.assertInOrder(self.line(box, "flags")[1], "typing", "api error", "exit 5h")
+    """The focus box: every flag whole, and the expanded detail in the right column."""
 
     def test_every_flag_and_held_mail_show_whole_in_the_focus_box(self):
         snap = copy.deepcopy(self.snap)
@@ -543,23 +512,6 @@ class RenderFocusTests(RenderCase):
                 self.assertTrue(found, f"{word!r} not in the focus box: {body}")
                 self.assertNotIn("…", found[0], word)
 
-    def test_unknown_fields_show_a_question_mark(self):
-        rows, box = self.focus("Kong", model="?")
-        body = "\n".join(t for _, t, _ in box)
-        self.assertIn("effort ▯▯▯▯▯ ?", body)
-        row, line, x = self.line(box, "role guard")
-        self.assertIn("role guard · beta", line)
-        self.assertWord(colour_of(row, "guard", x + line.index("role ")), "teal", "role")
-        self.assertIn("?", self.line(box, "ctx")[1])
-        self.assertIn("?", self.line(box, "session")[1])
-
-    def test_a_model_name_is_shortened(self):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha")["model"] = "claude-haiku-4-5-20251001"
-        texts = self.texts(snap)
-        find_box(texts, "haiku-4-5-20 · Orc-Alpha")
-        self.assertNotIn("claude-", "\n".join(texts))
-
     def test_expanded_adds_the_recent_tools_and_messages(self):
         right = [t[LEFT_120 + 1:] for t in self.texts(cursor=0, expanded={"alpha/orc"})]
         tool = [t for t in right if "tool" in t and "render.py" in t]
@@ -568,11 +520,6 @@ class RenderFocusTests(RenderCase):
         msg = [t for t in right if "msg" in t and "look again" in t]
         self.assertEqual(len(msg), 1, right)
         self.assertInOrder(msg[0], "msg", "→", hhmm(NOW - 120), "Coord-a", "REQUEST", "look again")
-        self.assertNotIn("render.py", self.screen(cursor=0))
-        self.assertIn("nothing recent", self.screen(cursor=2, expanded={"alpha/b"}))
-
-    def test_an_expanded_id_away_from_the_cursor_has_no_effect(self):
-        self.assertNotIn("render.py", self.screen(cursor=1, expanded={"alpha/orc"}))
 
 
 class RenderAgentsTests(RenderCase):
@@ -769,83 +716,9 @@ class RenderAgentsCutTests(RenderCase):
                     self.assertEqual([t for t in column if _MORE_ROW.match(t)], [])
 
 
-class RenderLogTests(RenderCase):
-    """The log box: the cursor's team's last messages."""
-
-    def test_the_title_and_the_counts_at_its_right(self):
-        row, text, x0 = self.box(self.rows(), "log · alpha")[0]
-        self.assertInOrder(text, "log · alpha", "↓9", "held 2", "queued 2", "bcast 1")
-        self.assertWord(colour_of(row, "held 2", x0), "salmon", "held")
-
-    def test_a_message_row_shows_time_sender_recipient_and_kind(self):
-        row, text, x0 = self.line(self.box(self.rows(), "log · alpha"), "REQUEST")
-        self.assertInOrder(text, hhmm(NOW - 60, secs=True), "Orc-Alpha", "→", "Coord-a", "REQUEST")
-        self.assertRegex(text, r"→\s*Coord-a")
-        self.assertWord(colour_of(row, hhmm(NOW - 60, secs=True), x0), "faint", "time")
-        self.assertWord(colour_of(row, "Orc-Alpha", x0), "coral", "sender")
-        self.assertWord(colour_of(row, "Coord-a", x0), "blue", "recipient")
-        self.assertWord(colour_of(row, "REQUEST", x0), "amber", "kind")
-        self.assertWord(colour_of(row, "REQUEST", x0), "bold", "kind")
-
-    def test_a_name_that_is_not_a_session_of_the_team_is_dim(self):
-        row, text, x0 = self.line(self.box(self.rows(), "log · alpha"), "Stranger")
-        self.assertInOrder(text, "Stranger", "→", "all", "NOTE")
-        self.assertWord(colour_of(row, "Stranger", x0), "dim", "sender")
-        self.assertWord(colour_of(row, "NOTE", x0), "purple", "kind")
-
-    def test_the_top_senders_and_recipients(self):
-        box = self.box(self.rows(), "log · alpha")
-        self.assertInOrder(self.line(box, "from")[1], "from", "Orc-Alpha 5", "Coord-a 3")
-        self.assertInOrder(self.line(box, "Coord-a 4")[1], "to", "Coord-a 4")
-
-    def test_the_log_follows_the_cursors_team(self):
-        texts = self.texts(cursor=3)
-        rows = self.rows(cursor=3)
-        row, text, x0 = self.line(self.box(rows, "log · beta"), "messages ?")
-        self.assertWord(colour_of(row, "messages ?", x0), "amber", "unknown messages")
-        self.assertNotIn("log · alpha", "\n".join(texts))
-
-    def test_a_v1_team_has_no_log(self):
-        snap = copy.deepcopy(self.snap)
-        a_team(snap, "beta")["state"] = "v1"
-        find_box(self.texts(snap, cursor=0), "log · alpha")
-        self.assertNotIn("log · ", self.screen(snap, cursor=3))
-
 
 class RenderDiskTests(RenderCase):
-    """The DISK box: teams largest first, their worktrees with build parts, and the largest build folders."""
-
-    def test_the_title_and_the_free_space_and_scan_age(self):
-        row, text, x0 = self.box(self.rows(), "DISK")[0]
-        self.assertInOrder(text, "DISK", "300G free", "10m ago")
-        self.assertWord(colour_of(row, "DISK", x0), "blue", "title")
-        self.assertWord(colour_of(row, "DISK", x0), "bold", "title")
-
-    def test_teams_largest_first_with_their_size(self):
-        box = self.box(self.rows(), "DISK")
-        text = "\n".join(t for _, t, _ in box)
-        self.assertInOrder(text, "gamma", "95.0G", "alpha", "80.0G")
-        self.assertIn("▕" + "█" * 12 + "▏", self.line(box, "gamma")[1])
-
-    def test_worktrees_with_their_parts_and_build_output_over_the_line_is_salmon(self):
-        box = self.box(self.rows(), "DISK")
-        row, text, x0 = self.line(box, "cargo-target 12.0G")
-        self.assertIn("40.0G", text)
-        self.assertWord(colour_of(row, "cargo-target 12.0G", x0), "salmon", "over the line")
-        row, text, x0 = self.line(box, "target 2.0G")
-        self.assertIn("6.0G", text)
-        self.assertFalse(has(colour_of(row, "target 2.0G", x0), "salmon"), text)
-
-    def test_the_largest_build_folders_move_here_dim(self):
-        row, text, x0 = self.line(self.box(self.rows(), "DISK"), "largest")
-        self.assertInOrder(text, "largest", "12.0G", "cargo-target")
-        self.assertWord(colour_of(row, "largest", x0), "dim", "largest")
-
-    def test_low_free_space_is_salmon(self):
-        snap = copy.deepcopy(self.snap)
-        snap["volume"]["free_gb"] = 30.0
-        row, text, x0 = self.box(self.rows(snap), "DISK")[0]
-        self.assertWord(colour_of(row, "30", x0), "salmon", "free < 50 GB")
+    """The DISK box's build parts: whole, largest first, wrapped onto their worktree's rows."""
 
     def test_every_build_part_shows_whole_largest_first_on_its_worktrees_rows_at_every_width(self):
         # Rework 3, T1: together the six parts are far wider than any body, so they wrap onto continuation rows.
@@ -873,23 +746,6 @@ class RenderAlertsTests(RenderCase):
     def log(self, n):
         return [{"key": f"over_cap:t{i}:cap", "kind": "over_cap", "team": f"t{i}", "session": None,
                  "text": f"alert number {i}", "since": NOW - i} for i in range(n)]
-
-    def test_each_alert_line_and_the_box_colours(self):
-        box = self.box(self.rows(), "ALERTS")
-        top, text, x0 = box[0]
-        self.assertIn("newest first", text)
-        self.assertWord(colour_at(top, x0), "amber", "border")
-        row, line, x = self.line(box, "build output")
-        self.assertInOrder(line, "▲", hhmm(NOW - 60), "alpha", "/t/alpha/wt build output 12.0 GB")
-        self.assertWord(colour_of(row, "▲", x), "amber", "warning")
-        self.assertWord(colour_of(row, hhmm(NOW - 60), x), "faint", "time")
-        self.assertWord(colour_of(row, "alpha", x), "dim", "team")
-        self.assertWord(colour_of(row, "/t/alpha", x), "amber", "text")
-        row, line, x = self.line(box, "blocked for 3 min")
-        self.assertInOrder(line, "▲", hhmm(NOW - 180), "alpha", "Coord-a blocked")
-        self.assertWord(colour_of(row, "▲", x), "salmon", "red kind")
-        self.assertWord(colour_of(row, "Coord-a blocked", x), "salmon", "red kind text")
-        self.assertLess(box.index(self.line(box, "build output")), box.index(self.line(box, "blocked for 3 min")))
 
     def test_with_a_height_at_most_alert_rows_and_the_rest_counted(self):
         box = self.box(self.rows(alert_log=self.log(9), height=40), "ALERTS")
@@ -1258,23 +1114,26 @@ class RenderMiddleTests(RenderCase):
 class RenderDrawTests(RenderCase):
     """palette() and _placements(): what draw puts on the screen, without curses."""
 
-    WORDS_256 = {"coral": 173, "purple": 183, "teal": 80, "blue": 111, "green": 114, "sky": 117, "amber": 221,
-                 "salmon": 210, "dim": 243, "edge": 241, "faint": 238}
-
     def test_palette_256_gives_the_xterm_numbers(self):
+        words = {"coral": 173, "purple": 183, "teal": 80, "blue": 111, "green": 114, "sky": 117, "amber": 221,
+                 "salmon": 210, "dim": 243, "edge": 241, "faint": 238, "orange": 215, "pulse2": 72, "pulse3": 65}
         got = self.r.palette(256)
-        self.assertEqual({word: got.get(word) for word in self.WORDS_256}, self.WORDS_256)
+        self.assertEqual({word: got.get(word) for word in words}, words)
 
     def test_palette_under_256_gives_the_16_colour_fallback(self):
         import curses
         fallback = {"coral": curses.COLOR_RED, "purple": curses.COLOR_MAGENTA, "teal": curses.COLOR_CYAN,
                     "blue": curses.COLOR_BLUE, "green": curses.COLOR_GREEN, "sky": curses.COLOR_CYAN,
                     "amber": curses.COLOR_YELLOW, "salmon": curses.COLOR_RED}
-        for colours in (8, 16):
-            got = self.r.palette(colours)
-            self.assertEqual({word: got.get(word) for word in fallback}, fallback, colours)
-            for grey in ("dim", "edge", "faint"):
-                self.assertNotIn(got.get(grey), (243, 241, 238), (colours, grey))
+        for colours, extra in ((8, {}), (16, {"orange": curses.COLOR_YELLOW, "pulse2": curses.COLOR_GREEN})):
+            with self.subTest(colours=colours):
+                want = fallback | extra
+                got = self.r.palette(colours)
+                self.assertEqual({word: got.get(word) for word in want}, want)
+                for grey in ("dim", "edge", "faint"):
+                    self.assertNotIn(got.get(grey), (243, 241, 238), grey)
+                if colours == 16:
+                    self.assertEqual(got["pulse3"], got["dim"])
 
     def covered(self, placements, y):
         return {x + n for py, x, text, _ in placements if py == y for n in range(len(text))}
@@ -1313,61 +1172,154 @@ class NoLoadRunner(dict):
         return super().get(key, default)
 
 
-class BuildsPanelTests(RenderCase):
-    """render.py's BUILDS box. _builds gives the body rows (no border, no width); the title and its right side come
-    from render()."""
+F_RUN, D_RUN2, D_RUN = (re.compile(rf"{ticket}\s*$") for ticket in ("f-run", "d-run2", "d-run"))
+D_Q1, D_Q2, D_Q3 = (re.compile(rf"d-q{n}\s*$") for n in (1, 2, 3))
 
-    WARM = {"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}
-    LARGEST = {"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}
+
+def panel(queue, warms=(), largest=()):
+    return {"queue": queue, "warms": list(warms), "largest": list(largest), "procs": {}}
+
+
+def live(**fields):
+    """The empty queue with a live runner: the box shows, with no job, wait or warm under it."""
+    return {**render_empty_queue(), "runner": render_runner(**fields)}
+
+
+def changed(queue, name, change):
+    """queue with change applied to its class `name`."""
+    change(queue_class(queue, name))
+    return queue
+
+
+def one_running(**fields):
+    running = render_job("f-run", "full", "running", session="Coord-a", **fields)
+    return {**render_empty_queue(), "classes": [render_class("full", 1, [running])]}
+
+
+def junk_jobs():
+    queue = render_queue()
+    queue_class(queue, "full")["running"].insert(0, "junk")
+    queue_class(queue, "dev")["queued"].insert(0, 7)
+    return queue
+
+
+def builds_runner_cases():
+    stale = {**render_empty_queue(), "runner": render_runner(state="stale", beat_age_s=125)}
+    unknown = ((dict(used=None), "?/6"), (dict(budget=None), "3/?"), (dict(swap=None), "swap ?"))
+    return [
+        case("live runner budget and swap", line="budget", builds=panel(render_queue()),
+             has=("budget ▕███   ▏ 3/6", "swap ▕██▌  ▏ 50%")),
+        case("live runner, no load reading", builds=panel(render_queue()), lower=True, absent=("load",)),
+        *(case(f"unknown {changes}", line="budget", builds=panel(live(**changes)), has=(shown,), absent=("nan",))
+          for changes, shown in unknown),
+        case("every runner number unknown", line="budget",
+             builds=panel(live(used=None, budget=None, swap=None, swap_max=None)), has=("?/?", "swap ?"),
+             absent=("nan",)),
+        case("stale runner", line="no live runner", builds=panel(stale, [WARM]),
+             has=("no live runner (last beat 2m ago)",), colours=(("no live runner", "amber"),)),
+        case("stale runner, no numbers", builds=panel(stale, [WARM]), absent=("budget",)),
+        *(case(f"{state} runner", line="no live runner", absent=("last beat",), colours=(("no live runner", "amber"),),
+               builds=panel({**render_empty_queue(), "runner": render_runner(state=state)}, [WARM]))
+          for state in ("none", "?")),
+        *(case(f"no teams row for a {state} runner", has=("no live runner",), absent=("teams", "moot"),
+               builds=panel(live(state=state, teams={"moot": {"running": 8, "waiting": 3}}), [WARM]))
+          for state in ("stale", "none", "?")),
+        *(row for runner in ("junk", None, [1, 2], 7) for row in (
+            case(f"runner {runner!r}, queued rows still render", line=D_Q1,
+                 builds=panel({**render_queue(), "runner": runner}), has=("#1 alpha · Coord-b",)),
+            case(f"runner {runner!r} is no live runner", builds=panel({**render_queue(), "runner": runner}),
+                 has=("no live runner",)))),
+    ]
+
+
+def builds_job_cases():
+    six_hours = {**render_empty_queue(), "classes": [render_class("full", 1, n=3, median_s=120.0, max_s=600.0,
+                                                                  window_h=6),
+                                                     render_class("pre", 2, broken=1, window_h=6)]}
+    return [
+        *(case(f"counts without broken {broken}", line="running", exact="■ 3 running   ■ 3 queued",
+               builds=panel(changed(render_queue(), "pre", lambda c, n=broken: c.update(broken=n))))
+          for broken in (1, 0, 7)),
+        case("running longest first", builds=panel(render_queue()), before=(F_RUN, D_RUN2, D_RUN)),
+        case("running row", line=F_RUN, builds=panel(render_queue()),
+             order=("●", "alpha · Coord-a", "10:00", "run", "cost 4.0", "f-run"), colours=(("cost 4.0", "dim"),)),
+        case("running slot whose pid is gone", line=D_RUN, builds=panel(render_queue()),
+             order=("●", "alpha · Coord-b", "pid gone", "1:00", "slot", "cost 1.0", "d-run"),
+             colours=(("pid gone", "salmon"),)),
+        case("live pid", line=F_RUN, builds=panel(render_queue()), absent=("pid gone",)),
+        case("pid alive unknown", line=D_RUN, absent=("pid gone",), builds=panel(changed(
+            render_queue(), "dev", lambda c: c["running"][0].update(pid_alive=None)))),
+        *(case(f"cost {cost}", line=F_RUN, has=(shown,), builds=panel(one_running(
+            started=NOW - 600, pid=4242, cost=cost, running_s=600, pid_alive=True)))
+          for cost, shown in ((0.0, "cost 0.0"), (None, "cost ?"))),
+        case("no kind", line=F_RUN, builds=panel(one_running(kind=None, running_s=60)),
+             order=("alpha · Coord-a", "1:00", "?")),
+        case("queued in the order given", builds=panel(render_queue()), before=(D_Q1, D_Q2, D_Q3)),
+        case("queued with a hold", line=D_Q1, builds=panel(render_queue()),
+             order=("#1 alpha · Coord-b", "held warm", "wait 3m", f"start {hhmm(NOW + 1800)}", "d-q1"),
+             colours=(("held warm", "amber"),)),
+        case("queued without a start", line=D_Q2, builds=panel(render_queue()),
+             order=("#2 alpha · Orc-Alpha", "wait 1m", "start ?", "d-q2"), colours=(("wait ", "dim"),),
+             absent=("held",)),
+        case("queued without a position", line=D_Q3, builds=panel(render_queue()),
+             order=("#? alpha · Coord-c", "wait 50s", "start ?", "d-q3")),
+        case("waits per class", line=re.compile(r"waits \d+h ·"), builds=panel(render_queue()),
+             has=("waits 24h · full · 3 · med 2m · max 10m",), colours=(("waits", "dim"),)),
+        case("waits over a shorter window", builds=panel(six_hours),
+             has=("waits 6h · full · 3 · med 2m · max 10m",), absent=("· pre ·",)),
+        case("no broken row", builds=panel(render_queue()), absent=("× pre broken 1",)),
+        case("warm row", line="warm held", builds=panel({}, [WARM]), order=("warm", "held", "1m", "wt2"),
+             colours=(("warm", "dim"),)),
+        case("no largest row", builds=panel(render_queue(), largest=[LARGEST]), absent=("largest",)),
+        case("junk jobs skipped", line=F_RUN, builds=panel(junk_jobs()), order=("alpha · Coord-a", "10:00"),
+             before=(D_Q1, D_Q2)),
+        case("junk classes skipped", line=F_RUN, builds=panel({**render_queue(),
+                                                               "classes": ["junk", None, *render_queue()["classes"]]})),
+        case("no slot names", builds=render_snapshot()["builds"],
+             absent=("slot0", "slot1", "slot2", "slot3", "slots")),
+    ]
+
+
+def builds_shown_cases():
+    return [
+        case("broken jobs alone", empty=True,
+             builds=panel(changed(render_empty_queue(), "pre", lambda c: c.update(broken=1)))),
+        case("an unreadable file alone", empty=True, builds=panel({**render_empty_queue(), "unknown": 1})),
+        *(case(f"nothing active, queue {state}", empty=True, builds=panel({**render_empty_queue(), "state": state}))
+          for state in ("ok", "?")),
+        case("a warm alone", empty=False, builds=panel(render_empty_queue(), [WARM])),
+        case("a largest row alone", empty=True, builds=panel(render_empty_queue(), largest=[LARGEST])),
+        case("the old list shape", empty=True, builds=panel([{"pid": 555, "since": NOW - 30, "waiting_s": 30}])),
+        case("no queue", empty=True, builds=panel(None)),
+    ]
+
+
+class BuildsPanelTests(RenderCase):
+    """render.py's BUILDS box. _builds gives the body rows (no border, no width), before render fits them to the box
+    and drops what does not fit, so its rows are checked whole here; the title and its right side come from render()
+    (builds_screen_cases)."""
 
     def setUp(self):
         super().setUp()
         self.queue = render_queue()
 
-    def panel(self, queue, warms=(), largest=()):
-        return self.r._builds({"queue": queue, "warms": list(warms), "largest": list(largest), "procs": {}})
-
-    def live(self, **fields):
-        """The empty queue with a live runner: the box shows, with no job, wait or warm under it."""
-        return {**render_empty_queue(), "runner": render_runner(**fields)}
-
-    def row(self, rows, pattern):
-        """The one row whose text matches pattern."""
-        found = [row for row in rows if re.search(pattern, row_text(row))]
-        self.assertEqual(len(found), 1, f"rows matching {pattern!r}: {[row_text(r) for r in rows]}")
-        return found[0]
-
-    def text(self, rows):
-        return "\n".join(row_text(row) for row in rows)
-
-    def title(self, builds, width=80):
-        snap = copy.deepcopy(self.snap)
-        snap["builds"] = builds
-        rows = self.rows(snap, width)
-        return self.box(rows, "BUILDS · queue")
+    def test_each_builds_row_shows_its_facts_and_colours(self):
+        self.check_cases(builds_runner_cases() + builds_job_cases() + builds_shown_cases())
 
     def test_strip_is_running_then_queued_without_broken(self):
-        strip = self.panel(self.queue)[0]
+        strip = self.r._builds(panel(self.queue))[0]
         self.assertEqual(row_text(strip), "█" * 6)
         colours = [colour_at(strip, n) for n in range(6)]
         self.assertEqual([has(c, "green") for c in colours], [True] * 3 + [False] * 3)
         self.assertEqual([has(c, "faint") for c in colours], [False] * 3 + [True] * 3)
         self.assertFalse(any(has(c, "salmon") for c in colours))
 
-    def test_counts_row_omits_any_broken_count(self):
-        for broken in (1, 0, 7):
-            with self.subTest(broken=broken):
-                queue = copy.deepcopy(self.queue)
-                queue_class(queue, "pre")["broken"] = broken
-                row = self.row(self.panel(queue), "running")
-                self.assertEqual(row_text(row), "■ 3 running   ■ 3 queued")
-
     def test_teamslot_terminal_row_is_after_runner_and_busiest_first(self):
-        queue = self.live(teams={"zeta": {"running": 1, "waiting": 2},
-                                 "tessera": {"running": 1, "waiting": 0},
-                                 "moot": {"running": 8, "waiting": 3},
-                                 "alpha": {"running": 1, "waiting": 2}})
-        rows = self.panel(queue)
+        queue = live(teams={"zeta": {"running": 1, "waiting": 2},
+                            "tessera": {"running": 1, "waiting": 0},
+                            "moot": {"running": 8, "waiting": 3},
+                            "alpha": {"running": 1, "waiting": 2}})
+        rows = self.r._builds(panel(queue))
         texts = [row_text(row) for row in rows]
         runner = next(i for i, text in enumerate(texts) if "budget" in text)
         self.assertEqual(texts[runner + 1], "teams  moot 8 run 3 wait  alpha 1 run 2 wait  "
@@ -1377,40 +1329,15 @@ class BuildsPanelTests(RenderCase):
         self.assertIn("teams  moot 8 run 3 wait  alpha 1 run 2 wait  zeta 1 run 2 wait  tessera 1 run 0 wait",
                       "\n".join(row_text(row) for row in box))
 
-    def test_teamslot_terminal_omits_row_for_nonlive_runner(self):
-        for state in ("stale", "none", "?"):
-            with self.subTest(state=state):
-                queue = self.live(state=state, teams={"moot": {"running": 8, "waiting": 3}})
-                rows = self.panel(queue, warms=[self.WARM])
-                self.assertIn("no live runner", self.text(rows))
-                self.assertNotIn("teams", self.text(rows))
-                self.assertNotIn("moot", self.text(rows))
-
-    def test_a_live_runner_shows_budget_and_swap_and_no_load_reading(self):
-        rows = self.panel(self.queue)
-        row = row_text(self.row(rows, "budget"))
-        self.assertIn("budget ▕███   ▏ 3/6", row)
-        self.assertIn("swap ▕██▌  ▏ 50%", row)
-        self.assertNotIn("load", self.text(rows).lower())
-
-    def test_a_runner_number_that_is_none_prints_a_question_mark_and_never_nan(self):
-        for changes, shown in (({"used": None}, "?/6"), ({"budget": None}, "3/?"), ({"swap": None}, "swap ?")):
-            row = row_text(self.row(self.panel(self.live(**changes)), "budget"))
-            self.assertIn(shown, row, changes)
-            self.assertNotIn("nan", row)
-        row = row_text(self.row(self.panel(self.live(used=None, budget=None, swap=None, swap_max=None)), "budget"))
-        self.assertIn("?/?", row)
-        self.assertIn("swap ?", row)
-        self.assertNotIn("nan", row)
-
     def test_the_swap_bar_is_salmon_only_while_the_swap_hold_is_set_and_swap_is_known(self):
-        def salmon_after_swap(**fields):
-            row = self.row(self.panel(self.live(**fields)), "budget")
-            at = row_text(row).index("swap")
-            return any(has(colour_at(row, n), "salmon") for n in range(at, len(row_text(row))))
-        self.assertTrue(salmon_after_swap(swap_hold=True))
-        self.assertFalse(salmon_after_swap(swap_hold=False))
-        self.assertFalse(salmon_after_swap(swap_hold=True, swap=None))
+        for fields, salmon in ((dict(swap_hold=True), True), (dict(swap_hold=False), False),
+                               (dict(swap_hold=True, swap=None), False)):
+            with self.subTest(**fields):
+                rows = self.r._builds(panel(live(**fields)))
+                row = rows[self.pick([(r, row_text(r), 0) for r in rows], "budget")]
+                at = row_text(row).index("swap")
+                self.assertEqual(any(has(colour_at(row, n), "salmon") for n in range(at, len(row_text(row)))),
+                                 salmon)
 
     def test_a_runner_without_load_fields_renders_and_they_are_never_read(self):
         bare = {k: v for k, v in render_runner().items() if k not in ("load", "load_max", "load_hold")}
@@ -1418,175 +1345,10 @@ class BuildsPanelTests(RenderCase):
         for runner in (bare, nones, NoLoadRunner(bare), NoLoadRunner(render_runner())):
             with self.subTest(runner=dict(runner)):
                 queue = {**self.queue, "runner": runner}
-                self.assertIn("budget", self.text(self.panel(queue)))
+                self.assertIn("budget", "\n".join(row_text(row) for row in self.r._builds(panel(queue))))
                 snap = copy.deepcopy(self.snap)
                 snap["builds"]["queue"] = queue
                 self.assertIn("BUILDS", "\n".join(row_text(r) for r in self.r.render(snap, 120)))
-
-    def test_no_load_anywhere_in_the_builds_box(self):
-        for width in (80, 120):
-            text = "\n".join(t for _, t, _ in self.title(render_snapshot()["builds"], width))
-            self.assertNotIn("load", text.lower(), width)
-
-    def test_a_stale_runner_says_so_in_amber_with_its_age_and_no_numbers(self):
-        queue = {**render_empty_queue(), "runner": render_runner(state="stale", beat_age_s=125)}
-        rows = self.panel(queue, warms=[self.WARM])
-        row = self.row(rows, "no live runner")
-        self.assertIn("no live runner (last beat 2m ago)", row_text(row))
-        self.assertWord(colour_of(row, "no live runner"), "amber", "stale")
-        self.assertNotIn("budget", self.text(rows))
-
-    def test_a_runner_that_is_none_or_unreadable_says_no_live_runner_in_amber(self):
-        for state in ("none", "?"):
-            row = self.row(self.panel({**render_empty_queue(), "runner": render_runner(state=state)},
-                                      warms=[self.WARM]), "no live runner")
-            self.assertNotIn("last beat", row_text(row), state)
-            self.assertWord(colour_of(row, "no live runner"), "amber", state)
-
-    def test_title_counts_jobs_without_unreadable(self):
-        for unknown in (1, 0, 7):
-            for state in ("ok", "?"):
-                with self.subTest(unknown=unknown, state=state):
-                    builds = render_snapshot()["builds"]
-                    builds["queue"].update(unknown=unknown, state=state)
-                    row, text, x0 = self.title(builds)[0]
-                    self.assertInOrder(text, "BUILDS · queue", "6 jobs")
-                    self.assertWord(colour_at(row, x0), "green", "border")
-                    self.assertEqual("queue ?" in text, state == "?")
-                    self.assertNotIn("unreadable", text)
-
-    def test_broken_jobs_alone_show_no_box(self):
-        queue = render_empty_queue()
-        queue_class(queue, "pre")["broken"] = 1
-        self.assertEqual(self.panel(queue), [])
-
-    def test_neither_broken_nor_unreadable_appears_in_the_box_at_80_or_120(self):
-        for width in (80, 120):
-            for word in ("broken", "unreadable"):
-                with self.subTest(width=width, word=word):
-                    text = "\n".join(t for _, t, _ in self.title(render_snapshot()["builds"], width))
-                    self.assertNotIn(word, text.lower())
-
-    def test_an_unreadable_file_alone_shows_no_box(self):
-        self.assertEqual(self.panel({**render_empty_queue(), "unknown": 1}), [])
-
-    def test_queue_question_mark_shows_on_the_title_only_when_the_box_shows_for_another_reason(self):
-        empty = {**render_empty_queue(), "state": "?"}
-        row, text, x0 = self.title({"queue": empty, "warms": [self.WARM], "largest": [], "procs": {}})[0]
-        self.assertIn("queue ?", text)
-        self.assertWord(colour_of(row, "queue ?", x0), "amber", "queue ?")
-        snap = copy.deepcopy(self.snap)
-        snap["builds"] = {"queue": empty, "warms": [], "largest": [], "procs": {}}
-        self.assertNotIn("BUILDS", self.screen(snap, 80))
-
-    def test_running_jobs_longest_first_with_session_timer_kind_cost_and_worktree_last(self):
-        rows = self.panel(self.queue)
-        full, dev2, slot = (self.row(rows, p) for p in (r"f-run\s*$", r"d-run2\s*$", r"d-run\s*$"))
-        self.assertLess(rows.index(full), rows.index(dev2))
-        self.assertLess(rows.index(dev2), rows.index(slot))
-        self.assertInOrder(row_text(full), "●", "alpha · Coord-a", "10:00", "run", "cost 4.0", "f-run")
-        self.assertInOrder(row_text(slot), "●", "alpha · Coord-b", "pid gone", "1:00", "slot", "cost 1.0", "d-run")
-        self.assertWord(colour_of(full, "cost 4.0"), "dim", "cost")
-
-    def test_a_cost_of_zero_prints_zero_and_an_unknown_cost_a_question_mark(self):
-        for cost, shown in ((0.0, "cost 0.0"), (None, "cost ?")):
-            running = render_job("f-run", "full", "running", session="Coord-a", started=NOW - 600, pid=4242,
-                                 cost=cost, running_s=600, pid_alive=True)
-            queue = {**render_empty_queue(), "classes": [render_class("full", 1, [running])]}
-            self.assertIn(shown, row_text(self.row(self.panel(queue), r"f-run\s*$")), cost)
-
-    def test_a_job_with_no_kind_shows_a_question_mark(self):
-        running = render_job("f-run", "full", "running", kind=None, session="Coord-a", running_s=60)
-        queue = {**render_empty_queue(), "classes": [render_class("full", 1, [running])]}
-        self.assertInOrder(row_text(self.row(self.panel(queue), r"f-run\s*$")), "alpha · Coord-a", "1:00", "?")
-
-    def test_pid_gone_is_salmon_only_when_pid_alive_is_false(self):
-        rows = self.panel(self.queue)
-        self.assertWord(colour_of(self.row(rows, r"d-run\s*$"), "pid gone"), "salmon", "pid gone")
-        self.assertNotIn("pid gone", row_text(self.row(rows, r"f-run\s*$")))
-        unknown = copy.deepcopy(self.queue)
-        queue_class(unknown, "dev")["running"][0]["pid_alive"] = None
-        self.assertNotIn("pid gone", row_text(self.row(self.panel(unknown), r"d-run\s*$")))
-
-    def test_queued_jobs_in_the_order_given_with_position_wait_start_and_worktree(self):
-        rows = self.panel(self.queue)
-        first, second, third = (self.row(rows, p) for p in (r"d-q1\s*$", r"d-q2\s*$", r"d-q3\s*$"))
-        self.assertLess(rows.index(first), rows.index(second))
-        self.assertLess(rows.index(second), rows.index(third))
-        self.assertInOrder(row_text(first), "#1 alpha · Coord-b", "held warm", "wait 3m",
-                           f"start {hhmm(NOW + 1800)}", "d-q1")
-        self.assertInOrder(row_text(second), "#2 alpha · Orc-Alpha", "wait 1m", "start ?", "d-q2")
-        self.assertInOrder(row_text(third), "#? alpha · Coord-c", "wait 50s", "start ?", "d-q3")
-        self.assertWord(colour_of(second, "wait "), "dim", "queued row")
-
-    def test_a_queued_hold_shows_in_amber_and_nothing_when_unset(self):
-        rows = self.panel(self.queue)
-        self.assertWord(colour_of(self.row(rows, r"d-q1\s*$"), "held warm"), "amber", "hold")
-        self.assertNotIn("held", row_text(self.row(rows, r"d-q2\s*$")))
-
-    def test_at_120_the_queued_hold_and_pid_gone_show_uncut_in_the_box(self):
-        box = self.box(self.rows(), "BUILDS · queue")
-        self.assertInOrder(self.line(box, "#1 alpha · Coord-b")[1], "#1 alpha · Coord-b", "held warm", "wait 3m")
-        self.assertIn("pid gone", self.line(box, "● alpha · Coord-b")[1])
-
-    def test_waits_per_class_with_waits_name_the_window(self):
-        rows = self.panel(self.queue)
-        row = self.row(rows, r"waits \d+h ·")
-        self.assertIn("waits 24h · full · 3 · med 2m · max 10m", row_text(row))
-        self.assertWord(colour_of(row, "waits"), "dim", "waits")
-        queue = {**render_empty_queue(),
-                 "classes": [render_class("full", 1, n=3, median_s=120.0, max_s=600.0, window_h=6),
-                             render_class("pre", 2, broken=1, window_h=6)]}
-        text = self.text(self.panel(queue))
-        self.assertIn("waits 6h · full · 3 · med 2m · max 10m", text)
-        self.assertNotIn("· pre ·", text)
-
-    def test_no_broken_jobs_per_class_row(self):
-        self.assertNotIn("× pre broken 1", self.text(self.panel(self.queue)))
-
-    def test_warm_rows(self):
-        row = self.row(self.panel({}, warms=[self.WARM]), "warm held")
-        self.assertInOrder(row_text(row), "warm", "held", "1m", "wt2")
-        self.assertWord(colour_of(row, "warm"), "dim", "warm")
-
-    def test_the_box_is_empty_when_nothing_is_active_whatever_the_queue_state(self):
-        for state in ("ok", "?"):
-            self.assertEqual(self.panel({**render_empty_queue(), "state": state}), [], state)
-
-    def test_a_warm_alone_shows_the_box_and_a_largest_row_alone_does_not(self):
-        self.assertTrue(self.panel(render_empty_queue(), warms=[self.WARM]))
-        self.assertEqual(self.panel(render_empty_queue(), largest=[self.LARGEST]), [])
-        self.assertNotIn("largest", self.text(self.panel(self.queue, largest=[self.LARGEST])))
-
-    def test_a_queue_in_the_old_list_shape_is_read_as_empty(self):
-        self.assertEqual(self.panel([{"pid": 555, "since": NOW - 30, "waiting_s": 30}]), [])
-
-    def test_a_queue_that_is_none_renders_as_empty(self):
-        self.assertEqual(self.panel(None), [])
-
-    def test_a_job_entry_that_is_not_a_dict_is_skipped_and_the_rest_still_render(self):
-        queue = copy.deepcopy(self.queue)
-        queue_class(queue, "full")["running"].insert(0, "junk")
-        queue_class(queue, "dev")["queued"].insert(0, 7)
-        rows = self.panel(queue)
-        self.assertInOrder(row_text(self.row(rows, r"f-run\s*$")), "alpha · Coord-a", "10:00")
-        self.row(rows, r"d-q1\s*$")
-        self.row(rows, r"d-q2\s*$")
-
-    def test_a_runner_that_is_not_a_dict_never_raises_and_the_rest_renders(self):
-        for runner in ("junk", None, [1, 2], 7):
-            rows = self.panel({**self.queue, "runner": runner})
-            self.assertIn("#1 alpha · Coord-b", row_text(self.row(rows, r"d-q1\s*$")), repr(runner))
-            self.assertIn("no live runner", self.text(rows), repr(runner))
-
-    def test_a_class_that_is_not_a_dict_is_skipped_and_the_rest_still_render(self):
-        queue = {**self.queue, "classes": ["junk", None, *self.queue["classes"]]}
-        self.row(self.panel(queue), r"f-run\s*$")
-
-    def test_no_slot_number_or_slots_word_appears_in_the_builds_box(self):
-        text = self.text(self.r._builds(render_snapshot()["builds"]))
-        for name in ("slot0", "slot1", "slot2", "slot3", "slots"):
-            self.assertNotIn(name, text)
 
     def test_env_and_command_never_reach_the_screen_at_120_or_80_columns(self):
         snap = render_snapshot()
@@ -1851,22 +1613,9 @@ class RenderDiskEveryTeamTests(RenderCase):
         self.assertTrue([n for n in shown.values() if 0 < n < 40], shown)
 
 
-class RenderFleetTitleTests(RenderCase):
-    """deck-fixes item 5: the FLEET title counts teams in the singular for one."""
-
-    def test_one_team_is_1_team_and_three_are_3_teams(self):
-        texts = self.texts(team_filter="alpha")
-        top = texts[find_box(texts, "FLEET")[0]]
-        self.assertIn("FLEET · 1 team ", top)
-        self.assertNotIn("1 teams", top)
-        texts = self.texts()
-        self.assertIn("FLEET · 3 teams ", texts[find_box(texts, "FLEET")[0]])
-
-
-def broadcast_snapshot():
-    """The moot shape of item 6 on render_snapshot: alpha has 289 waiting, 287 of them broadcasts. Sess-A waits on
-    14, 12 of them broadcasts, its mail 5m old and its oldest message 2h30m; Sess-B waits on 12 broadcasts only."""
-    snap = render_snapshot()
+def broadcasts(snap):
+    """The moot shape of item 6: alpha has 289 waiting, 287 of them broadcasts. Sess-A waits on 14, 12 of them
+    broadcasts, its mail 5m old and its oldest message 2h30m; Sess-B waits on 12 broadcasts only."""
     alpha = a_team(snap, "alpha")
     alpha.update(mail_waiting=289, broadcasts_waiting=287)
     alpha["sessions"] = [
@@ -1876,40 +1625,16 @@ def broadcast_snapshot():
         render_session("alpha", "sb", "Sess-B", "lane",
                        mail={"waiting": 12, "broadcasts": 12, "held": 0, "delivered_today": 4,
                              "oldest_mail_s": None, "oldest_waiting_s": 9000})]
+
+
+def broadcast_snapshot():
+    snap = render_snapshot()
+    broadcasts(snap)
     return snap
 
 
 class RenderBroadcastTests(RenderCase):
-    """deck-fixes item 6, render half: undelivered broadcasts show as `◎n` apart from mail."""
-
-    def setUp(self):
-        super().setUp()
-        self.moot = broadcast_snapshot()
-
-    def test_fleet_shows_mail_without_the_broadcasts_and_the_broadcasts_as_a_ring(self):
-        fleet = self.box_text(self.rows(self.moot), "FLEET")
-        self.assertRegex(fleet, r"✉2(?!\d)")
-        self.assertIn("◎287", fleet)
-        self.assertNotIn("✉289", fleet)
-
-    def test_the_team_box_shows_mail_and_broadcasts_apart(self):
-        _, line, _ = self.line(self.box(self.rows(self.moot), "alpha · 2 sessions"), "lanes")
-        self.assertRegex(line, r"✉ 2(?!\d)")
-        self.assertInOrder(line, "lanes", "✉ 2", "◎ 287", "today")
-        self.assertNotIn("289", line)
-
-    def test_a_session_badge_is_its_mail_with_the_mail_age_or_else_its_broadcasts(self):
-        box = self.box(self.rows(self.moot), "alpha · 2 sessions")
-        _, line, _ = self.line(box, "Sess-A")
-        self.assertIn("✉2 5m", line)
-        _, line, _ = self.line(box, "Sess-B")
-        self.assertIn("◎12", line)
-        self.assertNotIn("✉", line)
-
-    def test_the_focus_box_shows_the_mail_count_and_the_broadcasts(self):
-        focus = self.box_text(self.rows(self.moot, cursor=1), "Opus 5.5 · Sess-B")
-        self.assertIn("✉ 0 waiting", focus)
-        self.assertIn("◎ 12 broadcasts", focus)
+    """deck-fixes item 6, render half: undelivered broadcasts show as `◎n` apart from mail (broadcast_cases)."""
 
     def test_a_snapshot_without_broadcast_fields_shows_no_ring(self):
         for width in sorted({30, 80, 120, 180, *BUDGET_WIDTHS}):
@@ -1917,15 +1642,6 @@ class RenderBroadcastTests(RenderCase):
                 with self.subTest(width=width, cursor=cursor):
                     screen = self.screen(width=width, cursor=cursor)
                     self.assertNotIn("◎", screen)
-
-    def test_the_moot_shape_keeps_every_row_within_the_width_and_every_box_whole(self):
-        for width in sorted({30, 80, 120, 180, *BUDGET_WIDTHS}):
-            for cursor in (0, 1):
-                with self.subTest(width=width, cursor=cursor):
-                    texts = self.texts(self.moot, width, cursor=cursor)
-                    self.assertEqual([t for t in texts if len(t) > width], [])
-                    self.assertEqual(broken_boxes(texts), [])
-                    self.assertIn("◎287", "\n".join(box_bodies(texts, "FLEET")))
 
 
 if __name__ == "__main__":
