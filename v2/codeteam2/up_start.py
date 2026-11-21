@@ -1,5 +1,5 @@
 """up's and launch's start of one session, waiting first while another session's start holds it; none once the team is
-halted."""
+halted, and none after a wait whose last observation shows the session already present."""
 from collections.abc import Callable
 import time
 
@@ -19,22 +19,27 @@ def up_start(rt, ws, s, st: dict, resume: bool, now: Callable[[], float] | None 
     shows working, blocked or past its start's completion count. start_held lets a start hold for at most
     START_STAGGER_S, which bounds the wait behind each one. now and sleep default to scheduler.ts and time.sleep,
     looked up at the call. Before the wait, after each poll and before the start it checks rt.team.halted() (the
-    user's whole-team stop): once halted it logs one line, stops waiting and returns False without starting. True when
-    the start was made."""
+    user's whole-team stop): once halted it logs one line, stops waiting and returns False without starting. After a
+    wait, when the last poll's observation shows s present (any status but absent; a missing key counts as absent),
+    another start made it meanwhile: it logs one line and returns False without starting. True when the start was
+    made."""
     now = now or scheduler.ts
     sleep = sleep or time.sleep
-    logged = False
+    obs = None
     while not (halted := rt.team.halted()) and (holder := start_held(st, s.key, now())):
-        if not logged:
+        if obs is None:
             # A start made by a running loop can be stamped a moment after now: it shows as 0 s ago.
             ago = max(0, int(now() - st[holder]["starting_at"]))
             rt.log(f"start {s.display} waits: {holder} started {ago}s ago and has not shown its first turn")
-            logged = True
         sleep(UP_POLL_S)
         _reload(rt, st)
-        _mark_first_turns(st, rt.observe(ws))
+        obs = rt.observe(ws)
+        _mark_first_turns(st, obs)
     if halted:
         rt.log(f"start {s.display} not made: the team is HALTED")
+        return False
+    if obs is not None and (status := obs.get(s.key, ("absent",))[0]) != "absent":
+        rt.log(f"start {s.display} not made: already running ({status})")
         return False
     return rt.start(s, st, resume=resume)
 

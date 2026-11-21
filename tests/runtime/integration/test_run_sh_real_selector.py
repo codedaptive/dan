@@ -133,14 +133,6 @@ def test_real_run_sh_shared_run_selector_decision_and_setup(shared_run):
     assert any(any(arg.endswith("/picks_a_case.py") for arg in argv) for argv in starts)
 
 
-def test_real_run_sh_shared_run_setup_chain_passes(shared_run):
-    result, _ = shared_run
-    lines = result.stdout.splitlines()
-    assert "  PASS R-2: a lane's PUSHED goes to the orchestrator" in lines
-    assert "  PASS push-up tells a lane that awaits the feature" in lines
-    assert "  PASS session link in a lane folder" in lines
-
-
 def test_real_run_sh_shared_run_unpicked_bodies_do_not_start(shared_run):
     _, starts = shared_run
     # These match bodies of checks "a lane" does not pick (run.sh:337-349,

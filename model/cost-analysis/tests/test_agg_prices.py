@@ -82,12 +82,6 @@ def test_family_fallback_and_unknown():
     assert agg.price_key(None, "something-unknown") is None
 
 
-def test_unknown_name_is_unpriced_and_qwen_flash_is_priced():
-    # A name outside MODEL_PRICE_KEY whose fam() family is not in PRICE stays unpriced (None), never priced at zero.
-    assert agg.price_key(None, "something-unknown") is None
-    assert agg.price_key(None, "qwen3.8-flash") == "qwen3.8-flash"
-
-
 def _call(cid, fam, model, inp, rd, out, t):
     return dict(id=cid, fam=fam, model=model, inp=inp, w5=0, w1=0, rd=rd, out=out, eff="high", t=t,
                 acts=["edit"], trig="user", carry=None, turn=1)

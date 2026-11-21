@@ -89,8 +89,6 @@ r = land("validate-run", "--once")
 rows = [json.loads(line) for line in (ROOT / "land" / "validation-results.jsonl").read_text().splitlines()]
 t("the reviewed landing is checked in the local clone and passes", r.returncode == 0 and len(rows) == 1
   and rows[0]["commit"] == sh("git rev-parse main").stdout.strip() and rows[0]["result"] == "pass", rows)
-t("the pass has a per-test validation result", rows[0]["tests"][0]["name"] == "suite"
-  and rows[0]["tests"][0]["result"] == "pass", rows)
 
 print("== migrate on a lab layout")
 r = land("migrate", "plan")

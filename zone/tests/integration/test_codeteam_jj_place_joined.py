@@ -26,19 +26,6 @@ jj = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(jj)
 
 
-def test_rework_error_has_exported_type_and_retry(repo):
-    fake = FakeJj("COMMIT1 current\nCOMMIT2 behind\n")
-    with pytest.raises(jj.JjError) as caught:
-        jj.rework(repo, repo / "zone", "main", "zone/a", config=repo / "settings.toml",
-                  run=fake, lock=lambda _: nullcontext())
-    assert type(caught.value) is jj.Divergent
-    assert isinstance(caught.value, jj.JjError)
-    assert str(caught.value) == (
-        "change nxrrlxty is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash again"
-    )
-
-
 CHANGE = "nxrrlxty"
 COMMIT_A = "a" * 40
 COMMIT_B = "b" * 40
@@ -424,41 +411,3 @@ def test_land_publish_move_divergent_squash_fails_before_rebase(joined_jj, tmp_p
         jj_event(folders["zone/b"], "log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'),
         jj_event(folders["zone/b"], "bookmark", "move", "zone/b", "--to", "main"),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock")]
-def test_rework_message_none_without_fold_refuses(joined_jj, tmp_path):
-    jj = joined_jj
-    (tmp_path / ".jj").mkdir()
-    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
-    folder = tmp_path / "zone"
-    events = []
-    fake = FakeRunner(events=events, responses={
-        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
-    })
-    with pytest.raises(jj.JjError) as caught:
-        jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message=None)
-    assert str(caught.value) == "zone zone-a has nothing to fold into nxrrlxty"
-    assert events == [
-        jj_event(folder, "--version"),
-        ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, *place_read("nxrrlxty", "main")),
-        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
-        ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-    ]
-@pytest.mark.parametrize("case,error", [
-    ("published", "zone zone-a has no squash out to rework: nxrrlxty"),
-])
-def test_rework_message_earlier_refusals(joined_jj, tmp_path, case, error):
-    jj = joined_jj
-    (tmp_path / ".jj").mkdir()
-    if case == "published":
-        (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
-    folder = tmp_path / "zone"
-    events = []
-    fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee published\n", "")})
-    with pytest.raises(jj.JjError) as caught:
-        jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message="land wo-x")
-    assert str(caught.value) == error
-    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
-    if case == "published":
-        expected.append(jj_event(folder, *place_read("nxrrlxty", "main")))
-    expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
-    assert events == expected

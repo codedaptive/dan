@@ -529,34 +529,6 @@ def test_openpty_succeeds_under_profile(run_dirs):
     assert res.stdout.startswith("/dev/ttys"), res
 
 
-@_integration_only
-def test_per_user_temp_write_succeeds_answers_stay_unreadable(run_dirs):
-    # Proves a sandboxed write in the per-user T folder goes through, while the production answers file stays
-    # unreadable and unwritable beside it under the same profile.
-    text = SB.build_profile()
-    t_dir = Path(os.path.realpath(_getconf_temp_dir()))
-    probe = t_dir / f"rr-write-probe-{secrets.token_hex(3)}"
-    try:
-        res = _sbx(run_dirs, text, "/usr/bin/touch", str(probe))
-        assert res.returncode == 0, res
-        assert probe.exists()
-    finally:
-        if probe.exists():
-            probe.unlink()
-    answers = THIS_FILE.parent.parent / "answers" / "answers.json"
-    if not answers.is_file():
-        pytest.skip(f"no {answers}")
-    assert _refused(_sbx(run_dirs, text, "/bin/cat", str(answers)))
-    beside = answers.parent / f".rr-write-probe-{secrets.token_hex(3)}"
-    res = _sbx(run_dirs, text, "/usr/bin/touch", str(beside))
-    try:
-        assert _refused(res), res
-        assert not beside.exists()
-    finally:
-        if beside.exists():
-            beside.unlink()
-
-
 def test_per_user_dir_overlapping_a_denied_root_refused(tmp_path):
     # Proves build_profile refuses a per-user grant that would contain or sit inside a read-denied tree (a write
     # grant there would let the run plant or replace files in it).

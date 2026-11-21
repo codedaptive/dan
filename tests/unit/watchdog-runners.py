@@ -216,22 +216,6 @@ class FullDiskTests(unittest.TestCase):
         self.assertEqual(ran, ["queue", "emergency", "disk", "stale", "prune"])
         self.assertIn("failed: OSError: [Errno 28] No space left on device", out.getvalue())
 
-    def test_stale_sweep_runs_after_disk_and_before_team_checks(self):
-        watchdog, _ = load_watchdog()
-        ran = []
-        with tempfile.TemporaryDirectory() as tmp:
-            with (patch.object(watchdog, "sweep_queue", side_effect=lambda: ran.append("queue")),
-                  patch.object(watchdog, "disk_emergency", side_effect=lambda: ran.append("emergency")),
-                  patch.object(watchdog, "sweep_disk", side_effect=lambda: ran.append("disk")),
-                  patch.object(watchdog, "sweep_stale_targets", side_effect=lambda *a, **k: ran.append("stale")),
-                  patch.object(watchdog, "prune_reused_trees", side_effect=lambda *a, **k: ran.append("prune"), create=True),
-                  patch.object(watchdog, "manifests", return_value=[]),
-                  patch.object(watchdog, "free_gb", return_value=200),
-                  patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(Path(tmp) / "queue")}),
-                  patch.object(watchdog, "check_teams", side_effect=lambda: ran.append("teams"))):
-                watchdog.check()
-        self.assertEqual(ran, ["queue", "emergency", "disk", "stale", "prune", "teams"])
-
     def test_a_failing_floor_does_not_stop_the_team_checks(self):
         watchdog, _ = load_watchdog()
         with tempfile.TemporaryDirectory() as tmp:

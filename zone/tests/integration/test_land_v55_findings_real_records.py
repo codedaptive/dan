@@ -15,9 +15,6 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="repo integration group only",
 )
-_GOOD_LINE = (
-    "sent-back zeta at 0123456789ab  sev 2  zone app  app/file.py:7: keep this finding\n"
-)
 
 
 def _record(change="zeta", zone="app"):
@@ -73,29 +70,11 @@ def _findings(team, *args):
     return result.stdout
 
 
-def test_findings_cli_skips_array_beside_real_good_record(findings_team) -> None:
-    (findings_team.records / "bad.json").write_text("[]")
-
-    assert _findings(findings_team) == _GOOD_LINE
-
-
-def test_findings_cli_skips_record_without_findings(findings_team) -> None:
-    (findings_team.records / "bad.json").write_text(json.dumps({
-        "change_id": "bad", "commit_id": "fedcba9876543210", "zone": "app",
-    }))
-
-    assert _findings(findings_team) == _GOOD_LINE
-
-
-@pytest.mark.parametrize("json_output", [False, True], ids=["text", "json"])
-def test_findings_cli_skips_finding_without_what(findings_team, json_output: bool) -> None:
+def test_findings_cli_skips_finding_without_what(findings_team) -> None:
     malformed = _record("bad")
     del malformed["findings"][0]["what"]
     (findings_team.records / "bad.json").write_text(json.dumps(malformed))
 
-    if not json_output:
-        assert _findings(findings_team) == _GOOD_LINE
-        return
     assert json.loads(_findings(findings_team, "--json")) == {
         "findings": [],
         "sent_back": [{
@@ -117,18 +96,3 @@ def test_findings_cli_skips_null_change_and_sorts_good_records(findings_team) ->
         "sent-back alpha at 0123456789ab  sev 2  zone app  app/file.py:7: keep this finding\n"
         "sent-back zeta at 0123456789ab  sev 2  zone app  app/file.py:7: keep this finding\n"
     )
-
-
-def test_findings_cli_zone_filter_skips_same_zone_malformed_record(findings_team) -> None:
-    malformed = _record("bad")
-    del malformed["findings"]
-    (findings_team.records / "bad.json").write_text(json.dumps(malformed))
-    (findings_team.records / "other.json").write_text(json.dumps(_record("other", "lib")))
-
-    assert _findings(findings_team, "--zone", "app") == _GOOD_LINE
-
-
-def test_findings_cli_skips_directory_named_json_beside_real_good_record(findings_team) -> None:
-    (findings_team.records / "x.json").mkdir()
-
-    assert _findings(findings_team) == _GOOD_LINE

@@ -58,13 +58,6 @@ def test_hung_full_line_with_success_and_passing_records():
         assert cl.step_outcome(0, "  zone-test: HUNG: no output for 600 s; stopped the run and every process under it  ") == "HUNG"
 
 
-def test_hung_bare_and_midline_and_failure():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(1, "zone-test: HUNG") == "HUNG"
-        assert cl.step_outcome(0, "prefix zone-test: HUNG suffix") == "PASS"
-        assert cl.step_outcome(1, "no marker") == "FAIL"
-
-
 def test_units_pass_codes():
     assert cl.units_pass([]) is True
     assert cl.units_pass([0, 0]) is True

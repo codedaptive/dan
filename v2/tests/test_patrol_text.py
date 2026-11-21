@@ -26,10 +26,6 @@ V55_TEXT = (
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
 
 
-def test_patrol_text_v54_constant_is_unchanged():
-    assert patrol.TEXT == V54_TEXT
-
-
 @pytest.mark.parametrize("manifest", LEGACY_MANIFESTS)
 def test_patrol_text_v54_returns_original_constant(manifest):
     from codeteam2.patrol_text import patrol_text

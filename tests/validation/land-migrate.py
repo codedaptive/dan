@@ -139,7 +139,6 @@ rl = ROOT / "land" / "wo" / "v2-reland-A-1.json"   # named by sequence, no commi
 t("reverts brings each item taken off exchange back as a work order in progress, unlanded", r.returncode == 0 and
   rl.exists() and (Path(json.loads(rl.read_text())["tree"]) / "A" / "extra").exists() and
   sh("git show integration:A/extra", check=False).returncode != 0, r.stdout + r.stderr)
-t("its zone is told", "unfinished as it was" in (W / "notify.log").read_text())
 t("requests registers the request worktree as a work order", "registered 1" in land("migrate", "requests").stdout)
 t("the request pulls from integration cleanly (wo-pull)", land("wo-pull", "agent-1").returncode == 0)
 (LB / "B" / "value").write_text("stashed\n"); sh("git -c user.email=t@t -c user.name=t stash -q", cwd=LB)

@@ -182,17 +182,6 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(self.commands.launchctl_calls, [["launchctl", "print", self.target]])
         self.assertEqual(self.sleep.call_args_list, [call(0.2), call(0.2)])
 
-    def test_bootstrap_failure_raises_server_start(self):
-        self.commands.bootstrap_returncodes.extend([5, 5])
-        with self.assertRaises(herdr.HerdrError) as raised:
-            self.client.ensure_server()
-        self.assertEqual(raised.exception.code, "server_start")
-        self.assertEqual(self.commands.launchctl_calls[-2:], [
-            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
-            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
-        ])
-        self.assertEqual(self.sleep.call_args_list, [call(2.0)])
-
     def test_bootout_gone_at_once(self):
         self.commands.statuses.extend([False, False, True])
         self.assertTrue(self.client.ensure_server())

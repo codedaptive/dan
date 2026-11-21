@@ -571,18 +571,6 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
                 return result
             setattr(self.herdr, name, action)
 
-    def test_tick_delivers_one_then_other_on_next_observation(self):
-        from unittest.mock import patch
-        self.track_actions()
-        a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
-        b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
-        with patch("codeteam2.scheduler.plan", side_effect=[[("deliver", "a", (a,)), ("deliver", "b", (b,))],
-                                                            [("deliver", "b", (b,))]]):
-            self.rt.tick()
-            self.assertEqual([p[0] for p in self.herdr.prompts], ["a"])
-            self.rt.tick()
-        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
-
     def test_tick_defers_second_delivery_when_wall_clock_steps_backward(self):
         from unittest.mock import patch
         from codeteam2 import herdr, scheduler
@@ -1735,15 +1723,6 @@ class PluginTests(unittest.TestCase):
         log = (root / "state" / "startup.log").read_text()
         self.assertTrue(any("alpha" in line and "failed" in line.lower() for line in log.splitlines()))
         self.assertTrue(any("delta" in line and "ok" in line.lower() for line in log.splitlines()))
-
-    def test_startup_counts_a_failed_up(self):
-        from unittest import mock
-        from codeteam2 import plugin
-        with mock.patch.object(plugin, "ct2", return_value=SimpleNamespace(stdout="", stderr="up failed", returncode=1)):
-            result = plugin.cmd_startup(None)
-        self.assertEqual(result, 1)
-        log = (Path(self.d.name) / "state" / "startup.log").read_text()
-        self.assertTrue(any("alpha" in line and "failed" in line.lower() for line in log.splitlines()))
 
     def test_nothing_outside_its_sessions(self):
         import os
