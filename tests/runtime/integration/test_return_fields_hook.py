@@ -153,13 +153,29 @@ def test_task_uses_input_agent_when_response_agent_missing(completed):
 
 def test_brief_drives_per_command_count(completed):
     completed["tool_response"]["agentType"] = "test-runner"
-    completed["tool_response"]["content"] = "make zone-test-one DIR=a: PASS\nmake zone-test-one DIR=a: PASSED"
+    completed["tool_response"]["content"] = (
+        "make zone-test-one DIR=a: PASS\nmake zone-test-one DIR=a: PASSED\n"
+        "3 passed, record `.test-record-ab12cd34.json`"
+    )
     completed["tool_input"]["prompt"] = "make zone-test-one DIR=a\nmake zone-check DIR=b"
     result = run_hook(json.dumps(completed))
     assert result.returncode == 0
     assert result.stdout == (
         '{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": '
         '"return without its fields: test-runner lacks a result for make zone-check DIR=b"}}\n'
+    )
+
+
+def test_runner_missing_counts_and_receipt_precede_per_command_fields(completed):
+    completed["tool_response"]["agentType"] = "test-runner"
+    completed["tool_response"]["content"] = "make zone-test-one DIR=a: PASS"
+    completed["tool_input"]["prompt"] = "make zone-test-one DIR=a\nmake zone-check DIR=b"
+    result = run_hook(json.dumps(completed))
+    assert result.returncode == 0
+    assert result.stdout == (
+        '{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": '
+        '"return without its fields: test-runner lacks the counts; the receipt path; '
+        'a result for make zone-check DIR=b"}}\n'
     )
 
 

@@ -1,6 +1,6 @@
 """The commands a test-runner's brief owes that its return gives no result for (team/claude/agents/test-runner.md:18-22).
 
-Its one caller is return_fields_missing.py; it is a file of its own so each stays readable in one pass. Returns write
+Its one caller is return_fields_test_runner.py; it is a file of its own so each stays readable in one pass. Returns write
 their receipts in many shapes (a heading per command, a numbered list, a table with one row per command or only the
 differing argument), so a receipt is counted per section of the return rather than matched to the command's text."""
 import re

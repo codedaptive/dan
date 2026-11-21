@@ -3,28 +3,17 @@
 The designer's spec, Tatertot Stage 4 §4.3: a return without its fields is named to the lead at once, so it asks again
 instead of acting on a guess. The count behind it (workcrews/cli/ledger/reports/tt4-return-fields-count.md) found
 589 of 12,980 returns lacking fields. Six agents have a fixed return shape; every other agent gets []. The fields
-checked are the rows of the spec's §4.3 table, and each agent file gives their exact form (§4.3: "the lane takes the
-exact shape from each agent's own file"), so the other items a return carries (counts, the receipt path) are not
-checked, except the test-runner's result per command its brief owes (team/claude/agents/test-runner.md:18-22).
+checked are the rows of the spec's §4.3 table, in the exact form each agent file gives them (§4.3: "the lane takes
+the exact shape from each agent's own file"); where the spec and an agent file differ, the agent file governs. The
+test-runner's fields are checked in return_fields_test_runner.py.
 
 Verdict words are the uppercase words the agent files define, matched case-sensitively as whole words, so prose such
-as "passed" or "green" never counts as a verdict. Besides its file's PASS and FAIL, the test-runner's result also
-accepts PASSED and FAILED (pytest's words), UNFINISHED (team/claude/agents/test-runner.md:26), and BROKEN and REFUSED
-(team/claude/skills/zone-tests/SKILL.md, the test tool's words); the request-lead's verdict also accepts BLOCKED,
-the word team/claude/rules/global.md rule 7 gives for work that cannot go on.
-
-A test-runner's command is a word that only names a tool (any `zone-` word, pytest, run.sh, ...), or a word that is
-also English (make, git, go, ...) only in a command's form: first in a backtick span, or followed by an option, a
-path, an assignment or a `zone-` target, so "make sure" or "make: PASS" is not one. When the brief owes two to five
-commands, a receipt per command (return_fields_sections.py) takes the place of "a command"."""
+as "green" never counts as a verdict. The request-lead's verdict also accepts BLOCKED, the word
+team/claude/rules/global.md rule 7 gives for work that cannot go on."""
 import re
 
-from return_fields_sections import unreceipted_commands
+from return_fields_test_runner import runner_fields_missing
 
-_RESULT = re.compile(r"\b(?:PASS|PASSED|FAIL|FAILED|UNFINISHED|BROKEN|REFUSED)\b")
-_PROSE_TOOL = r"(?:make|git|swift|cargo|npm|jj|bash|sh|go)(?![\w-])"
-_COMMAND = re.compile(r"(?<![\w.-])(?:zone-[\w-]+|pytest|run\.sh|py_compile|xcodebuild|vitest|npx)(?![\w-])"
-                      rf"|`{_PROSE_TOOL}|(?<![\w.-]){_PROSE_TOOL} +(?:-|zone-|[^\s/=]*[/=])")
 _REVIEW_VERDICT = re.compile(r"\b(?:PASS|FAIL)\b")
 _REASONS_LINE = re.compile(r"^[^\w\n]*Reasons[*_`]*:", re.M)
 _PREFLIGHT_VERDICT = re.compile(r"\b(?:GREEN|AMBER|RED)\b")
@@ -41,19 +30,6 @@ _RED = re.compile(r"\bRED\b")
 
 def _lacking(fields: list[tuple[str, bool]]) -> list[str]:
     return [name for name, present in fields if not present]
-
-
-def _test_runner(text: str, brief: str) -> list[str]:
-    # team/claude/agents/test-runner.md:18-22: per command, the command and PASS or FAIL. When the brief owes
-    # commands to check one by one, a result for each replaces "a command", and is asked only of a return that has a
-    # result at all.
-    unreceipted = unreceipted_commands(text, brief, _RESULT)
-    has_result = bool(_RESULT.search(text))
-    missing = _lacking([("a command", unreceipted is not None or bool(_COMMAND.search(text))),
-                        ("PASS or FAIL", has_result)])
-    if has_result and unreceipted:
-        missing += [f"a result for {command}" for command in unreceipted]
-    return missing
 
 
 def _change_reviewer(text: str, brief: str) -> list[str]:
@@ -112,7 +88,7 @@ def _request_lead(text: str, brief: str) -> list[str]:
 
 
 _SHAPES = {
-    "test-runner": _test_runner,
+    "test-runner": runner_fields_missing,
     "change-reviewer": _change_reviewer,
     "preflight-checker": _preflight_checker,
     "comment-integrity": _comment_integrity,
@@ -125,6 +101,7 @@ def return_fields_missing(agent: str, text: str, brief: str = "") -> list[str]:
     """The fields `agent`'s return `text` lacks, in the order its agent file lists them; [] for an agent with no
     fixed shape. `brief` is the prompt the agent was given: when the return has a result and the brief owes two to
     five distinct `make zone-test-one` or `make zone-check` commands (none on a line that says not to run it), "a
-    command" is not asked and each owed command short of a receipt is named "a result for <command>"."""
+    command" is not asked and each owed command short of a receipt is named "a result for <command>", after the
+    test-runner's other fields."""
     shape = _SHAPES.get(agent)
     return shape(text, brief) if shape else []
