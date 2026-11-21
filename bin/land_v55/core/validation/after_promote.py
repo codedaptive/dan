@@ -1,7 +1,4 @@
 # after_promote: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-# The entry imports this too; the line here lets scripts/interface_extract.py, which reads one file at a
-# time, see the codeteam_program_modules.program_modules this file uses.
-import codeteam_program_modules
 
 
 def restart_repo_loops(team: Team, tip: str) -> None:
