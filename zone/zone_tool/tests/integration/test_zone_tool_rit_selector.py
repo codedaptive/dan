@@ -4,7 +4,15 @@ Children drop CODETEAM_* but a keep list, and the list lacked CODETEAM_RIT_SELEC
 by the selector (a conftest) never saw it (Orc-Codeteam-jj #4526).
 """
 
+import os
 from types import SimpleNamespace
+
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
 
 
 def test_one_children_keep_the_rit_selector_and_drop_team_variables(zt, tmp_path, monkeypatch, patch_zt):

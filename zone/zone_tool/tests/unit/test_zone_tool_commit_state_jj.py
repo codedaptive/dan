@@ -39,7 +39,7 @@ def setup_state(patch_zt, tmp_path):
 
 def test_plain_git_keeps_verdict_and_existing_calls(setup_state):
     root, calls, _ = setup_state(None, " D docs/b.txt\n", " D docs/b.txt\0", "cargo-target/debug/out\0")
-    commit_state(root)
+    assert commit_state(root) == (SHA, False)
     assert calls == [
         (("rev-parse", "--verify", "HEAD^{commit}"), root),
         (("status", "--porcelain", "--untracked-files=no"), root),

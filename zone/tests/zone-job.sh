@@ -559,6 +559,7 @@ fallback_case() {
   fi
   runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo $output; exit $code"
   eq "$label: exit is the test's" "$rc" "$code"
+  ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
   ck "the test ran here" grep -q "^$output\$" "$c/s.out"
   set -- "$Q"/*.json
   if [ -e "$1" ]; then
@@ -657,6 +658,7 @@ case_28() {
   ck "the runner is up (state file without a beat)" start_runner
   runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo nb-here; exit 9"
   eq "exit is the test's" "$rc" 9
+  ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
   ck "no traceback" [ "$(grep -c Traceback "$c/s.err")" = 0 ]
   ck "the test ran here" grep -q '^nb-here$' "$c/s.out"
   set -- "$Q"/*.json
@@ -692,6 +694,7 @@ case_30() {
   runse s /usr/bin/timeout 120 /bin/bash -c 'zt "$@"' _ job submit --wait 30 -- sh -c "cat $Q/*.json > $c/claimed.json; echo hang-here; exit 8"
   ck "the submit hung on the runner state FIFO (exit 124)" [ "$rc" -ne 124 ]
   eq "hung runner: exit is the test's" "$rc" 8
+  ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
   ck "stderr: runner not responding, not runner not alive" bash -c 'grep -q "the runner is not responding" "$1" && ! grep -q "the runner is not alive" "$1"' _ "$c/s.err"
   ck "the test ran here" grep -q '^hang-here$' "$c/s.out"
   set -- "$Q"/*.json

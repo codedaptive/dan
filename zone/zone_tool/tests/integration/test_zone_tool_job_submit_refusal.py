@@ -1,7 +1,13 @@
+import os
 import shlex
 from unittest.mock import Mock
 
 import pytest
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
 
 
 @pytest.fixture

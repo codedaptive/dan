@@ -12,6 +12,11 @@ from zone_tool.record_path import record_path
 
 ROOT = Path(__file__).resolve().parents[4]
 
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
 
 @pytest.fixture
 def repo(tmp_path):

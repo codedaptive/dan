@@ -14,6 +14,12 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
+# Skipped before the module-level seed below is built: collection alone would otherwise make a git seed in every group.
+if os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration":
+    pytest.skip("integration group only; run with CODETEAM_TEST_GROUP=integration", allow_module_level=True)
+
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tests" / "integration"))
 from quiet_seed import quiet_seed  # noqa: E402
