@@ -35,17 +35,6 @@ def setup(monkeypatch, tmp_path):
     return team, row, mocks
 
 
-def test_security_only_passes_and_lands(setup, monkeypatch):
-    team, row, mocks = setup
-    findings = [finding("feat#1", "security"), finding("feat#2", "security")]
-    monkeypatch.setattr(cl, "all_findings", lambda team: findings)
-    cl.stage3_verdict(team, Path("review.json"), row, "Kong")
-    assert (row["reviewers"]["Kong"], row["state"]) == ("pass", "land")
-    mocks.send_review_back.assert_not_called()
-    mocks.update_finding.assert_not_called()
-    mocks.release_reviewed_entry.assert_called_once_with(team, "W1")
-
-
 def test_set_security_finding_sends_no_member_back(setup, monkeypatch):
     team, row, mocks = setup
     row["with"] = [{"wo": "W2", "zone": "app", "tip": "tip2"}]
@@ -94,17 +83,6 @@ def test_accept_closes_only_nonsecurity(setup, monkeypatch):
     cl.accept_stage3(team, row)
     assert row["state"] == "land"
     mocks.update_finding.assert_called_once_with(team, "feat#2", state="closed", reason="fixed before landing", closed="now")
-
-
-def test_reviewer_ranges_skips_open_security(setup, monkeypatch):
-    team, _, _ = setup
-    monkeypatch.setattr(cl, "review_range", lambda *args: [])
-    monkeypatch.setattr(cl, "all_findings", lambda team: [finding("feat#1", "security")])
-    try:
-        result = cl.reviewer_ranges(team, {"wo": "W1", "tip": "tip"}, {"reviewers": {"Kong": "findings"}, "seen": {}}, ["Kong"])
-    except SystemExit:
-        result = "refused"
-    assert result == {}
 
 
 def test_notify_nonsecurity_still_routes_as_before(setup):

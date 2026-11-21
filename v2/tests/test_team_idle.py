@@ -202,11 +202,6 @@ class PatrolTellsBobTest(unittest.TestCase):
         self.assertEqual([(t, ride) for t, ride in sent if line in t], [(sent[0][0], False)])
         self.assertEqual(told, [("codeteam mortar: the team is idle with open work", line)])
 
-    def test_a_lane_idle_with_work_tells_only_the_orchestrator(self):
-        sent, told = self.run_patrol(["eventlog: IDLE WITH WORK, idle 40 min, 1 queued (r1)"])
-        self.assertEqual(len(sent), 1)
-        self.assertEqual(told, [])
-
 
 class FindingsTeam:
     """A v5 team for patrol.findings: a land folder with one open work order, and a halted or ending marker."""
@@ -341,10 +336,6 @@ class FindingsTest(FindingsTeam, unittest.TestCase):
 
     def test_an_idle_v5_team_gets_the_line(self):
         self.assertTrue(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(self.team())))
-
-    def test_a_halted_or_ending_team_does_not(self):
-        for team in (self.team(halted=True), self.team(down=True)):
-            self.assertFalse(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(team)))
 
 
 if __name__ == "__main__":

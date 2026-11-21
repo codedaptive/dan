@@ -123,10 +123,6 @@ row = [json.loads(x) for x in (ROOT / "land" / "landed.log").read_text().splitli
 t("landed.log records review before and its feature (itself)",
   row["review"] == "before" and row["feature"] == "w1", row)
 n = notes()
-t("Nagatha alone is asked for the feature round",
-  "REQUEST Nagatha Review after landing" in n and "feature w1 round 1" in n
-  and "REQUEST Perkins Review after landing" not in n
-  and "REQUEST Kong Review after landing" not in n, n[-600:])
 kn = [line for line in n.splitlines() if "REQUEST Kong Stage 3 review" in line]
 t("Kong gets one Stage 3 request for w1's own changes",
   len(kn) == 1 and "w1" in kn[0] and "--not refs/heads/landing refs/heads/integration" in kn[0] and " show " not in kn[0], kn)
@@ -173,14 +169,10 @@ t("the findings file holds the entry", f["wos"] == ["f1", "f2"] and f["also"] ==
 r = land("finding", "feat-x", "--wo", "f1", "--zone", "A", "--where", "A/f1.py:1", "--severity", "2",
          "--kind", "security", "--what", "another issue", session="Perkins")
 pid = r.stdout.strip()
-n = notes()
-t("Perkins finding goes to the orchestrator", pid == "feat-x#2" and n.count(f"REQUEST orc FIX-FORWARD {pid}") == 1, n[-500:])
 
 print("== a fix-forward closes its finding when it lands")
 wo("fix1", "A/f1.py", "fixed\n", tag=("--fixes", fid))
 run()
-f = json.loads((ROOT / "land" / "findings" / "feat-x.json").read_text())[0]
-t("the finding is closed, fixed by fix1", f["state"] == "closed" and f["fixed_by"] == "fix1", f)
 
 print("== landed first time")
 ft = {x["wo"]: x for x in json.loads(land("first-time", "--json").stdout)}

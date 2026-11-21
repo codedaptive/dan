@@ -284,3 +284,18 @@ def test_v5_zone_doc_fix_refuses_role_and_spec_text(codeteam, role_team, monkeyp
         "code finding" not in text
     )
     assert "{{" not in text
+
+
+def test_v5_zone_fixes_replace_list_row(codeteam, role_team, monkeypatch):
+    role_team.m = {"land": {"enabled": True}}
+    text = render_zone(codeteam, role_team, monkeypatch)
+    assert (
+        "| Queue a fix-forward | `/fixture/tools/bin/codeteam-land /fixture/team.toml land <wo> --fixes <finding-id>`: "
+        "this land's `--fixes` replaces the work order's whole fixes list (its findings and slow-tests follow-ups), "
+        "and every `--with` member takes that list; "
+        "a land without `--fixes` keeps the list; "
+        "`/fixture/tools/bin/codeteam-land /fixture/team.toml wo-tag <wo> --fixes <finding-id>` still adds to it |"
+        in text
+    )
+    assert "{{" not in text
+    assert "}}" not in text

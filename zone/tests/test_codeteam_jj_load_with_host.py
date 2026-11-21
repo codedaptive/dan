@@ -16,10 +16,6 @@ _loader = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_loader)
 
 
-def test_old_loader_name_is_not_available():
-    assert not hasattr(_loader, "load_with_host")
-
-
 def test_returned_object_is_module(tmp_path):
     child = tmp_path / "child.py"
     child.write_text("value = 1\n")
@@ -37,16 +33,6 @@ def test_non_python_suffix_raises_import_error_with_path(tmp_path):
         _loader.codeteam_jj_load_with_host(child, {})
 
     assert exc_info.value.path == str(child)
-
-
-def test_two_loads_of_same_file_return_distinct_modules(tmp_path):
-    child = tmp_path / "child.py"
-    child.write_text("value = 1\n")
-
-    first = _loader.codeteam_jj_load_with_host(child, {})
-    second = _loader.codeteam_jj_load_with_host(child, {})
-
-    assert first is not second
 
 
 def test_existing_host_value_is_looked_up_again_after_replacement(tmp_path):

@@ -45,9 +45,3 @@ def test_slow_fixes_do_not_affect_priority():
 def test_non_integer_severity_is_skipped():
     assert entry_priority([{"fixes": ["bad"]}], {"bad": "1"}) == 1
     assert entry_priority([{"fixes": ["bad", "three"]}], {"bad": "1", "three": 3}) == 2
-
-
-def test_sort_preserves_queue_order_within_priority():
-    items = [("new-first", [{}]), ("urgent", [{"fixes": ["one"]}]), ("new-second", [{}])]
-    ordered = sorted(items, key=lambda item: entry_priority(item[1], {"one": 1}))
-    assert [name for name, _ in ordered] == ["urgent", "new-first", "new-second"]

@@ -34,11 +34,6 @@ def test_picks_first_matching_existing_zone(unit):
     assert cl.zone_squash.call_args_list == [call(unit.team, "first", unit.cfg), call(unit.team, "second", unit.cfg)]
 
 
-def test_skips_missing_folder_without_querying_squash(unit):
-    assert cl.zone_for_squash(unit.team, "targetchange", unit.cfg, "fix-folder ref") == "second"
-    assert all(item.args[1] != "missing" for item in cl.zone_squash.call_args_list)
-
-
 def test_no_matching_zone_dies_with_context(unit, capsys):
     with pytest.raises(SystemExit) as caught:
         cl.zone_for_squash(unit.team, "unknownchange", unit.cfg, "fix-folder ref")

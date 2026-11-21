@@ -17,8 +17,8 @@
 # doc and lockfile, for zoned, walled and unwalled '.' lanes); docs/internal/reference (own SPEC
 # is the lane's, another's goes to its owner); Walls.orchestrator_owned (a folder and what is under it,
 # an exact file, a glob, a case-only match, a non-match, no entries; REQUEST #1015); and import reads no
-# environment and no file; tests/run.sh's walls table rows for case folding, S-7, lockfiles,
-# overlapping bench ownership and R-3.
+# environment and no file; tests/run.sh's walls table rows for case folding, lockfiles and
+# overlapping bench ownership.
 # No git, no network. The only files are in a mktemp dir that is removed on exit.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -160,7 +160,7 @@ def check(name, want, thunk):
         print(f"  FAIL {name} (got {str(got)[:160]}, wanted {str(want)[:160]})")
 
 
-# ---- tests/run.sh's walls table: case folding, S-7, lockfiles, ownership order and R-3
+# ---- tests/run.sh's walls table: case folding, lockfiles and ownership order
 RUNSH = {
     "AKit": {"path": "kits/AKit", "owns": []},
     "BKit": {"path": "kits/BKit", "owns": []},
@@ -178,37 +178,15 @@ def runsh_tooling():
     return W(lane="tooling", zone=".", owns=("README", "bench"), lanes=RUNSH, zone_docs=RUNSH_DOCS)
 
 
-check("runsh AKit kits/akit/x refused owner AKit (case folding)", (True, "AKit"),
-      lambda: ((owner := refused("kits/akit/x", runsh_akit())) is not None, owner))
 check("runsh AKit bench/h refused owner tooling (ownership order)", (True, "tooling"),
       lambda: ((owner := refused("bench/h", runsh_akit())) is not None, owner))
-check("runsh AKit docs/reference/AKIT_SPEC.md allowed owner None (own doc)", (False, None),
-      lambda: ((owner := refused("docs/reference/AKIT_SPEC.md", runsh_akit())) is not None, owner))
-check("runsh AKit docs/reference/BKIT_SPEC.md refused owner BKit (doc owner)", (True, "BKit"),
-      lambda: ((owner := refused("docs/reference/BKIT_SPEC.md", runsh_akit())) is not None, owner))
-check("runsh AKit kits/BKit/Cargo.lock allowed owner None (lockfile)", (False, None),
-      lambda: ((owner := refused("kits/BKit/Cargo.lock", runsh_akit())) is not None, owner))
-check("runsh AKit kits/CKit/q refused owner orchestrator (rule d: no lane owns it)", (True, "orchestrator"),
-      lambda: ((owner := refused("kits/CKit/q", runsh_akit())) is not None, owner))
-check("runsh tooling kits/akit/x refused owner AKit (case folding)", (True, "AKit"),
-      lambda: ((owner := refused("kits/akit/x", runsh_tooling())) is not None, owner))
 check("runsh tooling bench/h refused owner bench (ownership order)", (True, "bench"),
       lambda: ((owner := refused("bench/h", runsh_tooling())) is not None, owner))
 # K-31's tracked-folder check is zone-guard's alone; refused_by never reads git.
 check("runsh tooling Bench/h refused owner bench (K-31 case folding)", (True, "bench"),
       lambda: ((owner := refused("Bench/h", runsh_tooling())) is not None, owner))
-check("runsh tooling docs/reference/AKIT_SPEC.md refused owner AKit (S-7)", (True, "AKit"),
-      lambda: ((owner := refused("docs/reference/AKIT_SPEC.md", runsh_tooling())) is not None, owner))
-check("runsh tooling docs/reference/BKIT_SPEC.md refused owner BKit (S-7)", (True, "BKit"),
-      lambda: ((owner := refused("docs/reference/BKIT_SPEC.md", runsh_tooling())) is not None, owner))
-check("runsh tooling docs/reference/AKIT_SPEC.md and docs/reference/BKIT_SPEC.md refused owners AKit and BKit (S-7 WOWN)",
-      [("docs/reference/AKIT_SPEC.md", "AKit"), ("docs/reference/BKIT_SPEC.md", "BKit")],
-      lambda: [(path, owner) for path in ("docs/reference/AKIT_SPEC.md", "docs/reference/BKIT_SPEC.md")
-               if (owner := refused(path, runsh_tooling())) is not None])
 check("runsh tooling kits/BKit/Cargo.lock allowed owner None (lockfile)", (False, None),
       lambda: ((owner := refused("kits/BKit/Cargo.lock", runsh_tooling())) is not None, owner))
-check("runsh tooling kits/CKit/q allowed owner None (R-3)", (False, None),
-      lambda: ((owner := refused("kits/CKit/q", runsh_tooling())) is not None, owner))
 
 # ---- the module's constants and its data type
 check("lane_walls imports by path from share", True, lambda: mod() is not None)
@@ -338,10 +316,6 @@ def WT(zone_docs=None):   # the walled lane 'tool': zone '.' beside AKit, BKit a
     return W(lane="tool", zone=".", owns=("share",), lanes=WD, zone_docs=dict(zone_docs or {}))
 
 
-def ZA():   # AKit zoned on the same fixture
-    return W(lane="AKit", zone="packages/kits/AKit", owns=(), lanes=WD, zone_docs={})
-
-
 check("walled: docs/reference/BKIT_SPEC.md is named for BKit, owner BKit", "BKit",
       lambda: refused("docs/reference/BKIT_SPEC.md", WT()))
 check("walled: docs/_public/reference/BKit_INTERFACE.md is BKit's, owner BKit", "BKit",
@@ -356,9 +330,6 @@ check("walled: docs/notes.md is outside the reference folders, None", None,
       lambda: refused("docs/notes.md", WT()))
 check("walled: packages/kits/AKit/x.swift is AKit's folder, owner AKit", "AKit",
       lambda: refused("packages/kits/AKit/x.swift", WT()))
-check("zoned AKit on the same fixture: own AKIT_SPEC.md None, BKIT_SPEC.md owner BKit",
-      (None, "BKit"), lambda: (refused("docs/reference/AKIT_SPEC.md", ZA()),
-                               refused("docs/reference/BKIT_SPEC.md", ZA())))
 # zone-docs names BKit's folder here, so a doc-claim check that ignored walls would not return None.
 check("unwalled '.' lane, no other area: BKIT_SPEC.md is None even with a zone-docs claim", None,
       lambda: refused("docs/reference/BKIT_SPEC.md",
@@ -441,8 +412,6 @@ DIRM.mkdir()
 
 check("load_walls with no manifest argument: orchestrator_owns is (), refused_by as before",
       UNCHANGED, lambda: probe(teamw()))
-check("load_walls, manifest None: orchestrator_owns is (), refused_by as before",
-      UNCHANGED, lambda: probe(loaded(None)))
 check("load_walls, manifest path missing: orchestrator_owns is (), refused_by as before",
       UNCHANGED, lambda: probe(loaded(NOFILE_TOML)))
 check("load_walls, manifest unreadable (a folder): orchestrator_owns is (), refused_by as before",

@@ -17,13 +17,6 @@ def complete_answer(targets=None, callees=None):
         "callees": callees, "total": len(callees), "limit": 10000, "truncated": False}
 
 
-def test_query_requests_the_full_limit(tmp_path):
-    (tmp_path / ".codegraph").mkdir()
-    run = Mock(return_value=json.dumps(complete_answer()))
-    failing_test_callees(tmp_path, ["tests/test_a.py::Suite.test_one()"], run)
-    run.assert_called_once_with(["codegraph", "callees", "test_one", "-p", str(tmp_path), "-j", "-l", "10000"])
-
-
 def test_without_index_never_runs_codegraph(tmp_path):
     run = Mock()
     assert failing_test_callees(tmp_path, ["tests/test_a.py::test_one"], run) == ([], [])

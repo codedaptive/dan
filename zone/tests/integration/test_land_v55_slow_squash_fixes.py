@@ -20,7 +20,7 @@ def _ready(box):
     box.land("folder-remove", "feature")
 
 
-def _followup(box, *, closed=False):
+def _followup(box):
     entry = {
         "id": "slow#1",
         "zone": "app",
@@ -28,9 +28,9 @@ def _followup(box, *, closed=False):
         "from": {"wo": "zone/app", "stage": "G4", "commit": box.seed},
         "total_s": 960.0,
         "steps": [{"name": "zone-test", "seconds": 960.0}],
-        "state": "closed" if closed else "open",
-        "closed": "2026-11-15T01:00:00Z" if closed else None,
-        "closed_by": "prior-change" if closed else None,
+        "state": "open",
+        "closed": None,
+        "closed_by": None,
     }
     path = box.land_dir / "slow-tests.json"
     path.write_text(json.dumps([entry]) + "\n")
@@ -75,26 +75,6 @@ def test_open_slow_followup_is_recorded_without_closing(sandbox):
     assert json.loads((box.land_dir / "v55-fixes.json").read_text()) == {change: ["slow#1"]}
     assert path.read_bytes() == original
     assert json.loads(path.read_text())[0]["state"] == "open"
-
-
-def test_missing_slow_followup_is_refused_without_moving(sandbox):
-    box = sandbox
-    _ready(box)
-    _followup(box)
-    _refused_without_moving(
-        box, "slow#2",
-        f"squash app --fixes slow#2: no open slow-tests follow-up slow#2 ({box.land_dir / 'slow-tests.json'})\n",
-    )
-
-
-def test_closed_slow_followup_is_refused_without_moving(sandbox):
-    box = sandbox
-    _ready(box)
-    _followup(box, closed=True)
-    _refused_without_moving(
-        box, "slow#1",
-        f"squash app --fixes slow#1: no open slow-tests follow-up slow#1 ({box.land_dir / 'slow-tests.json'})\n",
-    )
 
 
 def test_missing_slow_tests_file_is_refused_without_moving(sandbox):

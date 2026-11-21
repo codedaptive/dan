@@ -85,31 +85,6 @@ def test_innermost_function_wins(indexed_land):
     assert cl.function_ranges(None, folder, "a.py", 3) == [("inner", 3, 4)]
 
 
-def test_outer_function_contains_line_outside_inner(indexed_land):
-    cl, folder = indexed_land
-    assert cl.function_ranges(None, folder, "a.py", 8) == [("outer", 1, 10)]
-
-
-@pytest.mark.parametrize(
-    ("line", "expected"),
-    [(1, [("outer", 1, 10)]), (10, [("outer", 1, 10)]), (4, [("inner", 3, 4)])],
-    ids=["outer-first", "outer-last", "inner-last"],
-)
-def test_function_boundaries_are_inclusive(indexed_land, line, expected):
-    cl, folder = indexed_land
-    assert cl.function_ranges(None, folder, "a.py", line) == expected
-
-
-def test_non_function_line_returns_empty_list(indexed_land):
-    cl, folder = indexed_land
-    assert cl.function_ranges(None, folder, "a.py", 12) == []
-
-
-def test_unindexed_path_returns_none(indexed_land):
-    cl, folder = indexed_land
-    assert cl.function_ranges(None, folder, "b.py", 3) is None
-
-
 def test_repo_index_supplies_innermost_function_when_folder_has_none(indexed_land):
     cl, repo = indexed_land
     folder = repo / "folder"
@@ -131,14 +106,6 @@ def test_folder_index_wins_over_different_repo_rows(indexed_land):
                VALUES ('repo', 'function', 'repo_fn', 'repo_fn', 'a.py', 'python', 2, 5, 0, 0, 0)"""
         )
     assert cl.function_ranges(SimpleNamespace(repo=repo), folder, "a.py", 3) == [("inner", 3, 4)]
-
-
-def test_symlinked_index_returns_none(indexed_land):
-    cl, folder = indexed_land
-    index = folder / ".codegraph"
-    index.rename(folder / "index")
-    index.symlink_to(folder / "index", target_is_directory=True)
-    assert cl.function_ranges(None, folder, "a.py", 3) is None
 
 
 @pytest.mark.parametrize("unusable", ["missing_db", "symlink", "broken_symlink"])

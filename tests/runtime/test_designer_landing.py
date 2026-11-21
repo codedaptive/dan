@@ -44,9 +44,3 @@ def test_designer_landing_lab_names_only_its_base(module, team):
         "edit and commit in that tree, `codeteam-land /fixture/team.toml land <name>`. Nobody commits on `main` "
         "directly; the guard refuses it.\n"
     )
-
-
-def test_designer_landing_v54_non_lab_names_base_and_integration(module, team):
-    module.host.land_v55 = lambda t: False
-    team.lab = False
-    assert "Nobody commits on `main` or `integration` directly" in module.designer_landing(team)

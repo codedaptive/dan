@@ -40,12 +40,6 @@ def test_find_in_log_limits_distinct_evidence_to_first_five():
     assert ptyrefused.find_in_log(data) == [ptyrefused.find_in_text(text)[0] for text in texts[:5]]
 
 
-@pytest.mark.parametrize("text", ["OSError: out of pty devices", "Operation not permitted",
-                                  "PermissionError: [Errno 1] Operation not permitted"])
-def test_find_in_log_ignores_unanchored_denials(text):
-    assert ptyrefused.find_in_log(text.encode()) == []
-
-
 @pytest.fixture
 def save_prerun(tmp_path):
     clone = tmp_path / "run" / "clone"

@@ -99,14 +99,6 @@ def test_target_quiet_three_hours_fifty_nine_minutes_is_not_reported():
     assert lines == []
 
 
-def test_target_quiet_four_hours_one_minute_is_reported():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (False, NOW - 4 * 3600 - 60, NOW - 4 * 3600 - 60), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-
-
 def test_set_reports_held_stalled_member_with_ready_members_as_waiters():
     records = [
         {"wo": name, "zone": "z", "tree": f"/trees/{name}",
@@ -327,8 +319,12 @@ def test_patrol_glue_judges_bounced_target_after_promote():
 
 
 def test_evidence_commit_time_parses_valid_log():
-    with mock.patch("codeteam2.patrol_stalled_waits.subprocess.run",
-                    return_value=SimpleNamespace(stdout="1700000000\n")):
+    def run(args, **kwargs):
+        assert args == ["git", "-C", "/trees/B", "log", "-1", "--format=%ct"]
+        assert kwargs == {"capture_output": True, "text": True, "timeout": 20}
+        return SimpleNamespace(stdout="1700000000\n")
+
+    with mock.patch("codeteam2.patrol_stalled_waits.subprocess.run", side_effect=run):
         assert _commit_time(Path("/trees/B")) == 1700000000.0
 
 

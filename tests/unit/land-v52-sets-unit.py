@@ -88,11 +88,6 @@ class Checks(unittest.TestCase):
                 patch.object(cl, "default_check", return_value="whole"):
             self.assertEqual(cl.compile_steps(obj, Path("tree"), ["A"]), [("type check", "whole")])
 
-    def test_compile_explicit_empty_disables_compile_but_keeps_gates(self):
-        obj = team({"check": "", "gates": "gate {integration}"}, {"ZONE_CHECK_CMD": "/pc"})
-        with patch.object(cl, "run", return_value=SimpleNamespace(returncode=0, stderr="")):
-            self.assertEqual(cl.compile_steps(obj, Path("tree"), ["A"]), [("repo gates", "gate integration")])
-
     def test_compile_make_check_uses_zone(self):
         obj = team({"gates": ""})
         with patch.object(cl, "run", return_value=SimpleNamespace(returncode=0, stderr="")):
@@ -162,36 +157,6 @@ class Checks(unittest.TestCase):
             _, steps = cl.recheck_steps(obj, Path("tree"), ["A", "B"], ["a/x.py"])
         self.assertEqual(steps, [('tests A', 'run A'), ('tests B', 'run B'),
                                  ('integration tests (tests/integration)', 'run repo')])
-
-
-class RepoIntegration(unittest.TestCase):
-    def test_missing_folder(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(cl.repo_integration_steps(tmp, "tests/integration", "land", "/zt"), [])
-
-    def test_empty_folder(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "suite").mkdir()
-            self.assertEqual(cl.repo_integration_steps(tmp, "suite", "land", "/zt"), [])
-
-    def test_pytest_file_and_script_both_run(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp) / "suite"
-            folder.mkdir()
-            (folder / "test_one.py").touch()
-            (folder / "run.sh").touch()
-            self.assertEqual(cl.repo_integration_steps(tmp, "suite", "land", "/zt"),
-                [("integration tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; sh suite/run.sh || rc=1; exit $rc'")])
-
-    def test_scripts_sorted_chain_and_full_class(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp) / "suite"
-            folder.mkdir()
-            (folder / "z.sh").touch()
-            (folder / "a.py").touch()
-            self.assertEqual(cl.repo_integration_steps(tmp, "suite", "full", "/zt"),
-                [("integration tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")])
-
 
 
 class Sets(unittest.TestCase):

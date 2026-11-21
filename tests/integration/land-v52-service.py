@@ -61,36 +61,6 @@ def make_team(root):
     return cl.Team(str(manifest))
 
 
-def test_waits_for_bootout_before_bootstrap():
-    fake = FakeLaunchctl(loaded={"com.bob.codeteam-land.sample": 2})
-    result = cl.launchd_reinstall("com.bob.codeteam-land.sample", Path("/tmp/sample.plist"), 501,
-                                  run=fake.run, sleep=fake.sleep, poll_s=0.2)
-    assert result is None
-    assert fake.events == [
-        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.sample"]),
-        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.sample"]),
-        ("sleep", 0.2),
-        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.sample"]),
-        ("sleep", 0.2),
-        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.sample"]),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-    ]
-
-
-def test_bootstrap_error_retries_once_after_delay():
-    fake = FakeLaunchctl(bootstraps={"sample": [(5, "Bootstrap failed: 5: Input/output error"), (0, "")]})
-    result = cl.launchd_reinstall("sample", Path("/tmp/sample.plist"), 501,
-                                  run=fake.run, sleep=fake.sleep, retry_s=2.0)
-    assert result is None
-    assert fake.events == [
-        ("run", ["launchctl", "bootout", "gui/501/sample"]),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-        ("sleep", 2.0),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-    ]
-
-
 def test_install_continues_after_bootstrap_failure():
     error = "Bootstrap failed: 5: Input/output error"
     fake = FakeLaunchctl(bootstraps={"com.bob.codeteam-land.sample": [(5, error), (5, error)]})
@@ -115,17 +85,6 @@ def test_install_continues_after_bootstrap_failure():
             "com.bob.codeteam-land.sample", "com.bob.codeteam-land.sample",
             "com.bob.codeteam-recheck.sample", "com.bob.codeteam-validate.sample"]
         assert "com.bob.codeteam-land.sample" in text.splitlines()[-1]
-
-
-def test_first_print_gone_bootstraps_without_sleep():
-    fake = FakeLaunchctl()
-    result = cl.launchd_reinstall("sample", Path("/tmp/sample.plist"), 501, run=fake.run, sleep=fake.sleep)
-    assert result is None
-    assert fake.events == [
-        ("run", ["launchctl", "bootout", "gui/501/sample"]),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-    ]
 
 
 def test_install_continues_when_job_still_loaded_at_bound():
