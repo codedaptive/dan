@@ -3,6 +3,7 @@ from pathlib import Path
 
 from interface.command_items import command_items
 from interface.env_items import env_items
+from interface.exported_loads import exported_loads
 from interface.fixed_paths import fixed_paths
 from interface.import_items import import_items
 from interface.is_shell import is_shell
@@ -32,12 +33,12 @@ def extract(repo: Path, manifest: dict, files: list[str], teams_root: Path,
     lanes = manifest["lanes"]
     result = {lane["name"]: {section: set() for section in SECTIONS} for lane in lanes}
     tracked = set(files)
-    for rel in sorted(tracked):
-        text = _text(Path(repo) / rel)
-        if text is None:
-            continue
+    texts = {rel: text for rel in sorted(tracked) if (text := _text(Path(repo) / rel)) is not None}
+    trees = {rel: tree for rel, text in texts.items() if (tree := python_tree(rel, text)) is not None}
+    exported = exported_loads(trees, tracked)
+    for rel, text in texts.items():
         lane = owner_of(rel, lanes)
-        tree = python_tree(rel, text)
+        tree = trees.get(rel)
         shell = text if tree is None and is_shell(rel, text) else None
         if lane is not None and not is_test_file(rel):
             result[lane]["Commands"] |= command_items(rel, tree)
@@ -45,7 +46,7 @@ def extract(repo: Path, manifest: dict, files: list[str], teams_root: Path,
             result[lane]["Environment variables"] |= env_items(tree, shell)
         if tree is None:
             continue
-        for target, item in import_items(rel, tree, tracked) | path_load_items(rel, tree, tracked):
+        for target, item in import_items(rel, tree, tracked) | path_load_items(rel, tree, tracked, exported):
             owner = owner_of(target, lanes)
             if owner is not None and owner != lane:
                 result[owner]["Imported by other lanes"].add(item)
