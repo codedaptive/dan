@@ -23,11 +23,16 @@ def test_patrol_text_v54_returns_original_constant(manifest):
 
 
 @pytest.mark.parametrize("manifest", [{}, {"land": {"v55": True}}], ids=["v54", "v55"])
-@pytest.mark.parametrize("token", ["IDLE WITH WORK", "ASLEEP WITH WORK", "DEAD LEAD", "SERIAL", "BRANCHES"])
-def test_patrol_text_finding_routing_tokens(manifest, token):
+@pytest.mark.parametrize("label,action", [
+    ("IDLE WITH WORK or ASLEEP WITH WORK", "send that lane its next queued request"),
+    ("DEAD LEAD", "tell the lane its lead is gone and to start a new one from the lead's worktree and the order"),
+    ("SERIAL", "tell the lane which queued requests touch different files and can run as parallel leads"),
+    ("BRANCHES", "find whose they are; finished work's branches go (here and on GitHub)"),
+])
+def test_patrol_text_finding_routing_tokens(manifest, label, action):
     from codeteam2.patrol_text import patrol_text
 
-    assert token in patrol_text(SimpleNamespace(m=manifest))
+    assert f"{label}: {action}" in patrol_text(SimpleNamespace(m=manifest))
 
 
 def test_patrol_text_v55_describes_backup_refs():
