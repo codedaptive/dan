@@ -5,8 +5,8 @@ def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, 
     """Run the steps, flushing each one's summary as it ends and a `waiting:` line every interval while any is pending.
 
     land-check kills the suite when its log stops growing for CODETEAM_HANG_WINDOW and its process tree is idle. A
-    step's `zone-tool job submit --wait 0` prints nothing until its job ends, and the job runs in the build queue's
-    process tree, not the suite's, so a long queued or running step would look hung without the heartbeat. Its lines
+    step (one `zone-tool test` run, in the suite's process tree) prints only `done:` lines until its scripts end, and
+    its output reaches the log only when the step ends, so a long step would look hung without the heartbeat. Its lines
     start with `waiting:` and so never match validation_tests' step pattern."""
     pending = [name for name, _ in steps]
     lock = threading.Lock()

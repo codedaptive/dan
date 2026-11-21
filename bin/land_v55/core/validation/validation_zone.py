@@ -1,6 +1,6 @@
 # validation_zone: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def validation_zone(team: Team, name: str) -> str:
-    """The zone a failing validation test's finding goes to: a name that is a zone; X for `tests X (Y)`; the
+    """The zone a failing validation test's finding goes to: a name that is a zone; X for `tests X (Y)` (a row of older runs); the
     orchestrator for the suite; else the zone the [land] test_owners map names (mapped_test_owner); else the zone
     owning the test's path (path_owner), the orchestrator on a tie or when no zone owns it. A name is also read as a
     dotted Python module name (pkg.mod.test_x as pkg/mod/test_x.py) only when is_module_name says it is one (every

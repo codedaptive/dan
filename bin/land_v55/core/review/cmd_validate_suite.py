@@ -5,7 +5,7 @@ def cmd_validate_suite(team: Team, a) -> None:
     drive, not each zone's own tests."""
     tree = Path.cwd()
     # Not through the build queue (`zone-tool job submit`): it runs class full one job at a time and one job per
-    # worktree, which ran Stage 6's steps one after another (5,234 s at 0fb3a9bd). Each step runs in place under
+    # worktree, so queued steps would run one after another. Each step runs in place under
     # zone-tool's hang rule instead (folder_at_once).
     steps = folder_at_once(tree, team.c("integration_tests", "tests/integration"), "integration") \
         + folder_at_once(tree, team.c("validation_tests", "tests/validation"), "validation")
