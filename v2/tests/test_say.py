@@ -1,5 +1,6 @@
-"""`say` respects the sending session and records each message once (2026-11-12: a message for the creator was recorded twice,
-once as the creator's mail and again as mail for no session, so general.log showed it twice). The store, herdr and the team are fakes."""
+"""`say` refuses a FROM that is not the sending session (CODETEAM_SESSION) and records each message once
+(2026-11-12: a message for the creator was recorded twice, once as the creator's mail and again as mail for no session,
+so general.log showed it twice). The store, herdr and the team are fakes."""
 import os
 import sys
 import tempfile
@@ -63,7 +64,8 @@ def say_env(session=None, manifest=None):
 class SayTest(unittest.TestCase):
     def say(self, to, kind="NOTE", text="hello", sender="Orc-Codeteam"):
         team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-        with say_env(), tempfile.TemporaryDirectory() as d, patch.object(cli, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
+        with say_env(), tempfile.TemporaryDirectory() as d, \
+                patch.object(cli, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
             cli.cmd_say(team, rt, SimpleNamespace(type=kind, text=[text], channel="general", sender=sender, to=to))
             inbox = (Path(d) / "creator-inbox.log").read_text().splitlines() if (Path(d) / "creator-inbox.log").exists() else []
         return team, rt.store, inbox

@@ -3,7 +3,8 @@
     codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff (one start at a time), the loop
     codeteam2 run <manifest> [--once]       the loop (normally in the workspace's daemon pane)
     codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text...>
-                                            send a message (v1's signature, so role files keep working)
+                                            send a message (v1's signature, so role files keep working);
+                                            in a session (CODETEAM_SESSION) <sender> must be that session
     codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
     codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
                                             push-up of that feature sends the lane a NOTE
