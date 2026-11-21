@@ -121,7 +121,7 @@ def test_moved_member_reports_cancel_and_requeue(queued, capsys, held):
         assert queued.path.exists()
         queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
     err = capsys.readouterr().err
-    for token in ("branches moved past their queued tips", "second", "2222222222", "1111111111",
+    for token in ("branches moved past their queued tips", "second 2222222222 -> 1111111111",
                   "land-cancel first", "land first"):
         assert token in err
     if held:
