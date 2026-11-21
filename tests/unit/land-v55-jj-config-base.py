@@ -42,21 +42,16 @@ def configure(monkeypatch, tmp_path):
     return run
 
 
-def test_manifest_base_is_passed_as_keyword(configure):
-    _, (args, kwargs) = configure({"base": "develop/1.1.x"})
-    assert kwargs.get("base_bookmark") == "develop/1.1.x"
+@pytest.mark.parametrize("manifest,expected", [
+    pytest.param({"base": "develop/1.1.x"}, "develop/1.1.x", id="manifest-base"),
+    pytest.param({}, "main", id="default-base"),
+    pytest.param({"mode": "lab", "base": "trunk-x", "land": {"integration": "lab-int"}}, "trunk-x", id="lab-base"),
+])
+def test_base_bookmark(configure, manifest, expected):
+    _, (args, kwargs) = configure(manifest)
+    assert kwargs.get("base_bookmark") == expected
     assert "base_bookmark" in kwargs
     assert len(args) == 1
-
-
-def test_missing_base_defaults_to_main(configure):
-    _, (_, kwargs) = configure({})
-    assert kwargs.get("base_bookmark") == "main"
-
-
-def test_lab_uses_manifest_base_not_integration(configure):
-    _, (_, kwargs) = configure({"mode": "lab", "base": "trunk-x", "land": {"integration": "lab-int"}})
-    assert kwargs.get("base_bookmark") == "trunk-x"
 
 
 def test_identity_auto_track_and_returned_path_are_unchanged(configure, tmp_path):

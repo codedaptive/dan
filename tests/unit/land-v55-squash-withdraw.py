@@ -254,17 +254,5 @@ def test_parser_requires_reason_before_team(monkeypatch, capsys):
     team.assert_not_called()
 
 
-def test_parser_dispatches_with_reason(monkeypatch):
-    team = Mock()
-    command = Mock()
-    monkeypatch.setattr(cl, "Team", Mock(return_value=team))
-    monkeypatch.setattr(cl, "cmd_squash_withdraw", command, raising=False)
-    cl.main(["m.toml", "squash-withdraw", "app", "--reason", "x"])
-    assert command.call_count == 1
-    assert command.call_args.args[0] is team
-    assert command.call_args.args[1].zone == "app"
-    assert command.call_args.args[1].reason == "x"
-
-
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

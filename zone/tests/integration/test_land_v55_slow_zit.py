@@ -90,13 +90,14 @@ def _assert_flag_and_notifications(box, capture, commit):
     ])
 
 
-def test_over_limit_passing_zit_flags_and_notifies_without_holding(sandbox, monkeypatch):
+@pytest.mark.parametrize("outcome, exit_code", [("PASS", 0), ("FAIL", 3)], ids=["passing", "failing"])
+def test_over_limit_zit_flags_and_notifies(sandbox, monkeypatch, outcome, exit_code):
     box = sandbox
-    capture = _configure(box, 960, "PASS")
+    capture = _configure(box, 960, outcome)
     commit = box.commit_id("@-", cwd=box.team / "zwt/app")
     recorded = _record_spawns(monkeypatch)
-    result = box.land("zit", "app")
-    assert "zit app: PASS" in result.stdout
+    result = box.land("zit", "app", expected=exit_code)
+    assert f"zit app: {outcome}" in result.stdout
     assert len([cmd for cmd in recorded if str(capture) in cmd]) == 2
     _assert_flag_and_notifications(box, capture, commit)
 
@@ -114,14 +115,3 @@ def test_at_limit_zit_passes_without_flag_or_notifications(sandbox, monkeypatch)
     # notify spawns a detached child nothing waits for, so an empty capture file cannot prove
     # absence; the spawn call itself happens inside land, before box.land returns.
     assert not [cmd for cmd in recorded if str(capture) in cmd]
-
-
-def test_over_limit_failing_zit_still_flags_and_notifies(sandbox, monkeypatch):
-    box = sandbox
-    capture = _configure(box, 960, "FAIL")
-    commit = box.commit_id("@-", cwd=box.team / "zwt/app")
-    recorded = _record_spawns(monkeypatch)
-    result = box.land("zit", "app", expected=3)
-    assert "zit app: FAIL" in result.stdout
-    assert len([cmd for cmd in recorded if str(capture) in cmd]) == 2
-    _assert_flag_and_notifications(box, capture, commit)

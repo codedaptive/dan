@@ -2,8 +2,8 @@
 """A promote restarts the runners of the program it changed, wherever their manifests live (Orc-Codeteam-jj #4589,
 D544): codeteam-jj's promotes run production's codeteam-land, mortar's runners run the fork's, and before D544 the
 fork's promotes restarted nothing, so mortar's runners kept the fork's code of 11-15 11:58.
-Zone integration (rule 11): codeteam-land's after_promote with the real share/codeteam_runner_jobs.py, both the zone
-lane's files, on real launchd job files and manifests in a temp home."""
+Zone integration (rule 11): codeteam-land's after_promote with the real share/codeteam_runner_jobs.py (the shared
+lane's file), on real launchd job files and manifests in a temp home."""
 import importlib.machinery
 import importlib.util
 import os
@@ -65,14 +65,12 @@ def fleet(tmp_path):
         yield teams
 
 
-def test_the_fork_s_promote_restarts_mortar_s_runners_and_not_its_own(fleet):
-    cl.after_promote(fleet["codeteam-jj"], OLD, TIP)
-    assert restarts(fleet["mortar"]) == ["queue-run.json", "recheck-run.json", "validate-run.json"]
-    assert restarts(fleet["codeteam-jj"]) == restarts(fleet["codeteam"]) == []
-
-
-def test_production_s_promote_restarts_the_fork_team_s_runners_and_not_mortar_s(fleet):
-    cl.after_promote(fleet["codeteam"], OLD, TIP)
+@pytest.mark.parametrize("promoter, restarted", [
+    ("codeteam-jj", ["mortar"]),
+    ("codeteam", ["codeteam", "codeteam-jj"]),
+], ids=["fork", "production"])
+def test_promote_restarts_runners_of_changed_program(fleet, promoter, restarted):
+    cl.after_promote(fleet[promoter], OLD, TIP)
     expected = ["queue-run.json", "recheck-run.json", "validate-run.json"]
-    assert restarts(fleet["codeteam"]) == restarts(fleet["codeteam-jj"]) == expected
-    assert restarts(fleet["mortar"]) == []
+    for name in ("codeteam", "codeteam-jj", "mortar"):
+        assert restarts(fleet[name]) == (expected if name in restarted else [])

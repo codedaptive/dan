@@ -15,14 +15,12 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
     loader.exec_module(cl)
 
 
-def test_single_record_is_one_member():
-    rec = {"change_id": "A", "zone": "app"}
-    assert cl.landing_members(rec) == [{"change_id": "A", "zone": "app"}]
-
-
-def test_batch_members_preserve_approval_order():
-    rec = {"batch": [{"change_id": "A"}, {"change_id": "B"}]}
-    assert cl.landing_members(rec) == [{"change_id": "A"}, {"change_id": "B"}]
+@pytest.mark.parametrize("record, expected", [
+    pytest.param({"change_id": "A", "zone": "app"}, [{"change_id": "A", "zone": "app"}], id="single"),
+    pytest.param({"batch": [{"change_id": "A"}, {"change_id": "B"}]}, [{"change_id": "A"}, {"change_id": "B"}], id="batch-order"),
+])
+def test_landing_members(record, expected):
+    assert cl.landing_members(record) == expected
 
 
 if __name__ == "__main__":

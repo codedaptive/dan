@@ -191,12 +191,13 @@ def test_other_failure_counts_as_good(validation, capsys):
         (C1, "pass", []), (C2, "fail", ["app"])]
 
 
-def test_open_old_failure_does_not_block(validation, capsys):
+@pytest.mark.parametrize("break_failures", ["app web", "web"], ids=["old-and-new", "new-only"])
+def test_open_old_failure_at_break(validation, capsys, break_failures):
     setup_skipped(validation)
     cl.apply_validation_findings(validation.team, P, [{"name": "app", "result": "fail"}], "earlier")
     validation.team.notify.reset_mock()
     validation.results[C3] = [("fail", "app web")]
-    validation.results[C2] = [("fail", "app web"), ("fail", "app web")]
+    validation.results[C2] = [("fail", break_failures), ("fail", break_failures)]
     cl.validate_one(validation.team, TIER, C3)
     assert validation.commits == [C3, C1, C2, C2]
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
@@ -210,32 +211,10 @@ def test_open_old_failure_does_not_block(validation, capsys):
     assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
     validation.team.notify.assert_called_once_with(
         "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | {fails('web', C3)}; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
-    rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
-    assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
-        (C1, "pass", []), (C2, "fail", ["app", "web"]), (C2, "fail", ["app", "web"])]
-    assert validation.jj_calls == []
-    validation.git.assert_not_called()
-
-
-def test_open_old_failure_not_required_at_break(validation, capsys):
-    setup_skipped(validation)
-    cl.apply_validation_findings(validation.team, P, [{"name": "app", "result": "fail"}], "earlier")
-    validation.team.notify.reset_mock()
-    validation.results[C3] = [("fail", "app web")]
-    validation.results[C2] = [("fail", "web"), ("fail", "web")]
-    cl.validate_one(validation.team, TIER, C3)
-    assert validation.commits == [C3, C1, C2, C2]
-    assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
-                                  "bisect pppppppppp..3333333333: 2222222222 fail\n"
-                                  "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
-    items = cl.load_findings(validation.team, "validation")
-    assert [(item["id"], item["test"], item["commits"]) for item in items] == [
-        ("validation#1", "app", [P, C3]), ("validation#2", "web", [C3])]
-    assert items[1]["zone"] == "web"
-    assert items[1]["what"] == fails("web", C3) + "; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
-    assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
-    validation.team.notify.assert_called_once_with(
-        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | {fails('web', C3)}; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
+    if break_failures == "app web":
+        rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
+        assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
+            (C1, "pass", []), (C2, "fail", ["app", "web"]), (C2, "fail", ["app", "web"])]
     assert validation.jj_calls == []
     validation.git.assert_not_called()
 

@@ -27,11 +27,17 @@ def team():
                            m={"layers": {"order": ["disk"]}})
 
 
-def test_manifest_in_repo_is_parsed_at_ref(team, monkeypatch):
-    git = Mock(return_value=SimpleNamespace(stdout='[layers]\norder = ["libs/", "apps"]\n', returncode=0))
+@pytest.mark.parametrize("stdout,code,expected", [
+    pytest.param('[layers]\norder = ["libs/", "apps"]\n', 0, {"layers": {"order": ["libs/", "apps"]}}, id="parsed"),
+    pytest.param("", 1, {}, id="missing"),
+])
+def test_manifest_at_ref(team, monkeypatch, stdout, code, expected):
+    git = Mock(return_value=SimpleNamespace(stdout=stdout, returncode=code))
     monkeypatch.setattr(cl, "git", git)
 
-    assert cl.manifest_at(team, "c1") == {"layers": {"order": ["libs/", "apps"]}}
+    manifest = cl.manifest_at(team, "c1")
+    assert manifest == expected
+    assert manifest is not team.m
     git.assert_called_once_with(Path("/r"), "show", "c1:teams/t.toml", check=False)
 
 
@@ -42,16 +48,6 @@ def test_manifest_outside_repo_returns_disk_manifest_without_git(team, monkeypat
 
     assert cl.manifest_at(team, "c1") is team.m
     git.assert_not_called()
-
-
-def test_missing_manifest_at_ref_returns_no_manifest(team, monkeypatch):
-    git = Mock(return_value=SimpleNamespace(stdout="", returncode=1))
-    monkeypatch.setattr(cl, "git", git)
-
-    manifest = cl.manifest_at(team, "c1")
-    assert manifest == {}
-    assert manifest is not team.m
-    git.assert_called_once_with(Path("/r"), "show", "c1:teams/t.toml", check=False)
 
 
 def test_invalid_toml_stops_with_ref_and_path(team, monkeypatch):

@@ -128,10 +128,13 @@ def test_dedupe_same_report_and_existing_temperare_ignores_line(recorder):
     assert recorder.sink.call_count == 1
 
 
-def test_duplicate_existing_finding_does_not_save(recorder):
+@pytest.mark.parametrize("line", [3, 9], ids=["same-line", "different-line"])
+def test_existing_finding_dedupes_without_save(recorder, line):
     recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
-    assert recorder.record(recorder.team, '{"findings":[' + SECURITY + ']}', "W1") == []
+    report = '{"findings":[' + SECURITY.replace('"line":3', f'"line":{line}') + ']}'
+    assert recorder.record(recorder.team, report, "W1") == []
     assert "save" not in recorder.events
+    recorder.sink.assert_not_called()
 
 
 def test_legacy_row_strips_only_its_last_line(recorder):
@@ -140,14 +143,6 @@ def test_legacy_row_strips_only_its_last_line(recorder):
     assert recorder.record(recorder.team, report, "W1") == []
     report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
-
-
-def test_legacy_lined_finding_dedupes_different_line(recorder):
-    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
-    report = '{"findings":[' + SECURITY.replace('"line":3', '"line":9') + ']}'
-    assert recorder.record(recorder.team, report, "W1") == []
-    assert "save" not in recorder.events
-    recorder.sink.assert_not_called()
 
 
 def test_non_temperare_does_not_dedupe(recorder):

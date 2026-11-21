@@ -50,36 +50,24 @@ def test_current_rows_and_returned_flag_are_logged_and_reported(setup, monkeypat
     report.assert_called_once_with(team, flag, "g7 change", "G7", {"wo": "zone/app", "stage": "G7", "commit": "commit"}, request=cl.slow_squash_request)
 
 
-@pytest.mark.parametrize("a,b,rows", [
-    (480, 360, [{"step": "tests app (app)", "result": "pass", "seconds": 480, "ran": 480},
-                {"step": "tests web (web)", "result": "pass", "seconds": 360, "ran": 360}]),
-    (400, 400, [{"step": "tests app (app)", "result": "pass", "seconds": 400, "ran": 400},
-                {"step": "tests web (web)", "result": "pass", "seconds": 400, "ran": 400}]),
+@pytest.mark.parametrize("a,b,extra,old,rows", [
+    pytest.param(480, 360, {}, True, [{"step": "tests app (app)", "result": "pass", "seconds": 480, "ran": 480},
+                                    {"step": "tests web (web)", "result": "pass", "seconds": 360, "ran": 360}], id="old-480-360"),
+    pytest.param(400, 400, {}, True, [{"step": "tests app (app)", "result": "pass", "seconds": 400, "ran": 400},
+                                    {"step": "tests web (web)", "result": "pass", "seconds": 400, "ran": 400}], id="old-400-400"),
+    pytest.param(400, 400, {"queued": 300}, False, [{"step": "tests app (app)", "result": "pass", "seconds": 400, "ran": 400},
+                                                   {"step": "tests web (web)", "result": "pass", "seconds": 400, "ran": 400}], id="queued-400"),
 ])
-def test_current_rows_exclude_old_records_when_no_flag(setup, monkeypatch, tmp_path, a, b, rows):
+def test_current_rows_when_no_flag(setup, monkeypatch, tmp_path, a, b, extra, old, rows):
     team, rec, report = setup
-    write_record(tmp_path, "a", "app integration", a)
-    write_record(tmp_path, "b", "one web CLASS=land", b)
-    write_record(tmp_path, "old", "app integration", 900, time="2026-01-01T11:59:59+00:00")
+    write_record(tmp_path, "a", "app integration", a, **extra)
+    write_record(tmp_path, "b", "one web CLASS=land", b, **extra)
+    if old:
+        write_record(tmp_path, "old", "app integration", 900, time="2026-01-01T11:59:59+00:00")
     slow_flag = Mock(return_value=None)
     monkeypatch.setattr(cl, "slow_tests_flag", slow_flag)
     cl.g7_slow_tests(team, tmp_path, rec)
     slow_flag.assert_called_once_with(rows)
-    team.log.assert_not_called()
-    report.assert_not_called()
-
-
-def test_queued_records_carry_400_seconds_unchanged_when_no_flag(setup, monkeypatch, tmp_path):
-    team, rec, report = setup
-    write_record(tmp_path, "a", "app integration", 400, queued=300)
-    write_record(tmp_path, "b", "one web CLASS=land", 400, queued=300)
-    slow_flag = Mock(return_value=None)
-    monkeypatch.setattr(cl, "slow_tests_flag", slow_flag)
-    cl.g7_slow_tests(team, tmp_path, rec)
-    slow_flag.assert_called_once_with([
-        {"step": "tests app (app)", "result": "pass", "seconds": 400, "ran": 400},
-        {"step": "tests web (web)", "result": "pass", "seconds": 400, "ran": 400},
-    ])
     team.log.assert_not_called()
     report.assert_not_called()
 

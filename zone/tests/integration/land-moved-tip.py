@@ -13,6 +13,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("cl_moved_tip", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -87,12 +89,10 @@ def assert_moved(head, short_head):
                    (f"w 1111111111 -> {short_head}", "land-cancel w, then land w"))
 
 
-def test_descendant_tip_holds_entry_before_landing():
-    assert_moved(NEW, "aaaaaaaaaa")
-
-
-def test_amended_tip_holds_entry_before_landing():
-    assert_moved(AMENDED, "eeeeeeeeee")
+@pytest.mark.parametrize("head,short_head", [(NEW, "aaaaaaaaaa"), (AMENDED, "eeeeeeeeee")],
+                         ids=["descendant", "amended"])
+def test_moved_tip_holds_entry_before_landing(head, short_head):
+    assert_moved(head, short_head)
 
 
 def test_set_only_reports_and_notifies_moved_member():
@@ -186,16 +186,14 @@ def queued_error(head):
         return stderr.getvalue()
 
 
-def test_queued_moved_order_explains_cancel_and_reland():
-    text = queued_error(NEW)
-    assert all(value in text for value in ("w is already queued", "(1111111111 -> aaaaaaaaaa)",
-                                           "land-cancel w, then land w"))
-
-
-def test_queued_unmoved_order_keeps_plain_refusal():
-    text = queued_error(OLD)
-    assert "w is already queued" in text
-    assert "land-cancel" not in text
+@pytest.mark.parametrize("head,present,absent", [
+    (NEW, ("w is already queued", "(1111111111 -> aaaaaaaaaa)", "land-cancel w, then land w"), ()),
+    (OLD, ("w is already queued",), ("land-cancel",)),
+], ids=["moved", "unmoved"])
+def test_queued_order_refusal(head, present, absent):
+    text = queued_error(head)
+    assert all(value in text for value in present)
+    assert all(value not in text for value in absent)
 
 
 def test_wrong_finding_feature_names_each_pending_other_feature():
@@ -223,14 +221,4 @@ def test_wrong_finding_feature_names_each_pending_other_feature():
 
 
 if __name__ == "__main__":
-    failed = 0
-    for name, test in list(globals().items()):
-        if name.startswith("test_") and callable(test):
-            try:
-                test()
-                print(f"  PASS {name}")
-            except (Exception, SystemExit) as exc:
-                failed += 1
-                print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-    print(f"{failed} failed" if failed else "all passed")
-    sys.exit(1 if failed else 0)
+    sys.exit(pytest.main([__file__, "-q"]))

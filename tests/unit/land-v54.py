@@ -186,28 +186,31 @@ def test_partner_finding_sends_the_whole_set_back():
         assert all(s in sent[0][2] for s in ("g#1", "B/value:1", "refusal missing", "same tree", "w"))
 
 
-def test_partner_finding_is_refused_once_the_reviewer_owes_no_verdict_in_the_set():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); review_set(team, w_state="pass")
+def test_partner_finding_refused_without_owed_verdict():
+    cases = [
+        ("all_verdicts_in", "pass", "Kong",
+         "with every verdict in, a late finding waits for landing (a fix work order)"),
+        ("filer_owes_no_verdict", "pending", "Perkins",
+         "Perkins owes no verdict in this set, so no verdict of his would send it back"),
+    ]
+    failed = []
+    for row_id, state, who, failure in cases:
         try:
-            file_finding(team, "g", "g", "B")
-        except SystemExit:
-            pass
+            with tempfile.TemporaryDirectory() as tmp:
+                team = team_at(Path(tmp)); review_set(team, w_state=state)
+                try:
+                    file_finding(team, "g", "g", "B", who=who)
+                except SystemExit:
+                    pass
+                else:
+                    raise AssertionError(failure)
+                assert cl.load_findings(team, "g") == []
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
         else:
-            raise AssertionError("with every verdict in, a late finding waits for landing (a fix work order)")
-        assert cl.load_findings(team, "g") == []
-
-
-def test_partner_finding_needs_the_filer_to_owe_a_verdict_in_the_set():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); review_set(team)
-        try:
-            file_finding(team, "g", "g", "B", who="Perkins")
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError("Perkins owes no verdict in this set, so no verdict of his would send it back")
-        assert cl.load_findings(team, "g") == []
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_verdict_survives_landing_moving():
@@ -343,7 +346,8 @@ def test_a2_a_lab_conflict_merges_the_base_at_once():
 
 def test_a_lab_review_notice_says_no_changelog_line_is_used():
     with tempfile.TemporaryDirectory() as tmp:
-        assert "write none" in cl.review_entry_notice(lab_team_at(Path(tmp)), "w1")
+        notice = cl.review_entry_notice(lab_team_at(Path(tmp)), "w1")
+        assert "write none" in notice
 
 
 def test_dependents_with_open_work_are_told_in_a_lab_and_left_to_promotion_elsewhere():

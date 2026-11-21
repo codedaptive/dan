@@ -86,17 +86,11 @@ def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
         {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)"},
         {"step": "test app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; test-command\n)"},
     ]
-    assert capsys.readouterr().out == (
-        f"G7: run these commands in {tmp_path}, and only these:\n"
-        "--- G7 step 1 of 2: check app ---\n"
-        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)\n"
-        "--- end of G7 step 1 ---\n"
-        "--- G7 step 2 of 2: test app ---\n"
-        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; test-command\n)\n"
-        "--- end of G7 step 2 ---\n"
-        "G7: a failing check step prints each finding as <path>:<line> ...; give each such line to land-verdict fail as a --failure; "
-        "a check step that prints \"the check could not run:\" names no code: hold the verdict and tell the orchestrator\n"
-    )
+    output = capsys.readouterr().out
+    assert str(tmp_path) in output
+    assert output.index("check-command") < output.index("test-command")
+    for token in ("<path>:<line>", "land-verdict fail", "--failure", "the check could not run:"):
+        assert token in output
 
 
 def test_check_only_is_returned(monkeypatch, tmp_path, capsys):

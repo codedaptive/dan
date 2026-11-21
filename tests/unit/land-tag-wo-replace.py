@@ -51,76 +51,56 @@ def land(team, rec, fixes, feature=None):
     cl.queue_notices(team, rec, SimpleNamespace(feature=feature, fixes=fixes))
 
 
-def test_land_replaces_findings():
-    rec = {"fixes": ["f#6", "f#7"]}
-    with dependencies():
-        land(team_at(Path("/unused")), rec, ["f#7"])
-    assert rec["fixes"] == ["f#7"]
+def test_land_replaces_fixes():
+    cases = [
+        ("findings", {"fixes": ["f#6", "f#7"]}, ["f#7"], {"fixes": ["f#7"]}, []),
+        ("slow_fixes", {"slow_fixes": ["slow#1", "slow#2"]}, ["slow#2"], {"slow_fixes": ["slow#2"]}, []),
+        ("only_slow", {"fixes": ["f#6"], "slow_fixes": ["slow#1"]}, ["slow#2"],
+         {"slow_fixes": ["slow#2"]}, ["fixes"]),
+        ("only_findings", {"fixes": ["f#6"], "slow_fixes": ["slow#1"]}, ["f#7"],
+         {"fixes": ["f#7"]}, ["slow_fixes"]),
+        ("none", {"fixes": ["f#7", "f#6"], "slow_fixes": ["slow#2", "slow#1"]}, None,
+         {"fixes": ["f#7", "f#6"], "slow_fixes": ["slow#2", "slow#1"]}, []),
+        ("empty", {"fixes": ["f#7", "f#6"], "slow_fixes": ["slow#2", "slow#1"]}, [],
+         {"fixes": ["f#7", "f#6"], "slow_fixes": ["slow#2", "slow#1"]}, []),
+    ]
+    failed = []
+    for row_id, rec, fixes, expected, absent in cases:
+        try:
+            with dependencies():
+                land(team_at(Path("/unused")), rec, fixes)
+            for key, value in expected.items():
+                assert rec[key] == value
+            for key in absent:
+                assert key not in rec
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
-def test_land_replaces_slow_fixes():
-    rec = {"slow_fixes": ["slow#1", "slow#2"]}
-    with dependencies():
-        land(team_at(Path("/unused")), rec, ["slow#2"])
-    assert rec["slow_fixes"] == ["slow#2"]
-
-
-def test_land_only_slow_removes_findings_key():
-    rec = {"fixes": ["f#6"], "slow_fixes": ["slow#1"]}
-    with dependencies():
-        land(team_at(Path("/unused")), rec, ["slow#2"])
-    assert "fixes" not in rec
-    assert rec["slow_fixes"] == ["slow#2"]
-
-
-def test_land_only_findings_removes_slow_key():
-    rec = {"fixes": ["f#6"], "slow_fixes": ["slow#1"]}
-    with dependencies():
-        land(team_at(Path("/unused")), rec, ["f#7"])
-    assert "slow_fixes" not in rec
-    assert rec["fixes"] == ["f#7"]
-
-
-def test_land_none_preserves_both_lists():
-    rec = {"fixes": ["f#7", "f#6"], "slow_fixes": ["slow#2", "slow#1"]}
-    with dependencies():
-        land(team_at(Path("/unused")), rec, None)
-    assert (rec["fixes"], rec["slow_fixes"]) == (["f#7", "f#6"], ["slow#2", "slow#1"])
-
-
-def test_land_empty_preserves_both_lists():
-    rec = {"fixes": ["f#7", "f#6"], "slow_fixes": ["slow#2", "slow#1"]}
-    with dependencies():
-        land(team_at(Path("/unused")), rec, [])
-    assert (rec["fixes"], rec["slow_fixes"]) == (["f#7", "f#6"], ["slow#2", "slow#1"])
-
-
-def test_wo_tag_adds_findings():
-    rec = {"fixes": ["f#6"]}
-    with dependencies():
-        cl.tag_wo(team_at(Path("/unused")), rec, None, ["f#7"])
-    assert rec["fixes"] == ["f#6", "f#7"]
-
-
-def test_wo_tag_adds_without_duplicates():
-    rec = {"fixes": ["f#6"]}
-    with dependencies():
-        cl.tag_wo(team_at(Path("/unused")), rec, None, ["f#7", "f#7"])
-    assert rec["fixes"] == ["f#6", "f#7"]
-
-
-def test_wo_tag_readds_existing_finding():
-    rec = {"fixes": ["f#6"]}
-    with dependencies():
-        cl.tag_wo(team_at(Path("/unused")), rec, None, ["f#6", "f#7"])
-    assert rec["fixes"] == ["f#6", "f#7"]
-
-
-def test_wo_tag_adds_slow_fixes():
-    rec = {"slow_fixes": ["slow#1"]}
-    with dependencies():
-        cl.tag_wo(team_at(Path("/unused")), rec, None, ["slow#2"])
-    assert rec["slow_fixes"] == ["slow#1", "slow#2"]
+def test_wo_tag_adds_fixes():
+    cases = [
+        ("findings", "fixes", ["f#6"], ["f#7"], ["f#6", "f#7"]),
+        ("duplicates", "fixes", ["f#6"], ["f#7", "f#7"], ["f#6", "f#7"]),
+        ("existing_finding", "fixes", ["f#6"], ["f#6", "f#7"], ["f#6", "f#7"]),
+        ("slow_fixes", "slow_fixes", ["slow#1"], ["slow#2"], ["slow#1", "slow#2"]),
+    ]
+    failed = []
+    for row_id, key, initial, fixes, expected in cases:
+        try:
+            rec = {key: initial}
+            with dependencies():
+                cl.tag_wo(team_at(Path("/unused")), rec, None, fixes)
+            assert rec[key] == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def assert_bad_id_leaves_tag_unchanged(path, ids, message):
@@ -142,34 +122,27 @@ def assert_bad_id_leaves_tag_unchanged(path, ids, message):
             ["f#6"], ["slow#1"], False, 0)
 
 
-def test_land_unknown_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#9"],
-                                       "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
-
-
-def test_land_closed_slow_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("land", ["f#7", "slow#3"],
-                                       "--fixes slow#3: no open slow-tests follow-up slow#3 (/unused/slow-tests.json)\n")
-
-
-def test_wo_tag_unknown_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#9"],
-                                       "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
-
-
-def test_wo_tag_closed_slow_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("tag", ["f#7", "slow#3"],
-                                       "--fixes slow#3: no open slow-tests follow-up slow#3 (/unused/slow-tests.json)\n")
-
-
-def test_land_closed_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("land", ["slow#2", "f#8"],
-                                       "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n")
-
-
-def test_wo_tag_closed_finding_is_atomic():
-    assert_bad_id_leaves_tag_unchanged("tag", ["slow#2", "f#8"],
-                                       "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n")
+def test_invalid_fixes_are_atomic():
+    cases = [
+        ("unknown_finding", ["slow#2", "f#9"],
+         "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n"),
+        ("closed_slow", ["f#7", "slow#3"],
+         "--fixes slow#3: no open slow-tests follow-up slow#3 (/unused/slow-tests.json)\n"),
+        ("closed_finding", ["slow#2", "f#8"],
+         "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n"),
+    ]
+    failed = []
+    for path in ("land", "tag"):
+        for row_id, ids, message in cases:
+            name = f"{path}_{row_id}"
+            try:
+                assert_bad_id_leaves_tag_unchanged(path, ids, message)
+            except (Exception, SystemExit) as exc:
+                failed.append(name)
+                print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+            else:
+                print(f"PASS {name}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_land_with_partners_replaces_each_members_fixes():
@@ -207,25 +180,24 @@ def assert_cmd_land_refuses_before_admission(ids, message, closed_f9=False):
         team.wo.assert_not_called()
 
 
-def test_cmd_land_refuses_unknown_finding_before_admission():
-    assert_cmd_land_refuses_before_admission(
-        ["f#9"], "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
-
-
-def test_cmd_land_refuses_closed_finding_before_admission():
-    assert_cmd_land_refuses_before_admission(
-        ["f#8"], "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n")
-
-
-def test_cmd_land_refuses_unknown_finding_after_open_finding():
-    assert_cmd_land_refuses_before_admission(
-        ["f#6", "f#9"], "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n")
-
-
-def test_cmd_land_refuses_closed_finding_after_open_finding():
-    assert_cmd_land_refuses_before_admission(
-        ["f#6", "f#9"], "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n",
-        closed_f9=True)
+def test_cmd_land_refuses_invalid_fixes_before_admission():
+    unknown = "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n"
+    cases = [
+        ("unknown", ["f#9"], unknown, False),
+        ("closed", ["f#8"], "--fixes f#8: no open finding f#8 (codeteam-land team.toml findings --open)\n", False),
+        ("unknown_after_open", ["f#6", "f#9"], unknown, False),
+        ("closed_after_open", ["f#6", "f#9"], unknown, True),
+    ]
+    failed = []
+    for row_id, ids, message, closed_f9 in cases:
+        try:
+            assert_cmd_land_refuses_before_admission(ids, message, closed_f9=closed_f9)
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_cmd_land_without_fixes_attribute_proceeds():

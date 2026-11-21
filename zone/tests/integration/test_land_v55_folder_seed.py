@@ -82,21 +82,13 @@ def test_missing_index_is_seeded_on_creation_and_reuse(folders, kind):
     assert call_folder(folders, kind) == expected(folders, kind)
     assert path_for(folders, kind).is_dir()
     assert_seed_command(folders, kind)
+    if kind == "integration":
+        folders.process.wait.assert_not_called()
+    else:
+        folders.process.wait.assert_called_once_with(timeout=20.0)
     folders.popen.reset_mock()
     assert call_folder(folders, kind) == expected(folders, kind)
     assert_seed_command(folders, kind)
-
-
-def test_integration_seed_never_waits(folders):
-    assert call_folder(folders, "integration") == folders.team.root / "jj-integration"
-    assert_seed_command(folders, "integration")
-    folders.process.wait.assert_not_called()
-
-
-def test_zone_seed_waits_with_default_timeout(folders):
-    assert call_folder(folders, "zone") == (folders.team.root / "zwt" / "app", "zone/app")
-    assert_seed_command(folders, "zone")
-    folders.process.wait.assert_called_once_with(timeout=20.0)
 
 
 def test_zone_seed_starts_after_folder_lock_is_released(folders):

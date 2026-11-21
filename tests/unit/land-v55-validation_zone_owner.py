@@ -25,20 +25,23 @@ def make_team(zones, lanes=None):
     return SimpleNamespace(zones=zones, repo=repo, c=lambda key, default: config.get(key, default))
 
 
-def test_tied_path_goes_to_orchestrator():
-    team = make_team({"data": ["."], "packaging": ["."], "training": ["."]})
-    assert cl.validation_zone(team, "tests/validation/test_x.py") == "orc"
-
-
-def test_mapped_test_goes_to_mapped_zone_before_path():
-    team = make_team({"data": ["."], "training": ["."]},
-                     {"training": ["tests/validation/test_x.py"]})
-    assert cl.validation_zone(team, "tests/validation/test_x.py") == "training"
-
-
-def test_unmapped_test_falls_back_to_most_specific_path():
-    team = make_team({"data": ["."], "app": ["src/app"]}, {"app": ["another/test.py"]})
-    assert cl.validation_zone(team, "src/app/test_y.py") == "app"
+@pytest.mark.parametrize("zones, lanes, name, expected", [
+    pytest.param({"data": ["."], "packaging": ["."], "training": ["."]}, None, "tests/validation/test_x.py", "orc", id="tied-path"),
+    pytest.param({"data": ["."], "training": ["."]}, {"training": ["tests/validation/test_x.py"]}, "tests/validation/test_x.py", "training", id="mapped"),
+    pytest.param({"data": ["."], "app": ["src/app"]}, {"app": ["another/test.py"]}, "src/app/test_y.py", "app", id="unmapped"),
+    pytest.param({"app": ["src/app/test_y.py"]}, None, "src.app.test_y", "app", id="dotted-path"),
+    pytest.param({"data": ["."], "training": ["."], "app": ["tests/unit"]}, None, "tests.unit.test_x", "app", id="raw-tie"),
+    pytest.param({"data": ["."], "app": ["tests/unit"]}, None, "tests.unit.test_x", "app", id="python-more-specific"),
+    pytest.param({"data": ["."], "training": ["."]}, None, "tests.unit.test_x", "orc", id="both-tied"),
+    pytest.param({"data": ["."], "foo": ["lib/foo"], "lib": ["lib"]}, None, "lib/foo.py", "lib", id="slashed"),
+    pytest.param({"data": ["."], "foo": ["foo"]}, None, "foo.py", "data", id="root-file"),
+    pytest.param({"web": ["*.ts"], "python": ["check/test/ts.py"]}, None, "check.test.ts", "web", id="extension"),
+    pytest.param({"data": ["."], "pkg": ["pkg/mod"]}, None, "pkg.mod.test_x", "pkg", id="module"),
+    pytest.param({"app": ["src/app"]}, None, "other/test_y.py", "orc", id="unowned"),
+])
+def test_validation_zone_ownership(zones, lanes, name, expected):
+    team = make_team(zones, lanes)
+    assert cl.validation_zone(team, name) == expected
 
 
 def test_no_map_uses_path_without_reading():
@@ -47,58 +50,12 @@ def test_no_map_uses_path_without_reading():
     team.repo.__truediv__.assert_not_called()
 
 
-def test_dotted_test_name_falls_back_to_python_path():
-    team = make_team({"app": ["src/app/test_y.py"]})
-    assert cl.validation_zone(team, "src.app.test_y") == "app"
-
-
-def test_dotted_name_tied_as_is_goes_to_its_python_path_owner():
-    team = make_team({"data": ["."], "training": ["."], "app": ["tests/unit"]})
-    assert cl.validation_zone(team, "tests.unit.test_x") == "app"
-
-
-def test_dotted_name_more_specific_as_python_path_beats_raw_name_owner():
-    team = make_team({"data": ["."], "app": ["tests/unit"]})
-    assert cl.validation_zone(team, "tests.unit.test_x") == "app"
-
-
-def test_dotted_name_tied_in_both_forms_goes_to_orchestrator():
-    team = make_team({"data": ["."], "training": ["."]})
-    assert cl.validation_zone(team, "tests.unit.test_x") == "orc"
-
-
-def test_slashed_name_is_not_read_in_its_dotted_form():
-    team = make_team({"data": ["."], "foo": ["lib/foo"], "lib": ["lib"]})
-    assert cl.validation_zone(team, "lib/foo.py") == "lib"
-
-
-def test_root_python_file_name_is_not_read_in_its_dotted_form():
-    team = make_team({"data": ["."], "foo": ["foo"]})
-    assert cl.validation_zone(team, "foo.py") == "data"
-
-
-def test_file_like_name_keeps_its_glob_owner():
-    # Orc ruling #6998: the last part is a file extension, so the name is a file, never a module path.
-    team = make_team({"web": ["*.ts"], "python": ["check/test/ts.py"]})
-    assert cl.validation_zone(team, "check.test.ts") == "web"
-
-
-def test_dotted_module_name_goes_to_its_python_path_owner():
-    team = make_team({"data": ["."], "pkg": ["pkg/mod"]})
-    assert cl.validation_zone(team, "pkg.mod.test_x") == "pkg"
-
-
 @pytest.mark.parametrize("name", ["check.test.tsx", "app.spec.js", "tool.mjs", "Main.swift", "lib.rs", "run.sh",
                                   "a-b.test_x", "1pkg.test_x"])
 def test_names_that_are_not_python_modules_are_read_as_given(name):
     # A file extension last part, or a part that is not a Python identifier: no dotted read, so "." owns it alone.
     team = make_team({"data": ["."], "trap": [name.split(".")[0]]})
     assert cl.validation_zone(team, name) == "data"
-
-
-def test_unowned_test_goes_to_orchestrator():
-    team = make_team({"app": ["src/app"]})
-    assert cl.validation_zone(team, "other/test_y.py") == "orc"
 
 
 @pytest.mark.parametrize("name,expected", [

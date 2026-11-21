@@ -25,15 +25,11 @@ def record():
             "time": "later", "previous_approval": None}
 
 
-def test_old_record_is_returned(tmp_path, record):
-    path = tmp_path / "record.json"
-    path.write_text(json.dumps(record))
-    assert cl.sent_back_record(path) == record
-
-
-def test_multi_round_record_is_returned(tmp_path, record):
-    record["earlier"] = [{"commit_id": "c1", "zone": "cli", "findings": [],
-                          "time": "earlier", "previous_approval": None}]
+@pytest.mark.parametrize("multi_round", [False, True], ids=["old", "multi-round"])
+def test_record_is_returned(tmp_path, record, multi_round):
+    if multi_round:
+        record["earlier"] = [{"commit_id": "c1", "zone": "cli", "findings": [],
+                              "time": "earlier", "previous_approval": None}]
     path = tmp_path / "record.json"
     path.write_text(json.dumps(record))
     assert cl.sent_back_record(path) == record

@@ -52,48 +52,36 @@ def assert_noop(setup, capsys):
     assert out.err == ""
 
 
-def test_non_v55_team_is_noop(setup, capsys):
-    setup.team.v55 = False
+@pytest.mark.parametrize("case", ["non-v55", "missing-record", "git-order", "different-tree"])
+def test_folder_widen_noop(setup, capsys, case):
+    if case == "non-v55":
+        setup.team.v55 = False
+    elif case == "missing-record":
+        setup.file.exists.return_value = False
+    elif case == "git-order":
+        del setup.rec["workspace"]
+    else:
+        setup.args.tree = str(setup.base / "other")
     assert_noop(setup, capsys)
-    setup.team.wo_file.assert_not_called()
-    setup.team.wo.assert_not_called()
+    if case == "non-v55":
+        setup.team.wo_file.assert_not_called()
+    if case in ("non-v55", "missing-record"):
+        setup.team.wo.assert_not_called()
 
 
-def test_missing_record_is_noop(setup, capsys):
-    setup.file.exists.return_value = False
-    assert_noop(setup, capsys)
-    setup.team.wo.assert_not_called()
-
-
-def test_git_work_order_is_noop(setup, capsys):
-    del setup.rec["workspace"]
-    assert_noop(setup, capsys)
-
-
-def test_different_tree_is_noop(setup, capsys):
-    setup.args.tree = str(setup.base / "other")
-    assert_noop(setup, capsys)
-
-
-def test_matching_tree_prints_added_paths(setup, capsys):
-    setup.args.tree = str(setup.base / "other" / ".." / "request")
-    setup.widen.return_value = ("temperare.toml", "dep")
-
+@pytest.mark.parametrize("tree, added, output", [
+    pytest.param("other/../request", ("temperare.toml", "dep"), "w: folder widened: temperare.toml, dep\n", id="added"),
+    pytest.param("request", (), "", id="no-added-paths"),
+])
+def test_matching_tree_widens(setup, capsys, tree, added, output):
+    setup.args.tree = str(setup.base / tree)
+    setup.widen.return_value = added
     assert cl.cmd_folder_widen(setup.team, setup.args) in (None, 0)
     setup.team.wo.assert_called_once_with("w")
     setup.config.assert_called_once_with(setup.team)
     setup.widen.assert_called_once_with(setup.team, setup.rec, sentinel.cfg)
     out = capsys.readouterr()
-    assert out.out == "w: folder widened: temperare.toml, dep\n"
-    assert out.err == ""
-
-
-def test_matching_tree_with_no_added_paths_is_silent(setup, capsys):
-    assert cl.cmd_folder_widen(setup.team, setup.args) in (None, 0)
-    setup.config.assert_called_once_with(setup.team)
-    setup.widen.assert_called_once_with(setup.team, setup.rec, sentinel.cfg)
-    out = capsys.readouterr()
-    assert out.out == ""
+    assert out.out == output
     assert out.err == ""
 
 

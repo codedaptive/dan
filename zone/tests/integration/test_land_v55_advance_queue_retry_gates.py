@@ -36,21 +36,15 @@ def setup(tmp_path, monkeypatch):
     return team, path, move
 
 
-def test_restart_hold_skips_retry(setup):
+@pytest.mark.parametrize("hold", ["restart", "positions"], ids=["restart", "positions"])
+def test_hold_skips_retry(setup, hold):
     team, path, move = setup
-    restart = team.dir / "restart" / "queue-run.json"
-    restart.parent.mkdir()
-    restart.write_text("{}")
-    before = path.read_bytes()
-
-    assert cl.advance_queue(team) is False
-    assert path.read_bytes() == before
-    move.assert_not_called()
-
-
-def test_positions_hold_skips_retry(setup):
-    team, path, move = setup
-    cl.positions_hold.return_value = True
+    if hold == "restart":
+        restart = team.dir / "restart" / "queue-run.json"
+        restart.parent.mkdir()
+        restart.write_text("{}")
+    else:
+        cl.positions_hold.return_value = True
     before = path.read_bytes()
 
     assert cl.advance_queue(team) is False

@@ -47,14 +47,15 @@ def team(cfg=None, env=None):
 
 
 class Checks(unittest.TestCase):
-    def test_make_check_success(self):
-        self.assertTrue(cl.make_has_check(0, ""))
-
-    def test_make_check_no_rule(self):
-        self.assertFalse(cl.make_has_check(2, "make: No rule to make target 'check'."))
-
-    def test_make_check_broken_is_still_a_check(self):
-        self.assertTrue(cl.make_has_check(2, "syntax error"))
+    def test_make_has_check(self):
+        for row_id, code, output, expected in [
+            ("success", 0, "", True),
+            ("no_rule", 2, "make: No rule to make target 'check'.", False),
+            ("broken_is_still_a_check", 2, "syntax error", True),
+        ]:
+            with self.subTest(row=row_id):
+                self.assertIs(cl.make_has_check(code, output), expected)
+                print(f"PASS {row_id}")
 
     def test_has_zone_check_manifest_or_make(self):
         self.assertEqual([cl.has_zone_check("", False), cl.has_zone_check("/pc", False),
@@ -160,31 +161,37 @@ class Checks(unittest.TestCase):
 
 
 class Sets(unittest.TestCase):
-    def test_queue_entry_one_member_preserves_shape(self):
-        self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", [("one", "t1")]),
-            {"wos": ["one"], "wo": "one", "tip": "t1", "base": "base", "zones": ["A", "B"],
-             "queued": "now", "state": "waiting", "review": "pending"})
-
-    def test_queue_entry_set_shape(self):
-        self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", [("one", "t1"), ("two", "t2")]),
-            {"wos": ["one", "two"], "wo": "one", "tip": "t1", "tips": [["one", "t1"], ["two", "t2"]],
-             "base": "base", "zones": ["A", "B"], "queued": "now", "state": "waiting", "review": "pending"})
+    def test_queue_entry(self):
+        cases = [
+            ("one_member", [("one", "t1")],
+             {"wos": ["one"], "wo": "one", "tip": "t1", "base": "base", "zones": ["A", "B"],
+              "queued": "now", "state": "waiting", "review": "pending"}),
+            ("set", [("one", "t1"), ("two", "t2")],
+             {"wos": ["one", "two"], "wo": "one", "tip": "t1", "tips": [["one", "t1"], ["two", "t2"]],
+              "base": "base", "zones": ["A", "B"], "queued": "now", "state": "waiting", "review": "pending"}),
+        ]
+        for row_id, members, expected in cases:
+            with self.subTest(row=row_id):
+                self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", members), expected)
+                print(f"PASS {row_id}")
 
     def test_entry_members_both_shapes(self):
         self.assertEqual(cl.entry_members({"wo": "one", "tip": "t1"}), [("one", "t1")])
         self.assertEqual(cl.entry_members({"tips": [["one", "t1"], ["two", "t2"]]}), [("one", "t1"), ("two", "t2")])
 
-    def test_merge_chain_all_members(self):
-        merge = Mock(side_effect=[("m1", []), ("m2", [])])
-        self.assertEqual(cl.merge_chain("old", [("one", "t1"), ("two", "t2")], merge),
-                         ([("one", "m1"), ("two", "m2")], [], None))
-        self.assertEqual(merge.call_args_list, [call("old", "one", "t1"), call("m1", "two", "t2")])
-
-    def test_merge_chain_conflict_stops_at_second(self):
-        merge = Mock(side_effect=[("m1", []), (None, ["b/file"])])
-        self.assertEqual(cl.merge_chain("old", [("one", "t1"), ("two", "t2"), ("three", "t3")], merge),
-                         ([], ["b/file"], "two"))
-        self.assertEqual(merge.call_count, 2)
+    def test_merge_chain(self):
+        cases = [
+            ("all", [("one", "t1"), ("two", "t2")], [("m1", []), ("m2", [])],
+             ([("one", "m1"), ("two", "m2")], [], None)),
+            ("conflict", [("one", "t1"), ("two", "t2"), ("three", "t3")],
+             [("m1", []), (None, ["b/file"])], ([], ["b/file"], "two")),
+        ]
+        for row_id, members, replies, expected in cases:
+            with self.subTest(row=row_id):
+                merge = Mock(side_effect=replies)
+                self.assertEqual(cl.merge_chain("old", members, merge), expected)
+                self.assertEqual(merge.call_args_list, [call("old", "one", "t1"), call("m1", "two", "t2")])
+                print(f"PASS {row_id}")
 
     def test_units_to_rerun_unique_in_member_order(self):
         self.assertEqual(cl.units_to_rerun({"A": ["a"], "B": ["b"]},
@@ -269,20 +276,12 @@ class LandingSet(unittest.TestCase):
         self.assertEqual((rows[0]["M"], rows[0]["wo"], rows[0].get("set")), ("m2", "one", ["one", "two"]))
         after.assert_not_called()
 
-    def test_set_conflict_bounces_every_member_without_move(self):
+    def test_conflict_notice_identifies_responsible_member_only(self):
         result, _, move, after, _ = self.run_entry(conflict=True)
-        self.assertEqual(result, 2)
-        move.assert_not_called()
         after.assert_not_called()
-        self.assertNotIn("queued", self.records["one"])
-        self.assertNotIn("queued", self.records["two"])
-        self.p.unlink.assert_called_once()
         self.assertEqual(self.obj.notify.call_count, 2)
         self.assertEqual(self.obj.log.call_args.args[0]["wos"], ["one", "two"])
         self.assertEqual(self.obj.log.call_args.args[0]["result"], "conflict")
-
-    def test_conflict_notice_identifies_responsible_member_only(self):
-        result, _, move, _, _ = self.run_entry(conflict=True)
         self.assertEqual(result, 2)
         move.assert_not_called()
         self.assertNotIn("queued", self.records["one"])

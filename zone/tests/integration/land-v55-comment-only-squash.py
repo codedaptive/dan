@@ -35,51 +35,26 @@ def assert_published(world):
     flow.assert_published_row(world, flow.COMMENT_ONLY_ROW)
 
 
-def test_python_comment_squash_publishes(world, monkeypatch):
-    set_diff(monkeypatch, "src/a.py", "x = 1  # old\n", "x = 1  # new\n")
+@pytest.mark.parametrize("path, before, after, published", [
+    ("src/a.py", "x = 1  # old\n", "x = 1  # new\n", True),
+    ("README.md", "Old text\n", "New text\n", True),
+    ("src/a.py", 'def f():\n    """Old."""\n', 'def f():\n    """New."""\n', False),
+    ("src/a.rs", "/// ```\n/// let x = read(); // old\n/// ```\npub fn read() {}\n",
+     "/// ```\n/// let x = read(); // new\n/// ```\npub fn read() {}\n", False),
+    # D529: Swift's fenced blocks are comments, while a compiled @Snippet stays code.
+    ("src/a.swift", "/// ```swift\n/// open() // old\n/// ```\npublic func open() {}\n",
+     "/// ```swift\n/// open() // new\n/// ```\npublic func open() {}\n", True),
+    ("src/a.swift", '/// Opens.\n///\n/// @Snippet(path: "a")\npublic func open() {}\n',
+     '/// Opens the store.\n///\n/// @Snippet(path: "a")\npublic func open() {}\n', False),
+    ("src/a.go", "package a // old\n", "package a // new\n", False),
+], ids=["python-comment", "document", "python-docstring", "rust-doc-test", "swift-fence", "swift-snippet", "unknown-language"])
+def test_comment_only_landing(world, monkeypatch, path, before, after, published):
+    set_diff(monkeypatch, path, before, after)
     flow.land(world)
-    assert_published(world)
-
-
-def test_document_only_squash_publishes(world, monkeypatch):
-    set_diff(monkeypatch, "README.md", "Old text\n", "New text\n")
-    flow.land(world)
-    assert_published(world)
-
-
-def test_python_docstring_change_waits(world, monkeypatch):
-    set_diff(monkeypatch, "src/a.py", 'def f():\n    """Old."""\n', 'def f():\n    """New."""\n')
-    flow.land(world)
-    assert_waiting(world)
-
-
-def test_rust_doc_test_comment_change_waits(world, monkeypatch):
-    before = "/// ```\n/// let x = read(); // old\n/// ```\npub fn read() {}\n"
-    set_diff(monkeypatch, "src/a.rs", before, before.replace("// old", "// new"))
-    flow.land(world)
-    assert_waiting(world)
-
-
-def test_swift_fenced_doc_block_change_publishes(world, monkeypatch):
-    # D529: Swift compiles no ``` block in a doc comment, so a change inside one is comment-only.
-    before = "/// ```swift\n/// open() // old\n/// ```\npublic func open() {}\n"
-    set_diff(monkeypatch, "src/a.swift", before, before.replace("// old", "// new"))
-    flow.land(world)
-    assert_published(world)
-
-
-def test_swift_compiled_snippet_change_waits(world, monkeypatch):
-    # D529: a doc comment naming a compiled snippet (@Snippet) stays code, prose and all.
-    before = "/// Opens.\n///\n/// @Snippet(path: \"a\")\npublic func open() {}\n"
-    set_diff(monkeypatch, "src/a.swift", before, before.replace("Opens.", "Opens the store."))
-    flow.land(world)
-    assert_waiting(world)
-
-
-def test_unknown_language_comment_change_waits(world, monkeypatch):
-    set_diff(monkeypatch, "src/a.go", "package a // old\n", "package a // new\n")
-    flow.land(world)
-    assert_waiting(world)
+    if published:
+        assert_published(world)
+    else:
+        assert_waiting(world)
 
 
 if __name__ == "__main__":

@@ -64,23 +64,20 @@ def round_record(team, previous_approval=None):
     }))
 
 
-def test_unapproved_rounds_list_own_findings_in_order(team):
-    round_record(team)
-    assert cl.sent_back_open(team, None) == [
-        {"change_id": "alpha", "commit_id": "c1", "zone": "cli", "where": "a:1", "severity": 2, "what": "first", "time": "2026-11-14T09:00:00-06:00"},
-        {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1, "what": "second", "time": "2026-11-14T10:00:00-06:00"},
-    ]
-    assert cl.sent_back_open(team, "cli") == [
-        {"change_id": "alpha", "commit_id": "c1", "zone": "cli", "where": "a:1", "severity": 2, "what": "first", "time": "2026-11-14T09:00:00-06:00"},
-    ]
+EARLIER = {"change_id": "alpha", "commit_id": "c1", "zone": "cli", "where": "a:1", "severity": 2,
+           "what": "first", "time": "2026-11-14T09:00:00-06:00"}
+LATER = {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1,
+         "what": "second", "time": "2026-11-14T10:00:00-06:00"}
 
 
-def test_later_round_previous_approval_closes_earlier_round(team):
-    round_record(team, previous_approval="approved-commit")
-    assert cl.sent_back_open(team, None) == [
-        {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1, "what": "second", "time": "2026-11-14T10:00:00-06:00"},
-    ]
-    assert cl.sent_back_open(team, "cli") == []
+@pytest.mark.parametrize("previous, expected, cli", [
+    (None, [EARLIER, LATER], [EARLIER]),
+    ("approved-commit", [LATER], []),
+], ids=["unapproved", "earlier-approved"])
+def test_round_findings_follow_previous_approval(team, previous, expected, cli):
+    round_record(team, previous_approval=previous)
+    assert cl.sent_back_open(team, None) == expected
+    assert cl.sent_back_open(team, "cli") == cli
 
 
 def test_intermediate_approval_closes_only_preceding_rounds(team):

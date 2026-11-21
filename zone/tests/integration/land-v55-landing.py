@@ -420,32 +420,25 @@ def test_unknown_revision_reports_jj_error(landing, monkeypatch, capsys):
     assert capsys.readouterr() == ("", 'land-change X: jj log --no-graph exited 1: Error: Revision "X" doesn\'t exist\n')
 
 
-def test_move_raise_preserves_folderless_failure_and_replaces_folder_values(landing, monkeypatch):
+@pytest.mark.parametrize(
+    "zones, before, expected",
+    [
+        (["app", "web", "gone"], {"gone": "failed: boom", "app": "failed: old"},
+         {"gone": "failed: boom", "app": "failed-after-publish", "web": "failed-after-publish"}),
+        (["app", "gone"], {"gone": "later"}, {"app": "failed-after-publish"}),
+    ],
+    ids=["keep-folderless-failure", "drop-folderless-nonfailure"],
+)
+def test_move_raise_updates_record(landing, monkeypatch, zones, before, expected):
     pending(landing, [])
     publish_fake(monkeypatch)
-    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "web", "gone"])
+    monkeypatch.setattr(cl, "v55_zones", lambda team: zones)
     moves = landing.team.dir / cl.MOVES_FILE
-    moves.write_text(json.dumps({"gone": "failed: boom", "app": "failed: old"}))
+    moves.write_text(json.dumps(before))
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
 
     assert invoke(landing, "land-verdict", "X", "pass") == 1
-
-    assert json.loads(moves.read_text()) == {
-        "gone": "failed: boom", "app": "failed-after-publish", "web": "failed-after-publish"
-    }
-
-
-def test_move_raise_drops_folderless_nonfailure(landing, monkeypatch):
-    pending(landing, [])
-    publish_fake(monkeypatch)
-    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "gone"])
-    moves = landing.team.dir / cl.MOVES_FILE
-    moves.write_text(json.dumps({"gone": "later"}))
-    monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
-
-    assert invoke(landing, "land-verdict", "X", "pass") == 1
-
-    assert json.loads(moves.read_text()) == {"app": "failed-after-publish"}
+    assert json.loads(moves.read_text()) == expected
 
 
 def test_move_raise_folder_appears_after_snapshot_keeps_failure(landing, monkeypatch):

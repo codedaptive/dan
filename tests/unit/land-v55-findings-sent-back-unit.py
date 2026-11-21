@@ -47,11 +47,15 @@ def held(team, change="alpha", zone="app", what="new problem"):
           "time": "2026-11-14T10:00:00-06:00", "previous_approval": None})
 
 
-def test_v55_off_text_is_unchanged_with_sent_back(team, capsys):
-    team.v55 = False
+@pytest.mark.parametrize("v55, feature", [
+    pytest.param(False, None, id="v55-off"),
+    pytest.param(True, "feature", id="feature-filter"),
+])
+def test_text_excludes_sent_back(team, capsys, v55, feature):
+    team.v55 = v55
     finding(team)
     held(team)
-    cl.cmd_findings(team, args())
+    cl.cmd_findings(team, args(feature=feature))
     assert capsys.readouterr().out == "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
 
 
@@ -78,13 +82,6 @@ def test_v55_feature_json_excludes_sent_back(team, capsys):
     held(team)
     cl.cmd_findings(team, args(feature="feature", json=True))
     assert json.loads(capsys.readouterr().out) == {"findings": [{"id": "feature#1", "state": "open", "severity": 2, "kind": "bug", "zone": "app", "wos": ["wo1"], "by": "reviewer", "also": ["peer"], "where": "old.py:1", "what": "old problem"}], "sent_back": []}
-
-
-def test_v55_feature_text_excludes_sent_back(team, capsys):
-    finding(team)
-    held(team)
-    cl.cmd_findings(team, args(feature="feature"))
-    assert capsys.readouterr().out == "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
 
 
 if __name__ == "__main__":

@@ -97,6 +97,8 @@ def test_existing_zone_is_seeded_and_returns_folder_and_bookmark(setup):
     assert bookmark == "zone/app"
     setup.seed.assert_called_once_with(setup.team, setup.folder)
     setup.add.assert_not_called()
+    setup.prepare.assert_called_once_with(setup.team, setup.folder)
+    assert setup.events.index("exit") < setup.events.index("prepare") < setup.events.index("seed")
 
 
 def test_missing_zone_is_seeded_after_lock_exit(setup):
@@ -107,13 +109,9 @@ def test_missing_zone_is_seeded_after_lock_exit(setup):
     setup.seed.assert_called_once_with(setup.team, setup.folder)
     setup.prepare.assert_called_once_with(setup.team, setup.folder)
     assert setup.events == ["flock", "add", "exit", "prepare", "exclude", "seed"]
-
-
-def test_existing_folder_is_prepared_after_lock_exit_before_seed(setup):
-    setup.folder.present = True
-    cl.ensure_zone_folder(setup.team, "app", sentinel.cfg)
-    setup.prepare.assert_called_once_with(setup.team, setup.folder)
-    assert setup.events.index("exit") < setup.events.index("prepare") < setup.events.index("seed")
+    setup.add.assert_called_once()
+    setup.zit.assert_not_called()
+    assert setup.calls == []
 
 
 def test_existing_folder_adds_only_missing_paths_under_both_locks(setup):
@@ -166,13 +164,6 @@ def test_path_error_is_reported_and_folder_still_seeded(setup, capsys):
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and lines[0].startswith("zone folder app not widened")
     setup.seed.assert_called_once_with(setup.team, setup.folder)
-
-
-def test_new_folder_does_not_try_zit_or_widen(setup):
-    assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
-    setup.add.assert_called_once()
-    setup.zit.assert_not_called()
-    assert setup.calls == []
 
 
 if __name__ == "__main__":

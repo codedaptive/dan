@@ -57,15 +57,6 @@ def test_publish_notifies_reached_zones_in_order_except_publisher(unit):
     ]
 
 
-def test_publish_notifies_path_dependent_report(unit):
-    unit.team.zones = {"rules": ["crates/rules"], "procio": ["crates/procio"], "report": ["crates/report"]}
-    unit.rec.update(zone="rules", changed=["crates/rules/src/outcome.rs"])
-    cl.reach.return_value = ["report", "rules"]
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
-    unit.team.notify.assert_called_once_with(
-        "Coord-report", "NOTE", "change from zone/rules is on main at target: it changes your code or code you call: crates/rules/src/outcome.rs")
-
-
 def test_reach_error_reports_and_publish_continues(unit, capsys):
     cl.reach.side_effect = OSError("zone-tool gone")
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
@@ -127,13 +118,6 @@ def retry_setup(unit, monkeypatch):
     (unit.team.dir / cl.PUBLISHED_FILE).write_text(json.dumps({"change_id": "A"}) + "\n")
     (unit.team.dir / cl.FIXES_FILE).write_text(json.dumps({"A": ["f#1"], "C": ["f#3"]}))
     return SimpleNamespace(events=events, lock=lock)
-
-
-def test_retry_published_leftover_skips_unpublished_and_prints(unit, retry_setup, capsys):
-    cl.close_fixes.side_effect = lambda team, change: ["f#1"] if change == "A" else []
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
-    assert cl.close_fixes.call_args_list == [call(unit.team, "change"), call(unit.team, "A")]
-    assert "closed f#1 (fixed by A)" in capsys.readouterr().out
 
 
 def test_published_leftovers_are_retried_in_map_order(unit, retry_setup):

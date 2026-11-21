@@ -49,24 +49,26 @@ def team_at(root):
     return team
 
 
-def test_stage6_passed_newest_row_for_commit_decides():
-    assert cl.stage6_passed([row(result="fail"), row(commit="other"), row()], C) is True
-    assert cl.stage6_passed([row(), row(commit="other"), row(result="fail")], C) is False
-
-
-def test_stage6_passed_requires_every_test_to_pass():
+def test_stage6_passed():
+    cases = [
+        ("latest_pass", [row(result="fail"), row(commit="other"), row()], True),
+        ("latest_fail", [row(), row(commit="other"), row(result="fail")], False),
+        ("missing_commit", [row(commit="other")], False),
+    ]
     for result in ("fail", "hung", "error"):
-        tests = [{"name": "one", "result": "pass"}, {"name": "two", "result": result}]
-        assert cl.stage6_passed([row(tests=tests)], C) is False, result
-
-
-def test_stage6_passed_rejects_nonpassing_run_results():
-    for result in ("fail", "hung", "error"):
-        assert cl.stage6_passed([row(result=result)], C) is False, result
-
-
-def test_stage6_passed_rejects_missing_commit():
-    assert cl.stage6_passed([row(commit="other")], C) is False
+        cases.append((f"test_{result}", [row(tests=[{"name": "one", "result": "pass"},
+                                                     {"name": "two", "result": result}])], False))
+        cases.append((f"run_{result}", [row(result=result)], False))
+    failed = []
+    for row_id, rows, expected in cases:
+        try:
+            assert cl.stage6_passed(rows, C) is expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_cmd_promote_rejects_override_flag():
@@ -101,70 +103,58 @@ def test_landed_hashes_includes_every_member_and_skips_promotions():
         assert cl.landed_hashes(team) == {"w1": H1, "w-other": H1, "w2": C2}
 
 
-def test_closing_commit_prefers_fixed_by_landing():
-    finding = {"fixed_by": "w2", "closed_at": C, "reason": "passes at M 0123456789"}
-    assert cl.closing_commit(finding, {"w2": C2}) == C2
-    assert cl.closing_commit(finding, {}) is None
+def test_closing_commit():
+    preferred = {"fixed_by": "w2", "closed_at": C, "reason": "passes at M 0123456789"}
+    cases = [
+        ("fixed_by", preferred, {"w2": C2}, C2),
+        ("unknown_fixed_by", preferred, {}, None),
+        ("recorded", {"fixed_by": None, "closed_at": C}, {}, C),
+        ("legacy_validation", {"reason": "passes in validation at C 0123456789"}, {}, "0123456789"),
+        ("legacy_recheck", {"reason": "passes at M 0123456789"}, {}, "0123456789"),
+        ("other_reason", {"reason": "other"}, {}, None),
+    ]
+    failed = []
+    for row_id, finding, landed, expected in cases:
+        try:
+            assert cl.closing_commit(finding, landed) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
-def test_closing_commit_reads_recorded_commit():
-    assert cl.closing_commit({"fixed_by": None, "closed_at": C}, {}) == C
-
-
-def test_closing_commit_parses_legacy_validation_reason():
-    assert cl.closing_commit({"reason": "passes in validation at C 0123456789"}, {}) == "0123456789"
-
-
-def test_closing_commit_parses_legacy_recheck_reason():
-    assert cl.closing_commit({"reason": "passes at M 0123456789"}, {}) == "0123456789"
-    assert cl.closing_commit({"reason": "other"}, {}) is None
-
-
-def test_unfixed_failures_stage5_fix_lands_after_candidate():
-    finding = {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"}
-    assert cl.unfixed_failures(C, [finding], {"w1": H1, "w2": C2}, chain_ancestor) == ["feat#1"]
-
-
-def test_unfixed_failures_stage5_fix_in_candidate():
-    finding = {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"}
-    assert cl.unfixed_failures(C, [finding], {"w1": C0, "w2": H1}, chain_ancestor) == []
-
-
-def test_unfixed_failures_test_failure_after_candidate():
-    finding = {"id": "feat#1", "test": "a", "state": "closed", "Ms": [C2], "fixed_by": "w2"}
-    assert cl.unfixed_failures(C, [finding], {"w2": C2}, chain_ancestor) == []
-
-
-def test_unfixed_failures_validation_closed_by_candidate():
-    finding = {"id": "validation#1", "state": "closed", "test": "a", "commits": [C0], "closed_at": C}
-    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == []
-
-
-def test_unfixed_failures_validation_closed_later():
-    finding = {"id": "validation#1", "state": "closed", "test": "a", "commits": [C0], "closed_at": C2}
-    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == ["validation#1"]
-
-
-def test_unfixed_failures_recheck_closed_later():
-    finding = {"id": "feat#2", "state": "closed", "test": "a", "Ms": [H1], "closed_at": C2}
-    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == ["feat#2"]
-
-
-def test_unfixed_failures_excludes_open_dropped_and_without_defect_evidence():
-    findings = [{"id": "open#1", "state": "open", "wos": ["w1"]},
-                {"id": "drop#1", "state": "dropped", "wos": ["w1"]},
-                {"id": "empty#1", "state": "closed"}]
-    assert cl.unfixed_failures(C, findings, {"w1": H1}, chain_ancestor) == []
-
-
-def test_unfixed_failures_unknown_fix_landing_blocks():
-    finding = {"id": "feat#1", "test": "a", "Ms": [H1], "state": "closed", "wos": ["w1"], "fixed_by": "missing"}
-    assert cl.unfixed_failures(C, [finding], {"w1": H1}, chain_ancestor) == ["feat#1"]
-
-
-def test_unfixed_failures_review_without_test_evidence_does_not_block():
-    finding = {"id": "feat#1", "state": "closed", "wos": ["missing"], "closed_at": C2}
-    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == []
+def test_unfixed_failures():
+    stage5 = {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"}
+    cases = [
+        ("stage5_fix_after", [stage5], {"w1": H1, "w2": C2}, ["feat#1"]),
+        ("stage5_fix_in_candidate", [stage5], {"w1": C0, "w2": H1}, []),
+        ("failure_after_candidate", [{"id": "feat#1", "test": "a", "state": "closed", "Ms": [C2],
+                                      "fixed_by": "w2"}], {"w2": C2}, []),
+        ("validation_closed_by_candidate", [{"id": "validation#1", "state": "closed", "test": "a",
+                                             "commits": [C0], "closed_at": C}], {}, []),
+        ("validation_closed_later", [{"id": "validation#1", "state": "closed", "test": "a",
+                                      "commits": [C0], "closed_at": C2}], {}, ["validation#1"]),
+        ("recheck_closed_later", [{"id": "feat#2", "state": "closed", "test": "a", "Ms": [H1],
+                                   "closed_at": C2}], {}, ["feat#2"]),
+        ("no_defect_evidence", [{"id": "open#1", "state": "open", "wos": ["w1"]},
+                                {"id": "drop#1", "state": "dropped", "wos": ["w1"]},
+                                {"id": "empty#1", "state": "closed"}], {"w1": H1}, []),
+        ("unknown_fix", [{"id": "feat#1", "test": "a", "Ms": [H1], "state": "closed", "wos": ["w1"],
+                          "fixed_by": "missing"}], {"w1": H1}, ["feat#1"]),
+        ("review_without_test", [{"id": "feat#1", "state": "closed", "wos": ["missing"], "closed_at": C2}], {}, []),
+    ]
+    failed = []
+    for row_id, findings, landed, expected in cases:
+        try:
+            assert cl.unfixed_failures(C, findings, landed, chain_ancestor) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_ancestry_git_error_refuses_promotion():

@@ -121,19 +121,12 @@ def test_g7_trailing_comment_runs_with_isolated_environment(shell, commands, mak
 
 @pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
 @pytest.mark.parametrize("step,selector", [("tests store (crates/store)", ""), ("rits sync (crates/app/tests/sync)", "rit_")])
-def test_g7_make_receives_integration_environment(shell, step, selector, commands, make_env):
-    repo, steps, _ = commands
-    subprocess.run([shell, "-c", steps[step]], cwd=repo, env=make_env, check=True)
-    assert Path(make_env["OUTPUT_FILE"]).read_text().splitlines() == ["integration", "integration", selector]
-
-
-@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
-@pytest.mark.parametrize("step", ["tests store (crates/store)", "rits sync (crates/app/tests/sync)"])
-def test_g7_environment_does_not_leak_to_caller(shell, step, commands, make_env, tmp_path):
+def test_g7_make_receives_integration_environment(shell, step, selector, commands, make_env, tmp_path):
     repo, steps, _ = commands
     leakfile = tmp_path / "leak"
-    line = steps[step] + '; printf "%s|%s" "${GROUP-}" "${CODETEAM_TEST_GROUP-}" > ' + shlex.quote(str(leakfile))
+    line = steps[step] + ' && printf "%s|%s" "${GROUP-}" "${CODETEAM_TEST_GROUP-}" > ' + shlex.quote(str(leakfile))
     subprocess.run([shell, "-c", line], cwd=repo, env=make_env, check=True)
+    assert Path(make_env["OUTPUT_FILE"]).read_text().splitlines() == ["integration", "integration", selector]
     assert leakfile.read_text() == "|"
 
 

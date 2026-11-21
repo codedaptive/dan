@@ -27,26 +27,23 @@ def state(monkeypatch):
     return team
 
 
-def test_explicit_reviewed_and_fix_are_written(state):
-    cl.save_approval(state, "id", "C", "review-fix", "A", reviewed="R", fix="fix\n")
-    cl.save_record.assert_called_once_with(Path("approvals/id.json"), {"change_id": "id", "commit_id": "C", "approved": "time", "how": "review-fix", "previous": "A", "reviewed": "R", "fix": "fix\n"})
-
-
-def test_rerecord_carries_replaced_fix(state):
-    cl.save_approval(state, "id", "C", "re-record", "A")
-    cl.save_record.assert_called_once_with(Path("approvals/id.json"), {"change_id": "id", "commit_id": "C", "approved": "time", "how": "re-record", "previous": "A", "reviewed": "old-R", "fix": "old-fix\n"})
-    cl.approval_record.assert_called_once_with(state, "id")
-
-
-def test_plain_review_clears_previous_fix(state):
-    cl.save_approval(state, "id", "C", "review", "A")
-    cl.save_record.assert_called_once_with(Path("approvals/id.json"), {"change_id": "id", "commit_id": "C", "approved": "time", "how": "review", "previous": "A"})
-
-
-def test_no_fix_preserves_original_record_shape(state):
-    cl.approval_record.return_value = None
-    cl.save_approval(state, "id", "C", "re-record", "A")
-    cl.save_record.assert_called_once_with(Path("approvals/id.json"), {"change_id": "id", "commit_id": "C", "approved": "time", "how": "re-record", "previous": "A"})
+@pytest.mark.parametrize("how, kwargs, prior, expected, check_read", [
+    pytest.param("review-fix", {"reviewed": "R", "fix": "fix\n"}, True,
+                 {"change_id": "id", "commit_id": "C", "approved": "time", "how": "review-fix", "previous": "A", "reviewed": "R", "fix": "fix\n"}, False, id="explicit"),
+    pytest.param("re-record", {}, True,
+                 {"change_id": "id", "commit_id": "C", "approved": "time", "how": "re-record", "previous": "A", "reviewed": "old-R", "fix": "old-fix\n"}, True, id="carry-fix"),
+    pytest.param("review", {}, True,
+                 {"change_id": "id", "commit_id": "C", "approved": "time", "how": "review", "previous": "A"}, False, id="plain-review"),
+    pytest.param("re-record", {}, False,
+                 {"change_id": "id", "commit_id": "C", "approved": "time", "how": "re-record", "previous": "A"}, False, id="no-fix"),
+])
+def test_save_approval(state, how, kwargs, prior, expected, check_read):
+    if not prior:
+        cl.approval_record.return_value = None
+    cl.save_approval(state, "id", "C", how, "A", **kwargs)
+    cl.save_record.assert_called_once_with(Path("approvals/id.json"), expected)
+    if check_read:
+        cl.approval_record.assert_called_once_with(state, "id")
 
 
 if __name__ == "__main__":

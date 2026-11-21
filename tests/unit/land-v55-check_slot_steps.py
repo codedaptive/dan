@@ -27,15 +27,17 @@ def test_probe_and_expand_manifest_command(monkeypatch, tmp_path):
     run.assert_called_once_with(tmp_path / "tree", "make", "-n", "--no-print-directory", "check", check=False)
 
 
-def test_no_make_target_and_no_command_returns_none(monkeypatch, tmp_path):
-    monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=2, stderr="No rule to make target 'check'")))
-    assert cl.check_slot_steps(make_team(tmp_path), tmp_path, ["app"]) is None
-
-
-def test_make_target_enables_slot(monkeypatch, tmp_path):
-    monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=0, stderr="")))
-    assert cl.check_slot_steps(make_team(tmp_path), tmp_path, ["app"]) == [
-        ("compile app (app)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='' {cl.HERE}/zone-tool check app")]
+@pytest.mark.parametrize("returncode, stderr, enabled", [
+    pytest.param(2, "No rule to make target 'check'", False, id="missing-target"),
+    pytest.param(0, "", True, id="make-target"),
+])
+def test_check_slot_from_make_target(monkeypatch, tmp_path, returncode, stderr, enabled):
+    monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=returncode, stderr=stderr)))
+    result = cl.check_slot_steps(make_team(tmp_path), tmp_path, ["app"])
+    if enabled:
+        assert result == [("compile app (app)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='' {cl.HERE}/zone-tool check app")]
+    else:
+        assert result is None
 
 
 def test_compile_empty_check_skips_slot_and_default(monkeypatch, tmp_path):

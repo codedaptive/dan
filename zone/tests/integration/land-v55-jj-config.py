@@ -81,8 +81,17 @@ def invoke_success(manifest):
         assert result is None
 
 
-def test_jj_config_creates_fallback_config_without_repo_setup(capsys):
+@pytest.mark.parametrize(
+    "identity, expected_user",
+    [(False, {"name": "codeteam-land", "email": "codeteam@local"}),
+     (True, {"name": "Example Author", "email": "author@example.test"})],
+    ids=["fallback", "git-identity"],
+)
+def test_jj_config_writes_identity(capsys, identity, expected_user):
     with fixture() as case:
+        if identity:
+            git(case.repo, "config", "user.name", "Example Author")
+            git(case.repo, "config", "user.email", "author@example.test")
         invoke_success(case.manifest)
         expected = case.root / "team" / "land" / "jj-config.toml"
         captured = capsys.readouterr()
@@ -90,24 +99,11 @@ def test_jj_config_creates_fallback_config_without_repo_setup(capsys):
         assert captured.err == ""
         assert expected.is_file()
         with expected.open("rb") as config:
-            assert tomllib.load(config)["user"] == {"name": "codeteam-land", "email": "codeteam@local"}
+            assert tomllib.load(config)["user"] == expected_user
         assert case.calls == []
-        assert not (case.repo / ".jj").exists()
-        assert not (case.root / "team" / "land" / "jj-setup.json").exists()
-
-
-def test_jj_config_writes_repo_git_identity(capsys):
-    with fixture() as case:
-        git(case.repo, "config", "user.name", "Example Author")
-        git(case.repo, "config", "user.email", "author@example.test")
-        invoke_success(case.manifest)
-        expected = case.root / "team" / "land" / "jj-config.toml"
-        captured = capsys.readouterr()
-        assert captured.out == f"{expected}\n"
-        assert captured.err == ""
-        with expected.open("rb") as config:
-            assert tomllib.load(config)["user"] == {"name": "Example Author", "email": "author@example.test"}
-        assert case.calls == []
+        if not identity:
+            assert not (case.repo / ".jj").exists()
+            assert not (case.root / "team" / "land" / "jj-setup.json").exists()
 
 
 def test_jj_config_second_run_is_byte_identical(capsys):

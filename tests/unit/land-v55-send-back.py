@@ -225,18 +225,17 @@ def test_send_back_parser_requires_finding(monkeypatch, capsys):
     cl.Team.assert_not_called()
 
 
-def test_show_prefers_approval_to_older_sent_back(unit, capsys):
-    approval(unit.team, "apprcommit")
-    sent_back(unit.team, "oldercommit")
-    cl.cmd_show(unit.team, SimpleNamespace(change="X", since_approval=True))
-    unit.show.assert_called_once_with(unit.team.repo, "X", config=unit.cfg, approved="apprcommit")
-    assert capsys.readouterr().out == "diff output\n"
-
-
-def test_show_uses_sent_back_commit_without_approval(unit, capsys):
-    sent_back(unit.team)
-    cl.cmd_show(unit.team, SimpleNamespace(change="X", since_approval=True))
-    unit.show.assert_called_once_with(unit.team.repo, "X", config=unit.cfg, approved="reviewedcommit")
+@pytest.mark.parametrize("approved, sent, since, expected", [
+    pytest.param("apprcommit", "oldercommit", True, "apprcommit", id="approval-preferred"),
+    pytest.param(None, "reviewedcommit", True, "reviewedcommit", id="sent-back"),
+    pytest.param("apprcommit", "reviewedcommit", False, None, id="full-diff"),
+])
+def test_show_review_range(unit, capsys, approved, sent, since, expected):
+    if approved is not None:
+        approval(unit.team, approved)
+    sent_back(unit.team, sent)
+    cl.cmd_show(unit.team, SimpleNamespace(change="X", since_approval=since))
+    unit.show.assert_called_once_with(unit.team.repo, "X", config=unit.cfg, approved=expected)
     assert capsys.readouterr().out == "diff output\n"
 
 
@@ -246,14 +245,6 @@ def test_show_since_approval_without_review_dies(unit, capsys):
     assert exc.value.code == 5
     assert capsys.readouterr().err == "show X: no approval recorded\n"
     unit.show.assert_not_called()
-
-
-def test_show_without_since_approval_shows_full_diff(unit, capsys):
-    approval(unit.team, "apprcommit")
-    sent_back(unit.team)
-    cl.cmd_show(unit.team, SimpleNamespace(change="X", since_approval=False))
-    unit.show.assert_called_once_with(unit.team.repo, "X", config=unit.cfg, approved=None)
-    assert capsys.readouterr().out == "diff output\n"
 
 
 if __name__ == "__main__":

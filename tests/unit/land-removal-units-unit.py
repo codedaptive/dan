@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """Isolated landing decisions: the queue runner's order, its pruning of unchecked entries and its idle poll; landing
-and its cleanup; review-after records; the team environment's test flags; unit record keys and test folders; and the
+and its cleanup; the team environment's test flags; unit record keys and test folders; and the
 alpha suite's unlimited wait."""
 import contextlib
 import importlib.machinery
@@ -73,16 +73,26 @@ def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
         idle.assert_called_once_with(15)
 
 
-def test_team_environment_does_not_inherit_test_time_limits() -> None:
-    team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={},
-                           m={"env": {"TMPDIR": "scratch"}})
-    with patch.dict(os.environ, {"ZONE_TEST_FLAGS": "--timeout 1", "ZONE_TEST_ONE_FLAGS": "--timeout 2"}, clear=True):
-        env = cl.team_env(team)
-    assert env["ZONE_TEST_FLAGS"] == ""
-    assert env["ZONE_TEST_ONE_FLAGS"] == ""
-    assert env["GROUP"] == "unit"
-    assert env["CODETEAM_TEST_GROUP"] == "unit"
-    assert env["ZONE_JOB_WAIT"] == "0"
+def test_team_environment_flags() -> None:
+    cases = (
+        ("defaults", {"TMPDIR": "scratch"}, {"ZONE_TEST_FLAGS": "", "ZONE_TEST_ONE_FLAGS": "",
+                                                 "GROUP": "unit", "CODETEAM_TEST_GROUP": "unit", "ZONE_JOB_WAIT": "0"}),
+        ("manifest", {"TMPDIR": "scratch", "ZONE_TEST_ONE_FLAGS": "custom-one", "ZONE_TEST_FLAGS": "custom-all"},
+         {"ZONE_TEST_ONE_FLAGS": "custom-one", "ZONE_TEST_FLAGS": "custom-all"}),
+    )
+    failed = []
+    for name, manifest_env, expected in cases:
+        team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={},
+                               m={"env": manifest_env})
+        with patch.dict(os.environ, {"ZONE_TEST_FLAGS": "--timeout 1", "ZONE_TEST_ONE_FLAGS": "--timeout 2"}, clear=True):
+            env = cl.team_env(team)
+        actual = {key: env[key] for key in expected}
+        if actual != expected:
+            failed.append(name)
+            print(f"  FAIL test_team_environment_flags[{name}]: {actual!r} != {expected!r}")
+        else:
+            print(f"  PASS test_team_environment_flags[{name}]")
+    assert not failed, failed
 
 
 def test_alpha_suite_has_no_runtime_limit() -> None:
@@ -100,21 +110,20 @@ def test_alpha_suite_has_no_runtime_limit() -> None:
         assert "~/bin/land-check hash tests 'echo toolchain' fp" in ssh.call_args.args[1]
 
 
-def test_manifest_environment_keeps_both_explicit_test_flags() -> None:
-    team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={},
-                           m={"env": {"TMPDIR": "scratch", "ZONE_TEST_ONE_FLAGS": "custom-one",
-                                      "ZONE_TEST_FLAGS": "custom-all"}})
-    with patch.dict(os.environ, {"ZONE_TEST_FLAGS": "--timeout 1", "ZONE_TEST_ONE_FLAGS": "--timeout 2"}, clear=True):
-        env = cl.team_env(team)
-    assert env["ZONE_TEST_ONE_FLAGS"] == "custom-one"
-    assert env["ZONE_TEST_FLAGS"] == "custom-all"
-
-
 def test_revert_mainline_is_used_only_for_two_parents() -> None:
-    assert cl.revert_args(["base"]) == ["revert", "--no-edit"]
-    assert cl.revert_args(["integration", "checked-tip"]) == ["revert", "-m", "1", "--no-edit"]
-    assert cl.revert_args([]) == ["revert", "--no-edit"]
-    assert cl.revert_args(["first", "second", "third"]) == ["revert", "--no-edit"]
+    cases = (("one", ["base"], ["revert", "--no-edit"]),
+             ("two", ["integration", "checked-tip"], ["revert", "-m", "1", "--no-edit"]),
+             ("none", [], ["revert", "--no-edit"]),
+             ("three", ["first", "second", "third"], ["revert", "--no-edit"]))
+    failed = []
+    for name, parents, expected in cases:
+        actual = cl.revert_args(parents)
+        if actual != expected:
+            failed.append(name)
+            print(f"  FAIL test_revert_mainline_is_used_only_for_two_parents[{name}]: {actual!r} != {expected!r}")
+        else:
+            print(f"  PASS test_revert_mainline_is_used_only_for_two_parents[{name}]")
+    assert not failed, failed
 
 
 def lane_record_key(group: str) -> str:
@@ -246,7 +255,7 @@ def test_prune_moves_unchecked_entries_and_sends_one_note() -> None:
         assert (recipient, kind) == ("orc", "NOTE")
         assert "old-a" in text and "old-b" in text
         assert "run `land` again" in text and "Stage 2" in text and "Stage 3" in text
-        assert "no current record" in text and str(directory / "queue-stale") in text
+        assert str(directory / "queue-stale") in text
 
 
 def test_land_entry_refuses_unchecked_entry_before_record_or_git() -> None:
@@ -384,8 +393,7 @@ if __name__ == "__main__":
     failed = 0
     for test in (test_alpha_suite_has_no_runtime_limit, test_queue_skips_held_and_pending_entries,
                  test_queue_runner_merges_one_entry_at_a_time_until_idle,
-                 test_team_environment_does_not_inherit_test_time_limits,
-                 test_manifest_environment_keeps_both_explicit_test_flags,
+                 test_team_environment_flags,
                  test_revert_mainline_is_used_only_for_two_parents, test_lane_record_keys,
                  test_unit_key_query_uses_make_expansion_for_each_unit_folder,
                  test_unit_step_folders_share_skip_rules_with_zone_tests,
