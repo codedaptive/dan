@@ -1,5 +1,5 @@
 # constants: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-# Several constants in one file: they were one block in the script, and CONFLICT, GATE, REFUSED are one statement.
+# Several constants in one file: CONFLICT, GATE, REFUSED are one statement.
 
 TRAILER = "Landed-By: codeteam land-one"
 MADE_BY = "Made-By: codeteam-land"

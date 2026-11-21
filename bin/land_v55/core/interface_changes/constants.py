@@ -1,5 +1,5 @@
 # constants: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-# Two constants in one file: they were one block in the script, and CG is read outside this folder.
+# Two constants in one file: CG is read outside this folder.
 
 # ---------------------------------------------------------------- interface changes (A1)
 

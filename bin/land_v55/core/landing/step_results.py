@@ -1,6 +1,5 @@
 # step_results: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-# The codeteam_step_timing import sits here with step_results, its one user: step_results reads it only
-# when called, so loading it after the definitions above changes nothing.
+# The codeteam_step_timing import sits here because step_results is its one user.
 
 # The entry imports these too; the lines here let scripts/interface_extract.py, which reads one file at a
 # time, see the codeteam_step_timing.step_timing this file uses.
