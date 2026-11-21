@@ -66,6 +66,16 @@ def _stalled(q: _Q, requested: float, now: float, hours: float) -> bool:
             and now - q[1] >= hours * 3600)
 
 
+def _set_state(records: Mapping[str, Mapping], members: Iterable[str], requested: float, owing: Iterable[str],
+               quiet: _Quiet) -> tuple[list[Mapping], set[str], set[str]]:
+    """One --with set's (open member records, members that owe rework, ready members): a member owes when it is open,
+    not queued and in `owing`; it is ready when it owes none or has a known commit after the request."""
+    open_ = [records[m] for m in members if m in records]
+    owes = {r["wo"] for r in open_ if not r.get("queued")} & set(owing)
+    ready = {r["wo"] for r in open_ if r["wo"] not in owes or _committed(quiet(r), requested)}
+    return open_, owes, ready
+
+
 def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str], float, Iterable[str]]],
                quiet: _Quiet, now: float, skip: frozenset, hours: float) -> dict[str, set[str]]:
     """target wo -> the ready members of a --with set it belongs to, for each member that owes rework (`owing`), has
@@ -76,9 +86,7 @@ def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str
     hold reason."""
     out: dict[str, set[str]] = {}
     for members, requested, owing in sets:
-        open_ = [records[m] for m in members if m in records]
-        owes = {r["wo"] for r in open_ if not r.get("queued")} & set(owing)
-        ready = {r["wo"] for r in open_ if r["wo"] not in owes or _committed(quiet(r), requested)}
+        open_, owes, ready = _set_state(records, members, requested, owing, quiet)
         if not ready:
             continue
         for rec in open_:
@@ -87,6 +95,33 @@ def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str
             if _stalled(quiet(rec), requested, now, hours):
                 out.setdefault(rec["wo"], set()).update(ready)
     return out
+
+
+def _idle(q: _Q, now: float, hours: float) -> bool:
+    """A named target's judgement: judged, nobody inside, and last activity `hours` old, whatever its commit."""
+    return q is not None and not q[0] and now - q[1] >= hours * 3600
+
+
+def _named_stalled(by_wo: Mapping[str, Mapping], waits: Mapping[str, str], quiet: _Quiet, now: float,
+                   skip: frozenset, hours: float) -> dict[str, set[str]]:
+    """target wo -> the ledger rows and held records naming it, for each named target that waits on nothing itself
+    (not a ledger waiter, held or queued), is not skipped and is _idle."""
+    waiting = set(waits) | {wo for wo, r in by_wo.items() if r.get("held") or r.get("queued")}
+    out: dict[str, set[str]] = {}
+    for target, waiters in _named_waits(by_wo, waits).items():
+        rec = by_wo[target]
+        if target in waiting or _skipped(rec, skip):
+            continue
+        if _idle(quiet(rec), now, hours):
+            out[target] = waiters
+    return out
+
+
+def _line(rec: Mapping, waiters: set[str], hours: float) -> str:
+    """The STALLED WAIT line for one target record and the work orders waiting on it."""
+    return (f"{rec['zone']}: STALLED WAIT on {rec['wo']}: {', '.join(sorted(waiters))} wait for it, and it has had no "
+            f"lead and no commit for over {hours} h ({rec['tree']}). Give it a lead, or tell the work waiting on it "
+            "why it waits.")
 
 
 def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
@@ -108,21 +143,7 @@ def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
             cache[rec["wo"]] = quiet(rec)
         return cache[rec["wo"]]
 
-    waiting = set(waits) | {wo for wo, r in by_wo.items() if r.get("held") or r.get("queued")}
-    found: dict[str, set[str]] = {}
-    for target, waiters in _named_waits(by_wo, waits).items():
-        rec = by_wo[target]
-        if target in waiting or _skipped(rec, skip):
-            continue
-        q = once(rec)
-        if q is not None and not q[0] and now - q[1] >= hours * 3600:
-            found.setdefault(target, set()).update(waiters)
+    found = _named_stalled(by_wo, waits, once, now, skip, hours)
     for target, waiters in _set_waits(by_wo, sets, once, now, skip, hours).items():
         found.setdefault(target, set()).update(waiters)
-    out = []
-    for target in sorted(found):
-        rec = by_wo[target]
-        out.append(f"{rec['zone']}: STALLED WAIT on {target}: {', '.join(sorted(found[target]))} wait for it, and it "
-                   f"has had no lead and no commit for over {hours} h ({rec['tree']}). Give it a lead, or tell the "
-                   "work waiting on it why it waits.")
-    return out
+    return [_line(by_wo[target], found[target], hours) for target in sorted(found)]

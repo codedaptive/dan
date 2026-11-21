@@ -16,7 +16,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     and the publish goes on), each zone that reach names for the changed list from the record's base, other than the
     publishing one, gets a NOTE at its coordinator (a failure of reach is one stderr line), and the reviewers after
     publish are asked to read it (ask_review, which never raises); then the zones move. The publish stands
-    when the zone moves raise: every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1.
+    when the zone moves raise, exit 1: one snapshot of which zones have a zwt folder decides both parts of the new
+    MOVES_FILE, the failures it held for zones with no folder (folderless_failures, reading the record through
+    moves_record, so one that is missing or not a JSON object counts as empty) and "failed-after-publish" for every
+    zone with a folder, for the next queue-run pass.
     `step` is the command that published (land-change or land-verdict); it names the move-failure message and is the
     `by` the reset records."""
     base = team.m.get("base", "main")
@@ -51,10 +54,14 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     try:
         host.move_zones_onto(team, base, host.v55_zones(team), cfg)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
-        host.save_record(team.dir / host.MOVES_FILE,
-                    {z: "failed-after-publish" for z in host.v55_zones(team) if (team.root / "zwt" / z).is_dir()})
-        host.die(f"{step} {change}: moves after the publish failed: {e}; every zone is retried at the next queue-run "
-            "pass", 1)
+        zones = host.v55_zones(team)
+        with_folder = {z for z in zones if (team.root / "zwt" / z).is_dir()}
+        path = team.dir / host.MOVES_FILE
+        host.save_record(path, host.folderless_failures(zones, with_folder, host.moves_record(path))
+                         | {z: "failed-after-publish" for z in with_folder})
+        host.die(f"{step} {change}: moves after the publish failed: {e}; every zone with a folder is retried at the "
+                 "next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until "
+                 "its folder returns", 1)
 
 
 def _close_fixes(team: Team, change_id: str) -> None:

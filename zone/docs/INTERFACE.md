@@ -671,7 +671,7 @@ These fields belong to the test record, not the queue job:
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (in a colocated jj workspace, jj's `@-`, the commit landing's Stage 2 reads); null when there is no HEAD |
 | `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD, and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `CODETEAM_TEST_GROUP`, stripped; unset or empty means `unit` |
-| `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
+| `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a later passing run of the failing tests (a filter, or a narrower DIR the failure named), a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; null for other results. This is distinct from the queue job's `reason` |
 
@@ -906,7 +906,7 @@ only runs with it off.
 `PYTEST_ARGS` and `PYTEST_ADDOPTS`, when non-empty after stripping whitespace, append ` pytest=<value>` and
 ` pytest-addopts=<value>` before the group terms; unset, empty or whitespace-only values leave the key unchanged.
 `PYTEST_ARGS` can reach a repo Makefile's `test-one`, but zone.mk's own does not pass it to pytest. An exported
-`PYTEST_ADDOPTS` reaches zone.mk's pytest; a repo Makefile controls whether it reaches pytest there. The labels distinguish these from
+`PYTEST_ADDOPTS` reaches zone.mk's pytest as command-line options, not the scripts' environment; a repo Makefile controls whether it reaches pytest there. The labels distinguish these from
 unlabelled SWIFT/CARGO terms, with two accepted collision limits: values containing label words can still collide,
 and `zone-tool job submit` collapses whitespace in `--key`, so values differing only in inner whitespace share a record.
 Either variable with a non-whitespace value makes the key a filtered run for zone-tool's whole-run guard: `_key_parts` treats any word
@@ -1217,6 +1217,20 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
   and the publish goes on.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
+- **The validation finding's owner** (`validation_zone`, bin/codeteam-land): after its fixed rules (a name that is a
+  zone, `tests <zone> (<dir>)`, the suite -> `orc`), an optional `[land] test_owners` names a repo-relative JSON file
+  of shape `{"lanes": {"<zone>": ["<test name>", ...]}}` (aimodel: `tests/lanes.json`); when it is set and a zone of
+  the team lists the failing test's name exactly, that zone owns the finding (two or more such zones: `orc`), before
+  the path lookup. A missing, unreadable or malformed file is one stderr line and the path lookup decides. The path
+  lookup (`bin/land_v55/path_owner.py`) takes the zone with the most specific owned entry holding the test's path
+  ("." counts least, globs match as the guard matches them); when two or more zones own it equally it goes to the
+  orchestrator (`orc`), never the first match, and no owner is `orc` too. A name is read as a dotted Python module name
+  too (`pkg.mod.test_x` as `pkg/mod/test_x.py`) only when every dot-separated part is a Python identifier and the
+  last part is not a file extension (`py`, `ts`, `tsx`, `js`, `mjs`, `swift`, `rs`, `sh` and the like;
+  `bin/land_v55/is_module_name.py`); the most specific entry holding either form decides. Any other name (a path,
+  or a file like `check.test.ts`, which keeps the zone whose glob matches it) is read as given (Orc ruling #6998).
+  The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`).
+  Under `[land] v55` a failure at a published commit still goes first to the zone whose squash made it.
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
   steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue
@@ -1349,6 +1363,31 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
     --since-approval`.
+  - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
+    `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`, `"requests"`) and the
+    failed ones (a `Divergent` squash included) as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
+    `retry_zone_moves(team)` retries them at each queue-run pass that gets past its restart and position checks: each
+    listed zone that has a folder is tried onto base again (one put off or failed again stays listed), and a zone with
+    no folder that holds a failure stays listed, unmoved, until its folder returns or a publish's zones omit it (a
+    put-off one with no folder leaves the record). A moved zone leaves the record, and `move_zones_onto` removes a
+    record left empty; `publish_landing`'s raise path (below) can write `{}` when it keeps nothing, and the next pass
+    past its checks removes it when jj's checks pass (when jj refuses, it stays). A failure prints `zone/<zone>: failed: <error>` and sends
+    the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
+    the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
+    `bin/land_v55/moves_record.py` `moves_record(path)` is the one reader of the record (for `move_zones_onto`,
+    `publish_landing` and `retry_zone_moves`; each call reads it once, so a retry pass reads it twice): a missing or unreadable file, text that is not JSON and
+    JSON that is not an object all read as `{}`, with no exception for those cases; so a damaged record is replaced by
+    the next write, and `retry_zone_moves` on one moves no zones and removes it when jj's checks pass (when jj refuses,
+    it stays for the next pass). When the moves raise after a publish, `publish_landing`
+    replaces the record with the folderless failures it held and `"failed-after-publish"` for every zone with a
+    folder, and exits 1 with `<step> <change>: moves after the publish failed: <error>; every zone with a folder is
+    retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until
+    its folder returns`. On
+    both paths one snapshot of which zones have a `zwt/<zone>` folder, taken by the caller, decides each zone, and
+    `bin/land_v55/folderless_failures.py` `folderless_failures(zones, with_folder, previous)`, which reads no disk,
+    keeps a listed zone outside that snapshot that holds a failure (a string starting `"failed"`: `"failed: <error>"`
+    or `"failed-after-publish"`) as it is, with no print and no NOTE, until a pass finds its folder and moves it or a
+    pass's zones omit it; a put-off zone with no folder leaves the record.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`

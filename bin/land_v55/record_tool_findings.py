@@ -53,22 +53,36 @@ def _checked(report: str) -> tuple[list[dict], list[str]]:
     data = host.json.loads(report)
     if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
         raise ValueError("tm report: not an object with a findings list")
-    if not all(isinstance(f, dict) for f in data["findings"]):
+    return _errors(data["findings"]), _rules(data.get("covers_nothing"))
+
+
+def _errors(findings: list) -> list[dict]:
+    """The findings of severity "error", each checked; ValueError on a finding that is not an object."""
+    if not all(isinstance(f, dict) for f in findings):
         raise ValueError("tm report: a finding is not an object")
-    errors = [f for f in data["findings"] if f.get("severity") == "error"]
+    errors = [f for f in findings if f.get("severity") == "error"]
     for f in errors:
-        line = f.get("line", False)
-        texts = all(isinstance(f.get(k), str) for k in TEXT_FIELDS)
-        if not texts or not (line is None or isinstance(line, int) and not isinstance(line, bool)):
-            raise ValueError(f"tm report: an error finding needs str {', '.join(TEXT_FIELDS)} and an int or null "
-                             f"line: {f}")
+        _check_error(f)
+    return errors
+
+
+def _check_error(f: dict) -> None:
+    """ValueError unless error finding f has a str rule, kind, path and what and a line that is an int or null."""
+    line = f.get("line", False)
+    texts = all(isinstance(f.get(k), str) for k in TEXT_FIELDS)
+    if not texts or not (line is None or isinstance(line, int) and not isinstance(line, bool)):
+        raise ValueError(f"tm report: an error finding needs str {', '.join(TEXT_FIELDS)} and an int or null "
+                         f"line: {f}")
+
+
+def _rules(covers: object) -> list[str]:
+    """The rules of covers_nothing; ValueError unless it is absent, null or a list of objects with a str rule."""
     # Absent or null lists no rule: a run that exits 1 or 4 may carry the key empty, and must still record.
-    covers = data.get("covers_nothing")
     covers = [] if covers is None else covers
     if not isinstance(covers, list) or not all(isinstance(c, dict) and isinstance(c.get("rule"), str)
                                                for c in covers):
         raise ValueError(f"tm report: covers_nothing needs a list of objects with a str rule: {covers}")
-    return errors, [c["rule"] for c in covers]
+    return [c["rule"] for c in covers]
 
 
 def _new_rows(team: Team, errors: list[dict], rules: list[str], wo: str, items: list[dict]) -> list[dict]:

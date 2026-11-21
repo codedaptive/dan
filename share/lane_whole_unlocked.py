@@ -1,0 +1,49 @@
+"""lane_whole_unlocked: whether zone-tool may run a whole DIR again after that DIR's whole run FAILED.
+
+It may when, after the FAIL and in the same groups, a passing run of the failing tests (a filter, or a narrower DIR
+the failure named) or a whole pass of a wider DIR is recorded, or when every test file the failure named (its
+failing_files and last lines) is deleted. zone-tool's guard_run refuses the rerun otherwise; its record_hit never
+answers an unlocked rerun from the FAIL.
+"""
+import datetime as dt
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+from lane_failures_gone import lane_failures_gone
+from lane_rel_path import lane_rel_path
+from lane_tail_paths import lane_tail_paths
+
+
+def _unlocks(r2: dict, d: str, named: set[str], since: dt.datetime, groups: tuple, root: Path,
+             key_parts: Callable, key_groups: Callable) -> bool:
+    """Whether record r2 is a later PASS in the same groups that covers the failing tests of DIR d."""
+    _, d2, f2 = key_parts(r2.get("key") or "")
+    if not d2 or r2.get("result") != "PASS" or key_groups(r2.get("key") or "") != groups \
+            or dt.datetime.fromisoformat(r2["time"]) <= since:
+        return False
+    d2 = lane_rel_path(d2, root)
+    # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (one test file: Q-23.1,
+    # codegraph's Makefile refuses filters), as a whole word of its last lines, not a substring ('zone' is not
+    # 'bin/zone-tool'); or a whole pass of a wider DIR. Paths compare in lane_rel_path's spelling.
+    narrower = d2 != d and (d == "." or d2.startswith(d + "/")) and d2 in named
+    wider = not f2 and d2 != d and (d2 == "." or d.startswith(d2 + "/"))
+    return bool(d2 == d and f2) or narrower or wider
+
+
+def lane_whole_unlocked(root: Path, key: str, d: str, rec: dict, key_parts: Callable, key_groups: Callable) -> bool:
+    """Whether a whole run of key (DIR d) may follow its FAIL record rec, judged from the records under root.
+    key_parts and key_groups are zone-tool's readers of a key's (kind, DIR, filters) and its group words."""
+    tail = rec.get("tail") or []
+    if lane_failures_gone(tail, rec.get("failing_files") or [], root):
+        return True
+    since = dt.datetime.fromisoformat(rec["time"])
+    d, named, groups = lane_rel_path(d, root), lane_tail_paths(tail, root), key_groups(key)
+    for p in root.glob(".test-record-*.json"):
+        try:
+            r2 = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if _unlocks(r2, d, named, since, groups, root, key_parts, key_groups):
+            return True
+    return False
