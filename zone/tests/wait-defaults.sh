@@ -8,10 +8,15 @@ here = sys.argv[1]
 def load(name, path):
     loader = importlib.machinery.SourceFileLoader(name, path)
     spec = importlib.util.spec_from_loader(name, loader); m = importlib.util.module_from_spec(spec); loader.exec_module(m); return m
-zt = load("zone_tool", f"{here}/bin/zone-tool")
+sys.path[:0] = [f"{here}/share", f"{here}/zone"]
+zt = load("zone_tool_entry", f"{here}/bin/zone-tool")
+def patch(name, value):
+    """Set name on the entry and on every zone_tool.* module that holds it: each binds its own copy."""
+    for m in [zt, *(m for k, m in list(sys.modules.items()) if k.startswith("zone_tool.") and hasattr(m, name))]:
+        setattr(m, name, value)
 got = []
-zt.wait_job = lambda q, t, secs: (got.append(secs) or (0, None))
-zt.queue_dir = lambda: "/nonexistent"
+patch("wait_job", lambda q, t, secs: (got.append(secs) or (0, None)))
+patch("queue_dir", lambda: "/nonexistent")
 fail = 0
 def check(label, want, val):
     global fail

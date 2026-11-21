@@ -324,8 +324,8 @@ CHECKS
 done: env emptied :: d["state"] == "done" and d["env"] == {}
 CHECKS
 }
-# wait_seconds as zone-tool reads it: the module loaded (not run) under env -i plus ZX, `--wait` text $1.
-wsec()  { env -i PATH="$P" $ZX "$PY" -I -c 'import importlib.machinery as m, importlib.util as u, sys; l = m.SourceFileLoader("zt", sys.argv[1]); mod = u.module_from_spec(u.spec_from_loader("zt", l)); l.exec_module(mod); print(mod.wait_seconds(sys.argv[2]))' "$ZT" "$1"; }
+# wait_seconds as zone-tool reads it: its module imported (not run) under env -i plus ZX, `--wait` text $1.
+wsec()  { env -i PATH="$P" $ZX "$PY" -I -c 'import sys; from pathlib import Path; r = Path(sys.argv[1]).resolve().parents[1]; sys.path[:0] = [str(r / "share"), str(r / "zone")]; from zone_tool.wait_seconds import wait_seconds; print(wait_seconds(sys.argv[2]))' "$ZT" "$1"; }
 ticket() {  # the ticket a submit printed, or "none" when its output is not one (so the checks after it fail)
   if grep -Eq '^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$' "$1"; then cat "$1"; else echo none; fi
 }
