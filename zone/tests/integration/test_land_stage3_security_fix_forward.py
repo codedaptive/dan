@@ -78,6 +78,7 @@ def test_security_finding_lands_and_is_raised_to_the_orchestrator(review):
     assert len(lines) == 1
     assert lines[0].startswith("Skippy REQUEST FIX-FORWARD W1#1 | zone app | work orders W1 | sev 2 security")
     assert "Route to Coord-app as a fix-forward work order" in lines[0]
+    assert "holds nothing" in lines[0]
 
 
 def test_security_and_spec_finding_still_hold(review):

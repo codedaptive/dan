@@ -89,7 +89,7 @@ def test_request_explains_security_does_not_hold(setup, monkeypatch):
     team, row, _ = setup
     row["recipient"] = "Kong"
     monkeypatch.setattr(cl, "landed_refs", lambda *args: ["refs/heads/landing"])
-    assert "--kind security" in cl.stage3_request(team, [row])
+    assert "A security finding (--kind security) holds nothing" in cl.stage3_request(team, [row])
 
 
 if __name__ == "__main__":
