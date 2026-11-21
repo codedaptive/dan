@@ -74,7 +74,7 @@ def check(team):
         "none: the push gate is the manifest's `gate`")
 
     # agents from the catalog
-    prod = CATALOG / "products" / team
+    prod = host.CATALOG / "products" / team
     host.say((prod / "product.toml").exists(), f"catalog product products/{team}")
     pmd = prod / "rules" / "product.md"
     text = pmd.read_text() if pmd.exists() else ""
@@ -91,7 +91,7 @@ def check(team):
     host.say((home / "claude" / "commands" / "prepare-for-compact.md").exists(), "commands/prepare-for-compact.md")
     if (home / "claude" / "skills" / "codegraph" / "SKILL.md").exists():
         same = (home / "claude" / "skills" / "codegraph" / "SKILL.md").read_bytes() == \
-               (CATALOG / "skills" / "codegraph" / "SKILL.md").read_bytes()
+               (host.CATALOG / "skills" / "codegraph" / "SKILL.md").read_bytes()
         host.say(same, "codegraph skill matches the catalog", f"generate.py {team} --install")
 
     # CodeGraph index in every standing worktree (2026-11-06: 28 of moot's 41 had none)

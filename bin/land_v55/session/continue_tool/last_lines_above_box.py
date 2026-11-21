@@ -15,4 +15,4 @@ def last_lines_above_box(text):
             break
     above = plains[:box] if box is not None else plains
     lines = [l.strip() for l in above if l.strip() and not set(l.strip()) <= set("─━—-▔▁ ")]
-    return lines[-TAIL:]
+    return lines[-host.TAIL:]

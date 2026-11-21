@@ -18,4 +18,4 @@ PARKED = host.re.compile(
 
 def parked(rec):
     """end_turn, but waiting on its own dispatched work -- not done."""
-    return host.finished(rec) and bool(PARKED.search(host.text_of(rec)[-600:]))
+    return host.finished(rec) and bool(host.PARKED.search(host.text_of(rec)[-600:]))

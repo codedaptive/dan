@@ -10,4 +10,4 @@ def compact_count(e):
     if not path or not host.Path(path).exists():
         return None
     text = host.Path(path).read_text(errors="replace")
-    return sum(text.count(m) for m in COMPACT_MARKERS)
+    return sum(text.count(m) for m in host.COMPACT_MARKERS)

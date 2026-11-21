@@ -31,13 +31,13 @@ def cmd_tick(args):
                 elif host.precise_kill(name, e):
                     host.put_to_sleep(name, e, f"kill after idle check ({answer or 'no answer'})")
                 continue
-            if idle >= EXIT_AFTER:
+            if idle >= host.EXIT_AFTER:
                 host.log(f"{name}: idle {idle / host.HOUR:.2f} h, typing /exit")
                 try:
                     host.type_line(e["target"], "/exit")
                 except Exception as ex:  # noqa: BLE001
                     host.log(f"{name}: typing failed: {ex}")
-                if host.wait_gone(e["pid"], EXIT_WAIT):
+                if host.wait_gone(e["pid"], host.EXIT_WAIT):
                     host.put_to_sleep(name, e, "/exit")
                 else:
                     fname = f"{host.IDLE_CHECK}{int(host.now())}.md"
@@ -47,7 +47,7 @@ def cmd_tick(args):
                     e["pending_exit"] = fname
                     host.log(f"{name}: /exit did not end it; sent {fname}")
                 continue
-            if idle >= COMPACT_AFTER:
+            if idle >= host.COMPACT_AFTER:
                 tried = e.get("compact_try")
                 if tried and tried > host.last_activity(e):
                     count = host.compact_count(e)

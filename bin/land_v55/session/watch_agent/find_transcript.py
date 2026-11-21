@@ -7,9 +7,9 @@ PROJECTS = host.Path.home() / ".claude" / "projects"
 
 def find_transcript(agent_id):
     """Newest transcript matching the id. Accepts a full or partial id."""
-    hits = sorted(PROJECTS.glob(f"*/*/subagents/agent-{agent_id}*.jsonl"),
+    hits = sorted(host.PROJECTS.glob(f"*/*/subagents/agent-{agent_id}*.jsonl"),
                   key=lambda p: p.stat().st_mtime, reverse=True)
     if not hits:
-        hits = sorted(PROJECTS.glob(f"*/*/subagents/*{agent_id}*.jsonl"),
+        hits = sorted(host.PROJECTS.glob(f"*/*/subagents/*{agent_id}*.jsonl"),
                       key=lambda p: p.stat().st_mtime, reverse=True)
     return hits[0] if hits else None

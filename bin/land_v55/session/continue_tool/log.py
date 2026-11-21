@@ -6,6 +6,6 @@ LOG = host.HOME / "scratchpad" / "continue.log"
 
 
 def log(msg):
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    with LOG.open("a") as f:
+    host.LOG.parent.mkdir(parents=True, exist_ok=True)
+    with host.LOG.open("a") as f:
         f.write(f"{host.time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")

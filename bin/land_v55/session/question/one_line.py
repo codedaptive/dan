@@ -11,6 +11,6 @@ def one_line(text, what):
         host.die(f"{what} is empty")
     if "|" in t:
         host.die(f"{what} must not contain '|'")
-    if len(t) > LIMITS[what]:
-        host.die(f"{what} is {len(t)} characters; the limit is {LIMITS[what]}. Put the detail in a report and name it with --detail")
+    if len(t) > host.LIMITS[what]:
+        host.die(f"{what} is {len(t)} characters; the limit is {host.LIMITS[what]}. Put the detail in a report and name it with --detail")
     return t

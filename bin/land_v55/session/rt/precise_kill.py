@@ -18,7 +18,7 @@ def precise_kill(name, e):
         return False
     host.log(f"{name}: TERM pid {pid}")
     host.os.kill(pid, host.signal.SIGTERM)
-    if host.wait_gone(pid, KILL_WAIT):
+    if host.wait_gone(pid, host.KILL_WAIT):
         return True
     host.log(f"{name}: KILL pid {pid}")
     host.os.kill(pid, host.signal.SIGKILL)
