@@ -32,7 +32,7 @@ def cmd_startup(_: object) -> int:
     failed = False
     for mf, product in teams:
         try:
-            # ct2 is looked up on the package: test_v2.py's startup tests patch codeteam2.plugin.ct2.
+            # ct2 is looked up on the package: test_plugin_layer.py's startup tests patch codeteam2.plugin.ct2.
             r = _pkg.ct2("up", mf, "--resume", "--if-was-up", capture=True, timeout=STARTUP_UP_TIMEOUT_S)
         except Exception as exc:
             failed = True

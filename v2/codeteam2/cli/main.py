@@ -69,8 +69,8 @@ def main(argv=None):
         named = Path(__file__).resolve().parents[3] / "teams" / f"{a.manifest}.toml"
         if named.exists():
             a.manifest = str(named)
-    # Team and Runtime are looked up on the package at call time: test_v2.py's run_cli and test_deck.py's
-    # test_deck_is_routed_before_any_team_is_built patch codeteam2.cli.Team and codeteam2.cli.Runtime.
+    # Team and Runtime are looked up on the package at call time: test_cmd_await.py's run_cli patches codeteam2.cli.Team and
+    # codeteam2.cli.Runtime, and test_deck.py's test_deck_is_routed_before_any_team_is_built patches codeteam2.cli.Team.
     team = _pkg.Team(a.manifest)
     rt = _pkg.Runtime(team, log=logger(team))
     if a.cmd == "nudge":     # v1's nudge: a NOTE that is delivered like any message

@@ -106,8 +106,11 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `codeteam2/patrol/`: v1's patrol checks, run by the loop.
 - `codeteam2/stalled_waits.py`: the STALLED WAIT rule (pure); `codeteam2/patrol_stalled_waits.py` reads the team for it.
 - `codeteam2/cli/`: the commands. `codeteam2/plugin/` and `plugin/`: the herdr plugin.
-- `tests/test_v2.py`: the loop's rules, the loop against a fake herdr, the plugin, the store, launch
-  parity with v1, the role rewrites, the entry point.
+- `tests/`: the unit tests, one file per part. `test_scheduler_*.py`, `test_tick_stagger.py` and `test_up_start.py`: the
+  loop's rules and the loop against a fake herdr; `test_herdr.py`, `test_herdr_client.py`: herdr; `test_plugin_layer.py`,
+  `test_wake_run.py`: the plugin; `test_store_store.py`: the store; `test_team_launch.py`: launch parity with v1;
+  `test_team_roles.py`: the role rewrites; `test_cmd_entry_point.py`: the entry point; `test_v2.py`: screen, patrol and
+  task-list focus. `tests/integration/` holds the ones that cross parts (`test_loop.py` runs the loop).
 - `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
 - `smoke/run.py` (steps in `smoke/smoke_run/`): a repeatable smoke run (fresh project and team, one task, checked end to end;
   `--herdr-session` runs it away from real teams).

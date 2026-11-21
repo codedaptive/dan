@@ -14,8 +14,9 @@ def findings(team, status, st, store, now=None):
     leads (the processes inside each worktree) are read fresh each round.
 
     Each check is read off the package at call time (`_patrol.<check>`), so a patch of codeteam2.patrol's name
-    reaches it: test_team_idle.py patches stalled_work_orders, waiting_reviews and team_idle, test_stalled_waits.py
-    also work_order_records, lane_lines and patrol_squash_held, test_patrol_queue_refusals_findings.py queue_refusals.
+    reaches it: test_team_idle_patrol.py patches stalled_work_orders and team_idle, test_patrol_stalled_waits.py
+    those two and waiting_reviews, work_order_records, lane_lines and patrol_squash_held,
+    integration/test_patrol_queue_refusals_findings.py queue_refusals.
     running_lands is read the same way, in patrol_landing."""
     from ..team import v1
     v1._CWDS = None        # v1 caches its lsof listing per process and the loop lives for days: one listing a round

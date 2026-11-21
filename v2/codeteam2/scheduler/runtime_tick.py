@@ -1,11 +1,11 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 194 lines, and cutting it would move logic (conversion rule S3), so it
+Over 150 lines: tick is one function of 194 lines, and cutting it would move logic, so it
 stays whole in this file."""
 import datetime as dt
 
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (test_v2.py, integration/test_loop.py, test_cmd_up_stagger.py).
+# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..check_agents import check_agents
 from ..herdr import HerdrError

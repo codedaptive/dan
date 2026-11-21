@@ -19,8 +19,8 @@ The plugin's config is HERDR_PLUGIN_CONFIG_DIR/teams.toml:
     manifest = "~/devlop/codeteam/teams/forge.toml"
     autostart = true
 """
-# Tests reach subprocess and Path through the package: plugin.subprocess (test_v2.py, test_wake_run.py,
-# integration/test_wake_run_launch.py) and plugin.Path (test_v2.py). Each is the shared module or class, so the patch
+# Tests reach subprocess and Path through the package: plugin.subprocess (test_plugin_layer.py, test_wake_run.py,
+# integration/test_wake_run_launch.py) and plugin.Path (test_plugin_layer.py). Each is the shared module or class, so the patch
 # reaches every file of this package.
 import subprocess  # noqa: F401
 from pathlib import Path  # noqa: F401

@@ -41,8 +41,8 @@ facts instead of guesses:
 - v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 
-Each public function lives in its own file of this package; each of Runtime's methods is in its runtime_<method>.py
-file. Constants live in constants.py or in the file of the code that uses them. All are
+Each public function lives in its own file of this package; each public method of Runtime is in its own
+runtime_<method>.py file. A private helper may share the file of the function that uses it. Constants live in constants.py or in the file of the code that uses them. All are
 re-exported here. Runtime is imported first: the function imports below then bind ts, plan, bundle, real, last_mids and
 the transcript readers to the functions, over the same-named submodules.
 """

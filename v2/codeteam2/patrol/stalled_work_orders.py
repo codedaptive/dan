@@ -26,7 +26,7 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
     from land_dir."""
     out = []
     # last_promote and work_order_records are read off the package at call time, so a patch.object(patrol, ...) of
-    # either (test_stalled_waits.py patches both) reaches this function too.
+    # either (test_patrol_stalled_waits.py patches both) reaches this function too.
     promoted = functools.cache(lambda: _patrol.last_promote(land_dir))     # read once, and only for a bounced work order
     for rec in _patrol.work_order_records(land_dir) if records is None else records:
         tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]

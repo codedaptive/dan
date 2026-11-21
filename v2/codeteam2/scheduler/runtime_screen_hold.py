@@ -1,6 +1,6 @@
 """Runtime.screen_hold: why nothing may be typed into a session now, from one read of its screen."""
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (test_v2.py, integration/test_loop.py, test_cmd_up_stagger.py).
+# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from .. import screen as screen_mod
 from ..herdr import HerdrError
