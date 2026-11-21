@@ -10,9 +10,15 @@ def run_test(tool, key="k", result=0, cached=False, group=None):
     return tool("test", *(["--cached"] if cached else []), "--key", key, "--", "sh", "-c", f"exit {result}", group=group)
 
 
-@pytest.mark.parametrize("skipped", [False, True], ids=["clean", "untracked-evidence-files-and-codegraph"])
-def test_clean_pass_commit_record(cli_repo, skipped):
-    repo, _, tool, git = cli_repo
+@pytest.mark.parametrize("skipped,test_group", [
+    pytest.param(False, None, id="clean"),
+    pytest.param(True, None, id="untracked-evidence-files-and-codegraph"),
+    pytest.param(False, "  ", id="blank-group-is-unit"),
+])
+def test_clean_pass_commit_record(cli_repo, skipped, test_group):
+    repo, env, tool, git = cli_repo
+    if test_group is not None:
+        env["CODETEAM_TEST_GROUP"] = test_group
     if skipped:
         for name in SKIPPED:
             (repo / name).write_text("ignored\n")
@@ -30,6 +36,14 @@ def test_clean_pass_commit_record(cli_repo, skipped):
     assert len(answer.stdout.splitlines()) == 1
     assert git("rev-parse", "HEAD") in answer.stdout
     assert record_file.name in answer.stdout
+
+
+def test_no_head_records_no_commit_and_not_clean(cli_repo):
+    repo, _, tool, git = cli_repo
+    git("update-ref", "-d", "HEAD")
+    assert run_test(tool).returncode == 0
+    record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
+    assert (record.get("commit"), record.get("clean")) == (None, False)
 
 
 @pytest.mark.parametrize("path,tracked,change", [

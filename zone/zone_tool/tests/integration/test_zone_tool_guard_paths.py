@@ -19,6 +19,12 @@ TAIL = "FAIL pk/A/test_a.py (exit 1)"
     pytest.param("one pk/A env:MOOT_X=1", TAIL, None, False, id="env-word-is-whole"),
     pytest.param("one pk/A env:MOOT_X=1", TAIL, "one pk/A/test_a.py", False, id="env-word-off-pass"),
     pytest.param("one pk/A --filter T env:MOOT_X=1", TAIL, None, True, id="filter-beside-env-word"),
+    # A pass of the same DIR whose only extra word is env: is whole too (no filter), so it unlocks nothing.
+    pytest.param("one pk/A env:MOOT_X=1", TAIL, "one pk/A   env:MOOT_X=1", False, id="env-word-pass-is-not-a-filter"),
+    pytest.param("one pk/A env:MOOT_X=1", TAIL, "one pk/A --filter T env:MOOT_X=1", True, id="filtered-pass-with-env-word"),
+    # The group words compare sorted: the same words in another order are the same groups.
+    pytest.param("one pk/A group=integration env:MOOT_X=1", TAIL, "one pk/A/test_a.py env:MOOT_X=1 group=integration",
+                 True, id="group-words-in-any-order"),
 ])
 def test_submit_whole_after_failure(cli_repo, key, tail, passed, allowed):
     repo, env, tool, _ = cli_repo

@@ -40,9 +40,11 @@ def test_record_result(cli_repo, files, command, result, code):
 
 def test_no_tests_record_is_not_a_failure(cli_repo):
     _, _, tool, _ = cli_repo
-    assert tool("test", "--key", "k", "--", "sh", "-c", 'echo "test-one: x: no tests"').returncode == 0
+    assert tool("test", "--key", "a", "--", "true").returncode == 0
+    assert tool("test", "--key", "b", "--", "sh", "-c", 'echo "test-one: x: no tests"').returncode == 0
     assert tool("test-status").returncode == 0
-    assert tool("commit-record", "HEAD").stdout.startswith("NO TESTS ")
+    assert tool("commit-record", "HEAD", "--key", "b").stdout.startswith("NO TESTS ")
     covered = tool("covered")
     assert covered.returncode == 0
-    assert "k (NO TESTS)" in covered.stdout
+    # covered lists records in their file order: b's is .test-record-3e23e8160039, a's .test-record-ca978112ca1b.
+    assert covered.stdout.index("b (NO TESTS)") < covered.stdout.index("a (PASS)")

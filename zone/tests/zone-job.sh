@@ -277,13 +277,13 @@ while IFS='~' read -r n label mode zx steps want last post <&3; do
 done 3<<'CASES'
 01~submit prints its ticket, writes the job file and starts the runner~never~~o job submit --class dev --key "one pkg" --scope pkg --timeout 5400 -- true; tk=$(ticket $c/o.out)~0~^TICKET$~fields
 02~submit of an unknown class~never~~o job submit --class bogus -- true~2~~! ls $Q/*.json
-03~job wait on a queued job~never~CODETEAM_BUILDQ_STALE=60~sub -- true; o job wait $tk --max 1~4~^WAITING: zone-tool job wait TK$~
+03~job wait on a queued job~never~CODETEAM_BUILDQ_STALE=60~sub -- true; o job wait $tk --max 1~4~^WAITING: zone-tool job wait TK$~grep -Eq '^WAITING: queued, number [0-9]+ in class dev' $c/o.out
 04~submit --wait 1 on a queued job names a queued ticket~never~CODETEAM_BUILDQ_STALE=60~o job submit --wait 1 -- true~4~^WAITING: zone-tool job wait TICKET$~jx $Q/$(tail -n 1 $c/o.out | cut -d' ' -f5).json 'd["state"] == "queued"'
 05~submit --single: an identical queued job answers with its ticket, another command gets its own~never~~sub --single -- true; t1=$tk; sub --single -- true; t2=$tk; o job submit --single -- sh -c 'echo other'~0~^TICKET$~[ $t1 != none ] && [ $t2 = $t1 ] && [ "$(ticket $c/o.out)" != $t1 ] && [ $(ls $Q | grep -c '\.json$') = 2 ]
 06~job status: a budget and swap header, no load, a line per queued job; job status <ticket>~never~~sub -- true; zt job status > $c/st.out; o job status $tk~0~^TK dev queued~head -n 1 $c/st.out | grep -Eq '^budget [0-9]+/[0-9]+ swap [0-9.]+/[0-9.]+' && ! head -n 1 $c/st.out | grep -q load && [ $(wc -l < $c/st.out) = 2 ] && grep -Eq "^$tk dev queued .*queued [0-9]+ s" $c/st.out
 07~job status with no runner~-~~o job status~0~~[ "$(head -n 1 $c/o.out)" = "runner: not running" ]
 08~job wait on a passing run prints its log and record~run~~sub -- sh -c 'echo log-line; exit 0'; o job wait $tk --max 0~0~^zone-test: PASS \(exit 0\); record /.+\.test-record\.json$~grep -qx log-line $c/o.out && [ -f $R/.test-record.json ]
-09~job wait on a failing run still exits 0~run~~sub -- false; o job wait $tk --max 0~0~^zone-test: FAIL \(exit 1\); record /~
+09~job wait on a failing run still exits 0 and prints its log~run~~sub -- sh -c 'echo nope-log; exit 1'; o job wait $tk --max 0~0~^zone-test: FAIL \(exit 1\); record /~grep -qx nope-log $c/o.out
 10~job wait on a broken job~break~~sub -- true; o job wait $tk --max 0~3~~grep -q '^BROKEN: .' $c/o.out
 11~job wait on an unknown ticket~-~~o job wait 20990101-000000-abcdef --max 1~2~~
 12~submit --wait on a passing test~run~~o job submit --wait 0 -- true~0~^zone-test: PASS \(exit 0\); record /~

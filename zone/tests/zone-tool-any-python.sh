@@ -3,8 +3,8 @@
 # the system Python 3.9, as the push gate does under PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin: it re-runs
 # itself under the first Python 3.11+ it finds (ruling #931), so `test-one .` with CODETEAM_OWNS globs (glob.glob's
 # root_dir needs 3.10) runs clean. The info line says which python3 that PATH starts it on (never a check: on 3.10+
-# the rows do not start on an old Python). Each row of CASES is one run in a scratch repo; the run first checks that
-# its git top is inside the scratch tree, so the real worktree is never zone-tool's cwd.
+# the rows do not start on an old Python). Each row of CASES is one run in a scratch repo; before the rows, the test
+# checks once that the repo's git top is inside the scratch tree, so the real worktree is never zone-tool's cwd.
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
       GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES \

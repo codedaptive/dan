@@ -43,9 +43,9 @@ print(f"record for {key!r} missing"); sys.exit(1)' "$repo" "$@"
 
 # key|runs|exit|result|reason prefix|reason text|cap|runs counted (- unchecked)|stdout holds|stdout lacks|command|label
 while IFS='|' read -r key runs want result prefix text cap count has lacks cmd label <&3; do
-  for _ in $(seq "$runs"); do zt "$key" "$cmd"; done
-  errors="$(record_check "$key" "$result" "$prefix" "$text" "$cap")"
-  [ "$rc" -eq "$want" ] || errors="$errors; exit $rc, want $want"
+  exits=""
+  for _ in $(seq "$runs"); do zt "$key" "$cmd"; [ "$rc" -eq "$want" ] || exits="$exits; exit $rc, want $want"; done
+  errors="$(record_check "$key" "$result" "$prefix" "$text" "$cap")$exits"
   [ "$count" = - ] || [ "$(wc -l < "$tmp/$key.count" | tr -d ' ')" = "$count" ] || errors="$errors; ran other than $count times"
   [ "$has" = - ] || [[ "$out" == *"$has"* ]] || errors="$errors; stdout lacks $has"
   [ "$lacks" = - ] || [[ "$out" != *"$lacks"* ]] || errors="$errors; stdout holds $lacks"
