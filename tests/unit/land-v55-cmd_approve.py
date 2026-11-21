@@ -39,21 +39,15 @@ def test_with_fix_records_reviewed_before_fold(state, capsys):
     assert capsys.readouterr().out == "approved id R with the fix F; land-change holds it until the fix is folded\n"
 
 
-def test_with_fix_requires_reviewed_commit(state, capsys):
+@pytest.mark.parametrize("commit, error", [
+    pytest.param(None, "approve short: --with-fix needs the reviewed COMMIT\n", id="missing"),
+    pytest.param("OLD", "approve short: it is at R, not OLD; review it again\n", id="stale"),
+])
+def test_with_fix_requires_current_reviewed_commit(state, capsys, commit, error):
     team, jj = state
     with pytest.raises(SystemExit):
-        cl.cmd_approve(team, SimpleNamespace(change="short", commit=None, with_fix="F"))
-    assert capsys.readouterr().err == "approve short: --with-fix needs the reviewed COMMIT\n"
-    jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
-    jj.fix_diff.assert_not_called()
-    cl.save_approval.assert_not_called()
-
-
-def test_with_fix_rejects_reviewed_commit_that_is_not_current(state, capsys):
-    team, jj = state
-    with pytest.raises(SystemExit):
-        cl.cmd_approve(team, SimpleNamespace(change="short", commit="OLD", with_fix="F"))
-    assert capsys.readouterr().err == "approve short: it is at R, not OLD; review it again\n"
+        cl.cmd_approve(team, SimpleNamespace(change="short", commit=commit, with_fix="F"))
+    assert capsys.readouterr().err == error
     jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
     jj.fix_diff.assert_not_called()
     cl.save_approval.assert_not_called()

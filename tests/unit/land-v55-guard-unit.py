@@ -39,14 +39,21 @@ def fixture(v55):
 
 
 def test_switch_requires_boolean_true_not_string_or_integer():
-    for value in ('"yes"', "1", "false"):
-        with fixture(value) as (team, first, second):
-            assert team.v55 is False
-            with patch.object(cl, "git", wraps=cl.git) as call_git:
-                cl.record_positions(team, {BASE: first}, "test")
-                assert cl.positions_hold(team) is False
-            call_git.assert_not_called()
-            assert not (team.dir / "v55-positions.json").exists()
+    failures = []
+    for row, value in (("string", '"yes"'), ("integer", "1"), ("false", "false")):
+        try:
+            with fixture(value) as (team, first, second):
+                assert team.v55 is False
+                with patch.object(cl, "git", wraps=cl.git) as call_git:
+                    cl.record_positions(team, {BASE: first}, "test")
+                    assert cl.positions_hold(team) is False
+                call_git.assert_not_called()
+                assert not (team.dir / "v55-positions.json").exists()
+            print(f"PASS {row}")
+        except (Exception, SystemExit) as exc:
+            failures.append(row)
+            print(f"FAIL {row}: {type(exc).__name__}: {exc}")
+    assert not failures, failures
 
 
 if __name__ == "__main__":

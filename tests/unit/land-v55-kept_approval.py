@@ -31,16 +31,18 @@ def test_empty_interdiff_keeps_s3_without_show(state):
     jj.show.assert_not_called()
 
 
-def test_exact_recorded_fix_keeps_reviewed_commit(state):
+@pytest.mark.parametrize("diff, expected", [
+    pytest.param("fix\n", ("re-record-fix", "R"), id="exact"),
+    pytest.param("fix\nextra\n", None, id="extra-line"),
+])
+def test_recorded_fix_matches_interdiff(state, diff, expected):
     team, jj = state
-    assert cl.kept_approval(team, "id", "A", "C", Path("cfg")) == ("re-record-fix", "R")
-    jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
-
-
-def test_extra_line_voids_approval(state):
-    team, jj = state
-    jj.show.return_value = "fix\nextra\n"
-    assert cl.kept_approval(team, "id", "A", "C", Path("cfg")) is None
+    jj.show.return_value = diff
+    result = cl.kept_approval(team, "id", "A", "C", Path("cfg"))
+    if expected is None:
+        assert result is None
+    else:
+        assert result == expected
     jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
 
 

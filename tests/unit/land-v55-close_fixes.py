@@ -77,12 +77,16 @@ def pending(monkeypatch):
     return data
 
 
-def test_update_failure_keeps_pending_entry(pending):
-    pending.record = {"change": ["f#1", "f#2"], "other": ["f#3"]}
-    cl.update_finding.side_effect = [None, OSError("update failed")]
-    with pytest.raises(OSError, match="update failed"):
+@pytest.mark.parametrize("ids, operation, failure, message", [
+    pytest.param(["f#1", "f#2"], "update_finding", [None, OSError("update failed")], "update failed", id="update"),
+    pytest.param(["slow#2"], "close_slow_followups", OSError("slow failed"), "slow failed", id="slow"),
+])
+def test_closure_failure_keeps_pending_entry(pending, ids, operation, failure, message):
+    pending.record = {"change": list(ids), "other": ["f#3"]}
+    getattr(cl, operation).side_effect = failure
+    with pytest.raises(OSError, match=message):
         cl.close_fixes(pending.team, "change")
-    assert pending.record == {"change": ["f#1", "f#2"], "other": ["f#3"]}
+    assert pending.record == {"change": ids, "other": ["f#3"]}
 
 
 def test_retry_after_partial_update_closes_remaining(pending):
@@ -136,14 +140,6 @@ def test_mixed_closures_finish_before_pending_entry_is_removed(pending):
     assert events.index(read, 2) < events.index(save)
     assert [event for event in events if event == read] == [read, read]
     cl.save_record.assert_called_once()
-
-
-def test_slow_closure_failure_keeps_pending_entry(pending):
-    pending.record = {"change": ["slow#2"], "other": ["f#3"]}
-    cl.close_slow_followups.side_effect = OSError("slow failed")
-    with pytest.raises(OSError, match="slow failed"):
-        cl.close_fixes(pending.team, "change")
-    assert pending.record == {"change": ["slow#2"], "other": ["f#3"]}
 
 
 def test_ids_added_during_closure_remain_pending(pending):

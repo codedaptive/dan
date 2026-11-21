@@ -22,23 +22,15 @@ def team_with(config):
     return SimpleNamespace(c=lambda key, default=None: config.get(key, default))
 
 
-def test_default_prefix_and_suffix_preserve_order():
-    paths = ["roles/z.md", "docs/design/SPEC.md", "roles/render.py", "README.md", "roles/a.md"]
-    assert cl.code_read_docs(team_with({}), paths) == ["roles/z.md", "roles/a.md"]
-
-
-def test_configured_prefix_replaces_default():
-    assert cl.code_read_docs(team_with({"code_read_docs": ["prompts/"]}),
-                             ["roles/a.md", "prompts/a.md"]) == ["prompts/a.md"]
-
-
-def test_empty_prefix_list_disables_code_read_documents():
-    assert cl.code_read_docs(team_with({"code_read_docs": []}), ["roles/a.md"]) == []
-
-
-def test_configured_document_suffix_replaces_default():
-    assert cl.code_read_docs(team_with({"docs_only_suffixes": [".txt"]}),
-                             ["roles/a.md", "roles/a.txt"]) == ["roles/a.txt"]
+@pytest.mark.parametrize("config, paths, expected", [
+    pytest.param({}, ["roles/z.md", "docs/design/SPEC.md", "roles/render.py", "README.md", "roles/a.md"],
+                 ["roles/z.md", "roles/a.md"], id="defaults"),
+    pytest.param({"code_read_docs": ["prompts/"]}, ["roles/a.md", "prompts/a.md"], ["prompts/a.md"], id="prefix"),
+    pytest.param({"code_read_docs": []}, ["roles/a.md"], [], id="empty-prefix"),
+    pytest.param({"docs_only_suffixes": [".txt"]}, ["roles/a.md", "roles/a.txt"], ["roles/a.txt"], id="suffix"),
+])
+def test_code_read_docs(config, paths, expected):
+    assert cl.code_read_docs(team_with(config), paths) == expected
 
 
 if __name__ == "__main__":

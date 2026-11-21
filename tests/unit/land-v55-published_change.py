@@ -23,16 +23,17 @@ def rows(monkeypatch):
     return SimpleNamespace()
 
 
-def test_exact_match_uses_last_publication(rows):
-    assert cl.published_change(rows, "abcdef") == {"change_id": "abcdef", "commit": "new"}
-
-
-def test_unique_prefix(rows):
-    assert cl.published_change(rows, "abcde") == {"change_id": "abcdef", "commit": "new"}
-
-
-def test_no_match(rows):
-    assert cl.published_change(rows, "missing") is None
+@pytest.mark.parametrize("change, expected", [
+    pytest.param("abcdef", {"change_id": "abcdef", "commit": "new"}, id="exact-last"),
+    pytest.param("abcde", {"change_id": "abcdef", "commit": "new"}, id="unique-prefix"),
+    pytest.param("missing", None, id="no-match"),
+])
+def test_published_change(rows, change, expected):
+    result = cl.published_change(rows, change)
+    if expected is None:
+        assert result is None
+    else:
+        assert result == expected
 
 
 def test_ambiguous_different_ids_die(rows, capsys):

@@ -43,17 +43,14 @@ def two_approved_squashes(tmp_path, monkeypatch):
     return team
 
 
-def test_approval_time_precedes_change_id(two_approved_squashes):
+@pytest.mark.parametrize("a, y", [
+    pytest.param("2026-01-03T00:00:00Z", "2026-01-01T00:00:00Z", id="approval-before-id"),
+    pytest.param("2026-01-01T06:00:00+00:00", "2026-01-01T10:00:00+05:00", id="utc-offsets"),
+])
+def test_approval_time_orders_squashes(two_approved_squashes, a, y):
     team = two_approved_squashes
-    (team.dir / "approvals" / "A.json").write_text(json.dumps({"approved": "2026-01-03T00:00:00Z"}))
-    (team.dir / "approvals" / "Y.json").write_text(json.dumps({"approved": "2026-01-01T00:00:00Z"}))
-    assert cl.batch_queue(team, Path("/cfg")) == ["Y", "A"]
-
-
-def test_approval_time_orders_instants_across_utc_offsets(two_approved_squashes):
-    team = two_approved_squashes
-    (team.dir / "approvals" / "A.json").write_text(json.dumps({"approved": "2026-01-01T06:00:00+00:00"}))
-    (team.dir / "approvals" / "Y.json").write_text(json.dumps({"approved": "2026-01-01T10:00:00+05:00"}))
+    (team.dir / "approvals" / "A.json").write_text(json.dumps({"approved": a}))
+    (team.dir / "approvals" / "Y.json").write_text(json.dumps({"approved": y}))
     assert cl.batch_queue(team, Path("/cfg")) == ["Y", "A"]
 
 

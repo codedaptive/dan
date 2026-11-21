@@ -36,22 +36,17 @@ def test_parser_dispatches_new_arguments(monkeypatch, command, name, attribute, 
     assert getattr(handler.call_args.args[1], attribute) == expected
 
 
-def test_findings_resolves_prefix(monkeypatch, capsys):
+@pytest.mark.parametrize("published, feature, expected", [
+    pytest.param({"change_id": "fullchangeid123"}, "full", "fullchangeid123", id="prefix"),
+    pytest.param(None, "validation", "validation", id="unknown"),
+])
+def test_findings_feature_key(monkeypatch, published, feature, expected):
     team = SimpleNamespace(v55=True)
-    monkeypatch.setattr(cl, "published_change", Mock(return_value={"change_id": "fullchangeid123"}), raising=False)
+    monkeypatch.setattr(cl, "published_change", Mock(return_value=published), raising=False)
     load = Mock(return_value=[])
     monkeypatch.setattr(cl, "load_findings", load)
-    cl.cmd_findings(team, SimpleNamespace(feature="full", open=False, zone=None, json=False))
-    load.assert_called_once_with(team, "fullchangeid123")
-
-
-def test_findings_unknown_key_is_used_as_given(monkeypatch):
-    team = SimpleNamespace(v55=True)
-    monkeypatch.setattr(cl, "published_change", Mock(return_value=None), raising=False)
-    load = Mock(return_value=[])
-    monkeypatch.setattr(cl, "load_findings", load)
-    cl.cmd_findings(team, SimpleNamespace(feature="validation", open=False, zone=None, json=False))
-    load.assert_called_once_with(team, "validation")
+    cl.cmd_findings(team, SimpleNamespace(feature=feature, open=False, zone=None, json=False))
+    load.assert_called_once_with(team, expected)
 
 
 def test_findings_text_names_change(monkeypatch, capsys):

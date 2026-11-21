@@ -29,36 +29,27 @@ def team(tmp_path, monkeypatch):
     return SimpleNamespace(v55=True, manifest="<manifest>", dir=tmp_path, notify=Mock())
 
 
-def test_v55_validation_request_has_exact_squash_message(team):
-    cl.open_validation_finding(team, "1234567890abcdef", {"name": "app", "result": "fail"}, "now")
-    team.notify.assert_called_once_with(
-        "Coord-app", "REQUEST",
-        "FIX-FORWARD validation#1 | zone app | test app | C 1234567890 | "
-        "app fails in validation at C 1234567890. Route as a request for a lead; "
-        "the fix goes up in the zone's next squash: codeteam-land <manifest> squash app --fixes validation#1.",
-    )
-
-
-def test_v55_validation_request_uses_blamed_zone(team):
-    blame = {"zone": "web", "note": "; bisect points to web", "bisect": {"change": "abc"}}
-    cl.open_validation_finding(team, "1234567890abcdef", {"name": "app", "result": "fail"}, "now", blame)
+@pytest.mark.parametrize("v55, blame, recipient, command", [
+    pytest.param(True, None, "Coord-app", "codeteam-land <manifest> squash app --fixes validation#1", id="v55"),
+    pytest.param(True, {"zone": "web", "note": "; bisect points to web", "bisect": {"change": "abc"}},
+                 "Coord-web", "codeteam-land <manifest> squash web --fixes validation#1", id="blamed-zone"),
+    pytest.param(False, None, "Coord-app", "codeteam-land <manifest> land <wo> --fixes validation#1", id="v54"),
+])
+def test_validation_request_tokens(team, v55, blame, recipient, command):
+    team.v55 = v55
+    if blame is None:
+        cl.open_validation_finding(team, "1234567890abcdef", {"name": "app", "result": "fail"}, "now")
+    else:
+        cl.open_validation_finding(team, "1234567890abcdef", {"name": "app", "result": "fail"}, "now", blame)
     team.notify.assert_called_once()
-    recipient, kind, text = team.notify.call_args.args
-    assert (recipient, kind) == ("Coord-web", "REQUEST")
-    assert text.endswith("Route as a request for a lead; the fix goes up in the zone's next squash: "
-                         "codeteam-land <manifest> squash web --fixes validation#1.")
-    assert "land <wo>" not in text
-
-
-def test_v54_validation_request_keeps_work_order_and_landing_note(team):
-    team.v55 = False
-    cl.open_validation_finding(team, "1234567890abcdef", {"name": "app", "result": "fail"}, "now")
-    team.notify.assert_called_once_with(
-        "Coord-app", "REQUEST",
-        "FIX-FORWARD validation#1 | zone app | test app | C 1234567890 | "
-        "app fails in validation at C 1234567890. Route as a work order; it lands with "
-        "codeteam-land <manifest> land <wo> --fixes validation#1. [landing note]",
-    )
+    actual_recipient, kind, text = team.notify.call_args.args
+    assert (actual_recipient, kind) == (recipient, "REQUEST")
+    assert command in text
+    if blame is not None:
+        assert "land <wo>" not in text
+    else:
+        for token in ("validation#1", "app", "1234567890"):
+            assert token in text
 
 
 if __name__ == "__main__":

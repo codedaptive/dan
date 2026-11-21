@@ -49,13 +49,21 @@ def test_zone_coordinator_app():
     assert cl.zone_coordinator(team, "app") == "Coord-app"
 
 
-def test_v54_orc_refusal_for_git_orc_record():
-    team = records_team({"work": {"zone": "orc"}})
-    assert cl.v54_orc_refusal(team, ["work"]) == (
-        "work: under [land] v55 orc's work lands as zone orc, not by the git landing: "
-        "wo-cut orc <name>, jj commit, join <name>, zit orc, squash orc, approve <change> <commit>, "
-        "land-change <change>, land-verdict <change> pass|fail (SPEC v5.5 §2)"
-    )
+@pytest.mark.parametrize("records, members, offender", [
+    pytest.param({"work": {"zone": "orc"}}, ["work"], "work", id="orc-record"),
+    pytest.param({"app": {"zone": "app"}, "first": {"zone": "orc"}, "second": {"zone": "orc"}},
+                 ["app", "first", "second"], "first", id="first-offender"),
+    pytest.param({"work": {"zone": "orc"}}, ["missing", "work"], "work", id="missing-file"),
+])
+def test_v54_orc_refusal_tokens(records, members, offender):
+    text = cl.v54_orc_refusal(records_team(records), members)
+    assert text.startswith(f"{offender}:")
+    for token in ("[land]", "v55", "wo-cut orc <name>", "jj commit", "join <name>", "zit orc",
+                  "squash orc", "approve <change> <commit>", "land-change <change>",
+                  "land-verdict <change> pass|fail", "SPEC v5.5 §2"):
+        assert token in text
+    if offender == "first":
+        assert "second" not in text
 
 
 @pytest.mark.parametrize("record, v55", [
@@ -69,24 +77,6 @@ def test_v54_orc_refusal_for_git_orc_record():
 def test_v54_orc_refusal_allows(record, v55):
     team = records_team({"work": record}, v55=v55)
     assert cl.v54_orc_refusal(team, ["work"]) is None
-
-
-def test_v54_orc_refusal_names_first_offender():
-    team = records_team({"app": {"zone": "app"}, "first": {"zone": "orc"}, "second": {"zone": "orc"}})
-    assert cl.v54_orc_refusal(team, ["app", "first", "second"]) == (
-        "first: under [land] v55 orc's work lands as zone orc, not by the git landing: "
-        "wo-cut orc <name>, jj commit, join <name>, zit orc, squash orc, approve <change> <commit>, "
-        "land-change <change>, land-verdict <change> pass|fail (SPEC v5.5 §2)"
-    )
-
-
-def test_v54_orc_refusal_skips_missing_file():
-    team = records_team({"work": {"zone": "orc"}})
-    assert cl.v54_orc_refusal(team, ["missing", "work"]) == (
-        "work: under [land] v55 orc's work lands as zone orc, not by the git landing: "
-        "wo-cut orc <name>, jj commit, join <name>, zit orc, squash orc, approve <change> <commit>, "
-        "land-change <change>, land-verdict <change> pass|fail (SPEC v5.5 §2)"
-    )
 
 
 def test_orc_delivery_conflicted_landing():

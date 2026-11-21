@@ -180,18 +180,15 @@ def test_withdraw_refuses_open_folders_without_writing(fake, jj):
     assert fake.files[RECORD] == "ID\n"
 
 
-def test_withdraw_with_work_abandons_and_returns_clean_squash(fake, jj):
-    assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
-    assert fake.calls == [
-        ("--version",), PLACE, OPEN, WORK, ("abandon", "ID"),
-        ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
-    ]
-    assert RECORD not in fake.files
-
-
-def test_withdraw_behind_squash_still_withdraws(fake, jj):
-    fake.responses[PLACE] = (0, "COMMIT behind\n", "")
-    assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
+@pytest.mark.parametrize("placement, conflicts, conflicted", [
+    pytest.param("COMMIT current\n", "", False, id="with-work"),
+    pytest.param("COMMIT behind\n", "", False, id="behind"),
+    pytest.param("COMMIT current\n", "COMMIT\n", True, id="conflicted"),
+])
+def test_withdraw_with_work(fake, jj, placement, conflicts, conflicted):
+    fake.responses[PLACE] = (0, placement, "")
+    fake.responses[CONFLICTS] = (0, conflicts, "")
+    assert fake.withdraw() == jj.Squash("ID", "COMMIT", conflicted)
     assert fake.calls == [
         ("--version",), PLACE, OPEN, WORK, ("abandon", "ID"),
         ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
@@ -206,16 +203,6 @@ def test_withdraw_without_work_moves_bookmark_before_abandon(fake, jj):
         ("--version",), PLACE, OPEN, WORK,
         ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"),
         ("abandon", "ID"), ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
-    ]
-    assert RECORD not in fake.files
-
-
-def test_withdraw_reports_conflicted_moved_work(fake, jj):
-    fake.responses[CONFLICTS] = (0, "COMMIT\n", "")
-    assert fake.withdraw() == jj.Squash("ID", "COMMIT", True)
-    assert fake.calls == [
-        ("--version",), PLACE, OPEN, WORK, ("abandon", "ID"),
-        ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
     ]
     assert RECORD not in fake.files
 

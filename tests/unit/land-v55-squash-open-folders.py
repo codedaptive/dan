@@ -85,8 +85,14 @@ def test_open_folders_waits_and_releases_lock(unit, capsys, monkeypatch, path, f
     getattr(unit.fake, path).assert_called_once()
 
 
-@pytest.mark.parametrize("path", ["squash", "rework"])
-def test_plain_jj_error_with_folders_open_type(unit, capsys, path):
+@pytest.mark.parametrize("path, has_folders_type", [
+    pytest.param("squash", True, id="squash-with-type"),
+    pytest.param("rework", True, id="rework-with-type"),
+    pytest.param("squash", False, id="squash-without-type"),
+])
+def test_plain_jj_error(unit, capsys, path, has_folders_type):
+    if not has_folders_type:
+        del unit.fake.FoldersOpen
     unit.fake.squash_out.return_value = "existing-change" if path == "rework" else None
     getattr(unit.fake, path).side_effect = unit.fake.JjError("boom")
     with pytest.raises(SystemExit) as exc:
@@ -104,17 +110,6 @@ def test_clean_squash_without_folders_open_type(unit, capsys):
     out = capsys.readouterr()
     assert out.out == "squash c k\n"
     assert out.err == ""
-
-
-def test_plain_jj_error_without_folders_open_type(unit, capsys):
-    del unit.fake.FoldersOpen
-    unit.fake.squash.side_effect = unit.fake.JjError("boom")
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_squash(unit.team, unit.args)
-    assert exc.value.code == 1
-    out = capsys.readouterr()
-    assert out.out == ""
-    assert out.err == "squash app: boom\n"
 
 
 if __name__ == "__main__":

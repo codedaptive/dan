@@ -17,11 +17,6 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
-@pytest.mark.parametrize("name", ["pkg.mod.test_x", "tests.unit.test_x", "test_x", "a.b"])
-def test_identifier_parts_ending_in_no_extension_are_a_module(name):
-    assert cl.is_module_name(name) is True
-
-
 # Every file extension the rule knows, written out here (not read from the module) so a dropped entry fails.
 FILE_EXTENSIONS = [
     "py", "pyi", "ts", "tsx", "js", "jsx", "mjs", "cjs", "swift", "rs", "sh", "bash", "zsh",
@@ -30,16 +25,14 @@ FILE_EXTENSIONS = [
 ]
 
 
-@pytest.mark.parametrize("ext", FILE_EXTENSIONS)
-def test_a_name_ending_in_a_file_extension_is_not_a_module(ext):
-    assert cl.is_module_name(f"check.test.{ext}") is False
-
-
-@pytest.mark.parametrize("name", [
-    "lib/foo.py", "tests/unit/test_x", "a-b.test_x", "1pkg.test_x", "pkg..test_x", "",
+@pytest.mark.parametrize("name, expected", [
+    *[pytest.param(name, True, id=f"module-{name}") for name in ("pkg.mod.test_x", "tests.unit.test_x", "test_x", "a.b")],
+    *[pytest.param(f"check.test.{ext}", False, id=f"extension-{ext}") for ext in FILE_EXTENSIONS],
+    *[pytest.param(name, False, id=f"invalid-{name}") for name in (
+        "lib/foo.py", "tests/unit/test_x", "a-b.test_x", "1pkg.test_x", "pkg..test_x", "")],
 ])
-def test_paths_and_non_identifier_names_are_not_a_module(name):
-    assert cl.is_module_name(name) is False
+def test_is_module_name(name, expected):
+    assert cl.is_module_name(name) is expected
 
 
 if __name__ == "__main__":

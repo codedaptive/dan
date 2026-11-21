@@ -24,26 +24,17 @@ def load_land(name):
 cl = load_land("cl_v55_split")
 
 
-def test_restart_targets_v55_function_file_restarts_runners():
-    assert cl.restart_targets(["bin/land_v55/cmd_join.py"]) == {
-        "loops": False, "runners": True, "buildq": False,
-    }
-
-
-def test_restart_targets_v55_session_file_restarts_loops_and_runners():
-    assert cl.restart_targets(["bin/land_v55/session/session_env.py"]) == {
-        "loops": True, "runners": True, "buildq": False,
-    }
+@pytest.mark.parametrize("path, expected", [
+    pytest.param("bin/land_v55/cmd_join.py", {"loops": False, "runners": True, "buildq": False}, id="function"),
+    pytest.param("bin/land_v55/session/session_env.py", {"loops": True, "runners": True, "buildq": False}, id="session"),
+    pytest.param("bin/land_v55x/a.py", {"loops": False, "runners": False, "buildq": False}, id="similar-folder"),
+])
+def test_restart_targets_v55_paths(path, expected):
+    assert cl.restart_targets([path]) == expected
 
 
 def test_restart_targets_v55_package_init_restarts_runners():
     assert cl.restart_targets(["bin/land_v55/__init__.py"])["runners"] is True
-
-
-def test_restart_targets_similar_folder_does_not_restart():
-    assert cl.restart_targets(["bin/land_v55x/a.py"]) == {
-        "loops": False, "runners": False, "buildq": False,
-    }
 
 
 if __name__ == "__main__":

@@ -57,20 +57,15 @@ def test_reason_parsing(what, reason):
     assert result["reason"] == {reason: 1}
 
 
-def test_reason_accepts_digits_and_underscores_and_preserves_hyphens():
-    result = cl.finding_counts([
-        {"what": "Reason: rule2_x more"},
-        {"what": "Reason: code-wrong. y"},
-    ], [])
-    assert result["reason"] == {"rule2_x": 1, "code-wrong": 1}
-
-
-def test_digit_suffix_reason_does_not_merge_with_prefix():
-    result = cl.finding_counts([
-        {"what": "Reason: no-print"},
-        {"what": "Reason: no-print2"},
-    ], [])
-    assert result["reason"] == {"no-print": 1, "no-print2": 1}
+@pytest.mark.parametrize("findings, expected", [
+    pytest.param([{"what": "Reason: rule2_x more"}, {"what": "Reason: code-wrong. y"}],
+                 {"rule2_x": 1, "code-wrong": 1}, id="digits-underscores-hyphens"),
+    pytest.param([{"what": "Reason: no-print"}, {"what": "Reason: no-print2"}],
+                 {"no-print": 1, "no-print2": 1}, id="digit-suffix"),
+])
+def test_distinct_reason_counts(findings, expected):
+    result = cl.finding_counts(findings, [])
+    assert result["reason"] == expected
 
 
 def test_missing_and_non_string_kind_and_by_use_none():

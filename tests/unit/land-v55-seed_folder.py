@@ -70,23 +70,21 @@ def test_missing_script_does_not_spawn(seed):
     seed.popen.assert_not_called()
 
 
-def test_missing_index_spawns_exact_detached_command(seed):
+@pytest.mark.parametrize("configured, error, timeout", [
+    pytest.param(False, None, 20.0, id="default"),
+    pytest.param(True, None, 7.0, id="configured"),
+    pytest.param(False, subprocess.TimeoutExpired("seed", 20), 20.0, id="timeout"),
+])
+def test_seed_spawns_and_waits(seed, configured, error, timeout):
+    if configured:
+        seed.team.c = lambda key, default: 7 if key == "seed_wait_s" else default
+    seed.process.wait.side_effect = error
     assert cl.seed_folder(seed.team, seed.folder) is None
     seed.popen.assert_called_once_with(
         ["/test/bin/codeteam-seed-index", "/test/folder"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True, close_fds=True)
-
-
-def test_default_wait_uses_twenty_seconds(seed):
-    assert cl.seed_folder(seed.team, seed.folder) is None
-    seed.process.wait.assert_called_once_with(timeout=20.0)
-
-
-def test_configured_wait_uses_seven_seconds(seed):
-    seed.team.c = lambda key, default: 7 if key == "seed_wait_s" else default
-    assert cl.seed_folder(seed.team, seed.folder) is None
-    seed.process.wait.assert_called_once_with(timeout=7.0)
+    seed.process.wait.assert_called_once_with(timeout=timeout)
 
 
 def test_wait_false_does_not_wait(seed):
@@ -99,12 +97,6 @@ def test_spawn_oserror_is_best_effort(seed):
     seed.popen.side_effect = OSError("cannot spawn")
     assert cl.seed_folder(seed.team, seed.folder) is None
     seed.popen.assert_called_once()
-
-
-def test_wait_timeout_is_best_effort(seed):
-    seed.process.wait.side_effect = subprocess.TimeoutExpired("seed", 20)
-    assert cl.seed_folder(seed.team, seed.folder) is None
-    seed.process.wait.assert_called_once_with(timeout=20.0)
 
 
 if __name__ == "__main__":

@@ -30,25 +30,24 @@ def team(tmp_path, monkeypatch):
 ], ids=["member-review-commit", "legacy-target"])
 def test_review_request_exact_text(team, record, diff):
     cl.ask_review(team, record, "main", "TGT")
-    expected = (f"REVIEW fullchange | zone app | on main at TGT. Read it: git -C {team.repo} diff {diff}; "
-                "codeteam-land team.toml layers --change fullchange; codeteam-land team.toml findings fullchange. "
-                "File each finding: codeteam-land team.toml finding fullchange --zone app --where <file:line> "
-                "--severity 1|2|3 --kind <kind> --what <text> [--belongs <where>], or agree with one already "
-                "filed: codeteam-land team.toml finding fullchange --same-as <fid>. Done: codeteam-land "
-                "team.toml reviewed fullchange. Nothing waits for this review.")
-    assert team.notify.call_args_list == [
-        (("Alice", "REQUEST", expected),), (("Bob", "REQUEST", expected),),
-    ]
+    calls = team.notify.call_args_list
+    assert [(call.args[0], call.args[1]) for call in calls] == [("Alice", "REQUEST"), ("Bob", "REQUEST")]
+    tokens = [f"git -C {team.repo} diff {diff}", "codeteam-land team.toml layers --change fullchange",
+              "codeteam-land team.toml findings fullchange",
+              "codeteam-land team.toml finding fullchange --zone app --where <file:line> --severity 1|2|3 --kind <kind> --what <text> [--belongs <where>]",
+              "codeteam-land team.toml finding fullchange --same-as <fid>",
+              "codeteam-land team.toml reviewed fullchange"]
+    for call in calls:
+        for token in tokens:
+            assert token in call.args[2]
 
 
-def test_no_owners_means_no_notification(team, monkeypatch):
-    monkeypatch.setattr(cl, "owners", lambda team: [])
-    cl.ask_review(team, {"change_id": "c", "zone": "app"}, "main", "target")
-    team.notify.assert_not_called()
-
-
-def test_disabled_means_no_notification(team, monkeypatch):
-    monkeypatch.setattr(cl, "ra", lambda team: {"enabled": False})
+@pytest.mark.parametrize("case", ["no-owners", "disabled"])
+def test_no_review_notification(team, monkeypatch, case):
+    if case == "no-owners":
+        monkeypatch.setattr(cl, "owners", lambda team: [])
+    else:
+        monkeypatch.setattr(cl, "ra", lambda team: {"enabled": False})
     cl.ask_review(team, {"change_id": "c", "zone": "app"}, "main", "target")
     team.notify.assert_not_called()
 

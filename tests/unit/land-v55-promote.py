@@ -24,12 +24,16 @@ def landing(tmp_path, monkeypatch):
     return SimpleNamespace(team=SimpleNamespace(v55=True, dir=tmp_path, repo=tmp_path, m={}))
 
 
-def test_switch_off_validation_still_promotes(landing, monkeypatch):
-    landing.team.v55 = False
+@pytest.mark.parametrize("v55", [False, True], ids=["v54-promotes", "v55-does-not-promote"])
+def test_validation_promotion(landing, monkeypatch, v55):
+    landing.team.v55 = v55
     stage = Mock()
     monkeypatch.setattr(cl, "stage7", stage)
     cl.promote_validated(landing.team, "commit", {"commit": "commit", "result": "pass", "tests": []})
-    stage.assert_called_once_with(landing.team, "commit")
+    if v55:
+        stage.assert_not_called()
+    else:
+        stage.assert_called_once_with(landing.team, "commit")
 
 
 def test_switch_off_manual_promote_still_calls_stage7(landing, monkeypatch):
@@ -39,13 +43,6 @@ def test_switch_off_manual_promote_still_calls_stage7(landing, monkeypatch):
     monkeypatch.setattr(cl, "stage7", stage)
     assert cl.cmd_promote(landing.team, SimpleNamespace(hash="commit")) == "commit"
     stage.assert_called_once_with(landing.team, "commit")
-
-
-def test_v55_validation_does_not_promote(landing, monkeypatch):
-    stage = Mock()
-    monkeypatch.setattr(cl, "stage7", stage)
-    cl.promote_validated(landing.team, "commit", {"commit": "commit", "result": "pass", "tests": []})
-    stage.assert_not_called()
 
 
 def test_v55_manual_promote_refuses(landing, monkeypatch, capsys):

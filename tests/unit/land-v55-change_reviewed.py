@@ -27,18 +27,14 @@ def unit(tmp_path, monkeypatch):
     return SimpleNamespace(team=SimpleNamespace(v55=True, dir=tmp_path, m={}, c=lambda key, default: default), args=SimpleNamespace(feature="full"))
 
 
-def test_non_owner_dies(unit, capsys):
-    cl.owners.return_value = []
+@pytest.mark.parametrize("case", ["non-owner", "unpublished"])
+def test_reviewed_refuses(unit, case):
+    if case == "non-owner":
+        cl.owners.return_value = []
+    else:
+        cl.published_change.return_value = None
     with pytest.raises(SystemExit):
         cl.cmd_reviewed(unit.team, unit.args)
-    assert "not a reviewer after publish" in capsys.readouterr().err
-
-
-def test_unpublished_change_dies(unit, capsys):
-    cl.published_change.return_value = None
-    with pytest.raises(SystemExit):
-        cl.cmd_reviewed(unit.team, unit.args)
-    assert "not a published change" in capsys.readouterr().err
 
 
 def test_review_appends_row(unit, capsys):

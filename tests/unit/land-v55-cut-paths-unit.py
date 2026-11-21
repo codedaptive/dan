@@ -46,17 +46,16 @@ def folders(tmp_path, monkeypatch):
     return SimpleNamespace(team=team, add=add)
 
 
-def test_orc_cut_without_own_paths_uses_whole_tree(folders):
-    cl.wo_cut_folder(folders.team, "orc", "ticket", None)
-    assert folders.team.save_wo.call_args.args[0]["paths"] == ["."]
-    assert folders.add.call_args.args[5] == ["."]
-    assert cl.zone_folder_paths(folders.team, "orc") == ["."]
-
-
-def test_orc_cut_with_own_paths_keeps_them_exactly(folders):
-    cl.wo_cut_folder(folders.team, "orc", "ticket", ["feature/*.py", "shared.lock", "shared.lock"])
-    assert folders.team.save_wo.call_args.args[0]["paths"] == ["feature/*.py", "shared.lock", "shared.lock"]
-    assert folders.add.call_args.args[5] == ["feature/*.py", "shared.lock", "shared.lock"]
+@pytest.mark.parametrize("own, expected", [
+    pytest.param(None, ["."], id="whole-tree"),
+    pytest.param(["feature/*.py", "shared.lock", "shared.lock"], ["feature/*.py", "shared.lock", "shared.lock"], id="own-paths"),
+])
+def test_orc_cut_paths(folders, own, expected):
+    cl.wo_cut_folder(folders.team, "orc", "ticket", own)
+    assert folders.team.save_wo.call_args.args[0]["paths"] == expected
+    assert folders.add.call_args.args[5] == expected
+    if own is None:
+        assert cl.zone_folder_paths(folders.team, "orc") == ["."]
 
 
 def test_orc_zone_paths_with_own_keeps_them_exactly(folders):

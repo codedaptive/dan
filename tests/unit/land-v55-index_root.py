@@ -15,20 +15,15 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
     loader.exec_module(cl)
 
 
-def test_present_index_selects_folder_without_reading_team(monkeypatch):
+@pytest.mark.parametrize("present, team, expected", [
+    pytest.param(True, None, Path("/virtual/folder"), id="folder"),
+    pytest.param(False, SimpleNamespace(repo=Path("/virtual/repo")), Path("/virtual/repo"), id="repo"),
+])
+def test_index_root(monkeypatch, present, team, expected):
     folder = Path("/virtual/folder")
-    lexists = Mock(return_value=True)
+    lexists = Mock(return_value=present)
     monkeypatch.setattr(cl.os.path, "lexists", lexists)
-    assert cl.index_root(None, folder) == folder
-    lexists.assert_called_once_with(folder / ".codegraph")
-
-
-def test_absent_index_selects_repo(monkeypatch):
-    folder = Path("/virtual/folder")
-    repo = Path("/virtual/repo")
-    lexists = Mock(return_value=False)
-    monkeypatch.setattr(cl.os.path, "lexists", lexists)
-    assert cl.index_root(SimpleNamespace(repo=repo), folder) == repo
+    assert cl.index_root(team, folder) == expected
     lexists.assert_called_once_with(folder / ".codegraph")
 
 

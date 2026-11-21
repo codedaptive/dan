@@ -149,66 +149,47 @@ def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
     setup.recorder.assert_called_once_with(setup.team, report, "W")
 
 
-def test_exit_six_with_security_error_records_and_passes(setup, capsys):
-    report = json.dumps({"exit": 6, "findings": [
+@pytest.mark.parametrize("report, ids, expected", [
+    pytest.param(json.dumps({"exit": 6, "findings": [
         {"severity": "error", "path": "app/a.py", "line": None, "rule": "s1", "what": "leak", "kind": "security"},
-    ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    setup.recorder.return_value = ["W#1", "W#2"]
-    assert invoke(setup) == 0
-    assert capsys.readouterr().out.splitlines() == [
+    ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]}), ["W#1", "W#2"], [
         "app/a.py Reason: s1 leak (security)",
         "temperare.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: W#1, W#2)",
-    ]
-    setup.recorder.assert_called_once_with(setup.team, report, "W")
-
-
-@pytest.mark.parametrize("line", [7, None], ids=["line", "null-line"])
-def test_exit_six_with_quality_error_cannot_run_or_record(setup, capsys, line):
-    report = json.dumps({"exit": 6, "findings": [
-        {"severity": "error", "path": "app/a.py", "line": line, "rule": "r1", "what": "bad", "kind": "quality"},
-    ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    assert invoke(setup) == 2
-    setup.key.assert_not_called()
-    setup.recorder.assert_not_called()
-    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
-
-
-def test_exit_six_security_then_quality_error_cannot_run_or_record(setup, capsys):
-    report = json.dumps({"exit": 6, "findings": [
-        {"severity": "error", "path": "app/a.py", "line": 3, "rule": "s1", "what": "leak", "kind": "security"},
-        {"severity": "error", "path": "app/b.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"},
-    ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    assert invoke(setup) == 2
-    setup.key.assert_not_called()
-    setup.recorder.assert_not_called()
-    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
-
-
-def test_exit_six_does_not_print_warnings(setup, capsys):
-    report = '{"exit":6,"findings":[{"severity":"warning","path":"app/w.py","line":4,"rule":"w1","what":"warn","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}'
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    assert invoke(setup) == 0
-    assert capsys.readouterr().out.splitlines() == [
+    ], id="security"),
+    pytest.param('{"exit":6,"findings":[{"severity":"warning","path":"app/w.py","line":4,"rule":"w1","what":"warn","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}', ["W#1"], [
         "temperare.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: W#1)",
-    ]
-    setup.recorder.assert_called_once_with(setup.team, report, "W")
-
-
-def test_exit_six_with_no_new_recorded_ids(setup, capsys):
-    report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"empty"}]}'
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    setup.recorder.return_value = []
-    assert invoke(setup) == 0
-    assert capsys.readouterr().out.splitlines() == [
+    ], id="warning"),
+    pytest.param('{"exit":6,"findings":[],"covers_nothing":[{"rule":"empty"}]}', [], [
         "temperare.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: none new)",
-    ]
+    ], id="no-new-ids"),
+])
+def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    setup.recorder.return_value = ids
+    assert invoke(setup) == 0
+    assert capsys.readouterr().out.splitlines() == expected
     setup.recorder.assert_called_once_with(setup.team, report, "W")
+
+
+@pytest.mark.parametrize("findings", [
+    pytest.param([{"severity": "error", "path": "app/a.py", "line": 7, "rule": "r1", "what": "bad", "kind": "quality"}], id="line"),
+    pytest.param([{"severity": "error", "path": "app/a.py", "line": None, "rule": "r1", "what": "bad", "kind": "quality"}], id="null-line"),
+    pytest.param([
+        {"severity": "error", "path": "app/a.py", "line": 3, "rule": "s1", "what": "leak", "kind": "security"},
+        {"severity": "error", "path": "app/b.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"},
+    ], id="security-then-quality"),
+])
+def test_exit_six_with_quality_error_cannot_run_or_record(setup, capsys, findings):
+    report = json.dumps({"exit": 6, "findings": findings,
+                         "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
+    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    assert invoke(setup) == 2
+    setup.key.assert_not_called()
+    setup.recorder.assert_not_called()
+    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
 
 
 @pytest.mark.parametrize("report", [

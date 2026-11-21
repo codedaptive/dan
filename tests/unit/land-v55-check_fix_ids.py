@@ -37,26 +37,24 @@ def test_open_finding_passes(unit):
     unit.slow.assert_not_called()
 
 
-@pytest.mark.parametrize("fid", ["f#2", "f#3", "f#9"], ids=["closed", "dropped", "unknown"])
-def test_non_open_finding_dies_with_message(unit, capsys, fid):
+@pytest.mark.parametrize("fid, message", [
+    pytest.param("f#2", "--fixes f#2: no open finding f#2 (codeteam-land team.toml findings --open)\n", id="finding-closed"),
+    pytest.param("f#3", "--fixes f#3: no open finding f#3 (codeteam-land team.toml findings --open)\n", id="finding-dropped"),
+    pytest.param("f#9", "--fixes f#9: no open finding f#9 (codeteam-land team.toml findings --open)\n", id="finding-unknown"),
+    pytest.param("slow#2", "--fixes slow#2: no open slow-tests follow-up slow#2 (/unused/slow-tests.json)\n", id="slow-closed"),
+    pytest.param("slow#9", "--fixes slow#9: no open slow-tests follow-up slow#9 (/unused/slow-tests.json)\n", id="slow-unknown"),
+])
+def test_non_open_id_dies_with_message(unit, capsys, fid, message):
     with pytest.raises(SystemExit) as exc:
         cl.check_fix_ids(unit.team, [fid])
     assert exc.value.code == 5
-    assert capsys.readouterr().err == f"--fixes {fid}: no open finding {fid} (codeteam-land team.toml findings --open)\n"
+    assert capsys.readouterr().err == message
 
 
 def test_open_slow_followup_passes(unit):
     assert cl.check_fix_ids(unit.team, ["slow#1"]) is None
     unit.slow.assert_called_once_with(unit.team)
     unit.find.assert_not_called()
-
-
-@pytest.mark.parametrize("fid", ["slow#2", "slow#9"], ids=["closed", "unknown"])
-def test_non_open_slow_followup_dies_with_message(unit, capsys, fid):
-    with pytest.raises(SystemExit) as exc:
-        cl.check_fix_ids(unit.team, [fid])
-    assert exc.value.code == 5
-    assert capsys.readouterr().err == f"--fixes {fid}: no open slow-tests follow-up {fid} (/unused/slow-tests.json)\n"
 
 
 @pytest.mark.parametrize("fixes", [None, []], ids=["none", "empty"])

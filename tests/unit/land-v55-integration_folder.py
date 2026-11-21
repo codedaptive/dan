@@ -47,8 +47,12 @@ def setup(monkeypatch):
     return SimpleNamespace(team=team, folder=folder, seed=seed, add=add, events=events)
 
 
-def test_existing_integration_is_seeded_without_adding_folder(setup):
+@pytest.mark.parametrize("seed_result", [None, sentinel.seed_result], ids=["default", "ignored-return"])
+def test_existing_integration_is_seeded_without_adding_folder(setup, seed_result):
     setup.folder.present = True
+    if seed_result is not None:
+        setup.seed.side_effect = None
+        setup.seed.return_value = seed_result
 
     assert cl.integration_folder(setup.team, sentinel.cfg) is setup.folder
     setup.seed.assert_called_once_with(setup.team, setup.folder, wait=False)
@@ -59,15 +63,6 @@ def test_missing_integration_is_seeded_after_add(setup):
     assert cl.integration_folder(setup.team, sentinel.cfg) is setup.folder
     setup.seed.assert_called_once_with(setup.team, setup.folder, wait=False)
     assert setup.events == ["add", "seed"]
-
-
-def test_integration_ignores_seed_return_value(setup):
-    setup.folder.present = True
-    setup.seed.side_effect = None
-    setup.seed.return_value = sentinel.seed_result
-
-    assert cl.integration_folder(setup.team, sentinel.cfg) is setup.folder
-    setup.seed.assert_called_once_with(setup.team, setup.folder, wait=False)
 
 
 if __name__ == "__main__":

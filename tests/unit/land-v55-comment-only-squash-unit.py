@@ -45,33 +45,18 @@ def test_squash_default_roles_docs_are_code_and_diff_parent(monkeypatch):
     assert result is False
 
 
-@pytest.mark.parametrize("path", ["docs/design/SPEC-x.md", "rules/global.md", "README.md"])
-def test_squash_default_other_docs_are_comment_only(monkeypatch, path):
-    cfg = {}
+@pytest.mark.parametrize("cfg, path, before, after, expected", [
+    pytest.param({}, "docs/design/SPEC-x.md", "old\n", "new\n", True, id="spec"),
+    pytest.param({}, "rules/global.md", "old\n", "new\n", True, id="rules"),
+    pytest.param({}, "README.md", "old\n", "new\n", True, id="readme"),
+    pytest.param({}, "roles/render.py", "x = 1  # old\n", "x = 1  # new\n", True, id="code-comment"),
+    pytest.param({"code_read_docs": ["prompts/"]}, "prompts/a.md", "old\n", "new\n", False, id="configured-prefix"),
+    pytest.param({"code_read_docs": ["prompts/"]}, "roles/zone-v55.md", "old\n", "new\n", True, id="replaced-default"),
+])
+def test_squash_comment_only_classification(monkeypatch, cfg, path, before, after, expected):
     team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
-    set_diff(monkeypatch, path, "old\n", "new\n")
-    assert cl.comment_only_squash(team, "C") is True
-
-
-def test_squash_comment_only_code_under_prefix_is_comment_only(monkeypatch):
-    cfg = {}
-    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
-    set_diff(monkeypatch, "roles/render.py", "x = 1  # old\n", "x = 1  # new\n")
-    assert cl.comment_only_squash(team, "C") is True
-
-
-def test_squash_configured_prefix_docs_are_code(monkeypatch):
-    cfg = {"code_read_docs": ["prompts/"]}
-    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
-    set_diff(monkeypatch, "prompts/a.md", "old\n", "new\n")
-    assert cl.comment_only_squash(team, "C") is False
-
-
-def test_squash_configured_prefix_replaces_roles_default(monkeypatch):
-    cfg = {"code_read_docs": ["prompts/"]}
-    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
-    set_diff(monkeypatch, "roles/zone-v55.md", "old\n", "new\n")
-    assert cl.comment_only_squash(team, "C") is True
+    set_diff(monkeypatch, path, before, after)
+    assert cl.comment_only_squash(team, "C") is expected
 
 
 if __name__ == "__main__":
