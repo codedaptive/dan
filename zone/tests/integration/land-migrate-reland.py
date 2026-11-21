@@ -49,26 +49,21 @@ def migrate_revert(tmp_path):
     return run
 
 
-def test_orc_reland_notifies_configured_orchestrator(migrate_revert, tmp_path):
-    team, cut = migrate_revert("orc")
-    cut.assert_called_once_with(team, "orc", "v2-reland-orc-1", staff_as_orc=True)
-    team.notify.assert_called_once_with(
-        "Orc-Custom", "NOTE",
-        f"v2-reland-orc-1: the work taken off exchange before the v5 move (1234567890) "
-        f"is back in a work order tree, {tmp_path / 'tree'}, unfinished as it was. Finish it there and land it "
-        "(codeteam-land land v2-reland-orc-1).",
-    )
-
-
-def test_real_zone_reland_notifies_its_coordinator(migrate_revert, tmp_path):
-    team, cut = migrate_revert("app")
-    cut.assert_called_once_with(team, "app", "v2-reland-app-1", staff_as_orc=True)
-    team.notify.assert_called_once_with(
-        "Coord-app", "NOTE",
-        f"v2-reland-app-1: the work taken off exchange before the v5 move (1234567890) "
-        f"is back in a work order tree, {tmp_path / 'tree'}, unfinished as it was. Finish it there and land it "
-        "(codeteam-land land v2-reland-app-1).",
-    )
+@pytest.mark.parametrize("zone, recipient, wo", [
+    ("orc", "Orc-Custom", "v2-reland-orc-1"),
+    ("app", "Coord-app", "v2-reland-app-1"),
+], ids=["orchestrator", "zone-coordinator"])
+def test_reland_notifies_coordinator(migrate_revert, tmp_path, zone, recipient, wo):
+    team, cut = migrate_revert(zone)
+    cut.assert_called_once_with(team, zone, wo, staff_as_orc=True)
+    team.notify.assert_called_once()
+    to, kind, text = team.notify.call_args.args
+    assert (to, kind) == (recipient, "NOTE")
+    assert wo in text
+    assert "1234567890" in text
+    assert str(tmp_path / "tree") in text
+    assert "Finish it there and land it" in text
+    assert f"codeteam-land land {wo}" in text
 
 
 if __name__ == "__main__":

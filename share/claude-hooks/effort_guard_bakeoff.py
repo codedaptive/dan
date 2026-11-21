@@ -1,4 +1,6 @@
 """The bake-off exception to agent-effort-guard: which start keeps its model and effort, and its log row."""
+# Kept whole: zone/docs/INTERFACE.md:980 names this file's path as the home of BAKEOFF_AGENT, an interface name, so the
+# file stays one unit with its names.
 # The harness runs the hook with `/opt/homebrew/bin/python3` (Python 3.11+), where `str | None` already works; this import keeps annotations unevaluated.
 from __future__ import annotations
 

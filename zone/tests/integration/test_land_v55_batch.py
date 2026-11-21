@@ -184,7 +184,16 @@ def test_one_waiting_squash_keeps_single_record_shape(batch, capsys):
     assert record["base"] == box.commit_id("main")
 
 
-def test_unowned_failure_sends_back_the_squash_on_its_stack(batch, capsys):
+@pytest.mark.parametrize(
+    "failure, returned, published",
+    [
+        ("lib/test_lib.py:2 boom web/value.py:1", [("web", 1)], [0, 2]),
+        ("lib/test_lib.py:2 boom", [("lib", None)], [0, 1, 2]),
+        ("lib/test_lib.py:2 boom app/value.py:1 api/value.py:1", [("app", 0), ("api", 2)], [1]),
+    ],
+    ids=["one-squash-path", "no-squash-path", "two-squash-paths"],
+)
+def test_unowned_failure_batch_routing(batch, capsys, failure, returned, published):
     cl, team, box, manifest, changes = batch
     ids = [change.change_id for change in changes]
     old_base = box.commit_id("main")
@@ -198,108 +207,32 @@ def test_unowned_failure_sends_back_the_squash_on_its_stack(batch, capsys):
     team.notify.reset_mock()
     capsys.readouterr()
 
-    assert invoke(cl, manifest, "land-verdict", "fail", "--failure",
-                  "lib/test_lib.py:2 boom web/value.py:1") == 0
+    assert invoke(cl, manifest, "land-verdict", "fail", "--failure", failure) == 0
     output = capsys.readouterr().out
     assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in output
+    if returned == [("lib", None)]:
+        assert "no squash in the batch lies on lib/test_lib.py:2's path: back to zone/lib" in output
     assert not any(line.startswith("G7:") for line in output.splitlines())
     assert not any(line.startswith("batch:") for line in output.splitlines())
     requests = [call.args for call in team.notify.call_args_list
                 if call.args[1] == "REQUEST" and call.args[0].startswith("Coord-")]
-    assert len(requests) == 1
-    assert requests[0][0] == "Coord-web"
-    assert ids[1] in requests[0][2] and "lib/test_lib.py:2 boom web/value.py:1" in requests[0][2]
+    assert [request[0] for request in requests] == [f"Coord-{zone}" for zone, _ in returned]
+    for request, (_, index) in zip(requests, returned):
+        if index is None:
+            assert "lib/test_lib.py:2" in request[2] and "fixed forward" in request[2]
+        else:
+            assert ids[index] in request[2] and failure in request[2]
     rows = [json.loads(line) for line in (team.dir / "v55-published.jsonl").read_text().splitlines()]
-    assert [row["change_id"] for row in rows] == [ids[0], ids[2]]
+    assert [row["change_id"] for row in rows] == [ids[index] for index in published]
     target = box.commit_id("main")
     assert target != old_base
-    assert [row["commit"] for row in rows] == [target, target]
+    assert [row["commit"] for row in rows] == [target] * len(published)
     assert target == box.commit_id("integration")
-    assert box.git("show", "main:app/value.py") == "VALUE = 'app landed'"
-    assert box.git("ls-tree", "--name-only", "main", "web/value.py") == ""
-    assert box.git("show", "main:api/value.py") == "VALUE = 'api landed'"
-    outside = box.jj("log", "--no-graph", "-r", "merges() ~ ::integration", "-T", 'description ++ "\\n"')
-    assert not any(f"land {change_id}" in outside for change_id in ids)
-    visible = box.jj("log", "--no-graph", "-r", "all() ~ ::integration", "-T", 'commit_id ++ "\\n"').splitlines()
-    assert not set(old_positions).intersection(visible)
-    assert not (team.dir / "v55-landing.json").exists()
-
-
-def test_unowned_failure_on_no_squash_path_lands_all(batch, capsys):
-    cl, team, box, manifest, changes = batch
-    ids = [change.change_id for change in changes]
-    old_base = box.commit_id("main")
-    capsys.readouterr()
-    assert invoke(cl, manifest, "land-change") == 0
-    record = json.loads((team.dir / "v55-landing.json").read_text())
-    assert [member["change_id"] for member in record["batch"]] == ids
-    old_positions = [member["position"] for member in record["batch"]]
-    folder = team.root / cl.INTEGRATION_FOLDER
-    assert not (folder / ".codegraph").exists()
-    team.notify.reset_mock()
-    capsys.readouterr()
-
-    assert invoke(cl, manifest, "land-verdict", "fail", "--failure", "lib/test_lib.py:2 boom") == 0
-    output = capsys.readouterr().out
-    assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in output
-    assert "no squash in the batch lies on lib/test_lib.py:2's path: back to zone/lib" in output
-    assert not any(line.startswith("G7:") for line in output.splitlines())
-    assert not any(line.startswith("batch:") for line in output.splitlines())
-    requests = [call.args for call in team.notify.call_args_list
-                if call.args[1] == "REQUEST" and call.args[0].startswith("Coord-")]
-    assert len(requests) == 1
-    assert requests[0][0] == "Coord-lib"
-    assert "lib/test_lib.py:2" in requests[0][2] and "fixed forward" in requests[0][2]
-    rows = [json.loads(line) for line in (team.dir / "v55-published.jsonl").read_text().splitlines()]
-    assert [row["change_id"] for row in rows] == ids
-    target = box.commit_id("main")
-    assert target != old_base
-    assert [row["commit"] for row in rows] == [target, target, target]
-    assert target == box.commit_id("integration")
-    assert box.git("show", "main:app/value.py") == "VALUE = 'app landed'"
-    assert box.git("show", "main:web/value.py") == "VALUE = 'web landed'"
-    assert box.git("show", "main:api/value.py") == "VALUE = 'api landed'"
-    outside = box.jj("log", "--no-graph", "-r", "merges() ~ ::integration", "-T", 'description ++ "\\n"')
-    assert not any(f"land {change_id}" in outside for change_id in ids)
-    visible = box.jj("log", "--no-graph", "-r", "all() ~ ::integration", "-T", 'commit_id ++ "\\n"').splitlines()
-    assert not set(old_positions).intersection(visible)
-    assert not (team.dir / "v55-landing.json").exists()
-
-
-def test_unowned_failure_on_two_squash_paths_sends_both_back(batch, capsys):
-    cl, team, box, manifest, changes = batch
-    ids = [change.change_id for change in changes]
-    old_base = box.commit_id("main")
-    capsys.readouterr()
-    assert invoke(cl, manifest, "land-change") == 0
-    record = json.loads((team.dir / "v55-landing.json").read_text())
-    assert [member["change_id"] for member in record["batch"]] == ids
-    old_positions = [member["position"] for member in record["batch"]]
-    folder = team.root / cl.INTEGRATION_FOLDER
-    assert not (folder / ".codegraph").exists()
-    team.notify.reset_mock()
-    capsys.readouterr()
-
-    assert invoke(cl, manifest, "land-verdict", "fail", "--failure",
-                  "lib/test_lib.py:2 boom app/value.py:1 api/value.py:1") == 0
-    output = capsys.readouterr().out
-    assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in output
-    assert not any(line.startswith("G7:") for line in output.splitlines())
-    assert not any(line.startswith("batch:") for line in output.splitlines())
-    requests = [call.args for call in team.notify.call_args_list
-                if call.args[1] == "REQUEST" and call.args[0].startswith("Coord-")]
-    assert [request[0] for request in requests] == ["Coord-app", "Coord-api"]
-    assert ids[0] in requests[0][2] and "lib/test_lib.py:2 boom app/value.py:1 api/value.py:1" in requests[0][2]
-    assert ids[2] in requests[1][2] and "lib/test_lib.py:2 boom app/value.py:1 api/value.py:1" in requests[1][2]
-    rows = [json.loads(line) for line in (team.dir / "v55-published.jsonl").read_text().splitlines()]
-    assert [row["change_id"] for row in rows] == [ids[1]]
-    target = box.commit_id("main")
-    assert target != old_base
-    assert [row["commit"] for row in rows] == [target]
-    assert target == box.commit_id("integration")
-    assert box.git("ls-tree", "--name-only", "main", "app/value.py") == ""
-    assert box.git("show", "main:web/value.py") == "VALUE = 'web landed'"
-    assert box.git("ls-tree", "--name-only", "main", "api/value.py") == ""
+    for index, zone in enumerate(("app", "web", "api")):
+        if index in published:
+            assert box.git("show", f"main:{zone}/value.py") == f"VALUE = '{zone} landed'"
+        else:
+            assert box.git("ls-tree", "--name-only", "main", f"{zone}/value.py") == ""
     outside = box.jj("log", "--no-graph", "-r", "merges() ~ ::integration", "-T", 'description ++ "\\n"')
     assert not any(f"land {change_id}" in outside for change_id in ids)
     visible = box.jj("log", "--no-graph", "-r", "all() ~ ::integration", "-T", 'commit_id ++ "\\n"').splitlines()

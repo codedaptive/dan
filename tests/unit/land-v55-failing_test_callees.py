@@ -52,18 +52,26 @@ def test_twenty_first_callee_is_returned_when_complete(run_callees, tmp_path):
     callees = [{"filePath": f"app/{i}.py", "startLine": str(i)} for i in range(1, 22)]
     answer(run_callees, [{"callees": callees, "total": 21, "limit": 10000, "truncated": False}])
     result = cl.failing_test_callees(None, tmp_path, "tests/test.py", 17)
-    assert len(result) == 21
-    assert result[-1] == ("app/21.py", 21)
+    assert result == [("app/1.py", 1), ("app/2.py", 2), ("app/3.py", 3), ("app/4.py", 4), ("app/5.py", 5),
+                      ("app/6.py", 6), ("app/7.py", 7), ("app/8.py", 8), ("app/9.py", 9), ("app/10.py", 10),
+                      ("app/11.py", 11), ("app/12.py", 12), ("app/13.py", 13), ("app/14.py", 14), ("app/15.py", 15),
+                      ("app/16.py", 16), ("app/17.py", 17), ("app/18.py", 18), ("app/19.py", 19), ("app/20.py", 20),
+                      ("app/21.py", 21)]
 
 
-def test_fewer_callees_than_total_returns_none(run_callees, tmp_path):
-    callees = [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 21)]
-    answer(run_callees, [{"callees": callees, "total": 21, "limit": 20, "truncated": False}])
-    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
-
-
-def test_truncated_definition_returns_none(run_callees, tmp_path):
-    answer(run_callees, [{"callees": [], "total": 0, "limit": 20, "truncated": True}])
+@pytest.mark.parametrize("definitions, overrides", [
+    pytest.param([{"callees": [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 21)],
+                   "total": 21, "limit": 20, "truncated": False}], {}, id="definition-fewer-than-total"),
+    pytest.param([{"callees": [], "total": 0, "limit": 20, "truncated": True}], {}, id="definition-truncated"),
+    pytest.param([{"callees": [{"filePath": "app/a.py", "startLine": 12}], "total": 1, "truncated": False}],
+                 {"truncated": True}, id="top-level-truncated"),
+    pytest.param([{"callees": [{"filePath": "app/b.py", "startLine": 23}], "total": 1, "truncated": False}],
+                 {"total": 2}, id="top-level-fewer-than-total"),
+    pytest.param([{"callees": [], "total": 0, "truncated": False},
+                  {"callees": [], "total": 1, "truncated": False}], {}, id="later-incomplete"),
+])
+def test_incomplete_callee_results_return_none(run_callees, tmp_path, definitions, overrides):
+    answer(run_callees, definitions, **overrides)
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
 
 
@@ -72,28 +80,6 @@ def test_missing_completeness_field_returns_none(run_callees, tmp_path, missing)
     definition = {"callees": [], "total": 0, "limit": 20, "truncated": False}
     del definition[missing]
     answer(run_callees, [definition])
-    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
-
-
-def test_all_definitions_contribute_callees(run_callees, tmp_path):
-    answer(run_callees, [
-        {"callees": [{"filePath": "app/a.py", "startLine": "12"}], "total": 1, "truncated": False},
-        {"callees": [{"filePath": "lib/b.py", "startLine": 30}], "total": 1, "truncated": False},
-    ])
-    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) == [("app/a.py", 12), ("lib/b.py", 30)]
-
-
-def test_top_level_truncated_returns_none(run_callees, tmp_path):
-    answer(run_callees, [
-        {"callees": [{"filePath": "app/a.py", "startLine": 12}], "total": 1, "truncated": False},
-    ], truncated=True)
-    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
-
-
-def test_top_level_fewer_callees_than_total_returns_none(run_callees, tmp_path):
-    answer(run_callees, [
-        {"callees": [{"filePath": "app/b.py", "startLine": 23}], "total": 1, "truncated": False},
-    ], total=2)
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
 
 
@@ -106,14 +92,6 @@ def test_whole_answer_returns_definition_callees_in_order(run_callees, tmp_path)
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) == [
         ("app/first.py", 12), ("app/second.py", 25), ("lib/third.py", 34),
     ]
-
-
-def test_later_incomplete_definition_invalidates_result(run_callees, tmp_path):
-    answer(run_callees, [
-        {"callees": [], "total": 0, "truncated": False},
-        {"callees": [], "total": 1, "truncated": False},
-    ])
-    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
 
 
 @pytest.mark.parametrize("ranges", [None, []])

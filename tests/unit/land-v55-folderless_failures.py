@@ -16,34 +16,22 @@ with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(
     loader.exec_module(cl)
 
 
-def test_failed_value_is_kept():
-    assert cl.folderless_failures(["gone"], set(), {"gone": "failed: boom"}) == {"gone": "failed: boom"}
-
-
-def test_failed_after_publish_is_kept():
-    assert cl.folderless_failures(["gone"], set(), {"gone": "failed-after-publish"}) == {"gone": "failed-after-publish"}
-
-
-def test_put_off_value_is_dropped():
-    assert cl.folderless_failures(["gone"], set(), {"gone": "later"}) == {}
-
-
-def test_zone_with_folder_is_dropped():
-    assert cl.folderless_failures(["here"], {"here"}, {"here": "failed: boom"}) == {}
-
-
-def test_zone_not_in_zones_is_dropped():
-    assert cl.folderless_failures(["gone"], set(), {"gone": "failed: boom", "other": "failed: x"}) == {"gone": "failed: boom"}
+@pytest.mark.parametrize("zones, folders, previous, expected", [
+    pytest.param(["gone"], set(), {"gone": "failed: boom"}, {"gone": "failed: boom"}, id="failed"),
+    pytest.param(["gone"], set(), {"gone": "failed-after-publish"}, {"gone": "failed-after-publish"}, id="failed-after-publish"),
+    pytest.param(["gone"], set(), {"gone": "later"}, {}, id="put-off"),
+    pytest.param(["here"], {"here"}, {"here": "failed: boom"}, {}, id="has-folder"),
+    pytest.param(["gone"], set(), {"gone": "failed: boom", "other": "failed: x"}, {"gone": "failed: boom"}, id="outside-zones"),
+    pytest.param(["gone"], {"other"}, {"gone": 3}, {}, id="non-string"),
+])
+def test_folderless_failures(zones, folders, previous, expected):
+    assert cl.folderless_failures(zones, folders, previous) == expected
 
 
 def test_snapshot_excludes_folder_that_exists_on_disk(tmp_path, monkeypatch):
     (tmp_path / "zwt/here").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     assert cl.folderless_failures(["here"], set(), {"here": "failed: boom"}) == {"here": "failed: boom"}
-
-
-def test_non_string_previous_value_is_dropped():
-    assert cl.folderless_failures(["gone"], {"other"}, {"gone": 3}) == {}
 
 
 if __name__ == "__main__":

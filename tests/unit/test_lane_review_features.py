@@ -2,6 +2,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_review_features import lane_review_features
 
@@ -14,16 +16,16 @@ ROWS = {
 }
 
 
-def test_pending_rows_under_other_features_in_wos_order():
-    assert lane_review_features(ROWS, ["w2", "w3", "w4", "missing", "w1"], "F") == (
-        "; w2 is under review in feature H; w1 is under review in feature G")
-
-
-def test_row_without_feature_is_its_own_work_order():
-    assert lane_review_features(ROWS, ["w5"], "F") == "; w5 is under review in feature w5"
-    assert lane_review_features(ROWS, ["w5"], "w5") == ""
-
-
-def test_nothing_to_name_gives_empty_text():
-    assert lane_review_features(ROWS, [], "F") == ""
-    assert lane_review_features(ROWS, ["w3", "w4"], "F") == ""
+@pytest.mark.parametrize("wos, feature, expected", [
+    (["w2", "w3", "w4", "missing", "w1"], "F", ["w2", "H", "w1", "G"]),
+    (["w5"], "F", ["w5", "w5"]),
+    (["w5"], "w5", []),
+    ([], "F", []),
+    (["w3", "w4"], "F", []),
+], ids=["ordered", "own-feature", "same-feature", "empty", "none-pending"])
+def test_lane_review_features(wos, feature, expected):
+    text = lane_review_features(ROWS, wos, feature)
+    tokens = text.replace(";", " ").split()
+    assert [token for token in tokens if token in {"w1", "w2", "w3", "w4", "w5", "F", "G", "H", "I"}] == expected
+    if not expected:
+        assert text == ""

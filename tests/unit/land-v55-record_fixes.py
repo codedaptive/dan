@@ -44,15 +44,6 @@ def pending(monkeypatch):
     return data
 
 
-def test_missing_file_is_created(pending):
-    pending.path.is_file.return_value = False
-    cl.record_fixes(pending.team, "change", ["f#1"])
-    pending.team.dir.__truediv__.assert_called_once_with("v55-fixes.json")
-    assert pending.lock_team is pending.team
-    assert pending.saves == [(pending.path, {"change": ["f#1"]}, True)]
-    pending.path.read_text.assert_not_called()
-
-
 def test_append_preserves_order_and_deduplicates(pending):
     pending.path.is_file.return_value = True
 

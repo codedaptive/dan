@@ -9,15 +9,16 @@ from codeteam_kinds_switch import kinds_by_name
 
 
 class KindsSwitchTests(unittest.TestCase):
-    def test_enabled_values(self):
-        for value in ("1", " 1 ", 1):
-            with self.subTest(value=value):
-                self.assertTrue(kinds_by_name({"CODETEAM_KINDS_BY_NAME": value}))
-
-    def test_disabled_values_and_missing(self):
-        for env in ({}, *({"CODETEAM_KINDS_BY_NAME": value} for value in ("", "0", "true", "yes", "11"))):
-            with self.subTest(env=env):
-                self.assertFalse(kinds_by_name(env))
+    def test_kinds_by_name(self):
+        rows = [
+            *((f"enabled-{value!r}", {"CODETEAM_KINDS_BY_NAME": value}, True) for value in ("1", " 1 ", 1)),
+            ("missing", {}, False),
+            *((f"disabled-{value!r}", {"CODETEAM_KINDS_BY_NAME": value}, False)
+              for value in ("", "0", "true", "yes", "11")),
+        ]
+        for case, env, expected in rows:
+            with self.subTest(case=case):
+                self.assertIs(kinds_by_name(env), expected)
 
 
 if __name__ == "__main__":

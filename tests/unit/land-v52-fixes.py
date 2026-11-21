@@ -43,49 +43,29 @@ PASS = "zone-test: PASS (exit 0); record /r.json"
 FAIL = "zone-test: FAIL (exit 1); record /r.json"
 
 
-def test_nested_hung_followed_by_pass():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(0, HUNG + "\n" + PASS) == "PASS"
-
-
-def test_nested_hung_followed_by_fail():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(1, HUNG + "\n" + FAIL) == "FAIL"
-
-
-def test_nested_hung_followed_by_broken():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(1, HUNG + "\nzone-test: BROKEN (exit 1); record /r.json") == "FAIL"
-
-
-def test_brokenish_is_not_a_broken_verdict():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(1, HUNG + "\nzone-test: BROKENISH") == "HUNG"
-
-
-def test_pass_followed_by_hung():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(1, PASS + "\n" + HUNG) == "HUNG"
-
-
-def test_exit_124_without_marker_is_hung():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(124, "no marker") == "HUNG"
-
-
-def test_exit_124_overrides_later_pass():
-    with patch.object(cl, "records_pass", return_value=True):
-        assert cl.step_outcome(124, HUNG + "\n" + PASS) == "HUNG"
-
-
-def test_parenthesized_hung_verdict():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(0, "zone-test: HUNG (exit 124); record /r.json") == "HUNG"
-
-
-def test_password_is_not_a_pass_verdict():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(0, HUNG + "\nzone-test: PASSWORD") == "HUNG"
+def test_step_outcome():
+    cases = [
+        ("nested_hung_pass", 0, HUNG + "\n" + PASS, False, "PASS"),
+        ("nested_hung_fail", 1, HUNG + "\n" + FAIL, False, "FAIL"),
+        ("nested_hung_broken", 1, HUNG + "\nzone-test: BROKEN (exit 1); record /r.json", False, "FAIL"),
+        ("brokenish", 1, HUNG + "\nzone-test: BROKENISH", False, "HUNG"),
+        ("pass_then_hung", 1, PASS + "\n" + HUNG, False, "HUNG"),
+        ("exit_124_no_marker", 124, "no marker", False, "HUNG"),
+        ("exit_124_later_pass", 124, HUNG + "\n" + PASS, True, "HUNG"),
+        ("parenthesized_hung", 0, "zone-test: HUNG (exit 124); record /r.json", False, "HUNG"),
+        ("password", 0, HUNG + "\nzone-test: PASSWORD", False, "HUNG"),
+    ]
+    failed = []
+    for row_id, code, output, records_pass, expected in cases:
+        try:
+            with patch.object(cl, "records_pass", return_value=records_pass):
+                assert cl.step_outcome(code, output) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_checkout_retries_forced_without_clean():

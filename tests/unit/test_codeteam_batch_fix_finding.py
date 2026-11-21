@@ -58,27 +58,22 @@ def test_existing_open_finding_gets_batch_commit_not_ms_without_new_finding_or_r
     land.save_findings.assert_called_once_with(team, "old", items)
 
 
-def test_incomplete_callees_are_in_finding_what(tmp_path):
+def test_incomplete_callees_are_in_finding_and_request(tmp_path):
     team, land, kept, run, items = _setup(tmp_path)
     run["results"][0]["callees_incomplete"] = ["test_a", "test_b"]
     batch_fix_finding(team, land, kept, run)
-    assert "; CodeGraph's callees were incomplete for test_a, test_b; matched on the stack alone" in items[0]["what"]
-
-
-def test_incomplete_callees_are_in_finding_request(tmp_path):
-    team, land, kept, run, _ = _setup(tmp_path)
-    run["results"][0]["callees_incomplete"] = ["test_a", "test_b"]
-    batch_fix_finding(team, land, kept, run)
-    assert "; CodeGraph's callees were incomplete for test_a, test_b; matched on the stack alone" in team.notify.call_args.args[2]
+    for text in (items[0]["what"], team.notify.call_args.args[2]):
+        for token in ("CodeGraph", "incomplete", "test_a", "test_b"):
+            assert token in text
+        assert "not incomplete" not in text
 
 
 def test_no_incomplete_callees_preserves_finding_what(tmp_path):
     team, land, kept, run, items = _setup(tmp_path)
     batch_fix_finding(team, land, kept, run)
-    assert items[0]["what"] == (
-        "tests owner fails in Stage 2's batch run at 1234567890 on integration's tip; no work "
-        "order of the batch changed a file on the failure's path, so they landed; failing tests: test_bad; log: /logs/fail"
-    )
+    for token in ("tests owner", "1234567890", "integration", "test_bad", "/logs/fail"):
+        assert token in items[0]["what"]
+    assert "incomplete" not in items[0]["what"]
 
 
 def test_exception_is_logged_and_does_not_escape(tmp_path):

@@ -39,22 +39,17 @@ class ForbiddenRoot:
         raise AssertionError("disabled switch must not touch tasks root")
 
 
-@pytest.mark.parametrize("cfg", [{}, {"status_lists": False}, {"status_lists": "false"}, {"status_lists": "true"}])
-def test_team_milestones_disabled_does_not_touch_root(cfg):
-    assert team_milestones(cfg, "mortar", ForbiddenRoot()) == {}
+ENABLED = {"status_lists": True}
 
 
-def test_team_milestones_enabled_returns_tasks():
-    root = FakeRoot({"mortar-milestones": [FakeFile()]})
-    assert team_milestones({"status_lists": True}, "mortar", root) == {
-        "milestones": [{"id": "1", "subject": "Ship", "status": "in_progress"}]
-    }
-
-
-def test_team_milestones_enabled_missing_list_is_empty():
-    assert team_milestones({"status_lists": True}, "mortar", FakeRoot({})) == {}
-
-
-def test_team_milestones_uses_product_list_not_other_list():
-    root = FakeRoot({"other-milestones": [FakeFile()], "mortar": [FakeFile()]})
-    assert team_milestones({"status_lists": True}, "mortar", root) == {}
+@pytest.mark.parametrize(("cfg", "root", "want"), [
+    *(pytest.param(cfg, ForbiddenRoot(), {}, id=f"disabled_does_not_touch_root_{cfg}")
+      for cfg in ({}, {"status_lists": False}, {"status_lists": "false"}, {"status_lists": "true"})),
+    pytest.param(ENABLED, FakeRoot({"mortar-milestones": [FakeFile()]}),
+                 {"milestones": [{"id": "1", "subject": "Ship", "status": "in_progress"}]}, id="enabled_gives_tasks"),
+    pytest.param(ENABLED, FakeRoot({}), {}, id="enabled_missing_list_is_empty"),
+    pytest.param(ENABLED, FakeRoot({"other-milestones": [FakeFile()], "mortar": [FakeFile()]}), {},
+                 id="the_product_list_not_another"),
+])
+def test_team_milestones(cfg, root, want):
+    assert team_milestones(cfg, "mortar", root) == want

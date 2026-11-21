@@ -8,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from codeteam2 import team as team_module  # noqa: E402
 from codeteam2.team import Session, Team  # noqa: E402
@@ -74,52 +76,51 @@ class LaunchTaskListTests(unittest.TestCase):
             return subprocess.run(["bash", str(path)], env=os.environ.copy(),
                                   capture_output=True, text=True, check=True).stdout
 
-    def test_on_guard_clears_inherited_task_list(self):
-        self.team.cfg["status_lists"] = True
-        self.t.assistants = {"kong": {"role": "guard"}}
-        self.assertEqual(self.launched_task_list("kong", "staff"), "UNSET")
 
-    def test_on_orchestrator_replaces_inherited_task_list(self):
-        self.team.cfg["status_lists"] = True
-        self.t.assistants = {}
-        self.assertEqual(self.launched_task_list("orc", "staff"), "mortar-milestones")
+@pytest.fixture
+def launch_case():
+    case = LaunchTaskListTests("runTest")
+    case.setUp()
+    try:
+        yield case
+    finally:
+        case.doCleanups()
 
-    def test_off_orchestrator_clears_inherited_task_list(self):
-        self.assertEqual(self.launched_task_list("orc", "staff"), "UNSET")
 
-    def test_empty_overlay_clears_inherited_task_list(self):
-        self.team.cfg.update(status_lists=True, session_env={"orc": {"CLAUDE_CODE_TASK_LIST_ID": ""}})
-        self.t.assistants = {}
-        self.assertEqual(self.launched_task_list("orc", "staff"), "UNSET")
+@pytest.mark.parametrize("cfg, assistants, key, kind, expected", [
+    pytest.param({"status_lists": True}, {"kong": {"role": "guard"}}, "kong", "staff", "UNSET", id="guard"),
+    pytest.param({"status_lists": True}, {}, "orc", "staff", "mortar-milestones", id="orc"),
+    pytest.param({}, None, "orc", "staff", "UNSET", id="off"),
+    pytest.param({"status_lists": True, "session_env": {"orc": {"CLAUDE_CODE_TASK_LIST_ID": ""}}}, {},
+                 "orc", "staff", "UNSET", id="empty-overlay"),
+    pytest.param({"session_env": {"orc": {"CLAUDE_CODE_TASK_LIST_ID": "own-list"}}}, None,
+                 "orc", "staff", "own-list", id="off-overlay"),
+])
+def test_integration_launched_task_list(launch_case, cfg, assistants, key, kind, expected):
+    launch_case.team.cfg.update(cfg)
+    if assistants is not None:
+        launch_case.t.assistants = assistants
+    assert launch_case.launched_task_list(key, kind) == expected
 
-    def test_off_overlay_replaces_inherited_task_list(self):
-        self.team.cfg["session_env"] = {"orc": {"CLAUDE_CODE_TASK_LIST_ID": "own-list"}}
-        self.assertEqual(self.launched_task_list("orc", "staff"), "own-list")
 
-    def test_on_orchestrator_exports_milestones(self):
-        self.team.cfg["status_lists"] = True
-        self.t.assistants = {}
-        self.assertIn("export CLAUDE_CODE_TASK_LIST_ID=mortar-milestones", self.lines("orc", "staff"))
+@pytest.mark.parametrize("cfg, assistants, key, kind, expected", [
+    pytest.param({"status_lists": True}, {}, "orc", "staff",
+                 "export CLAUDE_CODE_TASK_LIST_ID=mortar-milestones", id="orc"),
+    pytest.param({"status_lists": True}, {}, "core", "lane",
+                 "export CLAUDE_CODE_TASK_LIST_ID=mortar-core", id="lane"),
+    pytest.param({"status_lists": True}, {"kong": {"role": "guard"}}, "kong", "staff", None, id="guard"),
+    pytest.param({"status_lists": True, "session_env": {"orc": {"CLAUDE_CODE_TASK_LIST_ID": ""}}}, {},
+                 "orc", "staff", None, id="empty-overlay"),
+    pytest.param({}, None, "orc", "staff", None, id="off-orc"),
+    pytest.param({}, None, "core", "lane", None, id="off-lane"),
+])
+def test_integration_launch_script_task_list(launch_case, cfg, assistants, key, kind, expected):
+    launch_case.team.cfg.update(cfg)
+    if assistants is not None:
+        launch_case.t.assistants = assistants
+    lines = launch_case.lines(key, kind)
+    if expected is None:
+        assert not any(line.startswith("export CLAUDE_CODE_TASK_LIST_ID=") for line in lines)
+    else:
+        assert expected in lines
 
-    def test_on_lane_exports_lane_list(self):
-        self.team.cfg["status_lists"] = True
-        self.t.assistants = {}
-        self.assertIn("export CLAUDE_CODE_TASK_LIST_ID=mortar-core", self.lines("core", "lane"))
-
-    def test_on_guard_staff_has_no_list(self):
-        self.team.cfg["status_lists"] = True
-        self.t.assistants = {"kong": {"role": "guard"}}
-        self.assertFalse(any(line.startswith("export CLAUDE_CODE_TASK_LIST_ID=")
-                             for line in self.lines("kong", "staff")))
-
-    def test_session_overlay_empty_removes_selected_list(self):
-        self.team.cfg.update(status_lists=True, session_env={"orc": {"CLAUDE_CODE_TASK_LIST_ID": ""}})
-        self.t.assistants = {}
-        self.assertFalse(any(line.startswith("export CLAUDE_CODE_TASK_LIST_ID=")
-                             for line in self.lines("orc", "staff")))
-
-    def test_switch_absent_does_not_read_assistants_or_export(self):
-        for key, kind in (("orc", "staff"), ("core", "lane")):
-            with self.subTest(key=key):
-                self.assertFalse(any(line.startswith("export CLAUDE_CODE_TASK_LIST_ID=")
-                                     for line in self.lines(key, kind)))

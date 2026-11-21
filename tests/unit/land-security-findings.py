@@ -99,8 +99,8 @@ def notified(me, kind, zone="cli"):
 def test_kongs_security_finding_is_raised_to_the_orchestrator():
     [(to, typ, text)] = notified("Kong", "security")
     assert (to, typ) == ("orc", "REQUEST")
-    assert "holds nothing (rule 12)" in text
     assert "Route to Coord-cli as a fix-forward work order" in text
+    assert "It holds nothing" in text
 
 
 if __name__ == "__main__":

@@ -188,6 +188,14 @@ mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `outpu
 
 ### Files
 
-`collect.py` builds the snapshot; `model.py` derives flags and alerts; `read_savings.py`, `savings_teams.py`,
-`savings_team.py` and `savings_by_day.py` build `savings`; `team_milestones.py` and `read_task_list.py` build
-`milestones`.
+One public symbol per file, each file named after its symbol. The package `collect/` builds the snapshot: `collect`
+itself is in its `__init__.py`, `Cache` in `cache.py`, `DiskScanner` in `disk_scanner.py`, each reader in the file
+named after it. The package `model/` derives flags and alerts: `derive.py` (with `THRESHOLDS`), `session_flags.py`,
+`agent_flags.py`, `alerts.py` (with `BUILD_PARTS`) and `alert_log.py` (`AlertLog`). The package `render/` lays out
+the terminal deck (`render.py`, `draw.py`, `visible.py`, `palette.py`) and `motion/` its motion frames (`frame.py`,
+`frame_cells.py`, `state.py`, `cells.py`, `strip.py`, `enabled.py`). Each package's `__init__.py` re-exports the
+names other deck modules read, so `codeteam2.deck.collect.collect`, `collect.Cache` and `model.THRESHOLDS` keep their
+paths. `app.py` holds `main`, the `codeteam2 deck` command; the live curses screen is `_live.py`, and the refresh it
+shares with `server/` (the `--web` page) is `_refresh.py`, `_follow_teams.py` and `_log.py`. `read_savings.py`,
+`savings_teams.py`, `savings_team.py` and `savings_by_day.py` build `savings`; `team_milestones.py` and
+`read_task_list.py` build `milestones`.

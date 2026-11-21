@@ -26,20 +26,18 @@ def text():
         return cl.stage3_request(team, [])
 
 
-def test_spec_and_rule_document_refusals_are_fix_forward_after_landing(text):
-    assert ("a refused document under docs/design/ or rules/ is not filed now: revert it in the tree and run doc-fix "
-            "again for the rest; it is a fix-forward for the file's owner, filed with `finding` once the work order "
-            "has landed (SPEC v5.4:61)") in text
-    assert "after the work order is published" not in text
-
-
-def test_code_and_roles_refusals_are_still_findings_that_send_back(text):
-    assert ("what doc-fix refuses as code (a code-read document under roles/ included) is filed as a finding, and a "
-            "filed finding of any kind but security still sends the work order back") in text
-
-
-def test_spec_and_rule_document_refusals_are_not_refused_as_code(text):
-    assert "doc-fix refuses it too, but not as code, and it holds nothing" in text
+@pytest.mark.parametrize("included,excluded", [
+    pytest.param(["docs/design/", "rules/", "revert it in the tree", "run doc-fix again for the rest",
+                  "fix-forward for the file's owner", "filed with `finding` once the work order has landed",
+                  "doc-fix refuses it too, but not as code, and it holds nothing"],
+                 ["after the work order is published"], id="spec-and-rules"),
+    pytest.param(["roles/", "filed as a finding", "sends the work order back"], [], id="code-and-roles"),
+])
+def test_stage3_request(text, included, excluded):
+    for token in included:
+        assert token in text
+    for token in excluded:
+        assert token not in text
 
 
 if __name__ == "__main__":

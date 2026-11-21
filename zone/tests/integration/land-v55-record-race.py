@@ -125,13 +125,25 @@ class RecordRaceTests(unittest.TestCase):
         self._write("save")
         self.assertEqual(self.live.read_text(), '{\n "wo": "ticket",\n "zone": "app"\n}\n')
 
-    def test_save_wo_partial_write_preserves_existing_target(self):
-        self._failed_write("save")
-        self.assertEqual(self.live.read_text(), self.old)
+    def _partial_write_rows(self, kind, rows):
+        for row in rows:
+            with self.subTest(row=row):
+                root = Path(self.temp.name) / row
+                root.mkdir()
+                self.team = FakeTeam(root)
+                self.live = self.team.wo_file("ticket")
+                self.retired = self.live.with_suffix(".retired.json")
+                self.live.write_text(self.old)
+                self._failed_write(kind)
+                if row == "live-bytes":
+                    self.assertEqual(self.live.read_text(), self.old)
+                elif row == "glob-parseable":
+                    self._assert_glob_json()
+                else:
+                    self.assertFalse(self.retired.exists())
 
-    def test_save_wo_partial_write_leaves_glob_parseable(self):
-        self._failed_write("save")
-        self._assert_glob_json()
+    def test_save_wo_partial_write_preserves_existing_target(self):
+        self._partial_write_rows("save", ("live-bytes", "glob-parseable"))
 
     def test_retire_request_preserves_json_bytes(self):
         with patch.object(cl, "now", return_value="fixed-time"):
@@ -140,16 +152,7 @@ class RecordRaceTests(unittest.TestCase):
                          ' "retired": "fixed-time",\n "removed_by": "zit"\n}\n')
 
     def test_retire_request_partial_write_leaves_no_partial_target(self):
-        self._failed_write("request")
-        self.assertFalse(self.retired.exists())
-
-    def test_retire_request_partial_write_leaves_glob_parseable(self):
-        self._failed_write("request")
-        self._assert_glob_json()
-
-    def test_retire_request_failure_keeps_live_record(self):
-        self._failed_write("request")
-        self.assertEqual(self.live.read_text(), self.old)
+        self._partial_write_rows("request", ("retired-absent", "glob-parseable", "live-bytes"))
 
     def test_cmd_wo_retire_preserves_json_bytes(self):
         with patch.object(cl, "now", return_value="fixed-time"):
@@ -159,16 +162,7 @@ class RecordRaceTests(unittest.TestCase):
                          ' "retired_reason": "done"\n}\n')
 
     def test_cmd_wo_retire_partial_write_leaves_no_partial_target(self):
-        self._failed_write("command")
-        self.assertFalse(self.retired.exists())
-
-    def test_cmd_wo_retire_partial_write_leaves_glob_parseable(self):
-        self._failed_write("command")
-        self._assert_glob_json()
-
-    def test_cmd_wo_retire_failure_keeps_live_record(self):
-        self._failed_write("command")
-        self.assertEqual(self.live.read_text(), self.old)
+        self._partial_write_rows("command", ("retired-absent", "glob-parseable", "live-bytes"))
 
 
 if __name__ == "__main__":

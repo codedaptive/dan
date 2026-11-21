@@ -28,6 +28,7 @@ export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 ZONE_MK="${ZONE_MK:-$here/zone/zone.mk}"
 PY=/opt/homebrew/bin/python3
+setup() {
 tmp="$(mktemp -d /tmp/zone-job-mk.XXXXXX)"
 trap 'kill $(jobs -p) $(cat "$tmp"/c*/pids 2>/dev/null) 2>/dev/null; rm -rf "$tmp"' EXIT
 export GIT_CEILING_DIRECTORIES="$tmp"
@@ -129,6 +130,8 @@ while True:
         break
     time.sleep(tick)
 PY
+}
+setup
 
 # make in this check's repo, through zone.mk, with this checkout's zone-tool and the check's queue and runner.
 mk() {
@@ -165,20 +168,34 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
   (
     cn=$1; c="$tmp/c$1"; R="$c/team-x/repo"; Q="$c/run/queue"; BQ="$c/buildq"
     mkdir -p "$c/team-x" && cp -R "$tmp/template" "$R" && cd "$R" || exit 1
-    "$2"
+    shift
+    "$@"
     kill $(cat "$c/pids" 2>/dev/null) 2>/dev/null
   ) &
   cases="$cases $1:$!"
 }
 
-case_01() {
+run_case() {
+  local command=$1 wait=$2 result=$3
   mkbq run
-  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
-  eq "make exit 0" "$rc" 0
-  ck "the summary: zone-test: PASS (exit 0)" grep -q '^zone-test: PASS (exit 0)' "$c/m.out"
-  set -- "$Q"/*.json
-  eq "one job, class dev" "$(jf "$1" class)" dev
-  eq "the job is done when make returns" "$(jf "$1" state)" done
+  if [ "$wait" = default ]; then
+    run m mk zone-test-one DIR=pkg "ZONE_TEST_ONE_CMD=$command"
+  else
+    run m mkg 600 zone-test-one DIR=pkg "ZONE_TEST_ONE_CMD=$command" "ZONE_JOB_WAIT=$wait"
+  fi
+  if [ "$result" = FAIL ]; then
+    ck "make fails" [ "$rc" -ne 0 ]
+    ck "make reports zone-tool's exit 1" grep -q 'Error 1' "$c/m.out"
+    ck "the summary says FAIL" grep -q '^zone-test: FAIL (exit 1)' "$c/m.out"
+  else
+    eq "make exit 0" "$rc" 0
+    ck "the summary: zone-test: PASS (exit 0)" grep -q '^zone-test: PASS (exit 0)' "$c/m.out"
+  fi
+  if [ "$cn" = 01 ]; then
+    set -- "$Q"/*.json
+    eq "one job, class dev" "$(jf "$1" class)" dev
+    eq "the job is done when make returns" "$(jf "$1" state)" done
+  fi
 }
 
 case_04() {
@@ -189,28 +206,20 @@ case_04() {
   ck "and prints WAITING: zone-tool job wait <ticket>" grep -Eq 'WAITING: zone-tool job wait [0-9]{8}-[0-9]{6}-[0-9a-f]{6}$' "$c/m.out"
 }
 
-case_05() {
-  mkbq run
-  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=false ZONE_JOB_WAIT=0
-  ck "make fails" [ "$rc" -ne 0 ]
-  ck "make reports zone-tool's exit 1" grep -q 'Error 1' "$c/m.out"
-  ck "the summary says FAIL" grep -q '^zone-test: FAIL (exit 1)' "$c/m.out"
-}
-
-case_06() {
-  mkbq run
-  run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true
-  eq "make exit 0" "$rc" 0
-  ck "the summary: zone-test: PASS (exit 0)" grep -q '^zone-test: PASS (exit 0)' "$c/m.out"
-}
-
 # Auto-maintenance and gc are off in the template: a commit's detached auto-maintenance would race the cases' cp -R of its .git.
 mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" \
   && git -C "$tmp/template" init -q \
   && git -C "$tmp/template" config maintenance.auto false && git -C "$tmp/template" config gc.auto 0 \
   && git -C "$tmp/template" add -A \
   && git -C "$tmp/template" -c user.email=t@t -c user.name=t commit -qm init
-for n in $NUMS; do launch "$n" "case_$n"; done
+launch 04 case_04
+while IFS='|' read -r n command wait result <&3; do
+  launch "$n" run_case "$command" "$wait" "$result"
+done 3<<'ROWS'
+01|true|0|PASS
+05|false|0|FAIL
+06|true|default|PASS
+ROWS
 # The cases run side by side, so the longest one sets the bound: one make run under mkg's 600 s guard. Twice that,
 # 1200 s, ends only a case that hangs: each case still running then gets a FAIL line in its result, and is killed
 # (its children first) and reaped.

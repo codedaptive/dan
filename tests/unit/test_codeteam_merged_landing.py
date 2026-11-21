@@ -2,7 +2,6 @@
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -10,57 +9,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_merged_landing import merged_landing
 
 
-class FakeGit:
-    def __init__(self, results):
-        self.results = iter(results)
-        self.calls = []
-
-    def __call__(self, *args):
-        self.calls.append(args)
-        result = next(self.results)
-        if isinstance(result, OSError):
-            raise result
-        return SimpleNamespace(returncode=result)
-
-
-def test_ancestor_is_contained():
-    git = FakeGit([0])
-    assert merged_landing(git, "commit", ["tip"]) is True
-    assert git.calls == [("merge-base", "--is-ancestor", "commit", "tip")]
-
-
-def test_non_ancestor_is_not_contained():
-    git = FakeGit([1])
-    assert merged_landing(git, "commit", ["tip"]) is False
-    assert git.calls == [("merge-base", "--is-ancestor", "commit", "tip")]
-
-
-def test_second_tip_contains_commit():
-    git = FakeGit([1, 0])
-    assert merged_landing(git, "commit", iter(["first", "second"])) is True
-    assert git.calls == [("merge-base", "--is-ancestor", "commit", "first"),
-                         ("merge-base", "--is-ancestor", "commit", "second")]
-
-
-def test_no_tips_makes_no_git_call():
-    git = FakeGit([])
-    assert merged_landing(git, "commit", []) is False
-    assert git.calls == []
-
-
-def test_oserror_from_git_propagates():
-    git = FakeGit([OSError("git unavailable"), 0])
-    with pytest.raises(OSError):
-        merged_landing(git, "commit", ["first", "second"])
-    assert git.calls == [("merge-base", "--is-ancestor", "commit", "first")]
-
-
-def test_real_git_ancestor_equal_and_unrelated(tmp_path):
-    def git(*args):
-        return subprocess.run(["git", *args], cwd=tmp_path, capture_output=True, text=True)
-
+@pytest.fixture
+def commits(tmp_path):
     def checked(*args):
-        result = git(*args)
+        result = subprocess.run(["git", *args], cwd=tmp_path, capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
         return result.stdout.strip()
 
@@ -70,7 +22,35 @@ def test_real_git_ancestor_equal_and_unrelated(tmp_path):
     checked("commit", "--allow-empty", "-qm", "base")
     base = checked("rev-parse", "HEAD")
     checked("commit", "--allow-empty", "-qm", "next")
-    tip = checked("rev-parse", "HEAD")
-    assert merged_landing(git, base, [tip]) is True
-    assert merged_landing(git, tip, [tip]) is True
-    assert merged_landing(git, tip, [base]) is False
+    return tmp_path, {"base": base, "tip": checked("rev-parse", "HEAD")}
+
+
+@pytest.mark.parametrize("commit, tips, expected, called", [
+    ("base", ["tip"], True, [("base", "tip")]),
+    ("tip", ["base"], False, [("tip", "base")]),
+    ("tip", ["base", "tip"], True, [("tip", "base"), ("tip", "tip")]),
+    ("tip", [], False, []),
+    ("tip", ["tip"], True, [("tip", "tip")]),
+], ids=["ancestor", "not-ancestor", "second-tip", "no-tips", "equal"])
+def test_merged_landing(commits, commit, tips, expected, called):
+    root, hashes = commits
+    calls = []
+
+    def git(*args):
+        calls.append(args)
+        return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+
+    assert merged_landing(git, hashes[commit], iter(hashes[tip] for tip in tips)) is expected
+    assert calls == [("merge-base", "--is-ancestor", hashes[a], hashes[b]) for a, b in called]
+
+
+def test_oserror_from_git_propagates():
+    calls = []
+
+    def git(*args):
+        calls.append(args)
+        raise OSError("git unavailable")
+
+    with pytest.raises(OSError):
+        merged_landing(git, "commit", ["first", "second"])
+    assert calls == [("merge-base", "--is-ancestor", "commit", "first")]

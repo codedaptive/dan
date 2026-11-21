@@ -59,36 +59,23 @@ def test_manifest_explicit_worktree_root(config_module, tmp_path, jj_value):
     assert config_module.team_jj_config(environ) == config
 
 
-def test_manifest_expands_tilde_in_worktree_root(config_module, tmp_path, monkeypatch):
+@pytest.mark.parametrize("root_name, manifest_name, contents, link_name", [
+    pytest.param("custom-team", "team.toml", 'worktree_root = "~/custom-team"\n', None, id="tilde"),
+    pytest.param("devlop/team-aurora", "aurora.toml", "", None, id="default-stem"),
+    pytest.param("devlop/team-original", "original.toml", "", "alias.toml", id="symlink-target-stem"),
+])
+def test_manifest_home_paths(config_module, tmp_path, monkeypatch, root_name, manifest_name, contents, link_name):
     monkeypatch.setenv("HOME", str(tmp_path))
-    root = tmp_path / "custom-team"
-    (root / "land").mkdir(parents=True)
-    (root / "land" / "jj-config.toml").touch()
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('worktree_root = "~/custom-team"\n')
-    assert config_module.team_jj_config({"CODETEAM_MANIFEST": str(manifest)}) == root / "land" / "jj-config.toml"
-
-
-def test_manifest_default_root_uses_stem(config_module, tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    root = tmp_path / "devlop" / "team-aurora"
-    (root / "land").mkdir(parents=True)
-    (root / "land" / "jj-config.toml").touch()
-    manifest = tmp_path / "aurora.toml"
-    manifest.write_text("")
-    assert config_module.team_jj_config({"CODETEAM_MANIFEST": str(manifest)}) == root / "land" / "jj-config.toml"
-
-
-def test_symlinked_manifest_uses_target_stem(config_module, tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    root = tmp_path / "devlop" / "team-original"
-    (root / "land").mkdir(parents=True)
-    (root / "land" / "jj-config.toml").touch()
-    manifest = tmp_path / "original.toml"
-    manifest.write_text("")
-    link = tmp_path / "alias.toml"
-    link.symlink_to(manifest)
-    assert config_module.team_jj_config({"CODETEAM_MANIFEST": str(link)}) == root / "land" / "jj-config.toml"
+    config = tmp_path / root_name / "land" / "jj-config.toml"
+    config.parent.mkdir(parents=True)
+    config.touch()
+    manifest = tmp_path / manifest_name
+    manifest.write_text(contents)
+    if link_name:
+        link = tmp_path / link_name
+        link.symlink_to(manifest)
+        manifest = link
+    assert config_module.team_jj_config({"CODETEAM_MANIFEST": str(manifest)}) == config
 
 
 @pytest.mark.parametrize("kind", ["missing", "directory"])

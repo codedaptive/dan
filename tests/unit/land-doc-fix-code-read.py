@@ -37,41 +37,26 @@ def facts_for(monkeypatch, paths, config):
     return cl.doc_fix_facts(team, rec, {})[1]
 
 
-@pytest.mark.parametrize("path", ["docs/design/SPEC-x.md", "rules/global.md"])
-def test_default_crew_documents_are_not_code_findings(monkeypatch, path):
-    facts = facts_for(monkeypatch, [path], {})
-    assert facts["code"] == []
-    assert facts["crew"] == [path]
-    assert cl.doc_fix_refusal(facts) is None
-
-
-def test_default_code_read_document_is_a_code_finding(monkeypatch):
-    facts = facts_for(monkeypatch, ["roles/zone-v55.md"], {})
-    assert facts["code"] == ["roles/zone-v55.md"]
-    assert facts["crew"] == []
+@pytest.mark.parametrize("path,config,code,crew,refused", [
+    ("docs/design/SPEC-x.md", {}, [], ["docs/design/SPEC-x.md"], False),
+    ("rules/global.md", {}, [], ["rules/global.md"], False),
+    ("roles/zone-v55.md", {}, ["roles/zone-v55.md"], [], True),
+    ("README.md", {}, [], None, False),
+    ("docs/guide.md", {}, [], None, False),
+    ("prompts/a.md", {"code_read_docs": ["prompts/"]}, ["prompts/a.md"], None, True),
+    ("roles/a.md", {"code_read_docs": ["prompts/"]}, [], None, False),
+], ids=["spec", "rules", "code-read", "readme", "guide", "configured", "replaced-default"])
+def test_doc_fix_paths(monkeypatch, path, config, code, crew, refused):
+    facts = facts_for(monkeypatch, [path], config)
+    assert facts["code"] == code
+    if crew is not None:
+        assert facts["crew"] == crew
     refusal = cl.doc_fix_refusal(facts)
-    assert refusal.startswith("wo-example: not comment- or doc-only")
-    assert "roles/zone-v55.md" in refusal
-
-
-@pytest.mark.parametrize("path", ["README.md", "docs/guide.md"])
-def test_ordinary_documents_accepted(monkeypatch, path):
-    facts = facts_for(monkeypatch, [path], {})
-    assert facts["code"] == []
-    assert cl.doc_fix_refusal(facts) is None
-
-
-def test_configured_prefix_refused_and_default_prefix_accepted(monkeypatch):
-    config = {"code_read_docs": ["prompts/"]}
-    facts = facts_for(monkeypatch, ["prompts/a.md"], config)
-    assert facts["code"] == ["prompts/a.md"]
-    refusal = cl.doc_fix_refusal(facts)
-    assert refusal.startswith("wo-example: not comment- or doc-only")
-    assert "prompts/a.md" in refusal
-
-    facts = facts_for(monkeypatch, ["roles/a.md"], config)
-    assert facts["code"] == []
-    assert cl.doc_fix_refusal(facts) is None
+    if refused:
+        assert refusal.startswith("wo-example: not comment- or doc-only")
+        assert path in refusal
+    else:
+        assert refusal is None
 
 
 def test_crew_docs_follow_detected_code_after_test_moves(monkeypatch):

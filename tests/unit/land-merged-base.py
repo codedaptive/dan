@@ -39,12 +39,6 @@ def fake(independent="a\nb\n", **kwargs):
     return FakeGit({"r1": (0, "a\n"), "r2": (0, "b\n")}, (0, independent), **kwargs)
 
 
-def test_one_independent_base_returns_none_without_merging():
-    git = fake("a\n")
-    assert merged_base(git, "tip", ["r1", "r2"]) is None
-    assert all(args[0] not in ("merge-tree", "commit-tree") for args, _ in git.calls)
-
-
 def test_two_bases_use_both_parents_and_fixed_identity():
     git = fake()
     assert merged_base(git, "tip", ["r1", "r2"]) == "commit1"
@@ -71,31 +65,25 @@ def test_three_bases_are_folded_in_order():
     assert parents == [("tree1", "-p", "a", "-p", "b"), ("tree2", "-p", "commit1", "-p", "c")]
 
 
-def test_merge_tree_failure_returns_none():
-    git = fake(trees=[(1, "conflict\n")])
-    assert merged_base(git, "tip", ["r1", "r2"]) is None
-    assert not any(args[0] == "commit-tree" for args, _ in git.calls)
-
-
-def test_commit_tree_failure_returns_none():
-    assert merged_base(fake(commits=[(1, "")]), "tip", ["r1", "r2"]) is None
-
-
-def test_oserror_returns_none():
-    git = FakeGit({"r1": OSError("git unavailable")}, (0, ""))
-    assert merged_base(git, "tip", ["r1"]) is None
+def test_merged_base_without_result():
+    rows = [
+        ("one-base", fake("a\n"), ["r1", "r2"], ("merge-tree", "commit-tree")),
+        ("merge-conflict", fake(trees=[(1, "conflict\n")]), ["r1", "r2"], ("commit-tree",)),
+        ("commit-failed", fake(commits=[(1, "")]), ["r1", "r2"], ()),
+        ("oserror", FakeGit({"r1": OSError("git unavailable")}, (0, "")), ["r1"], ()),
+        ("empty-tree", fake(trees=[(0, "")]), ["r1"], ()),
+        ("empty-commit", fake(commits=[(0, "")]), ["r1"], ()),
+        ("independent-failed", FakeGit({"r1": (0, "a\nb\n")}, (1, "a\nb\n")), ["r1"], ()),
+    ]
+    for case, git, refs, forbidden in rows:
+        assert merged_base(git, "tip", refs) is None, case
+        assert all(args[0] not in forbidden for args, _ in git.calls), case
 
 
 def test_failed_ref_is_skipped():
     git = FakeGit({"bad": (1, "ignored\n"), "good": (0, "a\nb\n"), "empty": (0, "")}, (0, "a\nb\n"))
     assert merged_base(git, "tip", ["bad", "good", "empty"]) == "commit1"
     assert ("merge-base", "--independent", "a", "b") in [args for args, _ in git.calls]
-
-
-def test_empty_or_failed_intermediate_output_returns_none():
-    for git in (fake(trees=[(0, "")]), fake(commits=[(0, "")]),
-                FakeGit({"r1": (0, "a\nb\n")}, (1, "a\nb\n"))):
-        assert merged_base(git, "tip", ["r1"]) is None
 
 
 if __name__ == "__main__":

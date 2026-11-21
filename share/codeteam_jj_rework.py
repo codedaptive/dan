@@ -1,0 +1,43 @@
+"""rework: fold a zone's commits made since its squash into that squash, for codeteam_jj.rework."""
+
+host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
+
+
+def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> host.Squash:
+    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); refuses, before any write, a squash gone, in origin or behind it (origin moved and the zone has not been moved onto it), and raises Divergent for a squash whose change has more than one visible commit; raises FoldersOpen while another folder's working copy sits on the squash or its descendants; given a message, also sets it as the squash's description (with nothing to fold, without a fold, but with the same bookmark and @ steps), and raises ValueError for an empty or blank one."""
+    if not origin:
+        raise ValueError("an origin revision is required")
+    if not zone:
+        raise ValueError("a zone name is required")
+    # `jj describe -m ""` sets an empty description, which would wipe the squash's message, so an empty or blank message is refused.
+    if message is not None and not message.strip():
+        raise ValueError("a rework message must not be empty")
+    host._jj_dir(repo)
+    host.require_version(zone_folder, config=config, run=run)
+    with host.zit_lock(repo, zone, lock=lock):
+        squash_id = host._recorded(host._zone_file(repo, host.SQUASH_PREFIX, zone))
+        if not squash_id:
+            raise host.JjError(f"zone {zone} has no squash to rework")
+        folds = host._divergent._rework_folds(zone_folder, squash_id, origin, zone, message, config, run)
+        # Both paths meet here before any write. Each rewrites the squash itself (the fold by squashing into it, the
+        # message alone by describing it), so every descendant of it moves (a folder cut from the squash is a child of
+        # it, not of the work above).
+        host._refuse_open_folders(zone_folder, f"{squash_id}::", zone, config, run)
+        if folds:
+            # The squash keeps its change ID, so the S-2 record stays right, and an unsaved edit in the folder is
+            # kept (jj-land-publish-hand1.log:148-152, :177-180). With -u the squash keeps its own description
+            # (jj 0.47.1).
+            host._jj(["squash", "--from", f"{squash_id}..{zone}", "--into", squash_id, "-u"], zone_folder, config, run)
+        # On both paths the zone bookmark and the folder's @ end on the squash. The bookmark set only moves forward:
+        # with nothing to fold the zone is already in ::squash.
+        host._jj(["bookmark", "set", zone, "-r", squash_id], zone_folder, config, run)
+        if host._log(zone_folder, "@-", 'change_id ++ "\\n"', config, run).strip() != squash_id:
+            host._jj(["new", squash_id], zone_folder, config, run)
+        if message is not None:
+            # Described last, so a failed squash leaves the description as it was. On jj 0.47.1 describe rewrites
+            # the squash (same change ID, new commit ID) and carries the zone bookmark on it and the @ child above it
+            # onto the rewritten squash; the same text again prints "Nothing changed." and exits 0. One argv
+            # element, never a shell: jj 0.47.1 refuses `-m "-x..."` as an unexpected argument (exit 2) but takes
+            # `--message=-x...` as the value.
+            host._jj(["describe", squash_id, f"--message={message}"], zone_folder, config, run)
+        return host._read_squash(zone_folder, squash_id, config, run)

@@ -1,4 +1,4 @@
-// The terminal deck's value formats (render.py's _dur, _timer, _clock, _count, _g, _usd, _gb, _cap, _tail,
+// The terminal deck's value formats (the render package's _dur, _timer, _clock, _count, _g, _usd, _gb, _cap, _tail,
 // _ctx_colour, _model), so the page and the terminal print the same numbers. One namespace: every panel uses them.
 
 const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);

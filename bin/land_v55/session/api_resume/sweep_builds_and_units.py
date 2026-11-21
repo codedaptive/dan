@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
+
+
+def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = False):
+    """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
+    lane's standing worktree, and build output in request, unit and v5.4 work order trees idle for
+    REQUEST_BUILD_IDLE_HOURS. Standing worktrees, snapshots and worktrees a process is working in are left as they are."""
+    standing = {str(host.lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
+    lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
+    # codeteam-land's work order trees, <worktree_root>/wo/<zone>/<wo>: v5.4's request worktrees. Only their build
+    # output goes (moot #3885, 2026-11-11: 66 trees held 189 GB and the disk filled; the sweep had skipped them).
+    wo_root = str((t.root / "wo").resolve()) + "/"
+    cutoff = host.time.time() - host.BUILD_IDLE_HOURS * 3600
+    for tr in host._worktrees(t.repo):
+        path = host.Path(tr.get("worktree", ""))
+        if not path.is_dir() or str(path.resolve()) in standing or tr.get("bare"):
+            continue
+        # A lead's worktree stays locked while the session that spawned it runs,
+        # long after the lead returns; it keeps its files, and idle build output goes.
+        locked = bool(tr.get("locked"))
+        branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
+        if branch.startswith(("snap/", "pin/")):
+            continue
+        rp = str(path.resolve())
+        lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
+        work_order = rp.startswith(wo_root)
+        if not lane and not work_order and "/.claude/worktrees/" not in rp:
+            continue        # a worktree outside the team's folders belongs to someone else
+        try:
+            if host._someone_inside(path):
+                continue
+            # A unit worktree in a lane folder whose branch is in the lane's standing worktree.
+            if not builds_only and lane and branch and not locked and "/.claude/worktrees/" not in rp and not host._unit_open(team, branch):
+                swt = str(host.lane_wt(t, lane, team["lanes"][lane]))
+                merged = host.subprocess.run(["git", "-C", swt, "merge-base", "--is-ancestor", branch, "HEAD"]).returncode == 0
+                clean = not host.subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
+                                           capture_output=True, text=True).stdout.strip()
+                if merged and clean and host._last_activity(path) < cutoff:
+                    if dry_run:
+                        host.say_line(f"{lane}: would remove merged unit worktree {path.name}")
+                        continue
+                    for d in host._build_dirs(path):
+                        host.shutil.rmtree(d, ignore_errors=True)
+                    r = host.subprocess.run(["git", "-C", str(t.repo), "worktree", "remove", "--force", rp],
+                                       capture_output=True, text=True)
+                    if r.returncode == 0:
+                        host.subprocess.run(["git", "-C", str(t.repo), "branch", "-D", branch], capture_output=True)
+                        host.say_line(f"{lane}: removed merged unit worktree {path.name}")
+                    continue
+            # Build output in an idle worktree.
+            if host._last_activity(path) < host.time.time() - host.REQUEST_BUILD_IDLE_HOURS * 3600:
+                for d in host._build_dirs(path):
+                    host.say_line(f"{lane or ('work order' if work_order else 'request')}: "
+                             f"{'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
+                    if not dry_run:
+                        host.shutil.rmtree(d, ignore_errors=True)
+        except (OSError, ValueError):
+            continue

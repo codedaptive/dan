@@ -56,7 +56,7 @@ python3 ~/devlop/codeteam/v2/smoke/run.py --name myfab --factory --keep  # the s
 
 1. Hand v2 to the forge team, as you planned: Designer-Forge studies v2 and writes how forge
    absorbs it (runtime = herdr, process = codeteam, mind = moot).
-2. Moot push, when moot has it: the transport is one class (`v2/codeteam2/transport.py`).
+2. Moot push, when moot has it: the transport is one class (`v2/codeteam2/transport/`).
 3. v2's own role templates. Tonight v2 rewrites the watcher sentences in each team's rendered role
    files. A proper template set would also drop the channel-reading steps that still cause the odd
    duplicate reply.

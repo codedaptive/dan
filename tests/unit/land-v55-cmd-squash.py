@@ -48,16 +48,9 @@ def test_rework_passes_nonempty_message(unit, capsys):
     assert kwargs == {"config": unit.config, "message": "relabel wo-x"}
 
 
-def test_rework_omits_none_message(unit):
-    unit.args.message = None
-    cl.cmd_squash(unit.team, unit.args)
-    unit.fake.rework.assert_called_once()
-    assert "message" not in unit.fake.rework.call_args.kwargs
-    unit.fake.squash.assert_not_called()
-
-
-def test_rework_omits_empty_message(unit):
-    unit.args.message = ""
+@pytest.mark.parametrize("message", [None, ""], ids=["none", "empty"])
+def test_rework_omits_absent_message(unit, message):
+    unit.args.message = message
     cl.cmd_squash(unit.team, unit.args)
     unit.fake.rework.assert_called_once()
     assert "message" not in unit.fake.rework.call_args.kwargs

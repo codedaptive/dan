@@ -218,24 +218,24 @@ def run_failure(name, owner, zone, overlapping):
         assert finding["state"] == "open" and finding["kind"] == "test"
 
 
-def test_failing_zone_is_attributed_to_middle_row():
-    run_failure("tests B (src/b)", "two", "B", "prior-b")
-
-
-def test_failing_compile_is_attributed_to_middle_row():
-    run_failure("compile B (src/b)", "two", "B", "prior-b")
-
-
-def test_failing_rit_is_attributed_to_middle_row():
-    run_failure("rits B (src/b)", "two", "B", "prior-b")
-
-
-def test_unknown_step_is_attributed_to_newest_row():
-    run_failure("type check", "three", "C", "prior-c")
-
-
-def test_unreached_zone_is_attributed_to_newest_row():
-    run_failure("rits Z (src/z)", "three", "C", "prior-c")
+def test_recheck_failure_attribution():
+    cases = [
+        ("failing_zone", "tests B (src/b)", "two", "B", "prior-b"),
+        ("failing_compile", "compile B (src/b)", "two", "B", "prior-b"),
+        ("failing_rit", "rits B (src/b)", "two", "B", "prior-b"),
+        ("unknown_step", "type check", "three", "C", "prior-c"),
+        ("unreached_zone", "rits Z (src/z)", "three", "C", "prior-c"),
+    ]
+    failed = []
+    for row_id, name, owner, zone, overlapping in cases:
+        try:
+            run_failure(name, owner, zone, overlapping)
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def existing_finding_after_batch(result, commits):
@@ -262,23 +262,26 @@ def existing_finding_after_batch(result, commits):
         return findings[0]
 
 
-def test_existing_failure_gets_batch_commit_added_once():
-    finding = existing_finding_after_batch("fail", ["old"])
-    assert finding["Ms"] == ["old", "cccccccccccc"]
-    assert finding["state"] == "open"
-
-
-def test_existing_failure_does_not_duplicate_batch_commit():
-    finding = existing_finding_after_batch("fail", ["old", "cccccccccccc"])
-    assert finding["Ms"] == ["old", "cccccccccccc"]
-    assert finding["state"] == "open"
-
-
-def test_passing_step_closes_existing_finding_at_batch_commit():
-    finding = existing_finding_after_batch("pass", ["old"])
-    assert finding["state"] == "closed"
-    assert finding["closed_at"] == "cccccccccccc"
-    assert finding["closed"] == "finished"
+def test_recheck_existing_finding():
+    cases = [
+        ("add_batch_commit", "fail", ["old"], {"Ms": ["old", "cccccccccccc"], "state": "open"}),
+        ("no_duplicate_commit", "fail", ["old", "cccccccccccc"],
+         {"Ms": ["old", "cccccccccccc"], "state": "open"}),
+        ("passing_closes", "pass", ["old"],
+         {"state": "closed", "closed_at": "cccccccccccc", "closed": "finished"}),
+    ]
+    failed = []
+    for row_id, result, commits, expected in cases:
+        try:
+            finding = existing_finding_after_batch(result, commits)
+            for key, value in expected.items():
+                assert finding[key] == value
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 if __name__ == "__main__":

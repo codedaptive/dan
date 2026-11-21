@@ -80,29 +80,18 @@ def test_change_wins_over_ref_and_feature(monkeypatch, capsys):
     assert capsys.readouterr().out == "layers: 0 violations at change label (order: a < b)\n"
 
 
-def test_v55_without_ref_checks_integration(team, layer_fakes, capsys):
+@pytest.mark.parametrize("v55, ref, selected, output", [
+    pytest.param(True, None, "integration", "layers: 0 violations at integration (order: a < b)\n", id="v55-integration"),
+    pytest.param(True, "chosen-ref", "chosen-ref", "layers: 0 violations at chosen-ref (order: a < b)\n", id="explicit"),
+    pytest.param(False, None, "landing", "layers: 0 violations at landing (order: a < b)\n", id="v54-landing"),
+])
+def test_layers_selects_ref(team, layer_fakes, capsys, v55, ref, selected, output):
+    team.v55 = v55
     with pytest.raises(SystemExit) as exc:
-        cl.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change=None, json=False))
+        cl.cmd_layers(team, SimpleNamespace(ref=ref, feature=None, change=None, json=False))
     assert exc.value.code == 0
-    layer_fakes.assert_called_once_with(team, "integration")
-    assert capsys.readouterr().out == "layers: 0 violations at integration (order: a < b)\n"
-
-
-def test_v55_explicit_ref_is_used(team, layer_fakes, capsys):
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_layers(team, SimpleNamespace(ref="chosen-ref", feature=None, change=None, json=False))
-    assert exc.value.code == 0
-    layer_fakes.assert_called_once_with(team, "chosen-ref")
-    assert capsys.readouterr().out == "layers: 0 violations at chosen-ref (order: a < b)\n"
-
-
-def test_v54_without_ref_checks_landing(team, layer_fakes, capsys):
-    team.v55 = False
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change=None, json=False))
-    assert exc.value.code == 0
-    layer_fakes.assert_called_once_with(team, "landing")
-    assert capsys.readouterr().out == "layers: 0 violations at landing (order: a < b)\n"
+    layer_fakes.assert_called_once_with(team, selected)
+    assert capsys.readouterr().out == output
 
 
 def test_change_without_order_reports_commit_and_returns(team, monkeypatch, capsys):

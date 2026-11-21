@@ -8,9 +8,26 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2 import squash_held as sh  # noqa: E402
+
+
+@pytest.mark.parametrize("folder", ["approvals", "withdrawn"])
+def test_squash_held_excluded_by_record(tmp_path, folder):
+    land, jj = tmp_path / "land", tmp_path / ".jj"
+    land.mkdir()
+    jj.mkdir()
+    record = jj / f"codeteam-squash-{quote('zone/cli', safe='')}"
+    record.write_text("abc123\n")
+    old = dt.datetime.fromisoformat("2026-11-15T04:00:00+00:00").timestamp()
+    os.utime(record, (old, old))
+    (land / folder).mkdir()
+    (land / folder / "abc123.json").write_text("not json")
+    now = dt.datetime.fromisoformat("2026-11-15T12:00:00+00:00").timestamp()
+    assert sh.squash_held(land, jj, now) == []
 
 
 class SquashHeldTest(unittest.TestCase):
@@ -74,16 +91,6 @@ class SquashHeldTest(unittest.TestCase):
     def test_custom_hours_controls_threshold(self):
         self.record(touched=self.now - 3 * 3600)
         self.assertEqual(sh.squash_held(self.land, self.jj, self.now, hours=4), [])
-
-    def test_approval_excludes_squash_even_if_bad_json(self):
-        self.record()
-        self.land_file("approvals/abc123.json", "not json")
-        self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [])
-
-    def test_withdrawal_excludes_squash_even_if_bad_json(self):
-        self.record()
-        self.land_file("withdrawn/abc123.json", "not json")
-        self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [])
 
     def test_published_change_is_excluded_even_with_bad_and_blank_rows(self):
         self.record()

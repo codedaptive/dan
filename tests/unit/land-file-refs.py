@@ -9,6 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_refs", str(ROOT / "bin" / "codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
@@ -19,45 +21,26 @@ TRACKED = ["A/Sources/a.swift", "docs/reference/A_SPEC.md"]
 NAMES = {"a.swift": ["A/Sources/a.swift"], "A_SPEC.md": ["docs/reference/A_SPEC.md"]}
 
 
-def test_a_missing_file_is_reported_and_a_tracked_one_is_not():
-    assert cl.missing_file_refs(["See a.swift and A/Sources/gone.swift:12."], TRACKED, NAMES) == ["A/Sources/gone.swift"]
+@pytest.mark.parametrize("added,removed,extension,expected", [
+    pytest.param(["See a.swift and A/Sources/gone.swift:12."], None, False, ["A/Sources/gone.swift"], id="missing"),
+    pytest.param(["ai-model-lab at 1a2b3c: lab/loop_handover.py and vectors/vectors.json <!-- external -->"],
+                 None, False, [], id="external"),
+    pytest.param(["finder_loop.json <!-- External -->", "selector_manifest.json"],
+                 None, False, ["selector_manifest.json"], id="external-line-only"),
+    pytest.param(["- census: VaultKit/rust/tests/palace_init_refusal.rs refuses (5d6e7f8)"],
+                 ["- census: VaultKit/rust/tests/palace_init_refusal.rs refuses (1a2b3c4)"],
+                 False, [], id="already-present"),
+    pytest.param(["See a.swift and gone.rs."], ["See a.swift."], False, ["gone.rs"], id="new-on-edit"),
+    pytest.param(["The seam is in `CommunityResidentMain+ManagerLane.swift` and D/CommunityResidentMain+ManagerLane.swift:40."],
+                 None, True, [], id="tracked-extension"),
+    pytest.param(["See EstateAdmin+NewDatabase.swift."], None, True, ["EstateAdmin+NewDatabase.swift"], id="missing-extension"),
+])
+def test_missing_file_refs(added, removed, extension, expected):
+    tracked = TRACKED + (["apps/d/Sources/D/CommunityResidentMain+ManagerLane.swift"] if extension else [])
+    names = {**NAMES, "CommunityResidentMain+ManagerLane.swift": tracked[-1:]} if extension else NAMES
+    args = (added, tracked, names) if removed is None else (added, tracked, names, removed)
+    assert cl.missing_file_refs(*args) == expected
 
-
-def test_a_marked_line_is_skipped():
-    line = "ai-model-lab at 1a2b3c: lab/loop_handover.py and vectors/vectors.json <!-- external -->"
-    assert cl.missing_file_refs([line], TRACKED, NAMES) == []
-
-
-def test_the_mark_covers_its_own_line_only():
-    lines = ["finder_loop.json <!-- External -->", "selector_manifest.json"]
-    assert cl.missing_file_refs(lines, TRACKED, NAMES) == ["selector_manifest.json"]
-
-
-
-def test_a_name_already_on_the_edited_line_is_not_reported():
-    # an old changelog entry names a file that has moved since; the work order only rewords the commit id on that line
-    removed = ["- census: VaultKit/rust/tests/palace_init_refusal.rs refuses (1a2b3c4)"]
-    added = ["- census: VaultKit/rust/tests/palace_init_refusal.rs refuses (5d6e7f8)"]
-    assert cl.missing_file_refs(added, TRACKED, NAMES, removed) == []
-
-
-def test_a_name_new_on_an_edited_line_is_still_reported():
-    assert cl.missing_file_refs(["See a.swift and gone.rs."], TRACKED, NAMES, ["See a.swift."]) == ["gone.rs"]
-
-
-
-def test_a_swift_extension_name_keeps_its_plus_sign():
-    """Orc-Moot #4292: Type+Extension.swift is the house name for an extension file; the check split it at the plus
-    sign and reported ManagerLane.swift, which no file is called."""
-    tracked = TRACKED + ["apps/d/Sources/D/CommunityResidentMain+ManagerLane.swift"]
-    names = {**NAMES, "CommunityResidentMain+ManagerLane.swift": tracked[-1:]}
-    line = "The seam is in `CommunityResidentMain+ManagerLane.swift` and D/CommunityResidentMain+ManagerLane.swift:40."
-    assert cl.missing_file_refs([line], tracked, names) == []
-    assert cl.missing_file_refs(["See EstateAdmin+NewDatabase.swift."], tracked, names) == ["EstateAdmin+NewDatabase.swift"]
 
 if __name__ == "__main__":
-    for fn in (test_a_missing_file_is_reported_and_a_tracked_one_is_not, test_a_marked_line_is_skipped,
-               test_the_mark_covers_its_own_line_only, test_a_name_already_on_the_edited_line_is_not_reported,
-               test_a_name_new_on_an_edited_line_is_still_reported, test_a_swift_extension_name_keeps_its_plus_sign):
-        fn()
-    print("all passed")
+    raise SystemExit(pytest.main([__file__, "-q"]))

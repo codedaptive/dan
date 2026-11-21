@@ -64,17 +64,15 @@ def write_rounds(team):
     }))
 
 
-def test_findings_count_counts_both_rounds(team):
+@pytest.mark.parametrize("options, count, check_total", [
+    ([], 3, True),
+    (["--zone", "cli"], 2, False),
+    (["--until", "2026-11-16T09:30:00-06:00"], 2, False),
+    (["--zone", "cli", "--until", "2026-11-16T09:30:00-06:00"], 2, True),
+], ids=["all", "zone", "until", "zone-and-until"])
+def test_findings_count_rounds(team, options, count, check_total):
     write_rounds(team)
-    result = cli(team, "findings-count", "--json")
-    assert result["sent_back"] == 3
-    assert result["total"] == 3
-
-
-def test_findings_count_filters_each_round_by_zone_and_time(team):
-    write_rounds(team)
-    assert cli(team, "findings-count", "--json", "--zone", "cli")["sent_back"] == 2
-    assert cli(team, "findings-count", "--json", "--until", "2026-11-16T09:30:00-06:00")["sent_back"] == 2
-    result = cli(team, "findings-count", "--json", "--zone", "cli", "--until", "2026-11-16T09:30:00-06:00")
-    assert result["sent_back"] == 2
-    assert result["total"] == 2
+    result = cli(team, "findings-count", "--json", *options)
+    assert result["sent_back"] == count
+    if check_total:
+        assert result["total"] == count

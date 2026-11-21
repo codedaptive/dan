@@ -27,6 +27,6 @@ finally:
     ({"CODETEAM_KINDS_BY_NAME": "true"}, None),
     ({"CODETEAM_KINDS_BY_NAME": "11"}, None),
     ({"KINDS_BY_NAME": "1"}, None),
-])
+], ids=["one", "space-padded", "newline-padded", "missing", "empty", "zero", "yes", "true", "eleven", "wrong-key"])
 def test_only_exactly_one_after_strip_turns_kinds_on(environ, expected):
     assert module.kinds_mode(environ) == expected

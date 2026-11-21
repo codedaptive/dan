@@ -273,18 +273,24 @@ def test_folder_remove_calls_jj_from_repo_and_retires_record():
         assert not team.wo_file("w").exists()
 
 
-def test_folder_remove_refuses_queued_record():
+@pytest.mark.parametrize("state", ["queued", "untracked", "sparse-change", "first-status-line", "missing", "no-workspace"],
+                         ids=["queued", "untracked", "sparse-change", "first-status-line", "missing", "no-workspace"])
+def test_folder_remove_refuses_record(state):
     with fixture() as (team, calls):
-        folder_record(team)
-        (team.dir / "queue" / "001.json").write_text(json.dumps({"wo": "other", "wos": ["other", "w"]}))
-        refuse(lambda: remove(team))
-        assert calls == [] and team.wo_file("w").exists()
-
-
-def test_folder_remove_refuses_untracked_changes():
-    with fixture() as (team, calls):
-        rec = folder_record(team)
-        (Path(rec["tree"]) / "untracked").write_text("work")
+        if state == "sparse-change":
+            rec = sparse_record(team)
+        else:
+            rec = folder_record(team, folder_exists=state != "missing", workspace=state != "no-workspace")
+        if state == "queued":
+            (team.dir / "queue" / "001.json").write_text(json.dumps({"wo": "other", "wos": ["other", "w"]}))
+        elif state == "untracked":
+            (Path(rec["tree"]) / "untracked").write_text("work")
+        elif state in ("sparse-change", "first-status-line"):
+            if state == "first-status-line":
+                # The porcelain line " M app/a.txt" starts with a space; it must be read unstripped.
+                rec["paths"] = ["app"]
+                team.save_wo(rec)
+            (Path(rec["tree"]) / "app" / "a.txt").write_text("work\n")
         refuse(lambda: remove(team))
         assert calls == [] and team.wo_file("w").exists()
 
@@ -307,44 +313,12 @@ def test_folder_remove_ignores_files_outside_the_sparse_paths():
         assert not team.wo_file("w").exists()
 
 
-def test_folder_remove_refuses_a_change_inside_the_sparse_paths():
+@pytest.mark.parametrize("state", ["dirty", "missing"], ids=["dirty", "missing"])
+def test_folder_remove_force_accepts_folder(state):
     with fixture() as (team, calls):
-        rec = sparse_record(team)
-        (Path(rec["tree"]) / "app" / "a.txt").write_text("work\n")
-        refuse(lambda: remove(team))
-        assert calls == [] and team.wo_file("w").exists()
-
-
-def test_folder_remove_refuses_when_the_only_change_is_the_first_status_line():
-    # The porcelain line " M app/a.txt" starts with a space; it must be read unstripped.
-    with fixture() as (team, calls):
-        rec = folder_record(team)
-        rec["paths"] = ["app"]
-        team.save_wo(rec)
-        (Path(rec["tree"]) / "app" / "a.txt").write_text("work\n")
-        refuse(lambda: remove(team))
-        assert calls == [] and team.wo_file("w").exists()
-
-
-def test_folder_remove_force_accepts_dirty_folder():
-    with fixture() as (team, calls):
-        rec = folder_record(team)
-        (Path(rec["tree"]) / "untracked").write_text("work")
-        remove(team, force=True)
-        assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
-        assert not team.wo_file("w").exists()
-
-
-def test_folder_remove_refuses_missing_folder_without_force():
-    with fixture() as (team, calls):
-        folder_record(team, folder_exists=False)
-        refuse(lambda: remove(team))
-        assert calls == [] and team.wo_file("w").exists()
-
-
-def test_folder_remove_force_accepts_missing_folder():
-    with fixture() as (team, calls):
-        folder_record(team, folder_exists=False)
+        rec = folder_record(team, folder_exists=state != "missing")
+        if state == "dirty":
+            (Path(rec["tree"]) / "untracked").write_text("work")
         remove(team, force=True)
         assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
         assert not team.wo_file("w").exists()
@@ -355,13 +329,6 @@ def test_folder_remove_refuses_when_v55_is_off():
         folder_record(team)
         refuse(lambda: remove(team))
         assert calls == [] and not (team.dir / "jj-config.toml").exists()
-
-
-def test_folder_remove_refuses_a_record_without_workspace():
-    with fixture() as (team, calls):
-        folder_record(team, workspace=False)
-        refuse(lambda: remove(team))
-        assert calls == [] and team.wo_file("w").exists()
 
 
 def test_wo_retire_refuses_workspace_record_and_names_folder_remove(capsys):

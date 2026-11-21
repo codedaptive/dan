@@ -15,6 +15,8 @@ the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
 execs its tool.
 
+The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file.
+
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job).
 - **Team guarantee** (decision 555 in v2/DECISIONS.md): ahead of the classes, a team with a startable job waiting and

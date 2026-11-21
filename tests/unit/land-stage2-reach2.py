@@ -91,12 +91,27 @@ def integration_steps(selector, recheck):
         return batches[-1][1]
 
 
-def test_check_integration_defers_selector_steps_to_landing():
-    assert integration_steps("rit_", False) == []
+def test_check_integration_defers_steps_to_landing():
+    failures = []
+    for selector in ("rit_", None):
+        result = integration_steps(selector, False)
+        if result != []:
+            failures.append((selector, result))
+        print(f"{'FAIL' if result != [] else 'PASS'} check_integration selector={selector!r}")
+    assert not failures, failures
 
 
-def test_recheck_selector_uses_rit_for_caller():
-    assert [name for name, _ in integration_steps("rit_", True)] == ["tests owner (owner/tests)", "rits caller (caller/tests)"]
+def test_recheck_selector_steps():
+    failures = []
+    for selector, expected in (
+        ("rit_", ["tests owner (owner/tests)", "rits caller (caller/tests)"]),
+        (None, ["tests owner (owner/tests)", "tests caller (caller/tests)"]),
+    ):
+        result = [name for name, _ in integration_steps(selector, True)]
+        if result != expected:
+            failures.append((selector, result, expected))
+        print(f"{'FAIL' if result != expected else 'PASS'} recheck selector={selector!r}")
+    assert not failures, failures
 
 
 def test_selector_without_files_keeps_every_zit():
@@ -110,14 +125,6 @@ def test_selector_without_files_keeps_every_zit():
             patch.object(cl, "rit_roots", side_effect=lambda tree, roots, selector: roots):
         _, steps = cl.recheck_steps(tm, Path("/tree"), ["A", "B"], [])
     assert [name for name, _ in steps] == ["tests A (A/tests)", "tests B (B/tests)"]
-
-
-def test_check_integration_defers_unselected_zits_to_landing():
-    assert integration_steps(None, False) == []
-
-
-def test_recheck_no_selector_keeps_zits():
-    assert [name for name, _ in integration_steps(None, True)] == ["tests owner (owner/tests)", "tests caller (caller/tests)"]
 
 
 def test_repo_integration_steps_narrows_scripts():

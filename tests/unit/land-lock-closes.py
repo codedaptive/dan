@@ -6,10 +6,10 @@ import fcntl
 import importlib.machinery
 import importlib.util
 import sys
-import tempfile
-import unittest
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 HOME = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
@@ -29,28 +29,19 @@ def free(path: Path) -> bool:
         return True
 
 
-class LockTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.team = SimpleNamespace(dir=Path(self.tmp.name))
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_the_block_holds_the_lock_and_its_end_closes_the_file_and_frees_the_lock(self):
-        with cl.Lock(self.team) as held:
-            self.assertFalse(free(self.team.dir / "lock"))
-        self.assertTrue(held.f.closed)
-        self.assertTrue(free(self.team.dir / "lock"))
-
-    def test_a_block_that_raises_still_closes_the_file_and_frees_the_lock(self):
-        with self.assertRaises(RuntimeError):
-            with cl.Lock(self.team) as held:
+@pytest.mark.parametrize("raises", [False, True], ids=["normal", "exception"])
+def test_lock_closes(tmp_path, raises):
+    team = SimpleNamespace(dir=tmp_path)
+    if raises:
+        with pytest.raises(RuntimeError):
+            with cl.Lock(team) as held:
                 raise RuntimeError("boom")
-        self.assertTrue(held.f.closed)
-        self.assertTrue(free(self.team.dir / "lock"))
+    else:
+        with cl.Lock(team) as held:
+            assert not free(team.dir / "lock")
+    assert held.f.closed
+    assert free(team.dir / "lock")
 
 
 if __name__ == "__main__":
-    result = unittest.main(exit=False).result
-    sys.exit(0 if result.wasSuccessful() else 1)
+    sys.exit(pytest.main([__file__, "-q"]))

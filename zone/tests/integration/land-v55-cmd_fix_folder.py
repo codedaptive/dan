@@ -123,17 +123,14 @@ def test_resolution_errors_are_contextual_without_creating_exchange(unit, capsys
     unit.fix.assert_not_called()
 
 
-def test_old_commit_prints_exact_review_warning(unit, capsys):
-    call(unit, "bbbbbbbb")
-    lines = expected_lines(unit.parent / NAME)
-    lines.insert(4, f"bbbbbbbb is not the change's current commit; the folder is on {COMMIT}: review it again before approving")
-    assert capsys.readouterr().out.splitlines() == lines
-
-
-@pytest.mark.parametrize("revision", ["ytqvnllt", "aaaaaaaa"])
-def test_current_change_or_commit_prefix_has_no_warning(unit, capsys, revision):
+@pytest.mark.parametrize("revision, old", [("bbbbbbbb", True), ("ytqvnllt", False), ("aaaaaaaa", False)],
+                         ids=["old-commit", "current-change", "current-commit"])
+def test_fix_folder_revision_output(unit, capsys, revision, old):
     call(unit, revision)
-    assert capsys.readouterr().out.splitlines() == expected_lines(unit.parent / NAME)
+    lines = expected_lines(unit.parent / NAME)
+    if old:
+        lines.insert(4, f"bbbbbbbb is not the change's current commit; the folder is on {COMMIT}: review it again before approving")
+    assert capsys.readouterr().out.splitlines() == lines
 
 
 if __name__ == "__main__":

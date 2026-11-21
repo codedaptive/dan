@@ -1,5 +1,4 @@
 import sys
-from datetime import date, datetime, timezone
 from importlib import import_module
 from pathlib import Path
 
@@ -8,12 +7,23 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.read_savings import read_savings
 
+# A good line after each bad one: a bad line is skipped without losing the next.
+GOOD = b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'
+GOOD_RECORD = {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}
+GOOD_2026 = b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n'
+GOOD_2026_RECORD = {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}
+
 
 def put(root, tool, content):
     path = root / tool / "savings.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
     return path
+
+
+def at(time, folder, output_tokens, baseline_tokens=10):
+    return ('{"time":"' + time + '","folder":"' + folder + '","output_tokens":' + str(output_tokens)
+            + ',"baseline_tokens":' + str(baseline_tokens) + '}\n').encode()
 
 
 def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
@@ -30,7 +40,7 @@ def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
 
 
-@pytest.mark.parametrize("bad", [
+BAD_LINES = [
     b'not json', b'[]', b'null',
     b'{"time":"1970-01-01T00:00:01Z","folder":"/a","baseline_tokens":10}',
     b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2}',
@@ -47,15 +57,72 @@ def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
     b'{"time":"1970-01-01T00:00:01Z","folder":"","output_tokens":2,"baseline_tokens":10}',
     b'{"time":"1970-01-01T00:00:01Z","folder":3,"output_tokens":2,"baseline_tokens":10}',
     b'\xff',
-])
-def test_bad_line_is_skipped_without_losing_next_line(tmp_path, bad):
-    put(tmp_path, "tessera", bad + b'\n{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}]
+]
+# Times that are not RFC 3339 UTC in the extended form, or not a real calendar time, or not ASCII digits.
+BAD_TIMES = {
+    "minus_zero": "2026-11-20T12:00:00-00:00", "basic_offset": "2026-11-20T12:00:00+0000",
+    "basic_form": "20261120T120000Z", "plus_one": "2026-11-20T12:00:00+01:00", "second_60": "2026-11-20T12:00:60Z",
+    "second_61": "2026-11-20T23:59:61Z",
+    "non_ascii_year": "٢٠٢٦-11-20T12:00:00Z", "non_ascii_month": "2026-١١-20T12:00:00Z",
+    "non_ascii_day": "2026-11-٢٠T12:00:00Z", "non_ascii_hour": "2026-11-20T١٢:00:00Z",
+    "non_ascii_minute": "2026-11-20T12:٠٠:00Z", "non_ascii_second": "2026-11-20T12:00:٠٠Z",
+    "non_ascii_fraction": "2026-11-20T12:00:00.٥Z", "month_out_of_range": "2026-13-20T12:00:00Z",
+}
+# RFC 3339 UTC spellings that are accepted, with the epoch each gives.
+GOOD_TIMES = {
+    "lowercase_t": ("2026-11-20t12:00:00Z", 1795176000.0),
+    "space_separator": ("2026-11-20 12:00:00Z", 1795176000.0),
+    "lowercase_z": ("2026-11-20T12:00:00z", 1795176000.0),
+    "lowercase_t_and_z": ("2026-11-20t12:00:00z", 1795176000.0),
+    "space_plus_zero": ("2026-11-20 12:00:00+00:00", 1795176000.0),
+    "fraction": ("2026-11-20T12:00:00.25Z", 1795176000.25),
+    "leap_second": ("2026-11-20T23:59:60Z", 1795219199.0),
+    "fractional_leap_second": ("2026-11-20T23:59:60.5Z", 1795219199.5),
+    # Truncated to microseconds, so it stays on 2026-11-20.
+    "fraction_beyond_microseconds_at_day_end": ("2026-11-20T23:59:59.9999999Z", 1795219199.999999),
+}
+
+ROWS = [
+    *(pytest.param({"tessera": bad + b"\n" + GOOD}, [GOOD_RECORD], id=f"bad_line_{i}")
+      for i, bad in enumerate(BAD_LINES)),
+    *(pytest.param({"tessera": at(time, "/bad", 1) + GOOD_2026}, [GOOD_2026_RECORD], id=f"bad_time_{name}")
+      for name, time in BAD_TIMES.items()),
+    *(pytest.param({"tessera": at(time, "/accepted", 1) + GOOD_2026},
+                   [{"tool": "ts", "time": epoch, "folder": "/accepted", "saving": 9}, GOOD_2026_RECORD],
+                   id=f"good_time_{name}")
+      for name, (time, epoch) in GOOD_TIMES.items()),
+    pytest.param({"tessera": at("1970-01-01T00:00:01Z", "~/x", 1) + at("1970-01-01T00:00:02Z", "rel/x", 1)
+                  + at("1970-01-01T00:00:03Z", "/x", 1)},
+                 [{"tool": "ts", "time": 3.0, "folder": "/x", "saving": 9}], id="folder_must_be_absolute"),
+    pytest.param({"tessera": at("1970-01-01T00:00:01Z", "/x", "1500.0", 2000) + at("1970-01-01T00:00:02Z", "/x", 1, 12.5)
+                  + at("1970-01-01T00:00:03Z", "/x", 12.5, 20) + at("1970-01-01T00:00:04Z", "/x", 1, "1500.0")
+                  + at("1970-01-01T00:00:05Z", "/x", 1)},
+                 [{"tool": "ts", "time": 5.0, "folder": "/x", "saving": 9}], id="float_tokens_even_integral"),
+    pytest.param({"tessera": at("1970-01-01T01:00:01+01:00", "/x", 1) + at("1970-01-01T00:00:02Z", "/x", 1)
+                  + at("1970-01-01T00:00:03+00:00", "/x", 2)},
+                 [{"tool": "ts", "time": 2.0, "folder": "/x", "saving": 9},
+                  {"tool": "ts", "time": 3.0, "folder": "/x", "saving": 8}], id="zero_offset_z_and_plus_zero"),
+    pytest.param({"tessera": b'{"time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'},
+                 [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}], id="fractional_seconds_with_z"),
+    pytest.param({"tessera": b""}, [], id="empty_file"),
+    pytest.param({"tessera": None, "mortar": GOOD}, [{"tool": "mr", "time": 1.0, "folder": "/a", "saving": 8}],
+                 id="unreadable_tool_file_does_not_hide_others"),
+]
+
+
+@pytest.mark.parametrize(("files", "want"), ROWS)
+def test_read_savings(tmp_path, files, want):
+    """files: tool folder -> savings.jsonl bytes; None puts a folder where the file should be."""
+    for tool, content in files.items():
+        if content is None:
+            (tmp_path / tool / "savings.jsonl").mkdir(parents=True)
+        else:
+            put(tmp_path, tool, content)
+    assert read_savings(tmp_path) == want
 
 
 def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):
-    put(tmp_path, "tessera", b'{"deep":true}\n'
-        b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
+    put(tmp_path, "tessera", b'{"deep":true}\n' + GOOD)
     module = import_module("codeteam2.deck.read_savings")
     original = module.json.loads
 
@@ -65,106 +132,4 @@ def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):
         return original(line, *args, **kwargs)
 
     monkeypatch.setattr(module.json, "loads", loads)
-    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}]
-
-
-def test_folder_must_be_an_absolute_path(tmp_path):
-    put(tmp_path, "tessera", b'{"time":"1970-01-01T00:00:01Z","folder":"~/x","output_tokens":1,"baseline_tokens":10}\n'
-        b'{"time":"1970-01-01T00:00:02Z","folder":"rel/x","output_tokens":1,"baseline_tokens":10}\n'
-        b'{"time":"1970-01-01T00:00:03Z","folder":"/x","output_tokens":1,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [{"tool": "ts", "time": 3.0, "folder": "/x", "saving": 9}]
-
-
-def test_float_tokens_are_bad_lines_even_when_integral(tmp_path):
-    put(tmp_path, "tessera", b'{"time":"1970-01-01T00:00:01Z","folder":"/x","output_tokens":1500.0,"baseline_tokens":2000}\n'
-        b'{"time":"1970-01-01T00:00:02Z","folder":"/x","output_tokens":1,"baseline_tokens":12.5}\n'
-        b'{"time":"1970-01-01T00:00:03Z","folder":"/x","output_tokens":12.5,"baseline_tokens":20}\n'
-        b'{"time":"1970-01-01T00:00:04Z","folder":"/x","output_tokens":1,"baseline_tokens":1500.0}\n'
-        b'{"time":"1970-01-01T00:00:05Z","folder":"/x","output_tokens":1,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [{"tool": "ts", "time": 5.0, "folder": "/x", "saving": 9}]
-
-
-def test_time_requires_zero_offset_and_accepts_z_and_plus_zero(tmp_path):
-    put(tmp_path, "tessera", b'{"time":"1970-01-01T01:00:01+01:00","folder":"/x","output_tokens":1,"baseline_tokens":10}\n'
-        b'{"time":"1970-01-01T00:00:02Z","folder":"/x","output_tokens":1,"baseline_tokens":10}\n'
-        b'{"time":"1970-01-01T00:00:03+00:00","folder":"/x","output_tokens":2,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [
-        {"tool": "ts", "time": 2.0, "folder": "/x", "saving": 9},
-        {"tool": "ts", "time": 3.0, "folder": "/x", "saving": 8},
-    ]
-
-
-@pytest.mark.parametrize("bad_time", [
-    "2026-11-20T12:00:00-00:00",
-    "2026-11-20T12:00:00+0000",
-    "20261120T120000Z",
-    "2026-11-20T12:00:00+01:00",
-    "2026-11-20T12:00:60Z",
-    "2026-11-20T23:59:61Z",
-])
-def test_non_extended_utc_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
-    bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
-    put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
-
-
-@pytest.mark.parametrize(("time", "epoch"), [
-    pytest.param("2026-11-20t12:00:00Z", 1795176000.0, id="lowercase_t"),
-    pytest.param("2026-11-20 12:00:00Z", 1795176000.0, id="space_separator"),
-    pytest.param("2026-11-20T12:00:00z", 1795176000.0, id="lowercase_z"),
-    pytest.param("2026-11-20t12:00:00z", 1795176000.0, id="lowercase_t_and_z"),
-    pytest.param("2026-11-20 12:00:00+00:00", 1795176000.0, id="space_plus_zero"),
-    pytest.param("2026-11-20T12:00:00.25Z", 1795176000.25, id="fraction"),
-    pytest.param("2026-11-20T23:59:60Z", 1795219199.0, id="leap_second"),
-    pytest.param("2026-11-20T23:59:60.5Z", 1795219199.5, id="fractional_leap_second"),
-])
-def test_rfc3339_utc_spelling_is_accepted_without_losing_next_line(tmp_path, time, epoch):
-    first = ('{"time":"' + time + '","folder":"/accepted","output_tokens":1,"baseline_tokens":10}\n').encode()
-    put(tmp_path, "tessera", first + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [
-        {"tool": "ts", "time": epoch, "folder": "/accepted", "saving": 9},
-        {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8},
-    ]
-
-
-@pytest.mark.parametrize("bad_time", [
-    "٢٠٢٦-11-20T12:00:00Z",
-    "2026-١١-20T12:00:00Z",
-    "2026-11-٢٠T12:00:00Z",
-    "2026-11-20T١٢:00:00Z",
-    "2026-11-20T12:٠٠:00Z",
-    "2026-11-20T12:00:٠٠Z",
-    "2026-11-20T12:00:00.٥Z",
-    "2026-13-20T12:00:00Z",
-], ids=["non_ascii_year", "non_ascii_month", "non_ascii_day", "non_ascii_hour",
-        "non_ascii_minute", "non_ascii_second", "non_ascii_fraction", "month_out_of_range"])
-def test_invalid_calendar_or_non_ascii_time_is_skipped_without_losing_next_line(tmp_path, bad_time):
-    bad = ('{"time":"' + bad_time + '","folder":"/bad","output_tokens":1,"baseline_tokens":10}\n').encode()
-    put(tmp_path, "tessera", bad + b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}]
-
-
-def test_fraction_beyond_microseconds_is_truncated_at_day_end(tmp_path):
-    put(tmp_path, "tessera", b'{"time":"2026-11-20T23:59:59.9999999Z","folder":"/first","output_tokens":1,"baseline_tokens":10}\n'
-        b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n')
-    records = read_savings(tmp_path)
-    assert len(records) == 2
-    assert records[1] == {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}
-    assert records[0] == {"tool": "ts", "time": 1795219199.999999, "folder": "/first", "saving": 9}
-    assert datetime.fromtimestamp(records[0]["time"], timezone.utc).date() == date(2026, 11, 20)
-
-
-def test_fractional_seconds_with_z_are_accepted(tmp_path):
-    put(tmp_path, "tessera", b'{"time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}]
-
-
-def test_missing_and_empty_files_give_no_records(tmp_path):
-    put(tmp_path, "tessera", b'')
-    assert read_savings(tmp_path) == []
-
-
-def test_unreadable_tool_file_does_not_hide_other_tools(tmp_path):
-    (tmp_path / "tessera" / "savings.jsonl").mkdir(parents=True)
-    put(tmp_path, "mortar", b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n')
-    assert read_savings(tmp_path) == [{"tool": "mr", "time": 1.0, "folder": "/a", "saving": 8}]
+    assert read_savings(tmp_path) == [GOOD_RECORD]

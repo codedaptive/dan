@@ -46,33 +46,36 @@ Real entry.
 """
 
 
-def test_the_heading_inside_a_code_block_is_not_the_section():
-    rest, section = cl.take_changelog_section(FENCED)
-    assert section == "### 4.3.0 -- 2026-11-10\n\nReal entry."
-    assert "## 4.2 Levels" in rest and "## 4.3 Stamps" in rest and "Text of 4.3." in rest
-    assert "```markdown\n## Changelog\n\n### 1.0.0" in rest
-    assert rest.rstrip().endswith("Text of 4.3.")
-
-
-def test_a_section_followed_by_another_keeps_the_later_one():
-    rest, section = cl.take_changelog_section("# D\n\n## Changelog\n\n- one\n\n## Notes\n\nkept\n")
-    assert section == "- one"
-    assert rest == "# D\n\n## Notes\n\nkept\n"
-
-
-def test_only_a_fenced_heading_means_no_section():
-    text = "# D\n\n~~~\n## Changelog\n~~~\n\nbody\n"
-    assert cl.take_changelog_section(text) == (text, "")
-
-
-def test_a_longer_fence_closes_only_on_its_own_length():
-    text = "# D\n\n````\n```\n## Changelog\n```\n````\n\n## Changelog\n\n- real\n"
-    rest, section = cl.take_changelog_section(text)
-    assert section == "- real" and "````\n```\n## Changelog" in rest
-
-
-def test_no_section_leaves_the_text_alone():
-    assert cl.take_changelog_section("# D\n\nbody\n") == ("# D\n\nbody\n", "")
+def test_take_changelog_section():
+    fenced_only = "# D\n\n~~~\n## Changelog\n~~~\n\nbody\n"
+    no_section = "# D\n\nbody\n"
+    cases = [
+        ("fenced_example", FENCED, "### 4.3.0 -- 2026-11-10\n\nReal entry.", None,
+         ("## 4.2 Levels", "## 4.3 Stamps", "Text of 4.3.", "```markdown\n## Changelog\n\n### 1.0.0"), "Text of 4.3."),
+        ("later_section", "# D\n\n## Changelog\n\n- one\n\n## Notes\n\nkept\n", "- one",
+         "# D\n\n## Notes\n\nkept\n", (), None),
+        ("fenced_only", fenced_only, "", fenced_only, (), None),
+        ("longer_fence", "# D\n\n````\n```\n## Changelog\n```\n````\n\n## Changelog\n\n- real\n",
+         "- real", None, ("````\n```\n## Changelog",), None),
+        ("no_section", no_section, "", no_section, (), None),
+    ]
+    failed = []
+    for name, text, expected, exact_rest, fragments, ending in cases:
+        try:
+            rest, section = cl.take_changelog_section(text)
+            assert section == expected
+            if exact_rest is not None:
+                assert rest == exact_rest
+            for fragment in fragments:
+                assert fragment in rest
+            if ending is not None:
+                assert rest.rstrip().endswith(ending)
+        except Exception as exc:
+            failed.append(name)
+            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {name}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 if __name__ == "__main__":

@@ -94,47 +94,23 @@ def test_requires_v55_before_any_git(unit, capsys):
     assert not unit.state.events
 
 
-def test_invalid_branch_refused_before_fetch(unit, capsys):
-    unit.args.branch = "bad..branch"
-    unit.state.invalid = True
-    assert_refused(unit, capsys, "not a branch name")
-
-
-def test_base_refused_before_branch_keep_check(unit, capsys):
-    unit.args.branch = "develop"
-    assert_refused(unit, capsys, "is the base")
-
-
-def test_unlisted_branch_refused_before_fetch(unit, capsys):
-    unit.args.branch = "feature"
-    assert_refused(unit, capsys, "not in branch_keep")
-
-
-def test_guarded_kept_branch_refused_before_fetch(unit, capsys):
-    unit.args.branch = "integration"
-    assert_refused(unit, capsys, "guarded")
-
-
-def test_checked_out_branch_refused_under_lock_before_fetch(unit, capsys):
-    unit.state.checked_out = True
-    assert_refused(unit, capsys, "checked out")
-    assert ("lock",) in unit.state.events
-
-
-def test_symbolic_kept_branch_refused_under_lock_before_fetch(unit, capsys):
-    unit.state.symbolic = True
-    assert_refused(unit, capsys, "is a symbolic ref to refs/heads/develop")
-    assert ("lock",) in unit.state.events
-
-
-def test_missing_local_branch_refused_after_fetch(unit, capsys):
-    unit.state.missing = True
-    assert_refused(unit, capsys, "no local", fetch=True)
-
-
-def test_non_fast_forward_refused_after_fetch(unit, capsys):
-    unit.state.diverged = True
-    assert_refused(unit, capsys, "not a fast-forward", fetch=True)
+@pytest.mark.parametrize("branch, state, message, fetch, locked", [
+    pytest.param("bad..branch", "invalid", "not a branch name", False, False, id="invalid"),
+    pytest.param("develop", None, "is the base", False, False, id="base"),
+    pytest.param("feature", None, "not in branch_keep", False, False, id="unlisted"),
+    pytest.param("integration", None, "guarded", False, False, id="guarded"),
+    pytest.param("release", "checked_out", "checked out", False, True, id="checked-out"),
+    pytest.param("release", "symbolic", "is a symbolic ref to refs/heads/develop", False, True, id="symbolic"),
+    pytest.param("release", "missing", "no local", True, False, id="missing"),
+    pytest.param("release", "diverged", "not a fast-forward", True, False, id="diverged"),
+])
+def test_keep_sync_refusals(unit, capsys, branch, state, message, fetch, locked):
+    unit.args.branch = branch
+    if state:
+        setattr(unit.state, state, True)
+    assert_refused(unit, capsys, message, fetch=fetch)
+    if locked:
+        assert ("lock",) in unit.state.events
 
 
 def test_fetch_failure_exits_one_without_hook_or_move(unit, capsys):

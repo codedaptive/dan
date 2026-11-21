@@ -11,7 +11,7 @@ from .squash_held import squash_held
 
 class _Team(Protocol):
     """What this function reads of v1's Team (the `team.t` that patrol.findings passes). A Protocol because v1 is
-    bin/codeteam loaded at runtime (team.py), so `v1.Team` cannot be imported for typing.
+    bin/codeteam loaded at runtime (team/load_v1.py), so `v1.Team` cannot be imported for typing.
     """
 
     @property

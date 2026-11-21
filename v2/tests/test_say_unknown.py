@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.say_unknown import unknown_names  # noqa: E402
 
@@ -27,31 +29,16 @@ def no_other_team(_name):
     return False
 
 
-def test_a_name_no_session_has_that_falls_back_to_the_sender_is_unknown():
-    assert unknown_names(FakeTeam(), ["Orc-Codeteam-jj"], ORC, "general", no_other_team) == ["Orc-Codeteam-jj"]
-
-
-def test_only_the_unknown_names_of_a_list_are_returned_in_order():
-    names = ["Kong", "Designer-Codeteam", "Orc-Codeteam-jj"]
-    assert unknown_names(FakeTeam(), names, ORC, "general", no_other_team) == ["Designer-Codeteam", "Orc-Codeteam-jj"]
-
-
-def test_codeteam_the_creator_the_user_and_another_teams_orchestrator_are_not_unknown():
-    names = ["codeteam", "creator", "Creator", "Bob", "Orc-Moot"]
-    assert unknown_names(FakeTeam(), names, ORC, "general", lambda n: n == "Orc-Moot") == []
-
-
-def test_a_name_that_falls_back_to_someone_else_is_not_unknown():
-    # From Kong, an unknown name falls back to the orchestrator, who reads it: delivered, as before.
-    assert unknown_names(FakeTeam(), ["Orc-Codeteam-jj"], KONG, "general", no_other_team) == []
-    # On a lane's channel the fallback is the lane, not the sending orchestrator.
-    assert unknown_names(FakeTeam(), ["Orc-Codeteam-jj"], ORC, "v2", no_other_team) == []
-
-
-def test_a_sender_that_is_no_session_has_no_unknown_names():
-    assert unknown_names(FakeTeam(), ["Orc-Codeteam-jj"], None, "general", no_other_team) == []
-
-
-def test_the_sender_named_by_its_own_name_is_not_unknown():
-    # A session messaging itself by name is skipped by say's never-the-sender rule, not refused here.
-    assert unknown_names(FakeTeam(), ["Orc-Codeteam"], ORC, "general", no_other_team) == []
+@pytest.mark.parametrize("names, sender, channel, other_team, expected", [
+    pytest.param(["Orc-Codeteam-jj"], ORC, "general", no_other_team, ["Orc-Codeteam-jj"], id="fallback-to-sender"),
+    pytest.param(["Kong", "Designer-Codeteam", "Orc-Codeteam-jj"], ORC, "general", no_other_team,
+                 ["Designer-Codeteam", "Orc-Codeteam-jj"], id="unknown-in-order"),
+    pytest.param(["codeteam", "creator", "Creator", "Bob", "Orc-Moot"], ORC, "general",
+                 lambda n: n == "Orc-Moot", [], id="special-recipients"),
+    pytest.param(["Orc-Codeteam-jj"], KONG, "general", no_other_team, [], id="fallback-to-orc"),
+    pytest.param(["Orc-Codeteam-jj"], ORC, "v2", no_other_team, [], id="fallback-to-lane"),
+    pytest.param(["Orc-Codeteam-jj"], None, "general", no_other_team, [], id="no-sender"),
+    pytest.param(["Orc-Codeteam"], ORC, "general", no_other_team, [], id="sender-by-name"),
+])
+def test_unknown_names(names, sender, channel, other_team, expected):
+    assert unknown_names(FakeTeam(), names, sender, channel, other_team) == expected

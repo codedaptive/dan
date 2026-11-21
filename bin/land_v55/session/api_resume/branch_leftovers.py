@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
+
+
+def branch_leftovers(t, team):
+    """(here not allowed, GitHub not allowed, allowed but not mirrored, the three counts, backup behind) for
+    branch-audit and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
+    (S-23), so their refs/heads copies are leftovers, and so is a backup whose branch is gone here (listed as
+    refs/backup/<branch>); the base, branch_keep and allow-glob names stay on refs/heads and are compared there, and
+    their backups are never leftovers. Backup behind lists the allowed branches whose GitHub copy differs only because
+    it is an ancestor of the local tip (v55_mirror's behind): the next push catches them up, so they are not in the
+    not-mirrored list. Without v55 it is always empty."""
+    repo = str(t.repo)
+    def lines(*a):
+        r = host.subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
+        return [l for l in r.stdout.splitlines() if l]
+    keep = host.kept_branches(t, team)
+    allow = ["pin/*", *t.m.get("branch_allow", [])]
+    checked_out, local, remote = host.branch_refs(lines)
+    if getattr(t, "root", None):
+        # An open work order's tree that the landing tool has detached for a set's check is still its work in progress
+        # (Orc-Tessera #4346, D482).
+        if str(host.TOOL_DIR / "share") not in host.sys.path:     # once: the loop calls this on every patrol
+            host.sys.path.insert(0, str(host.TOOL_DIR / "share"))
+        from codeteam_detached_wo_branches import detached_wo_branches
+        checked_out |= detached_wo_branches(host.Path(t.root) / "land" / "wo", lines("worktree", "list", "--porcelain"))
+
+    def ok(b):
+        return b in keep or b in checked_out or any(host.fnmatch.fnmatch(b, g) for g in allow)
+    extra_local = host.local_leftovers(t, local, ok)
+    # The mirror rule follows the manifest's flag alone; v5.5's backup copies branches to refs/backup/<branch> (S-23).
+    if host.land_v55(t):
+        mirror, extra_remote, behind = host.v55_mirror(t, remote, local, allow, lines)
+    else:
+        mirror = remote.get
+        extra_remote = sorted(b for b in remote if not ok(b))
+        behind = lambda b, sha: False
+    differs = sorted(b for b in local if ok(b) and b not in checked_out - keep and mirror(b) != local[b])
+    backup_behind = [b for b in differs if behind(b, local[b])]
+    unmirrored = [b for b in differs if b not in backup_behind]
+    return (extra_local, extra_remote, unmirrored, len(local), len(remote), sum(1 for b in local if ok(b)),
+            backup_behind)

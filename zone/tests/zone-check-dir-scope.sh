@@ -102,17 +102,18 @@ else bad '6 make fallback keeps check goal and DIR environment' "exit=$rc, log=$
 clear_guard
 export ZONE_CHECK_CMD="$HERE/bin/py-syntax-check"
 guard_out=$(/opt/homebrew/bin/python3 - "$HERE/bin/zone-tool" "$R" <<'PY'
-import importlib.machinery, importlib.util, os, sys
+import os, sys
 from pathlib import Path
-loader = importlib.machinery.SourceFileLoader('zt', sys.argv[1])
-spec = importlib.util.spec_from_loader('zt', loader)
-zt = importlib.util.module_from_spec(spec)
-loader.exec_module(zt)
+repo = Path(sys.argv[1]).resolve().parents[1]
+sys.path[:0] = [str(repo / 'share'), str(repo / 'zone')]
+from zone_tool.code_hash import code_hash
+from zone_tool.guard_run import guard_run
+from zone_tool.snapshot import snapshot
 root = Path(sys.argv[2])
 os.chdir(root)
-h = zt.code_hash(root, None, zt.snapshot(root))
-a = zt.guard_run(root, 'one a', h, False)
-b = zt.guard_run(root, 'one b', h, False)
+h = code_hash(root, None, snapshot(root))
+a = guard_run(root, 'one a', h, False)
+b = guard_run(root, 'one b', h, False)
 print('guard-a=' + ('PASS' if a is None else 'FAIL'))
 print('guard-b=' + ('PASS' if b and 'REFUSED' in b and 'b/bad.py' in b else 'FAIL'))
 PY

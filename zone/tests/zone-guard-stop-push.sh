@@ -1,5 +1,5 @@
 #!/bin/bash
-# zone/tests/zone-guard-stop-push.sh: the zone guard's stop hook (zone-guard.py mode_stop, step 2)
+# zone/tests/zone-guard-stop-push.sh: the zone guard's stop hook (zone_guard/mode_stop.py, step 2)
 # counts a turn as pushed only when a Bash command RUNS a push (REQUEST #939, stop-push-match). Before
 # the change it matched the words `git push`, `push-up` and `zone-tool ledger close` anywhere in a
 # command, so a say line, a ledger row, a commit message, an echo, a grep or a heredoc that names

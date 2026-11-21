@@ -1,275 +1,149 @@
-"""The orc zone's git rm, mv, restore, checkout, clean, reset and stash under R-41 item 2.
-
-Each case here is refused or passed by orc_pathspec or git_top: the refusals of rm, mv,
-restore, checkout, clean, reset and stash, the pathspec-from-file top checks, the allowed cases whose
-pathspec is judged and holds no package, and the exclude pathspec that orc_pathspec skips. They run the real zone-guard.py with the real orc_pathspec.py, git_top.py and orc_* git helpers.
-The orc git cases that return before any orc_pathspec or git_top call, with those faked to fail on use, are in
-tests/runtime/integration/test_zone_guard_orc_packages.py.
-"""
-import importlib.util
-import io
+"""Orchestrator git commands against a real manifest and package."""
 import json
-import shutil
-import sys
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
 
-HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
-REASON = "FAKE-REASON `crates/cli` lane cli"
+HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.fixture
-def run_guard(tmp_path, monkeypatch, capsys):
+def team(tmp_path):
     home = tmp_path / "home"
-    repo = home / "devlop/team-product/wo/orc/request"
+    root = home / "devlop/team-product"
+    repo = root / "wo/orc/request"
     (repo / "crates/cli/src").mkdir(parents=True)
+    (repo / "crates/cli/Cargo.toml").touch()
     (repo / "docs").mkdir()
     (repo / ".git").mkdir()
-    share = tmp_path / "share"
-    hooks = share / "claude-hooks"
-    hooks.mkdir(parents=True)
-    ORC_HELPERS = ("orc_from_file.py", "orc_index_only.py", "orc_git_paths.py", "orc_stash_words.py",
-                   "orc_rewrites_worktree.py", "orc_judge_pathspec.py", "orc_judge_top.py",
-                   "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py", "orc_git_refusal.py")
-    for name in ("zone-guard.py", "zone_guard_absorb.py", "zone_guard_own_name.py", "orc_pathspec.py", "git_top.py",
-                 "make_dir_refusal.py", *ORC_HELPERS):
-        shutil.copyfile(HOOKS / name, hooks / name)
-    (share / "lane_own_owns.py").write_text(
-        "def lane_own_owns(*args, **kwargs):\n    raise AssertionError('unexpected lane_own_owns')\n"
-    )
-    (share / "lane_walls.py").write_text(
-        "OWNED_DOC_DIRS = ()\n"
-        "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"
-        "def refused_by(*args, **kwargs):\n    raise AssertionError('unexpected refused_by')\n"
-    )
-    (hooks / "orc_package_refusal.py").write_text(
-        "import json\nfrom pathlib import Path\n"
-        "def orc_package_refusal(path, manifest, codeteam_home):\n"
-        "    with (Path(__file__).parent / 'calls.jsonl').open('a') as f:\n"
-        "        f.write(json.dumps([str(path), str(manifest), str(codeteam_home)]) + chr(10))\n"
-        f"    if str(path) in ({str(repo.resolve())!r}, {str((repo / 'crates/cli').resolve())!r}) or '/crates/cli/' in str(path):\n"
-        "        return 'FAKE-REASON `crates/cli` lane cli'\n"
-        "    return None\n"
-    )
-    manifest = home / "devlop/team-product/team.toml"
-    ct_home = home / "devlop/codeteam"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("CODETEAM_HOME", str(ct_home))
-    monkeypatch.setenv("CODETEAM_SESSION", "orc")
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    monkeypatch.delenv("CODETEAM_SWT", raising=False)
-    monkeypatch.delenv("CODETEAM_ZONE", raising=False)
-    # A copy of sys.path, restored after each test, drops the share/ the guard appends. share/ is not prepended:
-    # the guard's own append must find lane_walls and lane_own_owns there.
-    monkeypatch.setattr(sys, "path", list(sys.path))
-    monkeypatch.syspath_prepend(str(hooks))
-    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_top",
-                   "orc_pathspec", "orc_from_file", "orc_index_only", "orc_git_paths", "orc_stash_words",
-                   "orc_rewrites_worktree", "orc_judge_pathspec", "orc_judge_top", "orc_judge_from_file",
-                   "orc_git_stash", "orc_git_worktree", "orc_git_refusal", "make_dir_refusal", "zone_guard_own_name"):
-        monkeypatch.delitem(sys.modules, module, raising=False)
-
-    def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):
-        monkeypatch.setenv("CODETEAM_SESSION", session)
-        if with_manifest:
-            monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-        else:
-            monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-        spec = importlib.util.spec_from_file_location("guard_orc_test", hooks / "zone-guard.py")
-        guard = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(guard)
-        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd or repo)}
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-        monkeypatch.setattr(sys, "argv", [str(hooks / "zone-guard.py"), "pretool"])
-        code = 0
-        try:
-            guard.main()
-        except SystemExit as exited:
-            code = exited.code
-        stderr = capsys.readouterr().err
-        log = home / ".claude/audit/hook-events.log"
-        assert not log.exists() or "error_fail_open" not in log.read_text()
-        return code, stderr
-
-    return run, repo, manifest, ct_home, hooks
+    # A second work order tree holding the same package, for the order of the tops git acts on.
+    (root / "wo/orc/other/crates/cli").mkdir(parents=True)
+    (root / "wo/orc/other/crates/cli/Cargo.toml").touch()
+    (root / "wo/orc/other/.git").mkdir()
+    (root / "team").mkdir()
+    (root / "team/team.json").write_text(json.dumps({"lanes": {"cli": {"path": "crates/cli"}}}))
+    manifest = root / "team.toml"
+    manifest.write_text(f"worktree_root = {json.dumps(str(root))}\nrepo = {json.dumps(str(repo))}\n")
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_SESSION": "orc", "CODETEAM_MANIFEST": str(manifest)})
+    return repo, env
 
 
-@pytest.mark.parametrize("command", [
-    "git rm crates/cli/src/main.rs",
-    "git mv crates/cli/src/main.rs crates/cli/src/b.rs",
+def _pretool(team, tmp_path, command, subdir):
+    """The hook's run on command from the row's folder: the repo (False), its docs (True), tmp_path
+    ("outside") or the named folder under the repo; {repo}, {tmp} and {other} name the trees."""
+    repo, env = team
+    cwd = tmp_path if subdir == "outside" else repo / subdir if isinstance(subdir, str) \
+        else repo / "docs" if subdir else repo
+    text = command.format(repo=repo, tmp=tmp_path, other=repo.parent / "other")
+    payload = {"tool_name": "Bash", "tool_input": {"command": text}, "cwd": str(cwd)}
+    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
+                            text=True, capture_output=True, env=env, check=False)
+    log = Path(env["HOME"]) / ".claude/audit/hook-events.log"
+    assert not log.exists() or "error_fail_open" not in log.read_text()
+    return result
+
+
+@pytest.mark.parametrize("command,subdir,existing,exit_code,token", [
+    ("git rm crates/cli/src/main.rs", False, False, 2, None),
+    ("git mv crates/cli/src/main.rs crates/cli/src/b.rs", False, False, 2, None),
+    ("git rm -r .", False, False, 2, None),
+    ("git rm -r :/", True, False, 2, None),
+    ('git rm ":(literal)crates/cli/src/main.rs"', False, False, 2, None),
+    ('git rm -r ":(glob)crates/cli/*"', False, False, 2, None),
+    ('git rm -r ":(top)"', True, False, 2, None),
+    ('git rm ":/crates/cli/src/main.rs"', True, False, 2, None),
+    ('git rm "*" ":!crates/cli"', True, False, 0, None),
+    ("git rm crates/cli/src/main.rs -- docs/x.md", False, False, 0, None),
+    ('git rm -f --cached ":(top)docs/x.md"', "crates/cli", False, 0, None),
+    ('git rm -- -A ":(top)docs/x.md"', "crates/cli", False, 0, None),
+    ('git rm "crates/cli/$X"', False, False, 0, None),
+    ('git rm "$X/main.rs"', "crates/cli", False, 0, None),
+    ('git -C "$D" rm crates/cli/src/main.rs', False, False, 0, None),
+    ("git commit crates/cli/src/main.rs", False, False, 0, None),
+    ("git merge crates/cli", False, False, 0, None),
+    ("git push origin crates/cli", False, False, 0, None),
+    ("git restore crates/cli/src/main.rs", False, False, 2, None),
+    ("git checkout -- crates/cli/src/main.rs", False, False, 2, None),
+    ("git checkout HEAD -- crates/cli/src/main.rs", False, False, 2, None),
+    ("git reset --hard HEAD~1", False, False, 2, None),
+    ("git stash pop", False, False, 2, None),
+    ("git stash apply", False, False, 2, None),
+    ('git restore -- ":(top)crates/cli/src/main.rs"', True, False, 2, None),
+    ("git checkout crates/cli/src/main.rs", False, True, 2, None),
+    ('git -C "{repo}" clean -fd', "outside", False, 2, None),
+    ('git -C "$D" clean -fd', False, False, 0, None),
+    ('git -C "{tmp}" clean -fd', False, False, 0, None),
+    ("git checkout main", False, False, 0, None),
+    ("git restore docs/x.md", False, False, 0, None),
+    ("git restore crates/cli/src/main.rs -- docs/x.md", False, False, 2, None),
+    ("git checkout crates/cli/src/gone.rs", False, False, 2, None),
+    ("git clean -fd", True, False, 2, None),
+    ("git stash", False, False, 2, None),
+    ("git stash -u", False, False, 2, None),
+    ("git stash -m wip", False, False, 2, None),
+    ("git stash push", False, False, 2, None),
+    ("git stash push -k", False, False, 2, None),
+    ("git stash save wip", False, False, 2, None),
+    ("git stash push crates/cli/src/main.rs", False, False, 2, None),
+    ("git stash push -- crates/cli/src/main.rs", False, False, 2, None),
+    ("git stash -- crates/cli/src/main.rs", False, False, 2, None),
+    ("git stash push -m note crates/cli/src/main.rs", False, False, 2, None),
+    ("git stash -m x pop", False, False, 2, None),
+    ("git stash branch tmp", False, False, 2, None),
+    ("git stash store", False, False, 0, None),
+    ('git stash push -- ":(top)crates/cli/src/main.rs"', True, False, 2, None),
+    ("git stash push -- docs/x.md", False, False, 0, None),
+    ("git stash push docs/x.md", False, False, 0, None),
+    ("git stash push -m crates/cli/x docs/x.md", False, False, 0, None),
+    ("git rm --pathspec-from-file=list.txt", False, False, 2, None),
+    ("git rm --pathspec-from-file list.txt", False, False, 2, None),
+    ("git mv --pathspec-from-file=list.txt", False, False, 2, None),
+    ("git restore --pathspec-from-file=list.txt", False, False, 2, None),
+    ("git restore --pathspec-from-file list.txt", False, False, 2, None),
+    ("git checkout HEAD --pathspec-from-file=list.txt", False, False, 2, None),
+    ("git checkout HEAD --pathspec-from-file list.txt", False, False, 2, None),
+    ("git stash push --pathspec-from-file=docs/list.txt", False, False, 2, None),
+    ("git stash push --pathspec-from-file list.txt", False, False, 2, None),
+    ("git restore --pathspec-from-file=list.txt", True, False, 2, None),
+    # The refusal names what it judged: `on` the pathspec as written, or `in` the repository top.
+    ("git rm docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False, False, 2,
+     "git rm on `crates/cli/src/main.rs`"),
+    ("git mv docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False, False, 2,
+     "git mv on `crates/cli/src/main.rs`"),
+    ("git rm docs/x.md -- crates/cli/src/main.rs", False, False, 2, "git rm on `crates/cli/src/main.rs`"),
+    ("git rm --pathspec-from-file=list.txt crates/cli/src/main.rs", False, False, 2, "git rm in `{repo}`"),
+    ('git rm ":(top)crates/cli/src/main.rs"', True, False, 2, "git rm on `:(top)crates/cli/src/main.rs`"),
+    ('git -C "$D" rm "{repo}/crates/cli/src/main.rs"', False, False, 2,
+     "git rm on `{repo}/crates/cli/src/main.rs`"),
+    ("git stash push docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False, False, 2,
+     "git stash on `crates/cli/src/main.rs`"),
+    ("git stash push --pathspec-from-file=list.txt docs/x.md", False, False, 2, "git stash in `{repo}`"),
+    ("git stash save", False, False, 2, "git stash in `{repo}`"),
+    ("git restore --pathspec-from-file=list.txt docs/x.md", False, False, 2, "git restore in `{repo}`"),
+    ("git checkout --pathspec-from-file=list.txt docs/x.md", False, False, 2, "git checkout in `{repo}`"),
+    ("git checkout --pathspec-from-file=list.txt docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml",
+     False, False, 2, "git checkout on `crates/cli/src/main.rs`"),
+    ('git -C "{tmp}" --work-tree="{repo}" clean -fd', False, False, 2, "git clean in `{repo}`"),
+    ('git --work-tree="{other}" clean -fd', False, False, 2, "git clean in `{repo}`"),
+    ('git -C "{other}" --work-tree="{repo}" clean -fd', False, False, 2, "git clean in `{other}`"),
 ])
-def test_git_removal_and_move_of_package_refused(run_guard, command):
-    run, _, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": command})
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_rm_dot_from_repository_root_is_refused(run_guard):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": "git rm -r ."}, cwd=repo)
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_rm_top_pathspec_from_subdirectory_is_refused(run_guard):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": "git rm -r :/"}, cwd=repo / "docs")
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-@pytest.mark.parametrize("command,subdir", [
-    ('git rm ":(literal)crates/cli/src/main.rs"', False),
-    ('git rm -r ":(glob)crates/cli/*"', False),
-    ('git rm -r ":(top)"', True),
-    ('git rm ":/crates/cli/src/main.rs"', True),
-])
-def test_git_rm_magic_pathspec_refused(run_guard, command, subdir):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": command}, cwd=repo / "docs" if subdir else repo)
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_rm_exclude_pathspec_is_skipped(run_guard):
-    run, repo, _, _, _ = run_guard
-    assert run("Bash", {"command": 'git rm "*" ":!crates/cli"'}, cwd=repo / "docs") == (0, "")
-
-
-@pytest.mark.parametrize("command", [
-    "git restore crates/cli/src/main.rs",
-    "git checkout -- crates/cli/src/main.rs",
-    "git checkout HEAD -- crates/cli/src/main.rs",
-    "git clean -fd",
-    "git reset --hard",
-    "git reset --hard HEAD~1",
-    "git stash pop",
-    "git stash apply",
-])
-def test_git_worktree_mutations_refused(run_guard, command):
-    run, _, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": command})
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_restore_top_pathspec_from_subdirectory_refused(run_guard):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run(
-        "Bash", {"command": 'git restore -- ":(top)crates/cli/src/main.rs"'},
-        cwd=repo / "docs",
-    )
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_checkout_existing_package_path_without_separator_refused(run_guard):
-    run, repo, _, _, _ = run_guard
-    (repo / "crates/cli/src/main.rs").write_text("existing file\n")
-    code, stderr = run("Bash", {"command": "git checkout crates/cli/src/main.rs"})
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_clean_with_directory_option_from_outside_repo_refused(run_guard, tmp_path):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": f'git -C "{repo}" clean -fdx'}, cwd=tmp_path)
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-@pytest.mark.parametrize("command", [
-    "git checkout main",
-    "git restore docs/x.md",
-])
-def test_git_non_worktree_or_unprotected_operations_allowed(run_guard, command):
-    run, _, _, _, _ = run_guard
-    assert run("Bash", {"command": command}) == (0, "")
-
-
-def test_git_restore_pathspec_before_separator_refused(run_guard):
-    run, _, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": "git restore crates/cli/src/main.rs -- docs/x.md"})
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_checkout_missing_package_path_without_separator_refused(run_guard):
-    run, _, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": "git checkout crates/cli/src/gone.rs"})
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-def test_git_clean_from_subdirectory_judges_repository_root(run_guard):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": "git clean -fd"}, cwd=repo / "docs")
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-@pytest.mark.parametrize("command,subdir", [
-    ("git stash", False),
-    ("git stash -u", False),
-    ("git stash -m wip", False),
-    ("git stash push", False),
-    ("git stash push -k", False),
-    ("git stash save wip", False),
-    ("git stash push crates/cli/src/main.rs", False),
-    ("git stash push -- crates/cli/src/main.rs", False),
-    ("git stash -- crates/cli/src/main.rs", False),
-    ("git stash push -m note crates/cli/src/main.rs", False),
-    ("git stash -m x pop", False),
-    ("git stash branch tmp", False),
-    ('git stash push -- ":(top)crates/cli/src/main.rs"', True),
-])
-def test_git_stash_worktree_or_protected_path_refused(run_guard, command, subdir):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": command}, cwd=repo / "docs" if subdir else repo)
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
-
-
-@pytest.mark.parametrize("command", [
-    "git stash push -- docs/x.md",
-    "git stash push docs/x.md",
-    "git stash push -m crates/cli/x docs/x.md",
-])
-def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
-    run, _, _, _, _ = run_guard
-    assert run("Bash", {"command": command}) == (0, "")
-
-
-@pytest.mark.parametrize("command,subdir", [
-    ("git rm --pathspec-from-file=list.txt", False),
-    ("git rm --pathspec-from-file list.txt", False),
-    ("git mv --pathspec-from-file=list.txt", False),
-    ("git restore --pathspec-from-file=list.txt", False),
-    ("git restore --pathspec-from-file list.txt", False),
-    ("git checkout HEAD --pathspec-from-file=list.txt", False),
-    ("git checkout HEAD --pathspec-from-file list.txt", False),
-    ("git stash push --pathspec-from-file=docs/list.txt", False),
-    ("git stash push --pathspec-from-file list.txt", False),
-    ("git restore --pathspec-from-file=list.txt", True),
-])
-def test_git_worktree_pathspec_from_file_refused(run_guard, command, subdir):
-    run, repo, _, _, _ = run_guard
-    code, stderr = run("Bash", {"command": command}, cwd=repo / "docs" if subdir else repo)
-    assert code == 2
-    assert stderr.startswith("Zone guard:")
-    assert REASON in stderr
+def test_pretool_orc_git(team, tmp_path, command, subdir, existing, exit_code, token):
+    repo, _ = team
+    if existing:
+        (repo / "crates/cli/src/main.rs").write_text("existing file\n")
+    result = _pretool(team, tmp_path, command, subdir)
+    assert result.returncode == exit_code
+    if exit_code:
+        assert "`crates/cli` is a code package folder" in result.stderr
+        assert "lane cli's" in result.stderr
+    else:
+        assert result.stderr == ""
+    if token:
+        assert token.format(repo=repo, tmp=tmp_path, other=repo.parent / "other") in result.stderr

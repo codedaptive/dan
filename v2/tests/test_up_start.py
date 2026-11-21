@@ -2,28 +2,15 @@
 waiting while another session's start is under START_STAGGER_S old and has not shown its first turn. Unit tests: a fake clock, sleep and runtime; the runtime
 replays scripted herdr observations, one per poll, and keeps a fake state file."""
 import copy
-import sys
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pytest
+
 from codeteam2.up_start import up_start  # noqa: E402
+from conftest import Clock  # noqa: E402
 
 T0 = 1000.0
-
-
-class Clock:
-    def __init__(self):
-        self.t = T0
-        self.sleeps = []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, s):
-        self.sleeps.append(s)
-        self.t += s
 
 
 class FakeRuntime:
@@ -74,118 +61,6 @@ TURNED_A = {"a": ("idle", None, 2, 6, "t1")}          # one turn completed on th
 
 
 class UpStartTests(unittest.TestCase):
-    def test_halt_during_wait_stops_without_starting(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[IDLE_A])
-        rt.team.halted = lambda: clock.t > T0
-        st = {"a": {"starting_at": T0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"}}
-
-        self.assertFalse(up_start(rt, "ws-1", session("b"), st, False, now=clock.now, sleep=clock.sleep))
-        self.assertEqual(rt.starts, [])
-        self.assertEqual(clock.sleeps, [1])
-        halt_logs = [line for line in rt.logs if "HALTED" in line]
-        self.assertEqual(len(halt_logs), 1)
-        self.assertIn("Coord-b", halt_logs[0])
-
-    def test_halted_before_call_stops_without_waiting_or_starting(self):
-        clock = Clock()
-        rt = FakeRuntime(clock)
-        rt.team.halted = lambda: True
-
-        self.assertFalse(up_start(rt, "ws-1", session("b"), {}, False, now=clock.now, sleep=clock.sleep))
-        self.assertEqual(rt.starts, [])
-        self.assertEqual(clock.sleeps, [])
-        self.assertEqual(len(rt.logs), 1)
-        self.assertIn("HALTED", rt.logs[0])
-        self.assertIn("Coord-b", rt.logs[0])
-
-    def test_no_holder_starts_at_once(self):
-        clock = Clock()
-        rt = FakeRuntime(clock)
-        self.assertEqual(up(rt, clock, {"b": {"sid": "s-old"}}, ["b"]), [True])
-        self.assertEqual(rt.starts, [("b", False, 1000.0, 0)])
-        self.assertEqual(clock.sleeps, [])
-        self.assertEqual(rt.observes, 0)
-        self.assertEqual(rt.loads, 0)
-
-    def test_resume_and_the_start_s_result_pass_through(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, result=False)
-        self.assertEqual(up(rt, clock, {}, ["b"], resume=True), [False])
-        self.assertEqual(rt.starts, [("b", True, 1000.0, 0)])
-
-    def test_second_start_waits_for_the_first_s_turn(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[IDLE_A, TURNED_A])
-        self.assertEqual(up(rt, clock, {}, ["a", "b"]), [True, True])
-        self.assertEqual(rt.starts, [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)])
-        self.assertEqual(clock.sleeps, [1, 1])
-        self.assertEqual(rt.logs, ["start Coord-b waits: a started 0s ago and has not shown its first turn"])
-
-    def test_waiting_start_is_skipped_when_last_observation_shows_session_present(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[
-            {**IDLE_A, "b": ("absent", None, None)},
-            {**TURNED_A, "b": ("idle", None, 1, 0, "t2")},
-        ])
-
-        self.assertEqual(up(rt, clock, {}, ["a", "b"]), [True, False])
-        self.assertEqual(rt.starts, [("a", False, 1000.0, 0)])
-        self.assertEqual(rt.observes, 2)
-        self.assertEqual(len(rt.logs), 2)
-        self.assertIn("Coord-b", rt.logs[1])
-        self.assertIn("already running", rt.logs[1])
-        self.assertIn("idle", rt.logs[1])
-
-    def test_waiting_start_proceeds_when_last_observation_says_absent(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[{**TURNED_A, "b": ("absent", None, None)}])
-
-        self.assertEqual(up(rt, clock, {}, ["a", "b"]), [True, True])
-        self.assertEqual(rt.starts, [("a", False, 1000.0, 0), ("b", False, 1001.0, 1)])
-        self.assertEqual(rt.observes, 1)
-
-    def test_waiting_start_proceeds_when_last_observation_omits_the_session(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[IDLE_A, TURNED_A])
-
-        self.assertEqual(up(rt, clock, {}, ["a", "b"]), [True, True])
-        self.assertEqual(rt.starts, [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)])
-        self.assertEqual(rt.observes, 2)
-        self.assertFalse(any("already running" in line for line in rt.logs))
-
-    def test_halt_wins_when_waiting_session_is_already_present(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[{**TURNED_A, "b": ("idle", None, 1, 0, "t2")}])
-        rt.team.halted = lambda: clock.t > T0
-        st = {"a": {"starting_at": T0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"}}
-
-        self.assertFalse(up_start(rt, "ws-1", session("b"), st, False, now=clock.now, sleep=clock.sleep))
-        self.assertEqual(rt.starts, [])
-        self.assertEqual(rt.observes, 1)
-        self.assertEqual(len(rt.logs), 2)
-        self.assertIn("Coord-b", rt.logs[1])
-        self.assertIn("HALTED", rt.logs[1])
-
-    def test_a_turn_on_a_new_terminal_counts_from_zero(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[{"a": ("idle", None, 1, 1, "t9")}])
-        up(rt, clock, {}, ["a", "b"])
-        self.assertEqual(rt.starts[1], ("b", False, 1001.0, 1))
-
-    def test_working_status_releases_the_hold(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[{"a": ("working", None, 1, 5, "t1")}])
-        up(rt, clock, {}, ["a", "b"])
-        self.assertEqual(rt.starts[1], ("b", False, 1001.0, 1))
-        self.assertEqual(clock.sleeps, [1])
-
-    def test_blocked_status_releases_the_hold(self):
-        clock = Clock()
-        rt = FakeRuntime(clock, views=[{"a": ("blocked", None, 1, 5, "t1")}])
-        up(rt, clock, {}, ["a", "b"])
-        self.assertEqual(rt.starts[1], ("b", False, 1001.0, 1))
-
     def test_a_start_that_never_turns_holds_for_thirty_seconds(self):
         clock = Clock()
         rt = FakeRuntime(clock, views=[IDLE_A])
@@ -212,25 +87,110 @@ class UpStartTests(unittest.TestCase):
                "c": {"starting_at": 995.0, "first_turn_seen": False, "start_completion": 0, "start_term": "t3"}}
     POLL_1 = {"a": ("working", None, 1, 5, "t1"), "c": ("idle", None, 1, 0, "t3")}
 
-    def holders(self, clock, views, disk_at=None):
-        rt = FakeRuntime(clock, views=views, disk_at=disk_at)
-        rt.disk = copy.deepcopy(self.HOLDERS)
-        return rt, copy.deepcopy(self.HOLDERS)
+@pytest.mark.parametrize("views, halted_before, st, sleeps, observations, log_count", [
+    pytest.param([IDLE_A], False, {"a": {"starting_at": T0, "first_turn_seen": False,
+                                       "start_completion": 5, "start_term": "t1"}}, [1], None, None,
+                 id="halt-during-wait"),
+    pytest.param([], True, {}, [], None, 1, id="halt-before"),
+    pytest.param([{**TURNED_A, "b": ("idle", None, 1, 0, "t2")}], False,
+                 {"a": {"starting_at": T0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"}},
+                 None, 1, 2, id="halt-before-present"),
+])
+def test_up_start_halted(views, halted_before, st, sleeps, observations, log_count):
+    clock = Clock()
+    rt = FakeRuntime(clock, views=views)
+    rt.team.halted = lambda: halted_before or clock.t > T0
+    assert not up_start(rt, "ws-1", session("b"), st, False, now=clock.now, sleep=clock.sleep)
+    assert rt.starts == []
+    if sleeps is not None:
+        assert clock.sleeps == sleeps
+    if observations is not None:
+        assert rt.observes == observations
+    if log_count is not None:
+        assert len(rt.logs) == log_count
+    halt_logs = [line for line in rt.logs if "HALTED" in line]
+    assert len(halt_logs) == 1
+    assert "Coord-b" in halt_logs[0]
+    if log_count == 2:
+        assert "HALTED" in rt.logs[1]
+        assert "Coord-b" in rt.logs[1]
 
-    def test_a_seen_first_turn_outlasts_the_reload(self):
-        clock = Clock()
-        rt, st = self.holders(clock, [self.POLL_1, {"a": ("absent", None, None), "c": ("idle", None, 2, 1, "t3")}])
-        up(rt, clock, st, ["b"])
-        self.assertEqual(rt.starts, [("b", False, 1002.0, 2)])
-        self.assertEqual(clock.sleeps, [1, 1])
 
-    def test_a_restart_does_not_inherit_the_first_turn(self):
-        clock = Clock()
-        restart_a = {"a": {"starting_at": 1001.5, "first_turn_seen": False, "start_completion": 0, "start_term": "t1"}}
-        views = [self.POLL_1, {"a": ("idle", None, 1, 0, "t1"), "c": ("idle", None, 2, 1, "t3")}]
-        rt, st = self.holders(clock, views, disk_at={2: restart_a})
-        up(rt, clock, st, ["b"])
-        self.assertEqual(rt.starts, [("b", False, 1032.0, 32)])
+@pytest.mark.parametrize("second_view, disk_at, starts, sleeps", [
+    pytest.param({"a": ("absent", None, None), "c": ("idle", None, 2, 1, "t3")}, {},
+                 [("b", False, 1002.0, 2)], [1, 1], id="seen-turn-survives-reload"),
+    pytest.param({"a": ("idle", None, 1, 0, "t1"), "c": ("idle", None, 2, 1, "t3")},
+                 {2: {"a": {"starting_at": 1001.5, "first_turn_seen": False, "start_completion": 0,
+                             "start_term": "t1"}}}, [("b", False, 1032.0, 32)], None, id="restart-not-seen"),
+])
+def test_up_start_reloaded_holders(second_view, disk_at, starts, sleeps):
+    clock = Clock()
+    rt = FakeRuntime(clock, views=[UpStartTests.POLL_1, second_view], disk_at=disk_at)
+    rt.disk = copy.deepcopy(UpStartTests.HOLDERS)
+    st = copy.deepcopy(UpStartTests.HOLDERS)
+    up(rt, clock, st, ["b"])
+    assert rt.starts == starts
+    if sleeps is not None:
+        assert clock.sleeps == sleeps
+
+
+@pytest.mark.parametrize("state, resume, start_result, expected_result, starts, check_no_wait", [
+    pytest.param({"b": {"sid": "s-old"}}, False, True, [True], [("b", False, 1000.0, 0)], True, id="no-holder"),
+    pytest.param({}, True, False, [False], [("b", True, 1000.0, 0)], False, id="resume-refused"),
+])
+def test_up_start_immediate(state, resume, start_result, expected_result, starts, check_no_wait):
+    clock = Clock()
+    rt = FakeRuntime(clock, result=start_result)
+    assert up(rt, clock, state, ["b"], resume=resume) == expected_result
+    assert rt.starts == starts
+    if check_no_wait:
+        assert clock.sleeps == []
+        assert rt.observes == 0
+        assert rt.loads == 0
+
+
+@pytest.mark.parametrize("views, result, starts, observations, wait_logs, present_token, absent_token", [
+    pytest.param([IDLE_A, TURNED_A], [True, True], [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)],
+                 None, ["start Coord-b waits: a started 0s ago and has not shown its first turn"], None, None,
+                 id="wait-first-turn"),
+    pytest.param([{**IDLE_A, "b": ("absent", None, None)}, {**TURNED_A, "b": ("idle", None, 1, 0, "t2")}],
+                 [True, False], [("a", False, 1000.0, 0)], 2, None, "already running", None, id="already-present"),
+    pytest.param([{**TURNED_A, "b": ("absent", None, None)}], [True, True],
+                 [("a", False, 1000.0, 0), ("b", False, 1001.0, 1)], 1, None, None, None, id="absent"),
+    pytest.param([IDLE_A, TURNED_A], [True, True], [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)],
+                 2, None, None, "already running", id="omitted"),
+])
+def test_up_start_after_observation(views, result, starts, observations, wait_logs, present_token, absent_token):
+    clock = Clock()
+    rt = FakeRuntime(clock, views=views)
+    assert up(rt, clock, {}, ["a", "b"]) == result
+    assert rt.starts == starts
+    if observations is not None:
+        assert rt.observes == observations
+    if wait_logs is not None:
+        assert clock.sleeps == [1, 1]
+        assert rt.logs == wait_logs
+    if present_token is not None:
+        assert len(rt.logs) == 2
+        assert "Coord-b" in rt.logs[1]
+        assert present_token in rt.logs[1]
+        assert "idle" in rt.logs[1]
+    if absent_token is not None:
+        assert not any(absent_token in line for line in rt.logs)
+
+
+@pytest.mark.parametrize("view, check_sleep", [
+    pytest.param({"a": ("idle", None, 1, 1, "t9")}, False, id="new-terminal-turn"),
+    pytest.param({"a": ("working", None, 1, 5, "t1")}, True, id="working"),
+    pytest.param({"a": ("blocked", None, 1, 5, "t1")}, False, id="blocked"),
+])
+def test_up_start_releases_hold(view, check_sleep):
+    clock = Clock()
+    rt = FakeRuntime(clock, views=[view])
+    up(rt, clock, {}, ["a", "b"])
+    assert rt.starts[1] == ("b", False, 1001.0, 1)
+    if check_sleep:
+        assert clock.sleeps == [1]
 
 
 if __name__ == "__main__":

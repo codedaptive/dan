@@ -53,26 +53,16 @@ def test_mismatching_tree_falls_back_to_folder_name(team, tmp_path):
     assert cl.tool_check_key(team, top, None) == "checkout"
 
 
-def test_integration_without_landing_falls_back(team):
+@pytest.mark.parametrize("text, expected", [
+    (None, None),
+    (json.dumps({"batch": [{"change_id": "first"}, {"change_id": "second"}]}), "first"),
+    (json.dumps({"change_id": "single"}), "single"),
+    ("bad", None),
+    ("[]", None),
+], ids=["no-landing", "batch", "single", "invalid-json", "invalid-shape"])
+def test_integration_landing_key(team, text, expected):
     top = team.root / cl.INTEGRATION_FOLDER
-    assert cl.tool_check_key(team, top, None) == top.name
-
-
-def test_integration_batch_uses_first_member(team):
-    top = team.root / cl.INTEGRATION_FOLDER
-    (team.dir / cl.LANDING_FILE).write_text(json.dumps({"batch": [{"change_id": "first"}, {"change_id": "second"}]}))
-    assert cl.tool_check_key(team, top, None) == "first"
-
-
-def test_integration_single_uses_change(team):
-    top = team.root / cl.INTEGRATION_FOLDER
-    (team.dir / cl.LANDING_FILE).write_text(json.dumps({"change_id": "single"}))
-    assert cl.tool_check_key(team, top, None) == "single"
-
-
-@pytest.mark.parametrize("text", ["bad", "[]"])
-def test_invalid_landing_falls_back(team, text):
-    top = team.root / cl.INTEGRATION_FOLDER
-    (team.dir / cl.LANDING_FILE).write_text(text)
-    assert cl.tool_check_key(team, top, None) == top.name
+    if text is not None:
+        (team.dir / cl.LANDING_FILE).write_text(text)
+    assert cl.tool_check_key(team, top, None) == (top.name if expected is None else expected)
 

@@ -11,6 +11,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_slow_new", str(ROOT / "bin" / "codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
@@ -22,24 +24,18 @@ HPKE = ["pkg/ConvergenceKit/Tests/SecretSyncCryptoAdversarialTests.swift", 42,
 EXPR = ["pkg/A/Sources/A/x.swift", 7, "expression", 150]
 
 
-def test_a_site_that_flickers_in_an_untouched_file_is_not_new():
-    assert cl.slow_new([HPKE], [], set(), changed=set()) == []
-    assert cl.slow_new([HPKE], [], set(), changed=None) == []
-
-
-def test_a_site_in_a_changed_file_that_was_not_over_before_is_new():
-    assert cl.slow_new([HPKE], [], set(), changed={HPKE[0]}) == [HPKE]
-
-
-def test_a_site_already_over_in_a_changed_file_is_not_new_even_when_its_line_moved():
-    moved = [HPKE[0], 44, HPKE[2], 900]
-    assert cl.slow_new([moved], [HPKE], {cl.slow_site(*HPKE[:3])}, changed={HPKE[0]}) == []
-
-
-def test_a_site_seen_before_a_run_that_did_not_rebuild_it_is_not_new_when_its_file_changes():
-    # Orc-Moot #3930: a run type-checks only what it rebuilds, so the last survey can miss a site seen earlier.
-    seen = {cl.slow_site(*HPKE[:3])}
-    assert cl.slow_new([HPKE], [], set(), changed={HPKE[0]}, seen=seen) == []
+@pytest.mark.parametrize("current,previous,reported,changed,seen,expected", [
+    pytest.param([HPKE], [], set(), set(), set(), [], id="untouched"),
+    pytest.param([HPKE], [], set(), None, set(), [], id="unknown-changes"),
+    pytest.param([HPKE], [], set(), {HPKE[0]}, set(), [HPKE], id="changed-new"),
+    pytest.param([[HPKE[0], 44, HPKE[2], 900]], [HPKE], {cl.slow_site(*HPKE[:3])},
+                 {HPKE[0]}, set(), [], id="changed-moved"),
+    pytest.param([HPKE], [], set(), {HPKE[0]}, {cl.slow_site(*HPKE[:3])}, [], id="previously-seen"),
+    pytest.param([EXPR], [EXPR], set(), set(), set(), [EXPR], id="twice-new"),
+    pytest.param([EXPR], [EXPR], {cl.slow_site(*EXPR[:3])}, set(), set(), [], id="twice-reported"),
+])
+def test_slow_new(current, previous, reported, changed, seen, expected):
+    assert cl.slow_new(current, previous, reported, changed=changed, seen=seen) == expected
 
 
 def test_seen_sites_carry_from_survey_to_survey():
@@ -49,11 +45,6 @@ def test_seen_sites_carry_from_survey_to_survey():
         survey(team, [], changed=[])                       # not rebuilt this run
         survey(team, [HPKE], changed=[HPKE[0]])            # its file changed: seen before, so not new
         assert team.sent == [], team.sent
-
-
-def test_two_surveys_running_report_once():
-    assert cl.slow_new([EXPR], [EXPR], set(), changed=set()) == [EXPR]
-    assert cl.slow_new([EXPR], [EXPR], {cl.slow_site(*EXPR[:3])}, changed=set()) == []
 
 
 class FakeTeam:
@@ -96,11 +87,4 @@ def test_the_first_survey_after_the_old_format_names_nothing_already_listed():
 
 
 if __name__ == "__main__":
-    test_a_site_that_flickers_in_an_untouched_file_is_not_new()
-    test_a_site_in_a_changed_file_that_was_not_over_before_is_new()
-    test_a_site_already_over_in_a_changed_file_is_not_new_even_when_its_line_moved()
-    test_a_site_seen_before_a_run_that_did_not_rebuild_it_is_not_new_when_its_file_changes()
-    test_seen_sites_carry_from_survey_to_survey()
-    test_two_surveys_running_report_once()
-    test_the_first_survey_after_the_old_format_names_nothing_already_listed()
-    print("all passed")
+    raise SystemExit(pytest.main([__file__, "-q"]))

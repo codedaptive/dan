@@ -8,6 +8,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("reland_test_setup", str(ROOT / "tests/unit/land-v54.py"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -28,51 +30,26 @@ def team_with(records):
     return tmp, team
 
 
-def test_first_name_in_a_zone_is_one_and_holds_no_commit_id():
-    tmp, team = team_with({})
+@pytest.mark.parametrize("records,zone,want,check_no_hash", [
+    ({}, "a", "v2-reland-a-1", True),
+    ({"v2-reland-a-1.json": {"reland_of": OTHER}, "v2-reland-a-2.retired.json": {},
+      "v2-reland-a-3.landed.json": {"reland_of": "x"}, "v2-reland-b-4.json": {}}, "a", "v2-reland-a-4", False),
+    ({"v2-reland-a-1.json": {"reland_of": OTHER}, "v2-reland-a-2.retired.json": {},
+      "v2-reland-a-3.landed.json": {"reland_of": "x"}, "v2-reland-b-4.json": {}}, "b", "v2-reland-b-1", False),
+    ({"v2-reland-a-1.json": {"reland_of": ORIG}}, "a", None, False),
+    ({"v2-reland-a-1.landed.json": {"reland_of": ORIG}}, "a", None, False),
+    ({"v2-reland-a-1.retired.json": {"reland_of": ORIG}}, "a", "v2-reland-a-2", False),
+    ({"v2-reland-a-01234567.json": {}}, "a", None, False),
+    ({"v2-reland-a-01234567.landed.json": {}}, "a", None, False),
+], ids=["first", "used-a", "used-b", "open", "landed", "retired", "old-open", "old-landed"])
+def test_reland_name(records, zone, want, check_no_hash):
+    tmp, team = team_with(records)
     with tmp:
-        name = cl.reland_name(team, "a", ORIG)
-        assert name == "v2-reland-a-1"
-        assert not re.search(r"[0-9a-f]{7,}", name)
-
-
-def test_numbers_used_by_open_landed_or_retired_records_are_skipped():
-    tmp, team = team_with({"v2-reland-a-1.json": {"reland_of": OTHER}, "v2-reland-a-2.retired.json": {},
-                           "v2-reland-a-3.landed.json": {"reland_of": "x"}, "v2-reland-b-4.json": {}})
-    with tmp:
-        assert cl.reland_name(team, "a", ORIG) == "v2-reland-a-4"
-        assert cl.reland_name(team, "b", ORIG) == "v2-reland-b-1"
-
-
-def test_open_or_landed_record_holding_orig_returns_none():
-    for end in (".json", ".landed.json"):
-        tmp, team = team_with({f"v2-reland-a-1{end}": {"reland_of": ORIG}})
-        with tmp:
-            assert cl.reland_name(team, "a", ORIG) is None
-
-
-def test_retired_record_holding_orig_does_not_hold_it():
-    tmp, team = team_with({"v2-reland-a-1.retired.json": {"reland_of": ORIG}})
-    with tmp:
-        assert cl.reland_name(team, "a", ORIG) == "v2-reland-a-2"
-
-
-def test_old_format_record_holds_orig():
-    for end in (".json", ".landed.json"):
-        tmp, team = team_with({f"v2-reland-a-01234567{end}": {}})
-        with tmp:
-            assert cl.reland_name(team, "a", ORIG) is None
+        name = cl.reland_name(team, zone, ORIG)
+        assert name == want
+        if check_no_hash:
+            assert not re.search(r"[0-9a-f]{7,}", name)
 
 
 if __name__ == "__main__":
-    failed = 0
-    for name, test in list(globals().items()):
-        if name.startswith("test_") and callable(test):
-            try:
-                test()
-                print(f"PASS {name}")
-            except Exception as exc:
-                failed += 1
-                print(f"FAIL {name}: {type(exc).__name__}: {exc}")
-    print(f"{failed} failed" if failed else "all passed")
-    sys.exit(bool(failed))
+    sys.exit(pytest.main([__file__, "-q"]))

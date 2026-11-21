@@ -59,15 +59,18 @@ class RemoteLandingEnvironmentTests(unittest.TestCase):
             module.run_land_check(team, tier, "abc123", "validation")
         return ssh.call_args.args[1]
 
-    def test_remote_kinds_on_is_forwarded(self):
-        words = shlex.split(self.remote_command("1"))
-        self.assertIn("CODETEAM_KINDS_BY_NAME=1", words[words.index("&&") + 1:words.index("~/bin/land-check")])
-
-    def test_remote_kinds_off_command_is_unchanged(self):
-        self.assertEqual(self.remote_command("0"),
-            'cd "$HOME"/validation && LAND_KEEP=\'\' GROUP=validation CODETEAM_TEST_GROUP=validation '
-            'CARGO_INCREMENTAL=0 CODETEAM_HANG_WINDOW=600 CODETEAM_HANG_CPU_PCT=1 '
-            "~/bin/land-check abc123 test-suite '' fingerprint")
+    def test_remote_kinds(self):
+        for value in ("1", "0"):
+            with self.subTest(value=value):
+                command = self.remote_command(value)
+                if value == "1":
+                    words = shlex.split(command)
+                    self.assertIn("CODETEAM_KINDS_BY_NAME=1", words[words.index("&&") + 1:words.index("~/bin/land-check")])
+                else:
+                    self.assertEqual(command,
+                        'cd "$HOME"/validation && LAND_KEEP=\'\' GROUP=validation CODETEAM_TEST_GROUP=validation '
+                        'CARGO_INCREMENTAL=0 CODETEAM_HANG_WINDOW=600 CODETEAM_HANG_CPU_PCT=1 '
+                        "~/bin/land-check abc123 test-suite '' fingerprint")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ Exit codes: 0 done; 1 check found lines that are not questions; 2 refused.
 import argparse
 import datetime as dt
 import fcntl
+import importlib.util
 import os
 import re
 import sys
@@ -26,23 +27,14 @@ import tomllib
 from pathlib import Path
 
 FORM = re.compile(r"^- ([A-Za-z0-9._-]+) \| ")
-LIMITS = {"problem": 400, "option": 200, "pick": 200}
 
-
-def die(msg):
-    print(f"codeteam-question: {msg}", file=sys.stderr)
-    sys.exit(2)
-
-
-def one_line(text, what):
-    t = " ".join(str(text).split())
-    if not t:
-        die(f"{what} is empty")
-    if "|" in t:
-        die(f"{what} must not contain '|'")
-    if len(t) > LIMITS[what]:
-        die(f"{what} is {len(t)} characters; the limit is {LIMITS[what]}. Put the detail in a report and name it with --detail")
-    return t
+# The functions other than main, one per file in land_v55/session/question/, bound here by
+# land_v55/session/_tool_load.py (not named in the docstring: it is --help's text). Path(__file__).resolve(): the
+# tool is run through symlinks and from PATH.
+_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "question", "question", ("die", "one_line"))
 
 
 def main(argv):

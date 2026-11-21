@@ -59,19 +59,21 @@ def test_missing_repo_is_refused(unit):
     unit.host._log.assert_not_called()
 
 
-def test_change_prefix_resolves_one_visible_commit(unit):
-    unit.host._log.return_value = f"{CHANGE} {COMMIT}\n"
-    assert resolve(unit, "ytqvnllt") == (CHANGE, COMMIT)
-    unit.host._jj_dir.assert_called_once_with(unit.repo)
-    unit.host.require_version.assert_called_once_with(unit.repo, config=unit.config, run=unit.run)
-    assert unit.host._log.call_args.args[1] == "change_id(ytqvnllt)"
-
-
-def test_hidden_commit_resolves_its_change_then_visible_commit(unit):
-    unit.host._log.side_effect = [CHANGE + "\n", f"{CHANGE} {COMMIT}\n"]
-    assert resolve(unit, OLD[:8]) == (CHANGE, COMMIT)
-    assert [call.args[1] for call in unit.host._log.call_args_list] == [OLD[:8], f"change_id({CHANGE})"]
-    assert "change_id" in unit.host._log.call_args_list[0].args[2]
+@pytest.mark.parametrize("revision,outputs,queries,hidden", [
+    pytest.param("ytqvnllt", [f"{CHANGE} {COMMIT}\n"], ["change_id(ytqvnllt)"], False,
+                 id="change-prefix"),
+    pytest.param(OLD[:8], [CHANGE + "\n", f"{CHANGE} {COMMIT}\n"],
+                 [OLD[:8], f"change_id({CHANGE})"], True, id="hidden-commit"),
+])
+def test_current_commit_resolves_visible_change(unit, revision, outputs, queries, hidden):
+    unit.host._log.side_effect = outputs
+    assert resolve(unit, revision) == (CHANGE, COMMIT)
+    assert [call.args[1] for call in unit.host._log.call_args_list] == queries
+    if hidden:
+        assert "change_id" in unit.host._log.call_args_list[0].args[2]
+    else:
+        unit.host._jj_dir.assert_called_once_with(unit.repo)
+        unit.host.require_version.assert_called_once_with(unit.repo, config=unit.config, run=unit.run)
 
 
 def test_no_visible_commit_reports_change(unit):

@@ -23,54 +23,42 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", std
     loader.exec_module(cl)
 
 
-def test_stopped_by_reads_each_tools_full_disk_error_on_a_step_that_did_not_pass():
-    # Orc-Moot #4108, D402: Python, Rust (cargo, rustc), git and the shell each say ENOSPC their own way.
-    for said in ("OSError: [Errno 28] No space left on device: '/team-moot/land/tmp/x'",
-                 "error: failed to write `target/debug/deps/x.rmeta`: No space left on device (os error 28)",
-                 "fatal: write error: No space left on device",
-                 "sh: line 1: echo: write error: ENOSPC"):
-        assert cl.stopped_by("FAIL", said) == "disk", said
-        assert cl.stopped_by("HUNG", said) == "disk", said
-    assert cl.stopped_by("PASS", "test_enospc_is_reported ... No space left on device ... ok") is None
-    assert cl.stopped_by("FAIL", "assertion failed: left == right (3 != 4)") is None
-
-
-def test_stopped_by_reads_the_swift_compile_cache_error_on_a_step_that_did_not_pass():
-    # Orc-Moot #4125, D406: Xcode's shared compile cache failed moot's GeniusLocusKit check at 10:03 with this line;
-    # the cache, not the work order. A full disk named in the same output is the cause, so it reads as "disk".
-    said = ("<unknown>:0: error: cannot create CAS filesystem: not a IncludeFileList node kind "
-            "[#CompilationCaching]")
-    assert cl.stopped_by("FAIL", said) == "cache"
-    assert cl.stopped_by("HUNG", said) == "cache"
-    assert cl.stopped_by("PASS", said) is None
-    assert cl.stopped_by("FAIL", said + "\nerror: No space left on device") == "disk"
-    assert cl.stopped_by("FAIL", "note: see [#CompilationCaching] for how the cache works") is None
-    # Orc-Moot #4138: a stored result that cannot be read back, then cannot be replaced; neither line is tagged.
-    for said in ("error: CAS error: unsupported compile result schema found",
-                 "error: failed to update cache: cache poisoned for 'e37ee2e9c191648a' (new='llvmcas://05026ffa' vs. "
-                 "existing 'llvmcas://85fa99d3')"):
-        assert cl.stopped_by("FAIL", said) == "cache", said
-        assert cl.stopped_by("PASS", said) is None, said
-    assert cl.stopped_by("FAIL", "XCTAssertEqual failed: the cache poisoned flag was not set") is None
-
-
-def test_a_finished_test_run_is_a_test_failure_even_beside_a_cache_error():
-    # Orc-Moot #4239, D443: xcodebuild logged "failed to update cache: cache poisoned" twice while building AriaMcpKit,
-    # then ran 1409 tests and two failed; the step read as CACHE, "nothing to fix", twice.
+def test_stopped_by():
+    disk = ("OSError: [Errno 28] No space left on device: '/team-moot/land/tmp/x'",
+            "error: failed to write `target/debug/deps/x.rmeta`: No space left on device (os error 28)",
+            "fatal: write error: No space left on device", "sh: line 1: echo: write error: ENOSPC")
+    cache = "<unknown>:0: error: cannot create CAS filesystem: not a IncludeFileList node kind [#CompilationCaching]"
+    untagged = ("error: CAS error: unsupported compile result schema found",
+                "error: failed to update cache: cache poisoned for 'e37ee2e9c191648a' (new='llvmcas://05026ffa' vs. "
+                "existing 'llvmcas://85fa99d3')")
     poisoned = ("error: failed to update cache: cache poisoned for '4a19' (new='llvmcas://747a' vs. "
                 "existing 'llvmcas://553a')\n")
-    for ran in ("\U00100884 Test run with 1409 tests in 179 suites failed after 24.575 seconds with 2 issues.",
-                "\t Executed 12 tests, with 1 failure (0 unexpected) in 0.512 (0.600) seconds",
-                "test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out",
-                "==== 1 failed, 30 passed in 1.23s ===="):
-        assert cl.stopped_by("FAIL", poisoned + ran + "\n** TEST FAILED **") is None, ran
-    # A build stopped before any test ran: no summary, XCTest's zero count, or only xcodebuild's verdict.
-    for not_ran in ("", "\t Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.021) seconds",
-                    "** TEST FAILED **"):
-        assert cl.stopped_by("FAIL", poisoned + not_ran) == "cache", not_ran
-    # A full disk stays the machine's, whatever ran.
-    assert cl.stopped_by("FAIL", "No space left on device\nTest run with 3 tests in 1 suite failed after 1 seconds") \
-        == "disk"
+    ran = ("\U00100884 Test run with 1409 tests in 179 suites failed after 24.575 seconds with 2 issues.",
+           "\t Executed 12 tests, with 1 failure (0 unexpected) in 0.512 (0.600) seconds",
+           "test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out",
+           "==== 1 failed, 30 passed in 1.23s ====")
+    not_ran = ("", "\t Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.021) seconds", "** TEST FAILED **")
+    cases = [(status, text, "disk") for text in disk for status in ("FAIL", "HUNG")]
+    cases += [("PASS", "test_enospc_is_reported ... No space left on device ... ok", None),
+              ("FAIL", "assertion failed: left == right (3 != 4)", None),
+              ("FAIL", cache, "cache"), ("HUNG", cache, "cache"), ("PASS", cache, None),
+              ("FAIL", cache + "\nerror: No space left on device", "disk"),
+              ("FAIL", "note: see [#CompilationCaching] for how the cache works", None)]
+    cases += [(status, text, expected) for text in untagged for status, expected in (("FAIL", "cache"), ("PASS", None))]
+    cases += [("FAIL", "XCTAssertEqual failed: the cache poisoned flag was not set", None)]
+    cases += [("FAIL", poisoned + text + "\n** TEST FAILED **", None) for text in ran]
+    cases += [("FAIL", poisoned + text, "cache") for text in not_ran]
+    cases += [("FAIL", "No space left on device\nTest run with 3 tests in 1 suite failed after 1 seconds", "disk")]
+    failed = []
+    for number, (status, text, expected) in enumerate(cases, 1):
+        try:
+            assert cl.stopped_by(status, text) == expected
+        except Exception as exc:
+            failed.append(number)
+            print(f"  FAIL row {number}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS row {number}")
+    assert not failed, f"failed rows: {failed}"
 
 
 if __name__ == "__main__":

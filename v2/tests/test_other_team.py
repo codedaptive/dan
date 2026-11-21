@@ -19,29 +19,18 @@ def teams(tmp_path):
     }
 
 
-def test_request_to_codeteam_routes_to_codeteam(teams, tmp_path):
-    assert cli.other_team(teams["tessera"], "codeteam", "REQUEST") == tmp_path / "codeteam.toml"
-
-
-def test_note_to_codeteam_orchestrator_routes_to_codeteam(teams, tmp_path):
-    assert cli.other_team(teams["tessera"], "Orc-Codeteam", "NOTE") == tmp_path / "codeteam.toml"
-
-
-def test_answer_to_codeteam_stays_local(teams):
-    assert cli.other_team(teams["tessera"], "codeteam", "ANSWER") is None
-
-
-def test_answer_to_moot_orchestrator_routes_to_moot(teams, tmp_path):
-    assert cli.other_team(teams["tessera"], "Orc-Moot", "ANSWER") == tmp_path / "moot.toml"
-
-
-def test_note_to_own_orchestrator_stays_local(teams):
-    assert cli.other_team(teams["tessera"], "Orc-Tessera", "NOTE") is None
-
-
-def test_note_to_missing_team_stays_local(teams):
-    assert cli.other_team(teams["tessera"], "Orc-Nobody", "NOTE") is None
-
-
-def test_codeteam_answer_to_tessera_orchestrator_routes_to_tessera(teams, tmp_path):
-    assert cli.other_team(teams["codeteam"], "Orc-Tessera", "ANSWER") == tmp_path / "tessera.toml"
+@pytest.mark.parametrize("source, recipient, kind, expected", [
+    pytest.param("tessera", "codeteam", "REQUEST", "codeteam.toml", id="request-codeteam"),
+    pytest.param("tessera", "Orc-Codeteam", "NOTE", "codeteam.toml", id="note-codeteam-orc"),
+    pytest.param("tessera", "codeteam", "ANSWER", None, id="answer-codeteam"),
+    pytest.param("tessera", "Orc-Moot", "ANSWER", "moot.toml", id="answer-moot-orc"),
+    pytest.param("tessera", "Orc-Tessera", "NOTE", None, id="own-orc"),
+    pytest.param("tessera", "Orc-Nobody", "NOTE", None, id="missing-team"),
+    pytest.param("codeteam", "Orc-Tessera", "ANSWER", "tessera.toml", id="answer-tessera-orc"),
+])
+def test_other_team(teams, tmp_path, source, recipient, kind, expected):
+    actual = cli.other_team(teams[source], recipient, kind)
+    if expected is None:
+        assert actual is None
+    else:
+        assert actual == tmp_path / expected

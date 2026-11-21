@@ -26,18 +26,16 @@ for directory in ("target", ".build", "node_modules", ".hidden"):
     put(f"empty/tests/{directory}/match.rs", "rit_hidden")
 
 
-def test_order_and_test_segments():
-    assert rit_roots(W, ["kit/Tests", "crate", "web/__tests__", "kit/tests"], "rit_") == [
-        "kit/Tests", "web/__tests__", "kit/tests"]
-
-
-def test_word_start_and_skipped_directories():
-    assert rit_roots(W, ["empty/tests"], "rit_") == []
-
-
-def test_selector_is_literal():
+def test_rit_roots():
     put("literal/tests/a.rs", "ritXname")
-    assert rit_roots(W, ["literal/tests"], "rit.name") == []
+    rows = [
+        ("test-segments-order", ["kit/Tests", "crate", "web/__tests__", "kit/tests"], "rit_",
+         ["kit/Tests", "web/__tests__", "kit/tests"]),
+        ("word-start-and-skips", ["empty/tests"], "rit_", []),
+        ("literal-selector", ["literal/tests"], "rit.name", []),
+    ]
+    for case, roots, selector, expected in rows:
+        assert rit_roots(W, roots, selector) == expected, case
 
 
 failed = 0

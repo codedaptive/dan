@@ -16,12 +16,6 @@ with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(
     loader.exec_module(cl)
 
 
-def test_valid_object_is_returned(tmp_path):
-    path = tmp_path / "moves.json"
-    path.write_text('{"a": "failed: boom", "b": "later"}')
-    assert cl.moves_record(path) == {"a": "failed: boom", "b": "later"}
-
-
 def test_missing_file_is_empty(tmp_path):
     assert cl.moves_record(tmp_path / "missing.json") == {}
 
@@ -33,11 +27,17 @@ def test_unreadable_file_is_empty(tmp_path):
         assert cl.moves_record(path) == {}
 
 
-@pytest.mark.parametrize("text", ["not json", "[]", "null", "3"], ids=["bad-json", "list", "null", "number"])
-def test_invalid_record_is_empty(tmp_path, text):
+@pytest.mark.parametrize("text, expected", [
+    pytest.param('{"a": "failed: boom", "b": "later"}', {"a": "failed: boom", "b": "later"}, id="object"),
+    pytest.param("not json", {}, id="bad-json"),
+    pytest.param("[]", {}, id="list"),
+    pytest.param("null", {}, id="null"),
+    pytest.param("3", {}, id="number"),
+])
+def test_moves_record(tmp_path, text, expected):
     path = tmp_path / "moves.json"
     path.write_text(text)
-    assert cl.moves_record(path) == {}
+    assert cl.moves_record(path) == expected
 
 
 if __name__ == "__main__":

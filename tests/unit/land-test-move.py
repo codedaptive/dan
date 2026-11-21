@@ -5,7 +5,7 @@ import importlib.machinery
 import importlib.util
 import io
 import sys
-import traceback
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -90,25 +90,22 @@ def queue(group, owner):
     return saved[0], output.getvalue()
 
 
-def test_integration_move_owes_owned_zone_and_output_label():
-    entry, output = queue("integration", "B")
-    assert entry.get("integration") == "owed"
-    assert entry["files"] == ["A/tests/integration/test_x.py"]
-    assert entry["zones"] == ["B"]
-    assert f"Stage 2 passed ({INTEGRATION})" in output
-
-
-def test_integration_move_falls_back_to_member_zone():
-    entry, _ = queue("integration", None)
-    assert entry.get("integration") == "owed"
-    assert entry["zones"] == ["A"]
-
-
-def test_validation_move_owes_nothing():
-    entry, output = queue("validation", None)
-    assert "integration" not in entry
-    assert entry["zones"] == []
-    assert f"Stage 2 passed ({VALIDATION})" in output
+@pytest.mark.parametrize("group,owner,zones,label", [
+    ("integration", "B", ["B"], INTEGRATION),
+    ("integration", None, ["A"], None),
+    ("validation", None, [], VALIDATION),
+], ids=["owned", "fallback", "validation"])
+def test_move_queue(group, owner, zones, label):
+    entry, output = queue(group, owner)
+    if group == "integration":
+        assert entry.get("integration") == "owed"
+    else:
+        assert "integration" not in entry
+    assert entry["zones"] == zones
+    if owner == "B":
+        assert entry["files"] == ["A/tests/integration/test_x.py"]
+    if label is not None:
+        assert f"Stage 2 passed ({label})" in output
 
 
 def test_stage3_request_explains_misfiled_tests():
@@ -121,15 +118,4 @@ def test_stage3_request_explains_misfiled_tests():
 
 
 if __name__ == "__main__":
-    failures = 0
-    for name, test in list(globals().items()):
-        if name.startswith("test_") and callable(test):
-            try:
-                test()
-                print(f"PASS {name}")
-            except Exception:
-                failures += 1
-                print(f"FAIL {name}")
-                traceback.print_exc()
-    print(f"{failures} failed")
-    sys.exit(bool(failures))
+    sys.exit(pytest.main([__file__, "-q"]))

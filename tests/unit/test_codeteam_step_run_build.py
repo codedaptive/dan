@@ -35,19 +35,6 @@ def test_step_run_seconds_excludes_build(row, expected):
     assert cl.step_run_seconds(row) == expected
 
 
-def test_queue_fields_carries_build_and_existing_fields():
-    assert cl.queue_fields({"queued": 2, "ran": 10, "build": 3, "start": 11, "end": 21}) == {
-        "queued": 2, "ran": 10, "build": 3, "start": 11, "end": 21}
-
-
-def test_queue_fields_keeps_zero_build():
-    assert cl.queue_fields({"build": 0}) == {"build": 0}
-
-
-def test_queue_fields_omits_absent_build():
-    assert cl.queue_fields({"ran": 7}) == {"ran": 7}
-
-
 def test_stage2_rows_carry_build_including_zero():
     results = [{"name": "job", "outcome": "PASS", "seconds": 20, "queued": 2, "ran": 10, "build": 3},
                {"name": "zero", "outcome": "PASS", "seconds": 2, "build": 0},

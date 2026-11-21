@@ -1,0 +1,19 @@
+# runtime lane
+
+Runtime: bin/codeteam (v1: init, tiers, unit, squash, push-up, accept, promote, the sweeps and patrol) with its bin/land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index).
+The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. README.md, MANUAL-zones.md and docs/ are the orchestrator's. Its path is "." (the whole repo), as every lane's is; each lane owns named paths.
+
+## Push-up walls (R-3)
+
+`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/lane_walls.py, the same rule zone-guard.py uses. See docs/RULINGS.md (R-3) and zone/docs/INTERFACE.md.
+
+- Paths compare exactly as git records them. `V2/x` is not inside `v2`.
+- A case-only match of another lane's area is refused.
+- The runtime lane has path "." like every lane, so lane_walls treats it as walled. It may change any path outside the other lanes' areas, not only its owns list. The other areas are the owns of the seven other lanes (land, zonetool, buildq, loop, deck, hooks and shared). A change there is refused, and so is a reference doc in docs/reference, docs/internal/reference or docs/_public/reference named for another lane (by its zone name, or by a stem in zone/zone-docs.json): it is that lane's, or the orchestrator's when no lane has the zone (S-7). A path the manifest's `orchestrator_owns` lists is refused for every lane, the runtime lane included, naming the orchestrator (S-8).
+- One refused path stops the whole push. Nothing moves. The refusal lists each path with its owner: a lane, or the orchestrator.
+- There is no override flag. `--untested` does not skip the check.
+- The remedy is one NOTE to the orchestrator that names the files (global rule 3). The owning lane or the orchestrator makes the change.
+
+## The orc zone's guard (R-41)
+
+- The orc zone is the orchestrator's session (CODETEAM_SESSION `orc`, a manifest, no CODETEAM_SWT: `ORC_ZONE` in share/claude-hooks/zone-guard.py), and agents it starts inherit that environment, so they are refused too: a write inside a code package folder of any lane, or on a folder holding one (edits; shell writes such as redirects, tee, sed -i, cp, mv, rm and touch; git rm, mv, restore and checkout; git clean other than a dry run, reset --hard/--merge/--keep and stash pop/apply in a tree holding one) is refused with the lane that should own it (share/claude-hooks/orc_package_refusal.py), paths resolving from the cwd or `-C`, while root files, docs, manifests and scripts stay the orc's; accepted limits (S-43, S-44): interpreter writes (python -c, perl -e), a folder from a variable (`cd $VAR`, `-C "$VAR"`), xargs and find -exec, git aliases, exclude pathspecs, and git merge and add (S-43), and git's --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE are not read for the pathspecs of git rm, mv, restore and checkout (clean, reset and stash read them when set on the command), while an `export`ed GIT_DIR is never seen.

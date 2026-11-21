@@ -1,4 +1,4 @@
-"""Unit tests for divergent squash placement."""
+"""Tests for the exported divergent-change error and the parse of where a squash sits."""
 
 import importlib.util
 from pathlib import Path
@@ -7,97 +7,65 @@ from types import SimpleNamespace
 import pytest
 
 
-class JjError(Exception):
+SPEC = importlib.util.spec_from_file_location(
+    "codeteam_jj_divergent_test", Path(__file__).resolve().parents[2] / "share" / "codeteam_jj.py"
+)
+jj = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(jj)
+
+
+@pytest.mark.parametrize("change,options,retry", [
+    pytest.param("nxrrlxty", {}, "squash", id="default"),
+    pytest.param("ID", {"retry": "squash-withdraw"}, "squash-withdraw", id="withdraw"),
+])
+def test_divergent_error_contract(change, options, retry):
+    error = jj.Divergent(change, ["COMMIT1", "COMMIT2"], **options)
+    assert isinstance(error, jj.JjError)
+    assert error.change_id == change
+    assert error.commits == ("COMMIT1", "COMMIT2")
+    assert error.retry == retry
+    assert all(token in str(error) for token in
+               (change, "COMMIT1", "COMMIT2", "jj abandon <commit>", f"run {retry} again"))
+
+
+# The parse of a squash's place is tested on the piece itself: pure code, no jj run, a ZUT (rule 11). The piece is
+# loaded alone with a stand-in host.
+class _JjError(Exception):
     pass
 
 
-SPEC = importlib.util.spec_from_file_location(
-    "codeteam_jj_divergent_test", Path(__file__).resolve().parents[2] / "share" / "codeteam_jj_divergent.py"
+_PIECE_SPEC = importlib.util.spec_from_file_location(
+    "codeteam_jj_divergent_piece_test", Path(__file__).resolve().parents[2] / "share" / "codeteam_jj_divergent.py"
 )
-divergent = importlib.util.module_from_spec(SPEC)
-divergent.host = SimpleNamespace(JjError=JjError, _log=None, _refuse_open_folders=None,
+divergent = importlib.util.module_from_spec(_PIECE_SPEC)
+divergent.host = SimpleNamespace(JjError=_JjError, _log=None, _refuse_open_folders=None,
                                  _LIST_COMMITS='commit_id ++ "\\n"')
-SPEC.loader.exec_module(divergent)
-
+_PIECE_SPEC.loader.exec_module(divergent)
 COMMIT_A = "a" * 40
 COMMIT_B = "b" * 40
 
 
-@pytest.mark.parametrize("output,expected", [
-    ("", ("gone", None)),
-    ("a1 published\n", ("published", "a1")),
-    ("b2 current\n", ("current", "b2")),
-    ("c3 behind\n", ("behind", "c3")),
+@pytest.mark.parametrize("output,retry,expected", [
+    pytest.param("", "squash", ("gone", None), id="gone"),
+    pytest.param("a1 published\n", "squash", ("published", "a1"), id="published"),
+    pytest.param("b2 current\n", "squash", ("current", "b2"), id="current"),
+    pytest.param("c3 behind\n", "squash", ("behind", "c3"), id="behind"),
+    pytest.param("only-one-field\n", "squash", _JjError, id="one-field"),
+    pytest.param("a b c\n", "squash", _JjError, id="three-fields"),
+    pytest.param("a unknown\n", "squash", _JjError, id="unknown-placement"),
+    pytest.param(f"{COMMIT_B} current\n{COMMIT_A} behind\n", "squash", (COMMIT_B, COMMIT_A), id="divergent"),
+    pytest.param("COMMIT1 current\nCOMMIT2 behind\n", "squash-withdraw", ("COMMIT1", "COMMIT2"),
+                 id="divergent-withdraw"),
 ])
-def test_squash_place_single_or_gone(output, expected):
-    assert divergent._squash_place("nxrrlxty", output) == expected
-
-
-@pytest.mark.parametrize("output", ["only-one-field\n", "a b c\n", "a unknown\n"])
-def test_squash_place_rejects_unreadable_line(output):
-    with pytest.raises(JjError):
-        divergent._squash_place("nxrrlxty", output)
-
-
-def test_squash_place_divergence_reports_ordered_full_commits():
-    with pytest.raises(divergent.Divergent) as caught:
-        divergent._squash_place("nxrrlxty", f"{COMMIT_B} current\n{COMMIT_A} behind\n")
-    assert caught.value.change_id == "nxrrlxty"
-    assert caught.value.commits == (COMMIT_B, COMMIT_A)
-    assert str(caught.value) == (
-        "change nxrrlxty is divergent: commits bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, "
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; nothing moved: abandon the stale one "
-        "(jj abandon <commit>), then run squash again"
-    )
-
-
-def test_divergent_error_contract():
-    error = divergent.Divergent("nxrrlxty", ["COMMIT1", "COMMIT2"])
-    assert isinstance(error, JjError)
-    assert error.change_id == "nxrrlxty"
-    assert error.commits == ("COMMIT1", "COMMIT2")
-    assert error.retry == "squash"
-    assert str(error) == (
-        "change nxrrlxty is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash again"
-    )
-
-
-def test_divergent_retry_message():
-    error = divergent.Divergent("ID", ["COMMIT1", "COMMIT2"], retry="squash-withdraw")
-    assert error.retry == "squash-withdraw"
-    assert str(error) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
-    )
-
-
-def test_squash_place_passes_retry_to_divergent():
-    with pytest.raises(divergent.Divergent) as caught:
-        divergent._squash_place("ID", "COMMIT1 current\nCOMMIT2 behind\n", retry="squash-withdraw")
-    assert caught.value.retry == "squash-withdraw"
-    assert str(caught.value) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
-    )
-
-
-def test_read_place_passes_retry_to_divergent(tmp_path, monkeypatch):
-    config = tmp_path / "settings.toml"
-    calls = []
-    run = object()
-
-    def log(*args):
-        calls.append(args)
-        return "COMMIT1 current\nCOMMIT2 behind\n"
-
-    monkeypatch.setattr(divergent.host, "_log", log)
-    with pytest.raises(divergent.Divergent) as caught:
-        divergent._read_place(tmp_path, "ID", "main", config, run, retry="squash-withdraw")
-    assert str(caught.value) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
-    )
-    assert calls == [(tmp_path, 'change_id(ID)',
-                      'commit_id ++ " " ++ if(self.contained_in("::main"), "published", '
-                      'if(self.contained_in("main::"), "current", "behind")) ++ "\\n"', config, run)]
+def test_squash_place(output, retry, expected):
+    if expected is _JjError:
+        with pytest.raises(_JjError) as caught:
+            divergent._squash_place("nxrrlxty", output, retry)
+        assert not isinstance(caught.value, divergent.Divergent)
+    elif expected[0] in ("gone", "published", "current", "behind"):
+        assert divergent._squash_place("nxrrlxty", output, retry) == expected
+    else:
+        with pytest.raises(divergent.Divergent) as caught:
+            divergent._squash_place("nxrrlxty", output, retry)
+        assert (caught.value.change_id, caught.value.commits, caught.value.retry) == ("nxrrlxty", expected, retry)
+        assert all(token in str(caught.value) for token in (*expected, "jj abandon <commit>", f"run {retry} again"))

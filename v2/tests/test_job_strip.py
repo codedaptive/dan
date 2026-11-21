@@ -9,14 +9,12 @@ from codeteam2.deck.job_strip import job_strip  # noqa: E402
 
 
 class JobStripTests(unittest.TestCase):
-    def test_running_then_queued_one_cell_each(self):
-        self.assertEqual(job_strip(2, 3, False), [("██", "green"), ("███", "faint")])
-
-    def test_motion_sweeps_the_running_cells(self):
-        self.assertEqual(job_strip(1, 0, True), [("█", "green ~sweep"), ("", "faint")])
-
-    def test_motion_with_nothing_running_has_no_sweep(self):
-        self.assertEqual(job_strip(0, 2, True), [("", "green"), ("██", "faint")])
+    def test_one_cell_per_job_running_then_queued(self):
+        for running, queued, motion, strip in ((2, 3, False, [("██", "green"), ("███", "faint")]),
+                                               (1, 0, True, [("█", "green ~sweep"), ("", "faint")]),
+                                               (0, 2, True, [("", "green"), ("██", "faint")])):
+            with self.subTest(running=running, queued=queued, motion=motion):
+                self.assertEqual(job_strip(running, queued, motion), strip)
 
 
 if __name__ == "__main__":

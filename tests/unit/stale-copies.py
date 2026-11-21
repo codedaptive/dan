@@ -34,24 +34,34 @@ class StaleCopiesTests(unittest.TestCase):
             os.utime(path, (atime, mtime))
         return paths
 
-    def test_keeps_newest_copy_and_returns_every_entry_of_old_copy(self):
-        old = self.copy(self.A, self.OLD, self.OLD)
-        newest = self.copy(self.B, self.OLD, self.NEWER)
-        result = stale_copies(self.deps, self.CUTOFF)
-        self.assertEqual(len(result), 1)
-        self.assertCountEqual(result[0], old)
-        self.assertTrue(all(path not in result[0] for path in newest))
-
-    def test_recent_atime_on_one_entry_keeps_older_copy(self):
-        old = self.copy(self.A, self.OLD, self.OLD)
-        self.copy(self.B, self.OLD, self.NEWER)
-        os.utime(old[1], (self.RECENT, self.OLD))
-        self.assertEqual(stale_copies(self.deps, self.CUTOFF), [])
-
-    def test_recent_mtime_on_non_newest_copy_keeps_it(self):
-        self.copy(self.A, self.OLD, self.RECENT)
-        self.copy(self.B, self.OLD, self.NOW - 60)
-        self.assertEqual(stale_copies(self.deps, self.CUTOFF), [])
+    def test_stale_copy_selection(self):
+        rows = [
+            ("older", self.OLD, self.NEWER, False, False, True),
+            ("recent-atime", self.OLD, self.NEWER, True, False, False),
+            ("recent-mtime", self.RECENT, self.NOW - 60, False, False, False),
+            ("unmatched-names", self.OLD, self.NEWER, False, True, True),
+        ]
+        for case, old_mtime, new_mtime, recent_atime, unmatched, selected in rows:
+            with self.subTest(case=case):
+                self.deps = Path(self.temp.name) / case
+                self.deps.mkdir()
+                old = self.copy(self.A, self.OLD, old_mtime)
+                newest = self.copy(self.B, self.OLD, new_mtime)
+                if recent_atime:
+                    os.utime(old[1], (self.RECENT, self.OLD))
+                if unmatched:
+                    for name in ("notes", "libfoo-nothex.rlib", "foo-0123456789abcde.d"):
+                        path = self.deps / name
+                        path.write_bytes(b"x")
+                        os.utime(path, (self.OLD, self.OLD))
+                result = stale_copies(self.deps, self.CUTOFF)
+                if selected:
+                    self.assertEqual(len(result), 1)
+                    self.assertCountEqual(result[0], old)
+                    if case == "older":
+                        self.assertTrue(all(path not in result[0] for path in newest))
+                else:
+                    self.assertEqual(result, [])
 
     def test_executable_and_library_are_distinct_artifacts(self):
         for name in (f"cli-{self.A}", f"cli-{self.A}.d", f"libcli-{self.B}.rlib"):
@@ -70,17 +80,6 @@ class StaleCopiesTests(unittest.TestCase):
                 os.utime(path, (self.OLD, mtime))
                 if hash_ == self.A:
                     old.append(path)
-        result = stale_copies(self.deps, self.CUTOFF)
-        self.assertEqual(len(result), 1)
-        self.assertCountEqual(result[0], old)
-
-    def test_unmatched_names_are_not_returned(self):
-        old = self.copy(self.A, self.OLD, self.OLD)
-        self.copy(self.B, self.OLD, self.NEWER)
-        for name in ("notes", "libfoo-nothex.rlib", "foo-0123456789abcde.d"):
-            path = self.deps / name
-            path.write_bytes(b"x")
-            os.utime(path, (self.OLD, self.OLD))
         result = stale_copies(self.deps, self.CUTOFF)
         self.assertEqual(len(result), 1)
         self.assertCountEqual(result[0], old)

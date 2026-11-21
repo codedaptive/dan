@@ -82,17 +82,17 @@ def test_approval_at_or_after_resolves_but_earlier_approval_does_not(team, appro
         {"change_id": "zeta", "commit_id": "commit123456789", "zone": "other", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
 
 
-@pytest.mark.parametrize("bad", [None, "not-a-time", "2026-11-14T10:30:00"])
-def test_invalid_approval_time_leaves_record_open(team, bad):
+@pytest.mark.parametrize("bad, non_json", [
+    pytest.param(None, False, id="missing-time"),
+    pytest.param("not-a-time", False, id="invalid-time"),
+    pytest.param("2026-11-14T10:30:00", False, id="naive-time"),
+    pytest.param("2026-11-14T11:00:00-06:00", True, id="non-json"),
+])
+def test_invalid_approval_leaves_record_open(team, bad, non_json):
     record(team)
-    approval(team, approved=bad)
-    assert cl.sent_back_open(team, None) == [
-        {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
-
-
-def test_non_json_approval_leaves_record_open(team):
-    record(team)
-    approval(team).write_text("not json")
+    path = approval(team, approved=bad)
+    if non_json:
+        path.write_text("not json")
     assert cl.sent_back_open(team, None) == [
         {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
 

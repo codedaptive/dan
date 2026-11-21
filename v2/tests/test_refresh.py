@@ -3,10 +3,10 @@ and /recover-from-compact while its 1-hour cache is still warm."""
 import datetime as dt
 import json
 import sys
-import tempfile
-import unittest
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import scheduler  # noqa: E402
@@ -29,9 +29,9 @@ class Store:
         return self.held.get(k, [])
 
 
-class RefreshTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+class RefreshHarness:
+    def __init__(self, tmp):
+        self.tmp = tmp
         self.rt = object.__new__(scheduler.Runtime)
         self.rt.team = SimpleNamespace(cfg={})
         self.rt.store = Store()
@@ -54,67 +54,46 @@ class RefreshTest(unittest.TestCase):
         p.write_text("".join(json.dumps(r) + "\n" for r in recs))
         self.paths["a"] = str(p)
 
-    def run_(self, status="idle", pending=None, held=()):
+    def run(self, status="idle", pending=None, held=()):
         return self.rt.refresh_idle({"Coord-A": status}, pending or {}, self.st, NOW, set(held), self.sessions)
 
-    def test_idle_big_context_is_refreshed_in_order(self):
-        self.transcript(52, 300_000)
-        self.assertEqual(self.run_(), ["Coord-A"])
-        self.assertEqual([b.split()[0] for _, _, b in self.rt.store.added],
-                         ["/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"])
-        self.assertTrue(all(k == scheduler.RUNTIME for _, k, _ in self.rt.store.added))
 
-    def test_not_before_50_minutes(self):
-        self.transcript(30, 300_000)
-        self.assertEqual(self.run_(), [])
-
-    def test_not_once_the_cache_is_cold(self):
-        self.transcript(70, 300_000)
-        self.assertEqual(self.run_(), [])
-
-    def test_not_a_small_context(self):
-        self.transcript(52, 90_000)
-        self.assertEqual(self.run_(), [])
-
-    def test_not_while_working(self):
-        self.transcript(52, 300_000)
-        self.assertEqual(self.run_(status="working"), [])
-
-    def test_not_with_mail_queued_or_held(self):
-        self.transcript(52, 300_000)
-        self.assertEqual(self.run_(pending={"Coord-A": [(1, NOW, "NOTE", 0)]}), [])
-        self.rt.store.held["Coord-A"] = [{"id": 2}]
-        self.assertEqual(self.run_(), [])
-
-    def test_not_when_held_viewed_or_drafted(self):
-        self.transcript(52, 300_000)
-        self.assertEqual(self.run_(held={"Coord-A"}), [])
-        self.st["Coord-A"]["view"] = "subagent"
-        self.assertEqual(self.run_(), [])
-        self.st["Coord-A"]["view"] = None
-        self.st["Coord-A"]["draft_since"] = NOW - 5
-        self.assertEqual(self.run_(), [])
-
-    def test_once_per_stretch_of_work(self):
-        self.transcript(52, 300_000)
-        self.run_()
-        n = len(self.rt.store.added)
-        self.transcript(52, 300_000, prompt_min=None)
-        self.assertEqual(self.run_(), [])                  # no [codeteam] prompt since the refresh
-        self.st["Coord-A"]["refreshed_at"] = NOW - 3 * 3600
-        self.transcript(52, 300_000, prompt_min=120)       # mail ran after it: a new stretch
-        self.assertEqual(self.run_(), ["Coord-A"])
-        self.assertEqual(len(self.rt.store.added), 2 * n)
-
-    def test_settings(self):
-        self.transcript(52, 300_000)
-        self.rt.team.cfg = {"refresh_skip": ["Coord-A"]}
-        self.assertEqual(self.run_(), [])
-        self.rt.team.cfg = {"refresh_idle_min": 0}
-        self.assertEqual(self.run_(), [])
-        self.rt.team.cfg = {"refresh_min_tokens": 400_000}
-        self.assertEqual(self.run_(), [])
+@pytest.mark.parametrize("idle_min, ctx, status, pending, held, state, held_mail, cfg, expected", [
+    pytest.param(30, 300_000, "idle", {}, (), {}, {}, {}, [], id="before-50"),
+    pytest.param(70, 300_000, "idle", {}, (), {}, {}, {}, [], id="cold"),
+    pytest.param(52, 90_000, "idle", {}, (), {}, {}, {}, [], id="small-context"),
+    pytest.param(52, 300_000, "working", {}, (), {}, {}, {}, [], id="working"),
+    pytest.param(52, 300_000, "idle", {"Coord-A": [(1, NOW, "NOTE", 0)]}, (), {}, {}, {}, [], id="queued-mail"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {"Coord-A": [{"id": 2}]}, {}, [], id="held-mail"),
+    pytest.param(52, 300_000, "idle", {}, {"Coord-A"}, {}, {}, {}, [], id="held-session"),
+    pytest.param(52, 300_000, "idle", {}, (), {"view": "subagent"}, {}, {}, [], id="view"),
+    pytest.param(52, 300_000, "idle", {}, (), {"view": None, "draft_since": NOW - 5}, {}, {}, [], id="draft"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_skip": ["Coord-A"]}, [], id="skip-setting"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_idle_min": 0}, [], id="disabled"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_min_tokens": 400_000}, [], id="minimum-setting"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {}, ["Coord-A"], id="queues-in-order"),
+])
+def test_refresh_idle(tmp_path, idle_min, ctx, status, pending, held, state, held_mail, cfg, expected):
+    harness = RefreshHarness(tmp_path)
+    harness.transcript(idle_min, ctx)
+    harness.st["Coord-A"].update(state)
+    harness.rt.store.held.update(held_mail)
+    harness.rt.team.cfg = cfg
+    assert harness.run(status=status, pending=pending, held=held) == expected
+    if expected:
+        assert [b.split()[0] for _, _, b in harness.rt.store.added] == [
+            "/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"]
+        assert all(k == scheduler.runtime_refresh_idle.RUNTIME for _, k, _ in harness.rt.store.added)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_refresh_idle_once_per_stretch(tmp_path):
+    harness = RefreshHarness(tmp_path)
+    harness.transcript(52, 300_000)
+    harness.run()
+    n = len(harness.rt.store.added)
+    harness.transcript(52, 300_000, prompt_min=None)
+    assert harness.run() == []
+    harness.st["Coord-A"]["refreshed_at"] = NOW - 3 * 3600
+    harness.transcript(52, 300_000, prompt_min=120)
+    assert harness.run() == ["Coord-A"]
+    assert len(harness.rt.store.added) == 2 * n

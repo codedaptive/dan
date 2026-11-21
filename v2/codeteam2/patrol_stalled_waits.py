@@ -16,7 +16,7 @@ from .stalled_waits import stalled_waits
 
 class _Team(Protocol):
     """What this function reads of v1's Team itself; the rest it passes to v1 (bin/codeteam, loaded at runtime by
-    team.py, so `v1.Team` cannot be imported for typing)."""
+    team/load_v1.py, so `v1.Team` cannot be imported for typing)."""
 
     @property
     def root(self) -> Path: ...

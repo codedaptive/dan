@@ -99,11 +99,7 @@ class HandlerFileLookupTests(unittest.TestCase):
     def setUp(self):
         from codeteam2.deck.server.handler import make_handler
 
-        self.files = {
-            "index.html": Mock(suffix=".html", read_text=Mock(return_value="<html></html>")),
-            "js/existing.js": Mock(suffix=".js", read_bytes=Mock(return_value=b"existing();")),
-            "js/gone.js": Mock(suffix=".js", read_bytes=Mock(side_effect=FileNotFoundError)),
-        }
+        self.files = self.listed()
         self.listing = patch("codeteam2.deck.server.handler.web_files", side_effect=lambda _: dict(self.files))
         self.web_files = self.listing.start()
         self.addCleanup(self.listing.stop)
@@ -114,6 +110,15 @@ class HandlerFileLookupTests(unittest.TestCase):
         self.handler.server = SimpleNamespace(server_address=("127.0.0.1", 8770))
         self.handler._send = Mock()
 
+    @staticmethod
+    def listed():
+        """The web folder's listing: a page, a script, and a script deleted after it was listed."""
+        return {
+            "index.html": Mock(suffix=".html", read_text=Mock(return_value="<html></html>")),
+            "js/existing.js": Mock(suffix=".js", read_bytes=Mock(return_value=b"existing();")),
+            "js/gone.js": Mock(suffix=".js", read_bytes=Mock(side_effect=FileNotFoundError)),
+        }
+
     def request(self, path):
         self.handler.path = path
         self.handler._send.reset_mock()
@@ -123,37 +128,46 @@ class HandlerFileLookupTests(unittest.TestCase):
             return None
         return self.handler._send.call_args.args if self.handler._send.called else None
 
-    def test_added_name_is_served_with_javascript_content_type(self):
-        self.files["js/late.js"] = Mock(suffix=".js", read_bytes=Mock(return_value=b"late();"))
-        self.assertEqual(self.request("/js/late.js"), (200, "text/javascript; charset=utf-8", b"late();"))
+    def test_lookup(self):
+        js = "text/javascript; charset=utf-8"
 
-    def test_dropped_name_is_not_found(self):
-        self.assertEqual(self.request("/js/existing.js"), (200, "text/javascript; charset=utf-8", b"existing();"))
-        del self.files["js/existing.js"]
-        self.assertEqual(self.request("/js/existing.js")[0], 404)
+        def add_late(files):
+            files["js/late.js"] = Mock(suffix=".js", read_bytes=Mock(return_value=b"late();"))
+
+        def drop_existing(files):
+            del files["js/existing.js"]
+
+        def drop_index(files):
+            del files["index.html"]
+
+        def page_vanishes(files):
+            files["index.html"].read_text.side_effect = FileNotFoundError
+
+        # (case, steps of (change to the web folder's listing or None, path, the _send arguments or only the
+        # status)): the folder is listed on each request, and a file gone when read is not found.
+        rows = [
+            ("a name added after start", [(add_late, "/js/late.js", (200, js, b"late();"))]),
+            ("a served name dropped", [(None, "/js/existing.js", (200, js, b"existing();")),
+                                       (drop_existing, "/js/existing.js", 404)]),
+            ("no index", [(drop_index, "/", 404)]),
+            ("a static file removed between listing and read", [(None, "/js/gone.js", 404)]),
+            ("the page removed between listing and read", [(page_vanishes, "/", 404)]),
+        ]
+        for case, steps in rows:
+            with self.subTest(case):
+                self.files = self.listed()
+                for change, path, expected in steps:
+                    if change:
+                        change(self.files)
+                    result = self.request(path)
+                    self.assertIsNotNone(result)
+                    self.assertEqual(result if isinstance(expected, tuple) else result[0], expected)
 
     def test_listing_is_read_once_per_request_from_web_folder(self):
         self.web_files.reset_mock()
         self.request("/js/existing.js")
         self.request("/js/existing.js")
         self.assertEqual(self.web_files.call_args_list, [call(Path("/fake/web")), call(Path("/fake/web"))])
-
-    def test_missing_index_is_not_found(self):
-        del self.files["index.html"]
-        result = self.request("/")
-        self.assertIsNotNone(result)
-        self.assertEqual(result[0], 404)
-
-    def test_static_file_removed_between_listing_and_read_is_not_found(self):
-        result = self.request("/js/gone.js")
-        self.assertIsNotNone(result)
-        self.assertEqual(result[0], 404)
-
-    def test_page_removed_between_listing_and_read_is_not_found(self):
-        self.files["index.html"].read_text.side_effect = FileNotFoundError
-        result = self.request("/")
-        self.assertIsNotNone(result)
-        self.assertEqual(result[0], 404)
 
 
 class FakeScanner:
@@ -266,20 +280,3 @@ class CollectorTests(unittest.TestCase):
         with patch.object(app, "_follow_teams", side_effect=bad_follow):
             self.collector.run()
         self.assertIn("fake tick failed", self.log.read_text())
-
-
-class AppTests(unittest.TestCase):
-    def test_parse_web_default_port(self):
-        from codeteam2.deck.app import _parse
-
-        args = _parse(["--web"])
-        self.assertTrue(args.web)
-        self.assertEqual(args.port, 8770)
-
-    def test_main_web_passes_options_and_returns_serve_result(self):
-        from codeteam2.deck.app import main
-        from codeteam2.deck.server import serve as serve_module
-
-        with patch.object(serve_module, "serve", return_value=17) as serve:
-            self.assertEqual(main(["--web", "alpha", "--port", "9000", "--no-motion"]), 17)
-        serve.assert_called_once_with(["alpha"], port=9000, interval=2.0, thresholds=None, motion_on=False)

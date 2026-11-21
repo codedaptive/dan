@@ -1,0 +1,520 @@
+# zone/tests/buildq-lib: the one setup the build-queue shell suites source (buildq-*.sh, slot-*.sh). It has no .sh
+# suffix, so zone-tool never runs it as a test. It sets here, py, tmp (a fresh scratch folder) and fail, keeps GROUP
+# and CODETEAM_TEST_GROUP out of the children's environment, and defines the helpers below. Each suite sets path (its
+# stub PATH), its EXIT trap, and reads the test group itself: zone-tool takes a script's group from its own text.
+# Over 150 lines on purpose: it is the folder's one shared setup (small-files rule 4), and its parts are helpers the
+# suites source together; split across files, every suite would source them all anyway.
+set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to the suite without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+py=/opt/homebrew/bin/python3
+tmp="$(cd "$(mktemp -d)" && pwd -P)"
+fail=0
+ok()  { echo "ok   $1"; }
+bad() { echo "FAIL $1: $2"; fail=1; }
+pyl() { "$py" -I "$tmp/lib.py" "$@"; }
+
+# tm_stub DIR: a stub tmutil in DIR that appends its argv to $tmp/tm.log and exits 0. Every PATH a suite gives its
+# children starts with such a stub, so no run reaches the real Time Machine.
+tm_stub() {
+  mkdir -p "$1"
+  printf '#!/bin/sh\necho "$*" >> "%s"\nexit 0\n' "$tmp/tm.log" > "$1/tmutil"
+  chmod +x "$1/tmutil"
+}
+
+# within SECS COMMAND...: retries COMMAND every 0.1 s until it succeeds or SECS have passed, and sets wait_outcome to
+# ok or timeout. The clock bounds it, not a count: a sleep on a loaded machine can take several times its argument.
+within() {
+  local end=$(( $(date +%s) + $1 ))
+  shift
+  wait_outcome=ok
+  while ! "$@"; do
+    if [ "$(date +%s)" -ge "$end" ]; then
+      wait_outcome=timeout
+      return 1
+    fi
+    sleep 0.1
+  done
+}
+# exited PID: PID is no longer running (a zombie child counts as exited).
+exited() {
+  case "$(/bin/ps -o stat= -p "$1" 2>/dev/null)" in
+    ""|Z*) return 0 ;;
+  esac
+  return 1
+}
+# job_field JOB_FILE KEY[.KEY]: the field as JSON, <missing>, or <unreadable>.
+job_field() { pyl field "$1" "$2" 2>/dev/null || echo "<unreadable>"; }
+
+# --- Scenario suites (buildq-sched.sh, buildq-restart.sh): each scenario is a folder under $tmp with its own queue,
+# run in the background; a checker reads their snapshots. $suite names the suite in the summary.
+scen=""
+late=""
+stage="scenarios running"
+# running PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a pid
+# the system has reused for another process never counts.
+running() {
+  local ppid st
+  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
+  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
+}
+# wait_scenarios SECS NAME=PID...: waits until every scenario job has exited or SECS have passed. On expiry it prints a
+# FAIL line naming each scenario still running, kills (-9) and reaps it, adds its name to $late, and returns 1.
+wait_scenarios() {
+  local end=$(( $(date +%s) + $1 )) secs=$1 w left
+  shift
+  while :; do
+    left=""
+    for w in "$@"; do running "${w#*=}" && left="$left $w"; done
+    [ -z "$left" ] && return 0
+    [ "$(date +%s)" -ge "$end" ] && break
+    sleep 0.5
+  done
+  for w in $left; do
+    echo "FAIL scenario ${w%%=*}: still running after $secs s; killed"
+    late="$late ${w%%=*}"
+    kill -9 "${w#*=}" 2>/dev/null
+    wait "${w#*=}" 2>/dev/null
+  done
+  return 1
+}
+# stop_all: stops every process whose command line names the scratch dir, then every runner a heartbeat there names.
+# It returns 1 when reap's ps call timed out (exit 124; reap prints the FAIL line).
+stop_all() {
+  pkill -f "$tmp/" 2>/dev/null
+  pyl reap "$tmp" 2>/dev/null
+  [ $? != 124 ]
+}
+# scen_cleanup (the EXIT trap): stops everything, gives a scenario still running (only on an early exit) 60 s to end
+# its own poll before it is killed, and prints the checker's summary on stderr.
+scen_cleanup() {
+  local rc=$? summary
+  trap - EXIT
+  stop_all || rc=1
+  if ! wait_scenarios 60 $scen; then
+    rc=1
+    stop_all || rc=1
+  fi
+  if [ -f "$tmp/summary" ]; then
+    summary="$(cat "$tmp/summary")"
+  else
+    summary="$suite: FAIL: no check summary ($stage, exit $rc)"
+    rc=1
+  fi
+  rm -rf "$tmp"
+  printf '%s\n' "$summary" >&2
+  exit "$rc"
+}
+# check_scenarios SECS SCENARIO...: waits SECS for the scenarios, runs the checker on their snapshots and exits.
+check_scenarios() {
+  local secs=$1 rc
+  shift
+  wait_scenarios "$secs" $scen
+  stage=checking
+  BUILDQ="$runner" pyl check "$tmp/snap" "$suite" "$@"
+  rc=$?
+  if [ -n "$late" ]; then
+    printf '%s: FAIL: scenarios still running after %s s, killed:%s\n' "$suite" "$secs" "$late" >> "$tmp/summary"
+    rc=1
+  fi
+  exit "$rc"
+}
+
+# zone_tool_stub CAP: the jobs' tool, $tmp/stub/zone-tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`, or
+# `-- hold MARK RECORD RELEASE`. It marks its start (ticket, held flag, FOO, cwd, pid, nice), waits for the duration or
+# the release file (0.05 s polls), then writes its record and exits. A hold gives up after CAP seconds, naming the
+# release file on stderr, with exit 124 and no record.
+zone_tool_stub() {
+  mkdir -p "$tmp/stub"
+  sed "s/@CAP@/$1/g" > "$tmp/stub/zone-tool" <<'SH'
+#!/bin/sh
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+[ $# -gt 0 ] && shift
+secs=$1 mark=$2 rec=$3 code=0
+c=
+trap '[ -z "$c" ] || { kill "$c" 2>/dev/null; wait "$c" 2>/dev/null; }; exit 143' TERM INT
+echo "ticket=${CODETEAM_BUILDQ_TICKET:-unset} held=${CODETEAM_SLOT_HELD:-unset} foo=${FOO:-unset} cwd=$(pwd -P) pid=$$ nice=$(/bin/ps -o nice= -p $$ | tr -d ' ')" >> "$mark"
+if [ "$secs" = hold ]; then
+  end=$(( $(date +%s) + @CAP@ ))
+  while [ ! -e "$4" ]; do
+    [ "$(date +%s)" -lt "$end" ] || { echo "zone-tool stub: no release file $4 within @CAP@ s" >&2; exit 124; }
+    sleep 0.05 &
+    c=$!
+    wait "$c"
+  done
+else
+  code=${4:-0}
+  sleep "$secs" &
+  c=$!
+  wait "$c"
+fi
+result=PASS
+[ "$code" = 0 ] || result=FAIL
+printf '{"result": "%s", "exit": %s, "cpu_seconds": 0.5, "seconds": 1}\n' "$result" "$code" > "$rec"
+exit "$code"
+SH
+  chmod +x "$tmp/stub/zone-tool"
+}
+
+# rn SC ARGS: one runner on scenario SC's queue, under env -i. RUNENV holds extra VAR=VALUE words (a later word wins);
+# EXEC=exec makes the runner replace the calling subshell, so $! is its pid; RUNWRAP wraps it.
+rn() {
+  local sc=$1
+  shift
+  ${RUNWRAP:-} ${EXEC:-} env -i PATH="$path" HOME="$tmp" CODETEAM_QUEUE_DIR="$sc/run/queue" \
+    CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE="$sc/load" \
+    ${RUNENV:-} "$runner" "$@"
+}
+# once and loop: safety caps ($once_cap s for --once, 120 s for a loop) bound a stuck runner, not how quickly a
+# decision must finish under load. They keep the runner's mode and exit for snap, which fails the checks that read a
+# snapshot taken after a runner that did not exit 0.
+once() {
+  RUNWRAP="/usr/bin/timeout $once_cap" rn "$1" --once
+  runner_rc=$? runner_mode=--once
+  return "$runner_rc"
+}
+loop() {
+  RUNWRAP="/usr/bin/timeout 120" rn "$1"
+  runner_rc=$? runner_mode=loop
+  return "$runner_rc"
+}
+snap() {
+  if [ "${runner_rc+x}" ]; then
+    pyl snap "$@" runner_rc="$runner_rc" runner_mode="$runner_mode"
+  else
+    pyl snap "$@"
+  fi
+}
+# newsc SC: a scenario folder with its worktree, marker, record and release folders, and a quiet load file.
+newsc() {
+  mkdir -p "$1/wt" "$1/marks" "$1/records" "$1/release" "$1/run/queue"
+  printf '0.5\n0\n' > "$1/load"
+}
+
+# --- Fake runner suites (slot-queue.sh, slot-record.sh): Q is the scratch queue.
+Q="$tmp/run/queue"
+# fake_runners: $tmp/fake/runner (never the live one) takes Q/.runner.lock or exits, writes its pid to FAKE_PIDS and
+# "started" to FAKE_MARK, keeps a heartbeat in run/queue-runner.json and reads its control file (FAKE_CTL) each tick:
+# hold (tickets it leaves queued, "*" for all), delay (seconds after submit before a grant), warm (true: the jobs it
+# holds get hold "warm"), beat ("stale" makes the heartbeat old), stale_after_flip (the heartbeat goes stale once it
+# has granted a job); with no control file it grants every queued slot job on its next tick. $tmp/fake/slow starts it
+# after 1 s, recording its own pid first so stop_runner can kill it meanwhile; $tmp/fake/dead exits at once.
+fake_runners() {
+  mkdir -p "$tmp/fake" "$Q"
+  chmod 700 "$Q"
+  cat > "$tmp/fake/runner" <<'PY'
+#!/opt/homebrew/bin/python3
+import fcntl, json, os, time
+q = os.environ["CODETEAM_QUEUE_DIR"]
+lock = open(os.path.join(q, ".runner.lock"), "a+")
+deadline = time.monotonic() + 0.5
+while True:   # a client probe (brief LOCK_NB) may hold it for an instant: retry, as bin/buildq/runner/take_runner_lock.py does
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        break
+    except BlockingIOError:
+        if time.monotonic() >= deadline:
+            raise SystemExit(0)
+        time.sleep(0.02)
+with open(os.environ["FAKE_PIDS"], "a") as f:
+    f.write(f"{os.getpid()}\n")
+with open(os.environ["FAKE_MARK"], "a") as f:
+    f.write("started\n")
+state = os.path.join(q, "..", "queue-runner.json")
+stale = False
+def write_json(path, obj):
+    with open(path + ".tmp", "w") as f:
+        json.dump(obj, f)
+    os.replace(path + ".tmp", path)
+while True:
+    try:
+        ctl = json.load(open(os.environ["FAKE_CTL"]))
+    except (OSError, ValueError):
+        ctl = {}
+    stale = stale or ctl.get("beat") == "stale"
+    hold = ctl.get("hold", [])
+    want = "warm" if ctl.get("warm") else None
+    now = time.time()
+    flipped = False
+    with open(os.path.join(q, ".lock"), "a") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        queued = []
+        for name in os.listdir(q):
+            if not name.endswith(".json") or name.startswith("."):
+                continue
+            p = os.path.join(q, name)
+            try:
+                job = json.load(open(p))
+            except (OSError, ValueError):
+                continue
+            if job.get("kind") == "slot" and job.get("state") == "queued":
+                queued.append((job.get("submitted", 0), p, job))
+        for place, (submitted, p, job) in enumerate(sorted(queued, key=lambda e: e[0]), 1):
+            ticket = os.path.basename(p)[:-5]
+            if "*" not in hold and ticket not in hold and now >= submitted + ctl.get("delay", 0):
+                job.update(state="running", started=now, position=None, hold=None)
+                flipped = True
+            elif job.get("position") != place or job.get("hold") != want:
+                job.update(position=place, hold=want)
+            else:
+                continue
+            write_json(p, job)
+    if flipped and ctl.get("stale_after_flip"):
+        stale = True
+    write_json(state, {"pid": os.getpid(), "beat": 1.0 if stale else time.time()})
+    time.sleep(0.05)
+PY
+  printf '#!/bin/sh\necho "$$" >> "$FAKE_PIDS"\nsleep 1\nexec "$(dirname "$0")/runner"\n' > "$tmp/fake/slow"
+  printf '#!/bin/sh\nexit 0\n' > "$tmp/fake/dead"
+  chmod +x "$tmp/fake/runner" "$tmp/fake/slow" "$tmp/fake/dead"
+}
+# fake_cleanup (the EXIT trap): kills the fake runners and the warm-lock holder, and removes the scratch folder.
+fake_cleanup() {
+  local p
+  for p in $(cat "$tmp/fake/pids" "$tmp/fake/holder" 2>/dev/null); do kill "$p" 2>/dev/null; done
+  chmod -R u+w "$Q" 2>/dev/null
+  rm -rf "$tmp"
+}
+# set_ctl JSON: the fake's control file, replaced atomically.
+set_ctl() { printf '%s' "$1" > "$tmp/fake/ctl.tmp" && mv "$tmp/fake/ctl.tmp" "$tmp/fake/ctl"; }
+# start_runner JSON [SECS]: start the fake with that control and poll up to SECS (default 60) for its heartbeat, which
+# it writes on its first tick; past that a FAIL names the heartbeat file that never appeared.
+start_runner() {
+  set_ctl "$1"
+  env CODETEAM_QUEUE_DIR="$Q" FAKE_CTL="$tmp/fake/ctl" FAKE_PIDS="$tmp/fake/pids" FAKE_MARK="$tmp/fake/mark" \
+    "$tmp/fake/runner" >/dev/null 2>&1 &
+  within "${2:-60}" test -s "$tmp/run/queue-runner.json" \
+    || bad "start_runner $1" "no heartbeat file $tmp/run/queue-runner.json within ${2:-60} s"
+}
+# stop_runner: signal (and reap, when this shell started them) the recorded fake runners and poll up to 60 s for a free runner lock (free when Q does not
+# exist); past that a FAIL names the lock still held.
+stop_runner() {
+  local p
+  for p in $(cat "$tmp/fake/pids" 2>/dev/null); do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done
+  : > "$tmp/fake/pids"
+  within 60 pyl lockfree "$Q" || bad "stop_runner" "$Q/.runner.lock still held 60 s after the fake runners were signalled"
+  rm -f "$tmp/run/queue-runner.json"
+}
+# newest_job: the job file in Q with the latest submitted time, or nothing.
+newest_job() { pyl newest "$Q" 2>/dev/null; }
+
+# write_pylib: $tmp/lib.py, the Python helper every suite calls through pyl, with the suite's own checks (stdin)
+# appended before its command dispatch.
+write_pylib() {
+  { cat <<'PY'
+"""Helper for the build-queue shell suites: job files, queue snapshots, the checker, and small queries."""
+import fcntl
+import glob
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+SUBMITTED_ENV = {"PATH": PATH, "FOO": "bar"}
+SNAP = ""
+CHECKS = []
+
+def write_json(path, obj):
+    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".tmp")
+    with open(tmp, "w") as f:
+        json.dump(obj, f)
+    os.replace(tmp, path)
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+def mode(path):
+    return format(os.stat(path).st_mode & 0o777, "o")
+
+def alive(pid):
+    if not isinstance(pid, int):
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+def mkjobs(sc, body):
+    """Writes run-job files for scenario folder sc from a JSON list: "sleep" is the stub's duration, or "hold" until
+    release/<ticket> exists; "noenv" drops the job's env key."""
+    q = os.path.join(sc, "run", "queue")
+    os.makedirs(q, exist_ok=True)
+    for spec in json.loads(body):
+        t = spec["ticket"]
+        sleep = spec.pop("sleep", 3)
+        noenv = spec.pop("noenv", False)
+        rec = os.path.join(sc, "records", t + ".json")
+        job = {
+            "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t,
+            "command": [str(sleep), os.path.join(sc, "marks", t), rec],
+            "worktree": os.path.join(sc, "wt"), "env": dict(SUBMITTED_ENV),
+            "team": "team-a", "session": "s1", "submitted": 1000,
+            "started": None, "finished": None, "pid": None, "state": "queued",
+            "record": rec, "cost": None, "estimated_start": None, "warm_lock": None,
+            "test_flags": [], "tool": os.path.join(os.path.dirname(sc), "stub", "zone-tool"),
+            "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
+        }
+        if sleep == "hold":
+            job["command"].append(os.path.join(sc, "release", t))
+        job.update(spec)
+        if noenv:
+            del job["env"]
+        write_json(os.path.join(q, t + ".json"), job)
+
+def snap(name, sc, extra):
+    """Writes the queue as the runner left it: jobs, file modes, heartbeat, markers, history, liveness of job pids."""
+    q = os.path.join(sc, "run", "queue")
+    out = {"now": time.time(), "q_exists": os.path.isdir(q),
+           "hb": read_json(os.path.join(sc, "run", "queue-runner.json")),
+           "hb_in_queue": os.path.exists(os.path.join(q, "queue-runner.json"))}
+    if out["q_exists"]:
+        names = sorted(os.listdir(q))
+        out["q_mode"] = mode(q)
+        out["files"] = {n: mode(os.path.join(q, n)) for n in names if os.path.isfile(os.path.join(q, n))}
+        out["jobs"] = {n[:-5]: body if (body := read_json(os.path.join(q, n))) is not None else {"unreadable": n}
+                       for n in names if not n.startswith(".") and n.endswith(".json")}
+    md = os.path.join(sc, "marks")
+    out["marks"] = {t: open(os.path.join(md, t)).read().splitlines() for t in
+                    (os.listdir(md) if os.path.isdir(md) else [])}
+    hist = os.path.join(sc, "run", "queue-history.jsonl")
+    out["history"] = [json.loads(line) for line in open(hist)] if os.path.exists(hist) else []
+    out["alive"] = {t: alive(j.get("pid")) for t, j in out.get("jobs", {}).items()}
+    out.update(dict(kv.split("=", 1) for kv in extra))
+    dest = os.path.join(os.path.dirname(sc), "snap")
+    os.makedirs(dest, exist_ok=True)
+    write_json(os.path.join(dest, name + ".json"), out)
+
+def reap(root):
+    """Stops any runner under root whose heartbeat still names a live codeteam-buildq process.
+
+    A ps call that does not return within 60 s prints a FAIL line and exits 124, which fails the run."""
+    for hb in glob.glob(os.path.join(root, "**", "queue-runner.json"), recursive=True):
+        pid = (read_json(hb) or {}).get("pid")
+        if alive(pid):
+            try:
+                cmd = subprocess.run(["/bin/ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
+                                     timeout=60).stdout
+            except subprocess.TimeoutExpired:
+                print("FAIL reap: ps -p %d did not return within 60 s" % pid)
+                sys.exit(124)
+            if "codeteam-buildq" in cmd:
+                os.kill(pid, signal.SIGTERM)
+
+def need(cond, msg):
+    if not cond:
+        raise AssertionError(msg)
+
+def S(name):
+    """Snapshot name; a runner that did not exit 0 before it, or a bound (a key ending _wait) that timed out, fails."""
+    with open(os.path.join(SNAP, name + ".json")) as f:
+        s = json.load(f)
+    scenario = name.split("-")[0]
+    if "runner_rc" in s:
+        rc = s["runner_rc"]
+        need(rc == "0", "%s's %s runner %s (exit %s) before deciding" %
+             (scenario, s["runner_mode"], "timed out" if rc == "124" else "failed", rc))
+    for bound, outcome in s.items():
+        if bound.endswith("_wait"):
+            need(outcome == "ok", "%s's %s bound timed out before its event" % (scenario, bound))
+    return s
+
+def job(s, t):
+    return s["jobs"][t]
+
+def running(s):
+    return sorted(t for t, j in s["jobs"].items() if j.get("state") == "running")
+
+def has(name, t, **want):
+    """Job t of snapshot name has every field in want (a missing field reads "absent")."""
+    j = job(S(name), t)
+    got = {k: j.get(k, "absent") for k in want}
+    need(got == want, "%s %s: %r, want %r" % (name, t, got, want))
+
+def broken(name, t, why=""):
+    """Job t of snapshot name is broken with a reason that contains why."""
+    j = job(S(name), t)
+    need(j["state"] == "broken" and isinstance(j.get("reason"), str) and j["reason"] and why in j["reason"],
+         "%s %s: state %r, reason %r" % (name, t, j["state"], j.get("reason")))
+
+def answered_from_record(s, t):
+    j = job(s, t)
+    need(j["state"] == "done" and j.get("answered") is True and j.get("result") == "PASS" and j.get("exit") == 0,
+         "state %r, answered %r, result %r, exit %r" % (j["state"], j.get("answered"), j.get("result"), j.get("exit")))
+    hist = [h for h in s["history"] if h.get("hkey") == "k-" + t]
+    need(not hist, "a history line was written: %r" % hist)
+
+def check(snapdir, suite, scenarios):
+    """Runs CHECKS on the snapshots in snapdir; a scenario whose status file is not 0 fails too. Writes the summary."""
+    global SNAP
+    SNAP = snapdir
+    root = os.path.dirname(SNAP)
+    failed = []
+    for name in scenarios:
+        rc = (open(os.path.join(root, "status", name)).read().strip()
+              if os.path.exists(os.path.join(root, "status", name)) else "")
+        if rc != "0":
+            failed.append("FAIL scenario %s: %s" % (name, "exit " + rc if rc else "no status"))
+            print(failed[-1])
+    bad = []
+    for num, label, fn in CHECKS:
+        try:
+            fn()
+        except Exception as e:
+            bad.append("%d %s" % (num, label))
+            print("FAIL %d %s: %s: %s" % (num, label, type(e).__name__, e))
+            continue
+        print("ok   %d %s" % (num, label))
+    summary = ("%s: %d of %d checks failed: %s" % (suite, len(bad), len(CHECKS), "; ".join(bad + failed))
+               if bad or failed else "%s: all %d checks ok" % (suite, len(CHECKS)))
+    with open(os.path.join(root, "summary"), "w") as f:
+        f.write(summary + "\n")
+    return 1 if bad or failed else 0
+
+def field(path, key):
+    """A job file's field (dotted for a nested one) as JSON, or "<missing>"."""
+    d = json.load(open(path))
+    for k in key.split("."):
+        d = d.get(k, "<missing>") if isinstance(d, dict) else "<missing>"
+    print(json.dumps(d))
+
+def newest(q):
+    jobs = [(json.load(open(p)).get("submitted") or 0, p) for p in glob.glob(q + "/*.json")]
+    print(max(jobs)[1] if jobs else "")
+
+def jobsum(q):
+    """One line per readable job file in q: kind, class, ticket."""
+    for p in glob.glob(q + "/*.json"):
+        d = read_json(p)
+        if d is not None:
+            print(d.get("kind"), d.get("class"), d.get("ticket"))
+
+def lockfree(q):
+    """Exit 0 when q/.runner.lock can be taken now (LOCK_NB, let go on exit) or q does not exist."""
+    if os.path.isdir(q):
+        fcntl.flock(open(os.path.join(q, ".runner.lock"), "a+"), fcntl.LOCK_EX | fcntl.LOCK_NB)
+PY
+    cat
+    cat <<'PY'
+
+COMMANDS = {
+    "mkjobs": lambda a: mkjobs(a[0], a[1]), "snap": lambda a: snap(a[0], a[1], a[2:]), "reap": lambda a: reap(a[0]),
+    "check": lambda a: sys.exit(check(a[0], a[1], a[2:])), "field": lambda a: field(a[0], a[1]),
+    "newest": lambda a: newest(a[0]), "jobs": lambda a: jobsum(a[0]), "lockfree": lambda a: lockfree(a[0]),
+}
+COMMANDS.update(globals().get("SUITE_COMMANDS", {}))
+COMMANDS[sys.argv[1]](sys.argv[2:])
+PY
+  } > "$tmp/lib.py"
+}

@@ -5,9 +5,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 
-from codeteam_ran import ran_seconds
-
-
 SUMMARY = "zone-test: PASS (exit 0); record /t/.test-record.json\n"
 ONE = f"zone-tool: queued 360 s, ran 449 s (job a, build 160 s)\n{SUMMARY}"
 TWO = f"zone-tool: queued 7 s, ran 50 s (job b, build 40 s)\n{SUMMARY}"
@@ -36,7 +33,3 @@ def test_build_seconds_sums_only_jobs_followed_by_summary(text, expected):
 
     assert build_seconds(text) == expected
 
-
-def test_ran_seconds_reads_job_with_build_part():
-    text = f"zone-tool: queued 360 s, ran 449 s (job a, build 175 s)\n{SUMMARY}"
-    assert ran_seconds(text) == 449

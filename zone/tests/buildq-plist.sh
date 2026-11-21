@@ -1,6 +1,7 @@
 #!/bin/bash
 # zone/tests/buildq-plist.sh: share/codeteam-buildq.plist, the launchd job that keeps codeteam-buildq running (contract
-# section 3 and ruling 6). Read only: the plist is parsed with plutil, and nothing is installed or loaded.
+# section 3 and ruling 6). Read only: the plist is parsed with plutil, and nothing is installed or loaded (setup:
+# buildq-lib).
 #  1. plutil -lint passes.
 #  2. KeepAlive is true.
 #  3. ProgramArguments: the interpreter and the runner are absolute paths, and the last argument is --standby.
@@ -10,13 +11,9 @@
 #  7. EnvironmentVariables.PATH is /Users/bob/.cargo/bin:/opt/homebrew/bin:/Users/bob/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin.
 #  8. EnvironmentVariables.HOME is /Users/bob.
 #  9. ProcessType is Interactive.
-set -u
-here="$(cd "$(dirname "$0")/../.." && pwd)"
+. "$(dirname "$0")/buildq-lib"
 plist="$here/share/codeteam-buildq.plist"
-py=/opt/homebrew/bin/python3
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
-fail=0
 
 cat > "$tmp/check.py" <<'PY'
 import json
@@ -60,12 +57,8 @@ for num, label, good in checks:
 sys.exit(1 if bad else 0)
 PY
 
-if plutil -lint "$plist" > "$tmp/lint" 2>&1; then
-  echo "ok   1 plutil -lint passes"
-else
-  echo "FAIL 1 plutil -lint passes: $(cat "$tmp/lint")"
-  fail=1
-fi
+if plutil -lint "$plist" > "$tmp/lint" 2>&1; then ok "1 plutil -lint passes"
+else bad "1 plutil -lint passes" "$(cat "$tmp/lint")"; fi
 plutil -convert json -o - "$plist" > "$tmp/plist.json" 2>/dev/null
 "$py" -I "$tmp/check.py" < "$tmp/plist.json" || fail=1
 exit $fail

@@ -76,30 +76,21 @@ def test_jj_folder_finds_config_via_manifest(folder_sparse, tmp_path):
     assert calls[0]["env"]["JJ_CONFIG"] == str(config)
 
 
-def test_jj_folder_nonzero_exit_returns_none(folder_sparse, tmp_path, config):
-    (tmp_path / ".jj").mkdir()
-    calls = []
-
-    def run(argv, **kwargs):
-        calls.append(argv)
-        return subprocess.CompletedProcess(argv, 1, "", "failed")
-
-    assert folder_sparse.jj_folder_sparse(tmp_path, {"JJ_CONFIG": str(config)}, run=run) is None
-    assert len(calls) == 1
-
-
 @pytest.mark.parametrize("failure", [
-    subprocess.TimeoutExpired(cmd="jj", timeout=30),
-    OSError("unavailable"),
-    FileNotFoundError("missing jj"),
-], ids=["timeout", "os-error", "file-not-found"])
-def test_jj_folder_runner_exception_returns_none(folder_sparse, tmp_path, config, failure):
+    pytest.param(None, id="nonzero-exit"),
+    pytest.param(subprocess.TimeoutExpired(cmd="jj", timeout=30), id="timeout"),
+    pytest.param(OSError("unavailable"), id="os-error"),
+    pytest.param(FileNotFoundError("missing jj"), id="file-not-found"),
+])
+def test_jj_folder_failure_returns_none(folder_sparse, tmp_path, config, failure):
     (tmp_path / ".jj").mkdir()
     calls = []
 
     def run(argv, **kwargs):
         calls.append(argv)
-        raise failure
+        if failure is not None:
+            raise failure
+        return subprocess.CompletedProcess(argv, 1, "", "failed")
 
     assert folder_sparse.jj_folder_sparse(tmp_path, {"JJ_CONFIG": str(config)}, run=run) is None
     assert len(calls) == 1

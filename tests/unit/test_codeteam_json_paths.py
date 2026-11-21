@@ -7,15 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_json_paths import json_paths
 
 
-def test_nested_paths_in_document_order():
-    obj = {"path": "a", "nested": [{"file": "b"}, {"filePath": "c", "ignored": "d"}], "file": "e"}
-    assert list(json_paths(obj)) == ["a", "b", "c", "e"]
-
-
-def test_non_string_path_value_is_descended_into():
-    assert list(json_paths({"path": {"file": "nested"}, "filePath": [{"path": "deeper"}]})) == ["nested", "deeper"]
-
-
-@pytest.mark.parametrize("value", [None, True, 5, 1.5, "path"])
-def test_scalars_yield_nothing(value):
-    assert list(json_paths(value)) == []
+@pytest.mark.parametrize("value,expected", [
+    pytest.param({"path": "a", "nested": [{"file": "b"}, {"filePath": "c", "ignored": "d"}], "file": "e"},
+                 ["a", "b", "c", "e"], id="document-order"),
+    pytest.param({"path": {"file": "nested"}, "filePath": [{"path": "deeper"}]},
+                 ["nested", "deeper"], id="non-string-path"),
+    *[pytest.param(value, [], id=f"scalar-{value!r}") for value in (None, True, 5, 1.5, "path")],
+])
+def test_json_paths(value, expected):
+    assert list(json_paths(value)) == expected

@@ -6,7 +6,7 @@ import importlib.util
 import io
 import subprocess
 import sys
-import traceback
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, mock_open, patch
@@ -24,13 +24,24 @@ def stamped(batches):
     return lambda *args, **kw: [row | ({"group": kw["group"]} if "group" in kw else {}) for row in next(batches)]
 
 
-def test_stage2_record_assigns_group_to_every_row():
-    results = [{"name": "one", "outcome": "PASS", "seconds": 1.24, "queued": 2},
-               {"name": "two", "outcome": "FAIL", "seconds": 3.16, "stopped_by": "disk"}]
-    for group in ("unit", "compile"):
-        assert cl.stage2_record(results, group=group) == [
-            {"step": "one", "result": "pass", "seconds": 1.2, "queued": 2, "group": group},
-            {"step": "two", "result": "disk", "seconds": 3.2, "group": group}]
+@pytest.mark.parametrize("results,kwargs,expected", [
+    ([{"name": "one", "outcome": "PASS", "seconds": 1.24, "queued": 2},
+      {"name": "two", "outcome": "FAIL", "seconds": 3.16, "stopped_by": "disk"}], {"group": group},
+     [{"step": "one", "result": "pass", "seconds": 1.2, "queued": 2, "group": group},
+      {"step": "two", "result": "disk", "seconds": 3.2, "group": group}])
+    for group in ("unit", "compile")
+] + [
+    ([{"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5,
+       "records": ["/p/.test-record.json"]}], {},
+     [{"step": "tests A", "result": "pass", "seconds": 2.4, "start": 100.1, "end": 102.5,
+       "records": ["/p/.test-record.json"]}]),
+    ([{"name": "start", "outcome": "PASS", "seconds": 1, "start": 0.0},
+      {"name": "end", "outcome": "PASS", "seconds": 1, "end": 0.0}], {},
+     [{"step": "start", "result": "pass", "seconds": 1, "start": 0.0},
+      {"step": "end", "result": "pass", "seconds": 1, "end": 0.0}]),
+], ids=["unit", "compile", "timing-records", "zero-timestamps"])
+def test_stage2_record(results, kwargs, expected):
+    assert cl.stage2_record(results, **kwargs) == expected
 
 
 def test_check_integration_records_batch_groups_and_keeps_compile_environment():
@@ -70,34 +81,17 @@ def test_stale_lock_row_uses_batch_kind():
                                "group": "compile"}]
 
 
-def test_integration_result_copies_group_only_when_present():
+@pytest.mark.parametrize("results,expected", [
+    ([{"name": "compile", "outcome": "PASS", "seconds": 1.24, "group": "compile"},
+      {"name": "legacy", "outcome": "FAIL", "seconds": 2, "tail": ["bad"]}],
+     [{"name": "compile", "result": "pass", "seconds": 1.2, "group": "compile"},
+      {"name": "legacy", "result": "fail", "seconds": 2, "tail": ["bad"]}]),
+    ([{"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5}],
+     [{"name": "tests A", "result": "pass", "seconds": 2.4, "start": 100.1, "end": 102.5}]),
+], ids=["groups", "timing"])
+def test_integration_result(results, expected):
     row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
-    results = [{"name": "compile", "outcome": "PASS", "seconds": 1.24, "group": "compile"},
-               {"name": "legacy", "outcome": "FAIL", "seconds": 2, "tail": ["bad"]}]
-    assert cl.integration_result(row, results, "now")["tests"] == [
-        {"name": "compile", "result": "pass", "seconds": 1.2, "group": "compile"},
-        {"name": "legacy", "result": "fail", "seconds": 2, "tail": ["bad"]}]
-
-
-def test_stage2_rows_preserve_timing_and_record_paths():
-    result = {"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5,
-              "records": ["/p/.test-record.json"]}
-    assert cl.stage2_record([result]) == [{"step": "tests A", "result": "pass", "seconds": 2.4,
-                                         "start": 100.1, "end": 102.5, "records": ["/p/.test-record.json"]}]
-
-
-def test_stage2_rows_keep_individually_present_zero_timestamps():
-    results = [{"name": "start", "outcome": "PASS", "seconds": 1, "start": 0.0},
-               {"name": "end", "outcome": "PASS", "seconds": 1, "end": 0.0}]
-    assert cl.stage2_record(results) == [{"step": "start", "result": "pass", "seconds": 1, "start": 0.0},
-                                          {"step": "end", "result": "pass", "seconds": 1, "end": 0.0}]
-
-
-def test_recheck_rows_preserve_timing():
-    row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
-    result = {"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5}
-    assert cl.integration_result(row, [result], "now")["tests"] == [
-        {"name": "tests A", "result": "pass", "seconds": 2.4, "start": 100.1, "end": 102.5}]
+    assert cl.integration_result(row, results, "now")["tests"] == expected
 
 
 def test_recheck_one_records_compile_then_integration_groups():
@@ -128,15 +122,4 @@ def test_slow_tests_flag_ignores_group():
 
 
 if __name__ == "__main__":
-    failed = 0
-    for name, test in list(globals().items()):
-        if name.startswith("test_") and callable(test):
-            try:
-                test()
-                print(f"PASS {name}")
-            except (Exception, SystemExit):
-                failed += 1
-                print(f"FAIL {name}")
-                traceback.print_exc()
-    print(f"{failed} failed" if failed else "all passed")
-    sys.exit(1 if failed else 0)
+    sys.exit(pytest.main([__file__, "-q"]))
