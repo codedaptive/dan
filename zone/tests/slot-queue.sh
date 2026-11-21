@@ -9,6 +9,8 @@
 # 0.5 s grant delay, a 0.3 s START_WAIT, a 1 s slow start in case 3). Their bounds are generous wall-clock deadlines
 # (120 s or 150 s for a run, 60 s or 150 s for an event), each a FAIL naming what it waited for. The short timings the
 # checks need stay: START_WAIT 0.3 s (16), STALE 2 s (10, 18), the 0.5 s grant delay (1). Setup: buildq-lib.
+# Rule 11: every check here starts real processes (a runner, a fake runner or a stub tool), so none is a unit test.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = unit ]; then echo "skip $0: integration and validation groups only; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=$0"; exit 0; fi
 . "$(dirname "$0")/buildq-lib"
 path="$tmp/stub:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 trap fake_cleanup EXIT
