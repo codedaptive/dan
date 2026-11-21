@@ -15,8 +15,8 @@ pytestmark = pytest.mark.skipif(
     pytest.param("changed-command", [0, 1], ["a|pk/A|unit", "b|pk/A|unit"], id="changed-command"),
     pytest.param("same-command", [0, 0], ["a|pk/A|unit"], id="same-command"),
     pytest.param("legacy", [1, 1], ["b|pk/A|unit", "b|pk/A|unit"], id="legacy-no-command"),
-    pytest.param("scopes-and-tree", [0, 0, 0, 0, 0, 0],
-                 ["a|pk/A|unit", "a|pk/B|unit", "a|pk/A|unit", "a|pk/B|unit"], id="scopes-and-tree"),
+    pytest.param("scopes-and-tree", [0, 0, 0, 0, 0],
+                 ["a|pk/A|unit", "a|pk/B|unit", "a|pk/A|unit"], id="scopes-and-tree"),
     pytest.param("failed-check", [1, 1], ["b|pk/A|unit", "b|pk/A|unit"], id="failed-not-reused"),
     pytest.param("unit-to-integration", [0, 0, 0, 0, 0],
                  ["a|pk/A|unit", "a|pk/A|integration"], id="unit-to-integration"),
@@ -37,7 +37,7 @@ def test_check_cache(cli_repo, tmp_path, case, expected_codes, expected_runs):
         "changed-command": [("a", "pk/A", None), ("b", "pk/A", None)],
         "same-command": [("a", "pk/A", None)] * 2,
         "legacy": [("b", "pk/A", None)] * 2,
-        "scopes-and-tree": [("a", d, None) for d in ("pk/A", "pk/B", "pk/A", "pk/B", "pk/A", "pk/B")],
+        "scopes-and-tree": [("a", d, None) for d in ("pk/A", "pk/B", "pk/A", "pk/B", "pk/A")],
         "failed-check": [("b", "pk/A", None)] * 2,
         "unit-to-integration": [("a", "pk/A", g) for g in (None, None, "integration", "integration", None)],
         "integration-to-unit": [("a", "pk/A", g) for g in ("integration", None)],
@@ -64,6 +64,9 @@ def test_check_cache(cli_repo, tmp_path, case, expected_codes, expected_runs):
             assert "warning: this looks wrong" in result.stdout
     assert codes == expected_codes
     assert log.read_text().splitlines() == expected_runs
+    if case == "scopes-and-tree":
+        # The check on the changed tree drops every other scope's cached result: only pk/A's is kept.
+        assert set(json.loads((repo / ".git/codeteam-test-guards.json").read_text())["checks"]) == {"pk/A"}
 
 
 @pytest.mark.parametrize("zone,args,expected", [
