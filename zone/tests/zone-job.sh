@@ -1,67 +1,17 @@
 #!/bin/bash
-# zone/tests/zone-job.sh: zone-tool job submit, wait and status (the build queue, #1189), run through
-# zone-tool itself against a fake runner this test writes and starts through fake-launchctl. No real runner and no live queue: every
-# check has its own scratch repo and queue, and a runner where it needs one, and the checks run side by side. zone-tool runs
-# under env -i with a stub PATH, and a stub tmutil first on that PATH (zone/docs/TESTING.md): no check reaches the real Time
-# Machine. zone-job-mk.sh checks the make targets. ZONE_JOB_RUNNER_DELAY delays fake runners to expose
-# startup races; ZONE_JOB_FINISH_DELAY delays finishing a job after its child exits. Both are in seconds;
-# unset or empty means no delay. The EXIT trap prints a case summary on stderr.
-# Runner readiness and check 31's stale-beat signal are event waits, and check 30 synchronizes state reads
-# through a FIFO. A check that expects a job's terminal outcome waits with no budget, or a day for case 32's
-# --wait auto, under a hang guard (ztg).
-# Cases 01, 03-06, 08-10 and 12-35 are validation group only (R-29) and print a skip
-# line otherwise (CODETEAM_TEST_GROUP=validation runs them).
-#  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
-#     0600; a runner it finds with a free lock is started.
-#  02 submit --class bogus: exit 2, no job file.
-#  03 job wait on a queued job: exit 4, "WAITING: queued, number N in class dev", and the last line
-#     "WAITING: zone-tool job wait <ticket>".
-#  04 submit --wait 1 on a queued job: exit 4, and its last line names a queued ticket.
-#  05 submit --single: an identical queued job answers with its ticket; another command gets its own.
-#  06 job status: a budget/swap header with no load in it, and one line for the queued job; job status <ticket> too.
-#  07 job status with no runner: "runner: not running", exit 0.
-#  08 job wait on a passing run: exit 0, the job's log, "zone-test: PASS (exit 0); record <path>".
-#  09 a failing run: job wait still exits 0 and the summary says "zone-test: FAIL (exit 1)".
-#  10 a broken job: job wait exits 3 and prints "BROKEN: <reason>".
-#  11 job wait on an unknown ticket: exit 2.
-#  12 submit --wait on a passing test: exit 0, the summary line.
-#  13 submit --wait, the test exits 1: exit 1.
-#  14 submit --wait, the test exits 3: exit 1 (never 3).
-#  15 submit --wait, the test exits 4: exit 1 (never 4).
-#  16 submit --wait on a broken job: exit 3.
-#  17 submit --cached on unchanged code: prints what zone-tool test --cached prints, writes no job file,
-#     and the test ran once (the first run).
-#  18 submit --cached --wait: a PASS record exits 0, a FAIL record exits 1.
-#  19 CODETEAM_BUILDQ_TICKET set (a nested submit): the test runs here, exit = the test's exit, no job
-#     file, no runner started.
-#  20 no runner (CODETEAM_BUILDQ=/nonexistent): stderr "build queue unavailable", the test runs here
-#     with its own exit, and any job file ends done with fallback true. Bob Q-18, env: the job file keeps the
-#     submitter's env once claimed (the test's own command reads it while it runs); once done it is emptied (D560).
-#  21 a stale heartbeat (a runner holds the lock and does not beat): the same as 20, the env check included.
-#  22 fallback compare-and-swap: a runner that already marked the job running runs it; the submitter
-#     does not run it again (exit 0, one run, fallback false).
-#     Validation group only (CODETEAM_TEST_GROUP=validation, R-29), skipped otherwise.
-#  23 zone-test --cached on unchanged code: answered from the record, not run again. This is zone-tool
-#     test's behaviour; the check guards that the shared record check did not change it.
-#  24 zone-test --scope: a change outside the scope restamps the record, and covered reads it as current.
-#     zone-tool test's behaviour, guarded as 23 is.
-#  25 the runner submit starts is nobody's descendant: its parent is init (pid 1), so a tree kill of the
-#     submitter does not reach it.
-#  26 job wait on a queued job whose file has hold set: the WAITING line ends ", held: warm".
-#  27 the fallback marks its job with started and record_mtime (the record's mtime before the in-process run).
-#  28 a queue-runner.json with no beat (a runner holding the lock): the same fallback as 20, the env check included.
-#  29 a foreign file in the queue ({} as Q/x.json): submit --wait still runs the job; status skips the file.
-#  30 submit --wait reads a fresh state from a lock-holding runner's FIFO, then stale states: a watchdog checks
-#     for a blocked read; the test runs here with stderr naming the unresponsive runner, and ends done, fallback true, exit 8.
-#  31 submit prints a ticket while the runner beats fresh; a signal makes it publish a stale beat and stop.
-#     job wait alone prints "WAITING: the runner is not responding (last beat N s ago)", then the wait line, exit 4.
-#  32 --wait auto: the seconds are BASH_DEFAULT_TIMEOUT_MS/1000 less 60 (at least 30), else 100; submit
-#     accepts it. The arithmetic is read from zone-tool's own wait_seconds, since a real wait is over 30 s.
-#  33 Time Machine: a submit that creates the queue Q makes no tmutil call, and Q is created 0700.
-#  34 Time Machine: a submit into an existing Q makes no tmutil call.
-#  35 a done job with answered true: job wait exits 0 and its summary line is "zone-test: PASS (exit 0);
-#     answered from record <record>".
-#  36 wait_seconds converts auto and numeric waits without a runner.
+# zone/tests/zone-job.sh: zone-tool job submit, wait and status (the build queue, #1189), run through zone-tool
+# itself against a fake runner this test writes and starts through fake-launchctl. No real runner and no live queue:
+# every case has its own scratch repo and queue, and a runner where it needs one, and the cases run side by side.
+# zone-tool runs under env -i with a stub PATH, a stub tmutil first on it (zone/docs/TESTING.md), so no case reaches
+# the real Time Machine. zone-job-mk.sh checks the make targets, wait-defaults.sh the seconds of --wait.
+# ZONE_JOB_RUNNER_DELAY delays fake runners' start, ZONE_JOB_FINISH_DELAY their finishing a job after its child exits
+# (seconds; unset or empty, none), to expose races. The EXIT trap prints a case summary on stderr.
+# Each row of CASES is one case: its number, what it proves, the runner's mode (- none), the extra environment (ZX),
+# the steps, the exit of the last zone-tool call (o), a pattern for that call's last line of output (TK its ticket,
+# TICKET any ticket), and a check after.
+# Cases 01, 03-06, 08-10, 12-22 and 24-35 are validation group only (R-29: each needs a real zone-tool child, a
+# copied git repo and a fake runner or test child) and print a skip line otherwise (CODETEAM_TEST_GROUP=validation
+# runs them).
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES MAKEFILES CODETEAM_ZONE CODETEAM_OWNS DIR \
       GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
@@ -80,73 +30,49 @@ cleanup() {
   local rc=$?
   trap - EXIT
   kill $(jobs -p) $(cat "$tmp"/c*/pids 2>/dev/null) 2>/dev/null
-  if [ -z "$summary" ]; then
-    summary="zone-job: FAIL: no check summary ($stage, exit $rc)"
-  fi
   rm -rf "$tmp"
-  printf '%s\n' "$summary" >&2
+  printf '%s\n' "${summary:-zone-job: FAIL: no case summary ($stage, exit $rc)}" >&2
   exit "$rc"
 }
 trap cleanup EXIT
-# Delay startup to reproduce races between a submitter and its fake runner.
-if [ -n "${ZONE_JOB_RUNNER_DELAY:-}" ]; then
-  printf 'info: fake runners start %s s late (ZONE_JOB_RUNNER_DELAY)\n' "$ZONE_JOB_RUNNER_DELAY"
-fi
-if [ -n "${ZONE_JOB_FINISH_DELAY:-}" ]; then
-  printf 'info: fake runners finish jobs %s s late (ZONE_JOB_FINISH_DELAY)\n' "$ZONE_JOB_FINISH_DELAY"
-fi
+[ -z "${ZONE_JOB_RUNNER_DELAY:-}" ] || printf 'info: fake runners start %s s late (ZONE_JOB_RUNNER_DELAY)\n' "$ZONE_JOB_RUNNER_DELAY"
+[ -z "${ZONE_JOB_FINISH_DELAY:-}" ] || printf 'info: fake runners finish jobs %s s late (ZONE_JOB_FINISH_DELAY)\n' "$ZONE_JOB_FINISH_DELAY"
 export GIT_CEILING_DIRECTORIES="$tmp"
-mkdir -p "$tmp/home"
+mkdir -p "$tmp/home" "$tmp/stub"
 res="$tmp/results"; mkdir -p "$res"
 FAKE="$tmp/fake-runner.py"
-NUMS="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36"
-# Time Machine guard (zone/docs/TESTING.md): a stub tmutil first on the PATH of every zone-tool call. It appends its argv to $TMUTIL_LOG and
-# exits 0, so no check reaches the real Time Machine. A check that finds the log non-empty has seen a tmutil call.
+# The stub tmutil appends its argv to $TMUTIL_LOG and exits 0: a case that finds the log non-empty saw a tmutil call.
 P="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-mkdir -p "$tmp/stub"
-cat > "$tmp/stub/tmutil" <<'SH'
-#!/bin/sh
-echo "$*" >> "$TMUTIL_LOG"
-exit 0
-SH
+printf '#!/bin/sh\necho "$*" >> "$TMUTIL_LOG"\n' > "$tmp/stub/tmutil"
 chmod +x "$tmp/stub/tmutil"
-
 cat > "$FAKE" <<'PY'
-# Fake build-queue runner for zone-job.sh: it stands in for codeteam-buildq. argv[1] is the mode.
-# run: starts queued run jobs, one at a time, and finishes each from its record.
-# claim: as run, but its heartbeat is stale from the start (a runner that claims late).
-# never: a fresh heartbeat and no starts. break: marks each queued job broken.
-# stale: a stale heartbeat and no starts.
-# fifo-hang: serve one fresh state read, then stale reads through a FIFO; no starts.
-# hold-hang: beat fresh until the case creates hang, publish a stale beat and hung, then stop beating; no starts.
-# Both hang modes age the beat by 1000 s to exceed STALE without waiting for real time to pass.
-# nobeat: a state file with no beat in it, and no starts.
+# Fake build-queue runner for zone-job.sh, standing in for codeteam-buildq; argv[1] is the mode. run: starts queued
+# jobs one at a time and finishes each from its record. claim: as run, its beat stale from the start (a runner that
+# claims late). never: a fresh beat, no starts. break: marks each queued job broken. stale: a stale beat, no starts.
+# nobeat: a state with no beat, no starts. fifo-hang: one fresh state read through a FIFO, then stale ones; no starts.
+# hold-hang: a fresh beat until the case creates hang, then one stale beat (and hung) and no more; no starts.
+# The hang modes age the beat by 1000 s to exceed STALE without waiting for real time to pass.
 import fcntl, json, os, subprocess, sys, time
 from pathlib import Path
 
-mode = sys.argv[1]
-q = Path(os.environ["CODETEAM_QUEUE_DIR"])
-root = q.parent
-tick = float(os.environ.get("CODETEAM_BUILDQ_TICK", "1"))
+mode, q = sys.argv[1], Path(os.environ["CODETEAM_QUEUE_DIR"])
+root, tick = q.parent, float(os.environ.get("CODETEAM_BUILDQ_TICK", "1"))
 idle_exit = float(os.environ.get("CODETEAM_BUILDQ_IDLE_EXIT", "0"))
 q.mkdir(parents=True, exist_ok=True)
-lock = open(q / ".runner.lock", "a")
-import time as _t
-_deadline = _t.monotonic() + 0.5
+lock, deadline = open(q / ".runner.lock", "a"), time.monotonic() + 0.5
 while True:   # a client probe (brief LOCK_NB) may hold it for an instant: retry, as bin/codeteam-buildq does
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         break
     except BlockingIOError:
-        if _t.monotonic() >= _deadline:
+        if time.monotonic() >= deadline:
             sys.exit(0)
-        _t.sleep(0.02)
+        time.sleep(0.02)
 
 
 def write(path, obj):
     tmp = path.with_name("." + path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(obj, f)
     os.replace(tmp, path)
 
@@ -160,17 +86,13 @@ def update(path, **changes):
     return job
 
 
-def queued():
-    return [p for p in sorted(q.glob("*.json")) if json.loads(p.read_text()).get("state") == "queued"]
-
-
 def start(p):
     job = update(p, state="running", started=time.time(), pid=None)
-    log = open(q / (job["ticket"] + ".log"), "w")
     env = dict(job["env"], CODETEAM_SLOT_HELD="1", CODETEAM_BUILDQ_TICKET=job["ticket"])
     child = subprocess.Popen([job["tool"], "test", *job["test_flags"], "--", *job["command"]],
                              cwd=job["worktree"], env=env, stdin=subprocess.DEVNULL,
-                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                             stdout=open(q / (job["ticket"] + ".log"), "w"), stderr=subprocess.STDOUT,
+                             start_new_session=True)
     update(p, pid=child.pid)
     return p, child
 
@@ -182,16 +104,12 @@ def finish(p, child):
            finished=time.time(), pid=None)
 
 
-running = None
-last_busy = time.time()
-beaten = False
-hung = False
+running, last_busy, beaten, hung = None, time.time(), False, False
 if mode == "fifo-hang":
     os.mkfifo(root / "queue-runner.json", 0o600)
 while True:
-    state = {
-        "pid": os.getpid(), "beat": 0 if mode in ("claim", "stale") else time.time(),
-        "budget": 6, "used": 0, "swap": 0.0, "swap_max": 0.9, "swap_hold": False}
+    state = {"pid": os.getpid(), "beat": 0 if mode in ("claim", "stale") else time.time(),
+             "budget": 6, "used": 0, "swap": 0.0, "swap_max": 0.9, "swap_hold": False}
     if mode == "nobeat":
         del state["beat"]
     if mode == "fifo-hang":
@@ -212,7 +130,7 @@ while True:
         write(root / "queue-runner.json", state)
         if hung:
             (root.parent / "hung").touch()
-    pending = queued()
+    pending = [p for p in sorted(q.glob("*.json")) if json.loads(p.read_text()).get("state") == "queued"]
     if mode == "break":
         for p in pending:
             update(p, state="broken", reason="fake runner could not start it", finished=time.time())
@@ -220,76 +138,58 @@ while True:
         if running is None and pending:
             running = start(pending[0])
         elif running is not None and running[1].poll() is not None:
-            if os.environ.get("ZONE_JOB_FINISH_DELAY"):
-                time.sleep(float(os.environ["ZONE_JOB_FINISH_DELAY"]))
+            time.sleep(float(os.environ.get("ZONE_JOB_FINISH_DELAY") or 0))
             finish(*running)
             running = None
-    if running is not None or pending or mode in ("never", "stale", "fifo-hang", "hold-hang", "nobeat"):
+    if running is not None or pending or mode not in ("run", "claim", "break"):
         last_busy = time.time()
     elif idle_exit and time.time() - last_busy >= idle_exit:
         break
     time.sleep(tick)
 PY
-
-JCHECK="$tmp/jcheck.py"
-cat > "$JCHECK" <<'PY'
-# jcheck.py CASE JOB-FILE [ARG...] < checks: each line "label :: expression", printed ok or FAIL. The expression
-# sees d (the job file's JSON), f (its path), a (the ARGs) and os, hashlib. An unreadable file fails every check.
-import hashlib, json, os, sys
-case, f, a = sys.argv[1], sys.argv[2], sys.argv[3:]
-try:
-    d = json.load(open(f))
-except (OSError, ValueError):
-    d = {}
-for line in sys.stdin:
-    label, _, expr = line.rstrip("\n").partition(" :: ")
-    try:
-        good = bool(eval(expr))
-    except Exception:
-        good = False
-    print(("ok   " if good else "FAIL ") + case + " " + label)
-PY
+# No auto maintenance: a detached one would write .git/objects/maintenance.lock while launch copies the template.
+mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" && echo r > "$tmp/template/README" \
+  && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
+  && git -C "$tmp/template" -c user.email=t@t -c user.name=t -c maintenance.auto=false -c gc.auto=0 commit -qm init
 }
 setup
 
-# zone-tool as a submitter runs it: env -i, a stub PATH, this check's queue and runner. ZX adds variables.
-# START_WAIT 120 is a generous budget for a fake runner's first fresh beat (and for case 22's runner to claim
-# its job), not a claim on speed: a runner-backed check reaches the runner unless the runner has not beaten
-# fresh within those 120 s, when the submitter runs the test itself unless the runner has claimed the job first.
-# Cases 21, 27 and 28, which test the fallback, set their own short START_WAIT through ZX.
+# zone-tool as a submitter runs it: env -i, a stub PATH, this case's queue and runner. ZX adds variables.
+# START_WAIT 120 is a generous budget for a fake runner's first fresh beat (and for case 22's runner to claim its
+# job), not a claim on speed: a submit reaches the runner unless it has not beaten fresh within those 120 s, when
+# the submitter runs the test itself unless the runner has claimed the job first. The fallback cases set their own.
 zt() {
   env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" TMUTIL_LOG="$c/tmutil.log" \
     CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 \
     CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=2 CODETEAM_SESSION=S1 $ZX \
     "$PY" "$ZT" "$@"
 }
-# Hang guard: zt under /usr/bin/timeout $1 seconds, for a wait with no budget (--wait 0, --max 0), so the check
-# reads the job's outcome however long a loaded machine takes. The guard only turns a hang into a failure: its
-# exit 124 is one no check expects, so it never decides a pass. zt is a function, so it and what it reads are
-# exported to the bash that timeout starts.
-ztg() {
-  local n=$1; shift
+# o: the call a case's exit and last line are read from, stdout to o.out and stderr to o.err, under a hang guard of
+# G seconds (300 unless the row sets it): /usr/bin/timeout's exit 124 is one no case expects, so the guard only turns
+# a hang into a failure, and a wait with no budget (--wait 0, --max 0) reads the job's outcome however long a loaded
+# machine takes. zt is a function, so it and what it reads are exported to the bash that timeout starts.
+o() {
   export -f zt
   export P tmp c Q BQ ZX PY ZT here
-  /usr/bin/timeout "$n" /bin/bash -c 'zt "$@"' _ "$@"
+  /usr/bin/timeout "${G:-300}" /bin/bash -c 'zt "$@"' _ "$@" > "$c/o.out" 2> "$c/o.err"
+  rc=$?
 }
-# A runner of this check: a wrapper that records its pid and that it started, then runs FAKE in mode $1.
+sub() { zt job submit "$@" > "$c/s.out" 2>&1; tk=$(ticket "$c/s.out"); }   # a submit before o; tk its ticket
+# A runner of this case: a wrapper that records its pid and that it started, then runs FAKE in mode $1.
 mkbq() {
   printf '#!/bin/sh\necho $$ >> %s\n: > %s\n' "$c/pids" "$c/started" > "$BQ"
-  # The delay sleeps in the background so the wrapper's trap stops it when the check kills the wrapper's pid.
+  # The delay sleeps in the background so the wrapper's trap stops it when the case kills the wrapper's pid.
   if [ -n "${ZONE_JOB_RUNNER_DELAY:-}" ]; then
     printf '/bin/sleep %q &\nd=$!\ntrap "kill $d 2>/dev/null; exit 143" TERM INT\nwait "$d"\ntrap - TERM INT\n' \
       "$ZONE_JOB_RUNNER_DELAY" >> "$BQ"
   fi
-  printf 'export ZONE_JOB_FINISH_DELAY=%q\n' "${ZONE_JOB_FINISH_DELAY:-}" >> "$BQ"
-  printf 'exec %s -I %s %s\n' "$PY" "$FAKE" "$1" >> "$BQ"
+  printf 'export ZONE_JOB_FINISH_DELAY=%q\nexec %s -I %s %s\n' "${ZONE_JOB_FINISH_DELAY:-}" "$PY" "$FAKE" "$1" >> "$BQ"
   chmod +x "$BQ"
 }
 # Wait for a runner's file event, allowing loaded machines two minutes without delaying a ready event.
 wait_file() {
   "$PY" -I -c 'import sys,time; from pathlib import Path
-p = Path(sys.argv[1])
-deadline = time.monotonic() + 120
+p, deadline = Path(sys.argv[1]), time.monotonic() + 120
 while not p.exists():
     if time.monotonic() >= deadline:
         sys.exit(1)
@@ -300,46 +200,62 @@ start_runner() {  # start in the background, then wait for its first state file 
   CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 "$BQ" > /dev/null 2>&1 &
   wait_file "$Q/../queue-runner.json"
 }
-run()   { local n=$1; shift; "$@" > "$c/$n.out" 2>&1; rc=$?; }
-runse() { local n=$1; shift; "$@" > "$c/$n.out" 2> "$c/$n.err"; rc=$?; }
-ck()    { local l=$1; shift; if "$@" 2>/dev/null; then echo "ok   $cn $l"; else echo "FAIL $cn $l"; fi >> "$res/$cn"; }
+ck()    { local l=$1; shift; if "$@" > /dev/null 2>&1; then echo "ok   $cn $l"; else echo "FAIL $cn $l"; fi >> "$res/$cn"; }
 eq()    { if [ "$2" = "$3" ]; then echo "ok   $cn $1"; else echo "FAIL $cn $1: got [$2], want [$3]"; fi >> "$res/$cn"; }
-jcheck() { "$PY" -I "$JCHECK" "$cn" "$@" >> "$res/$cn"; }  # the checks on stdin, one Python run for all of them
-jx()    { "$PY" -I -c 'import hashlib,json,os,sys; d=json.load(open(sys.argv[1])); a=sys.argv[3:]; sys.exit(0 if eval(sys.argv[2]) else 1)' "$@"; }
-count() { [ -e "$1" ] && wc -l < "$1" | tr -d ' ' || echo 0; }
-lastline() { tail -n 1 "$1"; }
-jset()  { "$PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); d[sys.argv[2]]=sys.argv[3]; json.dump(d,open(sys.argv[1],"w"))' "$@"; }
-jget()  { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$@"; }
-# a job done with a PASS and answered: true, as a run that zone-tool test answered from its record leaves it
-jdone() { "$PY" -I -c 'import json,sys,time; p=sys.argv[1]; d=json.load(open(p)); d.update(state="done", exit=0, result="PASS", finished=time.time(), answered=True); json.dump(d,open(p,"w"))' "$1"; }
+# jx FILE EXPR [ARG...]: EXPR on the JSON at FILE as d (f its path, a the ARGs); exit 0 when it is true. An EXPR that
+# returns None (d.update(...), print(...)) writes d back, through a file the *.json glob of the queue never matches.
+jx() { "$PY" -I -c 'import hashlib,json,os,pathlib,sys,time; f=sys.argv[1]; d=json.load(open(f)); a=sys.argv[3:]; r=eval(sys.argv[2])
+if r is None: pathlib.Path(f + ".t").write_text(json.dumps(d)); os.replace(f + ".t", f)
+sys.exit(0 if r is None or r else 1)' "$@"; }
+ran1() { [ $(wc -l < "$c/ran") -eq 1 ]; }   # the test command, which appends a line to ran, ran once
 mtime() { "$PY" -I -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$1"; }
-pmode() { "$PY" -I -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$1"; }
-# A fallback job keeps env once claimed (Q-18) and empties it once done (D560). The in-process command copies
-# the claimed job to $c/claimed.json. $1 is the job file; $P is the submitter's PATH.
-k1()    {
-  jcheck "$c/claimed.json" "$P" <<'CHECKS'
-claimed (running, fallback): env kept :: d["state"] == "running" and d["fallback"] is True and d["env"].get("CODETEAM_SESSION") == "S1" and d["env"].get("PATH") == a[0]
-CHECKS
-  jcheck "$1" "$P" <<'CHECKS'
-done: env emptied :: d["state"] == "done" and d["env"] == {}
-CHECKS
-}
-# wait_seconds as zone-tool reads it: its module imported (not run) under env -i plus ZX, `--wait` text $1.
-wsec()  { env -i PATH="$P" $ZX "$PY" -I -c 'import sys; from pathlib import Path; r = Path(sys.argv[1]).resolve().parents[1]; sys.path[:0] = [str(r / "share"), str(r / "zone")]; from zone_tool.wait_seconds import wait_seconds; print(wait_seconds(sys.argv[2]))' "$ZT" "$1"; }
 ticket() {  # the ticket a submit printed, or "none" when its output is not one (so the checks after it fail)
   if grep -Eq '^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$' "$1"; then cat "$1"; else echo none; fi
 }
-# R-29, R-33 item 1: the cases that call this need a real zone-tool child, a real copied git repo and a fake runner process
-# or a real test child to reach their outcome, so they are validation tests.
+zr() { zt test "$@" -- sh -c "echo ran >> $c/ran"; }   # zone-tool test of a command that counts its runs
+# The fallback cases' test: it copies the job file as the submitter claimed it, prints here, exits $1.
+fbrun() { local code=$1; shift; o job submit "$@" -- sh -c "cat $Q/*.json > $c/claimed.json; echo here; exit $code"; }
+# The fallback ran the test here with exit $1: stderr says the queue is unavailable, and the job file (with no runner
+# at all there may be none) ends done with fallback true, keeping the submitter's env once claimed (Bob Q-18: the
+# test's own command reads it while it runs) and emptying it once done (D560).
+fb() {
+  local code=$1; set -- "$Q"/*.json
+  grep -q 'build queue unavailable' "$c/o.err" && grep -qx here "$c/o.out" || return 1
+  [ ! -e "$1" ] && [ "$BQ" = /nonexistent ] && return 0
+  jx "$1" "d['state'] == 'done' and d['fallback'] is True and d['exit'] == $code and d['env'] == {}" \
+    && jx "$c/claimed.json" 'd["state"] == "running" and d["fallback"] is True and d["env"].get("CODETEAM_SESSION") == "S1" and d["env"].get("PATH") == a[0]' "$P"
+}
+fields() {  # case 01: the ticket alone on stdout, the runner started, the job file with the contract's fields
+  [ $(wc -l < "$c/o.out") -eq 1 ] && [ -e "$c/started" ] || return 1
+  jx "$Q/$tk.json" '(d["kind"] == "run" and d["class"] == "dev" and d["key"] == "one pkg" and d["command"] == ["true"]
+    and d["test_flags"] == ["--key", "one pkg", "--scope", "pkg", "--timeout", "5400"] and d["state"] == "queued"
+    and d["session"] == "S1" and d["team"] == "team-x" and os.stat(f).st_mode & 0o777 == 0o600
+    and os.path.realpath(d["worktree"]) == os.path.realpath(a[0]) and os.path.realpath(d["tool"]) == os.path.realpath(a[1])
+    and d["env"].get("CODETEAM_SESSION") == "S1" and "PATH" in d["env"]
+    and os.path.realpath(d["record"]) == os.path.realpath(a[0]) + "/.test-record-" + hashlib.sha256(b"one pkg").hexdigest()[:12] + ".json"
+    and os.path.realpath(d["warm_lock"]) == os.path.realpath(a[0] + "/.git/codeteam-warm.lock"))' "$R" "$ZT"
+}
 validation_only() {  # validation_only WHAT: outside the validation group, write the case's skip line and fail
   [ "${CODETEAM_TEST_GROUP:-unit}" = validation ] && return 0
   echo "skip $cn $1: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation" >> "$res/$cn"
   return 1
 }
+row() {  # one row of CASES: $1 label, $2 runner mode, $3 ZX, $4 steps, $5 exit, $6 last line pattern, $7 check after
+  local tk=none rc=none T='[0-9]{8}-[0-9]{6}-[0-9a-f]{6}' last
+  case $cn in 02|07|11) ;; *) validation_only "$1" || return 0 ;; esac
+  if [ "$2" = - ]; then BQ=/nonexistent; else mkbq "$2"; fi
+  ZX=$3
+  eval "$4" > /dev/null 2>&1
+  eq "$1: exit" "$rc" "$5"
+  last=${6//TICKET/$T}
+  [ -z "$6" ] || ck "$1: last line $6" grep -Eq -- "${last//TK/$tk}" <(tail -n 1 "$c/o.out")
+  [ -z "$7" ] || ck "$1: $7" eval "$7"
+}
 
 # launch adds "<number>:<pid>" for each case to $cases, for the bounded wait on all of them.
 cases=""
-launch() {  # $1 the check's number, $2 its function: a repo (a copy of the template) and a queue of its own, and a runner where it needs one
+nums=""
+launch() {  # $1 the case's number, then its function: a repo (a copy of the template) and a queue of its own
   (
     cn=$1; c="$tmp/c$1"; R="$c/team-x/repo"; Q="$c/run/queue"; BQ="$c/buildq"; ZX=""
     mkdir -p "$c/team-x" && cp -R "$tmp/template" "$R" && cd "$R" || exit 1
@@ -348,452 +264,53 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
     kill $(cat "$c/pids" 2>/dev/null) 2>/dev/null
   ) &
   cases="$cases $1:$!"
+  nums="$nums $1"
 }
 
-case_01() {
-  validation_only "submit starts the runner and writes the job file" || return 0
-  mkbq never
-  runse s zt job submit --class dev --key "one pkg" --scope pkg --timeout 5400 -- true
-  eq "submit exit" "$rc" 0
-  ck "stdout is one ticket line" grep -Eq '^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$' "$c/s.out"
-  eq "stdout is that line alone" "$(count "$c/s.out")" 1
-  tk=$(ticket "$c/s.out"); j="$Q/$tk.json"
-  ck "submit started the runner (its mark is there on return)" [ -e "$c/started" ]
-  ck "job file written" [ -f "$j" ]
-  jcheck "$j" "$R" "$ZT" <<'CHECKS'
-job is a run :: d["kind"] == "run"
-class is dev :: d["class"] == "dev"
-key is the submitted key :: d["key"] == "one pkg"
-command is the argv :: d["command"] == ["true"]
-test_flags are the submitted options :: d["test_flags"] == ["--key", "one pkg", "--scope", "pkg", "--timeout", "5400"]
-state is queued :: d["state"] == "queued"
-session is the submitter's :: d["session"] == "S1"
-team is the first team- part :: d["team"] == "team-x"
-worktree is the repo :: os.path.realpath(d["worktree"]) == os.path.realpath(a[0])
-tool is this zone-tool :: os.path.realpath(d["tool"]) == os.path.realpath(a[1])
-env is the submitter's :: d["env"].get("CODETEAM_SESSION") == "S1" and "PATH" in d["env"]
-record is zone-tool's record for the key :: os.path.realpath(d["record"]) == os.path.realpath(a[0]) + "/.test-record-" + hashlib.sha256(b"one pkg").hexdigest()[:12] + ".json"
-warm_lock is the git dir's lock :: os.path.realpath(d["warm_lock"]) == os.path.realpath(a[0] + "/.git/codeteam-warm.lock")
-job file mode is 0600 :: os.stat(f).st_mode & 0o777 == 0o600
-CHECKS
-}
-
-case_02() {
-  mkbq never
-  run s zt job submit --class bogus -- true
-  eq "unknown class: exit 2" "$rc" 2
-  ck "no job file" [ -z "$(ls "$Q" 2>/dev/null | grep '\.json$')" ]
-}
-
-case_03() {
-  validation_only "job wait on a queued job" || return 0
-  mkbq never
-  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
-  # the 1 s budget ends the wait: the job stays queued and the wait expires.
-  ZX="CODETEAM_BUILDQ_STALE=60"
-  run s zt job submit -- true
-  tk=$(ticket "$c/s.out")
-  run w zt job wait "$tk" --max 1
-  eq "job wait on a queued job: exit 4" "$rc" 4
-  ck "a WAITING line: queued, number N in class dev" grep -Eq '^WAITING: queued, number [0-9]+ in class dev' "$c/w.out"
-  eq "last line names the wait" "$(lastline "$c/w.out")" "WAITING: zone-tool job wait $tk"
-}
-
-case_04() {
-  validation_only "submit --wait 1 on a queued job" || return 0
-  mkbq never
-  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
-  # the 1 s budget ends the wait: the job stays queued and the wait expires.
-  ZX="CODETEAM_BUILDQ_STALE=60"
-  run w zt job submit --wait 1 -- true
-  eq "submit --wait on a queued job: exit 4" "$rc" 4
-  last=$(lastline "$c/w.out")
-  ck "last line: WAITING: zone-tool job wait <ticket>" grep -Eq '^WAITING: zone-tool job wait [0-9]{8}-[0-9]{6}-[0-9a-f]{6}$' <(echo "$last")
-  ck "that ticket is queued" jx "$Q/${last##* }.json" 'd["state"] == "queued"'
-}
-
-case_05() {
-  validation_only "submit --single" || return 0
-  mkbq never
-  run a zt job submit --single -- true
-  s1=$(ticket "$c/a.out")
-  run b zt job submit --single -- true
-  s2=$(ticket "$c/b.out")
-  run d zt job submit --single -- sh -c 'echo other'
-  s3=$(ticket "$c/d.out")
-  ck "the first submit answers with a ticket" test "$s1" != none
-  ck "an identical queued job answers with that ticket" test "$s2" = "$s1" -a "$s1" != none
-  ck "another command gets its own ticket" test "$s3" != none -a "$s3" != "$s1"
-  eq "two job files, not three" "$(ls "$Q" 2>/dev/null | grep -c '\.json$')" 2
-}
-
-case_06() {
-  validation_only "job status" || return 0
-  mkbq never
-  run s zt job submit -- true
-  tk=$(ticket "$c/s.out")
-  run st zt job status
-  eq "job status: exit 0" "$rc" 0
-  ck "header: budget and swap" grep -Eq '^budget [0-9]+/[0-9]+ swap [0-9.]+/[0-9.]+' <(head -n 1 "$c/st.out")
-  ck "header: no load" bash -c '! head -n 1 "$1" | grep -q load' _ "$c/st.out"
-  eq "one line for the queued job, plus the header" "$(count "$c/st.out")" 2
-  ck "the job's line: class, state, queued N s" grep -Eq "^$tk dev queued .*queued [0-9]+ s" "$c/st.out"
-  run one zt job status "$tk"
-  eq "job status <ticket>: exit 0" "$rc" 0
-  ck "job status <ticket> names that job" grep -q "^$tk " "$c/one.out"
-}
-
-case_07() {
-  BQ=/nonexistent
-  run st zt job status
-  eq "job status with no runner: exit 0" "$rc" 0
-  eq "first line" "$(head -n 1 "$c/st.out")" "runner: not running"
-}
-
-case_08() {
-  validation_only "job wait on a passing run" || return 0
-  mkbq run
-  run s zt job submit -- sh -c 'echo ticket-log-line; exit 0'
-  tk=$(ticket "$c/s.out")
-  run w ztg 300 job wait "$tk" --max 0
-  eq "job wait on a passing run: exit 0" "$rc" 0
-  ck "prints the job's log" grep -q '^ticket-log-line$' "$c/w.out"
-  ck "last line: zone-test: PASS (exit 0); record <path>" grep -Eq '^zone-test: PASS \(exit 0\); record /.+\.test-record\.json$' <(lastline "$c/w.out")
-  ck "the record it names is on disk" [ -f "$R/.test-record.json" ]
-}
-
-case_09() {
-  validation_only "job wait on a failing run" || return 0
-  mkbq run
-  run s zt job submit -- sh -c 'echo nope-log; exit 1'
-  tk=$(ticket "$c/s.out")
-  run w ztg 300 job wait "$tk" --max 0
-  eq "a failing run: job wait exit 0" "$rc" 0
-  ck "last line: zone-test: FAIL (exit 1)" grep -Fq "zone-test: FAIL (exit 1); record /" <(lastline "$c/w.out")
-  ck "prints the log" grep -q '^nope-log$' "$c/w.out"
-}
-
-case_10() {
-  validation_only "job wait on a broken job" || return 0
-  mkbq break
-  run s zt job submit -- true
-  tk=$(ticket "$c/s.out")
-  run w ztg 300 job wait "$tk" --max 0
-  eq "a broken job: job wait exit 3" "$rc" 3
-  ck "BROKEN: <reason>" grep -q '^BROKEN: .' "$c/w.out"
-}
-
-case_11() {
-  BQ=/nonexistent
-  run w zt job wait 20990101-000000-abcdef --max 1
-  eq "job wait on no such ticket: exit 2" "$rc" 2
-}
-
-case_12() {
-  validation_only "submit --wait on a passing test" || return 0
-  mkbq run
-  run w ztg 300 job submit --wait 0 -- sh -c 'echo pass-log; exit 0'
-  eq "submit --wait on a passing test: exit 0" "$rc" 0
-  ck "last line: zone-test: PASS (exit 0)" grep -Fq "zone-test: PASS (exit 0); record /" <(lastline "$c/w.out")
-}
-
-submit_fail() {  # $1 the test's exit code: submit --wait exits 1, and the summary keeps the test's exit
-  validation_only "submit --wait, the test exits $1" || return 0
-  mkbq run
-  run w ztg 300 job submit --wait 0 -- sh -c "exit $1"
-  eq "submit --wait, the test exits $1: exit 1, and its summary keeps exit $1" "$rc:$(grep -cF "zone-test: FAIL (exit $1); record /" "$c/w.out")" "1:1"
-}
-
-case_16() {
-  validation_only "submit --wait on a broken job" || return 0
-  mkbq break
-  run w ztg 300 job submit --wait 0 -- true
-  eq "submit --wait on a broken job: exit 3" "$rc" 3
-  ck "BROKEN: <reason>" grep -q '^BROKEN: .' "$c/w.out"
-}
-
-case_17() {
-  validation_only "submit --cached on unchanged code" || return 0
-  BQ=/nonexistent
-  run p zt test -- sh -c "echo ran >> $c/ran"
-  run k zt test --cached -- sh -c "echo ran >> $c/ran"
-  run s zt job submit --cached -- sh -c "echo ran >> $c/ran"
-  eq "submit --cached on unchanged code: exit 0" "$rc" 0
-  ck "prints what zone-tool test --cached prints" cmp -s "$c/s.out" "$c/k.out"
-  eq "the test ran once, on the first run" "$(count "$c/ran")" 1
-  ck "no job file" [ -z "$(ls "$Q" 2>/dev/null | grep '\.json$')" ]
-}
-
-case_18() {
-  validation_only "submit --cached --wait" || return 0
-  BQ=/nonexistent
-  run p zt test -- true
-  run s zt job submit --cached --wait 5 -- true
-  eq "a PASS record under --wait: exit 0" "$rc" 0
-  run f zt test --key f -- sh -c 'exit 1'
-  run g zt job submit --cached --wait 5 --key f -- sh -c 'exit 1'
-  eq "a FAIL record under --wait: exit 1, answered from that record" "$rc:$(grep -cE 'zone-test: FAIL at .* already recorded' "$c/g.out")" "1:1"
-}
-
-case_19() {
-  validation_only "a nested submit" || return 0
-  mkbq never
-  ZX="CODETEAM_BUILDQ_TICKET=20990101-000000-abcdef"
-  run s zt job submit -- sh -c 'echo nested-here; exit 6'
-  eq "nested submit: exit is the test's" "$rc" 6
-  ck "the test ran here" grep -q '^nested-here$' "$c/s.out"
-  ck "no job file" [ -z "$(ls "$Q" 2>/dev/null | grep '\.json$')" ]
-  ck "no runner started" [ ! -e "$c/started" ]
-  ck "its record is on disk" [ -f "$R/.test-record.json" ]
-}
-
-fallback_case() {
-  local mode=$1 code=$2 output=$3 label=$4
-  validation_only "$label fallback" || return 0
-  if [ "$mode" = stale ]; then
-    mkbq stale
-    ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
-    ck "the stale runner is up (it holds the lock)" start_runner
-  else
-    BQ=/nonexistent
-  fi
-  runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo $output; exit $code"
-  eq "$label: exit is the test's" "$rc" "$code"
-  ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
-  ck "the test ran here" grep -q "^$output\$" "$c/s.out"
-  set -- "$Q"/*.json
-  if [ -e "$1" ]; then
-    ck "its job file ends done, fallback true, exit $code" jx "$1" "d['state'] == 'done' and d['fallback'] is True and d['exit'] == $code"
-    k1 "$1"
-  else
-    echo "ok   $cn no job file was written" >> "$res/$cn"
-  fi
-}
-
-case_22() {
-  # Rule 11, R-29: this case waits on a real claiming runner and always waits out zt's 120 s START_WAIT, so it is a
-  # validation test, run by CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job.sh.
-  if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
-    echo "skip $cn the claiming runner's compare-and-swap: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation" >> "$res/$cn"
-    return
-  fi
-  mkbq claim
-  # This runner never beats fresh, so the submit waits out zt's START_WAIT (120 s, the runner's budget to claim
-  # the job) before its fallback finds the job claimed. The 600 s guard exceeds it, so never decides the result.
-  ZX="CODETEAM_BUILDQ_STALE=1"
-  ck "the claiming runner is up" start_runner
-  run w ztg 600 job submit --wait 0 -- sh -c "echo x >> $c/mark"
-  eq "submit --wait: DONE, exit 0" "$rc" 0
-  eq "the test ran once" "$(count "$c/mark")" 1
-  set -- "$Q"/*.json
-  ck "the runner marked the job (fallback false)" jx "$1" 'd["state"] == "done" and d["fallback"] is False'
-}
-
-case_23() {
-  validation_only "zone-test --cached on unchanged code" || return 0
-  BQ=/nonexistent
-  run p zt test -- sh -c "echo ran >> $c/ran"
-  run k zt test --cached -- sh -c "echo ran >> $c/ran"
-  eq "zone-test --cached on unchanged code: exit 0" "$rc" 0
-  ck "says it is recorded and not run again" grep -q 'already recorded for this exact code; not run again' "$c/k.out"
-  eq "the test ran once" "$(count "$c/ran")" 1
-}
-
-case_24() {
-  validation_only "zone-test --scope" || return 0
-  BQ=/nonexistent
-  touch pkg/Package.swift
-  echo notes > NOTES.md
-  run p zt test --cached --key "k pkg" --scope pkg -- sh -c "echo ran >> $c/ran"
-  echo notes2 > NOTES.md
-  run k zt test --cached --key "k pkg" --scope pkg -- sh -c "echo ran >> $c/ran"
-  eq "zone-test --scope, a change outside the scope: exit 0" "$rc" 0
-  ck "says nothing these tests touch has changed" grep -q 'nothing these tests touch has changed' "$c/k.out"
-  eq "the test ran once" "$(count "$c/ran")" 1
-  run cv zt covered
-  eq "covered reads the restamped record: exit 0" "$rc" 0
-}
-
-case_25() {
-  validation_only "the runner's parent is init" || return 0
-  mkbq never
-  run s zt job submit -- true
-  eq "the runner's parent is init" "$(ps -o ppid= -p "$(head -n 1 "$c/pids")" | tr -d ' ')" 1
-}
-
-case_26() {
-  validation_only "job wait on a held job" || return 0
-  mkbq never
-  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
-  # the 1 s budget ends the wait: the job stays queued and the wait expires.
-  ZX="CODETEAM_BUILDQ_STALE=60"
-  run s zt job submit -- true
-  tk=$(ticket "$c/s.out")
-  jset "$Q/$tk.json" hold warm
-  run w zt job wait "$tk" --max 1
-  eq "job wait: exit 4" "$rc" 4
-  ck "the WAITING line ends held: warm" grep -Eq '^WAITING: queued, number [0-9]+ in class dev, estimated start [^,]+, held: warm$' "$c/w.out"
-}
-
-case_27() {
-  validation_only "the fallback's started and record_mtime" || return 0
-  mkbq stale
-  ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
-  ck "the stale runner is up" start_runner
-  run p zt test -- true
-  m=$(mtime "$R/.test-record.json")
-  run s zt job submit -- true
-  set -- "$Q"/*.json
-  jcheck "$1" "$m" <<'CHECKS'
-the fallback job is done :: d["state"] == "done" and d["fallback"] is True
-started is set :: isinstance(d["started"], float)
-record_mtime is the record's mtime before the run :: abs(d["record_mtime"] - float(a[0])) < 0.001
-CHECKS
-}
-
-case_28() {
-  validation_only "a beatless runner's fallback" || return 0
-  mkbq nobeat
-  ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
-  ck "the runner is up (state file without a beat)" start_runner
-  runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo nb-here; exit 9"
-  eq "exit is the test's" "$rc" 9
-  ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
-  ck "no traceback" [ "$(grep -c Traceback "$c/s.err")" = 0 ]
-  ck "the test ran here" grep -q '^nb-here$' "$c/s.out"
-  set -- "$Q"/*.json
-  k1 "$1"
-}
-
-case_29() {
-  validation_only "submit --wait past a foreign queue file" || return 0
-  mkbq run
-  mkdir -p "$Q" && echo '{}' > "$Q/x.json"
-  run w ztg 300 job submit --wait 0 -- sh -c "echo y >> $c/mark"
-  eq "submit --wait beside a foreign file: exit 0" "$rc" 0
-  eq "the test ran once" "$(count "$c/mark")" 1
-  runse st zt job status
-  eq "job status: exit 0" "$rc" 0
-  ck "no traceback" [ "$(grep -c Traceback "$c/st.err")" = 0 ]
-  ck "no line for the foreign file" [ "$(grep -c '^x' "$c/st.out")" = 0 ]
-}
-
-case_30() {
-  # Rule 11, R-29: this case waits on a real runner process and a FIFO under a 120 s bound, so it is a
-  # validation test. zone-tool test-one keeps CODETEAM_TEST_GROUP (cmd_test_one), so this runs it:
-  #   CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job.sh
-  if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
-    echo "skip $cn the hung-runner FIFO read: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation" >> "$res/$cn"
-    return
-  fi
-  mkbq fifo-hang
-  ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
-  # Export the submitter helper so the foreground watchdog also bounds a blocked FIFO read.
-  export -f zt
-  export P tmp c Q BQ ZX PY ZT here
-  runse s /usr/bin/timeout 120 /bin/bash -c 'zt "$@"' _ job submit --wait 30 -- sh -c "cat $Q/*.json > $c/claimed.json; echo hang-here; exit 8"
-  ck "the submit hung on the runner state FIFO (exit 124)" [ "$rc" -ne 124 ]
-  eq "hung runner: exit is the test's" "$rc" 8
-  ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
-  ck "stderr: runner not responding, not runner not alive" bash -c 'grep -q "the runner is not responding" "$1" && ! grep -q "the runner is not alive" "$1"' _ "$c/s.err"
-  ck "the test ran here" grep -q '^hang-here$' "$c/s.out"
-  set -- "$Q"/*.json
-  ck "its job file ends done, fallback true, exit 8" jx "$1" 'd["state"] == "done" and d["fallback"] is True and d["exit"] == 8'
-  k1 "$1"
-  ck "the runner served a stale beat" [ -e "$c/hung" ]
-}
-
-case_31() {
-  validation_only "job wait on a hung runner" || return 0
-  mkbq hold-hang
-  ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
-  run s zt job submit -- true
-  tk=$(ticket "$c/s.out")
-  if [ "$tk" = none ]; then
-    echo "FAIL $cn submit printed a ticket: got [$(cat "$c/s.out")]" >> "$res/$cn"
-    return
-  fi
-  echo "ok   $cn submit printed a ticket" >> "$res/$cn"
-  touch "$c/hang"
-  ck "the runner published its stale beat" wait_file "$c/hung"
-  run w zt job wait "$tk" --max 5
-  eq "job wait on a hung runner: exit 4" "$rc" 4
-  ck "WAITING: the runner is not responding (last beat N s ago)" grep -Eq '^WAITING: the runner is not responding \(last beat [0-9]+ s ago\)$' "$c/w.out"
-  eq "last line names the wait" "$(lastline "$c/w.out")" "WAITING: zone-tool job wait $tk"
-}
-
-case_32() {
-  validation_only "--wait auto and its submit" || return 0
-  mkbq run
-  ZX="BASH_DEFAULT_TIMEOUT_MS=86400000"   # auto is a day less 60 s: the job's outcome decides, the guard catches a hang
-  run w ztg 300 job submit --wait auto -- true
-  eq "submit --wait auto: exit 0" "$rc" 0
-}
-
-case_33() {
-  validation_only "a submit that creates Q" || return 0
-  mkbq never
-  run s zt job submit -- true
-  ck "the submit created Q, 0700" [ "$(pmode "$Q")" = 0o700 ]
-  ck "no tmutil call" [ ! -e "$c/tmutil.log" ]
-}
-
-case_34() {
-  validation_only "a submit into an existing Q" || return 0
-  mkbq never
-  mkdir -p "$Q"
-  run s zt job submit -- true
-  eq "submit into an existing queue: exit 0" "$rc" 0
-  ck "no tmutil call" [ ! -s "$c/tmutil.log" ]
-}
-
-case_35() {
-  validation_only "job wait on an answered job" || return 0
-  mkbq never
-  run s zt job submit -- true
-  tk=$(ticket "$c/s.out"); j="$Q/$tk.json"
-  jdone "$j"
-  run w ztg 300 job wait "$tk" --max 0
-  eq "job wait on an answered job: exit 0" "$rc" 0
-  eq "the summary: answered from its record" "$(lastline "$c/w.out")" "zone-test: PASS (exit 0); answered from record $(jget "$j" record)"
-}
-
-case_36() {
-  while IFS='|' read -r label ZX arg expected <&3; do
-    eq "$label" "$(wsec "$arg")" "$expected"
-  done 3<<'ROWS'
-no shell limit known: 100||auto|100.0
-30 minutes less 60 s|BASH_DEFAULT_TIMEOUT_MS=1800000|auto|1740.0
-200 s less 60 s|BASH_DEFAULT_TIMEOUT_MS=200000|auto|140.0
-a short limit: the floor of 30|BASH_DEFAULT_TIMEOUT_MS=60000|auto|30.0
-a nonnumeric limit: 100|BASH_DEFAULT_TIMEOUT_MS=soon|auto|100.0
-a number is itself||5|5.0
-ROWS
-}
-
-# No auto maintenance: a detached one would write .git/objects/maintenance.lock while launch copies the template.
-mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" && echo r > "$tmp/template/README" \
-  && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
-  && git -C "$tmp/template" -c user.email=t@t -c user.name=t -c maintenance.auto=false -c gc.auto=0 commit -qm init
-stage="checks running"
-for n in $NUMS; do
-  case "$n" in 13|14|15|20|21) continue ;; esac
-  launch "$n" "case_$n"
-done
-while IFS='|' read -r n code <&3; do
-  launch "$n" submit_fail "$code"
-done 3<<'ROWS'
-13|1
-14|3
-15|4
-ROWS
-while IFS='|' read -r n mode code output label <&3; do
-  launch "$n" fallback_case "$mode" "$code" "$output" "$label"
-done 3<<'ROWS'
-20|absent|5|fb-here|no runner
-21|stale|7|stale-here|stale runner
-ROWS
-# The cases run side by side, so the longest one sets the bound: case 22, start_runner's 120 s wait_file then ztg's
+stage="cases running"
+# STALE=60 (03, 04, 26) keeps a never-starting runner off the stale-runner branch, and zt's START_WAIT the job off
+# the run-here fallback, so only the wait's own budget ends it: the job stays queued and the wait expires.
+# Case 22's runner never beats fresh, so its submit waits out zt's 120 s START_WAIT before its fallback finds the job
+# claimed: G=600 exceeds that, so the guard never decides the result.
+while IFS='~' read -r n label mode zx steps want last post <&3; do
+  launch "$n" row "$label" "$mode" "$zx" "$steps" "$want" "$last" "$post"
+done 3<<'CASES'
+01~submit prints its ticket, writes the job file and starts the runner~never~~o job submit --class dev --key "one pkg" --scope pkg --timeout 5400 -- true; tk=$(ticket $c/o.out)~0~^TICKET$~fields
+02~submit of an unknown class~never~~o job submit --class bogus -- true~2~~! ls $Q/*.json
+03~job wait on a queued job~never~CODETEAM_BUILDQ_STALE=60~sub -- true; o job wait $tk --max 1~4~^WAITING: zone-tool job wait TK$~
+04~submit --wait 1 on a queued job names a queued ticket~never~CODETEAM_BUILDQ_STALE=60~o job submit --wait 1 -- true~4~^WAITING: zone-tool job wait TICKET$~jx $Q/$(tail -n 1 $c/o.out | cut -d' ' -f5).json 'd["state"] == "queued"'
+05~submit --single: an identical queued job answers with its ticket, another command gets its own~never~~sub --single -- true; t1=$tk; sub --single -- true; t2=$tk; o job submit --single -- sh -c 'echo other'~0~^TICKET$~[ $t1 != none ] && [ $t2 = $t1 ] && [ "$(ticket $c/o.out)" != $t1 ] && [ $(ls $Q | grep -c '\.json$') = 2 ]
+06~job status: a budget and swap header, no load, a line per queued job; job status <ticket>~never~~sub -- true; zt job status > $c/st.out; o job status $tk~0~^TK dev queued~head -n 1 $c/st.out | grep -Eq '^budget [0-9]+/[0-9]+ swap [0-9.]+/[0-9.]+' && ! head -n 1 $c/st.out | grep -q load && [ $(wc -l < $c/st.out) = 2 ] && grep -Eq "^$tk dev queued .*queued [0-9]+ s" $c/st.out
+07~job status with no runner~-~~o job status~0~~[ "$(head -n 1 $c/o.out)" = "runner: not running" ]
+08~job wait on a passing run prints its log and record~run~~sub -- sh -c 'echo log-line; exit 0'; o job wait $tk --max 0~0~^zone-test: PASS \(exit 0\); record /.+\.test-record\.json$~grep -qx log-line $c/o.out && [ -f $R/.test-record.json ]
+09~job wait on a failing run still exits 0~run~~sub -- false; o job wait $tk --max 0~0~^zone-test: FAIL \(exit 1\); record /~
+10~job wait on a broken job~break~~sub -- true; o job wait $tk --max 0~3~~grep -q '^BROKEN: .' $c/o.out
+11~job wait on an unknown ticket~-~~o job wait 20990101-000000-abcdef --max 1~2~~
+12~submit --wait on a passing test~run~~o job submit --wait 0 -- true~0~^zone-test: PASS \(exit 0\); record /~
+13~submit --wait, the test exits 1~run~~o job submit --wait 0 -- sh -c 'exit 1'~1~~grep -qF 'zone-test: FAIL (exit 1); record /' $c/o.out
+14~submit --wait, the test exits 3: exit 1, never 3~run~~o job submit --wait 0 -- sh -c 'exit 3'~1~~grep -qF 'zone-test: FAIL (exit 3); record /' $c/o.out
+15~submit --wait, the test exits 4: exit 1, never 4~run~~o job submit --wait 0 -- sh -c 'exit 4'~1~~grep -qF 'zone-test: FAIL (exit 4); record /' $c/o.out
+16~submit --wait on a broken job~break~~o job submit --wait 0 -- true~3~~grep -q '^BROKEN: .' $c/o.out
+17~test --cached and submit --cached on unchanged code answer from the record: no run, no job~-~~zr; zr --cached > $c/k.out && o job submit --cached -- sh -c "echo ran >> $c/ran"~0~~cmp -s $c/o.out $c/k.out && ran1 && ! ls $Q/*.json
+18~submit --cached --wait answers a PASS record with 0 and a FAIL record with 1~-~~zt test -- true; zt job submit --cached --wait 5 -- true && zt test --key f -- false; o job submit --cached --wait 5 --key f -- false~1~~grep -q 'zone-test: FAIL at .* already recorded' $c/o.out
+19~a nested submit (CODETEAM_BUILDQ_TICKET set) runs the test here~never~CODETEAM_BUILDQ_TICKET=20990101-000000-abcdef~o job submit -- sh -c 'echo here; exit 6'~6~~grep -qx here $c/o.out && ! ls $Q/*.json && [ ! -e $c/started ] && [ -f $R/.test-record.json ]
+20~no runner: the submitter runs the test here~-~~fbrun 5~5~~fb 5
+21~a stale heartbeat: the same fallback~stale~CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1~start_runner && fbrun 7~7~~fb 7
+22~a runner that claimed the job runs it; the submitter's fallback does not~claim~CODETEAM_BUILDQ_STALE=1~start_runner && G=600 o job submit --wait 0 -- sh -c "echo x >> $c/ran"~0~~ran1 && jx $Q/*.json 'd["state"] == "done" and d["fallback"] is False'
+24~test --scope: a change outside the scope restamps the record, and covered reads it as current~-~~touch pkg/Package.swift; echo a > NOTES.md; zr --cached --key "k pkg" --scope pkg; echo b > NOTES.md; zr --cached --key "k pkg" --scope pkg && o covered~0~~ran1
+25~the runner submit starts is nobody's descendant: its parent is init~never~~o job submit -- true~0~~[ "$(ps -o ppid= -p "$(head -n 1 $c/pids)" | tr -d ' ')" = 1 ]
+26~job wait on a held job names the hold~never~CODETEAM_BUILDQ_STALE=60~sub -- true; jx $Q/$tk.json 'd.update(hold="warm")'; o job wait $tk --max 1~4~~grep -Eq '^WAITING: queued, number [0-9]+ in class dev, .*, held: warm$' $c/o.out
+27~the fallback marks its job started and record_mtime (the record's mtime before the run)~stale~CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1~start_runner && zt test -- true && m=$(mtime $R/.test-record.json) && o job submit -- true~0~~jx $Q/*.json 'd["state"] == "done" and d["fallback"] is True and isinstance(d["started"], float) and abs(d["record_mtime"] - float(a[0])) < 0.001' $m
+28~a runner state with no beat: the same fallback, no traceback~nobeat~CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1~start_runner && fbrun 9~9~~fb 9 && ! grep -q Traceback $c/o.err
+29~a foreign file in the queue: submit --wait runs the job, status skips the file~run~~mkdir -p $Q && echo '{}' > $Q/x.json && o job submit --wait 0 -- sh -c "echo y >> $c/ran"~0~~ran1 && zt job status > $c/st.out 2> $c/st.err && ! grep -q Traceback $c/st.err && ! grep -q '^x' $c/st.out
+30~a runner serving one fresh state, then stale ones through its FIFO: the submit runs the test here~fifo-hang~CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30~fbrun 8 --wait 30~8~~fb 8 && grep -q 'the runner is not responding' $c/o.err && ! grep -q 'the runner is not alive' $c/o.err && [ -e $c/hung ]
+31~job wait on a runner that stopped beating~hold-hang~CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30~sub -- true && touch $c/hang && wait_file $c/hung && o job wait $tk --max 5~4~^WAITING: zone-tool job wait TK$~grep -Eq '^WAITING: the runner is not responding \(last beat [0-9]+ s ago\)$' $c/o.out
+32~submit --wait auto (a day's shell limit)~run~BASH_DEFAULT_TIMEOUT_MS=86400000~o job submit --wait auto -- true~0~~
+33~a submit that creates the queue makes it 0700 with no tmutil call~never~~o job submit -- true~0~~[ "$(/usr/bin/stat -f %Lp $Q)" = 700 ] && [ ! -e $c/tmutil.log ]
+34~a submit into an existing queue makes no tmutil call~never~~mkdir -p $Q && o job submit -- true~0~~[ ! -s $c/tmutil.log ]
+35~job wait on a job answered from its record says so~never~~sub -- true; jx $Q/$tk.json 'd.update(state="done", exit=0, result="PASS", finished=time.time(), answered=True)'; o job wait $tk --max 0~0~~[ "$(tail -n 1 $c/o.out)" = "zone-test: PASS (exit 0); answered from record $(jx $Q/$tk.json 'print(d["record"])')" ]
+CASES
+# The cases run side by side, so the longest one sets the bound: case 22, start_runner's 120 s wait_file then its
 # 600 s guard, 720 s. Twice that, 1440 s, ends only a case that hangs: each case still running then gets a FAIL line
 # in its result, and is killed (its children first) and reaped.
 end=$((SECONDS + 1440))
@@ -815,27 +332,19 @@ done
 wait
 
 stage="collecting results"
-fail=0
 failed=""
-checks=0
-for n in $NUMS; do
-  checks=$((checks + 1))
+for n in $nums; do
   if [ ! -s "$res/$n" ]; then
     echo "FAIL case $n printed no result"
-    fail=1
     failed="$failed $n"
     continue
   fi
   cat "$res/$n"
   if grep -q '^FAIL' "$res/$n"; then
-    fail=1
     failed="$failed $n"
     tail -n 3 "$tmp/c$n"/*.out "$tmp/c$n"/*.err 2>/dev/null | sed 's/^/      /'
   fi
 done
-if [ "$fail" -eq 0 ]; then
-  summary="zone-job: all $checks checks ok"
-else
-  summary="zone-job: FAIL:$failed"
-fi
-exit $fail
+if [ -z "$failed" ]; then summary="zone-job: all $(wc -w <<< "$nums" | tr -d ' ') cases ok"; exit 0; fi
+summary="zone-job: FAIL:$failed"
+exit 1
