@@ -10,7 +10,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-JOB = "Publisher: releases a promoted develop commit as one cleaned commit on main"
+JOB = "Publisher: releases a promoted commit as one cleaned commit on the stable line"
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +43,7 @@ def role_team(codeteam, tmp_path, monkeypatch):
     root = tmp_path / "team"
     return SimpleNamespace(
         m={}, home=tmp_path, root=root, repo=root,
-        manifest=root / "team.toml", product="example", title="Example", base="develop",
+        manifest=root / "team.toml", product="example", title="Example", base="develop/1.1.x",
         integration="integration", exchange="exchange", general=root / "general", lab=False,
         builder="Nagatha", guard="Kong", guard_per="push", rulings=root / "rulings.md",
         target="main", backup=False, batch=0, local_only=False,
@@ -66,21 +66,32 @@ def backporter_role(codeteam, role_team):
 
 def test_backporter_job_is_rendered_under_your_job(backporter_role):
     section = backporter_role.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
-    assert "Publisher: releases a promoted develop commit as one cleaned commit on main" in section
+    assert "Publisher: releases a promoted commit as one cleaned commit on the stable line" in section
 
 
 def test_backporter_ships_when_pushed_lands(backporter_role):
     section = backporter_role.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
-    assert "- When a PUSHED for `develop` lands on General, ship it as your job and your standing orders say." in section
+    assert "- When a PUSHED for `develop/1.1.x` lands on General, ship it as your job and your standing orders say." in section
 
 
-def test_backporter_refuses_open_security_findings_onto_main(backporter_role):
+def test_backporter_checkout_is_the_teams_repo_on_its_base(backporter_role, role_team):
+    section = backporter_role.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
+    assert f"- Your checkout is `{role_team.repo}`, on `develop/1.1.x`." in section
+    assert "The develop checkout" not in backporter_role
+
+
+def test_backporter_only_the_move_onto_the_stable_line_refuses(backporter_role):
     section = backporter_role.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
     assert (
-        "- Before each move onto `main`, check for open security findings: refuse a change that still carries one, "
-        "naming the finding and its fix-forward order (rule 12)." in section
+        "- Only your move onto the stable line (`main` unless your standing orders name another) refuses a change "
+        "that still carries an open security finding: check before each move, and name the finding and its "
+        "fix-forward order (rule 12)." in section
     )
-    assert "open with Bob (Q-develop-publish-gate)" in section
+    assert (
+        "- A move or push of `develop/1.1.x` is never held for a security finding "
+        "(Bob, 2026-11-20, Q-develop-publish-gate (a))" in section
+    )
+    assert "open with Bob" not in backporter_role
     assert "only security gate" not in backporter_role
     assert "nothing else holds" not in backporter_role
 
