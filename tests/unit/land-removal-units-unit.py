@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """Isolated landing decisions: the queue runner's order, its pruning of unchecked entries and its idle poll; landing
-and its cleanup; review-after records; the team environment's test flags; unit record keys and test folders; and the
+and its cleanup; the team environment's test flags; unit record keys and test folders; and the
 alpha suite's unlimited wait."""
 import contextlib
 import importlib.machinery
