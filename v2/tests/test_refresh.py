@@ -83,7 +83,7 @@ def test_refresh_idle(tmp_path, idle_min, ctx, status, pending, held, state, hel
     if expected:
         assert [b.split()[0] for _, _, b in harness.rt.store.added] == [
             "/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"]
-        assert all(k == scheduler.RUNTIME for _, k, _ in harness.rt.store.added)
+        assert all(k == scheduler.runtime_refresh_idle.RUNTIME for _, k, _ in harness.rt.store.added)
 
 
 def test_refresh_idle_once_per_stretch(tmp_path):

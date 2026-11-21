@@ -152,12 +152,12 @@ class StalledTest(unittest.TestCase):
         rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
         rt.log = lambda *a: None
         rt.herdr = SimpleNamespace(notify=lambda *a: None)
-        real = scheduler.patrol_mod.findings
-        scheduler.patrol_mod.findings = lambda *a: ["eventlog: STALLED WORK ORDER rework, ...", "BRANCHES: 1 here"]
+        real = scheduler.runtime_patrol.patrol_mod.findings
+        scheduler.runtime_patrol.patrol_mod.findings = lambda *a: ["eventlog: STALLED WORK ORDER rework, ...", "BRANCHES: 1 here"]
         try:
             rt.patrol({}, {}, self.now)
         finally:
-            scheduler.patrol_mod.findings = real
+            scheduler.runtime_patrol.patrol_mod.findings = real
         self.assertEqual(len(sent), 2)
         woke = [t for t, ride in sent if not ride]
         self.assertEqual(len(woke), 1)

@@ -17,7 +17,7 @@ T0 = 2_000_000_000.0
 class TickStartTests(unittest.TestCase):
     def setUp(self):
         self.clock = T0
-        for target, name in ((scheduler, "ts"), (scheduler.time, "monotonic")):
+        for target, name in ((scheduler, "ts"), (scheduler.runtime_observe.time, "monotonic")):
             p = patch.object(target, name, lambda: self.clock)
             p.start()
             self.addCleanup(p.stop)
@@ -48,7 +48,7 @@ class TickStartTests(unittest.TestCase):
     def test_the_agent_check_runs_once_per_tick(self):
         self.make(["a", "b"], mail=False)
         self.herdr.status.update({"a": "idle", "b": "working"})
-        with patch.object(scheduler, "check_agents") as check:
+        with patch.object(scheduler.runtime_tick, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 1)
         rt, sessions, status, st, now, held = check.call_args.args
@@ -63,7 +63,7 @@ class TickStartTests(unittest.TestCase):
         self.make(["a"], mail=False)
         self.herdr.status["a"] = "idle"
         self.team.halted = lambda: True
-        with patch.object(scheduler, "check_agents") as check:
+        with patch.object(scheduler.runtime_tick, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 0)
 

@@ -1,0 +1,24 @@
+"""Reading a Claude Code session's screen (herdr `agent read --format ansi`): is someone typing in
+its input box, does the pane show a subagent's view instead of the session's main conversation, and
+did its last turn end on an API error.
+
+The input box is the line that starts with ❯ between two horizontal rules. Claude Code shows a
+suggested next prompt there in faint text (SGR 2) when the box is empty, so only text drawn at
+normal intensity counts as a draft: something a person typed and has not sent. Seen on the smoke
+team, 2026-10-25: `❯\\xa0\\x1b[2mSmoke task 4\\x1b[0m` is a suggestion, not a draft.
+
+A session that has started agents can show one of them instead of its own conversation (Claude Code's
+agent view): its agent list is drawn below the input box, one row per agent, the shown one marked ⏺
+and the others ◯ (`main` is the session itself), and the empty box's faint placeholder reads
+`Message @<agent>…`. Anything typed then goes to that agent, not to the session (Coord-model-benchmarks,
+2026-10-29: three deliveries typed into its request lead's view started no turn of its own).
+
+bin/codeteam-continue and bin/codeteam-type-all read plain, draft, agent_view and PROMPT off this package.
+"""
+from .constants import OTHER_ESC, PROMPT, RULE_CHARS, SGR, TASK_ROW_SELECTED  # noqa: F401
+from .plain import plain  # noqa: F401
+from .typed_text import typed_text  # noqa: F401
+from .task_list_focused import task_list_focused  # noqa: F401
+from .draft import draft  # noqa: F401
+from .agent_view import AGENT_ROW, VIEW_PLACEHOLDER, agent_view  # noqa: F401
+from .api_error import API_ERROR, api_error  # noqa: F401

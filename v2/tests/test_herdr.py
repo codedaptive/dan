@@ -81,7 +81,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.plist = self.launchd_dir / f"{self.label}.plist"
         self.commands = FakeCommands()
         self.addCleanup(patch.stopall)
-        patch.object(herdr, "LAUNCHD_DIR", self.launchd_dir, create=True).start()
+        patch("codeteam2.herdr.herdr_ensure_server.LAUNCHD_DIR", self.launchd_dir, create=True).start()
         patch.object(herdr.subprocess, "run", side_effect=self.commands).start()
         patch.object(herdr.subprocess, "Popen", side_effect=AssertionError("Popen must not be called")).start()
         self.sleep = patch.object(herdr.time, "sleep").start()

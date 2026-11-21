@@ -165,9 +165,9 @@ def run_patrol(lines, fake_record):
     rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
     rt.log = lambda *a: None
     rt.herdr = SimpleNamespace(notify=lambda *a: told.append(a))
-    with patch.object(scheduler.patrol_mod, "findings", lambda *a: lines):
+    with patch.object(scheduler.runtime_patrol.patrol_mod, "findings", lambda *a: lines):
         if fake_record:
-            with patch.object(scheduler.patrol_mod, "record", lambda path, found, now=None: list(found)):
+            with patch.object(scheduler.runtime_patrol.patrol_mod, "record", lambda path, found, now=None: list(found)):
                 rt.patrol({}, {}, NOW)
         else:
             rt.patrol({}, {}, NOW)

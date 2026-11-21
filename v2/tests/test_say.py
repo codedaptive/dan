@@ -64,7 +64,7 @@ def say_env(session=None, manifest=None):
 def say(to, kind="NOTE", text="hello", sender="Orc-Codeteam"):
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
     with say_env(), tempfile.TemporaryDirectory() as d, \
-            patch.object(cli, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
+            patch.object(cli.constants, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
         cli.cmd_say(team, rt, SimpleNamespace(type=kind, text=[text], channel="general", sender=sender, to=to))
         inbox = (Path(d) / "creator-inbox.log").read_text().splitlines() if (Path(d) / "creator-inbox.log").exists() else []
     return team, rt.store, inbox

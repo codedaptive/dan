@@ -1,0 +1,75 @@
+"""The runtime: a team's sessions in herdr, and the loop that runs them.
+
+One herdr workspace per team: a `staff` tab (the orchestrator, assistants, and the codeteam2
+daemon) and one tab per lane. Each session lives in a pane labelled with its herdr agent name.
+
+The loop (`codeteam2 run`) reads every session's real state from herdr each tick and acts on
+facts instead of guesses:
+- messages are delivered (herdr `agent prompt`) only when their recipient is idle or done (or herdr
+  shows it working while its own turn has ended: between_turns), never into a blocked agent (herdr
+  refuses that itself as well). Everything waiting for a session goes in one prompt, so a burst of messages costs one wake, not one each (Bob, 2026-10-25: sessions
+  were woken too often). A message waits up to gather_s for others to join it;
+  runtime commands (/compact, the resume line, /exit) always go alone;
+- a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
+  has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
+  lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
+  box holds unsent text, or one whose /exit was cancelled for its background work in the last BG_HOLD_S
+  (it keeps its slot; the next idle lane goes instead). A lane that has waited STARVE_ALERT_MIN while a lane holding
+  a slot keeps its exit cancelled for background work is named to the orchestrator once per wait (DECISIONS 550);
+- an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
+  herdr notification), once per episode;
+- nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
+  pane shows a subagent's view instead of its main conversation (what is typed would reach that
+  agent); its mail waits, and Bob is told if that lasts draft_alert_min with real mail queued;
+- held mail (refused, or three prompts without a turn) waits for a change: it goes back to the queue
+  when the session's herdr status changes, it completes a turn, or the loop starts. Three prompts without a
+  turn also open the session's no-turn episode: the orchestrator gets one NOTE naming the messages newly held
+  and Bob one notice, and nothing is prompted to that session until the episode ends (those changes, herdr's
+  state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106). When that prompt ends
+  the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
+- a session started for mail gets that mail in its first prompt;
+- starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
+  ago, has not shown its first turn (start_or_hold); up's and launch's starts wait the same way (up_start);
+- once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
+  Agent(...) allow-list (check_agents): missing ones get one resume, unless background work is running in the
+  session; still missing after it, or the resume cancelled, the orchestrator gets one NOTE (none when it is that
+  session) and Bob one notice;
+- ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
+  go with the next prompt that delivers real mail;
+- a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to, a
+  session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text;
+- v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
+`plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
+
+Each name lives in its own file of this package (Runtime's methods in runtime_<method>.py) and is re-exported here at
+its old path. Runtime is imported first: the function imports below then bind ts, plan, bundle, real, last_mids and
+the transcript readers to the functions, over the same-named submodules.
+"""
+from .runtime import Runtime
+from .runtime_layout import LEAD_TAB, STAFF_TAB
+from .runtime_refresh_idle import REFRESH_COMMANDS
+from .runtime_run import REACT_MAX, REACT_S
+from .runtime_stop import BG_HOLD_S
+from .runtime_tick import PANE_CLOSE_DELAY_S
+from .constants import (BUNDLE_MAX, COMPACT_GRACE_S, GATHER_S, PASTED_OPEN, READY, READY_STABLE_S, START_GRACE_S,
+                        STOP_GRACE_S, TURN_GRACE_S, WARM_S)
+from .ts import ts
+from .record_state import LOCAL_COMMAND, _record_state
+from .tail_lines import _tail_lines
+from .transcript_state import transcript_state
+from .last_enqueue import last_enqueue
+from .last_typed import last_typed
+from .last_turn_end import last_turn_end
+from .transcript_usage import transcript_usage
+from .prompt_header import prompt_header
+from .prompt_names import prompt_names
+from .real import real
+from .bundle import bundle
+from .last_mids import last_mids
+from .plan import plan
+
+__all__ = ["BG_HOLD_S", "BUNDLE_MAX", "COMPACT_GRACE_S", "GATHER_S", "LEAD_TAB", "LOCAL_COMMAND", "PANE_CLOSE_DELAY_S",
+           "PASTED_OPEN", "REACT_MAX", "REACT_S", "READY", "READY_STABLE_S", "REFRESH_COMMANDS", "Runtime", "STAFF_TAB",
+           "START_GRACE_S", "STOP_GRACE_S", "TURN_GRACE_S", "WARM_S", "_record_state", "_tail_lines", "bundle",
+           "last_enqueue", "last_mids", "last_turn_end", "last_typed", "plan", "prompt_header", "prompt_names", "real",
+           "transcript_state", "transcript_usage", "ts"]

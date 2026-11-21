@@ -1,0 +1,22 @@
+import datetime as dt
+import time
+
+
+def cmd_down(team, rt, a):
+    (team.dir / "up").unlink(missing_ok=True)
+    (team.dir / "down").write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n")   # the loop stops acting
+    time.sleep(team.poll_s + 0.5)        # let a tick already under way finish before the /exits go out
+    ws = rt.workspace(create=False)
+    if not ws:
+        print("no workspace")
+        return
+    obs = rt.observe(ws)
+    st = team.load_state()
+    for s in team.sessions():
+        if obs.get(s.key, ("absent",))[0] != "absent":
+            if not rt.stop(s, st):
+                print(f"{s.display}: left running (unsent text in its input box, or herdr refused /exit)")
+    if a.close:
+        time.sleep(3)
+        rt.herdr.workspace_close(ws)
+        print(f"workspace {ws} closed")

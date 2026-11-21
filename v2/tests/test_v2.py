@@ -297,7 +297,7 @@ class ObservationFreshnessFixture:
         self.clock_patch = patch.object(scheduler, "ts", self.now)
         self.clock_patch.start()
         self.addCleanup(self.clock_patch.stop)
-        self.monotonic_patch = patch.object(scheduler.time, "monotonic", self.now)
+        self.monotonic_patch = patch.object(scheduler.runtime_observe.time, "monotonic", self.now)
         self.monotonic_patch.start()
         self.addCleanup(self.monotonic_patch.stop)
 
@@ -427,9 +427,9 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
         with (patch.object(scheduler, "ts", lambda: wall[0]),
               patch.object(herdr.time, "time", lambda: wall[0]),
-              patch.object(scheduler.time, "monotonic", lambda: monotonic[0]),
+              patch.object(scheduler.runtime_observe.time, "monotonic", lambda: monotonic[0]),
               patch.object(herdr.subprocess, "run", side_effect=command),
-              patch.object(scheduler, "plan", side_effect=[
+              patch.object(scheduler.runtime_tick, "plan", side_effect=[
                   [("deliver", "a", (a,)), ("deliver", "b", (b,))],
                   [("deliver", "b", (b,))]])):
             self.rt.tick()
@@ -471,7 +471,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             self.herdr.agent_prompt(s.agent, "message")
         self.rt.deliver = deliver
         self.rt.alert = lambda s, minutes, st: calls.append(("alert", s.key))
-        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (1,)), ("alert", "a", 3),
+        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("alert", "a", 3),
                                                             ("deliver", "b", (2,))]):
             self.rt.tick()
         self.assertEqual(calls, [("deliver", "a"), ("alert", "a")])
@@ -486,7 +486,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             self.herdr.agent_prompt(s.agent, "message")
         self.rt.deliver = deliver
         self.rt.starve = lambda s, minutes, holders, st: calls.append(("starve", s.key, minutes, holders))
-        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (1,)), ("starve", "b", 61, ("a",))]):
+        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("starve", "b", 61, ("a",))]):
             self.rt.tick()
         self.assertEqual(calls, [("deliver", "a"), ("starve", "b", 61, ("a",))])
 
@@ -494,7 +494,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         from unittest.mock import patch
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
-        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (a,)), ("deliver", "b", (b,))]):
+        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (a,)), ("deliver", "b", (b,))]):
             self.rt.tick()
         self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
 
@@ -507,7 +507,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             if s.key == "b":
                 self.herdr.agent_prompt(s.agent, "message")
         self.rt.deliver = deliver
-        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (1,)), ("deliver", "b", (2,))]):
+        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("deliver", "b", (2,))]):
             self.rt.tick()
         self.assertEqual(calls, ["a", "b"])
         self.assertEqual([p[0] for p in self.herdr.prompts], ["b"])
@@ -583,10 +583,10 @@ class RunPacingTests(unittest.TestCase):
             if len(sleeps) == count:
                 raise StopRun()
 
-        with (patch.object(scheduler, "open", create=True),
-              patch.object(scheduler.fcntl, "flock"),
+        with (patch.object(scheduler.runtime_run, "open", create=True),
+              patch.object(scheduler.runtime_run.fcntl, "flock"),
               patch.object(scheduler, "ts", return_value=1_000_000.0),
-              patch.object(scheduler.time, "sleep", side_effect=sleep),
+              patch.object(scheduler.runtime_run.time, "sleep", side_effect=sleep),
               self.assertRaises(StopRun)):
             self.rt.run()
         return sleeps
@@ -670,7 +670,7 @@ class RealTickRunTests(unittest.TestCase):
         self.rt.transcript = lambda rec: None
         clock = count(2_000_000_000)
         self.now = lambda: float(next(clock))
-        for target, name in ((scheduler, "ts"), (scheduler.time, "monotonic")):
+        for target, name in ((scheduler, "ts"), (scheduler.runtime_observe.time, "monotonic")):
             p = patch.object(target, name, self.now)
             p.start()
             self.addCleanup(p.stop)
@@ -700,10 +700,10 @@ class RealTickRunTests(unittest.TestCase):
         plans = [[("deliver", "a", (a,)), ("deliver", "b", (b,)), ("deliver", "c", (c,))],
                  [("deliver", "b", (b,)), ("deliver", "c", (c,))],
                  [("deliver", "c", (c,))]]
-        with (patch.object(scheduler, "open", create=True),
-              patch.object(scheduler.fcntl, "flock"),
-              patch.object(scheduler, "plan", side_effect=plans),
-              patch.object(scheduler.time, "sleep", side_effect=sleep),
+        with (patch.object(scheduler.runtime_run, "open", create=True),
+              patch.object(scheduler.runtime_run.fcntl, "flock"),
+              patch.object(scheduler.runtime_tick, "plan", side_effect=plans),
+              patch.object(scheduler.runtime_run.time, "sleep", side_effect=sleep),
               self.assertRaises(StopRun)):
             self.rt.run()
         self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b", "c"])
@@ -715,7 +715,7 @@ class RealTickRunTests(unittest.TestCase):
         from unittest.mock import patch
         from codeteam2 import scheduler
         a, b, _ = self.ids
-        with patch.object(scheduler, "plan", side_effect=[[("deliver", "a", (a,)), ("deliver", "b", (b,))],
+        with patch.object(scheduler.runtime_tick, "plan", side_effect=[[("deliver", "a", (a,)), ("deliver", "b", (b,))],
                                                           [("deliver", "b", (b,))]]):
             self.rt.tick()
             self.assertEqual([p[0] for p in self.herdr.prompts], ["a"])

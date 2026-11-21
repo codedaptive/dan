@@ -100,7 +100,8 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `codeteam2/store.py`: the message store (SQLite now, moot later; one interface).
 - `codeteam2/team.py`: the team (v1 loaded as a library), sessions, launch scripts, role rendering
   with the runtime verbs pointed at codeteam2.
-- `codeteam2/scheduler.py`: layout in herdr, and the loop (`plan()` holds its rules as a pure function).
+- `codeteam2/scheduler/`: layout in herdr, and the loop (`plan.py` holds its rules as a pure function; Runtime's
+  methods are in `runtime_<method>.py`, bound in `runtime.py`).
 - `codeteam2/screen.py`: reading a session's screen: unsent text in its input box, an API error.
 - `codeteam2/patrol.py`: v1's patrol checks, run by the loop.
 - `codeteam2/stalled_waits.py`: the STALLED WAIT rule (pure); `codeteam2/patrol_stalled_waits.py` reads the team for it.

@@ -1,4 +1,5 @@
 """Wake's detached launch, its no-focus notice and sleep's 120 s timeout, with no real processes."""
+import importlib
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import plugin  # noqa: E402
+
+# cmd_sleep looks these names up in its own module (the package re-exports the function, so import the module).
+SLEEP = importlib.import_module("codeteam2.plugin.cmd_sleep")
 
 
 MANIFEST = "demo.toml"
@@ -50,10 +54,10 @@ def test_wake_without_focus_notifies_without_starting(team, agent):
 
 def test_sleep_keeps_its_120_second_timeout():
     result = subprocess.CompletedProcess([], 0, stdout="asleep", stderr="")
-    with mock.patch.object(plugin, "focused_team", return_value=MANIFEST), \
-            mock.patch.object(plugin, "focused_agent", return_value=AGENT), \
+    with mock.patch.object(SLEEP, "focused_team", return_value=MANIFEST), \
+            mock.patch.object(SLEEP, "focused_agent", return_value=AGENT), \
             mock.patch.object(plugin.subprocess, "run", return_value=result) as run, \
-            mock.patch.object(plugin, "notify") as notify:
+            mock.patch.object(SLEEP, "notify") as notify:
         plugin.cmd_sleep(SimpleNamespace())
 
     run.assert_called_once_with([sys.executable, str(plugin.CODETEAM2), "sleep", MANIFEST, AGENT],
