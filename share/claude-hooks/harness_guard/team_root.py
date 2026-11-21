@@ -5,7 +5,7 @@ from harness_guard.config import HOME, MANIFEST
 
 
 def team_root():
-    """~/devlop/team-<product>, from the manifest's worktree_root, else from the session's folders."""
+    """~/devlop/team-<product>, from the manifest's worktree_root, else from its product; None on any error."""
     try:
         import tomllib
         m = tomllib.loads(Path(MANIFEST).read_text())

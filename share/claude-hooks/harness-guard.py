@@ -17,7 +17,7 @@ Its helpers live beside this hook, one per file: segments.py (the command's part
 operator such as `2>&1` does not split), redirects.py (a part's words apart from its redirects, and the files those
 write), command_words.py, part_folders.py and git_folder.py. The helpers import nothing from harness_guard/, so part_folders
 takes its HOME folder, and both part_folders and git_folder take its cwd resolver, as arguments.
-Its own code is in harness_guard/ beside it, one public symbol per file, private helpers beside it; config.py holds its settings.
+Its own code is in harness_guard/ beside it, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it.
 """
 import os
 import sys

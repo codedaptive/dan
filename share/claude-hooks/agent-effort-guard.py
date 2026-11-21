@@ -17,7 +17,6 @@ The code is in the agent_effort_guard package beside this file, one public symbo
 """
 import sys
 
-sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 from agent_effort_guard.main import main
 
 
