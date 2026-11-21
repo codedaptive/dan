@@ -1,12 +1,12 @@
 """The body of bin/codeteam-land, cut into files that run in the entry's own namespace.
 
-bin/codeteam-land keeps its usage text and every import line, then calls `load(globals())`. load runs each file
-below, folder by folder in ORDER and file by file in the folder's own ORDER, with `exec` into that one namespace. So
-every function and class is defined exactly as it was when the script was one file: its `__globals__` is the
-entry's, its `__module__` and `HERE` are the entry's, and the definitions run in the original order, except that
-`_line_end` is defined before `_block_end` (annotations and decorators evaluate as they did). A patch on the loaded script (`cl.foo = fake`, `patch.object(cl, ...)`, or a
-write into `cl.prepare.__globals__`) reaches every caller, and the lanes that load the script by path read the same
-names off it.
+bin/codeteam-land keeps its usage text and every import line, then calls `load(globals())`. load runs each file below,
+folder by folder in ORDER and file by file in the folder's own ORDER, with `exec` into that one namespace. So every
+function and class is defined exactly as it was when the script was one file: its `__globals__` is the entry's, its
+`__module__` and `HERE` are the entry's, and the definitions run in the original order, except that `_line_end` is
+defined before `_block_end` (annotations and decorators evaluate as they did). A patch on the loaded script (`cl.foo =
+fake`, `patch.object(cl, ...)`, or a write into `cl.prepare.__globals__`) reaches every caller, and the lanes that load
+the script by path read the same names off it.
 
 Not taken: real modules re-exported with `from x import *` (a patch on the script would stop reaching callers in
 the other modules, and tests would pass while testing nothing); and the `host.<name>` rewrite land_v55 uses (every
