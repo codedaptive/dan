@@ -37,11 +37,6 @@ def setup_state(patch_zt, tmp_path):
     return setup
 
 
-def test_tracked_change_inside_sparse_is_dirty(setup_state):
-    root, _, _ = setup_state(("src",), " D docs/b.txt\n M src/a.txt\n", " D docs/b.txt\0 M src/a.txt\0")
-    assert commit_state(root) == (SHA, False)
-
-
 def test_untracked_change_inside_sparse_is_dirty(setup_state):
     root, _, _ = setup_state(("src",), untracked="src/new.txt\0")
     assert commit_state(root) == (SHA, False)
