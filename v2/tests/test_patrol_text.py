@@ -22,12 +22,21 @@ def test_patrol_text_v54_returns_original_constant(manifest):
     assert "refs/backup/*" not in text
 
 
+@pytest.mark.parametrize("manifest", [{}, {"land": {"v55": True}}], ids=["v54", "v55"])
+@pytest.mark.parametrize("token", ["IDLE WITH WORK", "ASLEEP WITH WORK", "DEAD LEAD", "SERIAL", "BRANCHES"])
+def test_patrol_text_finding_routing_tokens(manifest, token):
+    from codeteam2.patrol_text import patrol_text
+
+    assert token in patrol_text(SimpleNamespace(m=manifest))
+
+
 def test_patrol_text_v55_describes_backup_refs():
     from codeteam2.patrol_text import patrol_text
 
     text = patrol_text(SimpleNamespace(m={"land": {"v55": True}}))
     assert "refs/backup/*" in text
     assert "never pushed to its branches" in text
+    assert "pushed to its branches" not in text.replace("never pushed to its branches", "")
     assert "get pushed" not in text
 
 
@@ -54,4 +63,7 @@ def test_patrol_text_runtime_rides_with_versioned_instructions(tmp_path, monkeyp
     assert kwargs == {'ride': True}
     assert present in args[5]
     assert absent not in args[5]
+    if manifest == {"land": {"v55": True}}:
+        assert "never pushed to its branches" in args[5]
+        assert "pushed to its branches" not in args[5].replace("never pushed to its branches", "")
     assert 'BRANCHES: 1 here' in args[5]

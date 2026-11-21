@@ -1,4 +1,4 @@
-"""Runtime.alert: Bob and the orchestrator told of an agent blocked in its pane."""
+"""Runtime.alert: Bob told of an agent blocked in its pane; the orchestrator too unless it is the blocked session."""
 from ..team import Session
 
 

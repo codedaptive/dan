@@ -9,7 +9,7 @@ def ensure_daemon_pane(self, ws=None):
     panes = self.panes_by_label(ws)
     if label in panes:
         return panes[label]["pane_id"], False
-    tab, root = self.tab_id(ws, STAFF_TAB, str(self.team.t.root))
+    tab, _ = self.tab_id(ws, STAFF_TAB, str(self.team.t.root))
     in_tab = [p for p in self.herdr.panes(ws) if p.get("tab_id") == tab]
     free = [p for p in in_tab if not p.get("label")]
     if free:
