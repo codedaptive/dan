@@ -171,6 +171,7 @@ class StageTwoSet(unittest.TestCase):
         self.assertEqual(entry["tips"], [["w1", "T1"], ["w2", "T2"]])
         self.assertEqual([r["set"] for r in self.records.values()], [["w1", "w2"], ["w1", "w2"]])
         self.assertEqual(entry["review"], "land")
+        self.units.assert_not_called()
         self.assert_member_checks_faked()
 
     def test_second_merge_conflict_aborts_restores_branch_and_does_not_queue(self):
@@ -201,12 +202,6 @@ class StageTwoSet(unittest.TestCase):
         self.assertIs(check.call_args.args[1], self.records["w1"])
         self.assertEqual(check.call_args.kwargs["files"], ["a/x.py"])
         self.assert_member_checks_faked()
-
-    def test_a_set_whose_merged_units_are_current_runs_none(self):
-        cl.cmd_land(self.obj, self.args)
-        self.units.assert_not_called()
-        self.assert_member_checks_faked()
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

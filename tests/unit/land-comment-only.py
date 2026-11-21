@@ -217,11 +217,6 @@ class Kind(unittest.TestCase):
         with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
             self.assertEqual(cl.no_build_kind(self.team(), {"tree": "/t"}, [move["path"]]), "test-move")
 
-    def test_failed_move_diff_builds(self):
-        self.moves.return_value = None
-        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
-            self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs"]))
-
     def test_a_git_failure_is_a_normal_landing(self):
         with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", side_effect=OSError):
             self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs"]))

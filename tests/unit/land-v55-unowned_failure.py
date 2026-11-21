@@ -43,15 +43,14 @@ def setup(tmp_path, monkeypatch):
     return SimpleNamespace(repo=tmp_path / "repo", zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
 
 
-def test_frame_function_overlaps_member_hunk(setup):
+@pytest.mark.parametrize(("failure", "callees", "expected"), [
+    pytest.param("tests/test.py:3 failed app/a.py:12", [], ["A"], id="frame"),
+    pytest.param("tests/test.py:3 failed", [("lib/b.py", 2)], ["B", "C"], id="callee"),
+])
+def test_function_overlaps_member_hunk(setup, failure, callees, expected):
     team, folder, rec = setup
-    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == ["A"]
-
-
-def test_callee_function_overlaps_member_hunk(setup):
-    team, folder, rec = setup
-    cl.failing_test_callees.return_value = [("lib/b.py", 2)]
-    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["B", "C"]
+    cl.failing_test_callees.return_value = callees
+    assert cl.unowned_failure(team, folder, rec, failure) == expected
 
 
 @pytest.mark.parametrize(("owner", "address", "shown"), [("outside", "Coord-outside", "outside"), (None, "orc-session", "orc")])
