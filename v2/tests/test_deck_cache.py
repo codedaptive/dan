@@ -12,11 +12,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from deck_support import (BOUNDARY, MIN, NOW, USER_TURN, CacheRefreshCase, append_text, clear_queue_env,  # noqa: E402
-                          iso, metrics_row, write_jsonl)
+                          fresh_tail, iso, metrics_row, write_jsonl)
 from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
 from codeteam2.deck.collect.cache import RECENT_END_S  # noqa: E402
 from codeteam2.deck.collect.recent_tools import recent_tools  # noqa: E402
-from codeteam2.deck.collect.tail_records import tail_records  # noqa: E402
 
 
 class CacheRefreshTests(CacheRefreshCase):
@@ -51,9 +50,7 @@ class CacheRefreshTests(CacheRefreshCase):
         for path in (self.transcript, agent_path):
             append_text(path, json.dumps(turn) + "\n")
             self.touch(path, NOW + 1)
-        with patch("codeteam2.deck.collect.tail_records.tail_records",
-                   side_effect=AssertionError("whole tail reread")), \
-             patch("codeteam2.scheduler._tail_lines", side_effect=AssertionError("state reread")):
+        with patch("codeteam2.scheduler._tail_lines", side_effect=AssertionError("state reread")):
             snap = self.refresh(NOW + 5)
         row = next((s for s in snap["teams"][0]["sessions"] if s["key"] == "a"), {})
         self.assertEqual(row.get("transcript_state"), "in-turn", snap["teams"][0])
@@ -84,7 +81,7 @@ class CacheRefreshTests(CacheRefreshCase):
                 fresh = values(self.refresh(at))
             finally:
                 self.cache = cache
-            records = tail_records(agent_path)
+            records = fresh_tail(agent_path)
             turns = [r for r in records if r.get("type") in ("user", "assistant")]
             last = turns[-1] if turns else {}
             content = (last.get("message") or {}).get("content") or []
@@ -95,7 +92,7 @@ class CacheRefreshTests(CacheRefreshCase):
             tokens = None if usage is None else sum(usage.get(k) or 0 for k in
                 ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
             oracle = (transcript_state(self.transcript, tail=TAIL)[0],
-                      recent_tools(tail_records(self.transcript)), [(state, tokens)])
+                      recent_tools(fresh_tail(self.transcript)), [(state, tokens)])
             self.assertEqual(warm, fresh)
             self.assertEqual(warm, oracle)
 

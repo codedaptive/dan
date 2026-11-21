@@ -1,5 +1,5 @@
-"""Tests for collect/read_messages.py: a team's messages.db summary, its waiting broadcasts counted apart, and each
-message's target, read directly and through collect()."""
+"""Tests for a team's messages.db summary (collect/_messages.py, read on a new Cache: fresh_messages), its waiting
+broadcasts counted apart, and each message's target, read directly and through collect()."""
 import datetime as dt
 import os
 import sys
@@ -9,9 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import deck_support  # noqa: E402
-from deck_support import (HOUR, MIN, NOW, CollectReaderCase, ReadOnlyHerdr, iso, orc_team,  # noqa: E402
-                          orc_team_snapshot, silent_lane_fixture)
-from codeteam2.deck.collect.read_messages import read_messages  # noqa: E402
+from deck_support import (HOUR, MIN, NOW, CollectReaderCase, ReadOnlyHerdr, fresh_messages, iso,  # noqa: E402
+                          orc_team, orc_team_snapshot, silent_lane_fixture)
 
 
 def epoch(text):
@@ -21,10 +20,10 @@ def epoch(text):
 class CollectTests(CollectReaderCase):
     """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
 
-    def test_read_messages(self):
+    def test_message_summary(self):
         """seed_messages' mail: the 29 h old message and the runtime command count nowhere."""
         path, ids, _ = self._mail()
-        m = read_messages(path, NOW)
+        m = fresh_messages(path, NOW)
 
         def direct(m):
             text = next(r for r in m["last"] if r["id"] == ids["direct"])["text"]
@@ -56,11 +55,11 @@ class CollectTests(CollectReaderCase):
             with self.subTest(name):
                 self.assertEqual(get(m), want)
 
-    def test_read_messages_moves_max_id_when_mail_arrives(self):
+    def test_message_summary_moves_max_id_when_mail_arrives(self):
         path, _, store = self._mail()
-        before = read_messages(path, NOW)["max_id"]
+        before = fresh_messages(path, NOW)["max_id"]
         store.add("general", "Orc", "REQUEST", "Coord-a", "a", "one more")
-        self.assertGreater(read_messages(path, NOW)["max_id"], before)
+        self.assertGreater(fresh_messages(path, NOW)["max_id"], before)
 
     def test_reading_a_wal_database_with_no_wal_file_leaves_the_folder_as_it_was(self):
         path, _, store = self._mail()
@@ -68,17 +67,17 @@ class CollectTests(CollectReaderCase):
         for suffix in ("-wal", "-shm"):
             Path(f"{path}{suffix}").unlink(missing_ok=True)
         before = sorted(os.listdir(path.parent))
-        self.assertIsNotNone(read_messages(path, NOW))
+        self.assertIsNotNone(fresh_messages(path, NOW))
         self.assertEqual(sorted(os.listdir(path.parent)), before)
 
-    def test_read_messages_of_an_unreadable_or_missing_database_is_none_and_creates_nothing(self):
+    def test_message_summary_of_an_unreadable_or_missing_database_is_none_and_creates_nothing(self):
         for name, content in (("unreadable", b"not a database" * 200), ("missing", None)):
             path = self.root / name / "messages.db"
             path.parent.mkdir()
             if content is not None:
                 path.write_bytes(content)
             with self.subTest(name):
-                self.assertIsNone(read_messages(path, NOW))
+                self.assertIsNone(fresh_messages(path, NOW))
                 self.assertEqual(path.exists(), content is not None)
 
 
@@ -112,8 +111,8 @@ class BroadcastCollectTests(unittest.TestCase):
         put(NOW - 20 * MIN, "REQUEST", "Orc-Tessa", "orc")
         store.db.close()
 
-    def test_read_messages_counts_the_waiting_broadcasts_and_each_targets_oldest_mail(self):
-        m = read_messages(self.db, NOW)
+    def test_message_summary_counts_the_waiting_broadcasts_and_each_targets_oldest_mail(self):
+        m = fresh_messages(self.db, NOW)
         self.assertEqual((m["queued"], m["held"]), (6, 1))
         orc = m["by_target"]["orc"]
         self.assertEqual(orc["waiting"], 3)
@@ -166,7 +165,7 @@ class TeamMessageTargetTests(unittest.TestCase):
                                   "text": " ".join(r["body"][:400].split())[:80]})
 
     def test_message_summary_last_carries_each_store_target_without_changing_other_fields(self):
-        messages = read_messages(self.path, NOW)
+        messages = fresh_messages(self.path, NOW)
         self.assertEqual([m["target"] for m in messages["recent"]], ["orc", "orc", "a", "b", "a"])
         self.assertEqual(messages["last"], self.expected)
 

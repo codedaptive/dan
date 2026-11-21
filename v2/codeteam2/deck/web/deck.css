@@ -1,4 +1,4 @@
-/* The deck's palette and page layout. Colours are render.PALETTE's xterm-256 pastels in true colour (dark, the
+/* The deck's palette and page layout. Colours are render/palette.py PALETTE's xterm-256 pastels in true colour (dark, the
    default), with a darker set for a light system theme. Layout: header, FLEET, then the middle (two equal columns:
    team boxes left, detail panels right, the rest spilling into whichever is shorter), then ALERTS and the keys, all
    inside one 100vh screen (not under 1100px: see below). The header, FLEET, ALERTS and keys stay put; each middle

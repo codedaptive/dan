@@ -1,4 +1,5 @@
-"""Tests for collect/_messages.py: the incremental messages.db summary, checked against read_messages."""
+"""Tests for collect/_messages.py: the incremental messages.db summary, checked against a fresh read of the same
+database on a new Cache (fresh_messages)."""
 import datetime as dt
 import gc
 import os
@@ -11,10 +12,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import HOUR, MIN, NOW, CollectReaderCase, iso  # noqa: E402
+from deck_support import HOUR, MIN, NOW, CollectReaderCase, fresh_messages, iso  # noqa: E402
 from codeteam2.deck.collect._epoch import _epoch  # noqa: E402
 from codeteam2.deck.collect._messages import _messages  # noqa: E402
-from codeteam2.deck.collect.read_messages import read_messages  # noqa: E402
 
 
 class CollectTests(CollectReaderCase):
@@ -38,21 +38,21 @@ class CollectTests(CollectReaderCase):
         since = dt.datetime.fromtimestamp(min(midnight, ctx.now - 86400) - 3 * HOUR).strftime("%Y-%m-%dT%H:%M:%S")
         self.assertLess(offset_text, since)
         result = _messages(ctx, path)
-        self.assertEqual(result, read_messages(path, ctx.now))
+        self.assertEqual(result, fresh_messages(path, ctx.now))
         self.assertEqual((result["held"], result["queued"], sum(result["hourly"])), (1, 1, 0))
         store.db.execute("UPDATE messages SET state='dropped' WHERE id=?", (old,))
         ctx.now += MIN
         result = _messages(ctx, path)
-        self.assertEqual(result, read_messages(path, ctx.now))
+        self.assertEqual(result, fresh_messages(path, ctx.now))
         self.assertNotIn("old", result["by_target"])
 
         returning = store.add("general", "sender", "REQUEST", "person", "returning", "clock rewind")
         store.db.execute("UPDATE messages SET ts=?, delivered_at=?, state='delivered' WHERE id=?",
                          (iso(midnight - 25 * HOUR), iso(midnight - 25 * HOUR), returning))
-        self.assertEqual(_messages(ctx, path), read_messages(path, ctx.now))
+        self.assertEqual(_messages(ctx, path), fresh_messages(path, ctx.now))
         ctx.now = midnight - 2 * HOUR
         result = _messages(ctx, path)
-        self.assertEqual(result, read_messages(path, ctx.now))
+        self.assertEqual(result, fresh_messages(path, ctx.now))
         self.assertGreaterEqual(sum(result["hourly"]), 1)
 
         ctx.now = NOW - 10 * HOUR
@@ -90,7 +90,7 @@ class CollectTests(CollectReaderCase):
                 else:
                     store.db.execute("UPDATE messages SET state='delivered', delivered_at=NULL, ts=? WHERE id=?",
                                      (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
-            self.assertEqual(_messages(ctx, path), read_messages(path, ctx.now), f"step {step}")
+            self.assertEqual(_messages(ctx, path), fresh_messages(path, ctx.now), f"step {step}")
 
         store.db.close()
         for step, count in (("replaced", 8), ("rows vanished", 1)):
@@ -101,7 +101,7 @@ class CollectTests(CollectReaderCase):
             other.db.close()
             os.replace(replacement, path)
             ctx.now += MIN
-            self.assertEqual(_messages(ctx, path), read_messages(path, ctx.now), step)
+            self.assertEqual(_messages(ctx, path), fresh_messages(path, ctx.now), step)
 
     def test_incremental_messages_cache_memory(self):
         """Old delivered rows are not retained, and rows inside the window are held compactly."""
@@ -120,12 +120,12 @@ class CollectTests(CollectReaderCase):
             store.db.close()
             ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
 
-            # Separate tracing runs count the same returned summary in each; subtracting the oracle's retained
+            # Separate tracing runs count the same returned summary in each; subtracting the fresh read's retained
             # allocations isolates the cache overhead, including rows held beyond the newest 200.
             gc.collect()
             tracemalloc.start()
             try:
-                expected = read_messages(path, NOW)
+                expected = fresh_messages(path, NOW)
                 gc.collect()
                 baseline = tracemalloc.get_traced_memory()[0]
             finally:
@@ -157,11 +157,10 @@ class CollectTests(CollectReaderCase):
         _messages(ctx, path)
         store.add("general", "sender", "REQUEST", "recipient", "target", "new message")
         ctx.now += MIN
-        with patch("codeteam2.deck.collect._mail_summary._epoch", wraps=_epoch) as parse, \
-                patch("codeteam2.deck.collect._summarise_messages._epoch", parse):
+        with patch("codeteam2.deck.collect._mail_summary._epoch", wraps=_epoch) as parse:
             result = _messages(ctx, path)
         self.assertLessEqual(parse.call_count, 20)
-        self.assertEqual(result, read_messages(path, ctx.now))
+        self.assertEqual(result, fresh_messages(path, ctx.now))
 
     def test_incremental_messages_reuse_same_object_without_opening_unchanged_db(self):
         path, _, _ = self._mail()

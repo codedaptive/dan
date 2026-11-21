@@ -17,6 +17,7 @@ import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -1011,6 +1012,20 @@ def orc_team_snapshot(collect, dirs):
         panes=[{"pane_id": "p-orc", "label": "tessa-orc"}, {"pane_id": "p-a", "label": "tessa-a"}])
     return collect.collect(now=NOW, herdr=herdr, ps_text="", **dirs)
 
+
+def fresh_messages(path, now):
+    """A messages.db summary read as a refresh reads it, on a new Cache; None when the database is unreadable or
+    missing."""
+    from codeteam2.deck.collect._messages import _messages
+    from codeteam2.deck.collect.cache import Cache
+    return _messages(SimpleNamespace(now=now, cache=Cache()), path)
+
+
+def fresh_tail(path):
+    """The whole records in a jsonl file's last TAIL bytes, read as a refresh first reads a transcript (a new
+    window)."""
+    from codeteam2.deck.collect._tail_window import _tail_window
+    return _tail_window(path, os.stat(path))["records"]
 
 class CollectReaderCase(unittest.TestCase):
     """A tempdir root (self.root) and the collect package (self.c) for a reader's tests; _mail seeds a messages.db."""
