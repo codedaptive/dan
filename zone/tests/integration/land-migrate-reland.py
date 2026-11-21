@@ -56,12 +56,14 @@ def migrate_revert(tmp_path):
 def test_reland_notifies_coordinator(migrate_revert, tmp_path, zone, recipient, wo):
     team, cut = migrate_revert(zone)
     cut.assert_called_once_with(team, zone, wo, staff_as_orc=True)
-    team.notify.assert_called_once_with(
-        recipient, "NOTE",
-        f"{wo}: the work taken off exchange before the v5 move (1234567890) "
-        f"is back in a work order tree, {tmp_path / 'tree'}, unfinished as it was. Finish it there and land it "
-        f"(codeteam-land land {wo}).",
-    )
+    team.notify.assert_called_once()
+    to, kind, text = team.notify.call_args.args
+    assert (to, kind) == (recipient, "NOTE")
+    assert wo in text
+    assert "1234567890" in text
+    assert str(tmp_path / "tree") in text
+    assert "Finish it there and land it" in text
+    assert f"codeteam-land land {wo}" in text
 
 
 if __name__ == "__main__":

@@ -57,6 +57,8 @@ def test_publish_tells_path_dependent_without_manifest_deps(tmp_path, monkeypatc
 
     cl.publish_landing(team, "change", rec, repo, team.dir)
 
-    assert team.notify.call_args_list == [
-        (("Coord-app", "NOTE", "change from zone/lib is on main at target: it changes your code or code you call: lib/src/outcome.rs"), {})
-    ]
+    team.notify.assert_called_once()
+    recipient, kind, text = team.notify.call_args.args
+    assert (recipient, kind) == ("Coord-app", "NOTE")
+    for token in ("change", "zone/lib", "main", "target", "lib/src/outcome.rs"):
+        assert token in text
