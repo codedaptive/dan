@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_carried_order import Order
-from codeteam_carried_owners import commit_owners
+from codeteam_carried_commit_owners import commit_owners
 
 EARLY = datetime.fromisoformat("2026-11-17T09:00:00+00:00")
 LATE = datetime.fromisoformat("2026-11-17T10:00:00+00:00")
@@ -33,7 +33,7 @@ def test_tree_path_suffix_alone_matches_trailer():
 def test_strict_subset_precedes_earlier_cut():
     large = Order("large", ["a", "b"], EARLY)
     small = Order("small", ["a"], LATE)
-    assert commit_owners([large, small]) == {"a": "small", "b": "large"}
+    assert commit_owners([large, small], {}, {}) == {"a": "small", "b": "large"}
 
 
 def test_unmatched_trailer_falls_back_to_subset():
@@ -55,7 +55,7 @@ def test_ambiguous_trailer_falls_back_to_earlier_cut():
 def test_equal_cut_uses_lexical_order_name():
     z = Order("z", ["z", "shared"], EARLY)
     a = Order("a", ["a", "shared"], EARLY)
-    assert commit_owners([z, a]) == {"z": "z", "a": "a", "shared": "a"}
+    assert commit_owners([z, a], {}, {}) == {"z": "z", "a": "a", "shared": "a"}
 
 
 def test_non_holder_trailer_does_not_override_holder():

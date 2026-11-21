@@ -71,6 +71,17 @@ def test_fast_forward_only_the_borrower_requires_the_owner():
     assert refusal(["r370", "agent"], commits=commits, open_records=records, trailers=trailers) is None
 
 
+def test_twins_no_trailer_settles_carry_each_other_whatever_their_cut():
+    records = [(Path("h.json"), {"wo": "r370", "tree": "/x/wo/orc/r370", "branch": "wo/orc/r370",
+                                "cut": "2026-11-17T10:00:00-06:00"}),
+               (Path("t.json"), {"wo": "agent", "tree": "/x/wo/tooling/agent-a321",
+                                "branch": "wo/tooling/agent-a321", "cut": "2026-11-17T09:00:00-06:00"})]
+    commits = {rec["tree"]: ["h2", "h1"] for _, rec in records}
+    assert "r370 (h2)" in str(refusal(["agent"], commits=commits, open_records=records))
+    assert "agent (h2)" in str(refusal(["r370"], commits=commits, open_records=records))
+    assert refusal(["r370", "agent"], commits=commits, open_records=records) is None
+
+
 def test_a_stand_in_record_without_a_cut_time_counts_as_cut_first():
     stand_in = (Path("lost.json"), {"wo": "lost", "tree": "/t/lost", "unregistered": True})
     commits = {**COMMITS, "/t/lost": ["c8", "c2", "c1"], "/t/host": ["c4", "c2", "c1"]}

@@ -16,34 +16,35 @@ OTHER = Order("other", ["c9"], EARLY)
 
 
 def test_a_work_order_holding_all_of_anothers_commits_carries_it():
-    assert carried_orders([COMMENT], [HOST, OTHER]) == {"host": "c2"}
+    assert carried_orders([COMMENT], [HOST, OTHER], {}, {}) == {"host": "c2"}
 
 
 def test_the_work_order_cut_on_it_is_not_carried_by_its_host():
-    assert carried_orders([HOST], [COMMENT, OTHER]) == {}
+    assert carried_orders([HOST], [COMMENT, OTHER], {}, {}) == {}
 
 
 def test_after_they_grow_apart_the_shared_commits_are_the_earlier_cut_ones():
     moved_host = Order("host", ["c4", "c2", "c1"], EARLY)    # host fixed its finding forward after comment took c2
-    assert carried_orders([COMMENT], [moved_host]) == {"host": "c2"}
-    assert carried_orders([moved_host], [COMMENT]) == {}
+    assert carried_orders([COMMENT], [moved_host], {}, {}) == {"host": "c2"}
+    assert carried_orders([moved_host], [COMMENT], {}, {}) == {}
 
 
 def test_cut_in_the_same_second_the_name_first_owns_the_shared_commits():
     alpha = Order("alpha", ["a1", "s1"], EARLY)
     beta = Order("beta", ["b1", "s1"], EARLY)
-    assert carried_orders([beta], [alpha]) == {"alpha": "s1"}
-    assert carried_orders([alpha], [beta]) == {}
+    assert carried_orders([beta], [alpha], {}, {}) == {"alpha": "s1"}
+    assert carried_orders([alpha], [beta], {}, {}) == {}
 
 
 def test_the_first_shared_commit_in_the_other_work_orders_order_is_named():
-    assert carried_orders([Order("m", ["a", "b", "c"], LATE)], [Order("w", ["c", "b"], EARLY)]) == {"w": "c"}
+    assert carried_orders([Order("m", ["a", "b", "c"], LATE)], [Order("w", ["c", "b"], EARLY)], {}, {}) == {
+        "w": "c"}
 
 
-def test_two_work_orders_on_the_same_commits_only_non_owner_carries_owner():
+def test_two_work_orders_on_the_same_commits_carry_each_other():
     twin = Order("twin", ["c2", "c1"], LATE)
-    assert carried_orders([twin], [HOST]) == {"host": "c2"}
-    assert carried_orders([HOST], [twin]) == {}
+    assert carried_orders([twin], [HOST], {}, {}) == {"host": "c2"}
+    assert carried_orders([HOST], [twin], {}, {}) == {"twin": "c2"}
 
 
 def test_fast_forward_trailers_identify_the_owner_despite_later_cut():
@@ -56,13 +57,31 @@ def test_fast_forward_trailers_identify_the_owner_despite_later_cut():
     assert carried_orders([twin], [host], homes, trailers) == {"r370": "h2"}
 
 
+def test_a_trailer_naming_the_earlier_cut_twin_settles_it_as_the_owner():
+    host = Order("r370", ["h2", "h1"], LATE)
+    twin = Order("agent", ["h2", "h1"], EARLY)
+    homes = {"r370": ["wo/orc/r370"], "agent": ["wo/tooling/agent-a321"]}
+    trailers = {"h1": "wo/tooling/agent-a321"}
+    assert carried_orders([twin], [host], homes, trailers) == {}
+    assert carried_orders([host], [twin], homes, trailers) == {"agent": "h2"}
+
+
+def test_a_trailer_naming_both_twins_settles_nothing():
+    host = Order("r370", ["h2", "h1"], LATE)
+    twin = Order("agent", ["h2", "h1"], EARLY)
+    homes = {"r370": ["wo/shared"], "agent": ["/x/wo/shared"]}
+    trailers = {"h2": "wo/shared", "h1": "wo/shared"}
+    assert carried_orders([twin], [host], homes, trailers) == {"r370": "h2"}
+    assert carried_orders([host], [twin], homes, trailers) == {"agent": "h2"}
+
+
 def test_nothing_shared_carries_nothing():
-    assert carried_orders([Order("m", ["c3"], LATE)], [HOST]) == {}
-    assert carried_orders([Order("m", [], LATE)], [HOST]) == {}
-    assert carried_orders([COMMENT], [Order("host", [], EARLY)]) == {}
+    assert carried_orders([Order("m", ["c3"], LATE)], [HOST], {}, {}) == {}
+    assert carried_orders([Order("m", [], LATE)], [HOST], {}, {}) == {}
+    assert carried_orders([COMMENT], [Order("host", [], EARLY)], {}, {}) == {}
 
 
 def test_any_member_of_the_set_can_carry_and_several_are_named_in_name_order():
     members = [Order("m1", ["b", "x"], LATE), Order("m2", ["a", "y"], LATE)]
     others = [Order("zeta", ["b"], EARLY), Order("alpha", ["a"], EARLY)]
-    assert list(carried_orders(members, others)) == ["alpha", "zeta"]
+    assert list(carried_orders(members, others, {}, {})) == ["alpha", "zeta"]

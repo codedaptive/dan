@@ -1404,8 +1404,8 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     exceptions hold here too (R-3): the zone's reference docs, and a lock file anywhere unless the manifest's
     orchestrator_owns names it, so a work order can commit the lock its build regenerates (D431; Orc-Moot #4568, D540).
     Walls are judged on the work order's own commits: each commit belongs to one open work order
-    (share/codeteam_carried_owners.py; Orc #6811), so a set member's tree that holds another open order's commits is
-    judged, and returns, only the files its own commits change; one whose commits are all another's returns none."""
+    (share/codeteam_carried_commit_owners.py; Orc #6811), so a set member's tree that holds another open order's commits
+    is judged, and returns, only the files its own commits change; one whose commits are all another's returns none."""
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec)

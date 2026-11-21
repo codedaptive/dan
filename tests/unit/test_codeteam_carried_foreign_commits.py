@@ -26,7 +26,6 @@ def run_foreign(rec, records, commits):
         return TRAILERS
 
     with patch.object(codeteam_carried_order, "unlanded_commits", unlanded), \
-         patch.object(foreign, "unlanded_commits", unlanded, create=True), \
          patch.object(foreign, "commit_worktrees", worktrees):
         return foreign.foreign_commits(TEAM, rec, lambda team: [(Path(r["wo"]), r) for r in records])
 
@@ -49,9 +48,7 @@ def test_own_commit_on_top_is_not_foreign_and_passed_record_replaces_disk():
 
 def test_no_other_order_returns_empty_without_git():
     with patch.object(codeteam_carried_order, "unlanded_commits") as order_git, \
-         patch.object(foreign, "unlanded_commits", create=True) as foreign_git, \
          patch.object(foreign, "commit_worktrees") as trailers:
         assert foreign.foreign_commits(TEAM, T, lambda team: [(Path("agent"), T)]) == []
         order_git.assert_not_called()
-        foreign_git.assert_not_called()
         trailers.assert_not_called()

@@ -9,7 +9,7 @@ import pytest
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share"))
-from codeteam_carried_worktrees import commit_worktrees
+from codeteam_carried_commit_worktrees import commit_worktrees
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 
