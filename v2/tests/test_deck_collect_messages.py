@@ -1,5 +1,5 @@
-"""Tests for collect/_messages.py: the incremental messages.db summary, checked against recount, a plain recount of
-the same rows written here with no cache and nothing from collect/."""
+"""Tests for collect/_messages.py, the incremental messages.db summary. The expected summary comes from recount,
+defined in this file: a plain SQL recount of the same rows, with no cache and nothing imported from collect/."""
 import datetime as dt
 import gc
 import os

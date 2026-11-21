@@ -177,9 +177,13 @@ class CacheRefreshTests(CacheRefreshCase):
         for path in (self.transcript, agent_path):
             append_text(path, json.dumps(turn) + "\n")
             self.touch(path, NOW + 1)
-        warm = self.row(self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n"))
+        warm_snap = self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n")
         self.cache = self.c.Cache()
-        fresh = self.row(self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n"))
+        fresh_snap = self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n")
+        # The warm cache's whole snapshot equals a cold Cache's over the same files (took_s is wall time, so zeroed).
+        warm_snap["took_s"] = fresh_snap["took_s"] = 0
+        self.assertEqual(warm_snap, fresh_snap)
+        warm, fresh = self.row(warm_snap), self.row(fresh_snap)
         # The appended turn is a pending Read of /new, and the agent's only usage is its 4 input tokens.
         for name, row in (("warm", warm), ("fresh", fresh)):
             with self.subTest(name):
