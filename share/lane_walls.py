@@ -23,8 +23,8 @@ OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/ref
 
 
 # The rest lives in sibling files, one symbol each, loaded by path so this file still loads by path with share off
-# sys.path (`python -I`). Each piece reads this module's names through `host`, a live view of this namespace; the
-# loader's own names are deleted afterwards, so they are not taken for lane_walls' own.
+# sys.path (`python -I`). Each piece that needs this module's names reads them through `host`, a live view of this
+# namespace; the loader's own names are deleted afterwards, so they are not taken for lane_walls' own.
 _here = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host", _here / "codeteam_jj_load_with_host.py")
 _loader = importlib.util.module_from_spec(_spec)
