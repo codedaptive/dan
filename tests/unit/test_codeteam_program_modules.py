@@ -1,4 +1,4 @@
-"""Identify the share modules a program imports, including indirect imports."""
+"""Identify imported share modules, including indirect imports and facade pieces."""
 import sys
 from pathlib import Path
 
@@ -17,7 +17,33 @@ from codeteam_program_modules import program_modules
     ({"bin/prog": "x = 'import codeteam_a'  # from codeteam_b import\n",
       "share/codeteam_a.py": "", "share/codeteam_b.py": ""}, "bin/prog", {"bin/prog"}),
     ({}, "bin/codeteam-buildq", set()),
-], ids=["direct-indirect", "missing-module", "string-comment", "missing-program"])
+    ({"bin/prog": "import codeteam_jj\n", "share/codeteam_jj.py": "",
+      "share/codeteam_jj_a.py": "", "share/codeteam_jj_b.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_jj.py", "share/codeteam_jj_a.py", "share/codeteam_jj_b.py"}),
+    ({"bin/prog": "import codeteam_hang\n", "share/codeteam_hang.py": "",
+      "share/codeteam_hang_a.py": "", "share/codeteam_hang_b.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_hang.py", "share/codeteam_hang_a.py", "share/codeteam_hang_b.py"}),
+    ({"bin/prog": "import codeteam_tm\n", "share/codeteam_tm.py": "",
+      "share/codeteam_tm_a.py": "", "share/codeteam_tm_b.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_tm.py", "share/codeteam_tm_a.py", "share/codeteam_tm_b.py"}),
+    ({"bin/prog": "import codeteam_launchd\n", "share/codeteam_launchd.py": "",
+      "share/codeteam_launchd_a.py": "", "share/codeteam_launchd_b.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_launchd.py", "share/codeteam_launchd_a.py", "share/codeteam_launchd_b.py"}),
+    ({"bin/prog": "import codeteam_kinds_pytest\n", "share/codeteam_kinds_pytest.py": "",
+      "share/codeteam_kinds_pytest_a.py": "", "share/codeteam_kinds_pytest_b.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_kinds_pytest.py", "share/codeteam_kinds_pytest_a.py",
+      "share/codeteam_kinds_pytest_b.py"}),
+    ({"bin/prog": "import codeteam_jj\n", "share/codeteam_jj.py": "",
+      "share/codeteam_jj_a.py": "import codeteam_other\n", "share/codeteam_jj_b.py": "",
+      "share/codeteam_other.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_jj.py", "share/codeteam_jj_a.py", "share/codeteam_jj_b.py",
+      "share/codeteam_other.py"}),
+    ({"bin/prog": "import codeteam_tm\n", "share/codeteam_tm.py": "",
+      "share/codeteam_tmux_terminal_start.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_tm.py"}),
+], ids=["direct-indirect", "missing-module", "string-comment", "missing-program",
+        "jj-pieces", "hang-pieces", "tm-pieces", "launchd-pieces", "kinds-pytest-pieces",
+        "piece-import", "prefix-guard"])
 def test_program_modules(tmp_path, files, program, expected):
     for name, text in files.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
