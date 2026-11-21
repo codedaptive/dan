@@ -11,8 +11,11 @@ bin/codeteam's own globals.
   status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
   land_module, its load of codeteam-land for filing findings, and plan_check), package-ownership (R-41) and
   branch-sweep functions (its backup read and its GitHub-copy delete).
+- rt/, watch_agent/, check_team/: the functions of bin/codeteam-rt, bin/watch-agent and bin/codeteam-check-team, one
+  per file; each tool loads its own folder by path (its _load), not bind. preflight_lookup/: the private helpers of
+  preflight_lookup.py, which loads them itself. None of these is in FILES.
 
-Host rule, as in land_v55/__init__.py: every file annotates a module global `host`, and its code writes each name
+Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
 of its own file included (landing_promotion_v55, preflight_lookup, unowned_packages, plan_record_path and
 plan_findings read none); annotations are never evaluated (from __future__ import annotations) and keep bare names. A
