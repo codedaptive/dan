@@ -1,24 +1,27 @@
 """The setup the land tests in this folder share: load_entry, the one way they load bin/codeteam-land (or another
 file) as a fresh module; environment and isolated_env, a child's environment with HOME and the build queue in a test
-folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; and git, a git command in a repository.
+folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git, a git command in a repository;
+land_module, bin/codeteam-land loaded for one pytest test; and team, the Mock team of the landing-set tests.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both
 when the file runs as `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a
 script, so importing it only defines names. It holds no state, since sys.modules keeps one copy for every file of a
 run.
 
-tests/unit/land-v55-setup.py holds the same load_entry: tests/unit's land-v54.py, land-v55-refused-publish.py and
-land-v55-zit-passes.py, which tests here run, import this module under that name. Keep the two the same.
+tests/unit/land-v55-setup.py holds the same load_entry and team. Keep both load_entry copies the same: tests/unit's
+land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
+import this module under that name.
 """
 import importlib.machinery
 import importlib.util
 import os
 import subprocess
 import sys
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 LAND = Path(__file__).resolve().parents[3] / "bin" / "codeteam-land"
 # What subprocess.run returns by default while a module executes, so loading it runs no real command.
@@ -69,3 +72,42 @@ def isolated_env(home):
 def git(repo: Path, *args: str, check: bool = True, env=None) -> subprocess.CompletedProcess:
     """git args in repo, its output captured as text; check raises on a failure; env None inherits os.environ."""
     return subprocess.run(["git", *args], cwd=repo, check=check, env=env, capture_output=True, text=True)
+
+
+def land_module(monkeypatch, tmp_path, name):
+    """A new bin/codeteam-land module named name for one test, through monkeypatch: GIT_, JJ_, CODETEAM_ and HERDR_
+    names gone from os.environ, the ssh socket and build queue in tmp_path, no global or system git config, no git
+    prompt, and the module in sys.modules until the test ends."""
+    for key in list(os.environ):
+        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "ssh.sock"))
+    monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    loader = importlib.machinery.SourceFileLoader(name, str(LAND))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    monkeypatch.setitem(sys.modules, name, module)
+    loader.exec_module(module)
+    return module
+
+
+def team(cfg=None, env=None):
+    """A Mock team with zones A and B, cfg answering c(), env as its manifest env, and fresh queue, reviews and wo
+    folders in a new temporary folder."""
+    obj = Mock()
+    obj.cfg = cfg or {}
+    obj.m = {"env": env or {}}
+    obj.c.side_effect = lambda key, default: obj.cfg.get(key, default)
+    obj.zones = {"A": ["a", "shared"], "B": ["b", "shared"]}
+    obj.root = Path("/team")
+    obj.repo = Path("/repo")
+    obj.integration = "integration"
+    obj.landing = "landing"
+    obj.lab = False
+    obj.manifest = Path("/team.toml")
+    obj.dir = Path(tempfile.mkdtemp(prefix="land-set-unit-"))
+    for name in ("queue", "reviews", "wo"):
+        (obj.dir / name).mkdir()
+    return obj

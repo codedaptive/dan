@@ -1,7 +1,6 @@
 """Unit contracts for Time Machine exclusions at v5.5 integration and request folder creation."""
 import importlib
 import sys
-from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
@@ -9,33 +8,7 @@ import pytest
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_v55_folder_tm_unit")
-
-
-@pytest.fixture
-def folders(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    (repo / ".jj").mkdir(parents=True)
-    record = tmp_path / "record.json"
-    record.touch()
-    team = SimpleNamespace(repo=repo, root=tmp_path, dir=tmp_path / "land", m={"base": "main"},
-                           integration="integration", zones={"app": ["app"]}, save_wo=Mock(),
-                           wo_file=lambda name: record,
-                           c=lambda key, default: False if key == "seed_index" else default)
-    tm = SimpleNamespace(build_dirs=Mock(side_effect=lambda path: [path / "DerivedData"]), exclude=Mock())
-    monkeypatch.setattr(cl, "codeteam_tm", tm)
-    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
-    monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
-    monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "root_links", Mock())
-    monkeypatch.setattr(cl, "now", Mock(return_value="now"))
-    monkeypatch.setattr(cl, "out", Mock(return_value="base"))
-    monkeypatch.setattr(cl, "link_team_skills", Mock(return_value=([], [])))
-    monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder",
-                        Mock(side_effect=lambda repo, path, *args, **kwargs: path.mkdir()))
-    monkeypatch.setattr(cl.codeteam_jj, "add_request_folder",
-                        Mock(side_effect=lambda repo, zone, path, *args, **kwargs: path.mkdir()))
-    return SimpleNamespace(team=team, tm=tm, cfg=tmp_path / "config")
+folders = setup.tm_folders(cl)
 
 
 @pytest.mark.parametrize("exists", [False, True], ids=["created-excludes-once", "existing-no-exclusion"])

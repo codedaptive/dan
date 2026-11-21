@@ -24,22 +24,7 @@ cl = setup.load_entry("cl_sets_unit")
 cl.v54_unmoved = Mock(return_value=False)
 
 
-def team(cfg=None, env=None):
-    obj = Mock()
-    obj.cfg = cfg or {}
-    obj.m = {"env": env or {}}
-    obj.c.side_effect = lambda key, default: obj.cfg.get(key, default)
-    obj.zones = {"A": ["a", "shared"], "B": ["b", "shared"]}
-    obj.root = Path("/team")
-    obj.repo = Path("/repo")
-    obj.integration = "integration"
-    obj.landing = "landing"
-    obj.lab = False
-    obj.manifest = Path("/team.toml")
-    obj.dir = Path(tempfile.mkdtemp(prefix="land-set-unit-"))
-    for name in ("queue", "reviews", "wo"):
-        (obj.dir / name).mkdir()
-    return obj
+team = setup.team
 
 
 class Checks(unittest.TestCase):

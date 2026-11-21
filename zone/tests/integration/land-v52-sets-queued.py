@@ -21,11 +21,7 @@ cl = setup.load_entry("cl_sets_queued", run={"stdout": ""})
 
 # These stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
-
-
-# The Mock team of tests/unit/land-v52-sets-unit.py, with a fresh queue, reviews and wo folder in a temp folder.
-team = setup.load_entry("sets_unit_team", Path(__file__).resolve().parents[3] / "tests/unit/land-v52-sets-unit.py",
-                        run=None).team
+team = setup.team
 
 
 class Sets(unittest.TestCase):

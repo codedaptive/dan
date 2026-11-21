@@ -1,12 +1,10 @@
 """Batch landing and failure isolation through the real jj repository."""
 
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 from pathlib import Path
 import shutil
-import sys
 from unittest.mock import Mock
 
 import pytest
@@ -34,19 +32,7 @@ def invoke(cl, manifest, *args):
 @pytest.fixture
 def batch(tmp_path, monkeypatch, request):
     request.addfinalizer(lambda: shutil.rmtree(tmp_path))
-    for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
-            monkeypatch.delenv(key)
-    monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "ssh.sock"))
-    monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
-    loader = importlib.machinery.SourceFileLoader("batch_codeteam_land", str(ROOT / "bin/codeteam-land"))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    cl = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, loader.name, cl)
-    loader.exec_module(cl)
+    cl = setup.land_module(monkeypatch, tmp_path, "batch_codeteam_land")
 
     box = _real.Sandbox(tmp_path)
     box.git("init", "--bare", "-b", "main", str(box.remote), cwd=tmp_path)
