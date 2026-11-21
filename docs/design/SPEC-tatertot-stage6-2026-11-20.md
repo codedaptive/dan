@@ -10,9 +10,9 @@ holds or refuses work; 6.2 item 6 refuses a finding (plan decision 6).
 The stage is done when every zone's test lines are no more than one and a half times its code lines, in total too,
 and a quiet-machine validation run is under 15 minutes. The ratio is Bob's (2026-11-20, creator #7654, decision 5: "at
 most 1.5 lines of test per line of code"; one to one would need a rewrite of the suite) and stands over the
-objective's "no more than its code lines". Most of this stage's clean-up and rebuild (6.4, 6.5) is done inside the
-conversion (`24-PLAN-codeteam-jj-conversion-2026-11-20.md`, section 4 step 1); 6.1 (c), 6.2 and 6.6 follow it
-(its section 6).
+objective's "no more than its code lines". Most of this stage's clean-up (6.4) is done in the conversion
+(`24-PLAN-codeteam-jj-conversion-2026-11-20.md`, section 4 step 1) and its rebuild (6.5) in that section's steps 2 and
+3; 6.2 follows the conversion (its section 6, After 1); 6.1 (c) and 6.6 are in `25-PLAN-test-economy-2026-11-20.md`.
 
 ## 6.1 The done list is counted when a lead starts on it
 
