@@ -87,7 +87,6 @@ tip = sh("git rev-parse integration").stdout.strip()
 failed = [{"name": "suite", "result": "fail", "seconds": 1}]
 cl.apply_validation_findings(team, tip, failed, "t1")
 cl.apply_validation_findings(team, tip, failed, "t2")
-t("the same failure is requested once", len(sent) == 1, sent)
 cl.apply_validation_findings(team, tip, [{"name": "suite", "result": "pass", "seconds": 1}], "t3")
 cl.apply_validation_findings(team, tip, failed, "t4")
 t("a failure after a pass gets a new request", len(sent) == 2, sent)

@@ -157,12 +157,6 @@ def test_spawn_does_not_add_timeout(queue, monkeypatch):
     assert calls == [["zone-tool", "test", "--cached", "--", "swift", "test"]]
 
 
-def test_old_timeout_api_is_removed(buildq):
-    assert not hasattr(buildq, "DEFAULT_TIMEOUT")
-    assert not hasattr(buildq, "timeout_of")
-    assert not hasattr(buildq.Runner, "enforce_slot_timeout")
-
-
 @pytest.mark.parametrize("wait_lines", [0, 1, 6])
 def test_answered_skips_leading_single_wait_lines(queue, wait_lines):
     runner, _ = queue

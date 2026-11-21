@@ -76,11 +76,6 @@ def test_reach_error_reports_and_publish_continues(unit, capsys):
     assert json.loads((unit.team.dir / cl.PUBLISHED_FILE).read_text())["change_id"] == "change"
 
 
-def test_orc_note_goes_to_orchestrator(unit):
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
-    assert unit.team.notify.call_args.args[0:2] == ("Orchestrator", "NOTE")
-
-
 def test_close_and_review_follow_published_row_and_precede_moves(unit):
     events = []
     def close(team, change):

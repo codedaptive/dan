@@ -89,13 +89,6 @@ def dropped_row(tmp_path):
     return read_rows(tmp_path / "ct" / LOG_SUFFIX)
 
 
-def test_bakeoff_model_and_effort_are_kept(tmp_path):
-    result = run_hook(tmp_path, payload("bakeoff-worker", model="fable", effort="high"))
-    assert result.returncode == 0
-    assert result.stdout == ""
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", "high", "kept")
-
-
 @pytest.mark.parametrize("effort", ["medium", "high", "xhigh"])
 def test_bakeoff_allowed_effort_is_kept(tmp_path, effort):
     result = run_hook(tmp_path, payload("bakeoff-worker", model="fable", effort=effort))

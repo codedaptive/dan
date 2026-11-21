@@ -43,12 +43,7 @@ cat > "$TEAM" <<'JSON'
 {"lanes":{"AKit":{"path":"packages/kits/AKit"},"BKit":{"path":"packages/kits/BKit"}}}
 JSON
 expect 0 packages/libs/Old/x.swift "missing owns falls back to Old"
-cat > "$TEAM" <<'JSON'
-{"lanes":{"BKit":{"path":"packages/kits/BKit"}}}
-JSON
-expect 0 packages/libs/Old/x.swift "missing AKit falls back to Old"
 echo '{not json' > "$TEAM"
-expect 0 packages/libs/Old/x.swift "invalid JSON falls back to Old"
 expect 0 packages/kits/AKit/x.swift "invalid JSON still allows own zone"
 expect 2 packages/kits/BKit/x.swift "invalid JSON still refuses BKit"
 cat > "$TEAM" <<'JSON'

@@ -40,8 +40,11 @@ def _time(value):
     """The epoch seconds of an RFC 3339 UTC time string, else None.
 
     Accepted: `YYYY-MM-DD`, then `T`, `t` or a space, then `HH:MM:SS` with an optional `.fraction` of any number of
-    ASCII digits, ending `Z`, `z` or `+00:00`. The fraction is truncated to whole microseconds, so a time never
-    rounds into the next second. Second 60 at 23:59 is read as a leap second on any date (no table of inserted leap
+    ASCII digits, ending `Z`, `z` or `+00:00`. The fraction is truncated to whole microseconds, never rounded up. The
+    returned float keeps the exact microsecond for UTC days 1697-10-17 to 2242-03-15 and the UTC day for 1425-08-04 to
+    2514-05-29; outside that a `.999999` time can round into the next second, and at 23:59:59 into the next day. The
+    deck shows only the last seven days, well inside both ranges.
+    Second 60 at 23:59 is read as a leap second on any date (no table of inserted leap
     seconds is kept) and counts as 23:59:59 plus the fraction on that UTC day: `23:59:60.5Z` gives the epoch of
     `23:59:59.5Z`.
     None: a non-string, a naive time, any other offset (`-00:00` and `+0000` too), the basic form

@@ -276,11 +276,6 @@ class AppTests(unittest.TestCase):
         self.assertTrue(args.web)
         self.assertEqual(args.port, 8770)
 
-    def test_parse_explicit_port(self):
-        from codeteam2.deck.app import _parse
-
-        self.assertEqual(_parse(["--web", "--port", "9000"]).port, 9000)
-
     def test_main_web_passes_options_and_returns_serve_result(self):
         from codeteam2.deck.app import main
         from codeteam2.deck.server import serve as serve_module

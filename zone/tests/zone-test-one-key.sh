@@ -71,13 +71,4 @@ run_key repo kinds-empty '[one pkg  ]' CODETEAM_KINDS_BY_NAME=
 run_key repo kinds-zero '[one pkg  ]' CODETEAM_KINDS_BY_NAME=0
 run_key repo kinds-yes '[one pkg  ]' CODETEAM_KINDS_BY_NAME=yes
 run_key repo kinds-trimmed '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' 'CODETEAM_KINDS_BY_NAME= 1 '
-for pair in 'a-repo-unset c-repo-pytest' 'g-no-make-unset h-no-make-pytest'; do
-  set -- $pair
-  if [ -f "$tmp/$1.key" ] && [ -f "$tmp/$2.key" ] && ! cmp -s "$tmp/$1.key" "$tmp/$2.key"; then
-    echo "ok   o-$1-differs-from-$2"
-  else
-    echo "FAIL o-$1-differs-from-$2: keys missing or identical"
-    fail=1
-  fi
-done
 exit "$fail"

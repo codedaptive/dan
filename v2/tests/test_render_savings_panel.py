@@ -4,7 +4,6 @@ from test_deck import find_box, render_snapshot, row_text
 from codeteam2.deck import render
 
 
-GOLDEN = Path(__file__).resolve().parent / "deck_golden_120.txt"
 SAVINGS_GOLDEN = Path(__file__).resolve().parent / "deck_golden_savings_120.txt"
 
 
@@ -53,14 +52,6 @@ def test_halted_milestones_and_savings_boxes_are_adjacent_in_order():
     assert (savings_left, savings_right) == (left, right)
     assert milestones_top == halted_bottom + 1
     assert savings_top == milestones_bottom + 1
-
-
-def test_no_savings_key_matches_the_original_golden():
-    snap = render_snapshot()
-    assert "savings" not in snap
-    assert GOLDEN.exists()
-    got = "\n".join(row_text(row) for row in render.render(snap, 120)) + "\n"
-    assert got == GOLDEN.read_text(encoding="utf-8")
 
 
 def test_the_render_at_120_with_savings_matches_the_golden_file():

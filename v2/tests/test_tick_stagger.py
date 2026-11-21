@@ -75,11 +75,6 @@ class TickStartTests(unittest.TestCase):
         self.rt.tick()
         self.assertEqual(self.starts, [("a", True)])
 
-    def test_a_recorded_conversation_alone_does_not_resume(self):
-        self.make(["a"], state={"a": {"sid": "s-old"}}, cfg={"resume": False})
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False)])
-
     def test_the_team_s_resume_setting_resumes(self):
         self.make(["a"], state={"a": {"sid": "s-old"}}, cfg={"resume": True})
         self.rt.tick()

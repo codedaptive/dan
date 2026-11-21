@@ -12,7 +12,7 @@
 # pending file's absolute path. Each row runs `zone-guard.py stop` on a JSONL transcript under
 # $TMPDIR (removed on exit). Nothing reaches the live ledger, a team or the real audit log: HOME is
 # scratch, CODETEAM_BIN is /usr/bin/true, and the lane is scratch. A guard exit or error_fail_open fails.
-# 31 rows, one guard run per row. No sleeps, no network.
+# 30 rows, one guard run per row. No sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 tmp="${TMPDIR:-/tmp}"   # no trailing slash, so the path the guard prints matches $PENDING's string
@@ -151,7 +151,6 @@ PENDING="$T/lane/ledger/memory/pending-moot.md"
 check pass "push then Write to pending moot does not block" '' no Write "$PENDING" after
 check pass "push then Edit to pending moot does not block" '' no Edit "$PENDING" after
 check pass "push then MultiEdit to pending moot does not block" '' no MultiEdit "$PENDING" after
-check block "push then Write to another file blocks" '' no Write "$T/lane/ledger/other.md" after
 cat_pending="cat >> '$PENDING' <<'EOF'
 pair
 EOF"

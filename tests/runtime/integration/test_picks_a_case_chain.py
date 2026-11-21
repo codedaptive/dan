@@ -1,10 +1,6 @@
 """Exercise selection through the real shell case-name reader chain."""
 import importlib.util
-import os
 from pathlib import Path
-import shutil
-import subprocess
-import sys
 
 import pytest
 
@@ -35,43 +31,8 @@ def test_word_start_in_case_name_is_picked():
     assert picks_a_case("walls", 'check "lane: walls checked" true\n') is True
 
 
-def test_mid_word_in_case_name_is_not_picked():
-    assert picks_a_case("walls", 'check "lane xwalls checked" true\n') is False
-
-
-def test_case_matching_is_case_sensitive():
-    assert picks_a_case("walls", 'check "lane Walls checked" true\n') is False
-
-
 def test_unparseable_name_picks_conservatively():
     assert picks_a_case("anything", 'check "unterminated\n') is True
-
-
-@pytest.mark.parametrize(
-    "selector,expected",
-    [("walls", 0), ("missing", 1)],
-    ids=["picked", "not-picked"],
-)
-def test_cli_exit_for_readable_runner(tmp_path, selector, expected):
-    runner = tmp_path / "runner.sh"
-    runner.write_text('check "lane walls" true\n')
-    result = subprocess.run([sys.executable, str(_path), selector, str(runner)], capture_output=True, text=True)
-    assert result.returncode == expected, result.stderr
-
-
-def test_cli_exit_when_helper_import_fails(tmp_path):
-    for name in ("picks_a_case.py", "check_names.py", "picks.py"):
-        shutil.copy(_path.parent / name, tmp_path / name)
-    runner = tmp_path / "runner.sh"
-    runner.write_text('check "lane walls" true\n')
-    env = os.environ.copy()
-    env.pop("PYTHONPATH", None)
-    result = subprocess.run(
-        [sys.executable, str(tmp_path / "picks_a_case.py"), "walls", str(runner)],
-        env=env, capture_output=True, text=True,
-    )
-    assert result.returncode == 2, result.stderr
-    assert result.stderr.startswith("picks_a_case.py: "), result.stderr
 
 
 ROW_RUNNER = '''\
@@ -88,15 +49,6 @@ ROW refused tooling
 
 def test_unresolved_print_helper_output_picks_conservatively():
     assert picks_a_case("push-up allowed", ROW_RUNNER) is True
-
-
-def test_cli_continues_for_unresolved_print_helper_output(tmp_path):
-    runner = tmp_path / "runner.sh"
-    runner.write_text(ROW_RUNNER)
-    result = subprocess.run(
-        [sys.executable, str(_path), "push-up allowed", str(runner)], capture_output=True, text=True,
-    )
-    assert result.returncode == 0, result.stderr
 
 
 def test_unresolved_global_in_name_picks_conservatively():

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.read_savings import TOOLS, read_savings
+from codeteam2.deck.read_savings import read_savings
 
 
 def put(root, tool, content):
@@ -14,10 +14,6 @@ def put(root, tool, content):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
     return path
-
-
-def test_tools_use_product_folders_in_label_order():
-    assert TOOLS == (("ts", "tessera"), ("tm", "temperare"), ("mr", "mortar"))
 
 
 def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):

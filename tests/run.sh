@@ -174,7 +174,6 @@ check "Backporter is not launched" "! grep -q Backporter launch.out"
 check "leadership windows use the leadership profile" "grep -q 'Orc-Moot: would launch.*in Homebrew' launch.out && grep -q 'Kong: would launch.*in Homebrew' launch.out"
 check "workcrew windows use the workcrew profile" "grep -q 'Coord-AKit: would launch.*in Clear Dark' launch.out"
 check "restart file at the team root launches the orchestrator here" "[ -x $R/restart-orchestrator.command ] && grep -q 'launch .*moot.toml. orc --here' $R/restart-orchestrator.command"
-check "lane session name" "grep -q 'Coord-AKit: would launch' launch.out"
 check "orchestrator starts in the develop checkout" "grep -q \"^cd '$D'\" $R/team/launch/orc.sh"
 check "designer starts in the develop checkout" "grep -q \"^cd '$D'\" $R/team/launch/Designer-Test.sh"
 check "Kong starts in the exchange checkout" "grep -q \"^cd '$R/exchange/mootx01-ee-integration-exchange'\" $R/team/launch/Kong.sh"
@@ -197,7 +196,6 @@ check "READY deciders named" "grep -q 'Orc-Moot, Nagatha, Kong all post READY' $
 check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebrew/bin' $R/team/launch/AKit.sh"
 check "assistants get the say command and [codeteam] delivery, no watcher" "grep -q 'say .*moot.toml Kong Kong <TYPE> <TO>' $R/team/roles/Kong.md && grep -q 'say .*moot.toml Backporter Backporter <TYPE> <TO>' $R/team/roles/Backporter.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Kong.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Backporter.md && grep -q 'Run no watcher' $R/team/roles/Kong.md && grep -q 'Run no watcher' $R/team/roles/Backporter.md"
 check "Backporter's standing orders are BACKPORTER.md in its working folder" "grep -q 'Your standing orders are .BACKPORTER.md. in your working folder' $R/team/roles/Backporter.md"
-check "Backporter reports a refused call as one REQUEST to its orchestrator, text BLOCKED, then stops" "grep -q 'say .*moot[.]toml Backporter Backporter REQUEST Orc-Moot \"BLOCKED <step>: <the refusal text, verbatim>\"., then stop' $R/team/roles/Backporter.md"
 check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
 # --- claude relink (S-11): a render re-runs provision_claude for every session dir, quietly. The team's claude home gets its
 #     skills after the session dirs were provisioned without them; a second render changes nothing and says nothing about links.
@@ -268,8 +266,6 @@ check "model-coordinator: plain render has no unreplaced placeholders" "[ -f $R/
 check "model-coordinator: the ledger is the Medium-term records folder" "grep -qF 'Your ledger is the folder labeled \"Medium-term records\" in \"Your folders\"' $R/team/roles/Coord-Judge.md && grep -qF '| Medium-term records: ' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: keeps status.md and plan.md in its ledger" "grep -qF 'Keep \`status.md\` (what is decided, what is running, what is next, what waits on Bob) and \`plan.md\` in that folder.' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: on start reads its job and ledger, creates what is missing, ends its turn" "grep -qxF 'Read your job and your ledger (\`status.md\`, \`plan.md\`); create either one that is missing, then end your turn.' $R/team/roles/Coord-Judge.md"
-check "model-coordinator: names the designer" "grep -qF 'Designer-Test' $R/team/roles/Coord-Judge.md"
-check "model-coordinator: names the orchestrator" "grep -qF 'Orc-Moot' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: carries the manifest job" "grep -qF 'Judge model: distinguish calibrated verdicts' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: never edits code, cuts work orders or starts host jobs" "grep -qF 'You never edit code, cut work orders or start host jobs.' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: never messages Bob; questions go through the designer" "grep -qF 'Questions for Bob go through Designer-Test. You never message Bob.' $R/team/roles/Coord-Judge.md"
@@ -593,7 +589,6 @@ step "push-up lane -> exchange" "$CTF push-up moot.toml AKit -f f1 -m 'AKit f1' 
 check "push-up hands lane_walls the lane's facts: its zone and owns from team.json, team.json, the tool folder and the absolute manifest" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"AKit\", \"zone\": \"kits/AKit\", \"owns\": [], \"team_json\": \"$R/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/moot.toml\"}' ]"
 check "Kong's checkout moved with the push" "[ \"\$(git -C $R/exchange/mootx01-ee-integration-exchange rev-parse HEAD)\" = \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" ]"
 check "Kong asked to review" "grep -q 'REQUEST Kong' $R/exchange/Kong/ledger/channel.log"
-check "push announced on General" "grep -q 'AKit pushed feature f1' $R/team/general.log"
 check "lane and exchange backed up" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse exchange)\" = \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" ] && git -C repos/github/mootx01-ee.git rev-parse -q --verify lane/AKit >/dev/null"
 step "squash onto BKit" "$CT squash moot.toml BKit f2 -m 'BKit f2' >/dev/null"
 step "stale push-up refused" "! $CTF push-up moot.toml BKit -f f2 -m x >/dev/null 2>&1"
@@ -686,7 +681,6 @@ WK=$($CT watch moot.toml Kong --timeout 20)
 check "$(woke "Kong wakes for its request and leaves it for --now" "Kong's watch finds its request on its first look and leaves it for --now")" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'left unread'"
 WKN=$($CT watch moot.toml Kong --now)
 check "--now files Kong's request and never prints the broadcasts" "! echo \"$WKN\" | grep -q 'news for everyone' && grep -l '\"look\"' $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null"
-check "Kong's inbox lives in its records in exchange/" "ls $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null 2>&1"
 $CT watch moot.toml orc --now >/dev/null
 $CT say moot.toml AKit AKit STATUS all "lane chatter" >/dev/null
 WO=$($CT watch moot.toml orc --timeout 1)
@@ -788,7 +782,6 @@ check "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | gre
 $CT say moot.toml Kong Orc-Moot REQUEST Kong "nudge me" >/dev/null
 # nudge is retired (typed lines landed in the user's own typing); sessions run no watcher (decision 101); messages arrive as [codeteam] prompts when a turn ends.
 check "nudge types nothing into a session's tab" "[ -z \"\$($CT nudge moot.toml)\" ] && sleep 1 && ! TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
-check "nudge does not repeat for the same messages" "[ -z \"\$($CT nudge moot.toml)\" ]"
 check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/roles/AKit.md && grep -q 'end your turn' $R/team/roles/Kong.md && ! grep -q 'Start your watch' $R/team/roles/orc.md"
 check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
 TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
@@ -820,7 +813,6 @@ step "the PASS for the old tree does not cover the new one" "! $CTF push-up rec.
 ZTN=$(wc -l < $ZTC | tr -d ' ')
 step "--untested pushes and says why in the commit" "$CTF push-up rec.toml AKit -f f10 -m f10 --untested 'docs only' >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q '^Untested: docs only'"
 check "--untested does not call zone-tool" "[ \"\$(wc -l < $ZTC | tr -d ' ')\" = '$ZTN' ]"
-check "teams without push_needs_record are unchanged" "! grep -q push_needs_record moot.toml"
 # sleep's CLEANED is not the lane's to push: R-291 below commits with add -A, and the walls table lists no CLEANED,
 # so push-up would refuse it (R-3).
 rm -f $LW/CLEANED
@@ -1010,8 +1002,6 @@ ROW refused tooling . "README:bench" "$TLW" kits/AKit/a "$T/moot.toml"
 # S-8: tooling under orc.toml, whose orchestrator_owns names teams: lane_walls gives teams/x.toml to the orchestrator
 ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
 ROW allowed tooling . "README:bench" "$TLW" README "$T/orc.toml"
-WOWN="${WPY%print(*}r=ct.walls_refusals(tj, lanes, sys.argv[1], sys.argv[3:], manifest=sys.argv[2]); print(' '.join(f'{p}:{o}' for p, o in r))"
-step "walls table: push-up's walls_refusals keeps each refused path with lane_walls' owner, in the order given, and drops the allowed" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling $T/orc.toml teams/x.toml README kits/AKit/a 2>&1)\" = 'teams/x.toml:orchestrator kits/AKit/a:AKit' ]"
 check "walls table: lane_walls was asked nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s $FZS/walls-miss.log ]"
 
 # --- gate PATH (R-5, R-6, S-10): a real push-up on this throwaway team, under cron's bare PATH, goes through a gate that

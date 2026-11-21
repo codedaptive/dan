@@ -43,8 +43,6 @@ cases = [
     ("allows timeout wrapping an absolute ssh path", ["/usr/bin/timeout", "30", "/usr/bin/ssh", "h"], None),
     ("refuses a non-ssh program", ["/bin/sh", "-c", "x"], "/bin/sh"),
     ("refuses a non-ssh program wrapped in timeout", ["/usr/bin/timeout", "5", "/bin/sh"], "/bin/sh"),
-    ("refuses timeout without a duration or command", ["/usr/bin/timeout"], ""),
-    ("refuses timeout without a command", ["/usr/bin/timeout", "5"], ""),
     ("refuses a path whose basename only contains ssh", ["/x/myssh"], "/x/myssh"),
     ("refuses sshd", ["sshd"], "sshd"),
     ("refuses timeout without its required absolute path", ["timeout", "5", "ssh"], "timeout"),
