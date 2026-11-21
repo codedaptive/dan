@@ -9,9 +9,9 @@ from ._parse_lines import _parse_lines
 TAIL = 65536
 
 
-def _read_new(state, path, nbytes=TAIL):
+def _read_new(state, path):
     """The complete JSON records appended to path since the last call with this state. The first call (or the
-    first after the file shrank) reads the last nbytes, drops the line the window cut, and records in
+    first after the file shrank) reads the last TAIL bytes, drops the line the window cut, and records in
     state["partial"] whether it began mid-file. An unfinished last line waits for the next call. Raises OSError."""
     size = os.path.getsize(path)
     first = "offset" not in state or size < state["offset"]
@@ -19,7 +19,7 @@ def _read_new(state, path, nbytes=TAIL):
         return []
     if first:
         state.clear()
-        start = max(0, size - nbytes)
+        start = max(0, size - TAIL)
     else:
         start = state["offset"]
     back = 1 if first and start else 0      # the byte before the window says whether its first line is whole
