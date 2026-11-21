@@ -2,19 +2,15 @@
 
 import json
 import os
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from zone_tool.record_hit import record_hit
+from zone_tool.record_path import record_path
 
-# Run as a plain script (not a test_*.py), so it puts share/ and zone/ on sys.path itself before importing the package.
 ROOT = Path(__file__).resolve().parents[4]
-sys.path[:0] = [str(ROOT / "share"), str(ROOT / "zone")]
-
-from zone_tool.record_hit import record_hit  # noqa: E402
-from zone_tool.record_path import record_path  # noqa: E402
 
 
 @pytest.fixture
@@ -167,7 +163,3 @@ def test_cmd_test_records_only_enabled_kind(zt, tmp_path, monkeypatch, patch_zt,
         assert 'kinds' not in record
     else:
         assert record.get('kinds') == expected
-
-
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-q"]))

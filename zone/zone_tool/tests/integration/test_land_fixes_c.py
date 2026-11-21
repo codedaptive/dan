@@ -1,4 +1,3 @@
-#!/opt/homebrew/bin/python3 -u
 """Actual zone-tool dispatch joins a shell child to session-environment isolation.
 
 The seven other_team outcomes are covered by v2/tests/test_other_team.py.
@@ -15,12 +14,10 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests" / "integration"))
-from quiet_seed import quiet_seed
-
 ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "tests" / "integration"))
+from quiet_seed import quiet_seed  # noqa: E402
+
 SEED = tempfile.TemporaryDirectory(prefix="land-fixes-c-seed-", dir=ROOT)
 SEED_ROOT = Path(SEED.name) / "seed"
 SEED_REPO = SEED_ROOT / "repo"
@@ -75,7 +72,3 @@ def test_zone_tool_dispatch_joins_real_shell_to_filtered_child_environment():
             code = zt.COMMANDS["test-one"](["tests"])
         assert code == 0, stdout.getvalue() + stderr.getvalue()
         assert "ok   tests/t.sh" in stdout.getvalue(), stdout.getvalue()
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q"]))

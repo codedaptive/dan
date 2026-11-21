@@ -6,8 +6,6 @@ by the selector (a conftest) never saw it (Orc-Codeteam-jj #4526).
 
 from types import SimpleNamespace
 
-import pytest
-
 
 def test_one_children_keep_the_rit_selector_and_drop_team_variables(zt, tmp_path, monkeypatch, patch_zt):
     (tmp_path / "pkg" / "tests").mkdir(parents=True)
@@ -42,7 +40,3 @@ def test_one_children_keep_the_rit_selector_and_drop_team_variables(zt, tmp_path
     assert cmd == ["fixed-python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "pkg"]
     assert env["CODETEAM_RIT_SELECTOR"] == "rit_"
     assert "CODETEAM_MANIFEST" not in env
-
-
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-q"]))
