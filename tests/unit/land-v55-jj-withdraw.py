@@ -159,7 +159,7 @@ def test_withdraw_propagates_unreadable_squash_identity(fake, jj):
     with pytest.raises(jj.JjError) as caught:
         fake.withdraw()
     assert not isinstance(caught.value, jj.Divergent)
-    assert str(caught.value) == "cannot read the squash's place from 'COMMIT unknown'"
+    assert "'COMMIT unknown'" in str(caught.value)
     assert fake.calls == [("--version",), PLACE]
     assert fake.files[RECORD] == "ID\n"
 

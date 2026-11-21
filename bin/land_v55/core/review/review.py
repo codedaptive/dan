@@ -1,4 +1,5 @@
 # The review section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-4).
+# Over 150 lines until land-4 splits it into one file per symbol: land-2 moved the section whole.
 
 # ---------------------------------------------------------------- review
 # Stage 3 (the guard alone) reviews work-order commits before landing; Nagatha writes tests in feature rounds after

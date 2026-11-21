@@ -1,4 +1,5 @@
 # The docs pass section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-5).
+# Over 150 lines until land-5 splits it into one file per symbol: land-2 moved the section whole.
 
 # ---------------------------------------------------------------- the docs pass after landing (a and e; Bob, 2026-11-07)
 # Bookkeeping, never a gate. After landing, record pending document levels and report missing file references in added

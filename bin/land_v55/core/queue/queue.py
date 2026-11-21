@@ -1,4 +1,5 @@
 # The queue section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-3).
+# Over 150 lines until land-3 splits it into one file per symbol: land-2 moved the section whole.
 
 # ---------------------------------------------------------------- queue
 

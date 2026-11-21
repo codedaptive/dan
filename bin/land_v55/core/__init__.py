@@ -44,7 +44,7 @@ def load(namespace: dict) -> None:
     root = Path(__file__).parent
     for folder in ORDER:
         listing: dict = {}
-        exec((root / folder / "__init__.py").read_text(), listing)
+        exec((root / folder / "__init__.py").read_text(encoding="utf-8"), listing)
         for stem in listing["ORDER"]:
             path = root / folder / f"{stem}.py"
-            exec(compile(path.read_text(), str(path), "exec", dont_inherit=True), namespace)
+            exec(compile(path.read_text(encoding="utf-8"), str(path), "exec", dont_inherit=True), namespace)

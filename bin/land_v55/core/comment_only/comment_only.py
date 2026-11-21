@@ -1,4 +1,5 @@
 # The comment-only section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-4).
+# Over 150 lines until land-4 splits it into one file per symbol: land-2 moved the section whole.
 
 # ---------------------------------------------------------------- comment-only (D412)
 # Bob, 2026-11-13 (creator #4152): a work order whose every changed file differs from its base only in comments lands

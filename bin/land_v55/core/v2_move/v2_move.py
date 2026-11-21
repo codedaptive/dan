@@ -1,4 +1,5 @@
 # The v2 move section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-5).
+# Over 150 lines until land-5 splits it into one file per symbol: land-2 moved the section whole.
 
 # ---------------------------------------------------------------- moving a v2 team over (spec §11)
 

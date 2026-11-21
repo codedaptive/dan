@@ -1,4 +1,5 @@
 # The validation section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-5).
+# Over 150 lines until land-5 splits it into one file per symbol: land-2 moved the section whole.
 # The entry imports these too; the lines here let scripts/interface_extract.py, which reads one file at a
 # time, see the codeteam_program_modules.program_modules and codeteam_runner_jobs.runner_jobs this file uses.
 import codeteam_program_modules
