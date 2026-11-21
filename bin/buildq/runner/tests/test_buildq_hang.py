@@ -1,13 +1,12 @@
 import json
 from pathlib import Path
-import runpy
 import subprocess
 from types import SimpleNamespace
 
 import pytest
 
+from buildq.runner import runner_hang, runner_reconcile
 
-buildq = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))["buildq"]
 PID = 999999
 WAIT = "zone-test: a run is already going in this worktree; waiting for its result\n"
 
@@ -24,8 +23,8 @@ def queue(buildq, monkeypatch, tmp_path):
     runner = buildq.Runner(q, q.parent / "queue.toml")
     runner.jobs = {j["ticket"]: j for j in runner.queue.all()}
     kills = []
-    monkeypatch.setattr(buildq, "kill_tree", lambda pid, sig: kills.append((pid, sig)))
-    monkeypatch.setattr(buildq, "alive", lambda pid: True)
+    monkeypatch.setattr(runner_hang, "kill_tree", lambda pid, sig: kills.append((pid, sig)))
+    monkeypatch.setattr(runner_reconcile, "alive", lambda pid: True)
     monkeypatch.setenv("CODETEAM_HANG_WINDOW", "1000")
     monkeypatch.setenv("CODETEAM_HANG_CPU_PCT", "50")
     return runner, kills
@@ -80,7 +79,7 @@ def test_stopped_run_is_broken_even_with_fresh_pass_record(queue, buildq, monkey
     record.write_text(json.dumps({"result": "PASS", "exit": 0}))
     runner.write("test-ticket", {"stopped": 20, "reason": "hung: silent idle run",
                                  "record_mtime": record.stat().st_mtime - 1})
-    monkeypatch.setattr(buildq, "alive", lambda pid: False)
+    monkeypatch.setattr(runner_reconcile, "alive", lambda pid: False)
 
     runner.reconcile_run(runner.jobs["test-ticket"], {})
 
@@ -94,8 +93,8 @@ def test_slot_ignores_timeout_file_and_stays_running(queue, buildq, monkeypatch)
     runner.write("test-ticket", {"kind": "slot", "tool": "swift", "started": 1})
     (runner.q.parent / "slot-timeout").write_text("1\n")
     clock = SimpleNamespace(time=lambda: 0)
-    monkeypatch.setattr(buildq, "time", clock)
-    monkeypatch.setattr(buildq, "ps_command", lambda pid: "swift test")
+    monkeypatch.setattr(runner_reconcile, "time", clock)
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda pid: "swift test")
     for now in range(600, 60001, 600):
         clock.time = lambda: now
         runner.reconcile()

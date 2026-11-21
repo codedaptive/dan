@@ -1,13 +1,10 @@
 import json
 import os
-from pathlib import Path
-import runpy
 from types import SimpleNamespace
 
 import pytest
 
-
-buildq = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))["buildq"]
+from buildq.runner import runner_start
 
 
 @pytest.fixture
@@ -16,7 +13,7 @@ def setup_runner(buildq, tmp_path, monkeypatch):
     q.mkdir()
     runner = buildq.Runner(q, tmp_path / "queue.toml")
     starts = []
-    monkeypatch.setattr(buildq, "warm_held", lambda path: path == "held")
+    monkeypatch.setattr(runner_start, "warm_held", lambda path: path == "held")
 
     def spawn(self, job):
         starts.append(json.loads((q / (job["ticket"] + ".json")).read_text()))

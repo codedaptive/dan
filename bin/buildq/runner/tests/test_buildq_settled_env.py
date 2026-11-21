@@ -1,12 +1,8 @@
 import json
-from pathlib import Path
-import runpy
 
 import pytest
 
-
-SETUP = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))
-buildq, held = SETUP["buildq"], SETUP["held"]
+from buildq.runner import main as main_module
 
 
 def job(ticket, state):
@@ -50,7 +46,7 @@ def test_runner_start_keeps_running_env(buildq, tmp_path, monkeypatch):
     assert saved["env"] == {"JOBENV_FAKE": "x"}
 
 
-def test_once_startup_cleans_settled_records_before_tick_under_lock(buildq, tmp_path, monkeypatch):
+def test_once_startup_cleans_settled_records_before_tick_under_lock(buildq, held, tmp_path, monkeypatch):
     q = tmp_path / "queue"
     q.mkdir()
     for ticket, state in [("D", "done"), ("B", "broken"), ("Q", "queued")]:
@@ -61,7 +57,7 @@ def test_once_startup_cleans_settled_records_before_tick_under_lock(buildq, tmp_
     held_locks = []
     take_lock = buildq.take_runner_lock
     observed = []
-    monkeypatch.setattr(buildq, "take_runner_lock", lambda q, wait: held_locks.append(take_lock(q, wait)) or held_locks[-1])
+    monkeypatch.setattr(main_module, "take_runner_lock", lambda q, wait: held_locks.append(take_lock(q, wait)) or held_locks[-1])
     monkeypatch.setattr(buildq.Runner, "tick", lambda runner: observed.append(
         (held(q), read(q, "D")["env"], read(q, "B")["env"], read(q, "Q")["env"])) or False)
     try:

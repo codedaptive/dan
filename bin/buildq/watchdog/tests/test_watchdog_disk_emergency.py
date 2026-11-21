@@ -11,9 +11,10 @@ from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
-SETUP = runpy.run_path(str(Path(__file__).with_name("watchdog-setup")))
+SETUP = runpy.run_path(str(Path(__file__).with_name("conftest.py")))
 GIB = 2 ** 30
 OLD, NEW = "2026-11-13-120007", "2026-11-13-130012"
 LISTING = f"Snapshot dates for volume group containing disk /:\n{NEW}\n{OLD}\n"
@@ -55,7 +56,6 @@ class Emergency(unittest.TestCase):
     def check_row(self, root, given, want):
         wd, _ = SETUP["load_watchdog"]()
         notified, said, spawned = [], [], []
-        wd.notify = lambda title, body: notified.append(body)
         cache, sccache, trash = root / "moot-compilation-cache" / "builtin", root / "sccache", root / "trash"
         cache.mkdir(parents=True)
         for folder in given["folders"]:
@@ -67,7 +67,8 @@ class Emergency(unittest.TestCase):
             (sccache / str(i % 2) / entry).write_bytes(b"x" * 100)
             os.utime(sccache / str(i % 2) / entry, (1000 + i, 1000 + i))
         tmutil = SETUP["FakeTmutil"](given["listing"], given["refuse"])
-        with contextlib.redirect_stdout(io.StringIO()):
+        with (patch.object(SETUP["module"]("disk_emergency"), "notify", lambda title, body: notified.append(body)),
+              contextlib.redirect_stdout(io.StringIO())):
             lines = wd.disk_emergency(free=lambda: given["free"], run=tmutil, cache=cache, sccache=sccache,
                                       cap=given["cap"], trash=trash, spawn=lambda argv, **kw: spawned.append(argv),
                                       say=said.append)

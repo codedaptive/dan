@@ -10,12 +10,11 @@ from pathlib import Path
 import plistlib
 import runpy
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 
-SETUP = runpy.run_path(str(Path(__file__).with_name("watchdog-setup")))
+SETUP = runpy.run_path(str(Path(__file__).with_name("conftest.py")))
 LAND = "com.bob.codeteam-land.demo"
 RECHECK = "com.bob.codeteam-recheck.demo"
 VALIDATE = "com.bob.codeteam-validate.demo"
@@ -49,6 +48,7 @@ class FullState:
 class RunnerProblemsTests(unittest.TestCase):
     def setUp(self):
         self.watchdog, _ = SETUP["load_watchdog"]()
+        self.check, self.teams = SETUP["module"]("check"), SETUP["module"]("check_teams")
 
     def test_import_has_no_side_effects(self):
         _, output = SETUP["load_watchdog"]()
@@ -78,15 +78,16 @@ class RunnerProblemsTests(unittest.TestCase):
             root = Path(tmp)
             heartbeat = team_tree(root, root / "demo.toml")
             state = root / "state.json"
-            SETUP["pass_parts"](stack, self.watchdog, root / "queue", [])
-            with (patch.object(self.watchdog, "STATE", state),
-                  patch.object(self.watchdog.time, "time", return_value=heartbeat.stat().st_mtime),
-                  patch.object(self.watchdog, "runner_problems", return_value=DOWN),
-                  patch.object(self.watchdog.subprocess, "run", side_effect=AssertionError("loop restarted")),
-                  patch.object(self.watchdog, "notify") as notify,
-                  patch.object(self.watchdog, "manifests", return_value=[root / "demo.toml"]),
-                  patch.object(self.watchdog, "runs_from", return_value=None),
-                  patch.object(self.watchdog, "tell_orchestrator") as tell,
+            SETUP["pass_parts"](stack, root / "queue", [])
+            with (patch.object(self.teams, "STATE", state),
+                  patch("time.time", return_value=heartbeat.stat().st_mtime),
+                  patch.object(self.teams, "runner_problems", return_value=DOWN),
+                  patch("subprocess.run", side_effect=AssertionError("loop restarted")),
+                  patch.object(self.teams, "notify") as notify,
+                  patch.object(self.check, "manifests", return_value=[root / "demo.toml"]),
+                  patch.object(self.teams, "manifests", return_value=[root / "demo.toml"]),
+                  patch.object(self.teams, "runs_from", return_value=None),
+                  patch.object(self.teams, "tell_orchestrator") as tell,
                   contextlib.redirect_stdout(io.StringIO())):
                 self.watchdog.check()
             self.assertEqual([call.args[1] for call in notify.call_args_list], DOWN)
@@ -109,12 +110,14 @@ class CheckTests(unittest.TestCase):
         for name, (fail, full, logged) in rows.items():
             with (self.subTest(name), tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack):
                 watchdog, _ = SETUP["load_watchdog"]()
+                check, in_teams = SETUP["module"]("check"), SETUP["module"]("check_teams")
                 ran, out, state = [], io.StringIO(), Path(tmp) / "state.json"
-                SETUP["pass_parts"](stack, watchdog, Path(tmp) / "queue", ran, fail)
+                SETUP["pass_parts"](stack, Path(tmp) / "queue", ran, fail)
                 teams = watchdog.check_teams
-                with (patch.object(watchdog, "check_teams", side_effect=lambda: (ran.append("teams"), teams())),
-                      patch.object(watchdog, "STATE", FullState(Path(tmp)) if full else state),
-                      patch.object(watchdog, "manifests", return_value=[]),
+                with (patch.object(check, "check_teams", side_effect=lambda: (ran.append("teams"), teams())),
+                      patch.object(in_teams, "STATE", FullState(Path(tmp)) if full else state),
+                      patch.object(check, "manifests", return_value=[]),
+                      patch.object(in_teams, "manifests", return_value=[]),
                       contextlib.redirect_stdout(out)):
                     watchdog.check()
                 self.assertEqual(ran, ["queue", "emergency", "disk", "stale", "prune", "teams"])
@@ -129,6 +132,7 @@ class TellOrchestratorTests(unittest.TestCase):
 
     def setUp(self):
         self.watchdog, _ = SETUP["load_watchdog"]()
+        self.teams = SETUP["module"]("check_teams")
 
     def passes(self, problem_lists, times):
         with tempfile.TemporaryDirectory() as tmp:
@@ -137,13 +141,13 @@ class TellOrchestratorTests(unittest.TestCase):
             told = []
             for problems, at in zip(problem_lists, times):
                 os.utime(heartbeat, (at, at))
-                with (patch.object(self.watchdog, "STATE", root / "state.json"),
-                      patch.object(self.watchdog, "manifests", return_value=[root / "demo.toml"]),
-                      patch.object(self.watchdog, "runs_from", return_value=None),
-                      patch.object(self.watchdog, "runner_problems", return_value=problems),
-                      patch.object(self.watchdog.time, "time", return_value=at),
-                      patch.object(self.watchdog.subprocess, "run"), patch.object(self.watchdog, "notify"),
-                      patch.object(self.watchdog, "tell_orchestrator",
+                with (patch.object(self.teams, "STATE", root / "state.json"),
+                      patch.object(self.teams, "manifests", return_value=[root / "demo.toml"]),
+                      patch.object(self.teams, "runs_from", return_value=None),
+                      patch.object(self.teams, "runner_problems", return_value=problems),
+                      patch("time.time", return_value=at),
+                      patch("subprocess.run"), patch.object(self.teams, "notify"),
+                      patch.object(self.teams, "tell_orchestrator",
                                    side_effect=lambda *a: told.append((at, a[4]))),
                       contextlib.redirect_stdout(io.StringIO())):
                     self.watchdog.check_teams()
@@ -179,6 +183,7 @@ class LandCloneFloorTests(unittest.TestCase):
 
     def setUp(self):
         self.watchdog, _ = SETUP["load_watchdog"]()
+        self.busy, self.floor = SETUP["module"]("busy_land_clones"), SETUP["module"]("sweep_disk")
 
     def test_manifests_adds_an_up_team_whose_manifest_lives_in_its_own_clone(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -220,7 +225,7 @@ class LandCloneFloorTests(unittest.TestCase):
                 (stages / f"{name}.json").write_text(json.dumps(row))
             (stages / "5.json").write_text("{")
             commands = {111: "python3 /x/codeteam-land /m/teams/t.toml validate-run\n", 444: None}
-            with patch.object(self.watchdog, "alive", side_effect=lambda pid: pid != 222):
+            with patch.object(self.busy, "alive", side_effect=lambda pid: pid != 222):
                 busy = self.watchdog.busy_land_clones(stages, command=commands.get)
             self.assertEqual(busy, {(os.path.realpath("/m/teams/t.toml"), "validate"), ("*", "itest")})
 
@@ -238,10 +243,10 @@ class LandCloneFloorTests(unittest.TestCase):
             stages.mkdir(parents=True)
             (stages / "9-0.json").write_text(json.dumps({"stage": "Stage 6", "name": "validation at abc", "pid": 9}))
             ran = {9: f"python3 codeteam-land {manifest} validate-run"}
-            with (patch.object(self.watchdog, "last_active", return_value=0.0),
-                  patch.object(self.watchdog, "alive", side_effect=lambda pid: pid in ran),
-                  patch.object(self.watchdog, "command_of", side_effect=ran.get),
-                  patch.object(self.watchdog.subprocess, "Popen"), patch.object(self.watchdog, "notify"),
+            with (patch.object(self.floor, "last_active", return_value=0.0),
+                  patch.object(self.busy, "alive", side_effect=lambda pid: pid in ran),
+                  patch.object(self.busy, "command_of", side_effect=ran.get),
+                  patch("subprocess.Popen"), patch.object(self.floor, "notify"),
                   contextlib.redirect_stdout(io.StringIO())):
                 above = self.watchdog.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 100.0,
                                                  land_min_gb=53.7, devlop=base / "none")
@@ -263,6 +268,7 @@ class RunsFromTests(unittest.TestCase):
 
     def setUp(self):
         self.watchdog, _ = SETUP["load_watchdog"]()
+        self.teams, self.floor = SETUP["module"]("check_teams"), SETUP["module"]("sweep_disk")
 
     def test_runs_from_reads_the_land_job(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -299,11 +305,11 @@ class RunsFromTests(unittest.TestCase):
                                     ((other, theirs), [str(other / "v2" / "bin" / "codeteam2"), "ensure-loop",
                                                        str(theirs)])):
                 ran.clear()
-                with (patch.object(self.watchdog, "manifests", return_value=[prod]),
-                      patch.object(self.watchdog, "runs_from", return_value=elsewhere),
-                      patch.object(self.watchdog, "STATE", base / "state.json"),
-                      patch.object(self.watchdog, "notify"),
-                      patch.object(self.watchdog.subprocess, "run", side_effect=lambda argv, **kw: ran.append(argv)),
+                with (patch.object(self.teams, "manifests", return_value=[prod]),
+                      patch.object(self.teams, "runs_from", return_value=elsewhere),
+                      patch.object(self.teams, "STATE", base / "state.json"),
+                      patch.object(self.teams, "notify"),
+                      patch("subprocess.run", side_effect=lambda argv, **kw: ran.append(argv)),
                       contextlib.redirect_stdout(io.StringIO())):
                     self.watchdog.check_teams()
                 self.assertEqual(ran, [want])
@@ -322,9 +328,9 @@ class RunsFromTests(unittest.TestCase):
             (other / "run" / "queue").mkdir(parents=True)
             (other / "run" / "queue" / "1.json").write_text(json.dumps({"state": "running",
                                                                         "worktree": str(root / "wo" / "A" / "busy")}))
-            with (patch.object(self.watchdog, "runs_from", return_value=(other, other / "teams" / "t.toml")),
-                  patch.object(self.watchdog, "last_active", return_value=0.0),
-                  patch.object(self.watchdog.subprocess, "Popen"), patch.object(self.watchdog, "notify"),
+            with (patch.object(self.floor, "runs_from", return_value=(other, other / "teams" / "t.toml")),
+                  patch.object(self.floor, "last_active", return_value=0.0),
+                  patch("subprocess.Popen"), patch.object(self.floor, "notify"),
                   contextlib.redirect_stdout(io.StringIO())):
                 done = self.watchdog.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 20.0,
                                                 land_min_gb=53.7, devlop=base / "none")

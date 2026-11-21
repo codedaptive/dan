@@ -2,10 +2,10 @@
 """codeteam-watchdog's queue sweep: a queued build job whose process is gone is cancelled; of the same build running
 twice in one tree, the older is stopped; test jobs are left alone (2026-11-08); a job file the build queue pruned
 between the sweep listing it and reading it is skipped and the rest are still swept (D418). A throwaway queue folder."""
-import json, runpy, subprocess, sys, tempfile, time
+import importlib, json, runpy, subprocess, sys, tempfile, time
 from pathlib import Path
 wd = runpy.run_path(str(Path(__file__).resolve().parents[1] / "buildq-pysetup.py"))["load"]("codeteam-watchdog", "wd")
-wd.notify = lambda *a: None
+importlib.import_module("buildq.watchdog.sweep_queue").notify = lambda *a: None
 q = Path(tempfile.mkdtemp(prefix="sweep-")); fails = 0
 def t(label, cond, detail=""):
     global fails; print(("  PASS " if cond else "  FAIL ") + label + ("" if cond else f"  [{detail}]")); fails += not cond

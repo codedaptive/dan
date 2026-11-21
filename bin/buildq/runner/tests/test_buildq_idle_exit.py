@@ -2,15 +2,11 @@
 queue once more, so a job whose client saw the lock held just before the exit is never left queued with no runner.
 The queue is a fake with `all()`; the lock is a real flock on a file in tmp_path."""
 import os
-from pathlib import Path
-import runpy
 from types import SimpleNamespace
 
 import pytest
 
-
-SETUP = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))
-buildq, held = SETUP["buildq"], SETUP["held"]
+from buildq.runner import release_when_idle
 
 
 def queue_of(*states):
@@ -26,7 +22,7 @@ IDLE_ROWS = {
 
 
 @pytest.mark.parametrize("states, keeps", IDLE_ROWS.values(), ids=IDLE_ROWS)
-def test_release_when_idle(buildq, tmp_path, states, keeps):
+def test_release_when_idle(buildq, held, tmp_path, states, keeps):
     lock = buildq.take_runner_lock(tmp_path, False)
     assert held(tmp_path)
     again = buildq.release_when_idle(tmp_path, lock, queue_of(*states))
@@ -37,7 +33,7 @@ def test_release_when_idle(buildq, tmp_path, states, keeps):
         assert not held(tmp_path)
 
 
-def test_the_lock_is_free_while_the_queue_is_listed(buildq, tmp_path):
+def test_the_lock_is_free_while_the_queue_is_listed(buildq, held, tmp_path):
     lock = buildq.take_runner_lock(tmp_path, False)
     seen = []
     listing = SimpleNamespace(all=lambda: seen.append(held(tmp_path)) or [])
@@ -48,6 +44,6 @@ def test_the_lock_is_free_while_the_queue_is_listed(buildq, tmp_path):
 def test_a_new_runner_that_took_the_lock_first_wins(buildq, tmp_path, monkeypatch):
     lock = buildq.take_runner_lock(tmp_path, False)
     asked = []
-    monkeypatch.setattr(buildq, "take_runner_lock", lambda q, wait: asked.append((q, wait)))
+    monkeypatch.setattr(release_when_idle, "take_runner_lock", lambda q, wait: asked.append((q, wait)))
     assert buildq.release_when_idle(tmp_path, lock, queue_of("queued")) is None
     assert asked == [(tmp_path, False)]

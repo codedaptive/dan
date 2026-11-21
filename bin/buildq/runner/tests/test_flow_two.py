@@ -1,12 +1,8 @@
 """Test build-queue port detection, including missing folders and packages created after a cache miss."""
 
-from pathlib import Path
-import runpy
-
 import pytest
 
 
-buildq = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))["buildq"]
 TREE = {"kits/K": "Package.swift", "kits/K/rust": "Cargo.toml", "crates/c": "Cargo.toml",
         "crates/c/tests/sync": None, "v2": None, "zone/tests": None}
 

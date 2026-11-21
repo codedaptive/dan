@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 
-SETUP = runpy.run_path(str(Path(__file__).with_name("watchdog-setup")))
+SETUP = runpy.run_path(str(Path(__file__).with_name("conftest.py")))
 LABEL = "com.bob.codeteam-watchdog"
 ERROR = "Bootstrap failed: 5: Input/output error"
 
@@ -66,9 +66,9 @@ class WatchdogInstallTests(unittest.TestCase):
                 fake, output, home = SETUP["FakeLaunchctl"](**answers), io.StringIO(), Path(tmp)
                 (home / "Library" / "LaunchAgents").mkdir(parents=True)
                 with (patch.object(Path, "home", return_value=home),
-                      patch.object(self.watchdog.os, "getuid", return_value=1234),
-                      patch.object(self.watchdog.subprocess, "run", side_effect=fake.run),
-                      patch.object(self.watchdog.time, "sleep", side_effect=fake.sleep),
+                      patch("os.getuid", return_value=1234),
+                      patch("subprocess.run", side_effect=fake.run),
+                      patch("time.sleep", side_effect=fake.sleep),
                       contextlib.redirect_stdout(output), contextlib.redirect_stderr(output)):
                     try:
                         self.watchdog.install()

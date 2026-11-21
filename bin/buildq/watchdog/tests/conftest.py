@@ -1,8 +1,9 @@
-"""The one setup of the watchdog's unit scripts in tests/unit (watchdog-*.py), loaded with runpy.run_path: the loader,
-the fakes of launchctl and tmutil, and the patches that stand in for the parts of one watchdog pass. Named without .py,
-so the unit step never runs it as a script."""
+"""The one setup of the watchdog's tests in this folder (test_watchdog_*.py), loaded with runpy.run_path: the loader,
+the watchdog modules the tests patch names in (each name where the module that calls it looks it up), the fakes of
+launchctl and tmutil, and the patches that stand in for the parts of one watchdog pass."""
 
 import contextlib
+import importlib
 import importlib.machinery
 import importlib.util
 import io
@@ -12,7 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / "bin" / "codeteam-watchdog"
+SCRIPT = Path(__file__).resolve().parents[3] / "codeteam-watchdog"
 
 
 def load_watchdog(name="watchdog_under_test"):
@@ -30,6 +31,12 @@ def load_watchdog(name="watchdog_under_test"):
           contextlib.redirect_stdout(output), contextlib.redirect_stderr(output)):
         loader.exec_module(module)
     return module, output.getvalue()
+
+
+def module(name):
+    """bin/buildq/watchdog/<name>.py as the entry imported it (load_watchdog first): the module whose lookups a test
+    patches."""
+    return importlib.import_module(f"buildq.watchdog.{name}")
 
 
 def done(returncode=0, stdout="", stderr=""):
@@ -78,9 +85,10 @@ PARTS = (("sweep_queue", "queue"), ("disk_emergency", "emergency"), ("sweep_disk
          ("sweep_stale_targets", "stale"), ("prune_reused_trees", "prune"))
 
 
-def pass_parts(stack, watchdog, queue, ran, fail=None):
-    """Patches the sweeps a pass runs before check_teams so each appends its name to `ran`, and the one named in
+def pass_parts(stack, queue, ran, fail=None):
+    """Patches the sweeps a pass (check) runs before check_teams so each appends its name to `ran`, and the one named in
     `fail` (attribute, exception) raises after it does; free space reads 200 GB and the queue is `queue`."""
+    check = module("check")
     def part(attr, name):
         def run(*args, **kwargs):
             ran.append(name)
@@ -89,6 +97,6 @@ def pass_parts(stack, watchdog, queue, ran, fail=None):
         return run
 
     for attr, name in PARTS:
-        stack.enter_context(patch.object(watchdog, attr, side_effect=part(attr, name), create=True))
-    stack.enter_context(patch.object(watchdog, "free_gb", return_value=200))
+        stack.enter_context(patch.object(check, attr, side_effect=part(attr, name), create=True))
+    stack.enter_context(patch.object(check, "free_gb", return_value=200))
     stack.enter_context(patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(queue)}))
