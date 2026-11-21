@@ -1,33 +1,33 @@
-# Over 150 lines: the docstring carries the full output and exit-code contract that the CLI and its tests rely on.
 from __future__ import annotations
 
 host: object  # set by bind in this folder's __init__.py; this file reads none of it
 
-import json
-import re
+import importlib.util
+from pathlib import Path
 from typing import Callable
 
 _Runner = Callable[[list[str]], tuple[int, str, str]]
 
-# One symbol line of `codegraph node --file F --symbols-only`: "- `alpha` (function) (x) -> int — :4".
-_SYMBOL = re.compile(r"^- `(?P<name>[^`]+)` \((?P<kind>[^)]+)\).* — :(?P<line>\d+)$")
-_NOT_INDEXED = "No indexed file matches"
-# codegraph 1.6.2-sm.15 lists at most 200 symbol rows, then this line when there are more (the output cap below can
-# cut it away); no CLI option widens the list.
-_MORE = re.compile(r"^- … \+(?P<more>\d+) more$")
-# The whole line truncateOutput appends when it cuts node's text at its 15000-character cap.
-_CUT = "... (output truncated)"
+# The private helpers, one per file in preflight_lookup/ beside this file, loaded in this order: each file is run as
+# a fresh module holding _Runner and the helpers loaded before it, and names them as its own globals.
+_HELPERS = ("_Unusable", "_OutsideGit", "_output", "_json", "_check_git", "_check_checkpoint", "_check_status",
+            "_file_block", "_tests_block")
 
 
-class _Unusable(Exception):  # the index cannot answer in full; the message is the reason after "index unusable at W: "
-    pass
+def _load_helpers() -> dict:
+    """{name: helper} for _HELPERS, with _Runner."""
+    helpers = {"_Runner": _Runner}
+    folder = Path(__file__).resolve().parent / "preflight_lookup"
+    for name in _HELPERS:
+        spec = importlib.util.spec_from_file_location(f"preflight_lookup.{name}", folder / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        vars(module).update(helpers)
+        spec.loader.exec_module(module)
+        helpers[name] = getattr(module, name)
+    return helpers
 
 
-# Git says W is outside a work tree, asked first when W has no index or later when checkpoint gave no usable answer:
-# `rev-parse --is-inside-work-tree` gave "false", or exited non-zero with "not a git repository" in stderr. Any
-# other git failure is _Unusable.
-class _OutsideGit(Exception):
-    pass
+globals().update(_load_helpers())
 
 
 def preflight_lookup(worktree: str, files: list[str], run: _Runner, indexed: bool,
@@ -112,103 +112,3 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner, indexed: boo
     except _Unusable as reason:
         return 3, f"preflight-lookup: index unusable at {worktree}: {reason}\n{fallback}"
     return 0, "".join(f"{line}\n" for line in lines)
-
-
-def _output(argv: list[str], run: _Runner) -> str:
-    rc, out, err = run(argv)
-    if rc != 0:
-        first = err.splitlines()[0] if err else ""
-        raise _Unusable(f"codegraph {argv[1]} exited {rc}: {first}")
-    return out
-
-
-def _json(argv: list[str], run: _Runner) -> dict:
-    out = _output(argv, run)
-    try:
-        return json.loads(out)
-    except json.JSONDecodeError:
-        raise _Unusable(f"codegraph {argv[1]} gave no JSON") from None
-
-
-def _check_checkpoint(worktree: str, run: _Runner) -> None:
-    # Checkpoint exits 0 when fresh and 3 when not, with JSON either way; any other answer is no answer.
-    rc, out, err = run(["codegraph", "checkpoint", "--json", worktree])
-    try:
-        checkpoint = json.loads(out) if rc in (0, 3) else None
-    except json.JSONDecodeError:
-        checkpoint = None
-    if checkpoint is None:
-        _check_git(worktree, run)
-        raise _Unusable("codegraph checkpoint gave no JSON" if rc in (0, 3)
-                        else f"codegraph checkpoint exited {rc}: {err.splitlines()[0] if err else ''}")
-    pending = checkpoint.get("pending") or 0
-    if pending > 0 or not checkpoint.get("fresh"):
-        raise _Unusable(f"not fresh: {pending} files pending" if pending > 0 else "not fresh")
-
-
-def _check_git(worktree: str, run: _Runner) -> None:
-    # Returns only when git says W is inside a work tree. Real git outside one: exit 128, "fatal: not a git
-    # repository (or any of the parent directories): .git"; other 128s (dubious ownership) are no answer.
-    rc, out, err = run(["git", "-C", worktree, "rev-parse", "--is-inside-work-tree"])
-    if (rc == 0 and out.strip() == "false") or (rc != 0 and "not a git repository" in err):
-        raise _OutsideGit
-    if rc != 0:
-        raise _Unusable(f"git rev-parse exited {rc}: {err.splitlines()[0] if err else ''}")
-    if out.strip() != "true":
-        raise _Unusable("git rev-parse gave no answer")
-
-
-def _check_status(worktree: str, run: _Runner) -> None:
-    status = _json(["codegraph", "status", "--json", worktree], run)
-    state, other = (status.get("index") or {}).get("state"), status.get("worktreeMismatch")
-    for bad, reason in ((not status.get("initialized"), "no index"),
-                        (status.get("rebuildInProgress"), "a rebuild is running"),
-                        (other, f"index belongs to another tree: {other}"),
-                        (state != "complete", f"index state {state}")):
-        if bad:
-            raise _Unusable(reason)
-
-
-def _file_block(worktree: str, path: str, run: _Runner) -> list[str]:
-    out = _output(["codegraph", "node", "-p", worktree, "--file", path, "--symbols-only"], run)
-    if out.startswith(_NOT_INDEXED):
-        return [f"== {path}", "  (not in the index)"]
-    rows = out.splitlines()
-    symbols = [m for m in map(_SYMBOL.match, rows) if m]
-    more = next(filter(None, map(_MORE.match, rows)), None)
-    if more or _CUT in rows:
-        raise _Unusable(f"incomplete: codegraph node cut the symbol list of {path} short ({len(symbols)} shown, "
-                        + (f"+{more['more']} more)" if more else "output truncated)"))
-    if not symbols:
-        return [f"== {path}", "  (no symbols)"]
-    lines = [f"== {path}"]
-    for m in symbols:
-        lines.append(f"  symbol {m['name']} {m['kind']} :{m['line']}")
-        lines += _callers(worktree, path, m["name"], run)
-        lines += _impact(worktree, path, m["name"], run)
-    return lines
-
-
-def _callers(worktree: str, path: str, name: str, run: _Runner) -> list[str]:
-    found = _json(["codegraph", "callers", "-p", worktree, "-j", "-f", path, name], run)
-    lines = [f"    caller {c['name']} {c['filePath']}:{c['startLine']}" for c in found.get("callers", [])]
-    if found.get("truncated"):
-        lines.append(f"    (callers truncated at {found.get('limit')})")
-    return lines or ["    (no callers)"]
-
-
-def _impact(worktree: str, path: str, name: str, run: _Runner) -> list[str]:
-    found = _json(["codegraph", "impact", "-p", worktree, "-j", "-f", path, name], run)
-    if found.get("truncated"):
-        raise _Unusable(f"incomplete: codegraph impact cut the impact of {name} in {path} short (truncated: true)")
-    # Affected entries carry no id, so the target itself is recognised by name, file and line.
-    targets = {(t["name"], t["filePath"], t["startLine"]) for t in found.get("targets", [])}
-    lines = [f"    impact {a['name']} {a['filePath']}:{a['startLine']}"
-             for a in found.get("affected", []) if (a["name"], a["filePath"], a["startLine"]) not in targets]
-    return lines or ["    (no impact)"]
-
-
-def _tests_block(worktree: str, files: list[str], run: _Runner) -> list[str]:
-    found = _json(["codegraph", "affected", "-p", worktree, "-j", *files], run)
-    return ["== tests", *([f"  test {p}" for p in found.get("affectedTests", [])]
-                          or ["  (no tests found by codegraph affected)"])]
