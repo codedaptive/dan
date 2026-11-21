@@ -1,4 +1,4 @@
-"""dir_paths: the paths zone-tool test-one's DIR names (D526; moved unchanged from cmd_test_one).
+"""dir_paths: the paths zone-tool test-one's DIR names (D526; zone/zone_tool/cmd_test_one.py calls it).
 
 A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means the lane's owned paths: each
 colon-separated entry of CODETEAM_OWNS, glob-expanded from the root. Any other DIR is itself.

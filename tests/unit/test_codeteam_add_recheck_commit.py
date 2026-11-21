@@ -7,16 +7,15 @@ import pytest
 from codeteam_add_recheck_commit import add_recheck_commit
 
 
-def test_appends_a_new_commit_to_the_named_finding_only():
-    items = [{"id": "f#1", "Ms": ["old"]}, {"id": "f#2", "Ms": ["other"]}]
-    assert add_recheck_commit(items, "f#2", "new") is True
-    assert items == [{"id": "f#1", "Ms": ["old"]}, {"id": "f#2", "Ms": ["other", "new"]}]
-
-
-def test_a_commit_already_there_changes_nothing():
-    items = [{"id": "f#1", "Ms": ["old", "new"]}]
-    assert add_recheck_commit(items, "f#1", "new") is False
-    assert items == [{"id": "f#1", "Ms": ["old", "new"]}]
+@pytest.mark.parametrize("items,finding,changed,expected", [
+    pytest.param([{"id": "f#1", "Ms": ["old"]}, {"id": "f#2", "Ms": ["other"]}], "f#2", True,
+                 [{"id": "f#1", "Ms": ["old"]}, {"id": "f#2", "Ms": ["other", "new"]}], id="append"),
+    pytest.param([{"id": "f#1", "Ms": ["old", "new"]}], "f#1", False,
+                 [{"id": "f#1", "Ms": ["old", "new"]}], id="already-present"),
+])
+def test_add_recheck_commit(items, finding, changed, expected):
+    assert add_recheck_commit(items, finding, "new") is changed
+    assert items == expected
 
 
 def test_an_unknown_id_raises():

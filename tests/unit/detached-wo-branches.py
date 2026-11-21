@@ -29,43 +29,33 @@ def on_branch(d, name):
     return [f"worktree {d / 'wo' / name}", "HEAD 0123abcd", f"branch refs/heads/wo/z/{name}"]
 
 
-def test_an_open_record_whose_tree_is_detached_gives_its_branch():
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        records(d, "w1", "w2")
-        assert module.detached_wo_branches(d, ["worktree /repo", "branch refs/heads/main", *detached(d, "w1"),
-                                               *on_branch(d, "w2")]) == {"wo/z/w1"}
-
-
-def test_a_landed_or_retired_work_order_gives_nothing():
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        records(d, "w1", "w2")
-        (d / "w1.landed.json").write_text("{}")
-        (d / "w2.retired.json").write_text("{}")
-        assert module.detached_wo_branches(d, [*detached(d, "w1"), *detached(d, "w2")]) == set()
-
-
-def test_a_landed_record_is_not_read_as_an_open_one():
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        (d / "w1.landed.json").write_text(json.dumps({"tree": str(d / "wo" / "w1"), "branch": "wo/z/w1"}))
-        assert module.detached_wo_branches(d, detached(d, "w1")) == set()
-
-
-def test_an_unreadable_record_is_skipped():
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        records(d, "w1")
-        (d / "w2.json").write_text("not json")
-        assert module.detached_wo_branches(d, [*detached(d, "w1"), *detached(d, "w2")]) == {"wo/z/w1"}
-
-
-def test_a_detached_tree_no_record_names_gives_nothing():
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        records(d, "w1")
-        assert module.detached_wo_branches(d, ["worktree /elsewhere/itest", "HEAD 0123abcd", "detached"]) == set()
+def test_detached_wo_branches():
+    rows = [
+        ("open-detached", ("w1", "w2"), "open", {"wo/z/w1"}),
+        ("landed-retired", ("w1", "w2"), "landed-retired", set()),
+        ("landed-record", (), "landed-record", set()),
+        ("unreadable", ("w1",), "unreadable", {"wo/z/w1"}),
+        ("other-tree", ("w1",), "other-tree", set()),
+    ]
+    for case, open_names, scenario, expected in rows:
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            records(d, *open_names)
+            if scenario == "open":
+                lines = ["worktree /repo", "branch refs/heads/main", *detached(d, "w1"), *on_branch(d, "w2")]
+            elif scenario == "landed-retired":
+                (d / "w1.landed.json").write_text("{}")
+                (d / "w2.retired.json").write_text("{}")
+                lines = [*detached(d, "w1"), *detached(d, "w2")]
+            elif scenario == "landed-record":
+                (d / "w1.landed.json").write_text(json.dumps({"tree": str(d / "wo" / "w1"), "branch": "wo/z/w1"}))
+                lines = detached(d, "w1")
+            elif scenario == "unreadable":
+                (d / "w2.json").write_text("not json")
+                lines = [*detached(d, "w1"), *detached(d, "w2")]
+            else:
+                lines = ["worktree /elsewhere/itest", "HEAD 0123abcd", "detached"]
+            assert module.detached_wo_branches(d, lines) == expected, case
 
 
 if __name__ == "__main__":

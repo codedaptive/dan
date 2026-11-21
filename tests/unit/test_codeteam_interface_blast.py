@@ -4,39 +4,35 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_interface_blast import interface_blast
 
 
-def test_command_and_timeout():
-    run = Mock(return_value=SimpleNamespace(stdout='{"seeds": []}', stderr=""))
-    interface_blast("cg", "/tree", "base123", 42, run=run)
-    run.assert_called_once_with(["cg", "blast", "-b", "base123", "-f", "json", "-p", "/tree"], 42)
-
-
-def test_good_answer_is_parsed():
-    run = Mock(return_value=SimpleNamespace(stdout='{"seeds": [{"name": "own"}]}', stderr=""))
-    assert interface_blast("cg", "/tree", "base", 42, run=run) == ({"seeds": [{"name": "own"}]}, None)
-
-
-def test_timeout():
-    run = Mock(side_effect=subprocess.TimeoutExpired("cg", 42))
-    assert interface_blast("cg", "/tree", "base", 42, run=run) == ({}, "codegraph blast timed out")
-
-
-def test_no_answer_uses_stderr():
-    run = Mock(return_value=SimpleNamespace(stdout="bad json", stderr="  no index  \n"))
-    assert interface_blast("cg", "/tree", "base", 42, run=run) == (
-        {}, "codegraph blast gave no answer (no index?): no index")
-
-
-def test_no_answer_falls_back_to_stdout():
-    run = Mock(return_value=SimpleNamespace(stdout="  not json \n", stderr=""))
-    assert interface_blast("cg", "/tree", "base", 42, run=run) == (
-        {}, "codegraph blast gave no answer (no index?): not json")
-
-
-def test_no_answer_uses_last_200_characters():
-    run = Mock(return_value=SimpleNamespace(stdout="invalid", stderr="discard" + "x" * 200))
-    assert interface_blast("cg", "/tree", "base", 42, run=run) == (
-        {}, "codegraph blast gave no answer (no index?): " + "x" * 200)
+@pytest.mark.parametrize("base,response,expected,detail,check_command", [
+    pytest.param("base123", SimpleNamespace(stdout='{"seeds": []}', stderr=""), None, None, True, id="command"),
+    pytest.param("base", SimpleNamespace(stdout='{"seeds": [{"name": "own"}]}', stderr=""),
+                 {"seeds": [{"name": "own"}]}, None, False, id="parsed"),
+    pytest.param("base", subprocess.TimeoutExpired("cg", 42), {}, "codegraph blast timed out", False, id="timeout"),
+    pytest.param("base", SimpleNamespace(stdout="bad json", stderr="  no index  \n"), {}, "no index", False, id="stderr"),
+    pytest.param("base", SimpleNamespace(stdout="  not json \n", stderr=""), {}, "not json", False, id="stdout"),
+    pytest.param("base", SimpleNamespace(stdout="invalid", stderr="discard" + "x" * 200),
+                 {}, "x" * 200, False, id="tail"),
+])
+def test_interface_blast(base, response, expected, detail, check_command):
+    run = Mock(side_effect=response) if isinstance(response, Exception) else Mock(return_value=response)
+    data, error = interface_blast("cg", "/tree", base, 42, run=run)
+    if check_command:
+        run.assert_called_once_with(["cg", "blast", "-b", "base123", "-f", "json", "-p", "/tree"], 42)
+    else:
+        assert data == expected
+        if detail is None:
+            assert error is None
+        else:
+            assert detail in error
+            if not isinstance(response, Exception):
+                assert "codegraph blast gave no answer" in error
+                assert "(no index?)" in error
+            if len(detail) == 200:
+                assert "discard" not in error

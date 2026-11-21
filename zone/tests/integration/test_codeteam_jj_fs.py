@@ -208,19 +208,28 @@ def test_write_config_writes_expected_toml_without_jj(jj, tmp_path, monkeypatch)
     }
 
 
-def test_write_config_rejects_empty_base(jj, tmp_path):
+@pytest.mark.parametrize("base,error,match", [
+    pytest.param({"base_bookmark": ""}, ValueError, "base bookmark", id="empty"),
+    pytest.param({}, TypeError, "base_bookmark", id="missing"),
+])
+def test_write_config_invalid_base(jj, tmp_path, base, error, match):
     path = tmp_path / "written.toml"
-    with pytest.raises(ValueError, match="base bookmark"):
-        jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="")
+    with pytest.raises(error, match=match):
+        jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", **base)
     assert not path.exists()
 
 
-def test_write_config_requires_base(jj, tmp_path):
-    with pytest.raises(TypeError, match="base_bookmark"):
-        jj.write_config(tmp_path / "written.toml", user_name="Alice", user_email="alice@example.invalid")
-
-
-def test_write_config_new_text_is_idempotent(jj, tmp_path):
+@pytest.mark.parametrize("old_text", [
+    pytest.param(None, id="new"),
+    pytest.param(
+        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
+        '[snapshot]\nauto-update-stale = true\n\n'
+        '[merge-tools.union]\nprogram = "sh"\n'
+        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
+        'merge-tool-edits-conflict-markers = false\n', id="old-text",
+    ),
+])
+def test_write_config_idempotent(jj, tmp_path, old_text):
     path = tmp_path / "written.toml"
     expected = (
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
@@ -231,31 +240,8 @@ def test_write_config_new_text_is_idempotent(jj, tmp_path):
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
     )
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
-    assert path.read_text() == expected
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
-    assert path.read_text() == expected
-
-
-def test_write_config_rewrites_old_text_once(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    old_text = (
-        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\n\n'
-        '[merge-tools.union]\nprogram = "sh"\n'
-        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-        'merge-tool-edits-conflict-markers = false\n'
-    )
-    expected = (
-        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\n\n'
-        '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
-        '[merge-tools.union]\nprogram = "sh"\n'
-        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-        'merge-tool-edits-conflict-markers = false\n'
-    )
-    path.write_text(old_text)
+    if old_text is not None:
+        path.write_text(old_text)
     assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
     assert path.read_text() == expected
     assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
@@ -277,64 +263,26 @@ def test_write_config_escapes_name_and_globs(jj, tmp_path):
     assert parsed["snapshot"] == {"auto-update-stale": True, "auto-track": 'glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d"'}
 
 
-def test_squash_out_missing_record(jj, tmp_path, public_call_events):
+@pytest.mark.parametrize("zone,filename,record,origin,change,output,expected", [
+    pytest.param("zone-a", "zone-a", None, "origin", None, "", None, id="missing-record"),
+    pytest.param("zone-a", "zone-a", " \n\t", "origin", None, "", None, id="blank-record"),
+    pytest.param("zone-a", "zone-a", "  wuoxstorfull \n", "origin", "wuoxstorfull", "c0ffee current\n", "wuoxstorfull", id="outstanding"),
+    pytest.param("zone-a", "zone-a", "wuoxstorfull\n", "origin", "wuoxstorfull", "", None, id="stale-empty"),
+    pytest.param("zone-a", "zone-a", "wuoxstorfull\n", "origin", "wuoxstorfull", " \n\t", None, id="stale-blank"),
+    pytest.param("zone/zone-a", "zone%2Fzone-a", "recordedchange\n", "base", "recordedchange", "c0ffee current\n", "recordedchange", id="quoted-zone"),
+])
+def test_squash_out_record(jj, tmp_path, public_call_events, zone, filename, record, origin, change, output, expected):
     (tmp_path / ".jj").mkdir()
+    if record is not None:
+        (tmp_path / ".jj" / f"codeteam-squash-{filename}").write_text(record)
     folder = tmp_path / "zone"
-    result = jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
-    assert result is None
-    assert public_call_events == [jj_event(folder, "--version")]
-
-
-def test_squash_out_blank_record(jj, tmp_path, public_call_events):
-    (tmp_path / ".jj").mkdir()
-    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text(" \n\t")
-    folder = tmp_path / "zone"
-    result = jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
-    assert result is None
-    assert public_call_events == [jj_event(folder, "--version")]
-
-
-def test_squash_out_returns_recorded_id_when_outstanding(jj, tmp_path, public_call_events):
-    (tmp_path / ".jj").mkdir()
-    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("  wuoxstorfull \n")
-    folder = tmp_path / "zone"
-    fake = FakeRunner(events=public_call_events, responses={
-        place_read("wuoxstorfull", "origin"): (0, "c0ffee current\n", ""),
-    })
-    assert jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake) == "wuoxstorfull"
-    assert public_call_events == [
-        jj_event(folder, "--version"),
-        jj_event(folder, *place_read("wuoxstorfull", "origin")),
-    ]
-
-
-@pytest.mark.parametrize("output", ["", " \n\t"])
-def test_squash_out_stale_record(jj, tmp_path, public_call_events, output):
-    (tmp_path / ".jj").mkdir()
-    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("wuoxstorfull\n")
-    folder = tmp_path / "zone"
-    fake = FakeRunner(events=public_call_events, responses={
-        place_read("wuoxstorfull", "origin"): (0, output, ""),
-    })
-    assert jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake) is None
-    assert public_call_events == [
-        jj_event(folder, "--version"),
-        jj_event(folder, *place_read("wuoxstorfull", "origin")),
-    ]
-
-
-def test_squash_out_quotes_zone_path(jj, tmp_path, public_call_events):
-    (tmp_path / ".jj").mkdir()
-    (tmp_path / ".jj" / "codeteam-squash-zone%2Fzone-a").write_text("recordedchange\n")
-    folder = tmp_path / "zone"
-    fake = FakeRunner(events=public_call_events, responses={
-        place_read("recordedchange", "base"): (0, "c0ffee current\n", ""),
-    })
-    assert jj.squash_out(tmp_path, folder, "base", "zone/zone-a", config=tmp_path / "settings.toml", run=fake) == "recordedchange"
-    assert public_call_events == [
-        jj_event(folder, "--version"),
-        jj_event(folder, *place_read("recordedchange", "base")),
-    ]
+    responses = {place_read(change, origin): (0, output, "")} if change else {}
+    fake = FakeRunner(events=public_call_events, responses=responses)
+    assert jj.squash_out(tmp_path, folder, origin, zone, config=tmp_path / "settings.toml", run=fake) == expected
+    events = [jj_event(folder, "--version")]
+    if change:
+        events.append(jj_event(folder, *place_read(change, origin)))
+    assert public_call_events == events
 
 
 @pytest.mark.parametrize("origin,zone,repo_case,message", [

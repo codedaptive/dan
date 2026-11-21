@@ -69,22 +69,14 @@ def test_held_lock_skips_clone_without_blocking(repositories, monkeypatch):
         flock(holder, fcntl.LOCK_UN)
 
 
-def test_missing_itest_skips_clone(tmp_path):
+@pytest.mark.parametrize("land_exists", [True, False], ids=["missing-itest", "missing-land"])
+def test_missing_source_skips_clone(tmp_path, land_exists):
     root = tmp_path / "team"
-    (root / "land").mkdir(parents=True)
+    (root / "land" if land_exists else root).mkdir(parents=True)
     dest = tmp_path / "dest"
     clone = Mock()
     assert warm_itest(root, dest, clone) is False
     clone.assert_not_called()
-    assert not dest.exists()
-
-
-def test_missing_land_folder_is_not_created(tmp_path):
-    root = tmp_path / "team"
-    root.mkdir()
-    dest = tmp_path / "dest"
-    clone = Mock()
-    assert warm_itest(root, dest, clone) is False
-    clone.assert_not_called()
-    assert not (root / "land").exists()
+    if not land_exists:
+        assert not (root / "land").exists()
     assert not dest.exists()

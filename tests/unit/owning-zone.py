@@ -12,22 +12,17 @@ def in_scope(path, entry):
     return entry in ("", ".") or path == entry or path.startswith(entry + "/") or fnmatch.fnmatchcase(path, entry)
 
 
-def test_longest_and_glob_owner():
-    zones = {"whole": ["."], "tests": ["tests"], "pipeline": ["tests/unit/land-*.py"]}
-    assert owning_zone(zones, "tests/unit/land-a.py", in_scope) == "pipeline"
-
-
-def test_first_wins_ties():
-    assert owning_zone({"first": ["tests"], "second": ["tests"]}, "tests/a.py", in_scope) == "first"
-
-
-def test_dot_and_empty_count_zero():
-    assert owning_zone({"first": [""], "second": ["."]}, "x", in_scope) == "first"
-    assert owning_zone({"first": ["."], "second": ["x"]}, "x/a", in_scope) == "second"
-
-
-def test_no_owner():
-    assert owning_zone({"a": ["a"]}, "b/x", in_scope) is None
+def test_owning_zone():
+    rows = [
+        ("glob", {"whole": ["."], "tests": ["tests"], "pipeline": ["tests/unit/land-*.py"]},
+         "tests/unit/land-a.py", "pipeline"),
+        ("tie", {"first": ["tests"], "second": ["tests"]}, "tests/a.py", "first"),
+        ("dot-empty", {"first": [""], "second": ["."]}, "x", "first"),
+        ("longer", {"first": ["."], "second": ["x"]}, "x/a", "second"),
+        ("no-owner", {"a": ["a"]}, "b/x", None),
+    ]
+    for case, zones, path, expected in rows:
+        assert owning_zone(zones, path, in_scope) == expected, case
 
 
 failed = 0

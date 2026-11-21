@@ -1,6 +1,6 @@
 """A test-one run's own TMPDIR: a fresh folder under the caller's (else the system's), removed when the run ends.
 
-`zone-tool test-one` runs its pytest and .sh children inside it. Side-by-side runs sharing one TMPDIR would share
+`zone-tool test-one` (zone/zone_tool/cmd_test_one.py) runs its pytest and .sh children inside it. Side-by-side runs sharing one TMPDIR would share
 pytest's $TMPDIR/pytest-of-<user>/pytest-current, and one run's cleanup would remove that folder while another run
 still writes in it. With a folder per run, each pytest keeps its own pytest-of-<user> tree.
 A build run outside test-one keeps the caller's TMPDIR, since daemons a build starts (sccache) and SwiftPM's

@@ -2,7 +2,7 @@
 
 It may when, after the FAIL and in the same groups, a passing run of the failing tests (a filter, or a narrower DIR
 the failure named) or a whole pass of a wider DIR is recorded, or when every test file the failure named (its
-failing_files and last lines) is deleted. zone-tool's guard_run refuses the rerun otherwise; its record_hit never
+failing_files and last lines) is deleted. zone-tool's guard_run (zone/zone_tool/guard_run.py) refuses the rerun otherwise; its record_hit (record_hit.py) never
 answers an unlocked rerun from the FAIL.
 """
 import datetime as dt
@@ -33,7 +33,7 @@ def _unlocks(r2: dict, d: str, named: set[str], since: dt.datetime, groups: tupl
 
 def lane_whole_unlocked(root: Path, key: str, d: str, rec: dict, key_parts: Callable, key_groups: Callable) -> bool:
     """Whether a whole run of key (DIR d) may follow its FAIL record rec, judged from the records under root.
-    key_parts and key_groups are zone-tool's readers of a key's (kind, DIR, filters) and its group words."""
+    key_parts and key_groups are zone-tool's (zone/zone_tool/_key_parts.py, _key_groups.py) readers of a key's (kind, DIR, filters) and its group words."""
     tail = rec.get("tail") or []
     if lane_failures_gone(tail, rec.get("failing_files") or [], root):
         return True

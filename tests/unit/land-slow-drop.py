@@ -14,25 +14,18 @@ def entry(ident, state="open", zone="cli"):
     return {"id": ident, "zone": zone, "state": state, "closed": None, "closed_by": None}
 
 
-def test_drops_the_open_entry_and_leaves_the_rest():
-    items = [entry("slow#1"), entry("slow#2", zone="forge")]
-    assert drop_slow(items, "slow#1", "measured lock waits", "Orc-Tessera", "NOW") == [
-        {"id": "slow#1", "zone": "cli", "state": "dropped", "closed": "NOW", "closed_by": None,
-         "reason": "measured lock waits", "dropped_by": "Orc-Tessera"},
-        entry("slow#2", zone="forge")]
-
-
-def test_unknown_id_is_none():
-    assert drop_slow([entry("slow#1")], "slow#9", "r", "S", "NOW") is None
-
-
-def test_closed_or_dropped_id_is_none():
-    for state in ("closed", "dropped"):
-        assert drop_slow([entry("slow#1", state=state)], "slow#1", "r", "S", "NOW") is None, state
-
-
-def test_empty_list_is_none():
-    assert drop_slow([], "slow#1", "r", "S", "NOW") is None
+def test_drop_slow():
+    rows = [
+        ("open", [entry("slow#1"), entry("slow#2", zone="forge")], "slow#1", "measured lock waits", "Orc-Tessera",
+         [{"id": "slow#1", "zone": "cli", "state": "dropped", "closed": "NOW", "closed_by": None,
+           "reason": "measured lock waits", "dropped_by": "Orc-Tessera"}, entry("slow#2", zone="forge")]),
+        ("unknown", [entry("slow#1")], "slow#9", "r", "S", None),
+        ("closed", [entry("slow#1", state="closed")], "slow#1", "r", "S", None),
+        ("dropped", [entry("slow#1", state="dropped")], "slow#1", "r", "S", None),
+        ("empty", [], "slow#1", "r", "S", None),
+    ]
+    for case, items, ident, reason, dropper, expected in rows:
+        assert drop_slow(items, ident, reason, dropper, "NOW") == expected, case
 
 
 if __name__ == "__main__":

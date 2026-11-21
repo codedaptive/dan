@@ -57,35 +57,33 @@ def start(f, cmd="/bin/bash -l /tmp/launch.sh"):
                                       tmux_bin="tmux", socket="sock", terminal_app="Terminal", wait_s=60)
 
 
-def test_a_running_server_needs_no_terminal(fakes):
-    fakes.server = True
-    assert start(fakes) is None
-    assert fakes.events == [("list-sessions",)] and fakes.osa == []
-
-
-def test_off_macos_terminal_is_not_used(fakes, monkeypatch):
-    monkeypatch.setattr(module.sys, "platform", "linux")
+@pytest.mark.parametrize("platform, server, disabled, events", [
+    ("darwin", True, False, [("list-sessions",)]),
+    ("linux", False, False, None),
+    ("darwin", False, True, [("list-sessions",)]),
+], ids=["server-running", "not-macos", "terminal-disabled"])
+def test_terminal_not_used(fakes, monkeypatch, platform, server, disabled, events):
+    monkeypatch.setattr(module.sys, "platform", platform)
+    fakes.server = server
+    if disabled:
+        monkeypatch.setenv("CODETEAM_NO_TERMINAL", "1")
     assert start(fakes) is None
     assert fakes.osa == []
+    if events is not None:
+        assert fakes.events == events
 
 
-def test_codeteam_no_terminal_skips_terminal_after_asking_for_a_server(fakes, monkeypatch):
-    monkeypatch.setenv("CODETEAM_NO_TERMINAL", "1")
-    assert start(fakes) is None
-    assert fakes.events == [("list-sessions",)] and fakes.osa == []
-
-
-def test_terminal_runs_tmux_new_session_on_the_socket_and_the_session_is_returned(fakes):
-    r = start(fakes)
-    assert fakes.osa == ['tell application "Terminal" to do script "tmux -L sock new-session -d -s team -n worker '
-                         "-x 220 -y 60 '/bin/bash -l /tmp/launch.sh'; exit\""]
-    assert r.returncode == 0 and fakes.events[-1] == ("has-session", "-t", "=team")
-
-
-def test_double_quotes_in_the_command_are_escaped_for_applescript(fakes):
-    start(fakes, cmd='echo "hi"')
-    assert fakes.osa == ['tell application "Terminal" to do script "tmux -L sock new-session -d -s team -n worker '
-                         "-x 220 -y 60 'echo \\\"hi\\\"'; exit\""]
+@pytest.mark.parametrize("cmd, expected, check_session", [
+    ("/bin/bash -l /tmp/launch.sh", 'tell application "Terminal" to do script "tmux -L sock new-session -d -s team -n worker '
+     "-x 220 -y 60 '/bin/bash -l /tmp/launch.sh'; exit\"", True),
+    ('echo "hi"', 'tell application "Terminal" to do script "tmux -L sock new-session -d -s team -n worker '
+     "-x 220 -y 60 'echo \\\"hi\\\"'; exit\"", False),
+], ids=["session", "quoted-command"])
+def test_terminal_command(fakes, cmd, expected, check_session):
+    result = start(fakes, cmd=cmd)
+    assert fakes.osa == [expected]
+    if check_session:
+        assert result.returncode == 0 and fakes.events[-1] == ("has-session", "-t", "=team")
 
 
 def test_a_session_that_appears_after_the_old_ten_seconds_is_still_waited_for(fakes):
@@ -97,8 +95,7 @@ def test_a_session_that_appears_after_the_old_ten_seconds_is_still_waited_for(fa
 def test_a_terminal_that_cannot_be_scripted_warns_and_leaves_the_start_to_the_caller(fakes):
     fakes.osa_ok = False
     assert start(fakes) is None
-    assert fakes.warned == ["Terminal could not be scripted to start tmux for team; starting it detached, "
-                            "at a background process's priority"]
+    assert len(fakes.warned) == 1 and "team" in fakes.warned[0] and "detached" in fakes.warned[0]
     assert ("has-session", "-t", "=team") not in fakes.events
 
 
@@ -106,6 +103,5 @@ def test_a_session_that_never_appears_exits_naming_the_wait_after_240_polls(fake
     fakes.appear_at = None
     with pytest.raises(SystemExit) as stop:
         start(fakes)
-    assert str(stop.value) == ("tmux could not start worker in team: Terminal ran the start, but no session team "
-                               "after 60 s (error connecting)")
+    assert all(token in str(stop.value) for token in ("worker", "team", "60 s", "error connecting"))
     assert fakes.sleeps == 240

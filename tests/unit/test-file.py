@@ -7,35 +7,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_test_file import TEST_MARKS, is_test_file
 
 
-def test_named_folders():
-    for path in ("crates/tessera/tests/resolve/x.rs", "tests/unit/land-x.py",
-                 "packages/kits/K/Tests/KTests/FooTests.swift", "a/__tests__/foo.js", "a/test/foo.rb"):
-        assert is_test_file(path), path
-
-
-def test_filename_patterns():
-    for path in ("a/b/foo_test.go", "a/foo_tests.py", "a/FooTests.swift", "a/test_thing.py"):
-        assert is_test_file(path), path
-
-
-def test_non_test_names():
-    for path in ("src/contest.rs", "src/testing.rs", "crates/a/src/lib.rs", "src/tests", "src/test.txt"):
-        assert not is_test_file(path), path
-
-
-def test_rust_out_of_line_test_module():
-    for path in ("rust/src/tests.rs", "crates/x/src/foo/tests.rs"):
-        assert is_test_file(path), path
-
-
-def test_rust_names_that_only_contain_tests():
-    for path in ("rust/src/attests.rs", "rust/src/tests_util.rs", "rust/src/lib.rs"):
-        assert not is_test_file(path), path
-
-
-def test_configured_glob():
-    assert is_test_file("spec/x.rb", ["spec/**"])
-    assert not is_test_file("other/x.rb", ["spec/**"])
+def test_is_test_file():
+    rows = [
+        *((path, (), True) for path in (
+            "crates/tessera/tests/resolve/x.rs", "tests/unit/land-x.py",
+            "packages/kits/K/Tests/KTests/FooTests.swift", "a/__tests__/foo.js", "a/test/foo.rb",
+            "a/b/foo_test.go", "a/foo_tests.py", "a/FooTests.swift", "a/test_thing.py",
+            "rust/src/tests.rs", "crates/x/src/foo/tests.rs")),
+        *((path, (), False) for path in (
+            "src/contest.rs", "src/testing.rs", "crates/a/src/lib.rs", "src/tests", "src/test.txt",
+            "rust/src/attests.rs", "rust/src/tests_util.rs", "rust/src/lib.rs")),
+        ("spec/x.rb", ["spec/**"], True),
+        ("other/x.rb", ["spec/**"], False),
+    ]
+    for path, patterns, expected in rows:
+        result = is_test_file(path, patterns) if patterns else is_test_file(path)
+        assert result is expected, path
 
 
 def test_legacy_marks():

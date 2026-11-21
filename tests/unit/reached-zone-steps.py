@@ -15,18 +15,16 @@ def rits(zone):
     return [(f"rit {zone}", f"select {zone}")]
 
 
-def test_without_selector_all_zits():
-    assert reached_zone_steps(["b", "a", "c"], {"a"}, None, zit, rits) == [
-        ("zit b", "test b"), ("zit a", "test a"), ("zit c", "test c")]
-
-
-def test_with_selector_changed_zits_and_other_rits():
-    assert reached_zone_steps(["b", "a", "c"], {"a", "outside"}, "rit_", zit, rits) == [
-        ("rit b", "select b"), ("zit a", "test a"), ("rit c", "select c")]
-
-
-def test_empty_steps_are_not_replaced():
-    assert reached_zone_steps(["b", "a"], {"a"}, "rit_", zit, lambda zone: []) == [("zit a", "test a")]
+def test_reached_zone_steps():
+    rows = [
+        ("no-selector", ["b", "a", "c"], {"a"}, None, rits,
+         [("zit b", "test b"), ("zit a", "test a"), ("zit c", "test c")]),
+        ("selector", ["b", "a", "c"], {"a", "outside"}, "rit_", rits,
+         [("rit b", "select b"), ("zit a", "test a"), ("rit c", "select c")]),
+        ("empty-rits", ["b", "a"], {"a"}, "rit_", lambda zone: [], [("zit a", "test a")]),
+    ]
+    for case, zones, changed, selector, rits_for, expected in rows:
+        assert reached_zone_steps(zones, changed, selector, zit, rits_for) == expected, case
 
 
 failed = 0

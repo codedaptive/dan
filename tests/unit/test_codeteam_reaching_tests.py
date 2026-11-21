@@ -36,48 +36,21 @@ def repo(tmp_path):
     return tmp_path
 
 
-def test_unnamed_test_in_tests_folder_runs_only_always_run_scripts(repo):
-    assert reaching_tests(repo, "tests/integration", ["tests/runtime/test_x.py"], (".md",)) == [
-        "tests/integration/unnamed.py"
-    ]
-
-
-def test_unnamed_test_suffix_outside_test_folder_runs_only_always_run_scripts(repo):
-    assert reaching_tests(repo, "tests/integration", ["lib/foo_test.py"], (".md",)) == [
-        "tests/integration/unnamed.py"
-    ]
-
-
-@pytest.mark.parametrize("path", [
-    "pkg/Tests/check.swift",
-    "pkg/__tests__/check.js",
-    "pkg/test/check.js",
-    "pkg/foo_tests.js",
-    "pkg/FooTests.swift",
-    "pkg/test_standalone.py",
-])
-def test_other_default_test_patterns_run_only_always_run_scripts(repo, path):
-    assert reaching_tests(repo, "tests/integration", [path], (".md",)) == [
-        "tests/integration/unnamed.py"
-    ]
-
-
-def test_unnamed_non_test_still_runs_whole_folder(repo):
-    assert reaching_tests(repo, "tests/integration", ["data/unreferenced.bin"], (".md",)) is None
-
-
-def test_unnamed_test_and_named_library_select_reaching_and_always_run_scripts(repo):
-    assert reaching_tests(repo, "tests/integration", ["tests/runtime/test_x.py", "lib/target.py"], (".md",)) == [
-        "tests/integration/named.py",
-        "tests/integration/unnamed.py",
-    ]
-
-
-def test_unnamed_test_and_unnamed_non_test_still_run_whole_folder(repo):
-    assert reaching_tests(repo, "tests/integration", ["tests/runtime/test_x.py", "data/unreferenced.bin"],
-                          (".md",)) is None
-
-
-@pytest.mark.parametrize("path", ["tests/integration/conftest.py", "tests/integration/helpers/helper.py"])
-def test_non_script_inside_integration_folder_still_runs_whole_folder(repo, path):
-    assert reaching_tests(repo, "tests/integration", [path], (".md",)) is None
+@pytest.mark.parametrize("changed, expected", [
+    (["tests/runtime/test_x.py"], ["tests/integration/unnamed.py"]),
+    (["lib/foo_test.py"], ["tests/integration/unnamed.py"]),
+    (["pkg/Tests/check.swift"], ["tests/integration/unnamed.py"]),
+    (["pkg/__tests__/check.js"], ["tests/integration/unnamed.py"]),
+    (["pkg/test/check.js"], ["tests/integration/unnamed.py"]),
+    (["pkg/foo_tests.js"], ["tests/integration/unnamed.py"]),
+    (["pkg/FooTests.swift"], ["tests/integration/unnamed.py"]),
+    (["pkg/test_standalone.py"], ["tests/integration/unnamed.py"]),
+    (["data/unreferenced.bin"], None),
+    (["tests/runtime/test_x.py", "lib/target.py"], ["tests/integration/named.py", "tests/integration/unnamed.py"]),
+    (["tests/runtime/test_x.py", "data/unreferenced.bin"], None),
+    (["tests/integration/conftest.py"], None),
+    (["tests/integration/helpers/helper.py"], None),
+], ids=["tests-folder", "suffix", "swift-folder", "dunder-tests", "test-folder", "tests-suffix", "swift-suffix",
+        "standalone", "non-test", "named-library", "test-and-nontest", "conftest", "helper"])
+def test_reaching_tests(repo, changed, expected):
+    assert reaching_tests(repo, "tests/integration", changed, (".md",)) == expected

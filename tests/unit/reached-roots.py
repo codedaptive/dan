@@ -7,38 +7,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_reached_roots import doc_entries, reached_roots
 
 
-def test_order_and_dependencies():
-    scopes = {"b": ["b", "a"], "a": ["a"], "c": ["c"]}
-    assert reached_roots(["b", "c", "a"], ["a/src/lib.rs"], scopes.get) == ["b", "a"]
-
-
-def test_none_dot_and_empty_are_whole_tree():
-    scopes = {"none": None, "dot": ["."], "empty": [""], "other": ["other"]}
-    assert reached_roots(["none", "dot", "empty", "other"], ["some/file"], scopes.get) == ["none", "dot", "empty"]
-
-
-def test_exclusions():
-    scope = lambda root: ["kit!rust!generated"]
-    assert reached_roots(["kit"], ["kit/src/a.swift"], scope) == ["kit"]
-    for path in ("kit/rust", "kit/rust/src/lib.rs", "kit/generated/a", "kitten/a"):
-        assert reached_roots(["kit"], [path], scope) == [], path
-
-
-def test_globs():
-    assert reached_roots(["x", "y"], ["spec/a.rb"], lambda r: {"x": ["spec/**"], "y": ["tests/**"]}[r]) == ["x"]
-
-
-def test_no_files():
-    assert reached_roots(["all"], [], lambda r: None) == []
+def test_reached_roots():
+    rows = [
+        ("order", ["b", "c", "a"], ["a/src/lib.rs"], {"b": ["b", "a"], "a": ["a"], "c": ["c"]}, ["b", "a"]),
+        ("whole-tree", ["none", "dot", "empty", "other"], ["some/file"],
+         {"none": None, "dot": ["."], "empty": [""], "other": ["other"]}, ["none", "dot", "empty"]),
+        ("not-excluded", ["kit"], ["kit/src/a.swift"], {"kit": ["kit!rust!generated"]}, ["kit"]),
+        *((path, ["kit"], [path], {"kit": ["kit!rust!generated"]}, [])
+          for path in ("kit/rust", "kit/rust/src/lib.rs", "kit/generated/a", "kitten/a")),
+        ("glob", ["x", "y"], ["spec/a.rb"], {"x": ["spec/**"], "y": ["tests/**"]}, ["x"]),
+        ("no-files", ["all"], [], {"all": None}, []),
+    ]
+    for case, roots, files, scopes, expected in rows:
+        assert reached_roots(roots, files, scopes.get) == expected, case
 
 
 PACKAGES = {"app", "kit", "kit/rust"}   # folders holding a Package.swift or Cargo.toml (D509)
 
 
-def test_doc_entries_keep_the_root_and_non_packages():
-    entries = ["app!rust", "app/Sources/App", "docs/engineering", "kit", "scripts"]
-    assert doc_entries("app", entries, PACKAGES.__contains__) == [
-        "app!rust", "app/Sources/App", "docs/engineering", "scripts"]
+def test_doc_entries():
+    rows = [
+        ("non-packages", "app", ["app!rust", "app/Sources/App", "docs/engineering", "kit", "scripts"],
+         ["app!rust", "app/Sources/App", "docs/engineering", "scripts"]),
+        ("whole-tree", "tools", None, None),
+    ]
+    for case, root, entries, expected in rows:
+        assert doc_entries(root, entries, PACKAGES.__contains__) == expected, case
 
 
 def test_a_dependency_document_reaches_no_dependent():
@@ -50,10 +44,6 @@ def test_a_dependency_document_reaches_no_dependent():
 def test_a_document_in_a_folder_read_by_path_still_reaches():
     scope = lambda root: doc_entries(root, ["app", "docs/engineering"], PACKAGES.__contains__)
     assert reached_roots(["app"], ["docs/engineering/COOKBOOK.md"], scope) == ["app"]
-
-
-def test_doc_entries_whole_tree_stays_whole():
-    assert doc_entries("tools", None, PACKAGES.__contains__) is None
 
 
 failed = 0

@@ -13,85 +13,38 @@ from lane_own_owns import lane_own_owns  # noqa: E402
 FALLBACK = [" /packages/libs/Old/ ", " / ", "", " docs/extra/ "]
 
 
-def write_team(path, value):
-    path.write_text(json.dumps(value), encoding="utf-8")
-
-
-def test_owns_list_is_normalized_and_stringified(path):
-    write_team(path, {"lanes": {"AKit": {"owns": [" /packages/libs/New/ ", " / ", "", 42, True]}}})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/New", "42", "True")
-
-
-def test_null_owns_is_empty(path):
-    write_team(path, {"lanes": {"AKit": {"owns": None}}})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ()
-
-
-def test_empty_owns_is_empty(path):
-    write_team(path, {"lanes": {"AKit": {"owns": []}}})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ()
-
-
-def test_non_list_owns_uses_normalized_fallback(path):
-    write_team(path, {"lanes": {"AKit": {"owns": "packages/libs/New"}}})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_missing_owns_uses_fallback(path):
-    write_team(path, {"lanes": {"AKit": {"path": "packages/kits/AKit"}}})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_missing_lane_uses_fallback(path):
-    write_team(path, {"lanes": {"BKit": {"owns": ["other"]}}})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_non_object_lanes_uses_fallback(path):
-    write_team(path, {"lanes": []})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_missing_lanes_uses_fallback(path):
-    write_team(path, {})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_non_object_lane_uses_fallback(path):
-    write_team(path, {"lanes": {"AKit": []}})
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_non_object_document_uses_fallback(path):
-    write_team(path, [])
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_missing_file_uses_fallback(path):
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_unreadable_path_uses_fallback(path):
-    path.mkdir()
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_invalid_json_uses_fallback(path):
-    path.write_text("{not json", encoding="utf-8")
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_invalid_utf8_uses_fallback(path):
-    path.write_bytes(b"\xff")
-    assert lane_own_owns(path, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_none_path_uses_fallback(path):
-    assert lane_own_owns(None, "AKit", FALLBACK) == ("packages/libs/Old", "docs/extra")
-
-
-def test_empty_fallback_returns_empty_tuple(path):
-    assert lane_own_owns(path, "AKit", []) == ()
+def test_lane_own_owns(path):
+    fallback = ("packages/libs/Old", "docs/extra")
+    rows = [
+        ("normalized", "json", {"lanes": {"AKit": {"owns": [" /packages/libs/New/ ", " / ", "", 42, True]}}},
+         FALLBACK, ("packages/libs/New", "42", "True")),
+        ("null", "json", {"lanes": {"AKit": {"owns": None}}}, FALLBACK, ()),
+        ("empty", "json", {"lanes": {"AKit": {"owns": []}}}, FALLBACK, ()),
+        ("non-list", "json", {"lanes": {"AKit": {"owns": "packages/libs/New"}}}, FALLBACK, fallback),
+        ("missing-owns", "json", {"lanes": {"AKit": {"path": "packages/kits/AKit"}}}, FALLBACK, fallback),
+        ("missing-lane", "json", {"lanes": {"BKit": {"owns": ["other"]}}}, FALLBACK, fallback),
+        ("non-object-lanes", "json", {"lanes": []}, FALLBACK, fallback),
+        ("missing-lanes", "json", {}, FALLBACK, fallback),
+        ("non-object-lane", "json", {"lanes": {"AKit": []}}, FALLBACK, fallback),
+        ("non-object-document", "json", [], FALLBACK, fallback),
+        ("missing-file", "missing", None, FALLBACK, fallback),
+        ("unreadable", "directory", None, FALLBACK, fallback),
+        ("invalid-json", "text", "{not json", FALLBACK, fallback),
+        ("invalid-utf8", "bytes", b"\xff", FALLBACK, fallback),
+        ("none-path", "none", None, FALLBACK, fallback),
+        ("empty-fallback", "missing", None, [], ()),
+    ]
+    for case, kind, content, default, expected in rows:
+        case_path = path.parent / f"{case}.json"
+        if kind == "json":
+            case_path.write_text(json.dumps(content), encoding="utf-8")
+        elif kind == "directory":
+            case_path.mkdir()
+        elif kind == "text":
+            case_path.write_text(content, encoding="utf-8")
+        elif kind == "bytes":
+            case_path.write_bytes(content)
+        assert lane_own_owns(None if kind == "none" else case_path, "AKit", default) == expected, case
 
 
 if __name__ == "__main__":

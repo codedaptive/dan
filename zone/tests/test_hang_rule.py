@@ -27,24 +27,19 @@ def zone_tool():
     return load_file("zone_tool_hang_under_test", ROOT / "bin" / "zone-tool")
 
 
-def test_settings_defaults(hang):
-    assert hang.settings({}) == (600.0, 1.0)
-
-
-def test_settings_reads_both_environment_values(hang):
-    assert hang.settings({"CODETEAM_HANG_WINDOW": "25.5", "CODETEAM_HANG_CPU_PCT": "3.5"}) == (25.5, 3.5)
-
-
-@pytest.mark.parametrize("bad", ["not-a-number", "nan", "inf", "-inf", "0", "-2"])
-@pytest.mark.parametrize("field", ["window", "cpu"])
-def test_settings_invalid_value_only_resets_that_setting(hang, bad, field):
-    env = {"CODETEAM_HANG_WINDOW": "30", "CODETEAM_HANG_CPU_PCT": "4"}
-    if field == "window":
-        env["CODETEAM_HANG_WINDOW"] = bad
-        assert hang.settings(env) == (600.0, 4.0)
-    else:
-        env["CODETEAM_HANG_CPU_PCT"] = bad
-        assert hang.settings(env) == (30.0, 1.0)
+@pytest.mark.parametrize("env, expected", [
+    pytest.param({}, (600.0, 1.0), id="defaults"),
+    pytest.param({"CODETEAM_HANG_WINDOW": "25.5", "CODETEAM_HANG_CPU_PCT": "3.5"},
+                 (25.5, 3.5), id="both-values"),
+    *[pytest.param({"CODETEAM_HANG_WINDOW": bad, "CODETEAM_HANG_CPU_PCT": "4"},
+                   (600.0, 4.0), id=f"window-{bad}")
+      for bad in ("not-a-number", "nan", "inf", "-inf", "0", "-2")],
+    *[pytest.param({"CODETEAM_HANG_WINDOW": "30", "CODETEAM_HANG_CPU_PCT": bad},
+                   (30.0, 1.0), id=f"cpu-{bad}")
+      for bad in ("not-a-number", "nan", "inf", "-inf", "0", "-2")],
+])
+def test_settings(hang, env, expected):
+    assert hang.settings(env) == expected
 
 
 @pytest.mark.parametrize("text, seconds", [
@@ -65,16 +60,14 @@ def process_table(hang, monkeypatch):
     return table
 
 
-def test_tree_cpu_includes_root_and_descendants_only(hang, process_table):
-    assert set(hang.tree_cpu(10, table=process_table)) == {10, 11, 12, 13, 14}
-
-
-def test_tree_cpu_excludes_a_subtree(hang, process_table):
-    assert set(hang.tree_cpu(10, table=process_table, exclude=(11,))) == {10, 13, 14}
-
-
-def test_tree_cpu_missing_root_is_unknown(hang, process_table):
-    assert hang.tree_cpu(99, table=process_table) is None
+@pytest.mark.parametrize("root, exclude, expected", [
+    pytest.param(10, (), {10, 11, 12, 13, 14}, id="descendants"),
+    pytest.param(10, (11,), {10, 13, 14}, id="excluded-subtree"),
+    pytest.param(99, (), None, id="missing-root"),
+])
+def test_tree_cpu(hang, process_table, root, exclude, expected):
+    result = hang.tree_cpu(root, table=process_table, exclude=exclude)
+    assert (set(result) if result is not None else None) == expected
 
 
 def test_idle_tree_is_hung_after_full_window(hang):

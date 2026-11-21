@@ -179,25 +179,6 @@ def test_failing_batch_runs_once_and_sends_back_only_the_matching_entry(fixture)
     f.paths.append(path_c)
     f.records["c"] = {"wo": "c", "zone": "C", "queued": "now", "stage2": []}
     f.state["fail"] = "tb"
-    original_results = f.land.step_results.side_effect
-    def results(*args, **kwargs):
-        rows = original_results(*args, **kwargs)
-        for row in rows:
-            if row["outcome"] == "FAIL":
-                row["text"] = "src/b.py:7: AssertionError"
-        return rows
-    f.land.step_results.side_effect = results
-    original_out = f.land.out.side_effect
-    def out(repo, *args):
-        if args[:2] == ("diff", "-U0"):
-            return {'integ...ta': '--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+x\n',
-                    'integ...ta2': '--- a/a2.py\n+++ b/a2.py\n@@ -1 +1 @@\n+x\n',
-                    'integ...tb': '--- a/src/b.py\n+++ b/src/b.py\n@@ -7 +7 @@\n+x\n',
-                    'integ...tc': '--- a/src/c.py\n+++ b/src/c.py\n@@ -1 +1 @@\n+x\n'}[args[2]]
-        return original_out(repo, *args)
-    f.land.out.side_effect = out
-    f.land.failing_test_names = Mock(return_value=["test_failure"])
-    f.land.keep_stage2_records = Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows])
     f.land.integration_send_back.side_effect = lambda wos, integration, commit, rows, frames=None: str(frames)
     assert queue_batch(f.team, f.paths, f.land) is True
     assert len(f.runs) == 1
@@ -250,32 +231,31 @@ def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fix
     assert [commit for commit, _, _ in f.runs] == ["integ+ta+ta2+tb"]
     assert f.records["b"]["stage2"][-1]["kept"] == "batch-integ+ta+t"
     assert "src/b.py" in text
+    assert f.land.integration_send_back.call_args.args[1] == "integration"
+    assert "integration" in text
+    f.land.report_slow_tests.assert_called_once()
+    args = f.land.report_slow_tests.call_args.args
+    assert args[0] is f.team and args[1] == {"total_s": 901}
+    assert args[3] == "Stage 2"
+    assert args[4] == {"wo": "a", "zone": "A", "stage": 2, "commit": "integ+ta+ta2+tb"}
+    assert set(args[5]) == {"src/a", "src/b", "shared"}
 
 
-def test_failing_step_records_incomplete_callees(fixture, monkeypatch):
+@pytest.mark.parametrize("incomplete", [["test_failure"], []], ids=["incomplete", "complete"])
+def test_failing_step_callee_results(fixture, monkeypatch, incomplete):
     f = fixture
     f.state["fail"] = "tb"
     monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
-                        Mock(return_value=[[["src/b.py", None]], ["test_failure"]]))
-    verdict = Mock(return_value=True)
-    monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)
-    assert queue_batch(f.team, f.paths, f.land) is True
-    result = verdict.call_args.args[3]["results"][1]
-    assert result["callees_incomplete"] == ["test_failure"]
-    assert result["frames"] == [["src/b.py", 7], ["src/b.py", None]]
-
-
-def test_failing_step_omits_incomplete_key_when_callees_complete(fixture, monkeypatch):
-    f = fixture
-    f.state["fail"] = "tb"
-    monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
-                        Mock(return_value=[[["src/b.py", None]], []]))
+                        Mock(return_value=[[["src/b.py", None]], incomplete]))
     verdict = Mock(return_value=True)
     monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)
     assert queue_batch(f.team, f.paths, f.land) is True
     result = verdict.call_args.args[3]["results"][1]
     assert result["frames"] == [["src/b.py", 7], ["src/b.py", None]]
-    assert "callees_incomplete" not in result
+    if incomplete:
+        assert result["callees_incomplete"] == ["test_failure"]
+    else:
+        assert "callees_incomplete" not in result
 
 
 def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixture):
@@ -299,21 +279,16 @@ def test_moved_landing_still_lands_all_ready_entries(fixture):
     assert not any(path.exists() for path in f.paths)
 
 
-def test_landing_conflict_does_not_stop_later_entry(fixture):
+@pytest.mark.parametrize("code, expected, landed, path_count", [
+    (2, True, ["b"], 2), (5, False, [], 1),
+], ids=["conflict-continues", "refusal-stops"])
+def test_landing_result(fixture, code, expected, landed, path_count):
     f = fixture
     original = f.land.land_entry.side_effect
-    f.land.land_entry.side_effect = lambda team, path: 2 if path == f.paths[0] else original(team, path)
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["b"]
-    assert [call.args[1] for call in f.land.land_entry.call_args_list] == f.paths
-
-
-def test_landing_refusal_stops_before_later_entry(fixture):
-    f = fixture
-    f.land.land_entry.side_effect = lambda team, path: 5
-    assert queue_batch(f.team, f.paths, f.land) is False
-    assert f.landed == []
-    assert [call.args[1] for call in f.land.land_entry.call_args_list] == [f.paths[0]]
+    f.land.land_entry.side_effect = lambda team, path: code if path == f.paths[0] else original(team, path)
+    assert queue_batch(f.team, f.paths, f.land) is expected
+    assert [name for name, _ in f.landed] == landed
+    assert [call.args[1] for call in f.land.land_entry.call_args_list] == f.paths[:path_count]
 
 
 def test_conflict_note_uses_integration_tip_and_earlier_batch_causes(fixture):
@@ -322,27 +297,10 @@ def test_conflict_note_uses_integration_tip_and_earlier_batch_causes(fixture):
                                        (None, ["shared"]) if rec["wo"] == "b" else (cur + "+" + tip, []))
     assert queue_batch(f.team, f.paths, f.land) is True
     f.land.conflicting_landings.assert_called_once_with(f.team, "base", "integ", ["shared"])
-    assert f.land.landing_conflict.call_args.args[5] == ["prior", "a", "a2"]
-
-
-def test_send_back_request_names_integration_tip(fixture):
-    f = fixture
-    f.state["fail"] = "tb"
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert f.land.integration_send_back.call_args.args[1] == "integration"
-    assert "integration" in f.team.notify.call_args.args[2]
-
-
-def test_first_whole_batch_slow_flag_is_reported_once(fixture):
-    f = fixture
-    f.state["fail"] = "tb"
-    assert queue_batch(f.team, f.paths, f.land) is True
-    f.land.report_slow_tests.assert_called_once()
-    args = f.land.report_slow_tests.call_args.args
-    assert args[0] is f.team and args[1] == {"total_s": 901}
-    assert args[3] == "Stage 2"
-    assert args[4] == {"wo": "a", "zone": "A", "stage": 2, "commit": "integ+ta+ta2+tb"}
-    assert set(args[5]) == {"src/a", "src/b", "shared"}
+    assert [name for name, _ in f.landed] == ["a"]
+    args = f.land.landing_conflict.call_args.args
+    assert args[1] == f.paths[1]
+    assert args[3:] == (["shared"], "b", ["prior", "a", "a2"])
 
 
 def _check_slow_report_source(f, first_zones, second_zones):
@@ -369,12 +327,12 @@ def _check_slow_report_source(f, first_zones, second_zones):
     f.land.step_owner.assert_called_once_with(f.team, "tests B (src/b)")
 
 
-def test_slow_report_selects_matching_entry_over_wider_nonmatching_first(fixture):
-    _check_slow_report_source(fixture, ["A", "C", "D", "E", "F"], ["B"])
-
-
-def test_slow_report_selects_widest_matching_entry_even_when_later(fixture):
-    _check_slow_report_source(fixture, ["A", "B"], ["B", "C", "D"])
+@pytest.mark.parametrize("first, second", [
+    (["A", "C", "D", "E", "F"], ["B"]),
+    (["A", "B"], ["B", "C", "D"]),
+], ids=["nonmatching-first", "widest-later"])
+def test_slow_report_selects_matching_source(fixture, first, second):
+    _check_slow_report_source(fixture, first, second)
 
 
 def test_compile_failure_never_runs_integration_steps(fixture):
@@ -385,17 +343,6 @@ def test_compile_failure_never_runs_integration_steps(fixture):
     assert all(call.kwargs.get("group") == "compile" for call in f.land.step_results.call_args_list)
     assert [name for name, _ in f.landed] == ["a"]
     assert not f.paths[1].exists()
-
-
-def test_conflict_with_an_earlier_batch_entry_names_its_work_orders(fixture):
-    f = fixture
-    f.land.merge_landing_member = Mock(side_effect=lambda team, base, cur, rec, tip:
-                                       (None, ["shared"]) if rec["wo"] == "b" else (cur + "+" + tip, []))
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["a"]
-    args = f.land.landing_conflict.call_args.args
-    assert args[1] == f.paths[1]
-    assert args[3:] == (["shared"], "b", ["prior", "a", "a2"])
 
 
 def test_entry_held_while_its_group_ran_is_not_landed(fixture):
@@ -413,38 +360,30 @@ def failing_checkout(f):
     f.land.itest_checkout = Mock(side_effect=CheckoutFailed("integ+ta+ta2+tb", "fatal: index.lock exists"))
 
 
-def test_failed_checkout_lands_and_sends_back_nothing_and_notes_once(fixture):
-    f = fixture
-    failing_checkout(f)
-    assert queue_batch(f.team, f.paths, f.land) is False
-    assert f.landed == []
-    assert all(path.exists() for path in f.paths)
-    assert all(rec["queued"] == "now" and rec["stage2"] == [] for rec in f.records.values())
-    f.land.integration_send_back.assert_not_called()
-    f.land.step_results.assert_not_called()
-    f.land.itest_checkout.assert_called_once()
-    f.team.notify.assert_called_once()
-    recipient, kind, text = f.team.notify.call_args.args
-    assert (recipient, kind) == ("Coord-orc", "NOTE")
-    assert all(s in text for s in ("a, a2, b", "fatal: index.lock exists"))
-    assert (f.team.dir / "queue-batch-checkout.json").exists()
-
-
-def test_still_failing_checkout_sends_no_new_note(fixture):
-    f = fixture
-    failing_checkout(f)
-    assert queue_batch(f.team, f.paths, f.land) is False
-    assert queue_batch(f.team, f.paths, f.land) is False
-    f.team.notify.assert_called_once()
-    assert f.landed == []
-
-
-def test_checkout_that_works_again_clears_the_episode_and_lands(fixture):
+@pytest.mark.parametrize("episode", ["first", "repeat", "recovered"], ids=["first", "repeat", "recovered"])
+def test_checkout_failure_episode(fixture, episode):
     f = fixture
     working = f.land.itest_checkout
     failing_checkout(f)
     assert queue_batch(f.team, f.paths, f.land) is False
-    f.land.itest_checkout = working
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["a", "b"]
-    assert not (f.team.dir / "queue-batch-checkout.json").exists()
+    if episode == "first":
+        assert f.landed == []
+        assert all(path.exists() for path in f.paths)
+        assert all(rec["queued"] == "now" and rec["stage2"] == [] for rec in f.records.values())
+        f.land.integration_send_back.assert_not_called()
+        f.land.step_results.assert_not_called()
+        f.land.itest_checkout.assert_called_once()
+        f.team.notify.assert_called_once()
+        recipient, kind, text = f.team.notify.call_args.args
+        assert (recipient, kind) == ("Coord-orc", "NOTE")
+        assert all(s in text for s in ("a, a2, b", "fatal: index.lock exists"))
+        assert (f.team.dir / "queue-batch-checkout.json").exists()
+    elif episode == "repeat":
+        assert queue_batch(f.team, f.paths, f.land) is False
+        f.team.notify.assert_called_once()
+        assert f.landed == []
+    else:
+        f.land.itest_checkout = working
+        assert queue_batch(f.team, f.paths, f.land) is True
+        assert [name for name, _ in f.landed] == ["a", "b"]
+        assert not (f.team.dir / "queue-batch-checkout.json").exists()

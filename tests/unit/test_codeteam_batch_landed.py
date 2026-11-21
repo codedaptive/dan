@@ -75,19 +75,8 @@ def test_moved_entry_is_skipped_before_landing_later_entry(tmp_path):
     assert land.land_entry.call_args_list == [call(team, moved), call(team, later)]
 
 
-def test_landing_refusal_stops_before_later_entry(tmp_path):
-    refused, later = tmp_path / "refused.json", tmp_path / "later.json"
-    entry = {"review": "land", "tips": [["a", "ta"]]}
-    refused.write_text(json.dumps(entry))
-    later.write_text(json.dumps(entry))
-    team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
-    land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
-                           land_entry=Mock(return_value=5), CONFLICT=2)
-    assert batch_landed(team, land, [(refused, entry), (later, entry)], {"rows": []}) is False
-    land.land_entry.assert_called_once_with(team, refused)
-
-
-def test_landing_refusal_with_removed_entry_stops_before_later_entry(tmp_path):
+@pytest.mark.parametrize("remove_entry", [False, True], ids=["retained-entry", "removed-entry"])
+def test_landing_refusal_stops_before_later_entry(tmp_path, remove_entry):
     refused, later = tmp_path / "refused.json", tmp_path / "later.json"
     entry = {"review": "land", "tips": [["a", "ta"]]}
     refused.write_text(json.dumps(entry))
@@ -95,7 +84,8 @@ def test_landing_refusal_with_removed_entry_stops_before_later_entry(tmp_path):
     team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
 
     def land_entry(team_, path_):
-        path_.unlink()
+        if remove_entry:
+            path_.unlink()
         return 5
 
     land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],

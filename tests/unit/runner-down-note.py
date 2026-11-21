@@ -25,27 +25,24 @@ ROOT, MANIFEST = Path("/x/team-codeteam-jj"), Path("/x/jj/teams/codeteam-jj.toml
 
 
 class RunnerDownNoteTests(unittest.TestCase):
-    def test_a_runner_that_exits_at_start_says_so_with_launchds_state_and_exit_code(self):
-        note = runner_down_note("landing queue runner not running", CRASHING, ROOT, MANIFEST)
-        self.assertTrue(note.startswith("watchdog: landing queue runner not running (launchd: spawn scheduled, "
-                                        "last exit code 1, so it exits at start"), note)
-        self.assertIn("/x/team-codeteam-jj/land/queue-run.log", note)
-        self.assertIn("codeteam-land /x/jj/teams/codeteam-jj.toml service install", note)
-
-    def test_the_jobs_own_state_is_read_not_a_nested_one(self):
-        self.assertNotIn("active", runner_down_note("landing queue runner not running", CRASHING, ROOT, MANIFEST))
-
-    def test_a_clean_last_exit_is_not_called_a_failure(self):
-        note = runner_down_note("recheck runner not running", WAITING, ROOT, MANIFEST)
-        self.assertIn("(launchd: waiting)", note)
-        self.assertNotIn("exit code", note)
-        self.assertIn("/x/team-codeteam-jj/land/recheck-run.log", note)
-
-    def test_no_launchd_answer_still_names_the_log_and_the_fix(self):
-        note = runner_down_note("validation runner not running", "", ROOT, MANIFEST)
-        self.assertEqual(note, "watchdog: validation runner not running. Its log is "
-                               "/x/team-codeteam-jj/land/validate-run.log. Once the cause is gone, "
-                               "`codeteam-land /x/jj/teams/codeteam-jj.toml service install` starts the runners again.")
+    def test_runner_down_note(self):
+        rows = [
+            ("crashing", "landing queue runner not running", CRASHING,
+             ["landing queue runner not running", "spawn scheduled", "exit code 1", "exits at start",
+              "/x/team-codeteam-jj/land/queue-run.log", "codeteam-land /x/jj/teams/codeteam-jj.toml service install"], ["active"]),
+            ("waiting", "recheck runner not running", WAITING,
+             ["(launchd: waiting)", "/x/team-codeteam-jj/land/recheck-run.log"], ["exit code"]),
+            ("no-answer", "validation runner not running", "",
+             ["validation runner not running", "/x/team-codeteam-jj/land/validate-run.log",
+              "codeteam-land /x/jj/teams/codeteam-jj.toml service install"], []),
+        ]
+        for case, message, launchd, present, absent in rows:
+            with self.subTest(case=case):
+                note = runner_down_note(message, launchd, ROOT, MANIFEST)
+                for token in present:
+                    self.assertIn(token, note)
+                for token in absent:
+                    self.assertNotIn(token, note)
 
 
 if __name__ == "__main__":

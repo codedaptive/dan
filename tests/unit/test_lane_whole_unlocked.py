@@ -1,5 +1,4 @@
-"""share/lane_whole_unlocked.py alone: when a whole run of a DIR may follow that DIR's whole FAIL. key_parts and
-key_groups are fakes reading the "one <DIR> [filters] [group=..]" key form zone-tool's _key_parts/_key_groups read."""
+"""Whole-run unlocking from recorded filtered or narrower passes."""
 import json
 import sys
 from pathlib import Path
@@ -33,97 +32,38 @@ def repo(tmp_path):
     return tmp_path
 
 
-def fail_record(tail=("FAIL pk/A/test_a.py (exit 1)",)):
-    return {"key": "one pk/A", "result": "FAIL", "time": FAIL_TIME, "tail": list(tail)}
-
-
-def write(root, name, key, result="PASS", time=LATER):
-    (root / f".test-record-{name}.json").write_text(json.dumps({"key": key, "result": result, "time": time}))
-
-
-def unlocked(root, key="one pk/A", rec=None):
-    return lane_whole_unlocked(root, key, "pk/A", rec or fail_record(), key_parts, key_groups)
-
-
-def test_filtered_pass_of_dir_unlocks(repo):
-    write(repo, "f", "one pk/A -k x")
-    assert unlocked(repo) is True
-
-
-@pytest.mark.parametrize("form", ["pk/A/test_a.py", "./pk/A/test_a.py", "absolute"])
-def test_narrower_named_pass_unlocks_in_any_form(repo, form):
-    write(repo, "n", "one " + (str(repo / "pk/A/test_a.py") if form == "absolute" else form))
-    assert unlocked(repo) is True
-
-
-def test_absolute_tail_names_relative_narrower_pass(repo):
-    write(repo, "n", "one pk/A/test_a.py")
-    assert unlocked(repo, rec=fail_record([f"FAIL {repo}/pk/A/test_a.py (exit 1)"])) is True
-
-
-def test_narrower_pass_not_named_stays_locked(repo):
-    write(repo, "n", "one pk/A/test_other.py")
-    assert unlocked(repo) is False
-
-
-@pytest.mark.parametrize("wider", ["pk", ".", "./pk/"])
-def test_whole_pass_of_wider_dir_unlocks(repo, wider):
-    write(repo, "w", f"one {wider}")
-    assert unlocked(repo) is True
-
-
-def test_filtered_pass_of_wider_dir_stays_locked(repo):
-    write(repo, "w", "one pk -k x")
-    assert unlocked(repo) is False
-
-
-def test_deleted_failure_files_unlock(repo):
-    (repo / "pk/A/test_a.py").unlink()
-    assert unlocked(repo) is True
-
-
-def test_pass_in_another_group_stays_locked(repo):
-    write(repo, "g", "one pk/A -k x group=integration")
-    assert unlocked(repo) is False
-
-
-def test_pass_in_same_group_unlocks(repo):
-    write(repo, "g", "one pk/A -k x group=integration")
-    assert unlocked(repo, key="one pk/A group=integration") is True
-
-
-def test_pass_before_the_fail_stays_locked(repo):
-    write(repo, "e", "one pk/A -k x", time=EARLIER)
-    assert unlocked(repo) is False
-
-
-def test_later_fail_stays_locked(repo):
-    write(repo, "l", "one pk/A -k x", result="FAIL")
-    assert unlocked(repo) is False
-
-
-def test_no_pass_stays_locked(repo):
-    assert unlocked(repo) is False
-
-
-def test_unreadable_record_is_skipped(repo):
-    (repo / ".test-record-bad.json").write_text("{not json")
-    assert unlocked(repo) is False
-
-
-def test_root_dir_absolute_tail_relative_file_pass_unlocks(repo):
-    write(repo, "n", "one pk/A/test_a.py")
-    rec = {"key": "one .", "result": "FAIL", "time": FAIL_TIME,
-           "tail": [f"FAIL {repo}/pk/A/test_a.py (exit 1)"]}
-    assert lane_whole_unlocked(repo, "one .", ".", rec, key_parts, key_groups) is True
-
-
-def test_pass_at_fail_time_stays_locked(repo):
-    write(repo, "same", "one pk/A -k x", time=FAIL_TIME)
-    assert unlocked(repo) is False
-
-
-def test_existing_recorded_file_keeps_deleted_tail_locked(repo):
-    rec = fail_record(["FAIL pk/A/deleted.py (exit 1)"])
-    rec["failing_files"] = ["pk/A/test_a.py"]
-    assert unlocked(repo, rec=rec) is False
+@pytest.mark.parametrize("pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected", [
+    ("one pk/A -k x", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one pk/A/test_a.py", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one ./pk/A/test_a.py", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one {root}/pk/A/test_a.py", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one pk/A/test_a.py", "PASS", LATER, "one pk/A", "pk/A", "FAIL {root}/pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one pk/A/test_other.py", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
+    ("one pk", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one .", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one ./pk/", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one pk -k x", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
+    (None, "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], True, False, True),
+    ("one pk/A -k x group=integration", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
+    ("one pk/A -k x group=integration", "PASS", LATER, "one pk/A group=integration", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one pk/A -k x", "PASS", EARLIER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
+    ("one pk/A -k x", "FAIL", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
+    (None, "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
+    (None, "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, True, False),
+    ("one pk/A/test_a.py", "PASS", LATER, "one .", ".", "FAIL {root}/pk/A/test_a.py (exit 1)", [], False, False, True),
+    ("one pk/A -k x", "PASS", FAIL_TIME, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
+    (None, "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/deleted.py (exit 1)", ["pk/A/test_a.py"], False, False, False),
+], ids=["filtered", "narrow", "dot-narrow", "absolute-narrow", "absolute-tail", "other-file", "wider", "root", "dot-wider",
+        "filtered-wider", "deleted", "other-group", "same-group", "earlier", "later-fail", "no-pass", "bad-record",
+        "root-absolute-tail", "same-time", "existing-recorded"])
+def test_lane_whole_unlocked(repo, pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected):
+    if pass_key is not None:
+        (repo / ".test-record-p.json").write_text(json.dumps({"key": pass_key.format(root=repo), "result": result, "time": time}))
+    if delete:
+        (repo / "pk/A/test_a.py").unlink()
+    if bad:
+        (repo / ".test-record-bad.json").write_text("{not json")
+    rec = {"key": "one ." if directory == "." else "one pk/A", "result": "FAIL", "time": FAIL_TIME, "tail": [tail.format(root=repo)]}
+    if failing_files:
+        rec["failing_files"] = failing_files
+    assert lane_whole_unlocked(repo, key, directory, rec, key_parts, key_groups) is expected

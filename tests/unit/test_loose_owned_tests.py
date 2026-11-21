@@ -3,6 +3,8 @@ A real temp folder stands in for the tree; which file is a test is the plan's an
 from pathlib import Path
 import sys
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))
 
@@ -21,37 +23,17 @@ def plan_by_name(path, rel):
     return [("script", rel)] if Path(rel).name.startswith(("land-", "test_")) else []
 
 
-def test_a_glob_owned_test_outside_every_root_is_loose(tmp_path):
-    tree = tree_with(tmp_path, "tests/unit/land-a.py", "tests/unit/land-b.py", "tests/unit/own.py",
-                     "zone/tests/test_z.py")
-    owns = ["zone", "tests/unit/land-*.py", "docs"]
-    assert loose_owned_tests(tree, owns, ["zone"], plan_by_name) == ["tests/unit/land-a.py", "tests/unit/land-b.py"]
-
-
-def test_an_owned_file_inside_a_root_is_not_loose(tmp_path):
-    tree = tree_with(tmp_path, "zone/tests/test_z.py")
-    assert loose_owned_tests(tree, ["zone", "zone/tests/test_*.py"], ["zone"], plan_by_name) == []
-
-
-def test_an_owned_file_that_is_no_test_is_not_loose(tmp_path):
-    tree = tree_with(tmp_path, "bin/codeteam-land", "tests/unit/helper.py")
-    assert loose_owned_tests(tree, ["bin/codeteam-land", "tests/unit/helper.py"], [], plan_by_name) == []
-
-
-def test_owned_folders_and_unmatched_globs_add_nothing(tmp_path):
-    tree = tree_with(tmp_path, "bin/land_v55/x/test_inner.py")
-    assert loose_owned_tests(tree, ["bin/land_v55/[!s]*", "tests/unit/watchdog-*.py"], [], plan_by_name) == []
-
-
-def test_a_root_is_matched_by_whole_folder_not_by_prefix(tmp_path):
-    tree = tree_with(tmp_path, "zone-extra/test_e.py")
-    assert loose_owned_tests(tree, ["zone-extra/test_e.py"], ["zone"], plan_by_name) == ["zone-extra/test_e.py"]
-
-
-def test_a_file_named_twice_is_listed_once(tmp_path):
-    tree = tree_with(tmp_path, "tests/unit/land-a.py")
-    assert loose_owned_tests(tree, ["tests/unit/land-*.py", "tests/unit/land-a.py"], [], plan_by_name) == \
-        ["tests/unit/land-a.py"]
+@pytest.mark.parametrize("files, owns, roots, expected", [
+    (["tests/unit/land-a.py", "tests/unit/land-b.py", "tests/unit/own.py", "zone/tests/test_z.py"],
+     ["zone", "tests/unit/land-*.py", "docs"], ["zone"], ["tests/unit/land-a.py", "tests/unit/land-b.py"]),
+    (["zone/tests/test_z.py"], ["zone", "zone/tests/test_*.py"], ["zone"], []),
+    (["bin/codeteam-land", "tests/unit/helper.py"], ["bin/codeteam-land", "tests/unit/helper.py"], [], []),
+    (["bin/land_v55/x/test_inner.py"], ["bin/land_v55/[!s]*", "tests/unit/watchdog-*.py"], [], []),
+    (["zone-extra/test_e.py"], ["zone-extra/test_e.py"], ["zone"], ["zone-extra/test_e.py"]),
+    (["tests/unit/land-a.py"], ["tests/unit/land-*.py", "tests/unit/land-a.py"], [], ["tests/unit/land-a.py"]),
+], ids=["glob-outside", "inside-root", "not-test", "unmatched", "folder-not-prefix", "deduplicated"])
+def test_loose_owned_tests(tmp_path, files, owns, roots, expected):
+    assert loose_owned_tests(tree_with(tmp_path, *files), owns, roots, plan_by_name) == expected
 
 
 def test_the_plan_gets_the_absolute_path_and_the_relative_name(tmp_path):

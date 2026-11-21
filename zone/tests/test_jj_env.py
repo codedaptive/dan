@@ -15,17 +15,14 @@ def jj_env(monkeypatch):
             sys.modules.pop(name, None)
 
 
-def test_environment_replaces_inherited_values_without_mutation(jj_env, tmp_path):
-    environ = {"PATH": "/bin", "JJ_CONFIG": "old", "XDG_CONFIG_HOME": "/old", "OTHER": "value"}
+@pytest.mark.parametrize("config, environ, home, expected_home", [
+    pytest.param("land/jj-config.toml", {"PATH": "/bin", "JJ_CONFIG": "old", "XDG_CONFIG_HOME": "/old", "OTHER": "value"},
+                 "jj-config-home", "land/jj-config-home", id="replace-inherited"),
+    pytest.param("config.toml", {}, "another-home", "another-home", id="custom-home"),
+])
+def test_jj_env(jj_env, tmp_path, config, environ, home, expected_home):
     before = dict(environ)
-    result = jj_env(tmp_path / "land" / "jj-config.toml", environ, "jj-config-home")
-    assert result == {**before, "JJ_CONFIG": str(tmp_path / "land" / "jj-config.toml"),
-                      "XDG_CONFIG_HOME": str(tmp_path / "land" / "jj-config-home")}
-    assert environ == before
-
-
-def test_config_home_argument_is_used(jj_env, tmp_path):
-    assert jj_env(tmp_path / "config.toml", {}, "another-home") == {
-        "JJ_CONFIG": str(tmp_path / "config.toml"),
-        "XDG_CONFIG_HOME": str(tmp_path / "another-home"),
+    assert jj_env(tmp_path / config, environ, home) == {
+        **before, "JJ_CONFIG": str(tmp_path / config), "XDG_CONFIG_HOME": str(tmp_path / expected_home),
     }
+    assert environ == before

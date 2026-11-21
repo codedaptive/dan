@@ -1,6 +1,6 @@
 """BuildClock: how many seconds of a test run's output were spent building, read from the output itself.
 
-A build is not test run time (R-26; Bob's ruling Q-r26-build (b), creator #4838, D585): zone-tool records the
+A build is not test run time (R-26; Bob's ruling Q-r26-build (b), creator #4838, D585): zone-tool (zone/zone_tool/cmd_test_run.py) records the
 build seconds beside the run's seconds, so a slow compile is not read as slow tests. The clock is pure: the caller
 passes each line with its time and the run's end time, and it keeps a few numbers, never the lines, since a run
 can print millions of them.

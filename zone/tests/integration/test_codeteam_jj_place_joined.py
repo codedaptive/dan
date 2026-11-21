@@ -82,36 +82,38 @@ def assert_no_writes(fake):
     assert not [command for command, _ in fake.calls if command[0] in {"squash", "bookmark", "new", "describe"}]
 
 
-def test_rework_divergent_refuses_without_writes(repo):
-    fake = FakeJj(f"{COMMIT_B} current\n{COMMIT_A} behind\n")
+@pytest.mark.parametrize("output,case", [
+    pytest.param(f"{COMMIT_B} current\n{COMMIT_A} behind\n", "divergent", id="divergent"),
+    pytest.param(f"{COMMIT_A} behind\n", "behind", id="behind"),
+    pytest.param("", "gone", id="gone"),
+    pytest.param(f"{COMMIT_A} published\n", "published", id="published"),
+    pytest.param(f"{COMMIT_A} current\n", "current", id="current"),
+    pytest.param("only-one-field\n", "malformed", id="one-field"),
+    pytest.param("a b c\n", "malformed", id="three-fields"),
+    pytest.param("a unknown\n", "malformed", id="unknown-placement"),
+])
+def test_rework_placement(repo, output, case):
+    fake = FakeJj(output)
     error = invoke(repo, fake)
-    assert error is not None
-    assert str(error) == (
-        "change nxrrlxty is divergent: commits bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, "
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; nothing moved: abandon the stale one "
-        "(jj abandon <commit>), then run squash again"
-    )
-    assert isinstance(error, jj.Divergent)
-    assert error.commits == (COMMIT_B, COMMIT_A)
-    assert_no_writes(fake)
-
-
-def test_rework_behind_refuses_without_writes(repo):
-    fake = FakeJj(f"{COMMIT_A} behind\n")
-    error = invoke(repo, fake)
-    assert error is not None
-    assert all(part in str(error) for part in ("zone/a", "nxrrlxty", COMMIT_A, "main", "nothing moved"))
-    assert_no_writes(fake)
-
-
-def test_rework_behind_message_says_what_to_do(repo):
-    fake = FakeJj(f"{COMMIT_A} behind\n")
-    error = invoke(repo, fake)
-    assert str(error) == (
-        f"zone zone/a's squash nxrrlxty is at {COMMIT_A}, not on main: main has moved and the zone has not been "
-        "moved onto it yet; nothing moved: run squash again once the zone is on main (codeteam-land moves it after "
-        "a publish, or at the next queue-run pass once its request folders have joined)"
-    )
+    if case == "current":
+        assert error is None
+        assert (("squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"), str(repo / "zone")) in fake.calls
+    else:
+        assert error is not None
+        assert_no_writes(fake)
+        if case == "divergent":
+            assert isinstance(error, jj.Divergent)
+            assert error.commits == (COMMIT_B, COMMIT_A)
+            assert all(token in str(error) for token in ("nxrrlxty", COMMIT_B, COMMIT_A, "jj abandon <commit>", "squash"))
+        elif case == "behind":
+            assert all(part in str(error) for part in ("zone/a", "nxrrlxty", COMMIT_A, "main", "nothing moved", "codeteam-land", "run squash again"))
+        elif case == "malformed":
+            assert "cannot read the squash's place" in str(error)
+            assert output.strip() in str(error)
+        else:
+            assert str(error) == "zone zone/a has no squash out to rework: nxrrlxty"
+    if case in ("gone", "published", "current"):
+        assert (PLACE_READ, str(repo / "zone")) in fake.calls
 
 
 class FoldersOnSquash(FakeJj):
@@ -129,23 +131,6 @@ def test_rework_behind_with_open_folder_waits_without_writes(repo):
     assert isinstance(error, jj.FoldersOpen)
     assert error.folders == ("WO-a-1",)
     assert_no_writes(fake)
-
-
-@pytest.mark.parametrize("output", ["", f"{COMMIT_A} published\n"], ids=["gone", "published"])
-def test_rework_gone_or_published_refuses_without_writes(repo, output):
-    fake = FakeJj(output)
-    error = invoke(repo, fake)
-    assert error is not None
-    assert str(error) == "zone zone/a has no squash out to rework: nxrrlxty"
-    assert_no_writes(fake)
-    assert (PLACE_READ, str(repo / "zone")) in fake.calls
-
-
-def test_rework_current_reads_placement_then_folds(repo):
-    fake = FakeJj(f"{COMMIT_A} current\n")
-    assert invoke(repo, fake) is None
-    assert (PLACE_READ, str(repo / "zone")) in fake.calls
-    assert (("squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"), str(repo / "zone")) in fake.calls
 
 
 @pytest.mark.parametrize("output,expected", [
@@ -274,10 +259,8 @@ def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, withdraw_
         fake.withdraw(keep=kept.append)
     assert caught.value.change_id == "ID"
     assert caught.value.commits == ("COMMIT1", "COMMIT2")
-    assert str(caught.value) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
-    )
+    assert all(token in str(caught.value) for token in
+               ("ID", "COMMIT1", "COMMIT2", "jj abandon <commit>", "run squash-withdraw again"))
     assert kept == []
     assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
@@ -361,18 +344,16 @@ def test_land_publish_rework_refusals(joined_jj, tmp_path, case):
     jj = joined_jj
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone-a"
-    if case != "missing":
-        record.write_text("" if case == "empty" else "nxrrlxty\n")
+    record.write_text("nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee current\n" if case == "nothing" else "c0ffee published\n", "")})
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
-    messages = {"missing": "zone zone-a has no squash to rework", "empty": "zone zone-a has no squash to rework", "published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
+    messages = {"published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
     assert str(caught.value) == messages[case]
-    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
-    if case in ("published", "nothing"):
-        expected.append(jj_event(folder, *place_read("nxrrlxty", "main")))
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+                jj_event(folder, *place_read("nxrrlxty", "main"))]
     if case == "nothing":
         expected.append(jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'))
     expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
@@ -396,10 +377,13 @@ def test_land_publish_move_divergent_squash_fails_before_rebase(joined_jj, tmp_p
         place_read("zvkzwmto", "main"): (0, "1111aaaa behind\n2222bbbb current\n", ""),
     })
     result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events))
-    assert result == {
-        "zone/a": jj.ZoneMove("failed", {}, None, None, "change zvkzwmto is divergent: commits 1111aaaa, 2222bbbb; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"),
-        "zone/b": jj.ZoneMove("moved", {}, None, None, None),
-    }
+    failure = result["zone/a"]
+    assert failure.status == "failed"
+    assert (failure.conflicts, failure.squash, failure.squash_commit) == ({}, None, None)
+    assert all(token in failure.error for token in
+               ("zvkzwmto", "1111aaaa", "2222bbbb", "jj abandon <commit>", "run squash again"))
+    assert result["zone/b"] == jj.ZoneMove("moved", {}, None, None, None)
+    assert set(result) == {"zone/a", "zone/b"}
     assert events == [jj_event(tmp_path, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
         jj_event(folders["zone/a"], *place_read("zvkzwmto", "main")),

@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_batch_causes import batch_causes
 
@@ -15,14 +17,11 @@ GROUP = [("p1", {"wos": ["a", "a2"], "files": ["shared", "src/a"]}),
          ("p4", {"wos": ["d"], "files": ["shared"]})]
 
 
-def test_names_every_member_of_earlier_entries_that_changed_a_conflicting_file():
-    assert batch_causes(GROUP, "p4", ["shared"], set(), members) == ["a", "a2", "c"]
-
-
-def test_skips_entries_that_conflicted_themselves_and_entries_after_the_key():
-    assert batch_causes(GROUP, "p3", ["shared"], {"p1"}, members) == []
-
-
-def test_first_entry_or_no_shared_file_has_no_cause():
-    assert batch_causes(GROUP, "p1", ["shared"], set(), members) == []
-    assert batch_causes(GROUP, "p4", ["other"], set(), members) == []
+@pytest.mark.parametrize("key,files,conflicted,expected", [
+    pytest.param("p4", ["shared"], set(), ["a", "a2", "c"], id="earlier-members"),
+    pytest.param("p3", ["shared"], {"p1"}, [], id="conflicted-and-later"),
+    pytest.param("p1", ["shared"], set(), [], id="first-entry"),
+    pytest.param("p4", ["other"], set(), [], id="no-shared-file"),
+])
+def test_batch_causes(key, files, conflicted, expected):
+    assert batch_causes(GROUP, key, files, conflicted, members) == expected

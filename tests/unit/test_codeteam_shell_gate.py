@@ -28,27 +28,14 @@ def script(tmp_path: Path, rel: str, text: str) -> Path:
     return path
 
 
-def test_plain_script_is_skipped_as_unit_in_an_integration_run(tmp_path):
-    path = script(tmp_path, "pkg/tests/t.sh", PLAIN)
-    assert module.shell_skip_kind(path, "pkg/tests/t.sh", "integration") == "unit"
-
-
-def test_plain_script_runs_in_a_unit_run(tmp_path):
-    path = script(tmp_path, "pkg/tests/t.sh", PLAIN)
-    assert module.shell_skip_kind(path, "pkg/tests/t.sh", "unit") is None
-
-
-@pytest.mark.parametrize("group", ["unit", "integration", "validation"])
-def test_script_that_reads_the_group_runs_in_every_group(tmp_path, group):
-    path = script(tmp_path, "pkg/tests/t.sh", READS_GROUP)
-    assert module.shell_skip_kind(path, "pkg/tests/t.sh", group) is None
-
-
-def test_script_under_an_integration_folder_is_skipped_as_integration_in_a_unit_run(tmp_path):
-    path = script(tmp_path, "pkg/tests/integration/t.sh", PLAIN)
-    assert module.shell_skip_kind(path, "pkg/tests/integration/t.sh", "unit") == "integration"
-
-
-def test_script_under_an_integration_folder_runs_in_an_integration_run(tmp_path):
-    path = script(tmp_path, "pkg/tests/integration/t.sh", PLAIN)
-    assert module.shell_skip_kind(path, "pkg/tests/integration/t.sh", "integration") is None
+@pytest.mark.parametrize("rel, text, group, expected", [
+    ("pkg/tests/t.sh", PLAIN, "integration", "unit"),
+    ("pkg/tests/t.sh", PLAIN, "unit", None),
+    ("pkg/tests/t.sh", READS_GROUP, "unit", None),
+    ("pkg/tests/t.sh", READS_GROUP, "integration", None),
+    ("pkg/tests/t.sh", READS_GROUP, "validation", None),
+    ("pkg/tests/integration/t.sh", PLAIN, "unit", "integration"),
+    ("pkg/tests/integration/t.sh", PLAIN, "integration", None),
+], ids=["plain-integration", "plain-unit", "reads-unit", "reads-integration", "reads-validation", "folder-unit", "folder-integration"])
+def test_shell_skip_kind(tmp_path, rel, text, group, expected):
+    assert module.shell_skip_kind(script(tmp_path, rel, text), rel, group) == expected

@@ -2,24 +2,23 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_moved_tips import lane_moved_tips
 
 
-def test_moved_members_are_returned_in_order_with_head_then_queued_tip():
-    heads = {"one": "new-one", "same": "same-tip", "two": "new-two"}
-    assert lane_moved_tips(
-        [("one", "old-one"), ("same", "same-tip"), ("two", "old-two")], heads.get
-    ) == [("one", "new-one", "old-one"), ("two", "new-two", "old-two")]
-
-
-def test_missing_and_empty_heads_are_not_moved():
-    heads = {"missing": None, "empty": ""}
-    assert lane_moved_tips([("missing", "old"), ("empty", "old")], heads.get) == []
-
-
-def test_empty_members_need_no_head_lookup():
+@pytest.mark.parametrize("members, heads, expected", [
+    ([("one", "old-one"), ("same", "same-tip"), ("two", "old-two")],
+     {"one": "new-one", "same": "same-tip", "two": "new-two"},
+     [("one", "new-one", "old-one"), ("two", "new-two", "old-two")]),
+    ([("missing", "old"), ("empty", "old")], {"missing": None, "empty": ""}, []),
+    ([], {}, []),
+], ids=["moved-in-order", "missing-empty", "no-members"])
+def test_lane_moved_tips(members, heads, expected):
     def head_of(wo):
-        raise AssertionError(f"unexpected lookup: {wo}")
+        if not members:
+            raise AssertionError(f"unexpected lookup: {wo}")
+        return heads.get(wo)
 
-    assert lane_moved_tips([], head_of) == []
+    assert lane_moved_tips(members, head_of) == expected
