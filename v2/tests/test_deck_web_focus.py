@@ -84,8 +84,8 @@ def recent(tools, messages):
     (1000, {"name": "Empty"}, False, "8", ["nothing recent"], None, ()),
 ], ids=["collapsed, balanced", "threshold wide", "collapsed, 2 tools", "collapsed, 1 message", "expanded", "nothing recent"])
 def test_wide(width, session, expanded, data_rows, right, left_heads, right_lacks):
-    """At 1000 px the focus box splits: its rows on the left, the recent tools and messages on the right; a collapsed
-    box gives one kind's unused rows to the other."""
+    """From 684 px (the cases use 1000 and 684) the focus box splits: its rows on the left, the recent tools and
+    messages on the right; a collapsed box gives one kind's unused rows to the other."""
     elements = render(session, expanded=expanded, width=width)
     split, left, right_part = split_parts(elements)
     assert split["attrs"]["data-rows"] == data_rows
