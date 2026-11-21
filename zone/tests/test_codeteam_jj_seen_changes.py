@@ -1,17 +1,7 @@
-import importlib
-from pathlib import Path
 from unittest.mock import Mock
 
+from codeteam_jj_seen_changes import jj_seen_changes
 import pytest
-
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture
-def seen_changes(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "share"))
-    return importlib.import_module("codeteam_jj_seen_changes").jj_seen_changes
 
 
 @pytest.mark.parametrize(
@@ -36,10 +26,10 @@ def seen_changes(monkeypatch):
                      id="order-and-empty-status-tokens"),
     ],
 )
-def test_seen_changes(seen_changes, status, sparse, untracked, expected):
+def test_seen_changes(status, sparse, untracked, expected):
     root = object()
     git = Mock(return_value=status)
-    assert seen_changes(root, sparse, untracked, git) == expected
+    assert jj_seen_changes(root, sparse, untracked, git) == expected
     git.assert_called_once_with(
         "status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root
     )
