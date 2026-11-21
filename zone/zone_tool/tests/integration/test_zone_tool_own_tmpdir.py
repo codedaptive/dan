@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
-TOOL = Path(__file__).resolve().parents[3] / "bin" / "zone-tool"
+TOOL = Path(__file__).resolve().parents[4] / "bin" / "zone-tool"
 
 
 @pytest.fixture

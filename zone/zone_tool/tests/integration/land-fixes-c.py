@@ -17,10 +17,10 @@ from unittest.mock import patch
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 SEED = tempfile.TemporaryDirectory(prefix="land-fixes-c-seed-", dir=ROOT)
 SEED_ROOT = Path(SEED.name) / "seed"
 SEED_REPO = SEED_ROOT / "repo"

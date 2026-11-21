@@ -7,30 +7,7 @@ land-*.py in zone/tests/integration, and one given as DIR went to pytest, which 
 survive. The plan is checked on a small folder tree; nothing runs.
 """
 
-import importlib.machinery
-import importlib.util
-import sys
-from pathlib import Path
-
 import pytest
-
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-
-
-@pytest.fixture(scope="module")
-def zt():
-    dont_write_bytecode = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        loader = importlib.machinery.SourceFileLoader("zone_tool_nested_kinds", str(ROOT / "bin" / "zone-tool"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = dont_write_bytecode
 
 
 @pytest.fixture

@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 TOOL = ROOT / "bin" / "zone-tool"
 # 300 s: git and zone-tool in a one-commit scratch repo finish in about a second, so the bound leaves a busy machine
 # hundreds of times that; it is there to end a child that never returns.

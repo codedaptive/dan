@@ -1,23 +1,24 @@
 import importlib.machinery
 import importlib.util
 import os
-from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
+import zone_tool.start_runner
 
 
 @pytest.fixture(params=["zone-tool", "codeteam-slot"])
-def client(request, monkeypatch):
-    name = request.param.replace("-", "_")
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / request.param))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
+def client(request, monkeypatch, root):
+    if request.param == "zone-tool":
+        module = zone_tool.start_runner
+    else:
+        name = request.param.replace("-", "_")
+        loader = importlib.machinery.SourceFileLoader(name, str(root / "bin" / request.param))
+        spec = importlib.util.spec_from_loader(name, loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
     monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
     monkeypatch.delenv("CODETEAM_QUEUE_DIR", raising=False)
     return module
@@ -46,7 +47,7 @@ class PathProxy:
 
 
 @pytest.fixture
-def launch(monkeypatch, client):
+def launch(patch_zt, client):
     state = SimpleNamespace(calls=[], rc=0, stderr="", error=None)
 
     def run(args, **kwargs):
@@ -58,15 +59,15 @@ def launch(monkeypatch, client):
     def no_popen(*args, **kwargs):
         raise AssertionError("runner must not be spawned with Popen")
 
-    monkeypatch.setattr(client, "subprocess", SimpleNamespace(run=run, Popen=no_popen))
-    monkeypatch.setattr(client, "os", OSProxy())
+    patch_zt("subprocess", SimpleNamespace(run=run, Popen=no_popen), modules=[client])
+    patch_zt("os", OSProxy(), modules=[client])
     return state
 
 
-def test_live_queue_kickstarts_launchd(client, launch, monkeypatch, tmp_path):
+def test_live_queue_kickstarts_launchd(client, launch, patch_zt, tmp_path):
     q = tmp_path / "queue"
     live = "/Users/bob/devlop/codeteam/run/queue"
-    monkeypatch.setattr(client, "os", OSProxy(lambda path: live if str(path) == str(q) else str(path)))
+    patch_zt("os", OSProxy(lambda path: live if str(path) == str(q) else str(path)), modules=[client])
 
     assert client.start_runner(q) is None
     assert len(launch.calls) == 1
@@ -130,8 +131,8 @@ def test_launch_oserror_is_reported(client, launch, monkeypatch, tmp_path):
     assert "boom" in reason
 
 
-def test_slot_ensure_runner_raises_start_failure(monkeypatch, tmp_path):
-    loader = importlib.machinery.SourceFileLoader("slot_ensure", str(ROOT / "bin" / "codeteam-slot"))
+def test_slot_ensure_runner_raises_start_failure(monkeypatch, tmp_path, root):
+    loader = importlib.machinery.SourceFileLoader("slot_ensure", str(root / "bin" / "codeteam-slot"))
     spec = importlib.util.spec_from_loader("slot_ensure", loader)
     slot = importlib.util.module_from_spec(spec)
     loader.exec_module(slot)

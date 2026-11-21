@@ -2,17 +2,15 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
+from zone_tool.parse_submit import parse_submit
 
 
 @pytest.fixture
-def load_with_tree_class(tmp_path, monkeypatch):
+def load_with_tree_class(tmp_path, monkeypatch, root):
     gitdir = tmp_path / "gitdir"
     gitdir.mkdir()
     (gitdir / "codeteam-class").write_text("pre\n")
@@ -29,7 +27,7 @@ def load_with_tree_class(tmp_path, monkeypatch):
         return SimpleNamespace(returncode=1, stdout="")
 
     def load(name, filename):
-        loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / filename))
+        loader = importlib.machinery.SourceFileLoader(name, str(root / "bin" / filename))
         spec = importlib.util.spec_from_loader(loader.name, loader)
         module = importlib.util.module_from_spec(spec)
         loader.exec_module(module)
@@ -40,15 +38,15 @@ def load_with_tree_class(tmp_path, monkeypatch):
 
 
 def test_submit_dev_ignores_tree_class(load_with_tree_class):
-    zone_tool = load_with_tree_class("zone_tool_drop_tree_class_dev", "zone-tool")
+    load_with_tree_class("zone_tool_drop_tree_class_dev", "zone-tool")
 
-    assert zone_tool.parse_submit(["--class", "dev", "--", "true"])["class"] == "dev"
+    assert parse_submit(["--class", "dev", "--", "true"])["class"] == "dev"
 
 
 def test_submit_full_ignores_tree_class(load_with_tree_class):
-    zone_tool = load_with_tree_class("zone_tool_drop_tree_class_full", "zone-tool")
+    load_with_tree_class("zone_tool_drop_tree_class_full", "zone-tool")
 
-    assert zone_tool.parse_submit(["--class", "full", "--", "true"])["class"] == "full"
+    assert parse_submit(["--class", "full", "--", "true"])["class"] == "full"
 
 
 def test_slot_job_dev_ignores_tree_class(load_with_tree_class, tmp_path, monkeypatch):

@@ -4,29 +4,7 @@ dependent's scope at the landing's depth too.
 D491 gives a kit the scope `<kit>!rust` when no Swift source or test of it names rust/, so that a change in its Rust
 port reaches only the crate's own root. As a direct dependency at depth 1, the kit came in whole, so a Rust-only
 change reached every Swift dependent's roots. A real temp tree stands in for the repo."""
-import importlib.machinery
-import importlib.util
-import sys
-from pathlib import Path
-
 import pytest
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-
-
-@pytest.fixture(scope="module")
-def zt():
-    previous = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        loader = importlib.machinery.SourceFileLoader("zone_tool_scope_ports", str(ROOT / "bin" / "zone-tool"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = previous
 
 
 @pytest.fixture()

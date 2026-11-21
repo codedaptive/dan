@@ -7,30 +7,7 @@ owned file only if it was a test by name, and pytest over those folders collects
 tests/unit/land-*.py got none of them run and a PASS record. The plan is checked on a small folder tree; nothing runs.
 """
 
-import importlib.machinery
-import importlib.util
-import sys
-from pathlib import Path
-
 import pytest
-
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-
-
-@pytest.fixture(scope="module")
-def zt():
-    dont_write_bytecode = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        loader = importlib.machinery.SourceFileLoader("zone_tool_repo_scripts", str(ROOT / "bin" / "zone-tool"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = dont_write_bytecode
 
 
 @pytest.fixture

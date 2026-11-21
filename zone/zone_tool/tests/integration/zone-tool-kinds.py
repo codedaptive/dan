@@ -1,7 +1,5 @@
 """Test the opt-in selection of one test kind and its record isolation."""
 
-import importlib.machinery
-import importlib.util
 import json
 import os
 import sys
@@ -11,21 +9,12 @@ from types import SimpleNamespace
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[3]
+# Run as a plain script (not a test_*.py), so it puts share/ and zone/ on sys.path itself before importing the package.
+ROOT = Path(__file__).resolve().parents[4]
+sys.path[:0] = [str(ROOT / "share"), str(ROOT / "zone")]
 
-
-@pytest.fixture(scope="module")
-def zt():
-    previous = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        loader = importlib.machinery.SourceFileLoader("zone_tool_kinds", str(ROOT / "bin" / "zone-tool"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = previous
+from zone_tool.record_hit import record_hit  # noqa: E402
+from zone_tool.record_path import record_path  # noqa: E402
 
 
 @pytest.fixture
@@ -94,7 +83,7 @@ def test_default_direct_shell_runs_in_every_group(zt, repo, group):
     (None, None, 'unit'), ('', '/inherited', 'unit'),
     ('0', '/inherited', 'integration'), ('yes', None, 'validation'),
 ])
-def test_pytest_command_and_pythonpath_follow_switch(zt, repo, monkeypatch, switch, inherited, group):
+def test_pytest_command_and_pythonpath_follow_switch(zt, repo, monkeypatch, patch_zt, switch, inherited, group):
     for name in ('CODETEAM_KINDS_BY_NAME', 'PYTHONPATH', 'GROUP', 'CODETEAM_OWNS'):
         monkeypatch.delenv(name, raising=False)
     if switch is not None:
@@ -103,7 +92,7 @@ def test_pytest_command_and_pythonpath_follow_switch(zt, repo, monkeypatch, swit
         monkeypatch.setenv('PYTHONPATH', inherited)
     monkeypatch.setenv('CODETEAM_TEST_GROUP', group)
     monkeypatch.setenv('ZONE_PYTHON', 'fixed-python')
-    monkeypatch.setattr(zt, 'top', lambda: repo)
+    patch_zt('top', lambda: repo)
     monkeypatch.setattr(zt.os, 'getcwd', lambda: str(repo))
     calls = []
     monkeypatch.setattr(zt.subprocess, 'run', lambda cmd, **kw: calls.append((cmd, kw['env'])) or SimpleNamespace(returncode=0))
@@ -138,13 +127,13 @@ def test_pytest_command_and_pythonpath_follow_switch(zt, repo, monkeypatch, swit
     (None, None, True), (None, '1', False), ('by-name', '1', True), ('by-name', None, False),
 ])
 @pytest.mark.parametrize('branch', ['whole', 'restamp'])
-def test_record_hit_requires_matching_kind_in_both_branches(zt, tmp_path, monkeypatch, record_kind, switch, hit, branch):
+def test_record_hit_requires_matching_kind_in_both_branches(tmp_path, monkeypatch, patch_zt, record_kind, switch, hit, branch):
     monkeypatch.delenv('CODETEAM_KINDS_BY_NAME', raising=False)
     if switch is not None:
         monkeypatch.setenv('CODETEAM_KINDS_BY_NAME', switch)
-    monkeypatch.setattr(zt, 'snapshot', lambda root: ('tree', []))
-    monkeypatch.setattr(zt, 'scope_dirs', lambda root, arg: ['pkg!rust'])
-    monkeypatch.setattr(zt, 'code_hash', lambda root, scope, snap: {
+    patch_zt('snapshot', lambda root: ('tree', []))
+    patch_zt('scope_dirs', lambda root, arg: ['pkg!rust'])
+    patch_zt('code_hash', lambda root, scope, snap: {
         None: 'whole-now', ('pkg!rust',): 'narrow-now', ('pkg',): 'wide-now',
     }[tuple(scope) if scope is not None else None])
     rec = {'result': 'PASS', 'salt': 's', 'command': 'run', 'hash': 'whole-now'}
@@ -152,27 +141,27 @@ def test_record_hit_requires_matching_kind_in_both_branches(zt, tmp_path, monkey
         rec.update(hash='old-whole', scope=['pkg'], scope_hash='wide-now')
     if record_kind is not None:
         rec['kinds'] = record_kind
-    path = zt.record_path(tmp_path, 'key')
+    path = record_path(tmp_path, 'key')
     path.write_text(json.dumps(rec))
-    actual = zt.record_hit(tmp_path, 'key', 's', 'pkg', 'run')[0]
+    actual = record_hit(tmp_path, 'key', 's', 'pkg', 'run')[0]
     assert (actual is not None) is hit
     if not hit:
         assert json.loads(path.read_text()) == rec
 
 
 @pytest.mark.parametrize('switch,expected', [(None, None), ('1', 'by-name'), ('0', None), ('yes', None)])
-def test_cmd_test_records_only_enabled_kind(zt, tmp_path, monkeypatch, switch, expected):
+def test_cmd_test_records_only_enabled_kind(zt, tmp_path, monkeypatch, patch_zt, switch, expected):
     monkeypatch.delenv('CODETEAM_KINDS_BY_NAME', raising=False)
     if switch is not None:
         monkeypatch.setenv('CODETEAM_KINDS_BY_NAME', switch)
-    monkeypatch.setattr(zt, 'top', lambda: tmp_path)
-    monkeypatch.setattr(zt, 'record_hit', lambda *args: (None, ('tree', []), 'hash', None, None))
-    monkeypatch.setattr(zt, 'commit_state', lambda root: (None, False))
-    monkeypatch.setattr(zt, 'append_commit_record', lambda *args: None)
-    monkeypatch.setattr(zt, 'hang_wait', lambda *args: (0, None))
+    patch_zt('top', lambda: tmp_path)
+    patch_zt('record_hit', lambda *args: (None, ('tree', []), 'hash', None, None))
+    patch_zt('commit_state', lambda root: (None, False))
+    patch_zt('append_commit_record', lambda *args: None)
+    patch_zt('hang_wait', lambda *args: (0, None))
     monkeypatch.setattr(zt.subprocess, 'Popen', lambda *args, **kwargs: SimpleNamespace(stdout=[], pid=123))
     assert zt.cmd_test(['--key', 'key', '--', 'fake-test']) == 0
-    record = json.loads(zt.record_path(tmp_path, 'key').read_text())
+    record = json.loads(record_path(tmp_path, 'key').read_text())
     assert record['result'] == 'PASS'
     if expected is None:
         assert 'kinds' not in record

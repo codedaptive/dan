@@ -9,7 +9,7 @@ pytestmark = [
     pytest.mark.skipif(not os.access("/opt/homebrew/bin/jj", os.X_OK), reason="jj is not executable"),
 ]
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 TOOL = ROOT / "bin" / "zone-tool"
 JJ = "/opt/homebrew/bin/jj"
 RUN_BOUND = 300
