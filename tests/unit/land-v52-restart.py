@@ -67,61 +67,33 @@ def markers(team):
     return sorted(path.name for path in (team.dir / "restart").glob("*.json"))
 
 
-def targets(path, expected):
-    assert cl.restart_targets([path]) == expected
-
-
-def test_targets_codeteam2():
-    targets("v2/codeteam2/x.py", {"loops": True, "runners": False, "buildq": False})
-
-
-def test_targets_v2_bin():
-    targets("v2/bin/codeteam2", {"loops": True, "runners": False, "buildq": False})
-
-
-def test_targets_v1_cli():
-    targets("bin/codeteam", {"loops": True, "runners": False, "buildq": False})
-
-
-def test_targets_detached_wo_branches():
-    targets("share/codeteam_detached_wo_branches.py", {"loops": True, "runners": False, "buildq": False})
-
-
-def test_targets_v2_tests():
-    targets("v2/tests/x.py", {"loops": False, "runners": False, "buildq": False})
-
-
-def test_targets_decisions():
-    targets("v2/DECISIONS.md", {"loops": False, "runners": False, "buildq": False})
-
-
-def test_targets_landing_program():
-    targets("bin/codeteam-land", {"loops": False, "runners": True, "buildq": False})
-
-
-def test_targets_ran_parser():
-    targets("share/codeteam_ran.py", {"loops": False, "runners": True, "buildq": False})
-
-
-def test_targets_build_queue():
-    targets("bin/codeteam-buildq", {"loops": False, "runners": False, "buildq": True})
-
-
-def test_targets_hang_helper():
-    targets("share/codeteam_hang.py", {"loops": False, "runners": False, "buildq": True})
-
-
-def test_targets_launchd_module():
-    targets("share/codeteam_launchd.py", {"loops": True, "runners": True, "buildq": False})
-
-
-def test_targets_docs():
-    targets("docs/readme.md", {"loops": False, "runners": False, "buildq": False})
-
-
-def test_targets_combined():
-    assert cl.restart_targets(["v2/bin/codeteam2", "bin/codeteam-land", "share/codeteam_hang.py"]) == {
-        "loops": True, "runners": True, "buildq": True}
+def test_restart_targets():
+    rows = [
+        ("codeteam2", ["v2/codeteam2/x.py"], {"loops": True, "runners": False, "buildq": False}),
+        ("v2_bin", ["v2/bin/codeteam2"], {"loops": True, "runners": False, "buildq": False}),
+        ("v1_cli", ["bin/codeteam"], {"loops": True, "runners": False, "buildq": False}),
+        ("detached_wo_branches", ["share/codeteam_detached_wo_branches.py"], {"loops": True, "runners": False, "buildq": False}),
+        ("v2_tests", ["v2/tests/x.py"], {"loops": False, "runners": False, "buildq": False}),
+        ("decisions", ["v2/DECISIONS.md"], {"loops": False, "runners": False, "buildq": False}),
+        ("landing_program", ["bin/codeteam-land"], {"loops": False, "runners": True, "buildq": False}),
+        ("ran_parser", ["share/codeteam_ran.py"], {"loops": False, "runners": True, "buildq": False}),
+        ("build_queue", ["bin/codeteam-buildq"], {"loops": False, "runners": False, "buildq": True}),
+        ("hang_helper", ["share/codeteam_hang.py"], {"loops": False, "runners": False, "buildq": True}),
+        ("launchd_module", ["share/codeteam_launchd.py"], {"loops": True, "runners": True, "buildq": False}),
+        ("docs", ["docs/readme.md"], {"loops": False, "runners": False, "buildq": False}),
+        ("combined", ["v2/bin/codeteam2", "bin/codeteam-land", "share/codeteam_hang.py"],
+         {"loops": True, "runners": True, "buildq": True}),
+    ]
+    failed = []
+    for row_id, paths, expected in rows:
+        try:
+            assert cl.restart_targets(paths) == expected
+        except Exception as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_own_checkout_resolves_symlink():

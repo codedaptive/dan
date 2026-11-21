@@ -27,22 +27,21 @@ def records_team(records, *, v55=True):
                            wo=lambda name: records[name])
 
 
-def test_v55_zones_appends_orc_in_order():
-    assert cl.v55_zones(SimpleNamespace(zones={"app": [], "web": []})) == ["app", "web", "orc"]
+@pytest.mark.parametrize("zones, expected", [
+    pytest.param({"app": [], "web": []}, ["app", "web", "orc"], id="appends-orc"),
+    pytest.param({"app": [], "orc": [], "web": []}, ["app", "orc", "web"], id="no-duplicate"),
+])
+def test_v55_zones(zones, expected):
+    assert cl.v55_zones(SimpleNamespace(zones=zones)) == expected
 
 
-def test_v55_zones_does_not_duplicate_orc():
-    assert cl.v55_zones(SimpleNamespace(zones={"app": [], "orc": [], "web": []})) == ["app", "orc", "web"]
-
-
-def test_zone_coordinator_orc_default():
-    team = SimpleNamespace(c=lambda key, default: default)
-    assert cl.zone_coordinator(team, "orc") == "orc"
-
-
-def test_zone_coordinator_orc_configured():
-    team = SimpleNamespace(c=lambda key, default: {"orchestrator": "Orc-Custom"}.get(key, default))
-    assert cl.zone_coordinator(team, "orc") == "Orc-Custom"
+@pytest.mark.parametrize("settings, zone, expected", [
+    pytest.param({}, "orc", "orc", id="orc-default"),
+    pytest.param({"orchestrator": "Orc-Custom"}, "orc", "Orc-Custom", id="orc-configured"),
+])
+def test_zone_coordinator_orc(settings, zone, expected):
+    team = SimpleNamespace(c=lambda key, default: settings.get(key, default))
+    assert cl.zone_coordinator(team, zone) == expected
 
 
 def test_zone_coordinator_app():
@@ -59,33 +58,16 @@ def test_v54_orc_refusal_for_git_orc_record():
     )
 
 
-def test_v54_orc_refusal_disabled():
-    team = records_team({"work": {"zone": "orc"}}, v55=False)
-    assert cl.v54_orc_refusal(team, ["work"]) is None
-
-
-def test_v54_orc_refusal_mock_is_not_true():
-    team = records_team({"work": {"zone": "orc"}}, v55=Mock())
-    assert cl.v54_orc_refusal(team, ["work"]) is None
-
-
-def test_v54_orc_refusal_allows_codeteam_land():
-    team = records_team({"work": {"zone": "orc", "made_by": "codeteam-land"}})
-    assert cl.v54_orc_refusal(team, ["work"]) is None
-
-
-def test_v54_orc_refusal_allows_migrated():
-    team = records_team({"work": {"zone": "orc", "migrated": "v2 lane"}})
-    assert cl.v54_orc_refusal(team, ["work"]) is None
-
-
-def test_v54_orc_refusal_allows_workspace():
-    team = records_team({"work": {"zone": "orc", "workspace": "request/work"}})
-    assert cl.v54_orc_refusal(team, ["work"]) is None
-
-
-def test_v54_orc_refusal_allows_app():
-    team = records_team({"work": {"zone": "app"}})
+@pytest.mark.parametrize("record, v55", [
+    pytest.param({"zone": "orc"}, False, id="disabled"),
+    pytest.param({"zone": "orc"}, Mock(), id="mock-is-not-true"),
+    pytest.param({"zone": "orc", "made_by": "codeteam-land"}, True, id="codeteam-land"),
+    pytest.param({"zone": "orc", "migrated": "v2 lane"}, True, id="migrated"),
+    pytest.param({"zone": "orc", "workspace": "request/work"}, True, id="workspace"),
+    pytest.param({"zone": "app"}, True, id="app"),
+])
+def test_v54_orc_refusal_allows(record, v55):
+    team = records_team({"work": record}, v55=v55)
     assert cl.v54_orc_refusal(team, ["work"]) is None
 
 

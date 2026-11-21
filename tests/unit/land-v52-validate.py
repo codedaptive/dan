@@ -305,45 +305,43 @@ def test_remote_script_preserves_ignored_files_and_logs_while_running():
     assert cl.REMOTE_CHECK.index("land-check-logs") < cl.REMOTE_CHECK.index('sh -c "$suite"')
 
 
-def test_validation_steps_log_parses_all_outcomes():
-    log = "PASS tests a (3 s)\nFAIL tests b (7 s)\nHUNG repo (12 s)\nnoise\n"
-    assert cl.validation_tests({"result": "hung", "seconds": 22}, log, []) == [
-        {"name": "tests a", "result": "pass", "seconds": 3},
-        {"name": "tests b", "result": "fail", "seconds": 7},
-        {"name": "repo", "result": "hung", "seconds": 12}]
-
-
-def test_validation_cut_off_step_adds_suite():
-    assert cl.validation_tests({"result": "fail", "seconds": 4}, "PASS tests a (2 s)\n", []) == [
-        {"name": "tests a", "result": "pass", "seconds": 2},
-        {"name": "suite", "result": "fail", "seconds": 4}]
-
-
-def test_validation_team_pass_closes_open_names():
-    assert cl.validation_tests({"result": "pass", "seconds": 5}, None, ["a", "b"]) == [
-        {"name": "suite", "result": "pass", "seconds": 5},
-        {"name": "a", "result": "pass", "seconds": None},
-        {"name": "b", "result": "pass", "seconds": None}]
-
-
-def test_validation_failed_zones_uses_last_line():
-    rows = cl.validation_tests({"result": "fail", "seconds": 9, "tail": "FAILED ZONES: old|FAILED ZONES: a b"}, None, ["a", "c"])
-    assert rows == [{"name": "a", "result": "fail", "seconds": None},
-                    {"name": "b", "result": "fail", "seconds": None},
-                    {"name": "c", "result": "pass", "seconds": None}]
-
-
-def test_validation_hung_failed_modules_also_records_suite():
-    rows = cl.validation_tests({"result": "hung", "seconds": 20, "tail": "FAILED MODULES: a b"}, None, ["c"])
-    assert rows == [{"name": "a", "result": "fail", "seconds": None},
-                    {"name": "b", "result": "fail", "seconds": None},
-                    {"name": "c", "result": "pass", "seconds": None},
-                    {"name": "suite", "result": "hung", "seconds": 20}]
-
-
-def test_validation_failure_without_names_is_suite():
-    assert cl.validation_tests({"result": "fail", "seconds": 4, "tail": "failed"}, None, ["a"]) == [
-        {"name": "suite", "result": "fail", "seconds": 4}]
+def test_validation_tests():
+    cases = [
+        ("steps_log", {"result": "hung", "seconds": 22},
+         "PASS tests a (3 s)\nFAIL tests b (7 s)\nHUNG repo (12 s)\nnoise\n", [], [
+             {"name": "tests a", "result": "pass", "seconds": 3},
+             {"name": "tests b", "result": "fail", "seconds": 7},
+             {"name": "repo", "result": "hung", "seconds": 12}]),
+        ("cut_off", {"result": "fail", "seconds": 4}, "PASS tests a (2 s)\n", [], [
+            {"name": "tests a", "result": "pass", "seconds": 2},
+            {"name": "suite", "result": "fail", "seconds": 4}]),
+        ("team_pass", {"result": "pass", "seconds": 5}, None, ["a", "b"], [
+            {"name": "suite", "result": "pass", "seconds": 5},
+            {"name": "a", "result": "pass", "seconds": None},
+            {"name": "b", "result": "pass", "seconds": None}]),
+        ("failed_zones", {"result": "fail", "seconds": 9, "tail": "FAILED ZONES: old|FAILED ZONES: a b"},
+         None, ["a", "c"], [
+             {"name": "a", "result": "fail", "seconds": None},
+             {"name": "b", "result": "fail", "seconds": None},
+             {"name": "c", "result": "pass", "seconds": None}]),
+        ("hung_modules", {"result": "hung", "seconds": 20, "tail": "FAILED MODULES: a b"}, None, ["c"], [
+            {"name": "a", "result": "fail", "seconds": None},
+            {"name": "b", "result": "fail", "seconds": None},
+            {"name": "c", "result": "pass", "seconds": None},
+            {"name": "suite", "result": "hung", "seconds": 20}]),
+        ("failure_without_names", {"result": "fail", "seconds": 4, "tail": "failed"}, None, ["a"], [
+            {"name": "suite", "result": "fail", "seconds": 4}]),
+    ]
+    failed = []
+    for row_id, result, log, names, expected in cases:
+        try:
+            assert cl.validation_tests(result, log, names) == expected
+        except Exception as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_validation_zone_resolves_step_and_path():

@@ -389,22 +389,12 @@ def _walk_team(zones, keys=None):
     return SimpleNamespace(zones=zones, c=lambda key, default: (keys or {}).get(key, default))
 
 
-def test_orc_excludes_repo_integration_roots(monkeypatch):
+@pytest.mark.parametrize("excluded", ["integration", "validation"], ids=["integration", "validation"])
+def test_orc_excludes_repo_test_roots(monkeypatch, excluded):
     folder = Path("/virtual-zit")
     team = _walk_team({"zone": ["tests/unit/land-*.py"]})
     zone_tests = _fake_zit_walk(monkeypatch, folder, {
-        "tests", "tests/unit", "tests/unit/other", "tests/integration", "tests/integration/deep",
-        "other", "other/pkg"})
-    cl.zit_passes(team, folder, "orc")
-    zone_tests.assert_called_once_with(team, folder, "orc", "post", group="integration",
-                                       roots=["other/pkg", "tests/unit/other"])
-
-
-def test_orc_excludes_repo_validation_roots(monkeypatch):
-    folder = Path("/virtual-zit")
-    team = _walk_team({"zone": ["tests/unit/land-*.py"]})
-    zone_tests = _fake_zit_walk(monkeypatch, folder, {
-        "tests", "tests/unit", "tests/unit/other", "tests/validation", "tests/validation/deep",
+        "tests", "tests/unit", "tests/unit/other", f"tests/{excluded}", f"tests/{excluded}/deep",
         "other", "other/pkg"})
     cl.zit_passes(team, folder, "orc")
     zone_tests.assert_called_once_with(team, folder, "orc", "post", group="integration",

@@ -178,7 +178,8 @@ def test_matching_positions_land():
         team.notify.assert_not_called()
 
 
-def check_mismatch(ref):
+@pytest.mark.parametrize("ref", [INTEGRATION, BASE], ids=["integration", "base"])
+def test_mismatch_stops_and_notifies_once(ref):
     with fixture() as (team, first, second):
         path = write_positions(team, {INTEGRATION: second, BASE: second})
         before = path.read_bytes()
@@ -195,14 +196,6 @@ def check_mismatch(ref):
         assert f"`codeteam-land {team.manifest} accept-positions`" in text
         assert (team.dir / "v55-stopped.json").exists()
         assert path.read_bytes() == before
-
-
-def test_integration_mismatch_stops_and_notifies_once():
-    check_mismatch(INTEGRATION)
-
-
-def test_base_mismatch_stops_and_notifies_once():
-    check_mismatch(BASE)
 
 
 def test_restored_position_clears_stop_and_a_new_mismatch_notifies_again():
