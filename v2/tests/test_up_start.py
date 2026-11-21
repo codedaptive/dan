@@ -2,30 +2,15 @@
 waiting while another session's start is under START_STAGGER_S old and has not shown its first turn. Unit tests: a fake clock, sleep and runtime; the runtime
 replays scripted herdr observations, one per poll, and keeps a fake state file."""
 import copy
-import sys
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.up_start import up_start  # noqa: E402
+from conftest import Clock  # noqa: E402
 
 T0 = 1000.0
-
-
-class Clock:
-    def __init__(self):
-        self.t = T0
-        self.sleeps = []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, s):
-        self.sleeps.append(s)
-        self.t += s
 
 
 class FakeRuntime:

@@ -2,30 +2,15 @@
 its first turn or for START_STAGGER_S, and resumes per start_resumes with --resume standing in for the manifest's
 resume. Unit tests: a fake team, runtime, clock and sleep; the log goes to an in-memory sink."""
 import copy
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
+from conftest import Clock  # noqa: E402
 
 T0 = 1000.0
-
-
-class Clock:
-    def __init__(self):
-        self.t = T0
-        self.sleeps = []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, s):
-        self.sleeps.append(s)
-        self.t += s
 
 
 class Sink:

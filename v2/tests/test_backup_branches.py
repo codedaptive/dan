@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_v2 import FakeTeam, Runtime        # puts v2/ on sys.path
+from conftest import FakeTeam
+from codeteam2.scheduler import Runtime
 from codeteam2.team import CT_HOME
 from conftest import integration_module  # noqa: E402
 

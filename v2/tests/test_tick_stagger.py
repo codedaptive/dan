@@ -1,19 +1,15 @@
 """Runtime.tick's starts (work order start-agent-check): one start at a time until its first turn shows or
 START_STAGGER_S passes; a start resumes per start_resumes; check_agents runs once per tick while the team is up.
-Unit tests: the real tick over test_v2's in-memory fakes (team, herdr, store), a settable clock, and Runtime.start
+Unit tests: the real tick over shared in-memory fakes (team, herdr, store), a settable clock, and Runtime.start
 replaced by a recorder (cli up's direct start is not under test here)."""
-import sys
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from codeteam2 import scheduler  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
-from test_v2 import FakeHerdr, FakePath, FakeStore, FakeTeam  # noqa: E402
+from conftest import FakeHerdr, FakePath, FakeStore, FakeTeam  # noqa: E402
 
 T0 = 2_000_000_000.0
 

@@ -1,7 +1,6 @@
 """The loop's tick tests against a fake herdr over a real SQLite store and temp dir, so they are in the integration group."""
 import datetime as dt
 import os
-import sys
 import tempfile
 import time
 import unittest
@@ -10,11 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import RUNTIME, Store  # noqa: E402
-from test_v2 import (  # noqa: E402
+from conftest import (  # noqa: E402
     SCREEN_MAIN_VIEW,
     SCREEN_SUBAGENT_VIEW,
     SCREEN_SUGGESTION,
