@@ -28,6 +28,8 @@ cl = load_land("cl_v55_split")
     pytest.param("bin/land_v55/cmd_join.py", {"loops": False, "runners": True, "buildq": False}, id="function"),
     pytest.param("bin/land_v55/session/session_env.py", {"loops": True, "runners": True, "buildq": False}, id="session"),
     pytest.param("bin/land_v55x/a.py", {"loops": False, "runners": False, "buildq": False}, id="similar-folder"),
+    pytest.param("bin/buildq/runner/runner.py", {"loops": False, "runners": False, "buildq": True}, id="buildq-package"),
+    pytest.param("bin/buildqx/a.py", {"loops": False, "runners": False, "buildq": False}, id="buildq-similar-folder"),
 ])
 def test_restart_targets_v55_paths(path, expected):
     assert cl.restart_targets([path]) == expected
