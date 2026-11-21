@@ -4,7 +4,8 @@ Everything goes through herdr's CLI, which prints one JSON object per command. C
 scoped to one herdr session (default "codeteam"), so codeteam's panes never mix with a
 herdr the user runs for himself.
 """
-# Tests patch through the package: herdr.time and herdr.subprocess (test_herdr.py, test_herdr_client.py), herdr.os and
+# Tests patch through the package: herdr.time and herdr.subprocess (test_herdr.py, test_herdr_client.py,
+# test_scheduler_observation.py), herdr.os and
 # herdr.Path (test_herdr.py). Each is the shared module or class, so the patch reaches every file of this package.
 import os  # noqa: F401
 import subprocess  # noqa: F401
