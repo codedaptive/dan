@@ -1,0 +1,38 @@
+"""Print a done job's log, its queue and run times, then its summary line."""
+import contextlib
+import json
+import sys
+from pathlib import Path
+
+from codeteam_build_part import build_part
+
+
+def _read_record(path) -> dict:
+    """The record at path as parsed JSON, or {} when it is missing or unreadable."""
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def print_done(q, job):
+    """A done job's log, then how long it waited in the queue and ran (a job that ran), then its summary line; for a
+    job whose test was answered from an existing record (it ran nothing), the summary says so. codeteam-land records
+    the wait apart from the step's seconds (D433); the summary stays last, which records_pass needs.
+
+    A job that ran and whose record holds a numeric build_seconds gets `, build B s` inside the parentheses (R-26,
+    D585); a record that is missing, unreadable or without the number leaves the line as it was. The build part sits
+    inside the parentheses because JOB_RAN (share/codeteam_ran.py) and QUEUED (bin/codeteam-land) read
+    `[^)\\n]+` after "job ", so both still parse the line."""
+    with contextlib.suppress(FileNotFoundError):
+        log = (q / f"{job['ticket']}.log").read_text(errors="replace")
+        sys.stdout.write(log if log.endswith("\n") or not log else log + "\n")
+    times = [job.get(key) for key in ("submitted", "started", "finished")]
+    if not job.get("answered") and all(isinstance(t, (int, float)) for t in times):
+        submitted, started, finished = times
+        built = build_part(_read_record(job["record"]))
+        print(f"zone-tool: queued {max(0, started - submitted):.0f} s, ran {max(0, finished - started):.0f} s "
+              f"(job {job['ticket']}{built})")
+    code = job.get("exit")
+    source = "answered from record" if job.get("answered") else "record"
+    print(f"zone-test: {job.get('result') or ('PASS' if code == 0 else 'FAIL')} (exit {code}); {source} {job['record']}")

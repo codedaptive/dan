@@ -91,17 +91,19 @@ printf 'scratch\n' > "$B/pkg/README"
 git -C "$B" add -A
 git -C "$B" -c user.email=t@t -c user.name=t commit -qm init
 if "$py" -I - "$here/bin/zone-tool" "$B" <<'PY'
-import importlib.machinery
-import importlib.util
 import json
 import os
 import pathlib
 import sys
 
-loader = importlib.machinery.SourceFileLoader('zone_tool', sys.argv[1])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-tool = importlib.util.module_from_spec(spec)
-loader.exec_module(tool)
+repo = pathlib.Path(sys.argv[1]).resolve().parents[1]
+sys.path[:0] = [str(repo / 'share'), str(repo / 'zone')]
+from zone_tool._key_groups import _key_groups
+from zone_tool._key_parts import _key_parts
+from zone_tool.guard_run import guard_run
+from zone_tool.record_hit import record_hit
+from zone_tool.record_path import record_path
+
 root = pathlib.Path(sys.argv[2])
 failed = False
 
@@ -115,30 +117,29 @@ def check(label, condition):
 
 unit_key = 'one pkg owns='
 integration_key = 'one pkg owns= test-group=integration'
-check('3 unit and integration record paths differ', tool.record_path(root, unit_key) != tool.record_path(root, integration_key))
-_, _, before, _, _ = tool.record_hit(root, unit_key, '', None)
-tool.record_path(root, unit_key).write_text(json.dumps({'result': 'PASS', 'hash': before, 'salt': '', 'time': '2026-01-01T00:00:00', 'key': unit_key}))
-check('3 unit PASS answers its own key', tool.record_hit(root, unit_key, '', None)[0] is not None)
-check('3 unit PASS does not answer integration key', tool.record_hit(root, integration_key, '', None)[0] is None)
+check('3 unit and integration record paths differ', record_path(root, unit_key) != record_path(root, integration_key))
+_, _, before, _, _ = record_hit(root, unit_key, '', None)
+record_path(root, unit_key).write_text(json.dumps({'result': 'PASS', 'hash': before, 'salt': '', 'time': '2026-01-01T00:00:00', 'key': unit_key}))
+check('3 unit PASS answers its own key', record_hit(root, unit_key, '', None)[0] is not None)
+check('3 unit PASS does not answer integration key', record_hit(root, integration_key, '', None)[0] is None)
 
-check('4 group metadata is not a filter', tool._key_parts('one pkg owns= test-group=integration') == ('one', 'pkg', []))
-check('4 real filters survive group metadata', tool._key_parts('one pkg --filter x test-group=integration')[2] == ['--filter', 'x'])
-groups = getattr(tool, '_key_groups', None)
-check('5 sorted group words', groups is not None and groups('one pkg owns= group=integration test-group=integration') == ('group=integration', 'test-group=integration'))
-check('5 no group words', groups is not None and groups('one pkg owns=') == ())
+check('4 group metadata is not a filter', _key_parts('one pkg owns= test-group=integration') == ('one', 'pkg', []))
+check('4 real filters survive group metadata', _key_parts('one pkg --filter x test-group=integration')[2] == ['--filter', 'x'])
+check('5 sorted group words', _key_groups('one pkg owns= group=integration test-group=integration') == ('group=integration', 'test-group=integration'))
+check('5 no group words', _key_groups('one pkg owns=') == ())
 os.environ['ZONE_CHECK'] = '0'
 os.environ.pop('CODETEAM_BUILDQ_TICKET', None)
 os.environ.pop('CODETEAM_LANDING', None)
 whole = 'one pkg owns='
 other = 'one pkg/test_x.py owns= test-group=integration'
 same = 'one pkg/test_x.py owns='
-tool.record_path(root, whole).write_text(json.dumps({'key': whole, 'result': 'FAIL', 'time': '2026-01-01T00:00:00', 'tail': ['pkg/test_x.py']}))
-tool.record_path(root, other).write_text(json.dumps({'key': other, 'result': 'PASS', 'time': '2026-01-02T00:00:00', 'tail': []}))
-refusal = tool.guard_run(root, whole, 'test-hash', False)
+record_path(root, whole).write_text(json.dumps({'key': whole, 'result': 'FAIL', 'time': '2026-01-01T00:00:00', 'tail': ['pkg/test_x.py']}))
+record_path(root, other).write_text(json.dumps({'key': other, 'result': 'PASS', 'time': '2026-01-02T00:00:00', 'tail': []}))
+refusal = guard_run(root, whole, 'test-hash', False)
 check('6 different group PASS does not unlock retry', isinstance(refusal, str) and 'REFUSED' in refusal)
-tool.record_path(root, other).unlink()
-tool.record_path(root, same).write_text(json.dumps({'key': same, 'result': 'PASS', 'time': '2026-01-02T00:00:00', 'tail': []}))
-check('6 same group PASS unlocks retry', tool.guard_run(root, whole, 'test-hash', False) is None)
+record_path(root, other).unlink()
+record_path(root, same).write_text(json.dumps({'key': same, 'result': 'PASS', 'time': '2026-01-02T00:00:00', 'tail': []}))
+check('6 same group PASS unlocks retry', guard_run(root, whole, 'test-hash', False) is None)
 sys.exit(1 if failed else 0)
 PY
 then :; else fail=1; fi

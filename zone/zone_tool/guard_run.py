@@ -1,0 +1,81 @@
+"""The test guards on a job submit: None to go ahead, or the refusal text."""
+import os
+
+from lane_whole_unlocked import lane_whole_unlocked
+from zone_tool._guards_load import _guards_load
+from zone_tool._guards_save import _guards_save
+from zone_tool._key_groups import _key_groups
+from zone_tool._key_parts import _key_parts
+from zone_tool._zone_dir import _zone_dir
+from zone_tool.read_record import read_record
+from zone_tool.run_check import run_check
+
+# ---------------------------------------------------------------- test guards (Bob, 2026-11-06)
+# A day of the queue (zone-audit, 2026-11-06): lanes kept to their zones, but reran their whole zone after every small
+# edit: about 36 of 79 whole-zone hours were reruns on a worktree that had already passed, and 12 more were whole
+# reruns straight after a FAIL. Three guards, on every `zone-tool job submit` that would run (an answer from a record
+# is free and never guarded):
+#   1. the type-check first: the manifest's ZONE_CHECK_CMD when set, else the product's `make check`, must be clean on
+#      this code, else the run is refused (exit 5) with the check's errors. ZONE_CHECK_CMD gets DIR's paths as
+#      arguments; for a root DIR, the CODETEAM_OWNS matches (none matched: skipped, counted clean; owns empty: no
+#      arguments). `make check` gets DIR in its environment. ZONE_CHECK=0, or neither a check target nor
+#      ZONE_CHECK_CMD, means no gate. One result is kept per scope (DIR, plus CODETEAM_OWNS at the root and a group
+#      other than unit) for the current tree hash and check command; only a clean result is reused. A key with no
+#      DIR checks the lane's zone (D354).
+#   2. after a whole-zone FAIL, the next whole run of that DIR waits for a passing run of the failing tests (a filter,
+#      or a narrower DIR the failure named), a whole pass of a wider DIR, or every test file the failure named
+#      deleted (lane_whole_unlocked).
+#   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
+#      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
+
+
+def guard_run(root, key, tree_hash, joined):
+    """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free)."""
+    if joined or os.environ.get("CODETEAM_BUILDQ_TICKET") or os.environ.get("CODETEAM_LANDING") == "1":
+        return None                 # the landing gate (codeteam-land) runs its own type check and bisects by design
+    g = _guards_load(root)
+    _, d, filters = _key_parts(key)
+    # A key with no DIR (the zone suite, or a product's own suite key) checks the lane's zone, not the whole repo.
+    ok, tail, shown = run_check(root, d if d is not None else _zone_dir(), tree_hash, g)
+    _guards_save(root, g)
+    if ok is False:
+        return ("\n".join([
+            f"zone-test: REFUSED: `{shown}` fails on this code, and you asked for a test run anyway.",
+            "  A test run on code that does not type-check burns a build slot to tell you what the check already",
+            "  says in seconds. Run the check after every batch of edits and get it clean BEFORE you ask for tests;",
+            "  that is your job, not the test queue's. Its errors:",
+            *[f"  | {l}" for l in tail],
+            "  Fix these, run the check until it is clean, then submit the tests again.",
+        ]))
+    if d is None:
+        return None
+    # A DIR that is one test file is already the narrow run (#1854): only a folder is a whole run.
+    whole = not filters and (root / d).is_dir()
+    in_request = "/requests/" in str(root) or "/wo/" in str(root)        # v5 work order trees get the budget too
+    if whole:
+        rec = read_record(root, key)
+        if rec and rec.get("result") == "FAIL" and not lane_whole_unlocked(root, key, d, rec, _key_parts, _key_groups):
+            return ("\n".join([
+                f"zone-test: REFUSED: the last whole run of {d} FAILED, and since then no run of the failing tests (a",
+                "  filter, or a narrower DIR the failure named) nor a whole run of a wider DIR has passed, and not every",
+                "  test file the failure named is deleted. Do not rerun the whole zone to find out whether your fix worked: fix every",
+                "  failure that record lists in one round, get the type-check (`make zone-check`) clean, then run ONLY",
+                "  the failing tests (zone-test-one with a filter, the product layer's form). When they pass, the whole",
+                "  zone runs once. The failing run's last lines:",
+                *[f"  | {l}" for l in (rec.get("tail") or [])[-20:]],
+            ]))
+        if in_request:
+            budget = int(os.environ.get("ZONE_WHOLE_BUDGET", "4")) + int(g["grants"].get(key, 0))
+            used = int(g["whole"].get(key, 0))
+            if used >= budget:
+                return ("\n".join([
+                    f"zone-test: REFUSED: this request worktree has used its {budget} whole runs of {d}.",
+                    "  Whole-zone runs are for the baseline, the final set and a review round, not for checking each",
+                    "  edit. Batch your changes, keep the type-check (`make zone-check`) clean, and run only the tests your change touches",
+                    "  (a filter; `codegraph affected <files> -p <worktree>` names them). If the whole zone really must",
+                    "  run again, return to your coordinator with the records: it can grant one more with",
+                    f"  zone-tool grant {root} '{key}' --reason <why>",
+                ]))
+            g["whole"][key] = used + 1
+            _guards_save(root, g)
+    return None

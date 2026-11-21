@@ -129,12 +129,18 @@ expect() {  # $1 label, $2 want exit (0|nz), $3 record key or - , $4 want record
   if [ -z "$why" ]; then ok "$label"; else bad "$label" "$why; output tail: $(tail -3 <<<"$out" | tr '\n' '|')"; fi
 }
 
-zmake zone-test-one DIR=pkg;    expect "1 DIR=pkg passing pytest: PASS record" 0 "one pkg owns=" PASS ""
-zmake zone-test-one DIR=shpkg;  expect "2 DIR=shpkg passing shell test: PASS record" 0 "one shpkg owns=" PASS ""
-zmake zone-test-one DIR=bad;    expect "3 DIR=bad failing pytest: FAIL record naming test_bad" nz "one bad owns=" FAIL test_bad
-zmake zone-test-one DIR=badsh;  expect "4 DIR=badsh failing shell test: FAIL record naming b.sh" nz "one badsh owns=" FAIL b.sh
-zmake zone-test-one DIR=docs;   expect "5 DIR=docs (no tests): NO TESTS record, says no tests" 0 "one docs owns=" "NO TESTS" "no tests"
-zmake zone-test-one DIR=nope;   expect "5 DIR=nope (missing): exit 0, says no tests" 0 - - "no tests"
+while IFS='|' read -r dir label status key result text <&3; do
+  zmake zone-test-one "DIR=$dir"
+  [ "$text" = - ] && text=""
+  expect "$label" "$status" "$key" "$result" "$text"
+done 3<<'CASES'
+pkg|1 DIR=pkg passing pytest: PASS record|0|one pkg owns=|PASS|-
+shpkg|2 DIR=shpkg passing shell test: PASS record|0|one shpkg owns=|PASS|-
+bad|3 DIR=bad failing pytest: FAIL record naming test_bad|nz|one bad owns=|FAIL|test_bad
+badsh|4 DIR=badsh failing shell test: FAIL record naming b.sh|nz|one badsh owns=|FAIL|b.sh
+docs|5 DIR=docs (no tests): NO TESTS record, says no tests|0|one docs owns=|NO TESTS|no tests
+nope|5 DIR=nope (missing): exit 0, says no tests|0|-|-|no tests
+CASES
 
 zmake zone-test CODETEAM_ZONE=. CODETEAM_OWNS=pkg:shpkg:docs:README
 expect "6 zone-test, owned entries all pass: PASS record" 0 "" PASS ""
