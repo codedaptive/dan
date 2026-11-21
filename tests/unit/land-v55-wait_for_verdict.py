@@ -1,5 +1,4 @@
 """G7 commands and comment-only batch handling."""
-import copy
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
