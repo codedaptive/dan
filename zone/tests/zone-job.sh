@@ -72,6 +72,7 @@ here="$(cd "$(dirname "$0")/../.." && pwd)"
 ZT="$here/bin/zone-tool"
 PY=/opt/homebrew/bin/python3
 # /tmp, not TMPDIR: a session's TMPDIR can sit under a team-<x> folder, and a job records the first one of those.
+setup() {
 tmp="$(mktemp -d /tmp/zone-job.XXXXXX)"
 stage="setup"
 summary=""
@@ -248,6 +249,8 @@ for line in sys.stdin:
         good = False
     print(("ok   " if good else "FAIL ") + case + " " + label)
 PY
+}
+setup
 
 # zone-tool as a submitter runs it: env -i, a stub PATH, this check's queue and runner. ZX adds variables.
 # START_WAIT 120 is a generous budget for a fake runner's first fresh beat (and for case 22's runner to claim
@@ -340,7 +343,8 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
   (
     cn=$1; c="$tmp/c$1"; R="$c/team-x/repo"; Q="$c/run/queue"; BQ="$c/buildq"; ZX=""
     mkdir -p "$c/team-x" && cp -R "$tmp/template" "$R" && cd "$R" || exit 1
-    "$2"
+    shift
+    "$@"
     kill $(cat "$c/pids" 2>/dev/null) 2>/dev/null
   ) &
   cases="$cases $1:$!"
@@ -499,9 +503,6 @@ submit_fail() {  # $1 the test's exit code: submit --wait exits 1, and the summa
   run w ztg 300 job submit --wait 0 -- sh -c "exit $1"
   eq "submit --wait, the test exits $1: exit 1, and its summary keeps exit $1" "$rc:$(grep -cF "zone-test: FAIL (exit $1); record /" "$c/w.out")" "1:1"
 }
-case_13() { submit_fail 1; }
-case_14() { submit_fail 3; }
-case_15() { submit_fail 4; }
 
 case_16() {
   validation_only "submit --wait on a broken job" || return 0
@@ -546,34 +547,23 @@ case_19() {
   ck "its record is on disk" [ -f "$R/.test-record.json" ]
 }
 
-case_20() {
-  validation_only "the no-runner fallback" || return 0
-  BQ=/nonexistent
-  runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo fb-here; exit 5"
-  eq "no runner: exit is the test's" "$rc" 5
-  ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
-  ck "the test ran here" grep -q '^fb-here$' "$c/s.out"
-  set -- "$Q"/*.json
-  if [ -e "$1" ]; then
-    ck "its job file ends done, fallback true, exit 5" jx "$1" 'd["state"] == "done" and d["fallback"] is True and d["exit"] == 5'
-    k1 "$1"
+fallback_case() {
+  local mode=$1 code=$2 output=$3 label=$4
+  validation_only "$label fallback" || return 0
+  if [ "$mode" = stale ]; then
+    mkbq stale
+    ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
+    ck "the stale runner is up (it holds the lock)" start_runner
   else
-    echo "ok   $cn no job file was written" >> "$res/$cn"
+    BQ=/nonexistent
   fi
-}
-
-case_21() {
-  validation_only "a stale runner's fallback" || return 0
-  mkbq stale
-  ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
-  ck "the stale runner is up (it holds the lock)" start_runner
-  runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo stale-here; exit 7"
-  eq "stale runner: exit is the test's" "$rc" 7
+  runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo $output; exit $code"
+  eq "$label: exit is the test's" "$rc" "$code"
   ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
-  ck "the test ran here" grep -q '^stale-here$' "$c/s.out"
+  ck "the test ran here" grep -q "^$output\$" "$c/s.out"
   set -- "$Q"/*.json
   if [ -e "$1" ]; then
-    ck "its job file ends done, fallback true, exit 7" jx "$1" 'd["state"] == "done" and d["fallback"] is True and d["exit"] == 7'
+    ck "its job file ends done, fallback true, exit $code" jx "$1" "d['state'] == 'done' and d['fallback'] is True and d['exit'] == $code"
     k1 "$1"
   else
     echo "ok   $cn no job file was written" >> "$res/$cn"
@@ -734,11 +724,6 @@ case_31() {
 
 case_32() {
   validation_only "--wait auto and its submit" || return 0
-  eq "no shell limit known: 100" "$(wsec auto)" 100.0
-  ZX="BASH_DEFAULT_TIMEOUT_MS=1800000"; eq "30 minutes less 60 s" "$(wsec auto)" 1740.0
-  ZX="BASH_DEFAULT_TIMEOUT_MS=200000"; eq "200 s less 60 s" "$(wsec auto)" 140.0
-  ZX="BASH_DEFAULT_TIMEOUT_MS=60000"; eq "a short limit: the floor of 30" "$(wsec auto)" 30.0
-  ZX=""; eq "a number is itself" "$(wsec 5)" 5.0
   mkbq run
   ZX="BASH_DEFAULT_TIMEOUT_MS=86400000"   # auto is a day less 60 s: the job's outcome decides, the guard catches a hang
   run w ztg 300 job submit --wait auto -- true
@@ -774,12 +759,16 @@ case_35() {
 }
 
 case_36() {
-  ZX=""; eq "no shell limit known: 100" "$(wsec auto)" 100.0
-  ZX="BASH_DEFAULT_TIMEOUT_MS=1800000"; eq "30 minutes less 60 s" "$(wsec auto)" 1740.0
-  ZX="BASH_DEFAULT_TIMEOUT_MS=200000"; eq "200 s less 60 s" "$(wsec auto)" 140.0
-  ZX="BASH_DEFAULT_TIMEOUT_MS=60000"; eq "a short limit: the floor of 30" "$(wsec auto)" 30.0
-  ZX="BASH_DEFAULT_TIMEOUT_MS=soon"; eq "a nonnumeric limit: 100" "$(wsec auto)" 100.0
-  ZX=""; eq "a number is itself" "$(wsec 5)" 5.0
+  while IFS='|' read -r label ZX arg expected; do
+    eq "$label" "$(wsec "$arg")" "$expected"
+  done <<'ROWS'
+no shell limit known: 100||auto|100.0
+30 minutes less 60 s|BASH_DEFAULT_TIMEOUT_MS=1800000|auto|1740.0
+200 s less 60 s|BASH_DEFAULT_TIMEOUT_MS=200000|auto|140.0
+a short limit: the floor of 30|BASH_DEFAULT_TIMEOUT_MS=60000|auto|30.0
+a nonnumeric limit: 100|BASH_DEFAULT_TIMEOUT_MS=soon|auto|100.0
+a number is itself||5|5.0
+ROWS
 }
 
 # No auto maintenance: a detached one would write .git/objects/maintenance.lock while launch copies the template.
@@ -787,7 +776,23 @@ mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" && echo r > "
   && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
   && git -C "$tmp/template" -c user.email=t@t -c user.name=t -c maintenance.auto=false -c gc.auto=0 commit -qm init
 stage="checks running"
-for n in $NUMS; do launch "$n" "case_$n"; done
+for n in $NUMS; do
+  case "$n" in 13|14|15|20|21) continue ;; esac
+  launch "$n" "case_$n"
+done
+while IFS='|' read -r n code; do
+  launch "$n" submit_fail "$code"
+done <<'ROWS'
+13|1
+14|3
+15|4
+ROWS
+while IFS='|' read -r n mode code output label; do
+  launch "$n" fallback_case "$mode" "$code" "$output" "$label"
+done <<'ROWS'
+20|absent|5|fb-here|no runner
+21|stale|7|stale-here|stale runner
+ROWS
 # The cases run side by side, so the longest one sets the bound: case 22, start_runner's 120 s wait_file then ztg's
 # 600 s guard, 720 s. Twice that, 1440 s, ends only a case that hangs: each case still running then gets a FAIL line
 # in its result, and is killed (its children first) and reaped.
