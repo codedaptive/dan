@@ -118,7 +118,8 @@ class SayTest(unittest.TestCase):
     [
         pytest.param("kong", None, "Kong", "Orc-Codeteam", [("Orc-Codeteam", "orc", "hello")],
                      [("NOTE", "Orc-Codeteam", "hello")], None, id="match-sends"),
-        pytest.param("kong", None, "Orc-Codeteam", "Kong", [], [], "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello",
+        pytest.param("kong", None, "Orc-Codeteam", "Kong", [], [],
+                     "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello",
                      id="mismatch-refused"),
         pytest.param(None, None, "Orc-Codeteam", "Kong", [("Kong", "kong", "hello")],
                      [("NOTE", "Kong", "hello")], None, id="unset-sends"),
