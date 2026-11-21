@@ -75,7 +75,7 @@ Run each on its own, never chained with `&&` or `;`.
 | Take the squash back | `{{land}} squash-withdraw {{lane}} --reason <text>` (exit 1: the commit could not be kept (nothing withdrawn, withdraw again) or a jj step failed (step 10); 2: conflicted or no reason; 3: folders open or ZIT lock held, try again later; 5: no squash out, published, or waiting on integration) |
 | A request folder given up | `{{land}} folder-remove <wo> [--force]` |
 | Findings on your zone | `{{land}} findings --open --zone {{lane}}` |
-| A squash that fixes findings | `{{land}} squash {{lane}} --fixes <finding id or slow#N> [--fixes <...>] [-m <message>]` (`--fixes` repeats, one per finding or slow-tests follow-up; exit 1: not open, nothing moved; its publish closes them, printing `closed <id> (fixed by <change ID>)`) |
+| A squash that fixes findings | `{{land}} squash {{lane}} --fixes <finding id or slow#N> [--fixes <...>] [-m <message>]` (`--fixes` repeats, one per finding or slow-tests follow-up, and adds to the list the change already carries; a rework keeps that list; exit 1: not open, nothing moved; an id is closed only when the squash publishes, printing `closed <id> (fixed by <change ID>)`) |
 | Ledger and zone tools | `zone-tool ledger`, `zone-tool backlog`, `make zone-test-status` |
 
 ## Messages
