@@ -6284,7 +6284,8 @@ def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str,
             # bin/land_v55/ is loaded with importlib, not an import line, so program_modules cannot see it.
             "runners": bool(files & codeteam_program_modules.program_modules(root, "bin/codeteam-land")) or
                        any(path.startswith("bin/land_v55/") for path in files),
-            # bin/buildq/ is bin/codeteam-buildq's package; the import lines program_modules reads do not reach it.
+            # bin/buildq/ holds bin/codeteam-buildq's package once the build queue's split lands; matched by prefix, as
+            # bin/land_v55/ is above, since program_modules reads import lines only.
             "buildq": bool(files & codeteam_program_modules.program_modules(root, "bin/codeteam-buildq")) or
                       any(path.startswith("bin/buildq/") for path in files)}
 
