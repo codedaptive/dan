@@ -116,20 +116,25 @@ def queued_set(kinds):
     return queue.call_args.args[2], output.getvalue()
 
 
-def test_building_set_queues_owed_integration_with_all_changed_files():
-    entry, output = queued_set([None, None])
-    assert entry.get("integration") == "owed"
-    assert set(entry["files"]) == {"src/a", "src/b"}
-    assert "Stage 2 passed" in output
-    assert "integration step owed at landing" in output
-
-
-def test_docs_only_set_has_no_integration_owed():
-    entry, output = queued_set(["docs-only", "docs-only"])
-    assert "integration" not in entry
-    assert "files" not in entry
-    assert "Stage 2 passed" in output
-    assert "integration step owed at landing" not in output
+def test_set_queues_integration_when_owed():
+    failures = []
+    for kinds, owed in (([None, None], True), (["docs-only", "docs-only"], False)):
+        try:
+            entry, output = queued_set(kinds)
+            if owed:
+                assert entry.get("integration") == "owed"
+                assert set(entry["files"]) == {"src/a", "src/b"}
+                assert "integration step owed at landing" in output
+            else:
+                assert "integration" not in entry
+                assert "files" not in entry
+                assert "integration step owed at landing" not in output
+            assert "Stage 2 passed" in output
+            print(f"PASS set owed={owed}")
+        except AssertionError as exc:
+            print(f"FAIL set owed={owed}: {exc}")
+            failures.append(owed)
+    assert not failures, failures
 
 
 if __name__ == "__main__":

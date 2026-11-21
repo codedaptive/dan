@@ -65,26 +65,14 @@ def test_index_is_read_only_queried_for_path_and_closed(index, virtual_folder):
     pytest.param([("function", "inner", 3, 4), ("function", "outer", 1, 10)], 3, [("inner", 3, 4)], id="reverse-inner"),
     pytest.param([("function", "inner", 3, 4), ("function", "outer", 1, 10)], 8, [("outer", 1, 10)], id="reverse-outer"),
     pytest.param([("function", "inner", 3, 4), ("function", "outer", 3, 10)], 3, [("inner", 3, 4)], id="reverse-same-start"),
+    pytest.param([("file", "a.py", 1, 20), ("function", "run", 5, 8)], 3, [], id="module-level"),
+    *[pytest.param([(kind, "symbol", 1, 10)], 3, [], id=kind)
+      for kind in ("class", "variable", "file", "import", "constant")],
+    pytest.param([("method", "run", 2, 7)], 3, [("run", 2, 7)], id="method"),
 ])
 def test_function_ranges_boundaries_and_nesting(index, virtual_folder, rows, line, expected):
     index[2].execute.return_value = rows
     assert cl.function_ranges(None, virtual_folder, "a.py", line) == expected
-
-
-def test_module_level_line_is_not_a_function(index, virtual_folder):
-    index[2].execute.return_value = [("file", "a.py", 1, 20), ("function", "run", 5, 8)]
-    assert cl.function_ranges(None, virtual_folder, "a.py", 3) == []
-
-
-@pytest.mark.parametrize("kind", ["class", "variable", "file", "import", "constant"])
-def test_non_function_kind_does_not_enclose_line(index, virtual_folder, kind):
-    index[2].execute.return_value = [(kind, "symbol", 1, 10)]
-    assert cl.function_ranges(None, virtual_folder, "a.py", 3) == []
-
-
-def test_method_encloses_line(index, virtual_folder):
-    index[2].execute.return_value = [("method", "run", 2, 7)]
-    assert cl.function_ranges(None, virtual_folder, "a.py", 3) == [("run", 2, 7)]
 
 
 def test_unindexed_file_returns_none(index, virtual_folder):
