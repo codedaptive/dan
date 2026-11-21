@@ -125,9 +125,8 @@ check('3 unit PASS does not answer integration key', record_hit(root, integratio
 
 check('4 group metadata is not a filter', _key_parts('one pkg owns= test-group=integration') == ('one', 'pkg', []))
 check('4 real filters survive group metadata', _key_parts('one pkg --filter x test-group=integration')[2] == ['--filter', 'x'])
-groups = _key_groups
-check('5 sorted group words', groups is not None and groups('one pkg owns= group=integration test-group=integration') == ('group=integration', 'test-group=integration'))
-check('5 no group words', groups is not None and groups('one pkg owns=') == ())
+check('5 sorted group words', _key_groups('one pkg owns= group=integration test-group=integration') == ('group=integration', 'test-group=integration'))
+check('5 no group words', _key_groups('one pkg owns=') == ())
 os.environ['ZONE_CHECK'] = '0'
 os.environ.pop('CODETEAM_BUILDQ_TICKET', None)
 os.environ.pop('CODETEAM_LANDING', None)
