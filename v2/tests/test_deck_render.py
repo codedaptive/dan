@@ -2,7 +2,7 @@
 colours (the screen tables, the *_cases functions: each row a deck_support.case, checked and reported on its own),
 every width, a failed source, FLEET's wrap, sparkline, the golden screen at 120 columns (deck_golden_120.txt) and
 the key line. Over 300 lines: test_each_screen_row_shows_its_facts_and_colours reads every screen table below, so
-they cannot move to another file without splitting that test.
+the tables stay in this file with that test.
 """
 import copy
 import unittest

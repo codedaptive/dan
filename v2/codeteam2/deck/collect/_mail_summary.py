@@ -166,7 +166,7 @@ class _MailSummary:
                               for _, k in self.delivered_order}}
 
     def _exclude_margin(self, counts, now, midnight, since):
-        # Epoch tests alone can include rows outside the oracle's independent SQL text margin.
+        # Epoch tests alone can include rows outside the SQL text margin (the text-sorted prefix below since).
         # Only waiting rows can be below since in this fetch, so correct all groups in one waiting-bounded walk.
         for _, mid in self.texts[:bisect_left(self.texts, (since,))]:
             _, sender, recipient, target, stamp, delivery = self.rows[mid]
@@ -183,7 +183,7 @@ class _MailSummary:
                 counts["by_target"][target]["delivered_today"] -= 1
 
     def _oldest(self, ids):
-        # The oracle's `oldest or ts` picks the first nonempty timestamp, or the last empty one.
+        # Pick the first nonempty timestamp, or the last empty one if every timestamp is empty.
         ts = None
         for mid in ids:
             ts = self.rows[mid][0][1]
@@ -193,7 +193,7 @@ class _MailSummary:
 
     def _waiting_counts(self, by_target):
         # Emit delivered targets by first qualifying id, then waiting-only targets by first waiting id.
-        # This matches the oracle's two passes when its unordered window query scans in id order; --json keeps it.
+        # This is the order of a window pass then a waiting pass over rows scanned in id order; --json keeps it.
         for _, target in self.waiting_order:
             entry = dict(self.waiting[target])
             entry["oldest_waiting_ts"] = self._oldest(self.waiting_ids[target])

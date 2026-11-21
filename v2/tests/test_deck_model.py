@@ -1,5 +1,6 @@
 """Tests for the codeteam2.deck.model package: the flags and alerts derived from plain session, team and snapshot
-dicts, and the alert log. Each flag has a row that raises it and one that does not.
+dicts, and the alert log. The flags between_turns, blocked,
+held, stalled, orphan and waiting_on_finished_child each have a row that raises them and one that does not.
 """
 import sys
 import unittest
