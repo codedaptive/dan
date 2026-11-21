@@ -163,37 +163,21 @@ class RenderAgentsCutTests(RenderCase):
         boxed = column if width >= 120 else texts[texts.index(next(t for t in texts if "agents · " in t)):]
         return faults + broken_boxes(boxed)
 
-    def test_one_sessions_long_list_at_120_shows_its_first_rows_and_counts_the_rest(self):
-        self.check_120(many_agents(("Coord-a",), 40), cursor=1, total=40)
-
-    def test_all_agents_long_list_at_120_shows_its_first_rows_and_counts_the_rest(self):
-        self.check_120(many_agents(self.ALL, 42), cursor=0, total=42, all_agents=True)
-
-    def check_120(self, snap, cursor, total, **kwargs):
-        """Every height 20..50 at 120: where the room under the focus box (and its gap) holds at least 2 rows the
-        list is cut as T2 says and fills that room; where it holds fewer the list is absent."""
-        bad = {}
-        for height in range(20, 51):
-            rows = self.rows(snap, 120, cursor=cursor, height=height, **kwargs)
-            column, focus = self.column(rows, 120), coral_box(rows)
-            room = len(column) - (len(focus[0]) + 1 if focus else 0)
-            if room < 2:
-                faults = [t for t in column if "agents · " in t]
-            else:
-                faults = self.cut_faults(rows, 120, height, total)
-                if not faults and not _MORE_ROW.match(column[-1]):
-                    faults = [f"the list does not fill the {room} rows under the focus box"]
-            if faults:
-                bad[height] = faults
-        self.assertEqual(bad, {})
-
-    def test_long_lists_under_120_with_a_height_show_their_first_rows_and_count_the_rest(self):
+    def test_long_lists_show_their_first_rows_and_count_the_rest(self):
         cases = ((many_agents(("Coord-a",), 40), 1, 40, {}), (many_agents(self.ALL, 42), 0, 42, {"all_agents": True}))
         for snap, cursor, total, kwargs in cases:
-            for height in (30, 40, 50):
-                rows = self.rows(snap, 80, cursor=cursor, height=height, **kwargs)
-                with self.subTest(total=total, height=height):
-                    self.assertEqual(self.cut_faults(rows, 80, height, total), [])
+            for width, heights in ((80, (30, 40, 50)), (120, range(20, 51))):
+                for height in heights:
+                    with self.subTest(total=total, width=width, height=height):
+                        rows = self.rows(snap, width, cursor=cursor, height=height, **kwargs)
+                        if width == 120:
+                            column, focus = self.column(rows, width), coral_box(rows)
+                            room = len(column) - (len(focus[0]) + 1 if focus else 0)
+                            if room < 2:
+                                self.assertEqual([t for t in column if "agents · " in t], [])
+                                continue
+                            self.assertTrue(_MORE_ROW.match(column[-1]), f"list does not fill {room} rows")
+                        self.assertEqual(self.cut_faults(rows, width, height, total), [])
 
     def test_a_list_with_room_shows_whole_without_more(self):
         for width in (120, 80):
