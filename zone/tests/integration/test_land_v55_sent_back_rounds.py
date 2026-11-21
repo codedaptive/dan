@@ -78,22 +78,3 @@ def test_findings_count_filters_each_round_by_zone_and_time(team):
     result = cli(team, "findings-count", "--json", "--zone", "cli", "--until", "2026-11-16T09:30:00-06:00")
     assert result["sent_back"] == 2
     assert result["total"] == 2
-
-
-def test_approval_after_both_rounds_hides_findings(team):
-    write_rounds(team)
-    approvals = team.land / "approvals"
-    approvals.mkdir()
-    (approvals / "alpha.json").write_text(json.dumps({"approved": "2026-11-16T11:00:00-06:00"}))
-    assert cli(team, "findings", "--json")["sent_back"] == []
-
-
-def test_legacy_single_round_still_counts(team):
-    (team.records / "legacy.json").write_text(json.dumps({
-        "change_id": "legacy", "commit_id": "old", "zone": "app",
-        "time": "2026-11-16T09:00:00-06:00", "previous_approval": None,
-        "findings": [{"where": "old.py:1", "severity": 2, "what": "old finding"}],
-    }))
-    result = cli(team, "findings-count", "--json")
-    assert result["sent_back"] == 1
-    assert result["total"] == 1

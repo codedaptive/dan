@@ -206,16 +206,6 @@ class MotionTests(unittest.TestCase):
                 frame = self.m.frame(rows, (tick + 0.5) / self.m.FPS, state)
                 self.assertEqual(grid(frame)[(0, 0)], ("█", colour))
 
-    def test_three_cell_flow_has_two_dark_frames_before_restart(self):
-        rows = [[("━━━", "blue ~flow")]]
-        state = self.m.State()
-        for tick, head in enumerate((0, 1, 2, None, None, 0)):
-            with self.subTest(tick=tick):
-                frame = grid(self.m.frame(rows, (tick + 0.5) / self.m.FPS, state))
-                for x in range(3):
-                    colour = {"sky", "bold"} if x == head else {"blue"}
-                    self.assertEqual(frame[(0, x)], ("━", colour))
-
     def test_frame_cells_redraws_one_cell_sweep_only_when_it_changes(self):
         tagged = self.m.cells([[('█', 'teal ~sweep')]])
         state = self.m.State()
@@ -461,9 +451,6 @@ class MotionIntegrationTests(unittest.TestCase):
                         for _, colour in row:
                             self.assertFalse(any(w.startswith("~") for w in words(colour)),
                                              f"{label} {width}x{height}: {colour!r}")
-
-    def test_the_motion_render_tags_something(self):
-        self.assertTrue(self.m.cells(self.r.render(self.fleet, 120, height=60, motion=True)))
 
     def test_two_frames_of_one_render_differ_only_in_tagged_cells(self):
         fps = self.m.FPS

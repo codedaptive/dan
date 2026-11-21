@@ -168,9 +168,15 @@ Each tool appends one line per answer to `<state_dir>/<folder>/savings.jsonl`: `
 mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `output_tokens` and `baseline_tokens`.
 
 - The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`; other keys are ignored. A line is skipped
-  when it is not a JSON object, lacks one of those four, has a `time` that is not an ISO 8601 string with a zero offset
-  (`Z` or `+00:00`), has a token value that is not a whole JSON number (`1500.0` is bad, and so is a bool), or has a `folder`
-  that is not an absolute path. A missing or unreadable file gives no lines.
+  when it is not a JSON object, lacks one of those four, has a `time` the deck does not read (next bullet), has a token
+  value that is not a whole JSON number (`1500.0` is bad, and so is a bool), or has a `folder` that is not an absolute
+  path. A missing or unreadable file gives no lines.
+- The deck reads a `time` that is an RFC 3339 time in UTC: `YYYY-MM-DD`, then `T`, `t` or a space, then `HH:MM:SS`, an
+  optional `.` and a fraction of any number of ASCII digits (truncated to microseconds, never rounded up), and the
+  offset `Z`, `z` or `+00:00`. Second `:60` at 23:59 on any date is read as a leap second on that UTC day (23:59:59 plus
+  the fraction); `:60` at any other minute is bad. The epoch is a float: it keeps the UTC day for 1425-08-04 to
+  2514-05-29 (and the exact microsecond for 1697-10-17 to 2242-03-15), which covers the seven days the deck shows;
+  outside that a `.999999` time can round into the next second, and at 23:59:59 into the next day.
 - A line's saving is `baseline_tokens - output_tokens`, as written; a negative one is not clamped.
 - A line is placed under the team whose root holds its folder (the folder, or a folder above it, by whole path parts;
   `.` and `..` are resolved by their text, symlinks are not followed, no file system call is made). The deepest root wins;

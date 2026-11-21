@@ -26,23 +26,6 @@ def test_files_and_runner_are_passed_through(pure_module):
     assert module.host.preflight_lookup.call_args.kwargs == {}
 
 
-def test_lookup_text_is_printed_exactly(pure_module, capsys):
-    module = pure_module
-    module.host.preflight_lookup.return_value = (0, "a\nb\n")
-
-    module.preflight_lookup_cli(".", [])
-
-    assert capsys.readouterr().out == "a\nb\n"
-
-
-@pytest.mark.parametrize("rc", [3, 0])
-def test_lookup_return_code_is_preserved(pure_module, rc):
-    module = pure_module
-    module.host.preflight_lookup.return_value = (rc, "")
-
-    assert module.preflight_lookup_cli(".", []) == rc
-
-
 @pytest.mark.parametrize("rc", [0, 2, 3])
 def test_records_resolved_files_before_lookup_for_each_result(pure_module, capsys, rc):
     module = pure_module

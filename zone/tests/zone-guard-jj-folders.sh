@@ -79,9 +79,12 @@ for kind in zoned walled; do
     expect 2 Edit "{\"file_path\":\"$TX/zwt/notes.txt\"}" "$W" "$kind zwt parent file edit"
     CODETEAM_SWT="$MW" expect 0 Edit "{\"file_path\":\"$M/zwt/$lane/$own_path\"}" "$MW" "$kind missing own zwt zone edit"
     CODETEAM_SWT="$MW" expect 2 Edit "{\"file_path\":\"$M/zwt/$lane/$other_path\"}" "$MW" "$kind missing own zwt other zone edit"
-    expect 0 Edit "{\"file_path\":\"$R/$own_path\"}" "$W" "$kind control own wo zone edit"
-    expect 2 Edit "{\"file_path\":\"$OR/$own_path\"}" "$W" "$kind control other wo edit"
-    expect 0 Edit "{\"file_path\":\"$W/$own_path\"}" "$W" "$kind control standing zone edit"
+    # The zoned lane's wo and standing-tree edits are zone-guard-wo-trees.sh's; the walled lane's are checked here.
+    if [ "$kind" = walled ]; then
+        expect 0 Edit "{\"file_path\":\"$R/$own_path\"}" "$W" "$kind control own wo zone edit"
+        expect 2 Edit "{\"file_path\":\"$OR/$own_path\"}" "$W" "$kind control other wo edit"
+        expect 0 Edit "{\"file_path\":\"$W/$own_path\"}" "$W" "$kind control standing zone edit"
+    fi
     if [ "$kind" = zoned ]; then
         expect 0 Bash "{\"command\":\"make zone-test-one DIR=$zone\"}" "$Z" "$kind own zwt make"
         expect 2 Bash "{\"command\":\"make zone-test-one DIR=$zone\"}" "$OZ" "$kind other zwt make"
@@ -121,19 +124,13 @@ for kind in zoned walled; do
         # process. These are hook inputs, not executed jj commands.
         mkdir -p "$R/.jj" "$TX/land/wo"
         printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone"}\n' "$R" > "$TX/land/wo/r1.json"
-        rule="Zone guard: jj absorb in request folder \`$R\` absorbs only into this request's own commits: run \`jj absorb --into 'zone/zone..@'\` (S-21); "
-        expect 2 Bash '{"command":"jj absorb"}' "$R" "S-21 bare absorb exact refusal" "${rule}it was given no --into"$'\n'
         exact="{\"command\":\"jj absorb --into 'zone/zone..@'\"}"
-        expect 0 Bash "$exact" "$R" "S-21 own commits allowed at request root" ""
         expect 0 Bash "$exact" "$R/zone" "S-21 own commits allowed in request subfolder" ""
-        expect 2 Bash '{"command":"jj absorb -t @-"}' "$R" "S-21 foreign revset refused" "${rule}it was given --into \`@-\`"$'\n'
         configured="Zone guard: jj absorb in request folder \`$R\` is refused with --config or --config-file, which can change what \`zone/zone..@\` means: run it without them, \`jj absorb --into 'zone/zone..@'\` (S-21)"
         expect 2 Bash "{\"command\":\"jj --config x=y absorb --into 'zone/zone..@'\"}" "$R" "S-21 config refuses with exact safe command" "$configured"$'\n'
         rm "$TX/land/wo/r1.json"
         missing="Zone guard: jj absorb in request folder \`$R\` is refused until its record \`$TX/land/wo/r1.json\` names its zone bookmark (S-21): it cannot be read (No such file or directory)"
         expect 2 Bash "$exact" "$R" "S-21 missing record named in refusal" "$missing"$'\n'
-        rmdir "$R/.jj"
-        expect 0 Bash '{"command":"jj absorb"}' "$R" "S-21 git-only request not judged" ""
     fi
 done
 

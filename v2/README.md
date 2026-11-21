@@ -85,7 +85,7 @@ A team needs a `[v2]` table in its manifest; every key is optional:
 | `patrol_min` | 30 | v1's patrol checks (0: off) |
 | `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
 | `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
-| `status_lists` | false | sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-milestones for the orchestrator and designers, <product>-<lane> for each lane's coordinator, none for other staff; the deck shows the <product>-milestones list (from ~/.claude/tasks) in its milestones panel, a block per status_lists team whose list has tasks, whether the team is up, down or HALTED |
+| `status_lists` | false | only the boolean true turns it on; sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-milestones for the orchestrator and designers, <product>-<lane> for each lane's coordinator, none for other staff; the deck shows the <product>-milestones list (from ~/.claude/tasks) in its milestones panel, a block per status_lists team whose list has tasks, whether the team is up, down or HALTED |
 | `poll_s` | 2 | seconds the loop normally pauses between iterations; after deferring a planned action, it pauses for the shorter of 1 s and `poll_s`, at most 10 times in a row before one `poll_s` pause |
 | `resume` | false | sessions the loop starts resume their last conversation instead of starting fresh; a session also resumes once after a start that came up missing agents its role allows, unless background work is running in it (then it is left as it is and reported once: a NOTE to the orchestrator (none when the session is the orchestrator) and a herdr notification) |
 | `lane_model`, `staff_model`, `agent`, `mcp` | manifest's | overrides for v2 sessions (`agent = ""`: no --agent) |
@@ -137,7 +137,7 @@ Results are printed to herdr's plugin log (`herdr plugin log list --plugin codet
 | `codeteam.v2.say` | message the team from you: who to, what kind, what |
 | `codeteam.v2.tail` | follow the team's messages |
 | `codeteam.v2.questions` | the team's open questions (`team/questions.md`) |
-| `codeteam.v2.wake` / `.sleep` | start or end the session in the focused pane (a lane still waits for the lane cap; sleep leaves a session whose background work runs) |
+| `codeteam.v2.wake` / `.sleep` | start or end the session in the focused pane (a lane still waits for the lane cap; wake returns at once and launch's outcome follows as a notice; sleep leaves a session whose background work runs) |
 
 To put them on keys, add to `~/.config/herdr/config.toml`:
 

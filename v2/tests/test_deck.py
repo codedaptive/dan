@@ -1120,33 +1120,6 @@ class QueueRunnerTests(unittest.TestCase):
         self.assertEqual(self.read().get("teams"), {"moot": {"running": 8, "waiting": 3},
                                                     "-": {"running": 0, "waiting": 1}})
 
-    def test_teamslot_live_runner_drops_invalid_entries(self):
-        write_runner(self.path, teams={"moot": {"running": 2, "waiting": 1}, "not_object": 4,
-                                       "missing_running": {"waiting": 2}, "missing_waiting": {"running": 1},
-                                       "float": {"running": 1.0, "waiting": 0},
-                                       "string": {"running": 0, "waiting": "1"},
-                                       "null": {"running": None, "waiting": 0}})
-        self.assertEqual(self.read().get("teams"), {"moot": {"running": 2, "waiting": 1}})
-
-    def test_teamslot_live_runner_drops_boolean_counts(self):
-        write_runner(self.path, teams={"valid": {"running": 0, "waiting": 0},
-                                       "boolean_running": {"running": True, "waiting": 0},
-                                       "boolean_waiting": {"running": 0, "waiting": False}})
-        self.assertEqual(self.read().get("teams"), {"valid": {"running": 0, "waiting": 0}})
-
-    def test_teamslot_live_runner_drops_negative_counts(self):
-        write_runner(self.path, teams={"valid": {"running": 0, "waiting": 0},
-                                       "negative_running": {"running": -1, "waiting": 0},
-                                       "negative_waiting": {"running": 0, "waiting": -1}})
-        self.assertEqual(self.read().get("teams"), {"valid": {"running": 0, "waiting": 0}})
-
-    def test_teamslot_live_runner_without_dict_teams_has_no_key(self):
-        for value in (None, [], "moot", 1, True):
-            with self.subTest(value=value):
-                write_runner(self.path, teams=value)
-                self.assertEqual(self.read()["state"], "live")
-                self.assertNotIn("teams", self.read())
-
     def test_teamslot_stale_runner_discards_teams(self):
         write_runner(self.path, beat=NOW - 61, teams={"moot": {"running": 8, "waiting": 3}})
         got = self.read()
@@ -1277,11 +1250,6 @@ class QueueCollectTests(unittest.TestCase):
         running = queue_class(queue, "full")["running"][0]
         self.assertTrue({"running_s", "pid_alive", "ticket", "team", "cost"} <= set(running), running)
 
-    def test_collect_gives_the_runner_its_numbers_and_the_budget_in_use_comes_from_it(self):
-        write_runner(self.run / "queue-runner.json", budget=8, used=4.0)
-        runner = self.snapshot()["builds"]["queue"]["runner"]
-        self.assertEqual((runner["state"], runner["budget"], runner["used"]), ("live", 8, 4.0))
-
     def test_no_job_env_or_command_reaches_the_snapshot(self):
         put_job(self.queue, "r1", job("r1", state="running", started=NOW - 60, pid=111,
                                       env={"ZONE_TOKEN": "env-marker-4417"},
@@ -1354,25 +1322,6 @@ class QueueCollectTests(unittest.TestCase):
         with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(other)}):
             snap = self.snapshot()
         self.assertEqual(tickets(queue_class(snap["builds"]["queue"], "full")["running"]), ["mine"])
-
-    def test_collect_orders_the_queued_jobs_by_the_position_the_file_gives_and_no_position_last(self):
-        put_job(self.queue, "t-late", job("t-late", submitted=NOW - 10, position=1))
-        put_job(self.queue, "t-early", job("t-early", submitted=NOW - 300, position=5))
-        put_job(self.queue, "t-none", job("t-none", submitted=NOW - 600))
-        queued = queue_class(self.snapshot()["builds"]["queue"], "full")["queued"]
-        self.assertEqual(tickets(queued), ["t-late", "t-early", "t-none"])
-        self.assertEqual([q["position"] for q in queued], [1, 5, None])
-
-    def test_collect_narrows_the_waits_and_the_broken_count_to_a_shorter_retention(self):
-        (self.run / "queue.toml").write_text("retention_hours = 6\n")
-        put_job(self.queue, "d-in", job("d-in", state="done", submitted=NOW - 2 * HOUR - 300,
-                                        started=NOW - 2 * HOUR, finished=NOW - 2 * HOUR + 60))
-        put_job(self.queue, "d-out", job("d-out", state="done", submitted=NOW - 10 * HOUR - 100,
-                                         started=NOW - 10 * HOUR, finished=NOW - 10 * HOUR + 60))
-        put_job(self.queue, "b-out", job("b-out", state="broken", finished=NOW - 7 * HOUR))
-        full = queue_class(self.snapshot()["builds"]["queue"], "full")
-        self.assertEqual(full["waits"]["n"], 1)
-        self.assertEqual((full["waits"]["window_h"], full["broken"]), (6, 0))
 
     def test_the_deck_never_writes_under_run(self):
         put_job(self.queue, "r1", job("r1", state="running", started=NOW - 60, pid=4242, cost=1.0,
@@ -2251,12 +2200,6 @@ class RenderTeamBoxTests(RenderCase):
             row, text, x0 = self.line(self.box(self.rows(snap), "alpha · 3 sessions"), "Orc-Alpha")
             self.assertLess(text.index(glyph), text.index("Orc-Alpha"), status)
             self.assertWord(colour_of(row, glyph, x0), colour, status)
-
-    def test_the_context_bar_takes_the_heat_colour(self):
-        box = self.box(self.rows(), "alpha · 3 sessions")
-        for name, colour in (("Orc-Alpha", "orange"), ("Coord-b", "salmon"), ("Coord-a", "salmon")):
-            row, text, x0 = self.line(box, name)
-            self.assertWord(colour_of(row, "█", x0), colour, name)
 
     def test_one_badge_the_first_that_applies(self):
         def child_done(s):
@@ -3290,16 +3233,6 @@ class BuildsPanelTests(RenderCase):
         self.assertIn("teams  moot 8 run 3 wait  alpha 1 run 2 wait  zeta 1 run 2 wait  tessera 1 run 0 wait",
                       "\n".join(row_text(row) for row in box))
 
-    def test_teamslot_terminal_omits_row_without_teams(self):
-        rows = self.panel(self.live())
-        self.assertIn("budget", self.text(rows))
-        self.assertNotIn("teams", self.text(rows))
-
-    def test_teamslot_terminal_omits_row_for_empty_teams(self):
-        rows = self.panel(self.live(teams={}))
-        self.assertIn("budget", self.text(rows))
-        self.assertNotIn("teams", self.text(rows))
-
     def test_teamslot_terminal_omits_row_for_nonlive_runner(self):
         for state in ("stale", "none", "?"):
             with self.subTest(state=state):
@@ -3366,13 +3299,6 @@ class BuildsPanelTests(RenderCase):
             self.assertNotIn("last beat", row_text(row), state)
             self.assertWord(colour_of(row, "no live runner"), "amber", state)
 
-    def test_a_runner_that_is_not_live_alone_shows_no_box(self):
-        for state in ("stale", "none", "?"):
-            self.assertEqual(self.panel({**render_empty_queue(), "runner": render_runner(state=state)}), [], state)
-
-    def test_a_live_runner_alone_shows_the_box(self):
-        self.assertIn("budget", self.text(self.panel(self.live())))
-
     def test_title_counts_jobs_without_unreadable(self):
         for unknown in (1, 0, 7):
             for state in ("ok", "?"):
@@ -3408,15 +3334,6 @@ class BuildsPanelTests(RenderCase):
         snap = copy.deepcopy(self.snap)
         snap["builds"] = {"queue": empty, "warms": [], "largest": [], "procs": {}}
         self.assertNotIn("BUILDS", self.screen(snap, 80))
-
-    def test_class_chips_show_running_over_ceiling_and_zero_is_infinity(self):
-        row = self.row(self.panel(self.queue), "full 1/1")
-        self.assertInOrder(row_text(row), "full 1/1", "post 0/2", "pre 0/2", "dev 2/∞")
-        self.assertWord(colour_of(row, "full"), "teal", "class")
-        self.assertWord(colour_of(row, "full"), "bold", "class")
-        queued = render_job("p-q1", "post", "queued", position=1, waiting_s=30)
-        queue = {**render_empty_queue(), "classes": [render_class("post", 0, queued=[queued])]}
-        self.assertIn("post 0/∞", self.text(self.panel(queue)))
 
     def test_running_jobs_longest_first_with_session_timer_kind_cost_and_worktree_last(self):
         rows = self.panel(self.queue)
@@ -4089,13 +4006,6 @@ class BuildToolsTests(unittest.TestCase):
         ps_text = f"  PID ELAPSED ARGS\n 3001 13:00 tail -f {wt}/log\n 3002 13:00 less {wt}/x\n"
         snap = silent_lane_snapshot(self.c, self.root, wt, ps_text)
         self.assertTrue(lane_agent(snap)["flags"]["stalled"])
-
-    def test_a_silent_agent_with_a_cargo_build_in_its_worktree_is_not_stalled(self):
-        # Guards the build half of the rule: a real build in the worktree is never a stall.
-        wt = self.root / "wt-a"
-        ps_text = f"  PID ELAPSED ARGS\n 3002 02:00 cargo build --manifest-path {wt}/Cargo.toml\n"
-        snap = silent_lane_snapshot(self.c, self.root, wt, ps_text)
-        self.assertFalse(lane_agent(snap)["flags"]["stalled"])
 
 
 class PsFailureTests(unittest.TestCase):

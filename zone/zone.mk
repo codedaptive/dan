@@ -87,7 +87,7 @@ zone-test:
 # SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach only a repo Makefile's test-one
 # (moot's moot-test reads PYTEST_ARGS). zone.mk's own uses zone-tool test-one, which passes
 # none of them to pytest; they still key the record. Exported PYTEST_ADDOPTS reaches zone.mk's
-# pytest; a repo Makefile controls whether it reaches pytest there. Keying it distinguishes
+# pytest as command-line options, not the scripts' environment; a repo Makefile controls whether it reaches pytest there. Keying it distinguishes
 # narrowed runs subject to the collision limits below.
 # The repo's own makefile, if it has one: empty means zone.mk supplies test-one (below).
 ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile $(ZONE_ROOT)/Makefile)

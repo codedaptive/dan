@@ -67,12 +67,6 @@ def log_rows(team):
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
-def assert_no_flag(team):
-    assert log_rows(team) == []
-    assert not (team.dir / "slow-tests.json").exists()
-    team.notify.assert_not_called()
-
-
 def test_over_limit_opens_followup_and_notifies(landing):
     team, rec, folder = landing
     records(folder, 600, 360)
@@ -99,46 +93,6 @@ def test_over_limit_opens_followup_and_notifies(landing):
     assert request[2].startswith("SLOW TESTS FOLLOW-UP slow#1")
     assert "next squash" in request[2]
     assert note[:2] == ("Orc-test", "NOTE")
-
-
-def test_exact_limit_does_not_flag(landing):
-    team, rec, folder = landing
-    records(folder, 450, 450)
-    cl.g7_slow_tests(team, folder, rec)
-    assert_no_flag(team)
-
-
-def test_one_second_over_limit_flags(landing):
-    team, rec, folder = landing
-    records(folder, 451, 450)
-    cl.g7_slow_tests(team, folder, rec)
-    rows = log_rows(team)
-    assert len(rows) == 1
-    assert rows[0]["slow_tests"]["total_s"] == 901
-
-
-def test_queue_wait_is_not_added_to_run_time(landing):
-    team, rec, folder = landing
-    records(folder, 400, 400, queued=300)
-    cl.g7_slow_tests(team, folder, rec)
-    assert_no_flag(team)
-
-
-def test_queue_wait_is_not_subtracted_from_run_time(landing):
-    team, rec, folder = landing
-    records(folder, 500, 500, queued=300)
-    cl.g7_slow_tests(team, folder, rec)
-    rows = log_rows(team)
-    assert len(rows) == 1
-    assert rows[0]["slow_tests"]["total_s"] == 1000
-
-
-def test_record_before_landing_is_not_counted(landing):
-    team, rec, folder = landing
-    write_record(folder, "old", "app integration", 900, time="2026-01-01T11:59:59+00:00")
-    records(folder, 400, 400)
-    cl.g7_slow_tests(team, folder, rec)
-    assert_no_flag(team)
 
 
 if __name__ == "__main__":

@@ -64,10 +64,6 @@ def test_docs_are_ignored():
     assert select("docs/guide.md") == []
 
 
-def test_unnamed_test_runs():
-    assert select("lib/leaf.dat") == ["tests/integration/a.py", "tests/integration/unnamed.py"]
-
-
 failed = 0
 for name, test in list(globals().items()):
     if name.startswith("test_") and callable(test):

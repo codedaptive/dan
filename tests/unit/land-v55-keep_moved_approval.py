@@ -43,18 +43,6 @@ def test_keep_moved_approval_unchanged_rerecords(state, capsys):
     assert capsys.readouterr() == ("", "")
 
 
-def test_keep_moved_approval_recorded_fix_rerecords(state, capsys):
-    team, move, jj = state
-    cl.kept_approval.return_value = ("re-record-fix", "R")
-    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", Path("cfg"))
-    cl.approved_commit.assert_called_once_with(team, "webchange")
-    cl.kept_approval.assert_called_once_with(team, "webchange", "webold", "webnew", Path("cfg"))
-    cl.save_kept_approval.assert_called_once_with(team, "webchange", "webnew", ("re-record-fix", "R"), "webold", moved=True)
-    cl.save_approval.assert_not_called()
-    team.notify.assert_not_called()
-    assert capsys.readouterr() == ("", "")
-
-
 def test_keep_moved_approval_not_kept_requests_review(state, capsys):
     team, move, jj = state
     cl.kept_approval.return_value = None

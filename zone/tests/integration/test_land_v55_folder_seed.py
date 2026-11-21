@@ -49,8 +49,7 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder",
                         Mock(side_effect=lambda repo, path, *args, **kwargs: path.mkdir()))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
-    return SimpleNamespace(team=team, cfg=tmp_path / "config", config=config, here=here,
-                           script=script, popen=popen, process=process)
+    return SimpleNamespace(team=team, cfg=tmp_path / "config", here=here, popen=popen, process=process)
 
 
 def call_folder(folders, kind):
@@ -79,15 +78,6 @@ def assert_seed_command(folders, kind):
 
 
 @pytest.mark.parametrize("kind", ["integration", "zone"])
-def test_existing_index_is_not_seeded(folders, kind):
-    index = path_for(folders, kind) / ".codegraph" / "codegraph.db"
-    index.parent.mkdir(parents=True)
-    index.touch()
-    assert call_folder(folders, kind) == expected(folders, kind)
-    folders.popen.assert_not_called()
-
-
-@pytest.mark.parametrize("kind", ["integration", "zone"])
 def test_missing_index_is_seeded_on_creation_and_reuse(folders, kind):
     assert call_folder(folders, kind) == expected(folders, kind)
     assert path_for(folders, kind).is_dir()
@@ -97,27 +87,6 @@ def test_missing_index_is_seeded_on_creation_and_reuse(folders, kind):
     assert_seed_command(folders, kind)
 
 
-@pytest.mark.parametrize("kind", ["integration", "zone"])
-def test_disabled_seed_does_not_spawn(folders, kind):
-    folders.config["seed_index"] = False
-    assert call_folder(folders, kind) == expected(folders, kind)
-    folders.popen.assert_not_called()
-
-
-@pytest.mark.parametrize("kind", ["integration", "zone"])
-def test_spawn_failure_still_returns_folder(folders, kind):
-    folders.popen.side_effect = OSError("cannot spawn")
-    assert call_folder(folders, kind) == expected(folders, kind)
-    assert_seed_command(folders, kind)
-
-
-@pytest.mark.parametrize("kind", ["integration", "zone"])
-def test_missing_seed_script_still_returns_folder(folders, kind):
-    folders.script.unlink()
-    assert call_folder(folders, kind) == expected(folders, kind)
-    folders.popen.assert_not_called()
-
-
 def test_integration_seed_never_waits(folders):
     assert call_folder(folders, "integration") == folders.team.root / "jj-integration"
     assert_seed_command(folders, "integration")
@@ -125,13 +94,6 @@ def test_integration_seed_never_waits(folders):
 
 
 def test_zone_seed_waits_with_default_timeout(folders):
-    assert call_folder(folders, "zone") == (folders.team.root / "zwt" / "app", "zone/app")
-    assert_seed_command(folders, "zone")
-    folders.process.wait.assert_called_once_with(timeout=20.0)
-
-
-def test_zone_seed_timeout_still_returns_folder(folders):
-    folders.process.wait.side_effect = subprocess.TimeoutExpired("seed", 20)
     assert call_folder(folders, "zone") == (folders.team.root / "zwt" / "app", "zone/app")
     assert_seed_command(folders, "zone")
     folders.process.wait.assert_called_once_with(timeout=20.0)

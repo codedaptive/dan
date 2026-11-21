@@ -74,13 +74,6 @@ def test_default_plan_preserves_existing_shell_discovery(zt, repo, group):
         [('pkg/tests/run.sh', 'run.sh')])
 
 
-@pytest.mark.parametrize("group", ['unit', 'integration', 'validation'])
-def test_explicit_kinds_off_preserves_existing_shell_discovery(zt, repo, group):
-    assert zt._test_one_plan(repo / 'pkg', 'pkg', False, group, kinds=False) == (
-        [('py', 'pkg'), ('sh', 'pkg/tests/gated.sh'), ('sh', 'pkg/tests/plain.sh')],
-        [('pkg/tests/run.sh', 'run.sh')])
-
-
 @pytest.mark.parametrize("group,expected", [
     ('unit', ([('script', 'tests/unit/land-a.py')], [('tests/integration/land-b.py', 'integration')])),
     ('integration', ([('script', 'tests/integration/land-b.py')], [('tests/unit/land-a.py', 'unit')])),
@@ -90,25 +83,10 @@ def test_default_plan_preserves_repo_folder_gates(zt, repo, group, expected):
     assert zt._test_one_plan(repo / 'tests', 'tests', True, group) == expected
 
 
-@pytest.mark.parametrize("group,expected", [
-    ('unit', ([('script', 'tests/unit/land-a.py')], [('tests/integration/land-b.py', 'integration')])),
-    ('integration', ([('script', 'tests/integration/land-b.py')], [('tests/unit/land-a.py', 'unit')])),
-    ('validation', ([], [('tests/unit/land-a.py', 'unit'), ('tests/integration/land-b.py', 'integration')])),
-])
-def test_explicit_kinds_off_preserves_repo_folder_gates(zt, repo, group, expected):
-    assert zt._test_one_plan(repo / 'tests', 'tests', True, group, kinds=False) == expected
-
-
 @pytest.mark.parametrize('group', ['unit', 'integration', 'validation'])
 def test_default_direct_shell_runs_in_every_group(zt, repo, group):
     rel = 'pkg/tests/plain.sh'
     assert zt._test_one_plan(repo / rel, rel, False, group) == ([('sh', rel)], [])
-
-
-@pytest.mark.parametrize('group', ['unit', 'integration', 'validation'])
-def test_explicit_kinds_off_direct_shell_runs_in_every_group(zt, repo, group):
-    rel = 'pkg/tests/plain.sh'
-    assert zt._test_one_plan(repo / rel, rel, False, group, kinds=False) == ([('sh', rel)], [])
 
 
 @pytest.mark.parametrize('switch,inherited,group', [

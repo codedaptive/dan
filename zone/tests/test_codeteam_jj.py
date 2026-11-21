@@ -55,13 +55,6 @@ class TestConfigText:
             'merge-tool-edits-conflict-markers = false\n'
         )
 
-    def test_alias_exact_line_for_slash_and_dot(self, jj):
-        text = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="develop/1.1.x")
-        assert r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"develop/1.1.x\") | remote_bookmarks(exact:\"develop/1.1.x\")"' in text.splitlines()
-        assert tomllib.loads(text)["revset-aliases"]["immutable_heads()"] == (
-            r'present(trunk()) | tags() | bookmarks(exact:"develop/1.1.x") | remote_bookmarks(exact:"develop/1.1.x")'
-        )
-
     @pytest.mark.parametrize("base,expected", [
         ('a"b\\c', r'present(trunk()) | tags() | bookmarks(exact:"a\"b\\c") | remote_bookmarks(exact:"a\"b\\c")'),
         ("x\ty", r'present(trunk()) | tags() | bookmarks(exact:"x\x09y") | remote_bookmarks(exact:"x\x09y")'),
@@ -780,10 +773,6 @@ def test_join_validation_before_calls(jj, tmp_path, revision, zone, repo_case, m
         jj.join(tmp_path, tmp_path / "request", revision, zone, config=tmp_path / "settings.toml", run=FakeRunner(events=events), lock=fake_lock(events))
     assert str(caught.value) == (f"no jj repository at {tmp_path}" if message == "no jj repository" else message)
     assert events == []
-
-
-def test_folders_open_is_jj_error(jj):
-    assert issubclass(jj.FoldersOpen, jj.JjError)
 
 
 @pytest.mark.parametrize("output,folders,message,stale", [

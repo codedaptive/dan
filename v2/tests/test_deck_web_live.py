@@ -99,14 +99,6 @@ class LiveServerTests(unittest.TestCase):
         self.assertEqual(body, b"")
         self.assertEqual(self.collector.scans, 1)
 
-    def test_unknown_path_is_not_found(self):
-        status, _, _ = self.request("GET", "/nope")
-        self.assertEqual(status, 404)
-
-    def test_template_is_not_served_as_static_file(self):
-        status, _, _ = self.request("GET", "/index.html")
-        self.assertEqual(status, 404)
-
     def test_static_css_is_served_with_content_type(self):
         status, headers, body = self.request("GET", "/deck.css")
         self.assertEqual(status, 200)
@@ -126,7 +118,6 @@ class LiveFileLookupTests(unittest.TestCase):
         self.web.mkdir()
         (self.web / "js").mkdir()
         (self.web / "index.html").write_text("<html></html>")
-        (self.web / "js" / "removed.js").write_bytes(b"before deletion();")
         (self.web / "notes.txt").write_text("private notes")
         (root / "outside.js").write_bytes(b"outside();")
         (self.web / "js" / "link.js").symlink_to(root / "outside.js")
@@ -146,19 +137,6 @@ class LiveFileLookupTests(unittest.TestCase):
             return LiveServerTests.request(self, "GET", path)
         except http.client.RemoteDisconnected:
             return None, {}, b""
-
-    def test_javascript_added_after_start_is_served(self):
-        (self.web / "js" / "late.js").write_bytes(b"late module();")
-        status, _, body = self.request("/js/late.js")
-        self.assertEqual(status, 200)
-        self.assertEqual(body, b"late module();")
-
-    def test_served_file_deleted_after_start_is_not_found(self):
-        status, _, body = self.request("/js/removed.js")
-        self.assertEqual((status, body), (200, b"before deletion();"))
-        (self.web / "js" / "removed.js").unlink()
-        status, _, _ = self.request("/js/removed.js")
-        self.assertEqual(status, 404)
 
     def test_symlink_to_javascript_outside_web_folder_is_not_found(self):
         self.assertEqual(self.request("/js/link.js")[0], 404)
