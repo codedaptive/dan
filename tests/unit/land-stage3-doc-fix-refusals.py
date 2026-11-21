@@ -28,7 +28,8 @@ def text():
 
 @pytest.mark.parametrize("included,excluded", [
     pytest.param(["docs/design/", "rules/", "revert it in the tree", "run doc-fix again for the rest",
-                  "fix-forward for the file's owner", "filed with `finding` once the work order has landed"],
+                  "fix-forward for the file's owner", "filed with `finding` once the work order has landed",
+                  "doc-fix refuses it too, but not as code, and it holds nothing"],
                  ["after the work order is published"], id="spec-and-rules"),
     pytest.param(["roles/", "filed as a finding", "sends the work order back"], [], id="code-and-roles"),
 ])
