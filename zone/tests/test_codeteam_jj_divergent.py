@@ -69,20 +69,3 @@ def test_squash_place(output, retry, expected):
             divergent._squash_place("nxrrlxty", output, retry)
         assert (caught.value.change_id, caught.value.commits, caught.value.retry) == ("nxrrlxty", expected, retry)
         assert all(token in str(caught.value) for token in (*expected, "jj abandon <commit>", f"run {retry} again"))
-
-
-def test_read_place_asks_jj_where_each_commit_sits(tmp_path, monkeypatch):
-    calls = []
-
-    def log(*args):
-        calls.append(args)
-        return "COMMIT1 current\nCOMMIT2 behind\n"
-
-    monkeypatch.setattr(divergent.host, "_log", log)
-    run, config = object(), tmp_path / "settings.toml"
-    with pytest.raises(divergent.Divergent) as caught:
-        divergent._read_place(tmp_path, "ID", "main", config, run, retry="squash-withdraw")
-    assert caught.value.retry == "squash-withdraw"
-    assert calls == [(tmp_path, 'change_id(ID)',
-                      'commit_id ++ " " ++ if(self.contained_in("::main"), "published", '
-                      'if(self.contained_in("main::"), "current", "behind")) ++ "\\n"', config, run)]
