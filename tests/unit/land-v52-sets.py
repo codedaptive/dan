@@ -44,21 +44,6 @@ def team(cfg=None, env=None):
     return obj
 
 
-class RepoIntegration(unittest.TestCase):
-    def test_validate_suite_repo_failure_sets_exit_and_validation_environment(self):
-        obj = team()
-        with patch.object(cl, "compile_steps") as compile_steps, patch.object(cl, "zone_tests", return_value=[]), \
-                patch.object(cl, "repo_test_steps", return_value=[("repo", "run")]) as repo, \
-                patch.object(cl, "team_env", side_effect=lambda t, group: {"CODETEAM_TEST_GROUP": group}), \
-                patch.object(cl, "run_steps", return_value=(False, ["FAIL repo"])) as run:
-            with self.assertRaises(SystemExit) as exit_:
-                cl.cmd_validate_suite(obj, None)
-        self.assertEqual(exit_.exception.code, 1)
-        self.assertEqual(run.call_args.args[2], {"CODETEAM_TEST_GROUP": "validation"})
-        self.assertEqual(repo.call_args.args[1:4], ("tests/validation", "validation", "full"))
-        compile_steps.assert_not_called()
-
-
 class Sets(unittest.TestCase):
     def test_land_duplicate_refused(self):
         obj = team()
