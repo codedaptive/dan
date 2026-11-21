@@ -136,6 +136,25 @@ def test_followup_zone():
     assert not failed, f"failed rows: {', '.join(failed)}"
 
 
+def test_slow_followup_request():
+    entry = {"id": "slow#3", "zone": "cli", "from": {"wo": "w1", "stage": 2, "commit": "abcdefghijk"},
+             "total_s": 960.0, "steps": [{"step": "tests forge (forge)", "run_s": 960.0, "queued_s": 0.0}]}
+    why = ("Its slowest tests are zone forge's, which holds no file this landing changed, so the follow-up is this "
+           "work order's zone's: find what in its change made the landing reach that far.")
+    cases = [("work_order_zone", entry, why, True),
+             ("slowest_zone", entry | {"zone": "forge"}, "holds no file", False)]
+    failed = []
+    for row_id, case, text, present in cases:
+        try:
+            assert (text in cl.slow_followup_request(team_at(Path("/unused")), case)) is present
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
+
+
 def test_rit_steps_count_their_run_and_not_their_queue():
     # Orc-Codeteam-jj #4501 (D521): a calling zone's RIT step ("rits <zone> (...)", D491) is a test step, so its run
     # counts toward R-26's limit and its build-queue wait does not.

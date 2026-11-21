@@ -44,10 +44,10 @@ def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path
     monkeypatch.setattr(cl, "zone_steps", steps)
     result = cl.g7_commands(team, tmp_path, "base", ["app/a.py"])
     assert result == [{"step": "tests app (app)", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land\n)"}]
-    output = capsys.readouterr().out
-    assert str(tmp_path) in output
-    assert "tests app (app)" in output
-    assert "export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land" in output
+    assert capsys.readouterr().out == (f"G7: run these commands in {tmp_path}, and only these:\n"
+                                      "--- G7 step 1 of 1: tests app (app) ---\n"
+                                      "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land\n)\n"
+                                      "--- end of G7 step 1 ---\n")
     reach.assert_called_once_with(team, tmp_path, ["app/a.py"], base="base")
     steps.assert_called_once_with(team, tmp_path, ["app"], ["app/a.py"], in_scope=cl.in_scope,
                                   zone_tests=cl.zone_tests, test_folders=cl.test_folders, rit_roots=cl.rit_roots,
@@ -60,10 +60,12 @@ def test_multiline_command_is_printed_verbatim_between_markers(monkeypatch, tmp_
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "make test # why")]))
     cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"])
-    output = capsys.readouterr().out
-    assert str(tmp_path) in output
-    assert "test app" in output
-    assert "export GROUP=integration CODETEAM_TEST_GROUP=integration; make test # why" in output
+    assert capsys.readouterr().out == (
+        f"G7: run these commands in {tmp_path}, and only these:\n"
+        "--- G7 step 1 of 1: test app ---\n"
+        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make test # why\n)\n"
+        "--- end of G7 step 1 ---\n"
+    )
 
 
 def test_changed_test_file_reaches_as_itself_and_no_steps_prints_none(monkeypatch, tmp_path, capsys):

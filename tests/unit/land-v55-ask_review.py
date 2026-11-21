@@ -28,11 +28,12 @@ def team(tmp_path, monkeypatch):
     ({"change_id": "fullchange", "zone": "app", "review_commit": "RC"}, "RC^ RC"),
     ({"change_id": "fullchange", "zone": "app"}, "TGT^ TGT"),
 ], ids=["member-review-commit", "legacy-target"])
-def test_review_request_exact_text(team, record, diff):
+def test_review_request_header_commands_and_nonblocking_instruction(team, record, diff):
     cl.ask_review(team, record, "main", "TGT")
     calls = team.notify.call_args_list
     assert [(call.args[0], call.args[1]) for call in calls] == [("Alice", "REQUEST"), ("Bob", "REQUEST")]
-    tokens = [f"git -C {team.repo} diff {diff}", "codeteam-land team.toml layers --change fullchange",
+    tokens = ["REVIEW fullchange | zone app | on main at TGT", "Nothing waits for this review.",
+              f"git -C {team.repo} diff {diff}", "codeteam-land team.toml layers --change fullchange",
               "codeteam-land team.toml findings fullchange",
               "codeteam-land team.toml finding fullchange --zone app --where <file:line> --severity 1|2|3 --kind <kind> --what <text> [--belongs <where>]",
               "codeteam-land team.toml finding fullchange --same-as <fid>",

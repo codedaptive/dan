@@ -45,9 +45,12 @@ def test_validation_request_tokens(team, v55, blame, recipient, command):
     actual_recipient, kind, text = team.notify.call_args.args
     assert (actual_recipient, kind) == (recipient, "REQUEST")
     assert command in text
-    if blame is not None:
+    if v55:
         assert "land <wo>" not in text
     else:
+        assert "Route as a work order" in text
+        assert text.endswith(" [landing note]")
+    if blame is None:
         for token in ("validation#1", "app", "1234567890"):
             assert token in text
 

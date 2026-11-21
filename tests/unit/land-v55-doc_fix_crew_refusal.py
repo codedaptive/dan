@@ -28,6 +28,8 @@ def test_crew_refusal_gives_fix_forward_instructions_and_lists_paths():
     reason = cl.doc_fix_crew_refusal(facts)
     for token in ("wo-example", "SPEC v5.5:119", "`finding`", "docs/design/SPEC-x.md", "rules/global.md"):
         assert token in reason
+    assert "file it with `finding` after the work order is published" in reason
+    assert "file them as findings" not in reason
 
 
 @pytest.mark.parametrize("version", [{}, {"v55": False}], ids=["missing", "false"])
@@ -36,6 +38,8 @@ def test_v54_crew_refusal_gives_fix_forward_after_landing(version):
     reason = cl.doc_fix_crew_refusal(facts)
     for token in ("wo-example", "SPEC v5.4:61", "`finding`", "docs/design/SPEC-x.md"):
         assert token in reason
+    assert "file it with `finding` once the work order has landed:" in reason
+    assert "is published" not in reason
 
 
 def test_crew_refusal_names_all_uncommitted_files_and_retry_instructions():
@@ -53,10 +57,13 @@ def test_crew_refusal_names_all_uncommitted_files_and_retry_instructions():
     assert reason is not None
     assert "\n  zone/docs/INTERFACE.md" in reason
     assert "\n  MANUAL-zones.md" in reason
-    paths = ["docs/design/SPEC-x.md", "rules/global.md", "zone/docs/INTERFACE.md", "MANUAL-zones.md"]
-    positions = [reason.rindex(path) for path in paths]
-    assert positions == sorted(positions)
-    assert "doc-fix" in reason
+    assert reason[reason.index("left uncommitted"):].splitlines()[1:] == [
+        "  docs/design/SPEC-x.md",
+        "  rules/global.md",
+        "  zone/docs/INTERFACE.md",
+        "  MANUAL-zones.md",
+        "Kong: revert the spec or rule edits (never yours to fix) and run doc-fix again for the rest.",
+    ]
 
 
 if __name__ == "__main__":
