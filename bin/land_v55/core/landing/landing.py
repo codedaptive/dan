@@ -1,4 +1,7 @@
 # The landing section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-3).
+# The entry imports these too; the lines here let scripts/interface_extract.py, which reads one file at a
+# time, see the codeteam_step_timing.step_timing this file uses.
+import codeteam_step_timing
 
 # ---------------------------------------------------------------- landing
 

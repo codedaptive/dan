@@ -1,4 +1,8 @@
 # The validation section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-5).
+# The entry imports these too; the lines here let scripts/interface_extract.py, which reads one file at a
+# time, see the codeteam_program_modules.program_modules and codeteam_runner_jobs.runner_jobs this file uses.
+import codeteam_program_modules
+import codeteam_runner_jobs
 
 # ---------------------------------------------------------------- Stage 6 validation in a permanent clone
 #
