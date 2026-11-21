@@ -27,7 +27,7 @@ def interface_repo(tmp_path):
             "sync.add_argument('--dry-run')\n"
             "state = 'state.json'\n"
             "home = os.getenv('CT_HOME')\n"
-            "def render(): pass\n"
+            "def render(): pass\ndef sync_all(): pass\ndef status(): pass\ndef plan(): pass\n"
         ),
         "consumer/bin/helper": (
             "import argparse\n"
@@ -65,6 +65,27 @@ def interface_repo(tmp_path):
             "v1 = load(ROOT / 'bin' / 'tool')\n"
             "libmod.other()\nv1.render()\n"
         ),
+        # A split: one module binds the loaded tool, a package re-exports it, and others import it by name.
+        "consumer/pkg/__init__.py": "from .load_tool import v1\n",
+        "consumer/pkg/load_tool.py": (
+            "import importlib.machinery\nimport importlib.util\nfrom pathlib import Path\n"
+            "def load_tool():\n"
+            "    loader = importlib.machinery.SourceFileLoader('tool', str(Path('bin') / 'tool'))\n"
+            "    return importlib.util.module_from_spec(importlib.util.spec_from_loader('tool', loader))\n"
+            "v1 = load_tool()\n"
+        ),
+        "consumer/pkg/use.py": "from .load_tool import v1\nv1.sync_all()\n",
+        # A shared namespace: a helper in one package file, called with no import from another (bin/land_v55/core).
+        "bin/ns/__init__.py": "",
+        "bin/ns/shared/__init__.py": "",
+        "bin/ns/shared/load_tool.py": (
+            "def tool_mod():\n"
+            "    loader = importlib.machinery.SourceFileLoader('tool', str(HERE / 'tool'))\n"
+            "    return importlib.util.module_from_spec(importlib.util.spec_from_loader('tool', loader))\n"
+        ),
+        "bin/ns/q/__init__.py": "",
+        "bin/ns/q/use.py": "def run():\n    zt = tool_mod()\n    return zt.plan()\n",
+        "consumer/pkg/sub/deep.py": "from .. import v1 as tool\ntool.status()\n",
         "zone/zone.mk": "TOOL = share/zone.py\n",
         "teams/mortar.toml": 'command = "share/team.py"\n',
     }

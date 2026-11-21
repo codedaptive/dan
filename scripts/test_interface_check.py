@@ -12,7 +12,8 @@ from interface_check import missing, main
     "lane, section, expected",
     [
         ("a", "Commands", ["tool", "tool --verbose", "tool sync", "tool sync --dry-run", "tool target"]),
-        ("a", "Imported by other lanes", ["libmod.helper", "libmod.other", "tool.render"]),
+        ("a", "Imported by other lanes", ["libmod.helper", "libmod.other", "tool.plan", "tool.render", "tool.status",
+                                            "tool.sync_all"]),
         ("a", "Fixed paths", ["bin/tool", "share/libmod.py", "share/team.py", "share/zone.py"]),
         ("a", "Records and state files", ["state.json"]),
         ("a", "Environment variables", ["CT_HOME"]),
