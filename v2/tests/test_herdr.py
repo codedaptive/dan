@@ -3,6 +3,7 @@
 Over 300 lines: TestHerdrLaunchd's fake launchctl setup is shared by its own tests and by test_ensure_server_launch,
 so they stay in one file."""
 import fcntl
+import importlib
 import os
 import plistlib
 import stat
@@ -21,6 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
 from codeteam2 import herdr  # noqa: E402
+
+herdr_ensure_server = importlib.import_module("codeteam2.herdr.herdr_ensure_server")
 
 
 class FakeCommands:
@@ -85,9 +88,10 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.commands = FakeCommands()
         self.addCleanup(patch.stopall)
         patch("codeteam2.herdr.herdr_ensure_server.LAUNCHD_DIR", self.launchd_dir, create=True).start()
-        patch.object(herdr.subprocess, "run", side_effect=self.commands).start()
-        patch.object(herdr.subprocess, "Popen", side_effect=AssertionError("Popen must not be called")).start()
-        self.sleep = patch.object(herdr.time, "sleep").start()
+        patch.object(herdr_ensure_server.subprocess, "run", side_effect=self.commands).start()
+        patch.object(herdr_ensure_server.subprocess, "Popen",
+                     side_effect=AssertionError("Popen must not be called")).start()
+        self.sleep = patch.object(herdr_ensure_server.time, "sleep").start()
         self.sleep.side_effect = lambda seconds: self.commands.events.append(call(seconds))
         patch.dict(os.environ, {"HERDR_SOCKET_PATH": "/tmp/must-not-leak"}).start()
         self.client = herdr.Herdr("a_b")
@@ -137,7 +141,7 @@ class TestHerdrLaunchd(unittest.TestCase):
     def test_working_directory_uses_home_at_call_time(self):
         self.commands.statuses.extend([False, False, True])
         home = Path(self.temp.name) / "changed-home"
-        with patch.object(herdr.Path, "home", return_value=home):
+        with patch.object(herdr_ensure_server.Path, "home", return_value=home):
             self.assertTrue(self.client.ensure_server())
         with self.plist.open("rb") as stream:
             config = plistlib.load(stream)
@@ -145,7 +149,7 @@ class TestHerdrLaunchd(unittest.TestCase):
 
     def test_launch_succeeds_when_getcwd_fails(self):
         self.commands.statuses.extend([False, False, True])
-        with patch.object(herdr.os, "getcwd", side_effect=FileNotFoundError("cwd removed")) as getcwd:
+        with patch.object(herdr_ensure_server.os, "getcwd", side_effect=FileNotFoundError("cwd removed")) as getcwd:
             try:
                 started = self.client.ensure_server()
             except FileNotFoundError:

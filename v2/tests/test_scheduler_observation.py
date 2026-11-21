@@ -136,7 +136,10 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
 
     def test_tick_defers_second_delivery_when_wall_clock_steps_backward(self):
         from unittest.mock import patch
+        import importlib
         from codeteam2 import herdr, scheduler
+        herdr_run = importlib.import_module("codeteam2.herdr.herdr_run")
+        scheduler_ts = importlib.import_module("codeteam2.scheduler.ts")
 
         wall = [1_000_000.0]
         monotonic = [100.0]
@@ -158,9 +161,9 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
         with (patch.object(scheduler, "ts", lambda: wall[0]),
-              patch.object(herdr.time, "time", lambda: wall[0]),
+              patch.object(scheduler_ts.time, "time", lambda: wall[0]),
               patch.object(scheduler.runtime_observe.time, "monotonic", lambda: monotonic[0]),
-              patch.object(herdr.subprocess, "run", side_effect=command),
+              patch.object(herdr_run.subprocess, "run", side_effect=command),
               patch.object(scheduler.runtime_tick, "plan", side_effect=[
                   [("deliver", "a", (a,)), ("deliver", "b", (b,))],
                   [("deliver", "b", (b,))]])):
