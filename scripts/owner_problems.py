@@ -1,11 +1,5 @@
 """owner_problems: the files of a repo that no lane owns, or that more than one owner claims."""
-import fnmatch
-
-
-def _matches(rel: str, pat: str) -> bool:
-    # The rule of share/lane_walls.py `_matches` (that lane's private helper, so not imported):
-    # rel is pat, is under the folder pat, or matches the glob pat; fnmatchcase lets `*` cross "/".
-    return rel == pat or rel.startswith(pat + "/") or fnmatch.fnmatchcase(rel, pat)
+from interface.path_matches import path_matches
 
 
 def _area(lane: dict) -> list[str]:
@@ -22,8 +16,8 @@ def owner_problems(manifest: dict, files: list[str]) -> list[tuple[str, tuple[st
     areas = [(lane["name"], _area(lane)) for lane in manifest.get("lanes", [])]
     problems = []
     for rel in sorted(files):
-        owners = (("orchestrator",) if any(_matches(rel, p) for p in orchestrator) else ()) + tuple(
-            name for name, area in areas if any(_matches(rel, p) for p in area))
+        owners = (("orchestrator",) if any(path_matches(rel, p) for p in orchestrator) else ()) + tuple(
+            name for name, area in areas if any(path_matches(rel, p) for p in area))
         if len(owners) != 1:
             problems.append((rel, owners))
     return problems

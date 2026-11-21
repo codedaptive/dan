@@ -14,8 +14,6 @@ from interface.cli_inputs import cli_inputs  # noqa: E402  (the package is found
 from interface.extract import extract  # noqa: E402
 from interface.render import render  # noqa: E402
 
-__all__ = ["extract", "main", "render"]
-
 
 def main(argv: list[str] | None = None) -> int:
     """Write one <lane>.md per manifest lane into --out; print where."""

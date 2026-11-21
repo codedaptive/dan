@@ -10,8 +10,6 @@ from pathlib import Path
 
 from owner_problems import owner_problems
 
-__all__ = ["main", "owner_problems"]
-
 
 def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:
     """Check the manifest's owners against `files`, or `git ls-files` of the repo when None."""

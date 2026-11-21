@@ -9,7 +9,9 @@ from interface.import_items import import_items
 from interface.is_shell import is_shell
 from interface.is_test_file import is_test_file
 from interface.owner_of import owner_of
+from interface.module_name import module_name
 from interface.path_load_items import path_load_items
+from interface.provides import provides
 from interface.python_tree import python_tree
 from interface.record_items import record_items
 from interface.sections import SECTIONS
@@ -47,6 +49,9 @@ def extract(repo: Path, manifest: dict, files: list[str], teams_root: Path,
         if tree is None:
             continue
         for target, item in import_items(rel, tree, tracked) | path_load_items(tree, exported.get(rel, {})):
+            name = item[len(module_name(target)) + 1:] if item.startswith(module_name(target) + ".") else None
+            if name and target in trees and not provides(trees[target], name):
+                continue  # the importer still lists it, but the module no longer gives it
             owner = owner_of(target, lanes)
             if owner is not None and owner != lane:
                 result[owner]["Imported by other lanes"].add(item)

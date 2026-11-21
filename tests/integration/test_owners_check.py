@@ -3,8 +3,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from owners_check import main, owner_problems
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from owner_problems import owner_problems  # noqa: E402  (scripts/ is put on the path above)
+from owners_check import main  # noqa: E402
 
 
 @pytest.mark.parametrize(

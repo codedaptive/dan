@@ -15,7 +15,8 @@ import ast
 from collections import defaultdict
 from pathlib import PurePosixPath
 
-from interface.load_helpers import LOADS, callee as _callee, load_helpers
+from interface.callee import callee as _callee
+from interface.load_helpers import LOADS, load_helpers
 
 MODULES = {"module_from_spec", "load_module"}
 

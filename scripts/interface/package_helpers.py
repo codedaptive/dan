@@ -1,7 +1,8 @@
 """Path-load helpers a file can call without importing them: those defined in other files of its outermost package.
 
-bin/codeteam-land's split execs every file under bin/land_v55/core/ into one namespace, so core/queue/queue.py calls
-zone_tool() from core/shared/zone_tool.py with no import line. A package here is a folder with a tracked
+The pattern, as bin/land_v55/core does when the land lane splits it (not files in this tree): the split execs every
+file under that folder into one namespace, so in the example core/queue/queue.py calls zone_tool() from
+core/shared/zone_tool.py with no import line. A package here is a folder with a tracked
 __init__.py; the outermost one is the highest such folder above the file with no gap.
 """
 import ast

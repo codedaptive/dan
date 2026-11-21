@@ -15,8 +15,6 @@ from interface.cli_inputs import cli_inputs  # noqa: E402  (the package is found
 from interface.extract import extract  # noqa: E402
 from interface.missing import missing  # noqa: E402
 
-__all__ = ["main", "missing"]
-
 
 def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:
     """Check the documents in --docs against `files`, or the repo's `git ls-files` when None."""
