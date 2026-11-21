@@ -3817,7 +3817,7 @@ def _rt():
 
 IDLE_SENDER = "codeteam"
 COMPACT_AFTER_H = float(os.environ.get("CT_COMPACT_HOURS", "3"))
-EXIT_AFTER_H = float(os.environ.get("CT_EXIT_HOURS", "6"))
+EXIT_AFTER_H = float(os.environ.get("CT_EXIT_HOURS", "1"))
 
 
 def registry_file(t):
@@ -4216,8 +4216,8 @@ def cmd_patrol(t: Team, args):
 
 
 def cmd_tick(t: Team, args):
-    """Cron, hourly. 3 h idle: /compact. 6 h idle: /exit; if it stays, ask;
-    then a precise kill of the one recorded PID. Asleep sessions are cleaned."""
+    """Cron, hourly. 1 h idle: /exit; if it stays, ask; then a precise kill of the one recorded PID.
+    3 h idle: /compact, reached only when CT_EXIT_HOURS is set above CT_COMPACT_HOURS. Asleep sessions are cleaned."""
     rt = _rt()
     lock = cron_lock(t)
     team = load_team(t)
