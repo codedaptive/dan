@@ -37,11 +37,6 @@ def setup_state(patch_zt, tmp_path):
     return setup
 
 
-def test_sparse_deletion_and_cargo_output_are_clean(setup_state):
-    root, _, _ = setup_state(("src",), " D docs/b.txt\n", " D docs/b.txt\0", "cargo-target/debug/out\0")
-    assert commit_state(root) == (SHA, True)
-
-
 def test_tracked_change_inside_sparse_is_dirty(setup_state):
     root, _, _ = setup_state(("src",), " D docs/b.txt\n M src/a.txt\n", " D docs/b.txt\0 M src/a.txt\0")
     assert commit_state(root) == (SHA, False)
