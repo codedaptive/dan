@@ -2,8 +2,8 @@
 """A promote restarts the runners of the program it changed, wherever their manifests live (Orc-Codeteam-jj #4589,
 D544): codeteam-jj's promotes run production's codeteam-land, mortar's runners run the fork's, and before D544 the
 fork's promotes restarted nothing, so mortar's runners kept the fork's code of 11-15 11:58.
-Zone integration (rule 11): codeteam-land's after_promote with the real share/codeteam_runner_jobs.py, both the zone
-lane's files, on real launchd job files and manifests in a temp home."""
+Zone integration (rule 11): codeteam-land's after_promote with the real share/codeteam_runner_jobs.py (the shared
+lane's file), on real launchd job files and manifests in a temp home."""
 import importlib.machinery
 import importlib.util
 import os
