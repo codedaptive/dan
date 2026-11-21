@@ -1,6 +1,5 @@
 """Tests for render/_middle.py: the layout between the pinned rows at every width and height.
 """
-import unittest
 
 from deck_support import (KEY_LINE, LEFT_120, RenderCase, colour_at, coral_box, find_box, middle_rows, row_text,
                           stress_snapshot, tall_snapshot)
@@ -172,7 +171,3 @@ class RenderMiddleTests(RenderCase):
             with self.subTest(width=width, cursor=cursor, expanded=expanded):
                 self.assertEqual([h for h, rows in screens.items() if (coral_box(rows) or (0, True))[1] is False], [],
                                  "heights where the focus box is cut open")
-
-
-if __name__ == "__main__":
-    unittest.main()

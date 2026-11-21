@@ -5,7 +5,6 @@ reported on its own.
 import copy
 import math
 import re
-import unittest
 
 from deck_support import (NOW, RenderCase, WARM, box_bodies, case, colour_at, colour_of, has, hhmm, queue_class,
                           render_class, render_empty_queue, render_job, render_queue, render_runner, render_snapshot,
@@ -240,7 +239,3 @@ class RenderBudgetUsedTests(RenderCase):
                 self.assertIsNotNone(gauge, body)
                 self.assertEqual(gauge[2], shown, body)
                 self.assertEqual(gauge[1], "?" if bar is None else f"▕{bar}▏", body)
-
-
-if __name__ == "__main__":
-    unittest.main()

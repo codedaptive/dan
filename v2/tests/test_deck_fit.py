@@ -2,7 +2,6 @@
 or absent.
 """
 import re
-import unittest
 
 from deck_support import (BUDGET_WIDTHS, NOW, RenderCase, STRESS_HOLDS, STRESS_PARTS, STRESS_TEAM, box_bodies,
                           coral_box, disk_blocks, hhmm, stress_name, stress_snapshot)
@@ -150,7 +149,3 @@ class RenderBudgetTests(RenderCase):
             with self.subTest(width=width, team_filter=team_filter):
                 self.assertEqual([fact for fact in required if fact not in header], [], header)
                 self.assertNotIn("…", header, "the clock and LANES WORKING are whole or absent")
-
-
-if __name__ == "__main__":
-    unittest.main()
