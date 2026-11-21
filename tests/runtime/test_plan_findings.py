@@ -24,7 +24,10 @@ def findings(load_session_module):
 def test_plan_findings(findings, changed, planned, expected):
     result = findings(changed, planned, "/tree")
     assert [(item["kind"], item["where"]) for item in result] == expected
+    if changed == ["dir/x"] and planned == {"dir"}:
+        assert result == [{"kind": "unplanned-file", "where": "dir/x", "what": "Reason: unplanned-file dir/x changed but is not in the preflight-lookup plan for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}]
     for item in result:
+        assert item["what"].startswith(f"Reason: {item['kind']} ")
         assert item["kind"] in item["what"]
         assert item["where"] in item["what"]
         assert "codeteam preflight-lookup <every file the request changes> -p /tree" in item["what"]

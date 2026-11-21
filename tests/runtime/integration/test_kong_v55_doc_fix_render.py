@@ -75,5 +75,14 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, monkeypatch, role, v5
     text = (role_team.home / "roles" / ("cli.md" if role == "zone" else "Kong.md")).read_text()
     for token in tokens:
         assert token in text
+    if role == "kong" and v55:
+        prefix = "| First review | `"
+        assert prefix in text
+        show_row = text.split(prefix, 1)[1].split("`", 1)[0]
+        assert show_row.endswith(" show <change>")
+        land = show_row.removesuffix(" show <change>")
+        assert f"| `{land} approve <change> <reviewed> --with-fix <fix>` |" in text
+        assert "approve the squash at its new commit" not in text
+        assert "then approve at the new commit" not in text
     assert "{{" not in text
     assert "}}" not in text
