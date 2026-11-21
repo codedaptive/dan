@@ -42,7 +42,7 @@ def test_restart_targets_v55_paths(path, expected):
 
 
 def test_restart_targets_v55_package_init_restarts_runners():
-    assert cl.restart_targets(["bin/land_v55/__init__.py"])["runners"] is True
+    assert cl.restart_targets(["bin/land_v55/__init__.py"]) == {"loops": False, "runners": True, "buildq": False}
 
 
 if __name__ == "__main__":

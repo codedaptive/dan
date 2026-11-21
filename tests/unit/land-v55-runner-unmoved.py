@@ -85,10 +85,10 @@ def test_recheck_ready_without_landing_ref(v55):
                                            f"refs/heads/{team.landing}", check=False)
 
 
-@pytest.mark.parametrize("v55", [True, False], ids=["v55", "v54"])
-def test_runner_unmoved_without_landing_ref(v55):
+@pytest.mark.parametrize("v55, unmoved", [(True, False), (False, True)], ids=["v55", "v54"])
+def test_runner_unmoved_without_landing_ref(v55, unmoved):
     with fixture(v55) as (team, stderr):
-        assert cl.runner_unmoved(team, "queue-run") is not v55
+        assert cl.runner_unmoved(team, "queue-run") is unmoved
         if v55:
             assert NOT_MOVED not in stderr.getvalue(), stderr.getvalue()
             assert not (team.dir / "queue-run-not-moved.json").exists()
