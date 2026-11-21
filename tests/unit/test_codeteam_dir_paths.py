@@ -47,7 +47,9 @@ def test_dir_paths(repo, capsys, spelling, environ, expected):
     target = str(repo) if spelling == "ROOT" else spelling
     assert module.dir_paths(target, repo, environ) == expected
     if expected is None:
-        assert "CODETEAM_OWNS" in capsys.readouterr().out
+        output = capsys.readouterr().out
+        for token in ("DIR=.", "repo root", "CODETEAM_OWNS is empty", "set CODETEAM_OWNS", "give DIR a folder"):
+            assert token in output
 
 
 def test_each_entrys_matches_come_back_sorted_whatever_order_glob_gives(repo, monkeypatch):

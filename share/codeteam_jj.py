@@ -77,9 +77,10 @@ Divergent = _divergent.Divergent
 # Listed in load order: a class, and a function annotated with one, loads after the names it uses as it is made.
 for _stem, _names in (
         ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("fix_diff", "fix_diff"),
-        ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run _jj _git"),
-        ("require_version", "require_version"), ("setup_repo", "setup_repo"),
-        ("exclusive", "_exclusive _try_exclusive"), ("jj_dir", "_jj_dir"), ("add_folder", "_add_folder"),
+        ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
+        ("git", "_git"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
+        ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"), ("jj_dir", "_jj_dir"),
+        ("add_folder", "_add_folder"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
         ("widen_folder", "widen_folder"), ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
         ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),

@@ -18,8 +18,9 @@ team's ~230 folders would take 42 min; CoreServices' CSBackupSetItemExcluded wro
 (com.apple.metadata:com_apple_backup_excludeItem, "com.apple.backupd") on two folders in 67 ms, and `tmutil isexcluded`
 reports them excluded. So the API marks, and tmutil is the fallback where the API cannot be loaded.
 """
-# Kept whole: bin/codeteam-land imports it and restarts from its modules' import lines (program_modules, D558), and
-# tests/integration/tm-exclusions.py loads this file by path, so split pieces would need by-path loads it cannot see.
+# Its public names share one file because bin/codeteam-land imports it and restarts from its modules' import lines
+# (program_modules, D558), and tests/integration/tm-exclusions.py loads this file by path, so split pieces would need
+# by-path loads that restart cannot see.
 from __future__ import annotations
 
 import ctypes

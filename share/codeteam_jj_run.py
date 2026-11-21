@@ -1,4 +1,4 @@
-"""_run: one jj or git command with the team's config and codeteam's errors, and its _jj and _git forms, for codeteam_jj._run."""
+"""_run: one jj or git command with the team's config and codeteam's errors, for codeteam_jj._run."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -26,13 +26,3 @@ def _run(command, args, cwd, config, run, *, config_home=False):
         raise host.JjError(f"{host.Path(command[0]).name} {' '.join(args[:2])} exited {result.returncode}: "
                            f"{result.stderr.strip()}")
     return result
-
-
-def _jj(args, cwd, config, run):
-    """Run one jj command; every jj call in this module goes through here."""
-    return _run((host.JJ, *host.NO_EDITOR), args, cwd, config, run, config_home=True)
-
-
-def _git(args, cwd, config, run):
-    """Run one git command with JJ_CONFIG set and the same errors as a jj command; XDG_CONFIG_HOME passes through."""
-    return _run((host.GIT,), args, cwd, config, run)

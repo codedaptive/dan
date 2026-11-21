@@ -28,12 +28,12 @@ class RunnerDownNoteTests(unittest.TestCase):
     def test_runner_down_note(self):
         rows = [
             ("crashing", "landing queue runner not running", CRASHING,
-             ["spawn scheduled", "exit code 1", "/x/team-codeteam-jj/land/queue-run.log",
-              "codeteam-land /x/jj/teams/codeteam-jj.toml service install"], ["active"]),
+             ["landing queue runner not running", "spawn scheduled", "exit code 1", "exits at start",
+              "/x/team-codeteam-jj/land/queue-run.log", "codeteam-land /x/jj/teams/codeteam-jj.toml service install"], ["active"]),
             ("waiting", "recheck runner not running", WAITING,
-             ["waiting", "/x/team-codeteam-jj/land/recheck-run.log"], ["exit code"]),
+             ["(launchd: waiting)", "/x/team-codeteam-jj/land/recheck-run.log"], ["exit code"]),
             ("no-answer", "validation runner not running", "",
-             ["/x/team-codeteam-jj/land/validate-run.log",
+             ["validation runner not running", "/x/team-codeteam-jj/land/validate-run.log",
               "codeteam-land /x/jj/teams/codeteam-jj.toml service install"], []),
         ]
         for case, message, launchd, present, absent in rows:

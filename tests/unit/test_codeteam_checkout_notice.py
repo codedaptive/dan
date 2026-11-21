@@ -21,7 +21,7 @@ def test_checkout_notice(tmp_path, existing):
         assert checkout_notice(marker, ["a", "b"], "0123456789abcdef", "fatal: index.lock exists\nretry",
                                "t1", sent.append) is True
         assert len(sent) == 1
-        for token in ("a, b", "0123456789", "index.lock"):
+        for token in ("a, b", "0123456789", "fatal: index.lock exists retry", "Nothing landed", "stays queued"):
             assert token in sent[0]
         assert json.loads(marker.read_text()) == {"time": "t1", "commit": "0123456789abcdef", "wos": ["a", "b"],
                                                   "error": "fatal: index.lock exists\nretry"}

@@ -14,7 +14,7 @@ from codeteam_interface_blast import interface_blast
     pytest.param("base123", SimpleNamespace(stdout='{"seeds": []}', stderr=""), None, None, True, id="command"),
     pytest.param("base", SimpleNamespace(stdout='{"seeds": [{"name": "own"}]}', stderr=""),
                  {"seeds": [{"name": "own"}]}, None, False, id="parsed"),
-    pytest.param("base", subprocess.TimeoutExpired("cg", 42), {}, "timed out", False, id="timeout"),
+    pytest.param("base", subprocess.TimeoutExpired("cg", 42), {}, "codegraph blast timed out", False, id="timeout"),
     pytest.param("base", SimpleNamespace(stdout="bad json", stderr="  no index  \n"), {}, "no index", False, id="stderr"),
     pytest.param("base", SimpleNamespace(stdout="  not json \n", stderr=""), {}, "not json", False, id="stdout"),
     pytest.param("base", SimpleNamespace(stdout="invalid", stderr="discard" + "x" * 200),
@@ -31,5 +31,8 @@ def test_interface_blast(base, response, expected, detail, check_command):
             assert error is None
         else:
             assert detail in error
+            if not isinstance(response, Exception):
+                assert "codegraph blast gave no answer" in error
+                assert "(no index?)" in error
             if len(detail) == 200:
                 assert "discard" not in error
