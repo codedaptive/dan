@@ -387,7 +387,8 @@ owns = [
         "v2/tests/test_store_*",
         "v2/tests/test_transport_*",
         "v2/tests/test_plugin_*",
-        "v2/tests/test_team_[!m]*"
+        "v2/tests/test_team_[!m]*",
+        "v2/tests/test_team_merge_*"
         ]
 deps = ["deck", "runtime", "land", "buildq", "zonetool", "hooks", "shared"]
 job = "Loop: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup) except its deck, its plugin, smoke runs, tools and team files, and their tests; v2/DECISIONS.md and v2/RESULTS.md."
