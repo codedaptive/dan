@@ -27,7 +27,7 @@ def test_crew_refusal_gives_fix_forward_instructions_and_lists_paths():
     facts = {"wo": "wo-example", "crew": ["docs/design/SPEC-x.md", "rules/global.md"], "v55": True}
     reason = cl.doc_fix_crew_refusal(facts)
     for token in ("wo-example", "SPEC v5.5:119", "`finding`", "not a finding now", "docs/design/SPEC-x.md",
-                  "rules/global.md"):
+                  "rules/global.md", "the work order does not go back for them", "a fix-forward for the file's owner"):
         assert token in reason
     assert "file it with `finding` after the work order is published" in reason
     assert "file them as findings" not in reason
@@ -37,7 +37,8 @@ def test_crew_refusal_gives_fix_forward_instructions_and_lists_paths():
 def test_v54_crew_refusal_gives_fix_forward_after_landing(version):
     facts = {"wo": "wo-example", "crew": ["docs/design/SPEC-x.md"], **version}
     reason = cl.doc_fix_crew_refusal(facts)
-    for token in ("wo-example", "SPEC v5.4:61", "`finding`", "docs/design/SPEC-x.md"):
+    for token in ("wo-example", "SPEC v5.4:61", "`finding`", "docs/design/SPEC-x.md",
+                  "the work order does not go back for them"):
         assert token in reason
     assert "file it with `finding` once the work order has landed:" in reason
     assert "is published" not in reason
