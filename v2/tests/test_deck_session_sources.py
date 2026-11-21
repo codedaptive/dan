@@ -1,11 +1,10 @@
 """Tests for collect/_session_sources.py through collect(): which status-line log gives a session's context and cost."""
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, iso, orc_team, orc_team_snapshot, write_jsonl  # noqa: E402
+from deck_support import NOW, CollectReaderCase, iso, orc_team, orc_team_snapshot, write_jsonl  # noqa: E402
 
 
 def status_row(sid, ts, used, cost, cwd):
@@ -16,16 +15,9 @@ def status_row(sid, ts, used, cost, cwd):
     return {"ts": iso(ts), "session_id": sid, "cwd": str(cwd), "raw": raw}
 
 
-class SessionMetricsCwdTests(unittest.TestCase):
+class SessionMetricsCwdTests(CollectReaderCase):
     """A session's status-line record is also looked for in the log named for the folder its transcript's last
     record names (DECISIONS 197): the orchestrator is launched in alpha-launch and has since moved to elsewhere."""
-
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
 
     def test_the_orchestrators_context_cost_and_seat_cost(self):
         """Each row: the logs (name: records of (sid, seconds before NOW or None for no ts, used %, cost, folder)),

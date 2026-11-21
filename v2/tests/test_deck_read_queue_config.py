@@ -1,12 +1,11 @@
 """Tests for collect/read_queue_config.py: queue.toml read as the build queue runner reads it."""
 import copy
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import DIR, QUEUE_TOML, clear_queue_env, put_file  # noqa: E402
+from deck_support import DIR, QUEUE_TOML, QueueReadCase, put_file  # noqa: E402
 from codeteam2.deck.collect.read_queue_config import read_queue_config  # noqa: E402
 
 # What read_queue_config gives when queue.toml says nothing: zone's defaults (INTERFACE.md, "queue.toml").
@@ -24,15 +23,9 @@ def queue_config(retention=24, **classes):
     return config
 
 
-class QueueConfigTests(unittest.TestCase):
+class QueueConfigTests(QueueReadCase):
     """read_queue_config mirrors the runner's load_config, key by key, with zone's defaults: a missing, malformed,
     partial or wrong-typed queue.toml gives the default for what it does not say, and nothing raises."""
-
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        clear_queue_env(self)
 
     def test_read_queue_config(self):
         big = "1" + "0" * 400
