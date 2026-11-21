@@ -260,30 +260,21 @@ def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fix
     assert set(args[5]) == {"src/a", "src/b", "shared"}
 
 
-def test_failing_step_records_incomplete_callees(fixture, monkeypatch):
+@pytest.mark.parametrize("incomplete", [["test_failure"], []], ids=["incomplete", "complete"])
+def test_failing_step_callee_results(fixture, monkeypatch, incomplete):
     f = fixture
     f.state["fail"] = "tb"
     monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
-                        Mock(return_value=[[["src/b.py", None]], ["test_failure"]]))
-    verdict = Mock(return_value=True)
-    monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)
-    assert queue_batch(f.team, f.paths, f.land) is True
-    result = verdict.call_args.args[3]["results"][1]
-    assert result["callees_incomplete"] == ["test_failure"]
-    assert result["frames"] == [["src/b.py", 7], ["src/b.py", None]]
-
-
-def test_failing_step_omits_incomplete_key_when_callees_complete(fixture, monkeypatch):
-    f = fixture
-    f.state["fail"] = "tb"
-    monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
-                        Mock(return_value=[[["src/b.py", None]], []]))
+                        Mock(return_value=[[["src/b.py", None]], incomplete]))
     verdict = Mock(return_value=True)
     monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)
     assert queue_batch(f.team, f.paths, f.land) is True
     result = verdict.call_args.args[3]["results"][1]
     assert result["frames"] == [["src/b.py", 7], ["src/b.py", None]]
-    assert "callees_incomplete" not in result
+    if incomplete:
+        assert result["callees_incomplete"] == ["test_failure"]
+    else:
+        assert "callees_incomplete" not in result
 
 
 def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixture):

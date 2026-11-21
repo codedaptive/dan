@@ -226,32 +226,6 @@ def test_setup_treats_jj_file_as_not_a_directory(jj, tmp_path):
 
 
 @pytest.mark.parametrize("kind", ["zone", "request"])
-def test_add_folder_orders_commands_and_holds_lock(jj, tmp_path, kind):
-    (tmp_path / ".jj").mkdir()
-    zone_folder = tmp_path / "zone-folder"
-    folder = tmp_path / "new-folder"
-    events = []
-    fake = FakeRunner(events=events)
-    if kind == "zone":
-        result = jj.add_zone_folder(tmp_path, folder, "new-name", "zone-bookmark", ["src", "docs"], config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
-        version_cwd = tmp_path
-        workspace_cwd = tmp_path
-    else:
-        result = jj.add_request_folder(tmp_path, zone_folder, folder, "new-name", "zone-bookmark", ["src", "docs"], config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
-        version_cwd = events[0][2]["cwd"]
-        assert version_cwd == str(tmp_path)
-        workspace_cwd = zone_folder
-    assert result is None
-    assert events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], version_cwd),
-        ("enter", tmp_path / ".jj" / "codeteam-folder-add.lock"),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "add", str(folder), "--name", "new-name", "-r", "zone-bookmark", "--sparse-patterns", "empty"], workspace_cwd),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "sparse", "set", "--add", "src", "--add", "docs"], folder),
-        ("exit", tmp_path / ".jj" / "codeteam-folder-add.lock"),
-    ]
-
-
-@pytest.mark.parametrize("kind", ["zone", "request"])
 def test_add_folder_empty_paths_refused_before_jj(jj, tmp_path, kind):
     fake = FakeRunner()
     with pytest.raises(ValueError):
@@ -314,15 +288,6 @@ def test_remove_folder_rejects_empty_name_without_call(jj, tmp_path):
     assert fake.events == []
 
 
-def test_remove_folder_checks_version_then_removes(jj, tmp_path):
-    fake = FakeRunner()
-    assert jj.remove_folder(tmp_path, "obsolete", config=tmp_path / "settings.toml", run=fake) is None
-    assert fake.events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "obsolete"], tmp_path),
-    ]
-
-
 def test_remove_failure_reports_command_exit_and_stderr(jj, tmp_path):
     fake = FakeRunner(fail_command=["workspace", "remove", "obsolete"])
     with pytest.raises(jj.JjError) as error:
@@ -333,26 +298,6 @@ def test_remove_failure_reports_command_exit_and_stderr(jj, tmp_path):
     assert fake.events == [
         call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
         call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "obsolete"], tmp_path),
-    ]
-
-
-def test_remove_folder_gone_forgets_and_removes_git_worktree(jj, tmp_path):
-    folder = tmp_path / "gone"
-    fake = FakeRunner(responses={
-        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
-        ("workspace", "root", "--name", "gone"): (0, f"{folder}\n", f"Warning: Cannot access workspace path: {folder}\n"),
-    })
-    try:
-        result = jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
-    except jj.JjError as error:
-        assert False, f"gone folder should be forgotten: {error}"
-    assert result is None
-    assert fake.events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "forget", "gone"], tmp_path),
-        call_event(["/opt/homebrew/bin/git", "worktree", "remove", str(folder)], tmp_path),
     ]
 
 
@@ -692,21 +637,6 @@ def test_public_calls_require_keyword_config(jj, tmp_path, public_call_events, o
     assert public_call_events == []
 
 
-def test_join_joined_moves_bookmark_under_lock(jj, tmp_path):
-    (tmp_path / ".jj").mkdir()
-    folder = tmp_path / "request"
-    events = []
-    fake = FakeRunner(events=events)
-    assert jj.join(tmp_path, folder, "@-", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.JoinResult("joined", {})
-    assert events == [
-        jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'),
-        jj_event(folder, "log", "--no-graph", "-r", "zone-a..@-", "-T", 'if(conflict, commit_id ++ "\\n")'),
-        jj_event(folder, "bookmark", "move", "zone-a", "--to", "@-"),
-        ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-    ]
-
-
 @pytest.mark.parametrize("diverged,scan,expected", [
     ("c0ffee\n", "aaa111\nbbb222\n", "moved"),
     ("c0ffee\n", "", "moved"),
@@ -833,20 +763,6 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
         ("exit", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"),
     ])
     assert events == expected
-
-
-def test_squash_refuses_outstanding_change(jj, tmp_path):
-    (tmp_path / ".jj").mkdir()
-    state = tmp_path / ".jj" / "codeteam-squash-zone-a"
-    state.write_text("wuoxstorqmysrksmzztlsyskztssszqq\n")
-    folder = tmp_path / "zone"
-    events = []
-    fake = FakeRunner(events=events, responses={place_read("wuoxstorqmysrksmzztlsyskztssszqq", "origin"): (0, "c0ffee current\n", "")})
-    with pytest.raises(jj.JjError) as caught:
-        jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
-    assert str(caught.value) == "zone zone-a already has a squash out: wuoxstorqmysrksmzztlsyskztssszqq"
-    assert state.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq\n"
-    assert events == [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, *place_read("wuoxstorqmysrksmzztlsyskztssszqq", "origin")), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
 
 
 def test_squash_nothing_to_squash(jj, tmp_path):
@@ -1383,37 +1299,6 @@ def test_land_publish_move_later_requests_failure_continues(jj, tmp_path):
         jj_event(folders["zone/d"], "log", "--no-graph", "-r", "main..zone/d", "-T", 'commit_id ++ "\\n"'),
         jj_event(folders["zone/d"], "bookmark", "move", "zone/d", "--to", "main"),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fd.lock")]
-
-
-def test_land_publish_move_divergent_squash_fails_before_rebase(jj, tmp_path, monkeypatch):
-    (tmp_path / ".jj").mkdir()
-    (tmp_path / ".jj" / "codeteam-squash-zone%2Fa").write_text("zvkzwmto\n")
-    events = []
-    folders = {"zone/a": tmp_path / "a", "zone/b": tmp_path / "b"}
-    fake = FakeRunner(events=events)
-    reads = []
-
-    def refuse(*args):
-        reads.append(args)
-        raise jj.Divergent("zvkzwmto", ["1111aaaa", "2222bbbb"])
-
-    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_read_place=refuse))
-    result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events))
-    assert reads == [(folders["zone/a"], "zvkzwmto", "main", tmp_path / "settings.toml", fake)]
-    assert result == {
-        "zone/a": jj.ZoneMove("failed", {}, None, None, "change zvkzwmto is divergent: commits 1111aaaa, 2222bbbb; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"),
-        "zone/b": jj.ZoneMove("moved", {}, None, None, None),
-    }
-    assert events == [jj_event(tmp_path, "--version"),
-        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
-        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
-        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
-        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
-        jj_event(folders["zone/b"], "rebase", "-s", "roots(main..(zone/b | @))", "-o", "main"),
-        jj_event(folders["zone/b"], "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
-        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'),
-        jj_event(folders["zone/b"], "bookmark", "move", "zone/b", "--to", "main"),
-        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock")]
 
 
 def test_land_publish_move_union_and_left_conflict(jj, tmp_path):

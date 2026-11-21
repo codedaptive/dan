@@ -8,69 +8,33 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_move_doc_fix_tip import move_doc_fix_tip
 
 
-def test_lone_entry_moves_tip_and_keeps_review_and_stage2_metadata():
-    rec = {"wo": "one", "tip": "old", "files": ["a.md"],
-           "stage2": [{"result": "pass"}], "zones": ["z"], "reach": ["r"],
-           "set": ["one"], "no_build": True}
-    entry = {"wo": "one", "tip": "old", "integration": "owed",
-             "files": ["a.md"], "queued": "first", "zones": ["z"]}
-    row = {"wo": "one", "tip": "old", "seen": ["base"],
-           "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"]}
-    partners = []
-    assert move_doc_fix_tip(rec, entry, row, partners, "old", "new", ["a.md", "b.md", "b.md"]) is None
-    assert rec == {"wo": "one", "tip": "new", "files": ["a.md", "b.md"],
-                   "stage2": [{"result": "pass"}], "zones": ["z"], "reach": ["r"],
-                   "set": ["one"], "no_build": True, "doc_fixes": ["new"]}
-    assert entry == {"wo": "one", "tip": "new", "integration": "owed",
-                     "files": ["a.md"], "queued": "first", "zones": ["z"]}
-    assert row == {"wo": "one", "tip": "new", "seen": ["base"],
-                   "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"]}
-    assert partners == []
-
-
-def test_set_nonfirst_member_moves_only_its_tips_and_partner_links():
-    rec = {"wo": "two", "tip": "old", "files": ["a.md"], "doc_fixes": ["earlier"],
-           "stage2": [{"result": "pass"}], "zones": ["z"], "reach": ["r"],
-           "set": ["one", "two"], "no_build": False}
-    entry = {"wo": "one", "tip": "first", "tips": [["one", "first"], ["two", "old"]],
-             "integration": "owed", "files": ["a.md"], "queued": "first", "zones": ["z"]}
-    row = {"wo": "two", "tip": "old", "seen": ["base"],
-           "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"],
-           "with": [{"wo": "one", "tip": "first"}]}
-    partners = [{"wo": "one", "tip": "first", "with": [{"wo": "two", "tip": "old"},
-                                                          {"wo": "three", "tip": "other"}]},
-                {"wo": "three", "tip": "other", "with": [{"wo": "one", "tip": "first"}]}]
-    assert move_doc_fix_tip(rec, entry, row, partners, "old", "new", ["b.md"]) is None
-    assert rec == {"wo": "two", "tip": "new", "files": ["a.md", "b.md"],
-                   "doc_fixes": ["earlier", "new"], "stage2": [{"result": "pass"}],
-                   "zones": ["z"], "reach": ["r"], "set": ["one", "two"], "no_build": False}
-    assert entry == {"wo": "one", "tip": "first", "tips": [["one", "first"], ["two", "new"]],
-                     "integration": "owed", "files": ["a.md"], "queued": "first", "zones": ["z"]}
-    assert row == {"wo": "two", "tip": "new", "seen": ["base"],
-                   "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"],
-                   "with": [{"wo": "one", "tip": "first"}]}
-    assert partners == [{"wo": "one", "tip": "first", "with": [{"wo": "two", "tip": "new"},
-                                                                  {"wo": "three", "tip": "other"}]},
-                        {"wo": "three", "tip": "other", "with": [{"wo": "one", "tip": "first"}]}]
-
-
-def test_set_first_member_moves_entry_tip_as_well_as_member():
-    rec = {"wo": "one", "tip": "old", "files": [], "stage2": ["pass"],
-           "zones": ["z"], "reach": ["r"], "set": ["one", "two"], "no_build": True}
-    entry = {"wo": "one", "tip": "old", "tips": [["one", "old"], ["two", "second"]],
-             "integration": "owed", "files": [], "queued": "first"}
-    row = {"wo": "one", "tip": "old", "seen": [], "reviewers": {"Kong": "pending"},
-           "requested": "once", "commits": ["old"]}
-    partners = [{"wo": "two", "tip": "second", "with": [{"wo": "one", "tip": "old"}]}]
-    assert move_doc_fix_tip(rec, entry, row, partners, "old", "new", ["new.md"]) is None
-    assert rec == {"wo": "one", "tip": "new", "files": ["new.md"], "stage2": ["pass"],
-                   "zones": ["z"], "reach": ["r"], "set": ["one", "two"],
-                   "no_build": True, "doc_fixes": ["new"]}
-    assert entry == {"wo": "one", "tip": "new", "tips": [["one", "new"], ["two", "second"]],
-                     "integration": "owed", "files": [], "queued": "first"}
-    assert row == {"wo": "one", "tip": "new", "seen": [], "reviewers": {"Kong": "pending"},
-                   "requested": "once", "commits": ["old"]}
-    assert partners == [{"wo": "two", "tip": "second", "with": [{"wo": "one", "tip": "new"}]}]
+@pytest.mark.parametrize("rec, entry, row, partners, files, expected", [
+    ({"wo": "one", "tip": "old", "files": ["a.md"], "stage2": [{"result": "pass"}], "zones": ["z"], "reach": ["r"], "set": ["one"], "no_build": True},
+     {"wo": "one", "tip": "old", "integration": "owed", "files": ["a.md"], "queued": "first", "zones": ["z"]},
+     {"wo": "one", "tip": "old", "seen": ["base"], "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"]}, [], ["a.md", "b.md", "b.md"],
+     ({"wo": "one", "tip": "new", "files": ["a.md", "b.md"], "stage2": [{"result": "pass"}], "zones": ["z"], "reach": ["r"], "set": ["one"], "no_build": True, "doc_fixes": ["new"]},
+      {"wo": "one", "tip": "new", "integration": "owed", "files": ["a.md"], "queued": "first", "zones": ["z"]},
+      {"wo": "one", "tip": "new", "seen": ["base"], "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"]}, [])),
+    ({"wo": "two", "tip": "old", "files": ["a.md"], "doc_fixes": ["earlier"], "stage2": [{"result": "pass"}], "zones": ["z"], "reach": ["r"], "set": ["one", "two"], "no_build": False},
+     {"wo": "one", "tip": "first", "tips": [["one", "first"], ["two", "old"]], "integration": "owed", "files": ["a.md"], "queued": "first", "zones": ["z"]},
+     {"wo": "two", "tip": "old", "seen": ["base"], "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"], "with": [{"wo": "one", "tip": "first"}]},
+     [{"wo": "one", "tip": "first", "with": [{"wo": "two", "tip": "old"}, {"wo": "three", "tip": "other"}]}, {"wo": "three", "tip": "other", "with": [{"wo": "one", "tip": "first"}]}], ["b.md"],
+     ({"wo": "two", "tip": "new", "files": ["a.md", "b.md"], "doc_fixes": ["earlier", "new"], "stage2": [{"result": "pass"}], "zones": ["z"], "reach": ["r"], "set": ["one", "two"], "no_build": False},
+      {"wo": "one", "tip": "first", "tips": [["one", "first"], ["two", "new"]], "integration": "owed", "files": ["a.md"], "queued": "first", "zones": ["z"]},
+      {"wo": "two", "tip": "new", "seen": ["base"], "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"], "with": [{"wo": "one", "tip": "first"}]},
+      [{"wo": "one", "tip": "first", "with": [{"wo": "two", "tip": "new"}, {"wo": "three", "tip": "other"}]}, {"wo": "three", "tip": "other", "with": [{"wo": "one", "tip": "first"}]}])),
+    ({"wo": "one", "tip": "old", "files": [], "stage2": ["pass"], "zones": ["z"], "reach": ["r"], "set": ["one", "two"], "no_build": True},
+     {"wo": "one", "tip": "old", "tips": [["one", "old"], ["two", "second"]], "integration": "owed", "files": [], "queued": "first"},
+     {"wo": "one", "tip": "old", "seen": [], "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"]},
+     [{"wo": "two", "tip": "second", "with": [{"wo": "one", "tip": "old"}]}], ["new.md"],
+     ({"wo": "one", "tip": "new", "files": ["new.md"], "stage2": ["pass"], "zones": ["z"], "reach": ["r"], "set": ["one", "two"], "no_build": True, "doc_fixes": ["new"]},
+      {"wo": "one", "tip": "new", "tips": [["one", "new"], ["two", "second"]], "integration": "owed", "files": [], "queued": "first"},
+      {"wo": "one", "tip": "new", "seen": [], "reviewers": {"Kong": "pending"}, "requested": "once", "commits": ["old"]},
+      [{"wo": "two", "tip": "second", "with": [{"wo": "one", "tip": "new"}]}])),
+], ids=["lone", "nonfirst-member", "first-member"])
+def test_move_doc_fix_tip(rec, entry, row, partners, files, expected):
+    assert move_doc_fix_tip(rec, entry, row, partners, "old", "new", files) is None
+    assert (rec, entry, row, partners) == expected
 
 
 @pytest.mark.parametrize("mismatch", ["record", "row", "lone_entry", "set_old", "set_wo"])

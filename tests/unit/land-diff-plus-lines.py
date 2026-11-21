@@ -22,8 +22,8 @@ class FakeGit:
         return SimpleNamespace(returncode=self.status, stdout=self.text)
 
 
-def test_added_lines_from_multiple_hunks_and_files():
-    git = FakeGit("""diff --git a/A/one.rs b/A/one.rs
+def test_diff_plus_lines():
+    diff = """diff --git a/A/one.rs b/A/one.rs
 --- a/A/one.rs
 +++ b/A/one.rs
 @@ -2,0 +3,2 @@
@@ -40,36 +40,24 @@ diff --git a/B/two.rs b/B/two.rs
 @@ -0,0 +1,2 @@
 +alpha
 +beta
-""")
-    assert diff_plus_lines(git, "base", "head") == {"A/one.rs": {3, 4, 10, 12}, "B/two.rs": {1, 2}}
-
-
-def test_single_line_hunk_without_count():
-    git = FakeGit("--- a/a\n+++ b/a\n@@ -8 +8 @@\n-old\n+new\n")
-    assert diff_plus_lines(git, "base") == {"a": {8}}
-
-
-def test_deleted_file_is_excluded():
-    git = FakeGit("diff --git a/gone b/gone\n--- a/gone\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n")
-    assert diff_plus_lines(git, "base") == {}
-
-
-def test_failed_diff_returns_none():
-    assert diff_plus_lines(FakeGit(status=1), "base") is None
-
-
-def test_oserror_returns_none():
-    assert diff_plus_lines(FakeGit(error=OSError("git unavailable")), "base") is None
-
-
-def test_diff_uses_separate_base_and_head_not_three_dot():
-    git = FakeGit()
-    assert diff_plus_lines(git, "my-base", "my-head") == {}
-    assert len(git.calls) == 1
-    args = git.calls[0]
-    assert args[0] == "diff" and "-U0" in args, args
-    assert args[-2:] == ("my-base", "my-head"), args
-    assert not any("..." in arg for arg in args), args
+"""
+    rows = [
+        ("multiple-hunks", FakeGit(diff), ("base", "head"), {"A/one.rs": {3, 4, 10, 12}, "B/two.rs": {1, 2}}),
+        ("single-line", FakeGit("--- a/a\n+++ b/a\n@@ -8 +8 @@\n-old\n+new\n"), ("base",), {"a": {8}}),
+        ("deleted-file", FakeGit("diff --git a/gone b/gone\n--- a/gone\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n"),
+         ("base",), {}),
+        ("failed-diff", FakeGit(status=1), ("base",), None),
+        ("oserror", FakeGit(error=OSError("git unavailable")), ("base",), None),
+        ("separate-revisions", FakeGit(), ("my-base", "my-head"), {}),
+    ]
+    for case, git, revisions, expected in rows:
+        assert diff_plus_lines(git, *revisions) == expected, case
+        if case == "separate-revisions":
+            assert len(git.calls) == 1, case
+            args = git.calls[0]
+            assert args[0] == "diff" and "-U0" in args, case
+            assert args[-2:] == ("my-base", "my-head"), case
+            assert not any("..." in arg for arg in args), case
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ def test_ran_seconds():
     rows = [
         ("empty", "", None),
         ("one-job", f"zone-tool: queued 612 s, ran 7 s (job a)\n{SUMMARY}\n", 7),
+        ("job-with-build", "zone-tool: queued 360 s, ran 449 s (job a, build 175 s)\n"
+                           "zone-test: PASS (exit 0); record /t/.test-record.json\n", 449),
         ("multiple-jobs", f"zone-tool: queued 10 s, ran 5 s (job a)\n{SUMMARY}\n"
                           f"zone-tool: queued 7 s, ran 1 s (job b)\n{SUMMARY}\n", 6),
         ("not-immediate", f"zone-tool: queued 99 s, ran 4 s (job x)\nother output\n{SUMMARY}\n", None),

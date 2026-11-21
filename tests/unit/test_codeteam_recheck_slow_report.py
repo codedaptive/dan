@@ -3,6 +3,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_recheck_slow_report import recheck_slow_report
 
@@ -29,23 +31,20 @@ def test_no_flag_does_nothing():
     team.log.assert_not_called()
 
 
-def test_only_slow_work_order_supplies_source_and_files():
-    team, land = setup({"one": {"zone": "A", "stage2_tests_s": 1000, "files": ["a", "shared"]},
-                        "two": {"zone": "B", "stage2_tests_s": 100, "files": ["b"]},
-                        "three": {"zone": "C"}})
+@pytest.mark.parametrize("records, source, files, no_notification", [
+    ({"one": {"zone": "A", "stage2_tests_s": 1000, "files": ["a", "shared"]},
+      "two": {"zone": "B", "stage2_tests_s": 100, "files": ["b"]}, "three": {"zone": "C"}},
+     {"wo": "one", "zone": "A", "stage": 5, "commit": "cccccccccccc"}, ["a", "shared"], True),
+    ({"one": {"zone": "A", "stage2_tests_s": 1000, "files": ["a", "shared"]},
+      "two": {"zone": "B", "stage2_tests_s": 901, "files": ["shared", "b"]}, "three": {"zone": "C", "stage2_tests_s": 100}},
+     {"wo": "two", "zone": "B", "stage": 5, "commit": "cccccccccccc"}, ["a", "shared", "b"], False),
+], ids=["only-slow", "newest-slow"])
+def test_recheck_slow_report_source(records, source, files, no_notification):
+    team, land = setup(records)
     recheck_slow_report(team, land, FLAG, ROW)
-    land.report_slow_tests.assert_called_once_with(team, FLAG, "one, two, three recheck at M cccccccccc", "Stage 5",
-        {"wo": "one", "zone": "A", "stage": 5, "commit": "cccccccccccc"}, ["a", "shared"])
-    team.notify.assert_not_called()
-
-
-def test_newest_slow_work_order_is_source_and_files_are_ordered_union():
-    team, land = setup({"one": {"zone": "A", "stage2_tests_s": 1000, "files": ["a", "shared"]},
-                        "two": {"zone": "B", "stage2_tests_s": 901, "files": ["shared", "b"]},
-                        "three": {"zone": "C", "stage2_tests_s": 100}})
-    recheck_slow_report(team, land, FLAG, ROW)
-    land.report_slow_tests.assert_called_once_with(team, FLAG, "one, two, three recheck at M cccccccccc", "Stage 5",
-        {"wo": "two", "zone": "B", "stage": 5, "commit": "cccccccccccc"}, ["a", "shared", "b"])
+    land.report_slow_tests.assert_called_once_with(team, FLAG, "one, two, three recheck at M cccccccccc", "Stage 5", source, files)
+    if no_notification:
+        team.notify.assert_not_called()
 
 
 def test_none_over_notifies_load_with_each_stage2_figure():

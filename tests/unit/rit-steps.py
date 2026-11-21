@@ -19,23 +19,25 @@ def steps(lane, selector="rit_", roots=("a/tests",)):
                      test_template="unused")
 
 
-def test_compound_lane_test_is_exported_whole():
-    assert steps({"test": "A && if B; then C; fi"}) == [(
-        "rits cli (its lane's test)",
-        "zt job submit --class land --wait 0 --key 'key cli integration rits' -- "
-        "sh -c 'export CODETEAM_RIT_SELECTOR=rit_; A && if B; then C; fi'")]
-
-
-def test_selector_is_quoted_inside_the_shell_command():
-    [(_, command)] = steps({"test": "A"}, selector="rit a")
-    assert shlex.split(command)[-3:] == ["sh", "-c", "export CODETEAM_RIT_SELECTOR='rit a'; A"]
-
-
-def test_without_a_lane_test_each_root_runs_the_rit_command():
-    assert steps({}) == [(
-        "rits cli (a/tests)",
-        "export CODETEAM_RIT_SELECTOR=rit_; make zone-test-one DIR=a/tests CLASS=land "
-        "CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'")]
+def test_rit_steps():
+    rows = [
+        ("compound", {"test": "A && if B; then C; fi"}, "rit_", False, [(
+            "rits cli (its lane's test)",
+            "zt job submit --class land --wait 0 --key 'key cli integration rits' -- "
+            "sh -c 'export CODETEAM_RIT_SELECTOR=rit_; A && if B; then C; fi'")]),
+        ("quoted-selector", {"test": "A"}, "rit a", True,
+         ["sh", "-c", "export CODETEAM_RIT_SELECTOR='rit a'; A"]),
+        ("per-root", {}, "rit_", False, [(
+            "rits cli (a/tests)",
+            "export CODETEAM_RIT_SELECTOR=rit_; make zone-test-one DIR=a/tests CLASS=land "
+            "CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'")]),
+    ]
+    for case, lane, selector, split_command, expected in rows:
+        result = steps(lane, selector=selector)
+        if split_command:
+            [(_, command)] = result
+            result = shlex.split(command)[-3:]
+        assert result == expected, case
 
 
 failed = 0

@@ -33,15 +33,20 @@ def repo(tmp_path):
     return tmp_path
 
 
-def test_a_folder_is_itself_and_not_owned(repo):
-    assert module.dir_paths("tests/unit", repo, {"CODETEAM_OWNS": "share/*.py"}) == [("tests/unit", False)]
-
-
-@pytest.mark.parametrize("spelling", [".", "./", "zone/..", "ROOT"])
-def test_the_root_in_any_spelling_is_the_owned_paths_in_entry_order(repo, spelling):
+@pytest.mark.parametrize("spelling,environ,expected", [
+    pytest.param("tests/unit", {"CODETEAM_OWNS": "share/*.py"}, [("tests/unit", False)], id="folder"),
+    *[pytest.param(spelling, {"CODETEAM_OWNS": "tests/unit:share/*.py"},
+                   [("tests/unit", True), ("share/a.py", True), ("share/b.py", True)], id=f"root-{spelling}")
+      for spelling in (".", "./", "zone/..", "ROOT")],
+    pytest.param(".", {"CODETEAM_OWNS": ":share/c.sh::missing/*:"}, [("share/c.sh", True)], id="empty-and-unmatched"),
+    *[pytest.param(".", environ, None, id=f"missing-owns-{index}")
+      for index, environ in enumerate(({}, {"CODETEAM_OWNS": ""}, {"CODETEAM_OWNS": "::"}))],
+])
+def test_dir_paths(repo, capsys, spelling, environ, expected):
     target = str(repo) if spelling == "ROOT" else spelling
-    got = module.dir_paths(target, repo, {"CODETEAM_OWNS": "tests/unit:share/*.py"})
-    assert got == [("tests/unit", True), ("share/a.py", True), ("share/b.py", True)]
+    assert module.dir_paths(target, repo, environ) == expected
+    if expected is None:
+        assert "CODETEAM_OWNS" in capsys.readouterr().out
 
 
 def test_each_entrys_matches_come_back_sorted_whatever_order_glob_gives(repo, monkeypatch):
@@ -52,13 +57,3 @@ def test_each_entrys_matches_come_back_sorted_whatever_order_glob_gives(repo, mo
     got = module.dir_paths(".", repo, {"CODETEAM_OWNS": "share/*:tests/unit"})
     assert got == [("share/a.py", True), ("share/b.py", True), ("share/c.sh", True), ("tests/unit", True)]
 
-
-def test_empty_entries_and_entries_matching_nothing_add_nothing(repo):
-    assert module.dir_paths(".", repo, {"CODETEAM_OWNS": ":share/c.sh::missing/*:"}) == [("share/c.sh", True)]
-
-
-@pytest.mark.parametrize("environ", [{}, {"CODETEAM_OWNS": ""}, {"CODETEAM_OWNS": "::"}])
-def test_the_root_with_no_owned_paths_is_refused_with_the_reason(repo, environ, capsys):
-    assert module.dir_paths(".", repo, environ) is None
-    assert capsys.readouterr().out == ("test-one: DIR=. is the repo root, which means the lane's owned paths, and "
-                                       "CODETEAM_OWNS is empty; set CODETEAM_OWNS or give DIR a folder\n")

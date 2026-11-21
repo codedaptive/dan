@@ -152,12 +152,16 @@ def test_pytest_failure_remains_failure_even_with_skipped_summary(runs, capsys):
     assert out[-1] == "test-one: 0 passed, 1 failed: pkg"
 
 
-def test_pytest_output_error_kills_before_exit_and_propagates(runs, monkeypatch):
+@pytest.mark.parametrize("error, match, check_output", [
+    (OSError("output failed"), "output failed", False),
+    (KeyboardInterrupt(), None, True),
+], ids=["output-error", "interrupt"])
+def test_pytest_output_failure_kills_before_exit(runs, monkeypatch, capsys, error, match, check_output):
     events = []
 
     def output():
         yield "pytest started\n"
-        raise OSError("output failed")
+        raise error
 
     class Popen:
         def __init__(self, *args, **kwargs):
@@ -173,36 +177,11 @@ def test_pytest_output_error_kills_before_exit_and_propagates(runs, monkeypatch)
             events.append("exit")
 
     monkeypatch.setattr(module.subprocess, "Popen", Popen)
-    with pytest.raises(OSError, match="output failed"):
+    with pytest.raises(type(error), match=match):
         module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg")
     assert events == ["kill", "exit"]
-
-
-def test_pytest_interrupt_kills_before_exit_and_propagates(runs, monkeypatch, capsys):
-    events = []
-
-    def output():
-        yield "pytest started\n"
-        raise KeyboardInterrupt
-
-    class Popen:
-        def __init__(self, *args, **kwargs):
-            self.stdout = output()
-
-        def __enter__(self):
-            return self
-
-        def kill(self):
-            events.append("kill")
-
-        def __exit__(self, *args):
-            events.append("exit")
-
-    monkeypatch.setattr(module.subprocess, "Popen", Popen)
-    with pytest.raises(KeyboardInterrupt):
-        module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg")
-    assert events == ["kill", "exit"]
-    assert capsys.readouterr().out.splitlines() == ["test-one: run py3 -m pytest -q pkg", "pytest started"]
+    if check_output:
+        assert capsys.readouterr().out.splitlines() == ["test-one: run py3 -m pytest -q pkg", "pytest started"]
 
 
 def test_batch_files_at_first_position_preserving_other_legs(runs, capsys):
@@ -280,32 +259,25 @@ def test_single_file_uses_original_command_and_file_label(runs, capsys):
         "ok   tests/unit/test_a.py (0.0 s)", "test-one: 1 passed, 0 failed"]
 
 
-def test_passing_batch_uses_file_count_label(runs, capsys):
+@pytest.mark.parametrize("codes, lines, result, detail, summary", [
+    ({}, {}, 0, "ok   2 pytest files (0.0 s)", "test-one: 1 passed, 0 failed"),
+    ({"tests/unit/test_a.py": 5}, {"tests/unit/test_b.py": ["1 passed in 0.1s\n"]},
+     0, "ok   2 pytest files (0.0 s)", "test-one: 1 passed, 0 failed"),
+    ({"tests/unit/test_b.py": 1}, {"tests/unit/test_b.py": ["\x1b[31mFAILED\x1b[0m tests/unit/test_b.py::t - assert 0\n"]},
+     1, "FAIL tests/unit/test_b.py (exit 1, 0.0 s)", "test-one: 0 passed, 1 failed: tests/unit/test_b.py"),
+    ({"tests/unit/test_b.py": 2}, {"tests/unit/test_b.py": ["collection interrupted\n"]},
+     1, "FAIL 2 pytest files (exit 2, 0.0 s)", "test-one: 0 passed, 1 failed: 2 pytest files"),
+    ({}, {"tests/unit/test_b.py": ["2 skipped in 0.10s\n"]}, 0, None, "test-one: t: no tests"),
+    ({"tests/unit/test_a.py": 5, "tests/unit/test_b.py": 5}, {}, 0, None, "test-one: t: no tests"),
+], ids=["passing", "empty-and-passing", "coloured-failure", "unnamed-failure", "skipped", "exit-five"])
+def test_two_file_batch(runs, capsys, codes, lines, result, detail, summary):
     planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
-    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
+    runs.codes, runs.lines = codes, lines
+    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == result
     out = capsys.readouterr().out.splitlines()
-    assert "ok   2 pytest files (0.0 s)" in out
-    assert out[-1] == "test-one: 1 passed, 0 failed"
-
-
-def test_batch_with_empty_file_and_passing_file_is_ok(runs, capsys):
-    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
-    runs.codes = {"tests/unit/test_a.py": 5}
-    runs.lines = {"tests/unit/test_b.py": ["1 passed in 0.1s\n"]}
-    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
-    out = capsys.readouterr().out.splitlines()
-    assert "ok   2 pytest files (0.0 s)" in out
-    assert out[-1] == "test-one: 1 passed, 0 failed"
-
-
-def test_coloured_batch_failure_names_file_in_leg_and_summary(runs, capsys):
-    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
-    runs.codes = {"tests/unit/test_b.py": 1}
-    runs.lines = {"tests/unit/test_b.py": ["\x1b[31mFAILED\x1b[0m tests/unit/test_b.py::t - assert 0\n"]}
-    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 1
-    out = capsys.readouterr().out.splitlines()
-    assert "FAIL tests/unit/test_b.py (exit 1, 0.0 s)" in out
-    assert out[-1] == "test-one: 0 passed, 1 failed: tests/unit/test_b.py"
+    if detail is not None:
+        assert detail in out
+    assert out[-1] == summary
 
 
 def test_failed_batch_names_output_paths_once_in_first_seen_order(runs, capsys):
@@ -323,16 +295,6 @@ def test_failed_batch_names_output_paths_once_in_first_seen_order(runs, capsys):
     assert out[-1] == "test-one: 0 passed, 1 failed: tests/unit/test_b.py tests/unit/test_c.py"
 
 
-def test_failed_batch_without_named_paths_uses_file_count_label(runs, capsys):
-    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
-    runs.codes = {"tests/unit/test_b.py": 2}
-    runs.lines = {"tests/unit/test_b.py": ["collection interrupted\n"]}
-    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 1
-    out = capsys.readouterr().out.splitlines()
-    assert "FAIL 2 pytest files (exit 2, 0.0 s)" in out
-    assert out[-1] == "test-one: 0 passed, 1 failed: 2 pytest files"
-
-
 def test_leg_seconds_on_success_and_failure(runs, monkeypatch, capsys):
     times = iter([10.0, 11.24, 20.0, 22.36])
     monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: next(times)), raising=False)
@@ -344,16 +306,3 @@ def test_leg_seconds_on_success_and_failure(runs, monkeypatch, capsys):
     assert "FAIL tests/b.sh (exit 3, 2.4 s)" in out
     assert out[-1] == "test-one: 1 passed, 1 failed: tests/b.sh"
 
-
-def test_skipped_only_batch_is_no_tests(runs, capsys):
-    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
-    runs.lines = {"tests/unit/test_b.py": ["2 skipped in 0.10s\n"]}
-    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "test-one: t: no tests"
-
-
-def test_batch_exit_five_is_no_tests(runs, capsys):
-    planned = [("py", "tests/unit/test_a.py"), ("py", "tests/unit/test_b.py")]
-    runs.codes = {"tests/unit/test_a.py": 5, "tests/unit/test_b.py": 5}
-    assert module.run_planned(planned, PYTEST, "py3", Path("/r"), ENV, "t") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "test-one: t: no tests"

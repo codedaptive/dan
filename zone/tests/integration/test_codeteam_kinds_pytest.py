@@ -69,26 +69,26 @@ def passed_names(result):
     }
 
 
-@pytest.mark.parametrize("group, expected", [
-    ("unit", {"test_plain", "test_unit_case"}),
-    ("integration", {"test_integration_case", "test_module_integration", "test_folder_integration"}),
-    ("validation", {"test_module_validation", "test_folder_validation"}),
+@pytest.mark.parametrize("group, folder, kind, code, expected, deselected", [
+    pytest.param("unit", "pkg/tests", True, 0, {"test_plain", "test_unit_case"}, True, id="unit"),
+    pytest.param("integration", "pkg/tests", True, 0,
+                 {"test_integration_case", "test_module_integration", "test_folder_integration"},
+                 True, id="integration"),
+    pytest.param("validation", "pkg/tests", True, 0,
+                 {"test_module_validation", "test_folder_validation"}, True, id="validation"),
+    pytest.param("integration", "pkg/tests", False, 0,
+                 {"test_plain", "test_unit_case", "test_integration_case", "test_module_integration",
+                  "test_folder_integration", "test_folder_validation"}, False, id="no-option"),
+    pytest.param("integration", "pkg/tests/integration", True, 0,
+                 {"test_folder_integration"}, None, id="integration-folder"),
+    pytest.param("unit", "pkg/tests/integration", True, 5, set(), None, id="unit-on-integration-folder"),
 ])
-def test_selected_kind_runs_only_its_tests(test_repo, group, expected):
-    result = run_pytest(test_repo, group)
-    assert result.returncode == 0, result.stdout + result.stderr
+def test_selected_kind_runs_only_its_tests(test_repo, group, folder, kind, code, expected, deselected):
+    result = run_pytest(test_repo, group, folder=folder, kind=kind)
+    assert result.returncode == code, result.stdout + result.stderr
     assert passed_names(result) == expected, result.stdout
-    assert "deselected" in result.stdout
-
-
-def test_without_option_plugin_leaves_selection_unchanged(test_repo):
-    result = run_pytest(test_repo, "integration", kind=False)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert passed_names(result) == {
-        "test_plain", "test_unit_case", "test_integration_case", "test_module_integration",
-        "test_folder_integration", "test_folder_validation",
-    }, result.stdout
-    assert "deselected" not in result.stdout
+    if deselected is not None:
+        assert ("deselected" in result.stdout) is deselected
 
 
 def test_integration_with_only_plain_test_selects_nothing(tmp_path):
@@ -133,14 +133,3 @@ def pytest_sessionstart(session):
     assert result.returncode == 4, output
     assert "the unit probe wrote no nodeids" in output, output
 
-
-@pytest.mark.parametrize("group, code, expected", [
-    ("integration", 0, {"test_folder_integration"}),
-    ("unit", 5, set()),
-])
-def test_kind_folder_given_as_the_argument_keeps_its_kind(test_repo, group, code, expected):
-    # No ini file: pytest's rootdir is the folder argument itself, so the kind is read from the path relative to the
-    # directory pytest was started in (zone-tool starts it at the repo root).
-    result = run_pytest(test_repo, group, folder="pkg/tests/integration")
-    assert result.returncode == code, result.stdout + result.stderr
-    assert passed_names(result) == expected, result.stdout

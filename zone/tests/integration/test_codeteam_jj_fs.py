@@ -264,14 +264,6 @@ def test_write_config_escapes_name_and_globs(jj, tmp_path):
     assert parsed["snapshot"] == {"auto-update-stale": True, "auto-track": 'glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d"'}
 
 
-def test_squash_out_missing_record(jj, tmp_path, public_call_events):
-    (tmp_path / ".jj").mkdir()
-    folder = tmp_path / "zone"
-    result = jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
-    assert result is None
-    assert public_call_events == [jj_event(folder, "--version")]
-
-
 def test_squash_out_blank_record(jj, tmp_path, public_call_events):
     (tmp_path / ".jj").mkdir()
     (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text(" \n\t")

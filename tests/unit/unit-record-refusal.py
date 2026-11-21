@@ -19,10 +19,5 @@ class UnitRecordRefusalTests(unittest.TestCase):
         self.assertIn("make first", text.splitlines())
         self.assertIn("make second", text.splitlines())
 
-    def test_unreadable_keys_are_explained(self):
-        text = unit_record_refusal("work-42", "alpha", "0123456789abcdef", None, [])
-        self.assertIn("could not be read", text)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -35,21 +35,13 @@ class NewestWriteTests(unittest.TestCase):
         if newest is not None:
             os.utime(newest, (self.OLD, self.NEW))
 
-    def test_the_folder_itself_newest(self):
-        self.stamp(self.t)
-        self.assertEqual(newest_write(self.t), self.NEW)
-
-    def test_an_entry_newest(self):
-        self.stamp(self.entry)
-        self.assertEqual(newest_write(self.t), self.NEW)
-
-    def test_an_entrys_entry_newest(self):
-        self.stamp(self.inner)
-        self.assertEqual(newest_write(self.t), self.NEW)
-
-    def test_a_write_below_the_top_two_levels_is_not_seen(self):
-        self.stamp(self.deep / "file")
-        self.assertEqual(newest_write(self.t), self.OLD)
+    def test_newest_write(self):
+        rows = [("folder", self.t, self.NEW), ("entry", self.entry, self.NEW),
+                ("entrys-entry", self.inner, self.NEW), ("too-deep", self.deep / "file", self.OLD)]
+        for case, path, expected in rows:
+            with self.subTest(case=case):
+                self.stamp(path)
+                self.assertEqual(newest_write(self.t), expected)
 
     def test_at_most_list_cap_entries_are_read_per_folder(self):
         c = Path(self.temp.name) / "c"

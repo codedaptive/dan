@@ -58,18 +58,12 @@ def test_existing_open_finding_gets_batch_commit_not_ms_without_new_finding_or_r
     land.save_findings.assert_called_once_with(team, "old", items)
 
 
-def test_incomplete_callees_are_in_finding_what(tmp_path):
+def test_incomplete_callees_are_in_finding_and_request(tmp_path):
     team, land, kept, run, items = _setup(tmp_path)
     run["results"][0]["callees_incomplete"] = ["test_a", "test_b"]
     batch_fix_finding(team, land, kept, run)
-    assert "; CodeGraph's callees were incomplete for test_a, test_b; matched on the stack alone" in items[0]["what"]
-
-
-def test_incomplete_callees_are_in_finding_request(tmp_path):
-    team, land, kept, run, _ = _setup(tmp_path)
-    run["results"][0]["callees_incomplete"] = ["test_a", "test_b"]
-    batch_fix_finding(team, land, kept, run)
-    assert "; CodeGraph's callees were incomplete for test_a, test_b; matched on the stack alone" in team.notify.call_args.args[2]
+    for text in (items[0]["what"], team.notify.call_args.args[2]):
+        assert "; CodeGraph's callees were incomplete for test_a, test_b; matched on the stack alone" in text
 
 
 def test_no_incomplete_callees_preserves_finding_what(tmp_path):

@@ -160,18 +160,6 @@ def test_incomplete_answer_discards_all_its_paths_but_keeps_complete_answers(tmp
         [["ok.py", None]], ["a::test_bad"])
 
 
-def test_identifiers_only_skip_vitest_and_spaced_names(tmp_path):
-    (tmp_path / ".codegraph").mkdir()
-    (tmp_path / "callee.py").touch()
-    answer = json.dumps(complete_answer(callees=[{"filePath": "callee.py"}]))
-    run = Mock(side_effect=lambda cmd: answer if cmd[2] == "test_y" else None)
-
-    assert failing_test_callees(tmp_path, [
-        "__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y",
-    ], run) == ([["callee.py", None]], [])
-    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
-
-
 def test_identifiers_only_keep_missing_identifier_incomplete(tmp_path):
     (tmp_path / ".codegraph").mkdir()
     run = Mock(return_value='ℹ Symbol "test_gone" not found\n')
@@ -182,31 +170,23 @@ def test_identifiers_only_keep_missing_identifier_incomplete(tmp_path):
     run.assert_called_once_with(["codegraph", "callees", "test_gone", "-p", str(tmp_path), "-j", "-l", "10000"])
 
 
-@pytest.mark.parametrize("name", [
-    pytest.param("tests/x.py::test_y[case]", id="simple"),
-    pytest.param("tests/x.py::C::test_y[1.5]", id="class-and-dot"),
-    pytest.param("tests/x.py::test_y[a/b]", id="slash"),
-    pytest.param("tests/x[1].py::test_y[case]", id="bracket-in-path"),
-    pytest.param("tests/x.py::test_y[a::b]", id="separator-in-case"),
-    pytest.param("tests/x.py::test_y[a[1]]", id="nested-brackets"),
+@pytest.mark.parametrize("names", [
+    pytest.param(["tests/x.py::test_y[case]"], id="simple"),
+    pytest.param(["tests/x.py::C::test_y[1.5]"], id="class-and-dot"),
+    pytest.param(["tests/x.py::test_y[a/b]"], id="slash"),
+    pytest.param(["tests/x[1].py::test_y[case]"], id="bracket-in-path"),
+    pytest.param(["tests/x.py::test_y[a::b]"], id="separator-in-case"),
+    pytest.param(["tests/x.py::test_y[a[1]]"], id="nested-brackets"),
+    pytest.param(["__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y"], id="skip-non-identifiers"),
+    pytest.param(["__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y[case]"], id="skip-with-case"),
+    pytest.param(["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"], id="shared-query"),
 ])
-def test_paramnames_case_id_is_removed_before_symbol_split(tmp_path, name):
+def test_identifiers_and_paramnames_query(tmp_path, names):
     (tmp_path / ".codegraph").mkdir()
     (tmp_path / "callee.py").touch()
     run = Mock(return_value=json.dumps(complete_answer(callees=[{"filePath": "callee.py"}])))
 
-    assert failing_test_callees(tmp_path, [name], run) == ([["callee.py", None]], [])
-    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
-
-
-def test_paramnames_cases_share_query_and_return_callee_once(tmp_path):
-    (tmp_path / ".codegraph").mkdir()
-    (tmp_path / "callee.py").touch()
-    run = Mock(return_value=json.dumps(complete_answer(callees=[{"filePath": "callee.py"}])))
-
-    assert failing_test_callees(tmp_path, [
-        "tests/x.py::test_y[first]", "tests/x.py::test_y[second]",
-    ], run) == ([["callee.py", None]], [])
+    assert failing_test_callees(tmp_path, names, run) == ([["callee.py", None]], [])
     run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
 
 
@@ -223,14 +203,3 @@ def test_paramnames_incomplete_query_names_each_case_once_in_order(tmp_path, ans
     ], run) == ([], ["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"])
     run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
 
-
-def test_paramnames_skip_vitest_and_spaced_names_alongside_case(tmp_path):
-    (tmp_path / ".codegraph").mkdir()
-    (tmp_path / "callee.py").touch()
-    answer = json.dumps(complete_answer(callees=[{"filePath": "callee.py"}]))
-    run = Mock(side_effect=lambda cmd: answer if cmd[2] == "test_y" else None)
-
-    assert failing_test_callees(tmp_path, [
-        "__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y[case]",
-    ], run) == ([["callee.py", None]], [])
-    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])

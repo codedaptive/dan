@@ -178,15 +178,13 @@ def runsh_tooling():
     return W(lane="tooling", zone=".", owns=("README", "bench"), lanes=RUNSH, zone_docs=RUNSH_DOCS)
 
 
-check("runsh AKit bench/h refused owner tooling (ownership order)", (True, "tooling"),
-      lambda: ((owner := refused("bench/h", runsh_akit())) is not None, owner))
-check("runsh tooling bench/h refused owner bench (ownership order)", (True, "bench"),
-      lambda: ((owner := refused("bench/h", runsh_tooling())) is not None, owner))
-# K-31's tracked-folder check is zone-guard's alone; refused_by never reads git.
-check("runsh tooling Bench/h refused owner bench (K-31 case folding)", (True, "bench"),
-      lambda: ((owner := refused("Bench/h", runsh_tooling())) is not None, owner))
-check("runsh tooling kits/BKit/Cargo.lock allowed owner None (lockfile)", (False, None),
-      lambda: ((owner := refused("kits/BKit/Cargo.lock", runsh_tooling())) is not None, owner))
+for name, path, walls, expected in [
+    ("AKit ownership order", "bench/h", runsh_akit, (True, "tooling")),
+    ("tooling ownership order", "bench/h", runsh_tooling, (True, "bench")),
+    ("tooling mixed case", "Bench/h", runsh_tooling, (True, "bench")),
+    ("tooling lockfile", "kits/BKit/Cargo.lock", runsh_tooling, (False, None)),
+]:
+    check(f"runsh {name}", expected, lambda: ((owner := refused(path, walls())) is not None, owner))
 
 # ---- the module's constants and its data type
 check("lane_walls imports by path from share", True, lambda: mod() is not None)
@@ -410,30 +408,29 @@ check("load_walls strips whitespace and '/' from orchestrator_owns entries and d
 check("manifest entry share/claude-hooks: share/claude-hooks/lane_walls.py is ORCHESTRATOR, from the file",
       ORC, lambda: refused("share/claude-hooks/lane_walls.py", loaded(ORC_TOML)))
 
-# A folder entry (the folder and what is under it), an exact file and a glob, each ahead of the owner.
-check("orchestrator_owns folder: model/benchmarks/x.py is ORCHESTRATOR for zoned v2 (without it: model-benchmarks)",
-      (ORC, "model-benchmarks"),
-      lambda: (refused("model/benchmarks/x.py", VO("model/benchmarks")), refused("model/benchmarks/x.py", VO())))
-check("orchestrator_owns file: v2/DECISIONS.md is ORCHESTRATOR for zoned v2; its sibling .md.bak and the file without it stay v2's",
-      (ORC, None, None),
-      lambda: (refused("v2/DECISIONS.md", VO("v2/DECISIONS.md")),
-               refused("v2/DECISIONS.md.bak", VO("v2/DECISIONS.md")),
-               refused("v2/DECISIONS.md", VO())))
-check("orchestrator_owns glob: share/*.py is ORCHESTRATOR for the walled zone lane, share/a.txt stays the lane's",
-      (ORC, None), lambda: (refused("share/a.py", ZLO("share/*.py")), refused("share/a.txt", ZLO("share/*.py"))))
-
-# A case-only match (casefold on both sides) is ORCHESTRATOR too, for a walled and a zoned lane.
-check("orchestrator_owns case-only: SHARE/x is ORCHESTRATOR for entry share (walled zone lane), without it None",
-      (ORC, None), lambda: (refused("SHARE/x", ZLO("share")), refused("SHARE/x", ZLO())))
-check("orchestrator_owns case-only, zoned: v2/decisions.md is ORCHESTRATOR for entry V2/DECISIONS.md, without it None",
-      (ORC, None), lambda: (refused("v2/decisions.md", VO("V2/DECISIONS.md")), refused("v2/decisions.md", VO())))
-
-# Ahead of every other rule: the lane's own area, its owns, its own reference doc, the lockfile.
-check("ahead of own area: zone lane owns share, entry share/claude-hooks -> ORCHESTRATOR, without it None",
-      (ORC, None), lambda: (refused("share/claude-hooks/lane_walls.py", ZLO("share/claude-hooks")),
-                            refused("share/claude-hooks/lane_walls.py", ZLO())))
-check("ahead of own zone folder: zoned v2 with entry v2/codeteam2.py -> ORCHESTRATOR",
-      ORC, lambda: refused("v2/codeteam2.py", VO("v2/codeteam2.py")))
+# Orchestrator ownership takes precedence over lane ownership, including case-only matches.
+for name, walls, entry, path, expected in [
+    ("zoned folder", VO, "model/benchmarks", "model/benchmarks/x.py", ORC),
+    ("zoned folder control", VO, None, "model/benchmarks/x.py", "model-benchmarks"),
+    ("exact file", VO, "v2/DECISIONS.md", "v2/DECISIONS.md", ORC),
+    ("file sibling", VO, "v2/DECISIONS.md", "v2/DECISIONS.md.bak", None),
+    ("file control", VO, None, "v2/DECISIONS.md", None),
+    ("glob", ZLO, "share/*.py", "share/a.py", ORC),
+    ("glob non-match", ZLO, "share/*.py", "share/a.txt", None),
+    ("walled case-only", ZLO, "share", "SHARE/x", ORC),
+    ("walled case control", ZLO, None, "SHARE/x", None),
+    ("zoned case-only", VO, "V2/DECISIONS.md", "v2/decisions.md", ORC),
+    ("zoned case control", VO, None, "v2/decisions.md", None),
+    ("ahead of own area", ZLO, "share/claude-hooks", "share/claude-hooks/lane_walls.py", ORC),
+    ("own area control", ZLO, None, "share/claude-hooks/lane_walls.py", None),
+    ("ahead of own zone", VO, "v2/codeteam2.py", "v2/codeteam2.py", ORC),
+    ("ahead of lockfile", VO, "Cargo.lock", "Cargo.lock", ORC),
+    ("lockfile sibling", VO, "Cargo.lock", "v2/sub/Cargo.lock", None),
+    ("lockfile control", VO, None, "Cargo.lock", None),
+    ("walled folder", ZLO, "model/benchmarks", "model/benchmarks/x.py", ORC),
+    ("walled folder control", ZLO, None, "model/benchmarks/x.py", "model-benchmarks"),
+]:
+    check(name, expected, lambda: refused(path, walls(*((entry,) if entry is not None else ()))))
 check("ahead of own owns: zoned kit with entry bin/zone-tool -> ORCHESTRATOR for bin/zone-tool/sub/x.sh, without it None",
       (ORC, None), lambda: (refused("bin/zone-tool/sub/x.sh", ORC_W("kit", "packages/kit", ("share/*.py", "bin/zone-tool"),
                                                                   KIT, ("bin/zone-tool",))),
@@ -441,17 +438,11 @@ check("ahead of own owns: zoned kit with entry bin/zone-tool -> ORCHESTRATOR for
 check("ahead of own reference doc: zone lane (zone 'zone') with entry docs/reference/ZONE_SPEC.md -> ORCHESTRATOR, without it None",
       (ORC, None), lambda: (refused("docs/reference/ZONE_SPEC.md", ORC_W("zone", "zone", (), BARE, ("docs/reference/ZONE_SPEC.md",))),
                             refused("docs/reference/ZONE_SPEC.md", ORC_W("zone", "zone", (), BARE, ()))))
-check("ahead of the lockfile rule: entry Cargo.lock -> ORCHESTRATOR for zoned v2; v2/sub/Cargo.lock and the lockfile without it stay allowed",
-      (ORC, None, None), lambda: (refused("Cargo.lock", VO("Cargo.lock")), refused("v2/sub/Cargo.lock", VO("Cargo.lock")),
-                                  refused("Cargo.lock", VO())))
 check("Walls.lockfile: entry Cargo.lock -> the root Cargo.lock is not one, v2/sub/Cargo.lock still is, both are without it",
       (False, True, True), lambda: (VO("Cargo.lock").lockfile("Cargo.lock"), VO("Cargo.lock").lockfile("v2/sub/Cargo.lock"),
                                     VO().lockfile("Cargo.lock")))
 
-# The walled lane and the unwalled '.' lane with no other area.
-check("walled: entry model/benchmarks -> ORCHESTRATOR for model/benchmarks/x.py (without it: model-benchmarks)",
-      (ORC, "model-benchmarks"), lambda: (refused("model/benchmarks/x.py", ZLO("model/benchmarks")),
-                                          refused("model/benchmarks/x.py", ZLO())))
+# The unwalled '.' lane with no other area.
 check("unwalled '.' lane with no other lane's area: entry v2/x -> ORCHESTRATOR, without it None",
       (ORC, None), lambda: (refused("v2/x", W(lane="solo", zone=".", owns=(), lanes=SOLO, zone_docs={},
                                              orchestrator_owns=("v2/x",))),
