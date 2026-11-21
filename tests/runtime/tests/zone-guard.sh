@@ -81,7 +81,7 @@ echo '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_inpu
 ctx() { echo "{\"session_id\":\"s1\",\"transcript_path\":\"$TR\"}" | CODETEAM_CTX_WINDOW=200000 /opt/homebrew/bin/python3 "$G" context; }
 C1=$(ctx); C2=$(ctx)
 check() { if eval "$2"; then PASS=$((PASS+1)); echo "  PASS $1"; else FAIL=$((FAIL+1)); echo "  FAIL $1"; fi; }
-check "at 75% the session is told to run prepare-for-compact" "echo \"\$C1\" | grep -q 'prepare-for-compact.md'"
+check "at 75% the session is told to write its Refocus report" "echo \"\$C1\" | grep -q 'prepare-for-compact.md'"
 check "it is told once, not on every tool call" "[ -z \"\$C2\" ]"
 # Stop: a push with no moot note after it sends the session back once.
 printf '%s\n' '{"type":"user","message":{"content":"go"}}' \

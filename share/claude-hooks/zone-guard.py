@@ -52,8 +52,9 @@ event (argv[1]):
             with --pathspec-from-file also judge that top. git merge and add are
             not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to write
-            its handoff (/prepare-for-compact) and posts the same as a message.
-  stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
+            its Refocus report.
+  stop      Stop. After the Refocus report, has codeteam type /prepare-for-compact
+            (once a round); after the handoff ("Ready. Run /compact now."),
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push
             is a command that runs one (runs_push), not text that names it. A Write,
@@ -85,6 +86,7 @@ _SHARE = str(Path(__file__).resolve().parent.parent)
 if _SHARE not in sys.path:
     sys.path.append(_SHARE)
 
+from compact_step import compact_step                            # the next compaction step from the last reply
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
@@ -1183,11 +1185,12 @@ def mode_context(d):
     save_state(s)
     hhmm = time.strftime("%H:%M")
     text = (f"Context check ({hhmm}): your context is at {pct}% of its {window // 1000}k window and "
-            "compacts on its own at 100%. Finish the step you are on and start no new one. Then, in this "
-            "order (Bob, 2026-11-04): first /refocus (read and follow .claude/skills/refocus/SKILL.md: the "
-            "four-part report as your whole message), then /prepare-for-compact (read and follow "
-            ".claude/commands/prepare-for-compact.md: the handoff). When you end with 'Ready. Run /compact now.', "
-            "codeteam runs /compact, keeping the Refocus report and the handoff, and then tells you to resume.")
+            "compacts on its own at 100%. Finish the step you are on and start no new one. Then run /refocus "
+            "(read and follow .claude/skills/refocus/SKILL.md): write its four-part report as your whole message "
+            "and end your turn. Do not run the handoff yourself: codeteam then types /prepare-for-compact "
+            "(.claude/commands/prepare-for-compact.md: the handoff), and when you end that with 'Ready. Run "
+            "/compact now.' it types /compact, keeping the Refocus report and the handoff, and then tells you "
+            "to resume.")
     # Not posted as an inbox message (2026-10-23): unread mail makes codeteam's wake relaunch a
     # sleeping lane, which is how team-aimodel's lanes came back after Bob had stopped them.
     log("prepare", f"{pct}% of {window}")
@@ -1234,22 +1237,33 @@ def mode_stop(d):
         return
     lines = turn_lines(tr)
     s = load_state()
-    # 1. The handoff is written: codeteam runs /compact, then the resume line.
+    # 1. After the 70% prompt: the Refocus report is written, so codeteam types /prepare-for-compact (once a
+    # round); the handoff is written, so codeteam runs /compact, then the resume line.
     if s.get("prompted") and not s.get("compact_sent"):
         # The hook can run before Claude Code has written the turn's last reply to the transcript (Kong, tessera
         # #6931, 2026-11-11: the handoff ended 'Run /compact now', the hook saw the reply before it, and /compact
         # never ran). Take the reply from the hook's input when given; otherwise read again for up to 3 s.
+        # The whole tail, not turn_lines: a typed /refocus sits before the skill's isMeta expansion.
         last_text = str(d.get("last_assistant_message") or "") or last_reply(lines)
+        tail = tail_lines(tr, 2_000_000)
         deadline = time.time() + 3
-        while "Run /compact now" not in last_text and time.time() < deadline:
+        while (step := compact_step(s, last_text, tail)) is None and time.time() < deadline:
             time.sleep(0.25)
             last_text = last_reply(turn_lines(tr))
-        if "Run /compact now" in last_text:
+            tail = tail_lines(tr, 2_000_000)
+        if step == "compact":
             s["compact_sent"] = time.time()
             save_state(s)
             log("compact_now", "handoff posted")
             subprocess.Popen([CT_BIN, "compact-now", manifest(), LANE, tr],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return
+        if step == "handoff":
+            s["handoff_sent"] = time.time()
+            save_state(s)
+            log("handoff_now", "refocus report")
+            # v2's say takes kind RUNTIME and its loop types the body verbatim when the session is idle.
+            post("RUNTIME", "/prepare-for-compact")
             return
     # 2. Work went out this turn with no moot note, and no park in the pending moot file, after it:
     # back once to file it. Work went out means a command that runs a push or a ledger close
@@ -1321,8 +1335,8 @@ def zone_brief(source):
              f"Moot pairs are parked in `{PENDING_MOOT}`: they wait for moot. File them when moot answers, "
              "then empty the file." if parked else "",
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
-             "you close, and before a compaction /refocus then /prepare-for-compact (codeteam prompts you at 70% of the "
-             "compaction window)."]
+             "you close, and before a compaction /refocus, its report as your whole message (codeteam prompts you at "
+             "70% of the compaction window, then types the handoff and the compaction)."]
     if source == "compact":
         parts.append("You have just compacted. Before anything else, do steps 1-3 of "
                      ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "
