@@ -438,7 +438,7 @@ rm -rf "$FZ"; mkdir -p "$FZ/bin/land_v55" "$FZW" "$FZ/tests/runtime/tests"
 cp -p "$CT" "$CTF"
 cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
-  [ -f "$f" ] && [ "${f##*/}" != lane_walls.py ] && cp -p "$f" "$FZW/"
+  [ "${f##*/}" != lane_walls.py ] && [ "${f##*/}" != __pycache__ ] && cp -pR "$f" "$FZW/"
 done
 cp -p "$(dirname "$CT")/../share/lane_own_owns.py" "$FZS/"
 # The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call, and the Walls attributes they
@@ -968,7 +968,7 @@ check "tooling's worktree tracks teams/ after its pull-down (the guard reads a f
 # lane's facts from team.json and its own folder, the guard from the launch environment (CODETEAM_ZONE, _SESSION, _OWNS, _SWT,
 # _HOME, _MANIFEST), and both must log the same facts and turn the table's answer into the same allowed or refused. Every row gives
 # both sides the same absolute manifest and owns, and the guard's CODETEAM_HOME is $FZ, push-up's TOOL_DIR. Each path's top
-# folder or file is tracked in its worktree, so the guard's own carve-outs (untracked_root_file and the rest) do not decide it.
+# folder or file is tracked in its worktree, so the guard's own carve-outs (_untracked_root_file and the rest) do not decide it.
 GUARD=$FZW/zone-guard.py
 WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CTF'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]], manifest=sys.argv[3]) else 'allowed')"
 push_verdict() { # LANE PATH MANIFEST: push-up's walls_refusals verdict
