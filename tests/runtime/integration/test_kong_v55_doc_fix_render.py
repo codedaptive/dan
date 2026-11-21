@@ -84,5 +84,56 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, monkeypatch, role, v5
         assert f"| `{land} approve <change> <reviewed> --with-fix <fix>` |" in text
         assert "approve the squash at its new commit" not in text
         assert "then approve at the new commit" not in text
+        approval = "the commit you reviewed and your fix"
+        fold = "jj squash --from <fix> --into <squash>"
+        assert text.count(approval) == 1
+        assert text.count(fold) == 1
+        assert text.index(approval) < text.index(fold)
+        command = "approve <change> <reviewed> --with-fix <fix>"
+        assert command in text
+        assert text.index(command) < text.index(fold)
+        heading = "### A squash moved by a publish"
+        assert heading in text
+        section = text.split(heading, 1)[1]
+        assert "###" in section
+        assert command in section.split("###", 1)[0]
+    if role == "kong" and not v55:
+        assert "Stage 3: review before landing" in text
+        assert "comment-integrity subagent" not in text
+        assert "Except a spec or rule finding (below), a comment, doc or test-group finding is not recorded" in text
+        assert (
+            "a test moved into the unit group, a role text under `roles/`, which the code reads); record that as a code "
+            "finding (D574, D576): it goes back." in text
+        )
+        assert (
+            "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+            "not send the work order back: revert your own edit to that file, run "
+            "`/fixture/tools/bin/codeteam-land /fixture/team.toml doc-fix <wo> -m <message>` again for your other fixes, "
+            "and record the finding with "
+            "`/fixture/tools/bin/codeteam-land /fixture/team.toml finding` after the work order lands, as a fix-forward "
+            "for the file's owner." in text
+        )
+        assert "after publish" not in text
+        assert "or a spec or rule `.md` file under `docs/design/` or `rules/`); record that as a code finding" not in text
+    if role == "zone" and not v55:
+        assert "Except a spec or rule finding (below), Kong fixes comment, doc and test-group findings himself" in text
+        assert (
+            "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
+            "group, a role text under `roles/`, which the code reads): Kong records a finding in one of those as a code "
+            "finding, and it comes back to you." in text
+        )
+        assert (
+            "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
+            "not send the work order back: Kong reverts his own edit to that file, runs "
+            "`/fixture/tools/bin/codeteam-land /fixture/team.toml doc-fix` again for his other fixes, and records the "
+            "finding with "
+            "`/fixture/tools/bin/codeteam-land /fixture/team.toml finding` after the work order lands, as a fix-forward "
+            "for the file's owner." in text
+        )
+        assert "after publish" not in text
+        assert (
+            "or a spec or rule `.md` file under `docs/design/` or `rules/`): Kong records a finding in one of those as a "
+            "code finding" not in text
+        )
     assert "{{" not in text
     assert "}}" not in text
