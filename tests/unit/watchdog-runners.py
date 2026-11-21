@@ -1,128 +1,126 @@
 #!/usr/bin/env python3
-"""Unit tests for watchdog landing-runner checks."""
+"""Unit tests for the watchdog's pass (check): the order of its parts, its team checks and landing-runner checks, the
+note to a team's orchestrator, and the disk floor's landing clones and other checkouts."""
 
 import contextlib
-import importlib.machinery
-import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import plistlib
+import runpy
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / "bin" / "codeteam-watchdog"
+SETUP = runpy.run_path(str(Path(__file__).with_name("watchdog-setup")))
 LAND = "com.bob.codeteam-land.demo"
 RECHECK = "com.bob.codeteam-recheck.demo"
 VALIDATE = "com.bob.codeteam-validate.demo"
+DOWN = ["landing queue runner not running", "recheck runner not running", "validation runner not running"]
+FULL = OSError(28, "No space left on device")
 
 
-def load_watchdog():
-    loader = importlib.machinery.SourceFileLoader("watchdog_under_test", str(SCRIPT))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    output = io.StringIO()
-    with (patch("sys.dont_write_bytecode", True),
-          patch("subprocess.run", side_effect=AssertionError("subprocess during import")),
-          patch("subprocess.Popen", side_effect=AssertionError("process during import")),
-          patch("pathlib.Path.read_text", side_effect=AssertionError("state read during import")),
-          patch("pathlib.Path.write_text", side_effect=AssertionError("state write during import")),
-          patch("pathlib.Path.mkdir", side_effect=AssertionError("mkdir during import")),
-          contextlib.redirect_stdout(output), contextlib.redirect_stderr(output)):
-        loader.exec_module(module)
-    return module, output.getvalue()
+def team_tree(root, manifest):
+    """A running team under root/scratch-team, its loop up with a fresh heartbeat, and its land-enabled manifest."""
+    v2 = root / "scratch-team" / "team" / "v2"
+    v2.mkdir(parents=True)
+    (v2 / "up").touch()
+    (v2 / "heartbeat").touch()
+    manifest.write_text(f'worktree_root = "{root / "scratch-team"}"\n[land]\nenabled = true\n')
+    return v2 / "heartbeat"
 
 
-class FakeRun:
-    def __init__(self, answers=None):
-        self.calls = []
-        self.answers = answers or {}
+class FullState:
+    """The state file on a full disk: never written yet, and it cannot be written."""
 
-    def __call__(self, argv, **kwargs):
-        self.calls.append(argv)
-        label = argv[-1].rsplit("/", 1)[-1]
-        rc, stdout = self.answers.get(label, (0, "state = running"))
-        return SimpleNamespace(returncode=rc, stdout=stdout)
+    def __init__(self, folder):
+        self.parent = folder
+
+    def read_text(self):
+        raise FileNotFoundError(2, "No such file or directory")
+
+    def write_text(self, text):
+        raise FULL
 
 
 class RunnerProblemsTests(unittest.TestCase):
     def setUp(self):
-        self.watchdog, _ = load_watchdog()
+        self.watchdog, _ = SETUP["load_watchdog"]()
 
     def test_import_has_no_side_effects(self):
-        _, output = load_watchdog()
+        _, output = SETUP["load_watchdog"]()
         self.assertEqual(output, "")
 
-    def test_queries_all_three_labels_in_order(self):
-        run = FakeRun()
-        self.watchdog.runner_problems("demo", run=run, uid=1234)
-        self.assertEqual(run.calls, [
-            ["launchctl", "print", "gui/1234/com.bob.codeteam-land.demo"],
-            ["launchctl", "print", "gui/1234/com.bob.codeteam-recheck.demo"],
-            ["launchctl", "print", "gui/1234/com.bob.codeteam-validate.demo"],
-        ])
+    def test_runner_problems(self):
+        # Each row: launchctl print's (returncode, output) for the runners it names (others: 0, state = running).
+        rows = {"all-running-has-no-problems": ({}, []),
+                "waiting-recheck-is-the-only-problem": ({RECHECK: (0, "state = waiting")}, DOWN[1:2]),
+                "failed-print-is-a-problem-even-if-output-says-running": ({VALIDATE: (1, "state = running")},
+                                                                          DOWN[2:]),
+                "all-down-in-order": ({label: (0, "state = waiting") for label in (LAND, RECHECK, VALIDATE)}, DOWN)}
+        for name, (answers, problems) in rows.items():
+            with self.subTest(name):
+                calls = []
 
-    def test_all_running_has_no_problems(self):
-        self.assertEqual(self.watchdog.runner_problems("demo", run=FakeRun(), uid=1234), [])
+                def run(argv, **kwargs):
+                    calls.append(argv)
+                    return SETUP["done"](*answers.get(argv[-1].rsplit("/", 1)[-1], (0, "state = running")))
 
-    def test_waiting_recheck_is_the_only_problem(self):
-        run = FakeRun({RECHECK: (0, "state = waiting")})
-        self.assertEqual(self.watchdog.runner_problems("demo", run=run, uid=1234),
-                         ["recheck runner not running"])
-
-    def test_failed_validation_print_is_a_problem_even_if_stdout_says_running(self):
-        run = FakeRun({VALIDATE: (1, "state = running")})
-        self.assertEqual(self.watchdog.runner_problems("demo", run=run, uid=1234),
-                         ["validation runner not running"])
-
-    def test_all_down_problems_are_ordered_and_have_distinct_episode_keys(self):
-        run = FakeRun({LAND: (0, "state = waiting"), RECHECK: (0, "state = waiting"),
-                       VALIDATE: (0, "state = waiting")})
-        problems = self.watchdog.runner_problems("demo", run=run, uid=1234)
-        self.assertEqual(problems, ["landing queue runner not running", "recheck runner not running",
-                                    "validation runner not running"])
-        self.assertEqual([" ".join(problem.split()[:2]) for problem in problems],
-                         ["landing queue", "recheck runner", "validation runner"])
+                self.assertEqual(self.watchdog.runner_problems("demo", run=run, uid=1234), problems)
+                self.assertEqual(calls, [["launchctl", "print", f"gui/1234/{label}"]
+                                         for label in (LAND, RECHECK, VALIDATE)])
 
     def test_check_reports_all_runner_problems_for_land_enabled_team(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             root = Path(tmp)
-            teams = root / "teams"
-            teams.mkdir()
-            team = root / "scratch-team"
-            v2 = team / "team" / "v2"
-            v2.mkdir(parents=True)
-            (v2 / "up").touch()
-            (v2 / "heartbeat").touch()
-            (teams / "demo.toml").write_text(f'worktree_root = "{team}"\n[land]\nenabled = true\n')
+            heartbeat = team_tree(root, root / "demo.toml")
             state = root / "state.json"
-            problems = ["landing queue runner not running", "recheck runner not running",
-                        "validation runner not running"]
-            with (patch.object(self.watchdog, "TEAMS", teams), patch.object(self.watchdog, "STATE", state),
-                  patch.object(self.watchdog, "DEVLOP", root),
-                  patch.object(self.watchdog.time, "time", return_value=(v2 / "heartbeat").stat().st_mtime),
-                  patch.object(self.watchdog, "runner_problems", return_value=problems, create=True),
-                  patch.object(self.watchdog.subprocess, "run", return_value=SimpleNamespace(returncode=0,
-                                                                                             stdout="state = running")),
-                  patch.object(self.watchdog, "notify") as notify, patch.object(self.watchdog, "sweep_queue"),
-                  patch.object(self.watchdog, "disk_emergency"), patch.object(self.watchdog, "sweep_disk"),
-                  patch.object(self.watchdog, "sweep_stale_targets", create=True),
-                  patch.object(self.watchdog, "prune_reused_trees", create=True),
-                  patch.object(self.watchdog, "manifests", return_value=[teams / "demo.toml"]),
+            SETUP["pass_parts"](stack, self.watchdog, root / "queue", [])
+            with (patch.object(self.watchdog, "STATE", state),
+                  patch.object(self.watchdog.time, "time", return_value=heartbeat.stat().st_mtime),
+                  patch.object(self.watchdog, "runner_problems", return_value=DOWN),
+                  patch.object(self.watchdog.subprocess, "run", side_effect=AssertionError("loop restarted")),
+                  patch.object(self.watchdog, "notify") as notify,
+                  patch.object(self.watchdog, "manifests", return_value=[root / "demo.toml"]),
                   patch.object(self.watchdog, "runs_from", return_value=None),
-                  patch.object(self.watchdog, "free_gb", return_value=200),
                   patch.object(self.watchdog, "tell_orchestrator") as tell,
-                  patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "queue")}),
                   contextlib.redirect_stdout(io.StringIO())):
                 self.watchdog.check()
-            self.assertEqual([call.args[1] for call in notify.call_args_list], problems)
-            self.assertEqual([call.args[4] for call in tell.call_args_list], problems)
+            self.assertEqual([call.args[1] for call in notify.call_args_list], DOWN)
+            self.assertEqual([call.args[4] for call in tell.call_args_list], DOWN)
             episodes = {"demo: landing queue", "demo: recheck runner", "demo: validation runner"}
             self.assertEqual(set(json.loads(state.read_text())), episodes | {"told"})
             self.assertEqual(set(json.loads(state.read_text())["told"]), episodes)
+
+
+class CheckTests(unittest.TestCase):
+    """Orc-Moot #4108, D403: on a full disk the state file cannot be written, and the pass stopped there, before the
+    disk floor ran. Each part of a pass runs, in order, whichever part fails."""
+
+    def test_each_part_runs_in_order_when_one_fails(self):
+        # Each row: the part that raises (none: the state write fails), the state file is a full disk's, and the
+        # failure line logged.
+        rows = {"emergency-fails": (("disk_emergency", FULL), False, "disk_emergency failed: OSError: [Errno 28]"),
+                "state-write-fails-on-full-disk": (None, True, "check_teams failed: OSError: [Errno 28]"),
+                "floor-fails": (("sweep_disk", FULL), False, "sweep_disk failed: OSError: [Errno 28]")}
+        for name, (fail, full, logged) in rows.items():
+            with (self.subTest(name), tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack):
+                watchdog, _ = SETUP["load_watchdog"]()
+                ran, out, state = [], io.StringIO(), Path(tmp) / "state.json"
+                SETUP["pass_parts"](stack, watchdog, Path(tmp) / "queue", ran, fail)
+                teams = watchdog.check_teams
+                with (patch.object(watchdog, "check_teams", side_effect=lambda: (ran.append("teams"), teams())),
+                      patch.object(watchdog, "STATE", FullState(Path(tmp)) if full else state),
+                      patch.object(watchdog, "manifests", return_value=[]),
+                      contextlib.redirect_stdout(out)):
+                    watchdog.check()
+                self.assertEqual(ran, ["queue", "emergency", "disk", "stale", "prune", "teams"])
+                self.assertIn(logged, out.getvalue())
+                if not full:
+                    self.assertEqual(json.loads(state.read_text()), {})
 
 
 class TellOrchestratorTests(unittest.TestCase):
@@ -130,110 +128,48 @@ class TellOrchestratorTests(unittest.TestCase):
     too, at most once per runner in TELL_ORC_S, though a restarting runner opens a new episode in many passes."""
 
     def setUp(self):
-        self.watchdog, _ = load_watchdog()
+        self.watchdog, _ = SETUP["load_watchdog"]()
 
     def passes(self, problem_lists, times):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            team = root / "scratch-team"
-            v2 = team / "team" / "v2"
-            v2.mkdir(parents=True)
-            (v2 / "up").touch()
-            (v2 / "heartbeat").touch()
-            manifest = root / "demo.toml"
-            manifest.write_text(f'worktree_root = "{team}"\n[land]\nenabled = true\n')
+            heartbeat = team_tree(root, root / "demo.toml")
             told = []
             for problems, at in zip(problem_lists, times):
-                os.utime(v2 / "heartbeat", (at, at))
+                os.utime(heartbeat, (at, at))
                 with (patch.object(self.watchdog, "STATE", root / "state.json"),
-                      patch.object(self.watchdog, "manifests", return_value=[manifest]),
+                      patch.object(self.watchdog, "manifests", return_value=[root / "demo.toml"]),
                       patch.object(self.watchdog, "runs_from", return_value=None),
                       patch.object(self.watchdog, "runner_problems", return_value=problems),
                       patch.object(self.watchdog.time, "time", return_value=at),
-                      patch.object(self.watchdog, "notify"),
+                      patch.object(self.watchdog.subprocess, "run"), patch.object(self.watchdog, "notify"),
                       patch.object(self.watchdog, "tell_orchestrator",
                                    side_effect=lambda *a: told.append((at, a[4]))),
                       contextlib.redirect_stdout(io.StringIO())):
                     self.watchdog.check_teams()
             return told
 
-    def test_a_runner_that_flaps_is_told_to_the_orchestrator_once_in_six_hours(self):
-        down = ["landing queue runner not running"]
-        told = self.passes([down, [], down, [], down], [1000, 1300, 1600, 1900, 1000 + 6 * 3600 + 1])
-        self.assertEqual(told, [(1000, down[0]), (1000 + 6 * 3600 + 1, down[0])])
-
-    def test_the_loop_heartbeat_is_not_told_to_the_orchestrator(self):
-        with patch.object(self.watchdog.subprocess, "run"):
-            told = self.passes([["loop heartbeat missing"]], [1000])
-        self.assertEqual(told, [])
+    def test_check_teams_tells_the_orchestrator(self):
+        later = 1000 + 6 * 3600 + 1
+        rows = {"a-flapping-runner-is-told-once-in-six-hours": (
+                    [DOWN[:1], [], DOWN[:1], [], DOWN[:1]], [1000, 1300, 1600, 1900, later],
+                    [(1000, DOWN[0]), (later, DOWN[0])]),
+                "the-loop-heartbeat-is-not-told": ([["loop heartbeat missing"]], [1000], [])}
+        for name, (problem_lists, times, told) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(self.passes(problem_lists, times), told)
 
     def test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator(self):
         printed = "com.bob.codeteam-land.demo = {\n\tstate = spawn scheduled\n\tlast exit code = 1\n}\n"
-        run = lambda argv, **kw: SimpleNamespace(returncode=0, stdout=printed)
         started = []
         self.watchdog.tell_orchestrator(Path("/x/jj"), Path("/x/jj/teams/demo.toml"), Path("/x/team-demo"), "demo",
-                                        "landing queue runner not running", run=run,
+                                        DOWN[0], run=lambda argv, **kw: SETUP["done"](stdout=printed),
                                         popen=lambda argv, **kw: started.append(argv))
         argv = started[0]
-        self.assertEqual(argv[:8], ["/x/jj/v2/bin/codeteam2", "say", "/x/jj/teams/demo.toml", "general", "codeteam",
-                                    "NOTE", "orc", argv[7]])
+        self.assertEqual(argv[:7], ["/x/jj/v2/bin/codeteam2", "say", "/x/jj/teams/demo.toml", "general", "codeteam",
+                                    "NOTE", "orc"])
         self.assertIn("spawn scheduled", argv[7])
         self.assertIn("last exit code 1", argv[7])
-
-
-class FullDiskTests(unittest.TestCase):
-    """Orc-Moot #4108, D403: on a full disk the state file cannot be written, and the pass stopped there, before the
-    disk floor ran; build folders idle since 08:52 were cleared only at 09:39."""
-
-    def test_a_state_write_that_fails_on_a_full_disk_still_lets_the_floor_and_the_queue_sweep_run(self):
-        watchdog, _ = load_watchdog()
-        ran = []
-
-        class FullState:
-            def __init__(self, folder):
-                self.parent = folder
-
-            def read_text(self):
-                raise FileNotFoundError(2, "No such file or directory")
-
-            def write_text(self, text):
-                raise OSError(28, "No space left on device")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            out = io.StringIO()
-            with (patch.object(watchdog, "TEAMS", Path(tmp)), patch.object(watchdog, "STATE", FullState(Path(tmp))),
-                  patch.object(watchdog, "DEVLOP", Path(tmp)),
-                  patch.object(watchdog, "sweep_queue", side_effect=lambda: ran.append("queue")),
-                  patch.object(watchdog, "disk_emergency", side_effect=lambda: ran.append("emergency")),
-                  patch.object(watchdog, "sweep_disk", side_effect=lambda: ran.append("disk")),
-                  patch.object(watchdog, "sweep_stale_targets", side_effect=lambda *a, **k: ran.append("stale")),
-                  patch.object(watchdog, "prune_reused_trees", side_effect=lambda *a, **k: ran.append("prune"), create=True),
-                  patch.object(watchdog, "manifests", return_value=[]),
-                  patch.object(watchdog, "free_gb", return_value=200),
-                  patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(Path(tmp) / "queue")}),
-                  contextlib.redirect_stdout(out)):
-                watchdog.check()
-        self.assertEqual(ran, ["queue", "emergency", "disk", "stale", "prune"])
-        self.assertIn("failed: OSError: [Errno 28] No space left on device", out.getvalue())
-
-    def test_a_failing_floor_does_not_stop_the_team_checks(self):
-        watchdog, _ = load_watchdog()
-        with tempfile.TemporaryDirectory() as tmp:
-            state = Path(tmp) / "state.json"
-            out = io.StringIO()
-            with (patch.object(watchdog, "TEAMS", Path(tmp)), patch.object(watchdog, "STATE", state),
-                  patch.object(watchdog, "DEVLOP", Path(tmp)),
-                  patch.object(watchdog, "sweep_queue"), patch.object(watchdog, "disk_emergency"),
-                  patch.object(watchdog, "sweep_disk", side_effect=OSError(28, "No space left on device")),
-                  patch.object(watchdog, "sweep_stale_targets", create=True),
-                  patch.object(watchdog, "prune_reused_trees", create=True),
-                  patch.object(watchdog, "manifests", return_value=[]),
-                  patch.object(watchdog, "free_gb", return_value=200),
-                  patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(Path(tmp) / "queue")}),
-                  contextlib.redirect_stdout(out)):
-                watchdog.check()
-            self.assertEqual(json.loads(state.read_text()), {})
-        self.assertIn("sweep_disk failed: OSError: [Errno 28] No space left on device", out.getvalue())
 
 
 class LandCloneFloorTests(unittest.TestCase):
@@ -242,7 +178,7 @@ class LandCloneFloorTests(unittest.TestCase):
     lives in its own clone, is checked too."""
 
     def setUp(self):
-        self.watchdog, _ = load_watchdog()
+        self.watchdog, _ = SETUP["load_watchdog"]()
 
     def test_manifests_adds_an_up_team_whose_manifest_lives_in_its_own_clone(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -263,16 +199,15 @@ class LandCloneFloorTests(unittest.TestCase):
 
     def test_land_clones_follow_the_validation_tier(self):
         root = Path("/t")
-        clones = self.watchdog.land_clones
-        self.assertEqual(clones({}, root), {})
-        self.assertEqual(clones({"land": {"enabled": True}}, root),
-                         {"itest": root / "land" / "itest", "validate": root / "land" / "validate"})
-        self.assertEqual(clones({"land": {"alphallm": {"host": "alphaLLM", "path": "~/x"}}}, root),
-                         {"itest": root / "land" / "itest"})
-        self.assertEqual(clones({"land": {"validate": {"local": True, "path": "/v"}}}, root),
-                         {"itest": root / "land" / "itest", "validate": Path("/v")})
-        self.assertEqual(clones({"land": {"validate": {"host": "box", "path": "/v"}}}, root),
-                         {"itest": root / "land" / "itest"})
+        itest = {"itest": root / "land" / "itest"}
+        rows = {"no-land-table": ({}, {}),
+                "land-enabled-local-validate": ({"enabled": True}, {**itest, "validate": root / "land" / "validate"}),
+                "alphallm-validates-elsewhere": ({"alphallm": {"host": "alphaLLM", "path": "~/x"}}, itest),
+                "local-validate-path": ({"validate": {"local": True, "path": "/v"}}, {**itest, "validate": Path("/v")}),
+                "validate-on-another-host": ({"validate": {"host": "box", "path": "/v"}}, itest)}
+        for name, (land, clones) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(self.watchdog.land_clones({"land": land} if land else {}, root), clones)
 
     def test_busy_land_clones_are_the_live_stage_5_and_6_runs_by_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -318,7 +253,7 @@ class LandCloneFloorTests(unittest.TestCase):
             self.assertIn(str(root / "land" / "itest" / "target"), below[0])
             self.assertFalse((root / "land" / "itest" / "target").exists())
             self.assertTrue((root / "land" / "validate" / "target").is_dir(), "Stage 6 holds the validate clone")
-            self.assertTrue((root / "land" / "itest" / ".." / "itest").is_dir(), "the clone itself stays")
+            self.assertTrue((root / "land" / "itest").is_dir(), "the clone itself stays")
 
 
 class RunsFromTests(unittest.TestCase):
@@ -327,30 +262,24 @@ class RunsFromTests(unittest.TestCase):
     whose Stage 5 and 6 records that checkout keeps, alone."""
 
     def setUp(self):
-        self.watchdog, _ = load_watchdog()
-
-    def agents(self, root, args):
-        import plistlib
-        agents = root / "agents"
-        agents.mkdir()
-        (agents / "com.bob.codeteam-land.t.plist").write_bytes(plistlib.dumps({"ProgramArguments": args}))
-        return agents
+        self.watchdog, _ = SETUP["load_watchdog"]()
 
     def test_runs_from_reads_the_land_job(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            other = root / "jj"
-            agents = self.agents(root, ["/py", str(other / "bin" / "codeteam-land"), str(other / "teams" / "t.toml"),
-                                        "queue-run"])
-            self.assertEqual(self.watchdog.runs_from("t", agents), (other, other / "teams" / "t.toml"))
-            self.assertIsNone(self.watchdog.runs_from("none", agents))
+            agents, other = Path(tmp) / "agents", Path(tmp) / "jj"
+            agents.mkdir()
+            for stem, args in (("t", ["/py", str(other / "bin" / "codeteam-land"), str(other / "teams" / "t.toml"),
+                                      "queue-run"]),
+                               ("own", ["/py", str(SETUP["SCRIPT"].parent / "codeteam-land"), "/x/teams/t.toml",
+                                        "queue-run"])):
+                (agents / f"com.bob.codeteam-land.{stem}.plist").write_bytes(plistlib.dumps({"ProgramArguments": args}))
             (agents / "com.bob.codeteam-land.bad.plist").write_text("not a plist")
-            self.assertIsNone(self.watchdog.runs_from("bad", agents))
-
-    def test_runs_from_is_none_for_this_checkouts_own_tool(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            agents = self.agents(Path(tmp), ["/py", str(SCRIPT.parent / "codeteam-land"), "/x/teams/t.toml", "queue-run"])
-            self.assertIsNone(self.watchdog.runs_from("t", agents))
+            rows = {"another-checkouts-tool": ("t", (other, other / "teams" / "t.toml")),
+                    "no-land-job": ("none", None), "unreadable-plist": ("bad", None),
+                    "this-checkouts-own-tool": ("own", None)}
+            for name, (stem, found) in rows.items():
+                with self.subTest(name):
+                    self.assertEqual(self.watchdog.runs_from(stem, agents), found)
 
     def test_a_dead_loop_starts_with_the_checkout_its_runners_run(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -365,8 +294,10 @@ class RunsFromTests(unittest.TestCase):
             theirs = other / "teams" / "t.toml"
             theirs.write_text(f'worktree_root = "{root}"\n')
             ran = []
-            for elsewhere, want in ((None, [str(SCRIPT.parent.parent / "v2" / "bin" / "codeteam2"), "ensure-loop", str(prod)]),
-                                    ((other, theirs), [str(other / "v2" / "bin" / "codeteam2"), "ensure-loop", str(theirs)])):
+            for elsewhere, want in ((None, [str(SETUP["SCRIPT"].parent.parent / "v2" / "bin" / "codeteam2"),
+                                            "ensure-loop", str(prod)]),
+                                    ((other, theirs), [str(other / "v2" / "bin" / "codeteam2"), "ensure-loop",
+                                                       str(theirs)])):
                 ran.clear()
                 with (patch.object(self.watchdog, "manifests", return_value=[prod]),
                       patch.object(self.watchdog, "runs_from", return_value=elsewhere),

@@ -1,26 +1,12 @@
-import fcntl
-import importlib.machinery
-import importlib.util
 import json
-import os
 from pathlib import Path
-import sys
+import runpy
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture
-def buildq(monkeypatch):
-    name = "codeteam_buildq_settled_env"
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / "codeteam-buildq"))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, name, module)
-    loader.exec_module(module)
-    return module
+SETUP = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))
+buildq, held = SETUP["buildq"], SETUP["held"]
 
 
 def job(ticket, state):
@@ -41,13 +27,9 @@ def read(q, ticket):
 def test_runner_settle_writes_empty_env(buildq, tmp_path, state):
     value = job("T", "running")
     put(tmp_path, value)
-    runner = buildq.Runner(tmp_path, tmp_path / "queue.toml")
-    runner.settle(value, state, reason="example")
+    buildq.Runner(tmp_path, tmp_path / "queue.toml").settle(value, state, reason="example")
     saved = read(tmp_path, "T")
-    assert saved["state"] == state
-    assert saved["env"] == {}
-    assert saved["reason"] == "example"
-    assert saved["ticket"] == "T"
+    assert (saved["state"], saved["env"], saved["reason"], saved["ticket"]) == (state, {}, "example", "T")
 
 
 def test_queue_update_returns_and_writes_empty_settled_env(buildq, tmp_path):
@@ -78,33 +60,14 @@ def test_once_startup_cleans_settled_records_before_tick_under_lock(buildq, tmp_
     monkeypatch.setattr(buildq.os, "chdir", lambda path: None)
     held_locks = []
     take_lock = buildq.take_runner_lock
-
-    def take(q, wait):
-        lock = take_lock(q, wait)
-        held_locks.append(lock)
-        return lock
-
     observed = []
-
-    def tick(runner):
-        fd = os.open(q / ".runner.lock", os.O_RDWR)
-        try:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                locked = False
-            except BlockingIOError:
-                locked = True
-            observed.append((locked, read(q, "D")["env"], read(q, "B")["env"], read(q, "Q")["env"]))
-        finally:
-            os.close(fd)
-        return False
-
-    monkeypatch.setattr(buildq, "take_runner_lock", take)
-    monkeypatch.setattr(buildq.Runner, "tick", tick)
+    monkeypatch.setattr(buildq, "take_runner_lock", lambda q, wait: held_locks.append(take_lock(q, wait)) or held_locks[-1])
+    monkeypatch.setattr(buildq.Runner, "tick", lambda runner: observed.append(
+        (held(q), read(q, "D")["env"], read(q, "B")["env"], read(q, "Q")["env"])) or False)
     try:
         assert buildq.main(["--once"]) == 0
     finally:
         for fd in held_locks:
             if fd is not None:
-                os.close(fd)
+                buildq.os.close(fd)
     assert observed == [(True, {}, {}, {"JOBENV_FAKE": "x"})]

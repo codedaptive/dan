@@ -1,47 +1,25 @@
-import importlib.machinery
-import importlib.util
 import json
 from pathlib import Path
+import runpy
 import subprocess
-import sys
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+buildq = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))["buildq"]
 PID = 999999
-
-
-@pytest.fixture
-def buildq(monkeypatch):
-    name = "codeteam_buildq"
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / "codeteam-buildq"))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, name, module)
-    loader.exec_module(module)
-    return module
+WAIT = "zone-test: a run is already going in this worktree; waiting for its result\n"
 
 
 @pytest.fixture
 def queue(buildq, monkeypatch, tmp_path):
     q = tmp_path / "run" / "queue"
     q.mkdir(parents=True)
-    job = {
-        "ticket": "test-ticket",
-        "kind": "run",
-        "class": "dev",
-        "state": "running",
-        "key": "one zone/tests",
-        "command": ["swift", "test"],
-        "submitted": 0,
-        "tool": "zone-tool",
-        "env": {"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "1"},
-        "record": str(tmp_path / "record.json"),
-        "pid": PID,
-        "started": 0,
-    }
+    job = {"ticket": "test-ticket", "kind": "run", "class": "dev", "state": "running", "key": "one zone/tests",
+           "command": ["swift", "test"], "submitted": 0, "tool": "zone-tool",
+           "env": {"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "1"},
+           "record": str(tmp_path / "record.json"), "pid": PID, "started": 0}
     (q / "test-ticket.json").write_text(json.dumps(job))
     runner = buildq.Runner(q, q.parent / "queue.toml")
     runner.jobs = {j["ticket"]: j for j in runner.queue.all()}
@@ -53,19 +31,47 @@ def queue(buildq, monkeypatch, tmp_path):
     return runner, kills
 
 
-def test_silent_idle_run_stops_after_backstop_window(queue):
-    runner, kills = queue
-    job = runner.jobs["test-ticket"]
-    for now in range(0, 20, 5):
-        runner.enforce_hang(job, now, {PID: 0.0})
-        assert kills == []
-        assert "stopped" not in runner.queue.read("test-ticket")
+IDLE = {PID: 0.0}
+# Each row: the job's env (None keeps the fixture's window of 10 s at 1% CPU), the runner's own CODETEAM_HANG_WINDOW,
+# the passes as (now, cpu sample, line appended to the log or None), the pass before which the runner restarts, and
+# the pass at which the run is stopped with SIGTERM (None: never).
+HANG_ROWS = {
+    "silent-idle-run-stops-after-window": (None, "1000", [(t, IDLE, None) for t in range(0, 21, 5)], None, 20),
+    "busy-run-is-never-killed": (None, "1000", [(t, {PID: t / 5.0}, None) for t in range(0, 2001, 5)], None, None),
+    "growing-log-keeps-idle-run": (None, "1000", [(t, IDLE, "progress\n") for t in range(0, 401, 5)], None, None),
+    "recent-unknown-samples-keep-idle-run": (
+        None, "1000", [(t, None if t % 15 == 0 else IDLE, None) for t in range(0, 401, 5)], None, None),
+    "restart-starts-a-fresh-window": (None, "1000", [(t, IDLE, None) for t in (0, 15, 20, 35, 40)], 20, 40),
+    "single-wait-output-keeps-idle-run": (
+        None, "1000", [(step * 2.5, IDLE, WAIT) for step in range(81)], None, None),
+    "window-not-in-job-ignores-runner-env-and-uses-1200": (
+        {"CODETEAM_HANG_CPU_PCT": "1"}, "1",
+        [(t, IDLE, None) for t in (0, 10, *range(50, 1201, 50))], None, 1200),
+}
 
-    runner.enforce_hang(job, 20, {PID: 0.0})
-    assert kills == [(999999, 15)]
-    saved = runner.queue.read("test-ticket")
-    assert saved["stopped"] == 20
-    assert saved["reason"].startswith("hung:")
+
+@pytest.mark.parametrize("env, runner_window, passes, restart_at, stop_at", HANG_ROWS.values(), ids=HANG_ROWS)
+def test_enforce_hang(queue, buildq, monkeypatch, env, runner_window, passes, restart_at, stop_at):
+    runner, kills = queue
+    monkeypatch.setenv("CODETEAM_HANG_WINDOW", runner_window)
+    if env is not None:
+        runner.write("test-ticket", {"env": env})
+    log = runner.q / "test-ticket.log"
+    for now, cpu, line in passes:
+        if now == restart_at:
+            runner = buildq.Runner(runner.q, runner.conf)
+            runner.jobs = {j["ticket"]: j for j in runner.queue.all()}
+        if line:
+            with log.open("a") as output:
+                output.write(line)
+        runner.enforce_hang(runner.jobs["test-ticket"], now, cpu)
+        stopped = stop_at is not None and now >= stop_at
+        assert kills == ([(PID, 15)] if stopped else []), now
+        assert ("stopped" in runner.queue.read("test-ticket")) == stopped, now
+    if stop_at is not None:
+        saved = runner.queue.read("test-ticket")
+        assert saved["stopped"] == stop_at
+        assert saved["reason"].startswith("hung:")
 
 
 def test_stopped_run_is_broken_even_with_fresh_pass_record(queue, buildq, monkeypatch):
@@ -80,55 +86,7 @@ def test_stopped_run_is_broken_even_with_fresh_pass_record(queue, buildq, monkey
 
     saved = runner.queue.read("test-ticket")
     assert saved["state"] == "broken"
-    assert saved["reason"].startswith("hung:")
     assert saved["reason"] == "hung: silent idle run"
-
-
-def test_busy_run_is_never_killed(queue):
-    runner, kills = queue
-    job = runner.jobs["test-ticket"]
-    for now in range(0, 2001, 5):
-        runner.enforce_hang(job, now, {PID: now / 5.0})
-    assert kills == []
-    assert "stopped" not in runner.queue.read("test-ticket")
-
-
-def test_growing_log_keeps_idle_run_alive(queue):
-    runner, kills = queue
-    job = runner.jobs["test-ticket"]
-    log = runner.q / "test-ticket.log"
-    for now in range(0, 401, 5):
-        with log.open("ab") as output:
-            output.write(b"progress\n")
-        runner.enforce_hang(job, now, {PID: 0.0})
-    assert kills == []
-    assert "stopped" not in runner.queue.read("test-ticket")
-
-
-def test_recent_unknown_samples_keep_idle_run_alive(queue):
-    runner, kills = queue
-    job = runner.jobs["test-ticket"]
-    for now in range(0, 401, 5):
-        cpu = None if now % 15 == 0 else {PID: 0.0}
-        runner.enforce_hang(job, now, cpu)
-    assert kills == []
-    assert "stopped" not in runner.queue.read("test-ticket")
-
-
-def test_runner_restart_starts_a_fresh_backstop_window(queue, buildq):
-    runner, kills = queue
-    job = runner.jobs["test-ticket"]
-    runner.enforce_hang(job, 0, {PID: 0.0})
-    runner.enforce_hang(job, 15, {PID: 0.0})
-    restarted = buildq.Runner(runner.q, runner.conf)
-    restarted.jobs = {j["ticket"]: j for j in restarted.queue.all()}
-    job = restarted.jobs["test-ticket"]
-    restarted.enforce_hang(job, 20, {PID: 0.0})
-    restarted.enforce_hang(job, 35, {PID: 0.0})
-    assert kills == []
-    restarted.enforce_hang(job, 40, {PID: 0.0})
-    assert kills == [(999999, 15)]
-    assert restarted.queue.read("test-ticket")["stopped"] == 40
 
 
 def test_slot_ignores_timeout_file_and_stays_running(queue, buildq, monkeypatch):
@@ -157,64 +115,18 @@ def test_spawn_does_not_add_timeout(queue, monkeypatch):
     assert calls == [["zone-tool", "test", "--cached", "--", "swift", "test"]]
 
 
-@pytest.mark.parametrize("wait_lines", [0, 1, 6])
-def test_answered_skips_leading_single_wait_lines(queue, wait_lines):
+ANSWER = "zone-test: PASS at 12:00 already recorded for this exact code; not run again\n"
+ANSWERED_ROWS = {
+    "answer-alone": (ANSWER, True),
+    "one-wait-line-then-answer": (WAIT + ANSWER, True),
+    "six-wait-lines-then-answer": (WAIT * 6 + ANSWER, True),
+    "other-output-before-answer": (WAIT + "test output\n" + ANSWER, False),
+    "empty-log": ("", False),
+}
+
+
+@pytest.mark.parametrize("log, answered", ANSWERED_ROWS.values(), ids=ANSWERED_ROWS)
+def test_answered(queue, log, answered):
     runner, _ = queue
-    wait = "zone-test: a run is already going in this worktree; waiting for its result\n"
-    answer = "zone-test: PASS at 12:00 already recorded for this exact code; not run again\n"
-    (runner.q / "test-ticket.log").write_text(wait * wait_lines + answer)
-
-    assert runner.answered(runner.jobs["test-ticket"]) is True
-
-
-def test_answered_rejects_non_wait_output_before_answer(queue):
-    runner, _ = queue
-    (runner.q / "test-ticket.log").write_text(
-        "zone-test: a run is already going in this worktree; waiting for its result\n"
-        "test output\n"
-        "zone-test: PASS at 12:00 already recorded for this exact code; not run again\n"
-    )
-
-    assert runner.answered(runner.jobs["test-ticket"]) is False
-
-
-def test_answered_rejects_empty_log(queue):
-    runner, _ = queue
-    (runner.q / "test-ticket.log").write_text("")
-
-    assert runner.answered(runner.jobs["test-ticket"]) is False
-
-
-def test_single_wait_output_keeps_idle_run_alive_past_backstop(queue):
-    runner, kills = queue
-    job = runner.jobs["test-ticket"]
-    log = runner.q / "test-ticket.log"
-    for step in range(81):
-        with log.open("a") as output:
-            output.write("zone-test: a run is already going in this worktree; waiting for its result\n")
-        runner.enforce_hang(job, step * 2.5, {PID: 0.0})
-
-    assert kills == []
-    assert "stopped" not in runner.queue.read("test-ticket")
-
-
-def test_backstop_ignores_runner_environment_when_job_omits_window(queue, monkeypatch):
-    runner, kills = queue
-    monkeypatch.setenv("CODETEAM_HANG_WINDOW", "1")
-    runner.write("test-ticket", {"env": {"CODETEAM_HANG_CPU_PCT": "1"}})
-    job = runner.jobs["test-ticket"]
-    runner.enforce_hang(job, 0, {PID: 0.0})
-    runner.enforce_hang(job, 10, {PID: 0.0})
-    assert kills == []
-    assert "stopped" not in runner.queue.read("test-ticket")
-
-    for now in range(50, 1200, 50):
-        runner.enforce_hang(job, now, {PID: 0.0})
-        assert kills == []
-        assert "stopped" not in runner.queue.read("test-ticket")
-
-    runner.enforce_hang(job, 1200, {PID: 0.0})
-    assert kills == [(999999, 15)]
-    saved = runner.queue.read("test-ticket")
-    assert saved["stopped"] == 1200
-    assert saved["reason"].startswith("hung:")
+    (runner.q / "test-ticket.log").write_text(log)
+    assert runner.answered(runner.jobs["test-ticket"]) is answered

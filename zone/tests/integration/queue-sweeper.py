@@ -1,10 +1,10 @@
 #!/opt/homebrew/bin/python3 -u
 """codeteam-watchdog's queue sweep: a queued build job whose process is gone is cancelled; of the same build running
-twice in one tree, the older is stopped; test jobs are left alone (2026-11-08). A throwaway queue folder."""
-import importlib.machinery, importlib.util, json, subprocess, sys, tempfile, time
+twice in one tree, the older is stopped; test jobs are left alone (2026-11-08); a job file the build queue pruned
+between the sweep listing it and reading it is skipped and the rest are still swept (D418). A throwaway queue folder."""
+import json, runpy, subprocess, sys, tempfile, time
 from pathlib import Path
-ld = importlib.machinery.SourceFileLoader("wd", str(Path(__file__).resolve().parents[3] / "bin" / "codeteam-watchdog"))
-sp = importlib.util.spec_from_loader("wd", ld); wd = importlib.util.module_from_spec(sp); ld.exec_module(wd)
+wd = runpy.run_path(str(Path(__file__).resolve().parents[1] / "buildq-pysetup.py"))["load"]("codeteam-watchdog", "wd")
 wd.notify = lambda *a: None
 q = Path(tempfile.mkdtemp(prefix="sweep-")); fails = 0
 def t(label, cond, detail=""):
@@ -23,6 +23,8 @@ job("20261108-000005-eeeeee", "queued", dead.pid, kind="run")
 s1 = subprocess.Popen(["sleep", "60"]); s2 = subprocess.Popen(["sleep", "60"])
 job("20261108-000006-ffffff", "running", s1.pid, wt="/w/b", sub=1, tool="cargo")
 job("20261108-000007-gggggg", "running", s2.pid, wt="/w/b", sub=2, tool="cargo")
+# a dangling link is listed and fails to read as a pruned file does, with no timing involved
+(q / "20261108-000008-hhhhhh.json").symlink_to(q / "pruned.json")
 lines = wd.sweep_queue(q)
 time.sleep(0.5)
 t("a queued build whose process is gone is cancelled", json.loads((q / "20261108-000001-aaaaaa.json").read_text())["state"] == "broken", lines)
@@ -31,6 +33,7 @@ t("the newer one runs on", new.poll() is None)
 t("a different build in the same tree runs on", other.poll() is None)
 t("a test job is left alone", json.loads((q / "20261108-000005-eeeeee.json").read_text())["state"] == "queued")
 t("a process that is not the job's tool is never stopped", s1.poll() is None and s2.poll() is None)
+t("a job file gone before it is read is skipped", not any("hhhhhh" in line for line in lines), lines)
 for p in (new, other, s1, s2):
     p.kill()
 print("all passed" if not fails else f"{fails} failed"); sys.exit(1 if fails else 0)

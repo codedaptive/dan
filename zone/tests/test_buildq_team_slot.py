@@ -1,26 +1,13 @@
-import importlib.machinery
-import importlib.util
 import json
 import os
 from pathlib import Path
-import sys
+import runpy
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture
-def buildq(monkeypatch):
-    name = "codeteam_buildq"
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / "codeteam-buildq"))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, name, module)
-    loader.exec_module(module)
-    return module
+buildq = runpy.run_path(str(Path(__file__).with_name("buildq-pysetup.py")))["buildq"]
 
 
 @pytest.fixture
@@ -37,13 +24,12 @@ def setup_runner(buildq, tmp_path, monkeypatch):
 
     monkeypatch.setattr(buildq.Runner, "spawn", spawn)
     cfg = buildq.Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
-    guard = buildq.Guard(swap=0.0, swap_max=0.9)
 
-    def setup(jobs):
+    def setup(jobs, swap=0.0):
         for j in jobs:
             (q / (j["ticket"] + ".json")).write_text(json.dumps(j))
         runner.jobs = {j["ticket"]: j for j in jobs}
-        return runner, cfg, guard, starts
+        return runner, cfg, buildq.Guard(swap=swap, swap_max=0.9), starts
 
     return setup
 
@@ -54,112 +40,64 @@ def job(ticket, team="team-moot", state="queued", submitted=1, **fields):
             "tool": "unused", "record": None, "env": {}, **fields}
 
 
-def full_moot():
-    return [job("m" + str(i), state="running") for i in range(8)]
+def teamless(ticket, worktree, **fields):
+    """A job with no team field, whose team is read from its worktree path."""
+    found = job(ticket, worktree=worktree, **fields)
+    del found["team"]
+    return found
 
 
-def test_idle_team_starts_over_budget_and_marks_file_before_spawn(setup_runner):
-    runner, cfg, guard, starts = setup_runner(full_moot() + [job("mq"), job("t", "team-tessera")])
+def full_moot(n=8):
+    return [job("m" + str(i), state="running") for i in range(n)]
+
+
+SAME_PORT = {"worktree": "/tmp/test-worktree", "key": "one pkg/rust/x"}
+POST = {"class": "post"}
+# Each row: the jobs, the swap fraction (the guard holds above 0.9), and the starts in spawn order as
+# (ticket, guarantee written in the job file at spawn). Budget 8, each job costs 1.
+START_ROWS = {
+    "idle-team-starts-over-full-budget": (full_moot() + [job("mq"), job("t", "team-tessera")], 0.0, [("t", "team")]),
+    "guarantee-in-first-running-write": ([job("t", "team-tessera")], 0.0, [("t", "team")]),
+    "running-team-gets-no-second-guaranteed-start": (
+        full_moot(7) + [job("tr", "team-tessera", state="running"), job("tq", "team-tessera")], 0.0, []),
+    "idle-team-reserves-nothing-from-shared-pool": (
+        [job("m" + str(i), submitted=i) for i in range(10)], 0.0,
+        [("m0", "team")] + [("m" + str(i), None) for i in range(1, 8)]),
+    "warm-held-team-job-waits": ([job("t", "team-tessera", warm_lock="held")], 0.0, []),
+    "unpriced-team-job-waits": ([job("t", "team-tessera", cost=None)], 0.0, []),
+    "port-busy-team-job-waits": ([job("m", state="running", **SAME_PORT), job("t", "team-tessera", **SAME_PORT)],
+                                 0.0, []),
+    "swap-held-team-job-waits": ([job("t", "team-tessera")], 0.95, []),
+    "worktree-fallback-starts-over-budget": (
+        full_moot() + [teamless("t", "/tmp/x/team-tessera/wo/a")], 0.0, [("t", "team")]),
+    "worktree-fallback-with-running-team-waits": (
+        full_moot(7) + [teamless("tr", "/tmp/x/team-tessera/wo/a", state="running"),
+                        teamless("tq", "/tmp/x/team-tessera/wo/b")], 0.0, []),
+    "two-teams-start-in-submission-order": (
+        full_moot() + [job("late", "team-b", submitted=9), job("early", "team-a", submitted=2)], 0.0,
+        [("early", "team"), ("late", "team")]),
+    "team-guarantee-precedes-class-guarantee": (
+        full_moot() + [job("land", None, **{"class": "land"}), job("team", "team-a", submitted=9)], 0.0,
+        [("team", "team"), ("land", None)]),
+    "team-guarantee-ignores-class-ceiling": (
+        [job("p1", state="running", **POST), job("p2", state="running", **POST), job("t", "team-tessera", **POST)],
+        0.0, [("t", "team")]),
+    "class-loop-start-has-no-guarantee": ([job("m", state="running"), job("next")], 0.0, [("next", None)]),
+}
+
+
+@pytest.mark.parametrize("jobs, swap, expected", START_ROWS.values(), ids=START_ROWS)
+def test_start_jobs(setup_runner, jobs, swap, expected):
+    queued = [j["ticket"] for j in jobs if j["state"] == "queued"]
+    runner, cfg, guard, starts = setup_runner(jobs, swap)
     runner.start_jobs(cfg, guard)
-    assert runner.jobs["t"]["state"] == "running"
-    assert runner.jobs["mq"]["state"] == "queued"
-    assert sum(j["cost"] for j in runner.jobs.values() if j["state"] == "running") == 9
-    assert starts[0]["guarantee"] == "team"
-    assert starts[0]["state"] == "running"
-    assert json.loads((runner.q / "t.json").read_text())["guarantee"] == "team"
-
-
-def test_guarantee_is_in_first_running_job_file_write(setup_runner):
-    runner, cfg, guard, starts = setup_runner([job("t", "team-tessera")])
-    runner.start_jobs(cfg, guard)
-    assert starts[0].get("guarantee") == "team"
-    assert starts[0]["state"] == "running"
-    assert json.loads((runner.q / "t.json").read_text()).get("guarantee") == "team"
-
-
-def test_running_team_gets_no_second_guaranteed_start(setup_runner):
-    running = full_moot()[:7] + [job("tr", "team-tessera", state="running")]
-    runner, cfg, guard, _ = setup_runner(running + [job("tq", "team-tessera")])
-    runner.start_jobs(cfg, guard)
-    assert runner.jobs["tq"]["state"] == "queued"
-
-
-def test_idle_team_reserves_nothing_from_shared_pool(setup_runner):
-    runner, cfg, guard, _ = setup_runner([job("m" + str(i), submitted=i) for i in range(10)])
-    runner.start_jobs(cfg, guard)
-    assert sum(j["state"] == "running" for j in runner.jobs.values()) == 8
-
-
-@pytest.mark.parametrize("fields", [{"warm_lock": "held"}, {"cost": None}])
-def test_warm_held_or_unpriced_team_job_does_not_start(setup_runner, fields):
-    runner, cfg, guard, _ = setup_runner([job("t", "team-tessera", **fields)])
-    runner.start_jobs(cfg, guard)
-    assert runner.jobs["t"]["state"] == "queued"
-
-
-def test_port_busy_team_job_does_not_start(setup_runner):
-    same = {"worktree": "/tmp/test-worktree", "key": "one pkg/rust/x"}
-    runner, cfg, guard, _ = setup_runner([job("m", state="running", **same), job("t", "team-tessera", **same)])
-    runner.start_jobs(cfg, guard)
-    assert runner.jobs["t"]["state"] == "queued"
-
-
-def test_swap_held_team_job_does_not_start(setup_runner, buildq):
-    runner, cfg, _, _ = setup_runner([job("t", "team-tessera")])
-    runner.start_jobs(cfg, buildq.Guard(swap=0.95, swap_max=0.9))
-    assert runner.jobs["t"]["state"] == "queued"
-
-
-def test_worktree_fallback_gets_team_start_over_budget(setup_runner):
-    waiting = job("t", team=None, worktree="/tmp/x/team-tessera/wo/a")
-    del waiting["team"]
-    runner, cfg, guard, _ = setup_runner(full_moot() + [waiting])
-    runner.start_jobs(cfg, guard)
-    assert runner.jobs["t"]["state"] == "running"
-    assert json.loads((runner.q / "t.json").read_text())["guarantee"] == "team"
-
-
-def test_worktree_fallback_with_running_team_gets_no_guarantee(setup_runner):
-    running = job("tr", team=None, state="running", worktree="/tmp/x/team-tessera/wo/a")
-    waiting = job("tq", team=None, worktree="/tmp/x/team-tessera/wo/b")
-    del running["team"], waiting["team"]
-    runner, cfg, guard, _ = setup_runner(full_moot()[:7] + [running, waiting])
-    runner.start_jobs(cfg, guard)
-    assert runner.jobs["tq"]["state"] == "queued"
-
-
-def test_two_teams_start_in_choice_submission_order(setup_runner):
-    runner, cfg, guard, starts = setup_runner(full_moot() + [job("late", "team-b", submitted=9),
-                                                           job("early", "team-a", submitted=2)])
-    runner.start_jobs(cfg, guard)
-    assert [j["ticket"] for j in starts] == ["early", "late"]
-    assert [j.get("guarantee") for j in starts] == ["team", "team"]
-
-
-def test_team_guarantee_precedes_class_guarantee(setup_runner):
-    runner, cfg, guard, starts = setup_runner(full_moot() + [job("land", None, **{"class": "land"}),
-                                                           job("team", "team-a", submitted=9)])
-    runner.start_jobs(cfg, guard)
-    assert [j["ticket"] for j in starts] == ["team", "land"]
-    assert starts[0].get("guarantee") == "team"
-    assert "guarantee" not in starts[1]
-
-
-def test_team_guarantee_ignores_class_ceiling(setup_runner):
-    jobs = [job("p1", "team-moot", "running", **{"class": "post"}),
-            job("p2", "team-moot", "running", **{"class": "post"}),
-            job("t", "team-tessera", **{"class": "post"})]
-    runner, cfg, guard, _ = setup_runner(jobs)
-    runner.start_jobs(cfg, guard)
-    assert runner.jobs["t"]["state"] == "running"
-    assert runner.jobs["t"].get("guarantee") == "team"
-
-
-def test_class_loop_start_has_no_guarantee_key(setup_runner):
-    runner, cfg, guard, _ = setup_runner([job("m", state="running"), job("next")])
-    runner.start_jobs(cfg, guard)
-    assert runner.jobs["next"]["state"] == "running"
-    assert "guarantee" not in json.loads((runner.q / "next.json").read_text())
+    assert [(s["ticket"], s.get("guarantee")) for s in starts] == expected
+    assert all(s["state"] == "running" for s in starts)
+    started = dict(expected)
+    for ticket in queued:
+        assert runner.jobs[ticket]["state"] == ("running" if ticket in started else "queued"), ticket
+    for ticket, guarantee in started.items():
+        assert json.loads((runner.q / f"{ticket}.json").read_text()).get("guarantee") == guarantee, ticket
 
 
 def test_heartbeat_contains_literal_team_counts_and_existing_fields(setup_runner):
@@ -170,8 +108,8 @@ def test_heartbeat_contains_literal_team_counts_and_existing_fields(setup_runner
     runner.write_heartbeat(cfg, guard, list(runner.jobs.values()))
     beat = json.loads((runner.q.parent / "queue-runner.json").read_text())
     assert beat.get("teams") == {"moot": {"running": 1, "waiting": 1},
-                             "tessera": {"running": 0, "waiting": 1},
-                             "-": {"running": 0, "waiting": 1}}
+                                 "tessera": {"running": 0, "waiting": 1},
+                                 "-": {"running": 0, "waiting": 1}}
     assert beat["pid"] == os.getpid()
     assert isinstance(beat["beat"], (int, float))
     assert {k: beat[k] for k in ("budget", "used", "swap", "swap_max", "swap_hold")} == {
