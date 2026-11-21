@@ -2,15 +2,15 @@
 tool trace, turns sparkline and turns left, the new palette words, and the `~` tags render(motion=True) puts on
 animated segments (plan deck-motion, "The contract between units (tags)" and Unit 2).
 
-Fixtures come from test_deck; nothing here reads a file, a team or a terminal.
+Fixtures come from deck_support; nothing here reads a file, a team or a terminal.
 """
 import copy
 import re
 import unittest
 from unittest.mock import patch
 
-from test_deck import (NOW, RenderCase, a_session, a_team, colour_at, colour_of, find_box, render_snapshot,
-                       row_text, stress_snapshot)
+from deck_support import (NOW, RenderCase, a_session, a_team, colour_at, colour_of, find_box, render_snapshot,
+                          row_text, stress_snapshot)
 
 SPARK = "▁▂▃▄▅▆▇█"
 WIDTHS = (60, 80, 120, 200)

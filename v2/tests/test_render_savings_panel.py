@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from test_deck import find_box, render_snapshot, row_text
+from deck_support import find_box, render_snapshot, row_text
 from codeteam2.deck import render
 
 

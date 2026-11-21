@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import test_deck  # noqa: E402
-from test_deck import NOW, ReadOnlyHerdr, silent_lane_fixture, write_jsonl  # noqa: E402
+import deck_support  # noqa: E402
+from deck_support import NOW, ReadOnlyHerdr, silent_lane_fixture, write_jsonl  # noqa: E402
 
 BOUNDARY = {"type": "system", "subtype": "compact_boundary"}
 NEW_ROW_KEYS = {"turns", "turns_left"}
@@ -217,10 +217,10 @@ VOLATILE = {"cwd", "transcript_mtime", "recent"}
 
 
 class SessionRowExistingKeysTests(unittest.TestCase):
-    """Check Orc-Tessa's expected fields and the trace, turns and turns-left fields in IntegrationTests' fixture."""
+    """Check Orc-Tessa's expected fields and the trace, turns and turns-left fields in CollectEndToEndCase's fixture."""
 
     def setUp(self):
-        fixture = test_deck.IntegrationTests("test_snapshot_is_json_and_lists_the_codeteam2_team_with_its_sessions")
+        fixture = deck_support.CollectEndToEndCase()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
         self.orc = fixture._session(fixture._team("tessa"), "Orc-Tessa")
@@ -260,7 +260,7 @@ class SessionRowTurnsTests(unittest.TestCase):
         write_jsonl(self.transcript, records)
         cwd = self.root / "team-tessa" / "workcrews" / "a" / "tessa-exchange-a"
         write_jsonl(self.folders["metrics_dir"] / f"{cwd.name}.jsonl", [{
-            "ts": test_deck.iso(NOW - 60), "session_id": "sid-a", "cwd": str(cwd),
+            "ts": deck_support.iso(NOW - 60), "session_id": "sid-a", "cwd": str(cwd),
             "raw": {"session_id": "sid-a", "context_window": {"used_percentage": 10.0,
                                                               "context_window_size": window}}}])
         herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
@@ -311,7 +311,7 @@ class IncrementalTurnWindowTests(unittest.TestCase):
                 return info
 
             def append(records):
-                test_deck.append_text(path, "".join(json.dumps(record) + "\n" for record in records))
+                deck_support.append_text(path, "".join(json.dumps(record) + "\n" for record in records))
 
             def filler(n):
                 return {"type": "system", "subtype": "turn_duration", "pad": "x" * n}
@@ -375,7 +375,7 @@ class TeamMessageTargetTests(unittest.TestCase):
         self.path = root / "team-tessa" / "team" / "v2" / "messages.db"
         store = Store(self.path)
         self.addCleanup(store.db.close)
-        ids = test_deck.seed_messages(store)
+        ids = deck_support.seed_messages(store)
         store.db.execute("UPDATE messages SET recipient=? WHERE id=?", ("all", ids["broadcast"]))
         self.expected = []
         for name in ("broadcast", "direct", "queued", "held", "old"):

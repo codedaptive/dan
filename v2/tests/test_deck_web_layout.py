@@ -5,7 +5,8 @@ import re
 
 import pytest
 
-from test_deck_web_page import BASE_UI, Elements, call_js, classes, integration_only, needs_node, snapshot
+from conftest import integration_only
+from deck_support import BASE_UI, Elements, call_js, classes, needs_node, snapshot
 
 
 def has_token(text, fact):

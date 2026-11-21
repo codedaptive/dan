@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_deck_web_page import BASE_UI, Elements, call_js, classes, integration_only, needs_node
+from conftest import integration_only
+from deck_support import BASE_UI, Elements, call_js, classes, needs_node
 
 THREE = [
     {"id": "1", "subject": "First", "status": "completed"},

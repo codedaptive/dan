@@ -1,53 +1,27 @@
 """The deck's browser page (v2/codeteam2/deck/web): its ES modules run under node, and the real web folder served
 by build_server. Every case needs node or a socket, so every class is integration (rule 11) and skips without
 node. Expected facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen of the same
-fixture (test_deck.render_snapshot) at 120 columns."""
+fixture (deck_support.render_snapshot) at 120 columns."""
 import http.client
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
-from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 
 from conftest import integration_only
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import test_deck  # noqa: E402
+from deck_support import (BASE_UI, JS, NODE, WEB, Elements, call_js, classes, needs_node,  # noqa: E402
+                          render_agent, render_snapshot, snapshot)
 
-WEB = Path(__file__).resolve().parent.parent / "codeteam2" / "deck" / "web"
-JS = WEB / "js"
-NODE = shutil.which("node")
-needs_node = unittest.skipUnless(NODE, "node is not installed")
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
 TERMINAL_GLYPHS = "╭╮╰╯│─▰▱▮▯█▁▂▃▄▅▆▇▏▎▍▌▋▊▉"
-BASE_UI = {"cursor": 0, "expanded": [], "allAgents": False, "teamAgents": False, "teamFilter": None, "flash": [],
-           "motion": False}
-
-
-def call_js(module, export, *args):
-    """export(*args) from web/js/<module>, run by node with the arguments passed as JSON on stdin; its JSON result."""
-    script = (f"import {{ {export} }} from {json.dumps((JS / module).as_uri())};\n"
-              "let input = '';\n"
-              "process.stdin.setEncoding('utf8');\n"
-              "process.stdin.on('data', (chunk) => { input += chunk; });\n"
-              f"process.stdin.on('end', () => {{ process.stdout.write(JSON.stringify({export}(...JSON.parse(input)))); }});\n")
-    done = subprocess.run([NODE, "--input-type=module", "-e", script], input=json.dumps(list(args)),
-                          capture_output=True, text=True, timeout=60)
-    if done.returncode:
-        raise AssertionError(f"node failed on {module}.{export}:\n{done.stderr}")
-    return json.loads(done.stdout)
-
-
-def snapshot():
-    """The golden fixture as the page receives it: through JSON, as /snapshot.json serves it."""
-    return json.loads(json.dumps(test_deck.render_snapshot()))
 
 
 @integration_only
@@ -61,48 +35,6 @@ class ModuleTests(unittest.TestCase):
             with self.subTest(path.name):
                 done = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True, timeout=60)
                 self.assertEqual(done.returncode, 0, done.stderr)
-
-
-class Elements(HTMLParser):
-    """Every element of a markup string as {tag, attrs, start, markup, text}; text has each tag as a space,
-    entities unescaped and whitespace collapsed."""
-    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
-
-    def __init__(self, markup):
-        super().__init__(convert_charrefs=True)
-        self.markup, self.found, self.open = markup, [], []
-        self.lines = [0] + [i + 1 for i, c in enumerate(markup) if c == "\n"]
-        self.feed(markup)
-        self.close()
-
-    def _at(self):
-        line, col = self.getpos()
-        return self.lines[line - 1] + col
-
-    def handle_starttag(self, tag, attrs):
-        for el in self.open:
-            el["text"].append(" ")
-        if tag not in self.VOID:
-            self.open.append({"tag": tag, "attrs": dict(attrs), "start": self._at(), "text": []})
-
-    def handle_endtag(self, tag):
-        while self.open:
-            el = self.open.pop()
-            el["markup"] = self.markup[el["start"]:self._at() + len(f"</{tag}>")]
-            el["text"] = " ".join("".join(el["text"]).split())
-            self.found.append(el)
-            if el["tag"] == tag:
-                break
-        for el in self.open:
-            el["text"].append(" ")
-
-    def handle_data(self, data):
-        for el in self.open:
-            el["text"].append(data)
-
-
-def classes(el):
-    return (el["attrs"].get("class") or "").split()
 
 
 class DeckCase(unittest.TestCase):
@@ -246,7 +178,7 @@ class RenderDeckTests(DeckCase):
     def test_team_agents_show_the_cursor_teams_subagents_and_all_agents_every_teams(self):
         snap = snapshot()
         kong = next(s for t in snap["teams"] if t["name"] == "beta" for s in t["sessions"])
-        kong["agents"] = [test_deck.render_agent("k1", description="guard the review", finished=True)]
+        kong["agents"] = [render_agent("k1", description="guard the review", finished=True)]
         _, els = self.render(snap, teamAgents=True)
         team = self.panel(els, "agents")
         self.assertFacts(team, "1 running", "2 total", "team alpha", "baseline tests", "port the parser", "Coord-a")
@@ -438,7 +370,7 @@ class VisibleTests(unittest.TestCase):
 
 class FakeCollector:
     def latest(self, now=None):
-        return test_deck.render_snapshot(), []
+        return render_snapshot(), []
 
     def disk_now(self):
         raise AssertionError("the page test never presses disk-now")

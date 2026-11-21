@@ -21,8 +21,8 @@ V2 = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(V2))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
-from test_deck import (FakeDeckHerdr, NOW, queue_class, render_agent, render_job,  # noqa: E402
-                       render_messages, render_queue, render_session, render_snapshot)
+from deck_support import (FakeDeckHerdr, NOW, queue_class, render_agent, render_job,  # noqa: E402
+                          render_messages, render_queue, render_session, render_snapshot)
 
 PULSE_SHADES = {"green", "pulse2", "pulse3"}
 CTX_KEY = "row:alpha/a:ctx"

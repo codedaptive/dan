@@ -1,7 +1,8 @@
 """Focus box detail layout at wide and narrow column widths."""
 import pytest
 
-from test_deck_web_page import Elements, call_js, classes, integration_only, needs_node
+from conftest import integration_only
+from deck_support import Elements, call_js, classes, needs_node
 
 
 SESSION = {

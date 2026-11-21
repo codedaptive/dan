@@ -4,7 +4,8 @@ import random
 import subprocess
 import unittest
 
-from test_deck_web_page import BASE_UI, JS, NODE, call_js, integration_only, needs_node, snapshot
+from conftest import integration_only
+from deck_support import BASE_UI, JS, NODE, call_js, needs_node, snapshot
 
 
 @integration_only

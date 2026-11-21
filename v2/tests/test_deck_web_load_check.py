@@ -3,7 +3,7 @@ import json
 import subprocess
 
 from conftest import integration_only
-from test_deck_web_page import Elements, JS, NODE, WEB, needs_node
+from deck_support import Elements, JS, NODE, WEB, needs_node
 
 
 MESSAGE = ("codeteam deck: the page's code did not load (a file is missing or stale); "

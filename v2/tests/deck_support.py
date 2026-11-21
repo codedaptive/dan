@@ -1,0 +1,642 @@
+"""The deck tests' shared setup (one file for every v2/tests deck test): the fixed clock, the fixture writers
+(jsonl, manifests, messages, queue jobs), the fixture snapshots and session rows render and the page draw, the fake
+herdrs, the screen readers (rows, boxes, colours), RenderCase, the collect() end-to-end fixture, and the page helpers
+that run web/js under node. It holds no tests. Kept as one file past the 150-line limit because it is the one setup
+file the small-files rule gives the deck tests' folder.
+"""
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2.herdr import Herdr  # noqa: E402
+
+
+# 15:00 local on 2026-11-02. "Today" in the messages fixture starts at local midnight.
+NOW = dt.datetime(2026, 11, 2, 15, 0).astimezone().timestamp()
+MIN = 60
+HOUR = 3600
+
+
+RUNNER_KEYS = {"state", "pid", "beat_age_s", "budget", "used", "load", "load_max", "swap", "swap_max", "load_hold",
+               "swap_hold"}
+
+
+def iso(ts):
+    return dt.datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds")
+
+
+def write_jsonl(path, rows):
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def job(ticket, cls="full", state="queued", **fields):
+    """A job file's contents: the runner's JSON fields, times in epoch seconds."""
+    return {"ticket": ticket, "class": cls, "state": state, **fields}
+
+
+def queue_class(queue, name):
+    """The class row named name in a queue dict (builds["queue"] or read_queue's result)."""
+    return next(c for c in queue["classes"] if c["class"] == name)
+
+
+def seed_messages(store):
+    """Mail around NOW, in creation order (= id order = time order): one from yesterday, a held and a queued
+    message, two delivered today (one a broadcast to ALL, one with a long body), and a runtime command that
+    no count may include."""
+    from codeteam2.store import RUNTIME
+
+    def put(ts, sender, recipient, target, state="delivered", delivered=None, body="a note"):
+        mid = store.add("general", sender, "REQUEST", recipient, target, body)
+        store.db.execute("UPDATE messages SET ts=?, state=?, delivered_at=? WHERE id=?",
+                         (iso(ts), state, iso(delivered) if delivered else None, mid))
+        return mid
+
+    ids = {
+        "old": put(NOW - 29 * HOUR, "Old", "Coord-a", "a", delivered=NOW - 29 * HOUR),
+        "held": put(NOW - 150 * MIN, "Orc", "Coord-b", "b", state="held"),
+        "queued": put(NOW - 110 * MIN, "Orc", "Coord-a", "a", state="queued"),
+        "direct": put(NOW - 45 * MIN, "Coord-a", "Orc", "orc", delivered=NOW - 44 * MIN,
+                      body="line one\n\n   line   two " + "x" * 200),
+        "broadcast": put(NOW - 30 * MIN, "Kong", "ALL", "orc", delivered=NOW - 29 * MIN),
+    }
+    ids["runtime"] = store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", "/compact")
+    store.db.execute("UPDATE messages SET ts=?, state='queued' WHERE id=?", (iso(NOW - 5 * MIN), ids["runtime"]))
+    return ids
+
+
+def render_session(team, key, name, role, status="working", since=NOW - 600, flags=None, held=0, agents=(),
+                   **fields):
+    """A session as collect and model give it. `fields` replace whole top-level keys."""
+    base = {"between_turns": False, "blocked": False, "blocked_for_s": None, "held": False, "typing": False,
+            "api_error": False, "waiting_on_finished_child": False}
+    return {"team": team, "key": key, "name": name, "role": role, "agent": f"{team}-{key}",
+            "cwd": f"/t/{team}/{key}", "sid": f"sid-{key}", "model": "claude-opus-5-5", "effort": "high",
+            "herdr": {"status": status, "since": since}, "transcript_state": "in-turn",
+            "transcript_mtime": NOW - 30,
+            "context": {"used_pct": 42.0, "window": 1000000, "compactions": 2, "compactions_partial": False},
+            "cache": {"warm": True, "expires_in_s": 1200, "hit_ratio": 0.9},
+            "cost": {"session_usd": 3.2, "seat_today_usd": 10.1, "seat_today_partial": False},
+            "mail": {"waiting": held, "held": held, "delivered_today": 4,
+                     "oldest_waiting_s": 300 if held else None},
+            "draft_since": None, "api_error": None, "idle_exit_in_s": None,
+            "recent": {"tools": [{"name": "Bash", "summary": "pytest -q"}], "messages": []},
+            "agents": list(agents), "flags": {**base, **(flags or {})}, **fields}
+
+
+def render_agent(agent_id="a1", **fields):
+    return {"id": agent_id, "type": "coder",
+            "description": "port the parser to the new store API, then fix the three failing tests in the lane",
+            "depth": 2, "parent": None, "finished": False, "worktree": "/t/alpha/wt", "started": NOW - 900,
+            "last_write": NOW - 40, "last_state": "in-turn", "tokens": 12345,
+            "flags": {"stalled": False, "waiting_on_finished_child": False, "orphan": False}, **fields}
+
+
+def render_messages():
+    """alpha's messages: two in the log, one from a session of the team (Orc-Alpha, an orc) and one from a sender
+    that is not a session of the team."""
+    return {"hourly": [i % 5 for i in range(24)], "last_hour": 7,
+            "top_senders": [["Orc-Alpha", 5], ["Coord-a", 3]], "top_recipients": [["Coord-a", 4]],
+            "broadcasts_today": 1, "queued": 2, "held": 2, "delivered_today": 9,
+            "last": [{"id": 9, "ts": NOW - 60, "sender": "Orc-Alpha", "kind": "REQUEST", "recipient": "Coord-a",
+                      "text": "check the dialog on the screen now"},
+                     {"id": 8, "ts": NOW - 120, "sender": "Stranger", "kind": "NOTE", "recipient": "all",
+                      "text": "a broadcast"}],
+            "by_target": {"a": {"waiting": 2, "held": 2, "delivered_today": 4, "oldest_waiting_ts": iso(NOW - 600)}},
+            "max_id": 40}
+
+
+def render_job(ticket, cls, state, **fields):
+    """A job as read_queue gives it: the whitelisted fields, times in epoch seconds, kind run and no position or hold
+    unless the fields say so. A queued job carries position and waiting_s, a running one running_s and pid_alive; the
+    panel reads those, not the file."""
+    return {"ticket": ticket, "class": cls, "state": state, "kind": "run", "team": "alpha", "session": "Coord-b",
+            "worktree": f"/t/alpha/{ticket}", "submitted": NOW - 900, "started": None, "finished": None, "pid": None,
+            "cost": None, "estimated_start": None, "position": None, "hold": None, **fields}
+
+
+def render_class(name, ceiling, running=(), queued=(), n=0, median_s=None, max_s=None, broken=0, guaranteed=1,
+                 window_h=24):
+    """A class as read_queue gives it. held counts the queued jobs by their hold, as read_queue does."""
+    held = {hold: sum(1 for job in queued if job["hold"] == hold) for hold in ("warm", "load", "swap")}
+    return {"class": name, "guaranteed": guaranteed, "ceiling": ceiling, "running": list(running),
+            "queued": list(queued), "waits": {"n": n, "median_s": median_s, "max_s": max_s, "window_h": window_h},
+            "broken": broken, "held": held}
+
+
+def render_runner(**fields):
+    """A runner as read_runner gives it: live, with the budget in use, load and swap and the holds the runner reports.
+    The box prints no load reading and shows a last-beat age for a stale runner."""
+    return {"state": "live", "pid": 111, "beat_age_s": 5, "budget": 6, "used": 3.0, "load": 12.34, "load_max": 36,
+            "swap": 0.5, "swap_max": 0.9, "load_hold": True, "swap_hold": True, **fields}
+
+
+def render_queue():
+    """builds["queue"] in read_queue's shape, with a live runner. full runs a job and has three waits in 24 h; post is
+    idle; pre has a broken job and no waits; dev has a ceiling of 0 and runs a slot job (pid gone) and a run whose cost
+    is not known. It queues three: a slot held for the warm, one with no estimated start, one with no position. One
+    unreadable file."""
+    running_full = render_job("f-run", "full", "running", kind="run", team="alpha", session="Coord-a",
+                              started=NOW - 600, pid=4242, cost=4.0, running_s=600, pid_alive=True)
+    running_slot = render_job("d-run", "dev", "running", kind="slot", started=NOW - 60, pid=9999, cost=1.0,
+                              running_s=60, pid_alive=False)
+    running_dev = render_job("d-run2", "dev", "running", session="Coord-c", started=NOW - 300, pid=5555,
+                             running_s=300, pid_alive=True)
+    queued_1 = render_job("d-q1", "dev", "queued", kind="slot", submitted=NOW - 200, estimated_start=NOW + 1800,
+                          position=1, waiting_s=200, hold="warm")
+    queued_2 = render_job("d-q2", "dev", "queued", session="Orc-Alpha", submitted=NOW - 100, position=2, waiting_s=100)
+    queued_3 = render_job("d-q3", "dev", "queued", session="Coord-c", submitted=NOW - 50, waiting_s=50)
+    return {"state": "ok", "unknown": 1, "runner": render_runner(),
+            "classes": [render_class("full", 1, [running_full], n=3, median_s=120.0, max_s=600.0),
+                        render_class("post", 2),
+                        render_class("pre", 2, broken=1),
+                        render_class("dev", 0, [running_slot, running_dev], [queued_1, queued_2, queued_3])]}
+
+
+def row_text(row):
+    return "".join(text for text, _ in row)
+
+
+def has(colour, word):
+    """A colour is None or space-separated words (a palette word and/or bold): membership, never equality."""
+    return word in (colour or "").split()
+
+
+def colour_at(row, col):
+    """The colour of the segment under column `col`."""
+    for text, colour in row:
+        if col < len(text):
+            return colour
+        col -= len(text)
+    raise AssertionError(f"column past the end of {row_text(row)!r}")
+
+
+def colour_of(row, needle, start=0):
+    """The colour under the first character of `needle`, searched from column `start`."""
+    col = row_text(row).find(needle, start)
+    if col < 0:
+        raise AssertionError(f"{needle!r} not in {row_text(row)[start:]!r}")
+    return colour_at(row, col)
+
+
+def find_box(texts, title):
+    """(row, left corner column, right corner column) of the first box whose top border carries `title`."""
+    for y, line in enumerate(texts):
+        at = line.find(title)
+        while at >= 0:
+            x0 = line.rfind("╭", 0, at)
+            if x0 >= 0 and set(line[x0 + 1:at]) <= {"─", " "}:
+                return y, x0, line.index("╮", at)
+            at = line.find(title, at + 1)
+    raise AssertionError(f"no box titled {title!r} in:\n" + "\n".join(texts))
+
+
+def render_snapshot():
+    """Three teams. alpha is up: Orc-Alpha (orc) between turns; Coord-a (lane) blocked 3m with held mail, context
+    85% and two subagents; Coord-b (lane, Sonnet, max effort, cold cache) idle, typing, with an api error and an idle
+    exit. beta is down with one session (Kong, guard) whose fields are unknown; its messages, disk and free space are
+    None (failed sources). gamma is HALTED with no sessions, mail waiting and the largest disk. Two alerts."""
+    alpha = {"name": "alpha", "manifest": "/m/alpha.toml", "home": "/t/alpha/team", "root": "/t/alpha",
+             "state": "up", "heartbeat_age_s": 5, "cap": 2, "running": 3, "lanes_running": 1, "mail_waiting": 2,
+             "msgs_last_hour": 7, "free_gb": 300.0, "messages": render_messages(),
+             "disk": {"size_gb": 80.0,
+                      "worktrees": [{"path": "/t/alpha/wt", "size_gb": 40.0, "parts": {"cargo-target": 12.0}},
+                                    {"path": "/t/alpha/wt2", "size_gb": 6.0, "parts": {"target": 2.0}}]},
+             "sessions": [
+                 render_session("alpha", "orc", "Orc-Alpha", "orc", flags={"between_turns": True},
+                                recent={"tools": [{"name": "Read", "summary": "render.py"}],
+                                        "messages": [{"dir": "out", "ts": NOW - 120, "peer": "Coord-a",
+                                                      "kind": "REQUEST", "text": "look again"}]}),
+                 render_session("alpha", "a", "Coord-a", "lane", status="blocked", since=NOW - 400, held=2,
+                                flags={"blocked": True, "blocked_for_s": 180, "held": True},
+                                agents=[render_agent(),
+                                        render_agent("a2", type="tester", description="baseline tests", depth=1,
+                                                     finished=True, started=NOW - 1200, last_write=NOW - 1000,
+                                                     tokens=500)],
+                                context={"used_pct": 85.0, "window": 1000000, "compactions": 2,
+                                         "compactions_partial": False}),
+                 render_session("alpha", "b", "Coord-b", "lane", status="idle", since=NOW - 60,
+                                flags={"typing": True, "api_error": True},
+                                model="claude-sonnet-4-6", effort="max",
+                                cache={"warm": False, "expires_in_s": None, "hit_ratio": None},
+                                cost={"session_usd": 3.2, "seat_today_usd": 10.1, "seat_today_partial": True},
+                                context={"used_pct": 60.0, "window": 1000000, "compactions": 2,
+                                         "compactions_partial": True},
+                                draft_since=NOW - 20, api_error="overloaded", idle_exit_in_s=18000,
+                                recent={"tools": [], "messages": []})]}
+    beta = {"name": "beta", "manifest": "/m/beta.toml", "home": "/t/beta/team", "root": "/t/beta", "state": "down",
+            "heartbeat_age_s": None, "cap": None, "running": 0, "lanes_running": 0, "mail_waiting": None,
+            "msgs_last_hour": None, "free_gb": None, "messages": None, "disk": None,
+            "sessions": [render_session("beta", "kong", "Kong", "guard", status="?", since=None, model=None,
+                                        effort=None, context=None,
+                                        cost={"session_usd": None, "seat_today_usd": None,
+                                              "seat_today_partial": False})]}
+    gamma = {"name": "gamma", "manifest": "/m/gamma.toml", "home": "/t/gamma/team", "root": "/t/gamma",
+             "state": "HALTED", "heartbeat_age_s": 8040, "cap": 3, "running": 0, "lanes_running": 0,
+             "mail_waiting": 3, "msgs_last_hour": 0, "free_gb": 300.0, "messages": None,
+             "disk": {"size_gb": 95.0, "worktrees": []}, "sessions": []}
+    builds = {"queue": render_queue(),
+              "warms": [{"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}],
+              "largest": [{"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}], "procs": {}}
+    alerts = [{"key": "build_output:alpha:/t/alpha/wt", "kind": "build_output", "team": "alpha", "session": None,
+               "text": "/t/alpha/wt build output 12.0 GB", "since": NOW - 60},
+              {"key": "blocked:alpha:Coord-a", "kind": "blocked", "team": "alpha", "session": "Coord-a",
+               "text": "Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now",
+               "since": NOW - 180}]
+    return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0},
+            "teams": [alpha, beta, gamma], "builds": builds, "disk_at": NOW - 600, "alerts": alerts}
+
+
+# The space budget's worst case (plan, Rework 2): names at their caps, 3-digit counts, `23h59m` durations.
+STRESS_TEAM, STRESS_TEAM2 = "stress-team-name", "second-team-long"
+STRESS_HALTED, STRESS_DOWN = "halted-team-name", "down-team-name-x"
+DAY_S = 86340
+
+
+# Sizes in no BUILD_PARTS order, so largest-first is visible; together they cannot fit a 49-cell body.
+STRESS_PARTS = {"cargo-target": 12.1, "target": 98.7, ".build": 3.4, "node_modules": 123.4, ".codegraph": 45.6,
+                "scratchpad": 10.5}
+STRESS_HOLDS = ("warm", "load", "swap", None)
+
+
+def stress_name(n, kind="Lane"):
+    return f"{kind}{n:02d}-session-names"
+
+
+def stress_session(n):
+    name, mail = stress_name(n), {"waiting": 0, "held": 0, "delivered_today": 123, "oldest_waiting_s": None}
+    fields = {"since": NOW - DAY_S, "cost": {"session_usd": 123.45, "seat_today_usd": 123.45,
+                                             "seat_today_partial": True},
+              "context": {"used_pct": 100.0, "window": 1000000, "compactions": 123, "compactions_partial": True}}
+    if n == 1:
+        flags = {"waiting_on_finished_child": True, "blocked": True, "blocked_for_s": DAY_S, "held": True,
+                 "typing": True, "api_error": True}
+        mail = {"waiting": 123, "held": 123, "delivered_today": 123, "oldest_waiting_s": DAY_S}
+        tools = [{"name": f"Tool{i}", "summary": f"summary of the tool call number {i}"} for i in range(5)]
+        msgs = [{"dir": "in" if i % 2 else "out", "ts": NOW - 60 * i, "peer": stress_name(2), "kind": "REQUEST",
+                 "text": f"message number {i} of the detail"} for i in range(5)]
+        fields.update(status="blocked", role="designer", effort="xhigh", draft_since=NOW - 20, api_error="overloaded",
+                      idle_exit_in_s=DAY_S, recent={"tools": tools, "messages": msgs})
+    elif n == 2:
+        flags = {"blocked": True, "blocked_for_s": DAY_S}
+        fields["status"] = "blocked"
+    elif n == 3:
+        flags = {"held": True}
+        mail = {"waiting": 123, "held": 123, "delivered_today": 123, "oldest_waiting_s": DAY_S}
+    elif n == 4:
+        flags = {"typing": True}
+        fields["draft_since"] = NOW - 20
+    elif n == 5:
+        flags = {"api_error": True}
+        fields.update(status="idle", api_error="overloaded")
+    elif n == 6:
+        flags = {}
+        mail = {"waiting": 123, "held": 0, "delivered_today": 123, "oldest_waiting_s": DAY_S}
+    else:
+        flags = {}
+        fields.update(status="idle", idle_exit_in_s=DAY_S)
+    role = fields.pop("role", "lane")
+    return render_session(STRESS_TEAM, f"s{n}", name, role, flags=flags, mail=mail, **fields)
+
+
+def stress_snapshot():
+    """The worst case the screen must survive: stress-team-name (up, loop 23h59m) with one session per badge
+    (Lane01 has every flag, held mail, and 5 tools and 5 messages of detail), second-team-long (up) with 20 sessions
+    to scroll, two teams not up with 3-digit mail; every BUILD_PARTS on a worktree; a running job whose pid is gone,
+    12 queued jobs at 2-digit positions with holds, waits of 123 at 23h59m; 123 alerts and 123 source errors."""
+    messages = {"hourly": [i % 7 for i in range(24)], "last_hour": 123,
+                "top_senders": [[stress_name(i), 123] for i in range(1, 6)],
+                "top_recipients": [[stress_name(i), 123] for i in range(1, 6)],
+                "broadcasts_today": 123, "queued": 123, "held": 123, "delivered_today": 123, "max_id": 999,
+                "last": [{"id": 900 + i, "ts": NOW - 60 * i, "sender": stress_name(i % 7 + 1),
+                          "kind": "REQUEST", "recipient": stress_name((i + 1) % 7 + 1),
+                          "text": "a message long enough to need cutting in any box of the deck"} for i in range(10)],
+                "by_target": {}}
+    worktree = "/t/stress/worktree-with-a-very-long-name"
+    stress = {"name": STRESS_TEAM, "manifest": "/m/s.toml", "home": "/t/stress/team", "root": "/t/stress",
+              "state": "up", "heartbeat_age_s": DAY_S, "cap": 123, "running": 7, "lanes_running": 12,
+              "mail_waiting": 123, "msgs_last_hour": 123, "free_gb": 300.0, "messages": messages,
+              "disk": {"size_gb": 456.7,
+                       "worktrees": [{"path": worktree, "size_gb": 234.5, "parts": dict(STRESS_PARTS)},
+                                     {"path": "/t/stress/second-worktree-long-name", "size_gb": 6.0,
+                                      "parts": {"target": 2.0}}]},
+              "sessions": [stress_session(n) for n in range(1, 8)]}
+    second = {"name": STRESS_TEAM2, "manifest": "/m/s2.toml", "home": "/t/second/team", "root": "/t/second",
+              "state": "up", "heartbeat_age_s": 5, "cap": 4, "running": 20, "lanes_running": 2, "mail_waiting": 0,
+              "msgs_last_hour": 3, "free_gb": 300.0, "messages": render_messages(), "disk": None,
+              "sessions": [render_session(STRESS_TEAM2, f"c{n}", stress_name(n, "Crew"), "lane")
+                           for n in range(1, 21)]}
+    halted = {"name": STRESS_HALTED, "manifest": "/m/h.toml", "home": "/t/h/team", "root": "/t/h",
+              "state": "HALTED", "heartbeat_age_s": DAY_S, "cap": 3, "running": 0, "lanes_running": 0,
+              "mail_waiting": 123, "msgs_last_hour": 0, "free_gb": 300.0, "messages": None,
+              "disk": {"size_gb": 789.0, "worktrees": []}, "sessions": []}
+    down = {"name": STRESS_DOWN, "manifest": "/m/d.toml", "home": "/t/d/team", "root": "/t/d", "state": "down",
+            "heartbeat_age_s": None, "cap": None, "running": 0, "lanes_running": 0, "mail_waiting": 456,
+            "msgs_last_hour": None, "free_gb": None, "messages": None, "disk": None, "sessions": []}
+    gone = render_job("r-gone", "full", "running", kind="slot", team=STRESS_TEAM, session=stress_name(1),
+                      worktree=worktree, started=NOW - DAY_S, pid=4242, cost=123.4, running_s=DAY_S,
+                      pid_alive=False)
+    alive = render_job("r-alive", "dev", "running", team=STRESS_TEAM, session=stress_name(2), worktree=worktree,
+                       started=NOW - 600, pid=5555, cost=12.3, running_s=600, pid_alive=True)
+    queued = [render_job(f"q{n}", "dev", "queued", team=STRESS_TEAM, session=stress_name(n % 7 + 1),
+                         worktree=worktree, estimated_start=NOW + 1800, position=n, waiting_s=DAY_S,
+                         hold=STRESS_HOLDS[n % 4]) for n in range(10, 22)]
+    queue = {"state": "ok", "unknown": 123, "runner": render_runner(),
+             "classes": [render_class("full", 1, [gone], n=123, median_s=DAY_S, max_s=DAY_S),
+                         render_class("post", 2), render_class("pre", 2, broken=123),
+                         render_class("dev", 0, [alive], queued)]}
+    builds = {"queue": queue, "warms": [{"state": "held", "worktree": worktree, "elapsed_s": DAY_S}],
+              "largest": [{"path": worktree, "part": "node_modules", "size_gb": 111.1}], "procs": {}}
+    alerts = [{"key": f"held:{STRESS_TEAM}:{n}", "kind": "held", "team": STRESS_TEAM, "session": stress_name(3),
+               "text": f"held mail number {n} for a session with a long name", "since": NOW - n} for n in range(123)]
+    return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [f"source {n} failed" for n in range(123)],
+            "volume": {"free_gb": 300.0}, "teams": [stress, second, halted, down], "builds": builds,
+            "disk_at": NOW - 600, "alerts": alerts}
+
+
+def a_session(snap, name):
+    return next(s for t in snap["teams"] for s in t["sessions"] if s["name"] == name)
+
+
+def a_team(snap, name):
+    return next(t for t in snap["teams"] if t["name"] == name)
+
+
+class RenderCase(unittest.TestCase):
+    """What every render test class shares: the module, the fixture and ways to find a box or a row on screen."""
+
+    def setUp(self):
+        from codeteam2.deck import render
+        self.r = render
+        self.snap = render_snapshot()
+
+    def rows(self, snap=None, width=120, **kwargs):
+        return self.r.render(self.snap if snap is None else snap, width, **kwargs)
+
+    def texts(self, snap=None, width=120, **kwargs):
+        return [row_text(row) for row in self.rows(snap, width, **kwargs)]
+
+    def screen(self, snap=None, width=120, **kwargs):
+        return "\n".join(self.texts(snap, width, **kwargs))
+
+    def box(self, rows, title):
+        """The rows of the box titled `title`, top to bottom: (screen row, text cut to the box, left column)."""
+        texts = [row_text(row) for row in rows]
+        y, x0, x1 = find_box(texts, title)
+        out = []
+        for row, text in zip(rows[y:], texts[y:]):
+            out.append((row, text[x0:x1 + 1], x0))
+            if len(out) > 1 and text[x0:x0 + 1] == "╰":
+                break
+        return out
+
+    def box_text(self, rows, title):
+        return "\n".join(text for _, text, _ in self.box(rows, title))
+
+    def line(self, box, needle):
+        """The one box line holding needle: (screen row, box text, left column)."""
+        found = [entry for entry in box if needle in entry[1]]
+        self.assertEqual(len(found), 1, f"box lines holding {needle!r}: {[e[1] for e in box]}")
+        return found[0]
+
+    def assertInOrder(self, text, *parts):
+        at = 0
+        for part in parts:
+            found = text.find(part, at)
+            self.assertGreaterEqual(found, 0, f"{part!r} not after column {at} in {text!r}")
+            at = found + len(part)
+
+    def assertWord(self, colour, word, what=""):
+        self.assertTrue(has(colour, word), f"{what}: colour {colour!r} lacks {word!r}")
+
+
+class FakeDeckHerdr(Herdr):
+    """A herdr whose run() is faked: each call's args are recorded, and the answers come from in-memory workspaces
+    and panes. With `fail` set, every call raises it."""
+
+    def __init__(self, workspaces, panes, fail=None):
+        super().__init__("codeteam")
+        self.workspaces, self.panes, self.fail = workspaces, panes, fail
+        self.calls = []
+
+    def run(self, *args, timeout=None, raw=False):
+        self.calls.append(args)
+        if self.fail:
+            raise self.fail
+        verb = args[:2]
+        if verb == ("workspace", "list"):
+            return {"workspaces": self.workspaces}
+        if verb == ("workspace", "create"):
+            self.workspaces.append({"workspace_id": "w2", "label": "deck"})
+            self.panes.append({"pane_id": "p2", "workspace_id": "w2", "label": None})
+            return {"workspace": {"workspace_id": "w2"}, "tab": {"tab_id": "t2"}, "root_pane": {"pane_id": "p2"}}
+        if verb == ("pane", "list"):
+            ws = args[3] if len(args) > 3 else None
+            return {"panes": [p for p in self.panes if ws in (None, p["workspace_id"])]}
+        if verb == ("pane", "rename"):
+            for p in self.panes:
+                if p["pane_id"] == args[2]:
+                    p["label"] = args[3]
+            return {}
+        if verb == ("pane", "run"):
+            return {}
+        raise AssertionError(f"the deck made an unexpected herdr call: {args}")
+
+    def verbs(self):
+        return {call[:2] for call in self.calls}
+
+
+class ReadOnlyHerdr:
+    """The two herdr reads the deck makes (agent list, pane list), answered from a fixture."""
+
+    def __init__(self, agents, panes):
+        self.agents, self.panes = agents, panes
+
+    def run(self, *args, timeout=None):
+        if args[:2] == ("agent", "list"):
+            return {"agents": self.agents}
+        if args[:2] == ("pane", "list"):
+            return {"panes": self.panes}
+        raise AssertionError(f"the deck made an unexpected herdr call: {args}")
+
+
+def write_manifest(path, product, worktree_root, repo):
+    path.write_text(f'product = "{product}"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
+                    f'repo_name = "{product}"\nworktree_root = {json.dumps(str(worktree_root))}\n')
+
+
+USER_TURN = {"type": "user", "message": {"content": "work"}}
+
+
+def append_text(path, text):
+    with open(path, "a") as f:
+        f.write(text)
+
+
+def silent_lane_fixture(root, wt):
+    """Team tessa with one working lane (session sid-a). Its one running subagent works in wt and last wrote 13
+    minutes before NOW. Returns the folders collect() reads."""
+    folders = {name: root / name for name in ("teams", "projects", "metrics")}
+    queue = root / "run" / "queue"
+    for folder in (*folders.values(), queue):
+        folder.mkdir(parents=True)
+    write_manifest(folders["teams"] / "tessa.toml", "tessa", root / "team-tessa", root / "repo-tessa")
+    home = root / "team-tessa" / "team"
+    (home / "v2" / "launch").mkdir(parents=True)
+    (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
+    (home / "v2" / "state.json").write_text(json.dumps(
+        {"a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
+    turns = folders["projects"] / "-tessa"
+    turns.mkdir()
+    write_jsonl(turns / "sid-a.jsonl", [USER_TURN])
+    subs = turns / "sid-a" / "subagents"
+    subs.mkdir(parents=True)
+    (subs / "agent-s1.meta.json").write_text(json.dumps({
+        "agentType": "coder", "description": "port the parser", "spawnDepth": 1, "parentAgentId": None,
+        "finished": False, "inheritedWorktreePath": str(wt)}))
+    write_jsonl(subs / "agent-s1.jsonl", [USER_TURN])
+    os.utime(subs / "agent-s1.jsonl", (NOW - 13 * MIN, NOW - 13 * MIN))
+    return {"teams_dir": folders["teams"], "projects_dir": folders["projects"],
+            "metrics_dir": folders["metrics"], "queue_dir": queue, "state_dir": root / "empty-state"}
+
+
+class CollectEndToEndCase(unittest.TestCase):
+    """collect() over a fixture tree: tessa is a codeteam2 team, bramble is still on v1. IntegrationTests and
+    test_deck_turns' SessionRowExistingKeysTests read its snapshot."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        from codeteam2.store import Store
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        teams_dir, projects, metrics = root / "teams", root / "projects", root / "metrics"
+        queue = root / "run" / "queue"
+        for d in (teams_dir, projects, metrics, queue):
+            d.mkdir(parents=True)
+        repo = root / "repo-tessa"
+        write_manifest(teams_dir / "tessa.toml", "tessa", root / "team-tessa", repo)
+        write_manifest(teams_dir / "bramble.toml", "bramble", root / "team-bramble", root / "repo-bramble")
+
+        home = root / "team-tessa" / "team"
+        home.mkdir(parents=True)
+        (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
+        v2 = home / "v2"
+        (v2 / "launch").mkdir(parents=True)
+        (v2 / "up").touch()
+        (v2 / "heartbeat").write_text(str(int(NOW - 5)))
+        (v2 / "state.json").write_text(json.dumps({
+            "orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"},
+            "a": {"status": "blocked", "state_since": NOW - 300, "sid": "sid-a"}}))
+        store = Store(v2 / "messages.db")
+        mid = store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
+        store.mark(mid, "held", "agent_blocked")
+        store.db.close()
+        turns = projects / "-tessa"
+        turns.mkdir()
+        write_jsonl(turns / "sid-orc.jsonl", [
+            {"type": "user", "timestamp": iso(NOW - 700), "message": {"content": "[codeteam] hi"}},
+            {"type": "assistant", "timestamp": iso(NOW - 690), "message": {"content": [{"type": "text", "text": "ok"}]}},
+            {"type": "system", "subtype": "turn_duration", "timestamp": iso(NOW - 689)}])
+        write_jsonl(metrics / "repo-tessa.jsonl", [{
+            "ts": iso(NOW - 60), "session_id": "sid-orc", "cwd": str(repo),
+            "raw": {"session_id": "sid-orc", "context_window": {"used_percentage": 42.0,
+                                                               "context_window_size": 1000000},
+                    "cost": {"total_cost_usd": 3.2},
+                    "prompt_cache": {"warm": True, "expires_at": NOW + 1200, "hit_ratio": 0.9},
+                    "model": {"id": "claude-opus"}, "effort": {"level": "high"}}}])
+
+        self.bramble_home = root / "team-bramble" / "team"
+        self.bramble_home.mkdir(parents=True)
+        (self.bramble_home / "team.json").write_text(json.dumps({"product": "bramble", "lanes": {}}))
+
+        herdr = ReadOnlyHerdr(
+            agents=[{"pane_id": "p-orc", "workspace_id": "w1", "name": "tessa-orc", "agent_status": "working"},
+                    {"pane_id": "p-a", "workspace_id": "w1", "name": "tessa-a", "agent_status": "blocked"}],
+            panes=[{"pane_id": "p-orc", "workspace_id": "w1", "label": "tessa-orc"},
+                   {"pane_id": "p-a", "workspace_id": "w1", "label": "tessa-a"}])
+        self.snap = collect.collect(teams_dir=teams_dir, now=NOW, herdr=herdr, ps_text="", queue_dir=queue,
+                                    metrics_dir=metrics,
+                                    projects_dir=projects, state_dir=root / "empty-state")
+
+    def _team(self, name):
+        return next(t for t in self.snap["teams"] if t["name"] == name)
+
+    def _session(self, team, name):
+        return next(s for s in team["sessions"] if s["name"] == name)
+
+
+WEB = Path(__file__).resolve().parent.parent / "codeteam2" / "deck" / "web"
+JS = WEB / "js"
+NODE = shutil.which("node")
+needs_node = unittest.skipUnless(NODE, "node is not installed")
+BASE_UI = {"cursor": 0, "expanded": [], "allAgents": False, "teamAgents": False, "teamFilter": None, "flash": [],
+           "motion": False}
+
+
+def call_js(module, export, *args):
+    """export(*args) from web/js/<module>, run by node with the arguments passed as JSON on stdin; its JSON result."""
+    script = (f"import {{ {export} }} from {json.dumps((JS / module).as_uri())};\n"
+              "let input = '';\n"
+              "process.stdin.setEncoding('utf8');\n"
+              "process.stdin.on('data', (chunk) => { input += chunk; });\n"
+              f"process.stdin.on('end', () => {{ process.stdout.write(JSON.stringify({export}(...JSON.parse(input)))); }});\n")
+    done = subprocess.run([NODE, "--input-type=module", "-e", script], input=json.dumps(list(args)),
+                          capture_output=True, text=True, timeout=60)
+    if done.returncode:
+        raise AssertionError(f"node failed on {module}.{export}:\n{done.stderr}")
+    return json.loads(done.stdout)
+
+
+def snapshot():
+    """The golden fixture as the page receives it: through JSON, as /snapshot.json serves it."""
+    return json.loads(json.dumps(render_snapshot()))
+
+
+class Elements(HTMLParser):
+    """Every element of a markup string as {tag, attrs, start, markup, text}; text has each tag as a space,
+    entities unescaped and whitespace collapsed."""
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self, markup):
+        super().__init__(convert_charrefs=True)
+        self.markup, self.found, self.open = markup, [], []
+        self.lines = [0] + [i + 1 for i, c in enumerate(markup) if c == "\n"]
+        self.feed(markup)
+        self.close()
+
+    def _at(self):
+        line, col = self.getpos()
+        return self.lines[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        for el in self.open:
+            el["text"].append(" ")
+        if tag not in self.VOID:
+            self.open.append({"tag": tag, "attrs": dict(attrs), "start": self._at(), "text": []})
+
+    def handle_endtag(self, tag):
+        while self.open:
+            el = self.open.pop()
+            el["markup"] = self.markup[el["start"]:self._at() + len(f"</{tag}>")]
+            el["text"] = " ".join("".join(el["text"]).split())
+            self.found.append(el)
+            if el["tag"] == tag:
+                break
+        for el in self.open:
+            el["text"].append(" ")
+
+    def handle_data(self, data):
+        for el in self.open:
+            el["text"].append(data)
+
+
+def classes(el):
+    return (el["attrs"].get("class") or "").split()
