@@ -1,9 +1,10 @@
 """The deck tests' shared setup (one file for every v2/tests deck test): the fixed clock, the fixture writers
-(jsonl, manifests, messages, queue jobs), the fixture snapshots and session rows render and the page draw, the fake
-herdrs, the screen readers (rows, boxes, colours), the screen-table rows (case and its fixture tweaks) RenderCase
-checks, the collect() end-to-end fixture, and the page helpers
-that run web/js under node. It holds no tests. Kept as one file past the 150-line limit because it is the one setup
-file the small-files rule gives the deck tests' folder.
+(jsonl, manifests, messages, queue jobs, the build queue's files), the fixture snapshots and session rows render and
+the page draw, the fake herdrs, the screen readers (rows, boxes, colours), the screen-table rows (case and its fixture
+tweaks) RenderCase checks, the collect() fixtures and the readers' base cases, the transcript records, the motion
+grid, and the page helpers that run web/js under node. It holds no tests.
+Kept as one file well past the 150- and 300-line limits: it is the one setup file the small-files rule gives the
+deck tests' folder (work order Step 1.5).
 """
 import datetime as dt
 import json
@@ -16,6 +17,7 @@ import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.herdr import Herdr  # noqa: E402
@@ -820,8 +822,8 @@ def silent_lane_fixture(root, wt):
 
 
 class CollectEndToEndCase(unittest.TestCase):
-    """collect() over a fixture tree: tessa is a codeteam2 team, bramble is still on v1. IntegrationTests and
-    test_deck_turns' SessionRowExistingKeysTests read its snapshot."""
+    """collect() over a fixture tree: tessa is a codeteam2 team, bramble is still on v1. test_deck_collect's
+    IntegrationTests and test_deck_session_row's SessionRowExistingKeysTests read its snapshot."""
 
     def setUp(self):
         from codeteam2.deck import collect
@@ -883,6 +885,309 @@ class CollectEndToEndCase(unittest.TestCase):
 
     def _session(self, team, name):
         return next(s for s in team["sessions"] if s["name"] == name)
+
+
+# The collect readers' fixtures: the build queue's files and environment, a table row's file, and assert_same.
+# The build queue's environment knobs; a queue test clears them (clear_queue_env) so the shell never leaks in.
+QUEUE_ENV = ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF", "CODETEAM_BUILD_BUDGET", "CODETEAM_BUILDQ_STALE",
+             "CODETEAM_BUILDQ_LOAD_FILE")
+# queue.toml in the layout zone/docs/INTERFACE.md gives. budget, load_max and swap_max are top-level keys the deck
+# must ignore: the runner's state carries them, not the config.
+QUEUE_TOML = """budget = 6
+load_max = 36
+swap_max = 0.9
+retention_hours = 24
+
+[classes.full]
+guaranteed = 1
+ceiling = 1
+
+[classes.post]
+guaranteed = 1
+ceiling = 2
+
+[classes.pre]
+guaranteed = 1
+ceiling = 2
+
+[classes.dev]
+guaranteed = 1
+ceiling = 0
+"""
+
+# A table row's file content that is a folder where the reader expects a file.
+DIR = object()
+
+
+def put_job(queue, name, row):
+    """Writes row as <name>.json under queue, as the runner does. The deck only reads it."""
+    queue.mkdir(parents=True, exist_ok=True)
+    path = queue / f"{name}.json"
+    path.write_text(json.dumps(row))
+    return path
+
+
+def put_file(path, content):
+    """A table row's file: text, bytes, or DIR for a folder in its place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if content is DIR:
+        path.mkdir()
+    elif isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content)
+    return path
+
+
+def tickets(rows):
+    return [r["ticket"] for r in rows]
+
+
+def clear_queue_env(test):
+    """Removes the build queue's environment knobs for the test's span (patch.dict restores os.environ after it)."""
+    patcher = patch.dict(os.environ)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+    for key in QUEUE_ENV:
+        os.environ.pop(key, None)
+
+
+def assert_same(test, got, want):
+    """assertEqual, and identity for each True, False or None in want: 1 is not True, 0 is not False."""
+    test.assertEqual(got, want)
+    if want is None or isinstance(want, bool):
+        test.assertIs(got, want)
+    elif isinstance(want, dict):
+        for key, value in want.items():
+            if value is None or isinstance(value, bool):
+                test.assertIs(got[key], value, key)
+
+
+RUNNER_FIELDS = {"pid": 111, "beat": NOW - 5, "budget": 6, "used": 1.5, "load": 2.0, "load_max": 36, "swap": 0.1,
+                 "swap_max": 0.9, "load_hold": False, "swap_hold": False}
+
+
+def write_runner(path, **fields):
+    """queue-runner.json as the runner writes it (RUNNER_FIELDS, with the given fields replaced)."""
+    path.write_text(json.dumps({**RUNNER_FIELDS, **fields}))
+    return path
+
+
+BOUNDARY = {"type": "system", "subtype": "compact_boundary"}
+
+
+def metrics_row(sid, ts, cost, cwd, pad=0):
+    """A status-line record of session sid: its time, its cost so far, and its folder (raw.cwd)."""
+    raw = {"session_id": sid, "cwd": str(cwd), "cost": {"total_cost_usd": cost}}
+    if pad:
+        raw["pad"] = "x" * pad
+    return {"ts": iso(ts), "session_id": sid, "cwd": str(cwd), "raw": raw}
+
+
+def orc_team(root, repo_name="repo-tessa"):
+    """Team tessa with the orchestrator (sid-orc, launched in root/<repo_name>) and lane a (sid-a), both working in
+    herdr. Returns (the folders collect() reads, the team's v2 folder, the orchestrator's launch folder)."""
+    folders = {name: root / name for name in ("teams", "projects", "metrics")}
+    queue = root / "run" / "queue"
+    for folder in (*folders.values(), queue):
+        folder.mkdir(parents=True)
+    repo = root / repo_name
+    write_manifest(folders["teams"] / "tessa.toml", "tessa", root / "team-tessa", repo)
+    home = root / "team-tessa" / "team"
+    (home / "v2" / "launch").mkdir(parents=True)
+    (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
+    (home / "v2" / "state.json").write_text(json.dumps({
+        "orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"},
+        "a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
+    (folders["projects"] / "-tessa").mkdir()
+    return ({"teams_dir": folders["teams"], "projects_dir": folders["projects"], "metrics_dir": folders["metrics"],
+             "queue_dir": queue, "state_dir": root / "empty-state"}, home / "v2", repo)
+
+
+def orc_team_snapshot(collect, dirs):
+    herdr = ReadOnlyHerdr(
+        agents=[{"pane_id": "p-orc", "name": "tessa-orc", "agent_status": "working"},
+                {"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
+        panes=[{"pane_id": "p-orc", "label": "tessa-orc"}, {"pane_id": "p-a", "label": "tessa-a"}])
+    return collect.collect(now=NOW, herdr=herdr, ps_text="", **dirs)
+
+
+class CollectReaderCase(unittest.TestCase):
+    """A tempdir root (self.root) and the collect package (self.c) for a reader's tests; _mail seeds a messages.db."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def _mail(self):
+        from codeteam2.store import Store
+        path = self.root / "mail" / "messages.db"
+        store = Store(path)
+        self.addCleanup(store.db.close)
+        return path, seed_messages(store), store
+
+
+class QueueReadCase(unittest.TestCase):
+    """A tempdir root and no build queue environment knobs, for the queue readers' tests."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        clear_queue_env(self)
+
+
+class CacheRefreshCase(unittest.TestCase):
+    """The fixture team (lane a working in herdr; its subagent s1 silent for 13 minutes in wt) and one Cache shared by
+    every refresh() of a test."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        from codeteam2.store import Store
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.teams, self.projects = root / "teams", root / "projects"
+        self.metrics, self.queue = root / "metrics", root / "run" / "queue"
+        for d in (self.teams, self.projects, self.metrics, self.queue):
+            d.mkdir(parents=True)
+        self.wt = root / "wt-a"
+        write_manifest(self.teams / "tessa.toml", "tessa", root / "team-tessa", root / "repo-tessa")
+        self.home = root / "team-tessa" / "team"
+        (self.home / "v2" / "launch").mkdir(parents=True)
+        self.team_json = self.home / "team.json"
+        self.state = self.home / "v2" / "state.json"
+        self.write_lanes(["a"], at=NOW - 600)
+        self.state.write_text(json.dumps({"a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
+        self.touch(self.state, NOW - 600)
+        self.store = Store(self.home / "v2" / "messages.db")
+        self.addCleanup(self.store.db.close)
+        turns = self.projects / "-tessa"
+        turns.mkdir()
+        self.transcript = turns / "sid-a.jsonl"
+        write_jsonl(self.transcript, [USER_TURN])
+        self.subs = turns / "sid-a" / "subagents"
+        self.subs.mkdir(parents=True)
+        self.write_subagent("s1", finished=False, last_write=NOW - 13 * MIN)
+        self.touch(self.subs, NOW - 13 * MIN)
+        self.cache = collect.Cache()
+
+    def touch(self, path, at):
+        """A distinct mtime, so a test never depends on the clock's resolution."""
+        os.utime(path, (at, at))
+
+    def write_lanes(self, keys, at):
+        self.team_json.write_text(json.dumps({"product": "tessa", "lanes": {k: {"path": "."} for k in keys}}))
+        self.touch(self.team_json, at)
+
+    def write_subagent(self, agent_id, finished, last_write):
+        meta = self.subs / f"agent-{agent_id}.meta.json"
+        meta.write_text(json.dumps({"agentType": "coder", "description": "port the parser", "spawnDepth": 1,
+                                    "parentAgentId": None, "finished": finished,
+                                    "inheritedWorktreePath": str(self.wt)}))
+        self.touch(meta, last_write)
+        jsonl = self.subs / f"agent-{agent_id}.jsonl"
+        write_jsonl(jsonl, [USER_TURN])
+        self.touch(jsonl, last_write)
+
+    def refresh(self, at, ps_text="", lanes=("a",)):
+        """One collect() over the shared cache at time `at`; herdr shows each of `lanes` working."""
+        herdr = ReadOnlyHerdr(
+            agents=[{"pane_id": f"p-{k}", "name": f"tessa-{k}", "agent_status": "working"} for k in lanes],
+            panes=[{"pane_id": f"p-{k}", "label": f"tessa-{k}"} for k in lanes])
+        return self.c.collect(teams_dir=self.teams, now=at, herdr=herdr, ps_text=ps_text, queue_dir=self.queue,
+                              metrics_dir=self.metrics,
+                              projects_dir=self.projects, cache=self.cache, state_dir=self.teams.parent / "empty-state")
+
+    def row(self, snap, key="a"):
+        return next(s for s in snap["teams"][0]["sessions"] if s["key"] == key)
+
+    def subagent(self, snap, agent_id="s1"):
+        return next(a for a in self.row(snap)["agents"] if a["id"] == agent_id)
+
+    def summary(self, row):
+        """The fields that do not move with the clock: a cache hit must keep them."""
+        return {"transcript_state": row["transcript_state"], "transcript_mtime": row["transcript_mtime"],
+                "herdr": row["herdr"], "mail": row["mail"], "recent": row["recent"],
+                "agents": [(a["id"], a["finished"], a["last_state"], a["last_write"], a["tokens"])
+                           for a in row["agents"]]}
+
+
+# Transcript records for the turn readers (recent_trace, turn_stats, turns_left) and the session row.
+def user(text="go"):
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def user_blocks(*blocks):
+    return {"type": "user", "message": {"role": "user", "content": list(blocks)}}
+
+
+def tool_result(tool_id="t"):
+    return {"type": "tool_result", "tool_use_id": tool_id, "content": "ok"}
+
+
+def text(words="ok"):
+    return {"type": "text", "text": words}
+
+
+def assistant(mid, out=0, inp=0, read=0, create=0, tools=()):
+    blocks = [{"type": "tool_use", "id": f"{mid}-{name}", "name": name, "input": {}} for name in tools] or [text()]
+    usage = {"input_tokens": inp, "cache_read_input_tokens": read, "cache_creation_input_tokens": create,
+             "output_tokens": out}
+    return {"type": "assistant", "message": {"id": mid, "role": "assistant", "content": blocks, "usage": usage}}
+
+
+def synthetic(mid):
+    """What Claude Code writes on an API error: an assistant record of model <synthetic> with all-zero usage."""
+    rec = assistant(mid)
+    rec["message"]["model"] = "<synthetic>"
+    rec["message"]["content"] = [text("API Error: overloaded")]
+    return rec
+
+
+def outputs(entries):
+    return [e if e.get("compacted") else e["output"] for e in entries]
+
+
+def records_with_contexts(*contexts):
+    """One turn per context size (its input tokens); "C" is a compaction between turns."""
+    records = []
+    for i, ctx in enumerate(contexts):
+        if ctx == "C":
+            records.append(BOUNDARY)
+        else:
+            records += [user(), assistant(f"m{i}", out=1, inp=ctx)]
+    return records
+
+
+# The motion tests' screen grid: each cell's character and colour words.
+def words(colour):
+    return frozenset((colour or "").split())
+
+
+def grid(rows):
+    """{(y, x): (character, colour words)} for every cell of the rows."""
+    out = {}
+    for y, row in enumerate(rows):
+        x = 0
+        for text, colour in row:
+            for ch in text:
+                out[(y, x)] = (ch, words(colour))
+                x += 1
+    return out
+
+
+def tagged_span(cells):
+    """The (y, x) cells covered by motion.cells' tagged segments."""
+    return {(y, x + i) for y, x, text, _, _ in cells for i in range(len(text))}
+
+
+def changed(a, b):
+    return {pos for pos in a.keys() | b.keys() if a.get(pos) != b.get(pos)}
 
 
 WEB = Path(__file__).resolve().parent.parent / "codeteam2" / "deck" / "web"

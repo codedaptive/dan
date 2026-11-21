@@ -8,13 +8,9 @@ BUILDS and log stay whole or absent; DISK drops detail before its team rows. Mis
 With motion on, animated segments carry extra colour words starting with `~` (pulse, sweep, flow, flash, ease);
 the texts are the same either way, and draw() ignores those words.
 
-One symbol per module; this package re-exports the names code outside it reads (app.py, test_deck_web_page.py,
-test_deck_motion.py).
+One symbol per module; this package re-exports the names code outside it reads (_live.py).
 """
 from ._colour_attrs import _colour_attrs
-from ._lanes import _pips
-from ._placements import _placements
 from .draw import draw
-from .palette import PALETTE
 from .render import render
 from .visible import visible

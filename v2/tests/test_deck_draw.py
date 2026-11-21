@@ -3,6 +3,7 @@
 import unittest
 
 from deck_support import RenderCase, tall_snapshot
+from codeteam2.deck.render._placements import _placements
 from codeteam2.deck.render.palette import palette
 
 
@@ -35,7 +36,7 @@ class RenderDrawTests(RenderCase):
 
     def test_placements_keep_the_last_column_on_every_row_but_the_last_screen_row(self):
         rows = [[("a" * 6, "green"), ("b" * 4, None)] for _ in range(5)]
-        got = self.r._placements(rows, 3, 10)
+        got = _placements(rows, 3, 10)
         self.assertEqual({y for y, _, _, _ in got}, {0, 1, 2})
         self.assertEqual(self.covered(got, 0), set(range(10)))
         self.assertEqual(self.covered(got, 1), set(range(10)))
@@ -43,13 +44,13 @@ class RenderDrawTests(RenderCase):
         self.assertIn((0, 0, "a" * 6, "green"), got)
 
     def test_placements_clip_text_to_the_width(self):
-        got = self.r._placements([[("x" * 15, None)], [("y", None)]], 2, 10)
+        got = _placements([[("x" * 15, None)], [("y", None)]], 2, 10)
         self.assertEqual(self.covered(got, 0), set(range(10)))
         self.assertFalse([p for p in got if p[1] + len(p[2]) > 10], got)
 
     def test_placements_never_place_more_rows_than_the_height(self):
         rows = self.rows(tall_snapshot())
-        got = self.r._placements(rows, 40, 120)
+        got = _placements(rows, 40, 120)
         self.assertEqual(max(y for y, _, _, _ in got), 39)
 
 

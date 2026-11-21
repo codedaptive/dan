@@ -1,53 +1,25 @@
 """Tests for the deck's motion (SPEC-deck-motion §A): the engine in the codeteam2.deck.motion package over hand-built
-tagged rows, and the engine over render(motion=True). The app's --no-motion and its environment switches are
-test_deck_app's MotionAppTests.
+tagged rows. The engine over render(motion=True) is test_deck_motion_render; the app's --no-motion and its
+environment switches are test_deck_app's MotionAppTests.
 
 Rows are render's shape: lists of (text, colour) segments, an animated segment carrying `~` colour words after its
-palette word. motion is imported in each class's setUp, so a class whose module is missing fails on its own.
+palette word. motion is imported in setUp, so a missing module fails the class on its own.
 """
 import math
 import subprocess
 import sys
-import time
 import unittest
 from pathlib import Path
-
-import pytest
 
 V2 = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(V2))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
-from deck_support import NOW, fleet_snapshot, render_snapshot  # noqa: E402
+from deck_support import NOW, changed, grid, tagged_span, words  # noqa: E402
 
 PULSE_SHADES = {"green", "pulse2", "pulse3"}
 CTX_KEY = "row:alpha/a:ctx"
 FLASH_KEYS = {("alpha", 41), "alpha:41"}
-
-
-def words(colour):
-    return frozenset((colour or "").split())
-
-
-def grid(rows):
-    """{(y, x): (character, colour words)} for every cell of the rows."""
-    out = {}
-    for y, row in enumerate(rows):
-        x = 0
-        for text, colour in row:
-            for ch in text:
-                out[(y, x)] = (ch, words(colour))
-                x += 1
-    return out
-
-
-def tagged_span(cells):
-    """The (y, x) cells covered by motion.cells' tagged segments."""
-    return {(y, x + i) for y, x, text, _, _ in cells for i in range(len(text))}
-
-
-def changed(a, b):
-    return {pos for pos in a.keys() | b.keys() if a.get(pos) != b.get(pos)}
 
 
 def gauge(rows, x0, width, y=0):
@@ -320,73 +292,6 @@ class MotionTests(unittest.TestCase):
             want = grid(self.m.frame(rows, t, self.m.State()))
             self.assertEqual(screen, want, f"frame {k}")
             self.assertEqual(drawn, changed(before, want), f"frame {k}")
-
-
-class MotionIntegrationTests(unittest.TestCase):
-    """The engine over render(motion=True): frames move only tagged cells, and the frame loop's CPU cost is measured
-    at 8 teams and 60 sessions. That stripping the motion render gives the still render is test_deck_gauges'
-    MotionTagTests."""
-
-    @pytest.fixture
-    def motion_capture(self, capsys):
-        self.motion_capsys = capsys
-
-    def setUp(self):
-        from codeteam2.deck import motion, render
-        self.m, self.r = motion, render
-        self.fleet = fleet_snapshot()
-
-    def snapshots(self):
-        return [("render_snapshot", render_snapshot(), {("alpha", 9)}), ("fleet", self.fleet, {("team-0", 9)})]
-
-    def test_two_frames_of_one_render_differ_only_in_tagged_cells(self):
-        fps = self.m.FPS
-        for label, snap, flash in self.snapshots():
-            with self.subTest(snapshot=label):
-                rows = self.r.render(snap, 120, height=60, motion=True, flash=flash)
-                cells = self.m.cells(rows)
-                state = self.m.State()
-                state.retarget(cells)
-                a, b = (grid(self.m.frame(rows, NOW + k / fps, state)) for k in (0.5, 2.5))
-                self.assertLessEqual(changed(a, b), tagged_span(cells))
-                if label == "fleet":
-                    self.assertTrue(changed(a, b), "nothing moved at 60 working sessions")
-
-    def frame_cost(self, width):
-        """CPU seconds per frame of frame_cells plus a fake addstr per drawn cell: best of 5 batches of 60."""
-        rows = self.r.render(self.fleet, width, height=60, motion=True)
-        cells = self.m.cells(rows)
-        state = self.m.State()
-        state.retarget(cells)
-        self.m.frame(rows, NOW, state)
-        attrs = {word: 1 << i for i, word in enumerate([*self.r.PALETTE, "pulse2", "pulse3", "orange", "bold"])}
-        screen, drawn, best, t = {}, 0, float("inf"), NOW
-
-        def addstr(y, x, text, attr):
-            screen[(y, x)] = (text, attr)
-
-        for _ in range(5):
-            start = time.process_time()
-            for _ in range(60):
-                t += 1 / self.m.FPS
-                for y, x, text, colour in self.m.frame_cells(cells, t, state):
-                    attr = 0
-                    for word in (colour or "").split():
-                        attr |= attrs.get(word, 0)
-                    addstr(y, x, text, attr)
-                    drawn += 1
-            best = min(best, (time.process_time() - start) / 60)
-        self.assertTrue(drawn, "no cell was drawn in 300 frames")
-        return best
-
-    @pytest.mark.usefixtures("motion_capture")
-    def test_the_frame_loop_cpu_cost_is_measured(self):
-        """Report the best mean frame CPU cost times FPS, without gating on elapsed CPU time."""
-        for width in (120, 200):
-            with self.subTest(width=width):
-                share = self.frame_cost(width) * self.m.FPS
-                with self.motion_capsys.disabled():
-                    print(f"motion frame CPU {width}x60 at {self.m.FPS} fps: {share:.6%} of a core", flush=True)
 
 
 if __name__ == "__main__":
