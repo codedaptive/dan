@@ -25,3 +25,9 @@ def migrate_v54_steps(team: Team, path: Path, record: dict) -> None:
     move_done(path, record, "recheck")
     move_backlog(team, base, old)
     move_done(path, record, "backlog")
+
+
+def move_done(path: Path, record: dict, step: str) -> None:
+    if step not in record["done"]:
+        record["done"].append(step)
+        save_record(path, record)

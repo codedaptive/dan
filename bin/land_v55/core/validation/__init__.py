@@ -81,6 +81,5 @@ ORDER = (
     "cmd_promote",
     "cmd_migrate_v54",
     "migrate_v54_steps",
-    "move_done",
     "move_backlog",
 )
