@@ -1,0 +1,37 @@
+import re
+import sys
+
+from buildq.xcode import flags
+from buildq.xcode.constants import FALLBACK
+from buildq.xcode.say import say
+
+
+def parse(args):
+    filters, skips, traits, parallel = [], [], [], None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        nxt = args[i + 1] if i + 1 < len(args) else None
+        if a in ("--filter", "--skip", "--traits") and nxt is not None:
+            {"--filter": filters, "--skip": skips, "--traits": traits}[a].append(nxt)
+            i += 2
+            continue
+        m = re.fullmatch(r"--(filter|skip|traits)=(.*)", a)
+        if m:
+            {"filter": filters, "skip": skips, "traits": traits}[m.group(1)].append(m.group(2))
+        elif a == "--build-only":       # make warm: compile the tests, run nothing
+            flags.BUILD_ONLY = True
+        elif a == "--list":             # compile, then print every test identifier
+            flags.BUILD_ONLY = "list"
+        elif a == "--sanitize=address":  # make test-asan
+            flags.ASAN = True
+        elif a == "--no-parallel":
+            parallel = "NO"
+        elif a == "--parallel":
+            parallel = "YES"
+        else:
+            say(f"no xcodebuild form for {a!r}")
+            sys.exit(FALLBACK)
+        i += 1
+    extra = [t for spec in traits for t in spec.split(",") if t and t != "default"]
+    return filters, skips, extra, parallel

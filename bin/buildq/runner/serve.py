@@ -1,0 +1,34 @@
+import os
+from pathlib import Path
+import sys
+import time
+
+from buildq.runner.num import num
+from buildq.runner.release_when_idle import release_when_idle
+from buildq.runner.runner import Runner
+
+
+def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
+    """The runner's loop: a decision each tick until --once is done or an idle runner gives up its lock."""
+    tick = num(os.environ.get("CODETEAM_BUILDQ_TICK"), 1.0)
+    idle_exit = num(os.environ.get("CODETEAM_BUILDQ_IDLE_EXIT"), 0)
+    busy_at, last_error = time.monotonic(), ""
+    while True:
+        try:
+            busy = runner.tick()
+        except Exception:
+            if once:
+                raise
+            # The heartbeat is not written, so clients see a stale runner and run their builds themselves.
+            import traceback
+            if (error := traceback.format_exc()) != last_error:
+                print(error, file=sys.stderr, flush=True)
+            last_error, busy = error, True
+        if once:
+            return 0
+        busy_at = time.monotonic() if busy else busy_at
+        if idle_exit and time.monotonic() - busy_at >= idle_exit:
+            if (lock := release_when_idle(q, lock, runner.queue)) is None:
+                return 0
+            busy_at = time.monotonic()
+        time.sleep(tick)

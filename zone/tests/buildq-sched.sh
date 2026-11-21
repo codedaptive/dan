@@ -1,82 +1,18 @@
 #!/bin/bash
+# Over 300 lines on purpose: the 22 scenarios run side by side and one checker reads all their snapshots, so the whole
+# drive takes one scenario's time; split into two files, they would run as two drives, one after the other.
 # Validation group (a full drive: R-29, R-33 item 1): 22 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
-# scratch dir with its own queue, load file, worktree and records. The stub marks its start, waits for a duration
-# or a release file, then writes its record and exits. Parallel scenarios snapshot their queues and record failed
-# steps and exit status; the checker names failures, and the EXIT trap prints a summary on stderr when it runs.
+# scratch dir with its own queue, load file, worktree and records (setup: buildq-lib). The stub zone-tool marks its
+# start, waits for a duration or a release file, then writes its record and exits. Parallel scenarios snapshot their
+# queues and record failed steps and exit status; the checker names failures, and the EXIT trap prints a summary.
 # Checks 31 and 32 start no runner: they load the runner as a module and call Runner.refresh_queued on a scratch
 # queue whose running job has an injected start time, so the estimate they check never depends on the clock.
 # Nothing here reads ~/devlop/codeteam: every runner process runs under env -i with CODETEAM_QUEUE_DIR set to its
 # scratch queue, and the Runner of checks 31 and 32 is built on its own scratch queue.
-#  1. A finished run job's file has every S-16 field, with its env emptied (D560).
-#  2. A finished run job reads done, exit 0 and result PASS from its record; no record existed at its start.
-#  3. The job's command runs once: one marker line.
-#  4. No temporary job file is left, and every job file parses.
-#  5. The child sees CODETEAM_SLOT_HELD=1, CODETEAM_BUILDQ_TICKET=<ticket> and the submitter's own environment.
-#  6. The child of a dev job runs at nice 10 (the class's nice: land 0, full 2, pre/post 5, dev 10).
-#  7. The child's pid is the job's pid.
-#  8. The child's working directory is the job's worktree.
-#  9. queue-runner.json is beside the queue, has the contract's fields and a current beat, and has no load fields.
-# 10. A finished job has position null.
-# 11. Budget 1 with a dev job running: a post job starts while a newer dev job waits.
-# 12. The post job starts before the newer dev job.
-# 13. The post job starts no later than the first dev job's finish.
-# 14. The newer dev job waits for the budget: it starts after the first dev job finishes.
-# 15. Budget 2: two dev jobs run at once (dev borrows past its one-job share).
-# 16. A full job starts no later than the next dev finish.
-# 17. A dev job queued behind the full job starts after it.
-# 18. Budget 6, six dev jobs: all six run at once (dev has no ceiling).
-# 19. Post's ceiling of 2 caps its borrowing: two run and the third waits.
-# 20. queue.toml's budget beats CODETEAM_BUILD_BUDGET.
-# 21. CODETEAM_BUILD_BUDGET sets the budget when queue.toml has none.
-# 22. The budget is 6 when neither is set.
-# 23. Round-robin among teams that already run (A1 and B1 held, budget 2, no room): the queued dev jobs' places
-#     are A2 1, B2 2, A3 3 (team-a's last start is older, then team-b's turn), not submission order.
-# 24. Round-robin: at budget 4 the two free units go to A2 and B2; A3 waits for room.
-# 25. Cost is the median of the last 5 cpu/wall ratios: 3.0, not the 4.0 of all seven lines.
-# 26. A cost below 1 clamps up to 1.
-# 27. A cost above the budget clamps down to the budget.
-# 28. A job with an empty key takes its history from the "suite <command>" line.
-# 29. A dev job with no record costs 1.
-# 30. A full job with no record costs 4.
-# 31. A queued job with no history has a null estimated_start.
-# 32. A queued job's estimated_start is the running job's start plus its median wall, refreshed each decision.
-# 33. With 500 in the load file's first line and load_max = 10 in queue.toml, a dev job is running.
-# 34. In the same scenario a pre job is running.
-# 35. In the same scenario a full job is running.
-# 36. Swap over swap_max holds a dev start.
-# 37. When swap drops under swap_max, the held dev job starts.
-# 38. A warm lock held by flock holds the job it belongs to.
-# 39. When the warm lock is released, that job starts.
-# 40. A second runner on the same queue exits 0 at once, silently.
-# 41. The second runner leaves the first runner's heartbeat in place.
-# 42. --standby waits while another runner holds the queue.
-# 43. --standby takes over when the runner holding the queue dies.
-# 44. The runner creates the queue folder 0700.
-# 45. Files the runner writes in the queue are 0600.
-# 46. A queued job behind a held warm lock has hold "warm".
-# 47. The dev, pre and full jobs in the load-file scenario all have hold null.
-# 48. A dev job held by swap has hold "swap".
-# 49. Once the warm-held and swap-held jobs start, hold is null.
-# 50. With `classes = 3`, `budget = "x"` and `load_max = [1]`, jobs start on the default budget of 6;
-#     a job file missing its keys is skipped and left as it was.
-# 52. Bob Q-18: a running slot job keeps its env, the {} that codeteam-slot wrote.
-# 53. A run job whose tool cannot start is broken, with a reason and its env emptied (D560).
-# 54. A running run job with no env is skipped by the runner and left byte-for-byte as it was written.
-# 55. A done run job with no env is skipped and left byte-for-byte: the runner does not prune it.
-# 56. A broken run job with no env is skipped and left byte-for-byte: the runner does not prune it.
-# 57. A 400-digit integer budget in queue.toml does not stop the runner: exit 0, the queued job starts.
-# 58. The same budget gives the heartbeat the default budget of 6; it has no load_max key.
-# 59. A 400-digit guaranteed share for dev gives dev its default: at budget 1, one dev job runs and the second waits.
-# 60. A run job whose child exits 0 with no fresh record is broken: "process gone without a fresh record".
-# 61. A child whose log has the already-recorded line, and whose record is older than its start, is done: answered,
-#     PASS from the record, no history line.
-# 62. A child whose log has the restamp line, and whose record is fresh, is done: answered, PASS, no history line.
-# 63. The runner makes no tmutil call, including the one that creates the queue folder (the stub's log stays empty).
-# 64. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
-# The stub tmutil (below) records its argv in $tmp/tmutil.log; check 63 reads that log. No check reaches the real Time Machine.
-set -u
+# The checks are CHECKS below, numbered 1-50 and 52-64; each label says the input and the outcome.
+# The stub tmutil records its argv in $tmp/tm.log; check 63 reads that log. No check reaches the real Time Machine.
 # Validation only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq: `once` is capped at 60 s, `loop`
 # at 120 s, one sc_one run at 30 s; sc_one's two background runners are uncapped and the scenario kills them. The
 # other checks read those snapshots; checks 31 and 32 join the real Runner, Queue and History on scratch files.
@@ -88,392 +24,83 @@ if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
   echo "buildq-sched: all 63 checks skipped: validation group only (R-29)" >&2
   exit 0
 fi
-# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
-# export -n keeps the outer values available to this script without exporting them.
-export -n GROUP CODETEAM_TEST_GROUP
-here="$(cd "$(dirname "$0")/../.." && pwd)"
+. "$(dirname "$0")/buildq-lib"
+suite=buildq-sched
 runner="$here/bin/codeteam-buildq"
-py=/opt/homebrew/bin/python3
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
 path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+once_cap=60
+trap scen_cleanup EXIT
 
-stage="scenarios running"
-# The scenario jobs as NAME=PID words, for the bounded waits below.
-scen=""
-late=""
-# running PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a pid
-# the system has reused for another process never counts.
-running() {
-  local ppid st
-  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
-  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
-}
-# wait_scenarios SECS NAME=PID...: waits until every scenario job has exited or SECS have passed; the clock bounds
-# it, not a count. On expiry it prints a FAIL line naming each scenario still running, kills (-9) and reaps it,
-# adds its name to $late, and returns 1.
-wait_scenarios() {
-  local end=$(( $(date +%s) + $1 )) secs=$1 w left
-  shift
-  while :; do
-    left=""
-    for w in "$@"; do running "${w#*=}" && left="$left $w"; done
-    [ -z "$left" ] && return 0
-    [ "$(date +%s)" -ge "$end" ] && break
-    sleep 0.5
-  done
-  for w in $left; do
-    echo "FAIL scenario ${w%%=*}: still running after $secs s; killed"
-    late="$late ${w%%=*}"
-    kill -9 "${w#*=}" 2>/dev/null
-    wait "${w#*=}" 2>/dev/null
-  done
-  return 1
-}
-# stop_all: stops every process whose command line names the scratch dir, then every runner a heartbeat there
-# names. It returns 1 when reap's ps call timed out (exit 124; reap prints the FAIL line).
-stop_all() {
-  pkill -f "$tmp/" 2>/dev/null
-  "$py" -I "$tmp/lib.py" reap "$tmp" 2>/dev/null
-  [ $? != 124 ]
-}
-cleanup() {
-  local rc=$? summary
-  trap - EXIT
-  stop_all || rc=1
-  # A scenario still running here (only on an early exit) has lost its children to stop_all, but may still sit in
-  # one of its own 30 s polls or start its next capped runner: after 60 s it is killed, and stop_all runs again for
-  # any runner it started meanwhile.
-  if ! wait_scenarios 60 $scen; then
-    rc=1
-    stop_all || rc=1
-  fi
-  if [ -f "$tmp/summary" ]; then
-    summary="$(cat "$tmp/summary")"
-  else
-    summary="buildq-sched: FAIL: no check summary ($stage, exit $rc)"
-    rc=1
-  fi
-  rm -rf "$tmp"
-  printf '%s\n' "$summary" >&2
-  exit "$rc"
-}
-trap cleanup EXIT
-
-cat > "$tmp/lib.py" <<'PY'
-"""Helper for zone/tests/buildq-sched.sh: job files, snapshots of a queue, and the checks."""
-import glob
+write_pylib <<'PY'
 import importlib.machinery
 import importlib.util
-import json
-import os
 import pathlib
-import signal
-import subprocess
-import sys
-import time
 
-PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 S16 = ["ticket", "kind", "class", "key", "command", "worktree", "env", "team", "session", "submitted",
        "started", "finished", "pid", "state", "record", "cost", "estimated_start", "warm_lock", "test_flags",
        "tool", "record_mtime", "exit", "result", "reason", "fallback", "position"]
 HEARTBEAT = ["pid", "beat", "budget", "used", "swap", "swap_max", "swap_hold"]
 NO_LOAD = ["load", "load_max", "load_hold"]
-SUBMITTED_ENV = {"PATH": PATH, "FOO": "bar"}
-SNAP = ""
-TM = ""
-BUILDQ = ""
 # The running job's start in checks 31 and 32: a fixed time, so the estimate's expected value is known in advance.
 T = 1000000.0
-
-
-def write_json(path, obj):
-    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".tmp")
-    with open(tmp, "w") as f:
-        json.dump(obj, f)
-    os.replace(tmp, path)
-
-
-def read_json(path):
-    try:
-        with open(path) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
-
-
-def mode(path):
-    return format(os.stat(path).st_mode & 0o777, "o")
-
-
-def alive(pid):
-    if not isinstance(pid, int):
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        pass
-    return True
-
-
-def mkjobs(sc, body):
-    """Writes run-job files for scenario folder sc from a JSON list; "sleep" is the stub's sleep, and "noenv" drops
-    the job's env key."""
-    q = os.path.join(sc, "run", "queue")
-    os.makedirs(q, exist_ok=True)
-    for spec in json.loads(body):
-        t = spec["ticket"]
-        sleep = spec.pop("sleep", 3)
-        noenv = spec.pop("noenv", False)
-        rec = os.path.join(sc, "records", t + ".json")
-        job = {
-            "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t,
-            "command": [str(sleep), os.path.join(sc, "marks", t), rec],
-            "worktree": os.path.join(sc, "wt"), "env": dict(SUBMITTED_ENV),
-            "team": "team-a", "session": "s1", "submitted": 1000,
-            "started": None, "finished": None, "pid": None, "state": "queued",
-            "record": rec, "cost": None, "estimated_start": None, "warm_lock": None,
-            "test_flags": [], "tool": os.path.join(os.path.dirname(sc), "stub", "zone-tool"),
-            "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
-        }
-        job.update(spec)
-        if noenv:
-            del job["env"]
-        write_json(os.path.join(q, t + ".json"), job)
-
 
 def many(prefix, count, sleep, cls):
     return json.dumps([{"ticket": "%s%d" % (prefix, i), "class": cls, "team": "team-a",
                         "submitted": 1000 + i, "sleep": float(sleep)} for i in range(1, int(count) + 1)])
 
-
 def donejobs(sc, count):
     """Writes count finished run jobs (F01, F02, ...) into scenario folder sc's queue, finished just now."""
-    q = os.path.join(sc, "run", "queue")
     now = time.time()
     for i in range(1, int(count) + 1):
         t = "F%02d" % i
-        write_json(os.path.join(q, t + ".json"), {
+        write_json(os.path.join(sc, "run", "queue", t + ".json"), {
             "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t, "command": ["x"], "worktree": sc,
             "team": "team-a", "submitted": now - 100, "started": now - 90, "finished": now, "pid": None,
             "state": "done", "exit": 0, "result": "PASS", "record": None, "reason": None, "fallback": False,
         })
 
+SUITE_COMMANDS = {"many": lambda a: print(many(*a)), "done": lambda a: donejobs(a[0], a[1])}
 
-def tm_lines():
-    """The argv lines the stub tmutil has recorded, one per call."""
-    try:
-        with open(TM) as f:
-            return f.read().splitlines()
-    except OSError:
-        return []
+def T1():
+    return job(S("basic"), "T1")
 
-
-def snap(name, sc, extra):
-    """Writes the queue as the runner left it: jobs, file modes, heartbeat, markers, liveness of job pids."""
-    q = os.path.join(sc, "run", "queue")
-    out = {"now": time.time(), "q_exists": os.path.isdir(q),
-           "hb": read_json(os.path.join(sc, "run", "queue-runner.json")),
-           "hb_in_queue": os.path.exists(os.path.join(q, "queue-runner.json"))}
-    if out["q_exists"]:
-        names = sorted(os.listdir(q))
-        out["q_mode"] = mode(q)
-        out["files"] = {n: mode(os.path.join(q, n)) for n in names if os.path.isfile(os.path.join(q, n))}
-        jobs = {}
-        for n in names:
-            if n.startswith(".") or not n.endswith(".json"):
-                continue
-            body = read_json(os.path.join(q, n))
-            jobs[n[:-5]] = body if body is not None else {"unreadable": n}
-        out["jobs"] = jobs
-    marks = {}
-    md = os.path.join(sc, "marks")
-    for t in (os.listdir(md) if os.path.isdir(md) else []):
-        with open(os.path.join(md, t)) as f:
-            marks[t] = f.read().splitlines()
-    out["marks"] = marks
-    hist = os.path.join(sc, "run", "queue-history.jsonl")
-    out["history"] = [json.loads(line) for line in open(hist)] if os.path.exists(hist) else []
-    out["alive"] = {t: alive(j.get("pid")) for t, j in out.get("jobs", {}).items()}
-    out.update(dict(kv.split("=", 1) for kv in extra))
-    dest = os.path.join(os.path.dirname(sc), "snap")
-    os.makedirs(dest, exist_ok=True)
-    write_json(os.path.join(dest, name + ".json"), out)
-
-
-def reap(root):
-    """Stops any runner under root whose heartbeat still names a live codeteam-buildq process.
-
-    A ps call that does not return within 60 s prints a FAIL line and exits 124, which fails the run."""
-    for hb in glob.glob(os.path.join(root, "**", "queue-runner.json"), recursive=True):
-        pid = (read_json(hb) or {}).get("pid")
-        if alive(pid):
-            try:
-                cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
-                                     timeout=60).stdout
-            except subprocess.TimeoutExpired:
-                print("FAIL reap: ps -p %d did not return within 60 s" % pid)
-                sys.exit(124)
-            if "codeteam-buildq" in cmd:
-                os.kill(pid, signal.SIGTERM)
-
-
-def S(name):
-    with open(os.path.join(SNAP, name + ".json")) as f:
-        return json.load(f)
-
-
-def need(cond, msg):
-    if not cond:
-        raise AssertionError(msg)
-
-
-def job(s, t):
-    return s["jobs"][t]
-
-
-def running(s):
-    return sorted(t for t, j in s["jobs"].items() if j.get("state") == "running")
-
-
-def marker(s, t):
-    lines = s["marks"].get(t, [])
+def marker(t="T1"):
+    lines = S("basic")["marks"].get(t, [])
     return dict(tok.split("=", 1) for tok in lines[0].split() if "=" in tok) if lines else {}
 
+def nrun(name, n):
+    need(len(running(S(name))) == n, "running %r" % running(S(name)))
+
+def started(name, a, b, cmp):
+    """cmp(a's started, b's finished or started) holds in snapshot name; b is "D1.finished" or "D2.started"."""
+    s = S(name)
+    t, k = b.split(".")
+    need(cmp(job(s, a)["started"], job(s, t)[k]), "%s started %r, %s %r" % (a, job(s, a)["started"], b, job(s, t)[k]))
 
 def c01():
-    j = job(S("basic"), "T1")
-    missing = [k for k in S16 if k not in j]
+    missing = [k for k in S16 if k not in T1()]
     need(not missing, "missing " + ", ".join(missing))
-    need(j["env"] == {}, "settled env was not empty")
-
-
-def c02():
-    j = job(S("basic"), "T1")
-    need(j.get("state") == "done", "state %r" % j.get("state"))
-    need(j.get("exit") == 0 and j.get("result") == "PASS", "exit %r result %r" % (j.get("exit"), j.get("result")))
-    need(j.get("record_mtime") is None, "record_mtime %r" % j.get("record_mtime"))
-
-
-def c03():
-    n = len(S("basic")["marks"].get("T1", []))
-    need(n == 1, "%d marker lines" % n)
-
+    need(T1()["env"] == {}, "settled env was not empty")
 
 def c04():
     s = S("basic")
     need(not [n for n in s["files"] if n.endswith(".tmp")], "a temporary file is left")
     need(not [t for t, j in s["jobs"].items() if "unreadable" in j], "a job file does not parse")
-    need(job(s, "T1").get("started") is not None, "the runner has not written T1")
-
-
-def c05():
-    m = marker(S("basic"), "T1")
-    need(m.get("held") == "1" and m.get("ticket") == "T1" and m.get("foo") == "bar", "child saw %r" % m)
-
-
-def c06():
-    m = marker(S("basic"), "T1")
-    need(m.get("nice") == "10", "nice %r" % m.get("nice"))
-
-
-def c07():
-    s = S("basic")
-    need(marker(s, "T1").get("pid") == str(job(s, "T1").get("pid")), "child pid %r, job pid %r"
-         % (marker(s, "T1").get("pid"), job(s, "T1").get("pid")))
-
-
-def c08():
-    s = S("basic")
-    want = os.path.realpath(job(s, "T1")["worktree"])
-    need(marker(s, "T1").get("cwd") == want, "child cwd %r, want %r" % (marker(s, "T1").get("cwd"), want))
-
+    need(T1().get("started") is not None, "the runner has not written T1")
 
 def c09():
     s = S("basic")
     hb = s["hb"]
     need(isinstance(hb, dict), "no queue-runner.json beside the queue")
-    missing = [k for k in HEARTBEAT if k not in hb]
-    need(not missing, "heartbeat lacks " + ", ".join(missing))
-    extra = [k for k in NO_LOAD if k in hb]
-    need(not extra, "heartbeat has " + ", ".join(extra))
+    need(not [k for k in HEARTBEAT if k not in hb], "heartbeat lacks some of %r: %r" % (HEARTBEAT, hb))
+    need(not [k for k in NO_LOAD if k in hb], "heartbeat has a load field: %r" % hb)
     need(not s["hb_in_queue"], "the heartbeat is inside the queue")
     need(abs(s["now"] - hb["beat"]) < 60, "beat %r is not current" % hb["beat"])
-
-
-def c10():
-    j = job(S("basic"), "T1")
-    need("position" in j and j["position"] is None, "position %r after it finished" % j.get("position"))
-
-
-def c11():
-    s = S("order-2")
-    need(job(s, "P1")["state"] == "running" and job(s, "D2")["state"] == "queued",
-         "P1 %r, D2 %r" % (job(s, "P1")["state"], job(s, "D2")["state"]))
-
-
-def c12():
-    s = S("order-final")
-    need(job(s, "P1")["started"] < job(s, "D2")["started"],
-         "P1 started %r, D2 started %r" % (job(s, "P1")["started"], job(s, "D2")["started"]))
-
-
-def c13():
-    s = S("order-final")
-    need(job(s, "P1")["started"] <= job(s, "D1")["finished"],
-         "P1 started %r after D1 finished %r" % (job(s, "P1")["started"], job(s, "D1")["finished"]))
-
-
-def c14():
-    s = S("order-final")
-    need(job(s, "D2")["started"] >= job(s, "D1")["finished"],
-         "D2 started %r before D1 finished %r" % (job(s, "D2")["started"], job(s, "D1")["finished"]))
-
-
-def c15():
-    s = S("full-1")
-    need(running(s) == ["D1", "D2"] and job(s, "D3")["state"] == "queued",
-         "running %r, D3 %r" % (running(s), job(s, "D3")["state"]))
-
 
 def c16():
     s = S("full-final")
     first = min(job(s, "D1")["finished"], job(s, "D2")["finished"])
     need(job(s, "F1")["started"] <= first, "F1 started %r, first dev finish %r" % (job(s, "F1")["started"], first))
-
-
-def c17():
-    s = S("full-final")
-    need(job(s, "D3")["started"] > job(s, "F1")["started"],
-         "D3 started %r, F1 started %r" % (job(s, "D3")["started"], job(s, "F1")["started"]))
-
-
-def c18():
-    s = S("six")
-    need(len(running(s)) == 6, "running %r" % running(s))
-
-
-def c19():
-    s = S("ceiling")
-    posts = [t for t in running(s) if t.startswith("P")]
-    need(len(posts) == 2 and job(s, "P3")["state"] == "queued", "running %r, P3 %r" % (posts, job(s, "P3")["state"]))
-
-
-def c20():
-    s = S("budget_toml")
-    need(len(running(s)) == 3, "running %r" % running(s))
-
-
-def c21():
-    s = S("budget_env")
-    need(len(running(s)) == 2, "running %r" % running(s))
-
-
-def c22():
-    s = S("budget_default")
-    need(len(running(s)) == 6, "running %r" % running(s))
-
 
 def c23():
     s = S("rr-1")
@@ -481,48 +108,11 @@ def c23():
     got = (job(s, "A2")["position"], job(s, "B2")["position"], job(s, "A3")["position"])
     need(got == (1, 2, 3), "positions A2, B2, A3 are %r" % (got,))
 
-
-def c24():
-    s = S("rr-final")
-    need(running(s) == ["A1", "A2", "B1", "B2"] and job(s, "A3")["state"] == "queued",
-         "running %r, A3 %r" % (running(s), job(s, "A3")["state"]))
-
-
-def c25():
-    s = S("cost-1")
-    need(abs(job(s, "M1")["cost"] - 3.0) < 1e-9, "M1 cost %r" % job(s, "M1")["cost"])
-
-
-def c26():
-    s = S("cost-1")
-    need(job(s, "L1")["cost"] == 1, "L1 cost %r" % job(s, "L1")["cost"])
-
-
-def c27():
-    s = S("cost-1")
-    need(job(s, "H1")["cost"] == 6, "H1 cost %r" % job(s, "H1")["cost"])
-
-
-def c28():
-    s = S("cost-1")
-    need(job(s, "S1")["cost"] == 2, "S1 cost %r" % job(s, "S1")["cost"])
-
-
-def c29():
-    s = S("cost-1")
-    need(job(s, "N1")["cost"] == 1, "N1 cost %r" % job(s, "N1")["cost"])
-
-
-def c30():
-    s = S("cost-1")
-    need(job(s, "F1")["cost"] == 4, "F1 cost %r" % job(s, "F1")["cost"])
-
-
 def est_queue(name):
     """bin/codeteam-buildq loaded as a module (its main does not run), and a Runner on a scratch queue under the
     check root: E1 running since T with key k-est1, E2 queued behind it with key k-est2. The runner's queue.toml
     does not exist, so its config is the defaults."""
-    loader = importlib.machinery.SourceFileLoader("buildq", BUILDQ)
+    loader = importlib.machinery.SourceFileLoader("buildq", os.environ["BUILDQ"])
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("buildq", loader))
     loader.exec_module(mod)
     sc = os.path.join(os.path.dirname(SNAP), name)
@@ -531,7 +121,6 @@ def est_queue(name):
     q = pathlib.Path(sc, "run", "queue")
     return mod, mod.Runner(q, q.parent / "queue.toml")
 
-
 def forecast(mod, runner):
     """One forecast as a decision makes it, from a fresh read of the history and the job files; E2's file after it."""
     runner.history = mod.History(runner.q.parent / "queue-history.jsonl")
@@ -539,51 +128,23 @@ def forecast(mod, runner):
     runner.refresh_queued(mod.load_config(runner.conf), mod.Guard(0.0, 0.9))
     return runner.queue.read("E2")
 
-
 def c31():
     j = forecast(*est_queue("est31"))
     need(j["state"] == "queued" and j.get("position") == 1 and j["estimated_start"] is None,
          "state %r, position %r, estimated_start %r" % (j["state"], j.get("position"), j["estimated_start"]))
-
 
 def c32():
     mod, runner = est_queue("est32")
     forecast(mod, runner)
     with open(runner.q.parent / "queue-history.jsonl", "a") as f:
         f.write(json.dumps({"hkey": "k-est1", "class": "dev", "cpu_seconds": 2, "wall_seconds": 5, "finished": 1}) + "\n")
-    want = T + 5
     got = forecast(mod, runner)["estimated_start"]
-    need(got is not None and abs(got - want) <= 0.5, "estimated_start %r, want about %r" % (got, want))
+    need(got is not None and abs(got - (T + 5)) <= 0.5, "estimated_start %r, want about %r" % (got, T + 5))
 
-
-def started_under_load(t):
-    j = job(S("load"), t)
-    need(j["state"] == "running", "%s %r, hold %r" % (t, j["state"], j.get("hold")))
-
-
-def c33():
-    started_under_load("D1")
-
-
-def c34():
-    started_under_load("P1")
-
-
-def c35():
-    started_under_load("F1")
-
-
-def c36():
-    s = S("swap-1")
-    need(job(s, "D1")["state"] == "queued" and s["hb"]["swap_hold"] is True,
+def swap(name, st, hold):
+    s = S(name)
+    need(job(s, "D1")["state"] == st and s["hb"]["swap_hold"] is hold,
          "D1 %r, swap_hold %r" % (job(s, "D1")["state"], s["hb"]["swap_hold"]))
-
-
-def c37():
-    s = S("swap-2")
-    need(job(s, "D1")["state"] == "running" and s["hb"]["swap_hold"] is False,
-         "D1 %r, swap_hold %r" % (job(s, "D1")["state"], s["hb"]["swap_hold"]))
-
 
 def c38():
     s = S("warm-1")
@@ -592,289 +153,144 @@ def c38():
     need(s["hb"] is not None and j["state"] == "queued" and j.get("position") == 1,
          "runner %r, W1 %r at position %r" % (s["hb"] is not None, j["state"], j.get("position")))
 
-
-def c39():
-    s = S("warm-2")
-    need(job(s, "W1")["state"] == "running", "W1 %r" % job(s, "W1")["state"])
-
-
-def c40():
-    s = S("one-b")
-    need(s["brc"] == "0" and s["bout"].strip() == "", "exit %r, output %r" % (s["brc"], s["bout"]))
-
-
-def c41():
-    s = S("one-b")
-    need(s["ready"] == "beat", "first runner readiness outcome: %s" % s["ready"])
-    need(s["hb"] is not None and s["hb"]["pid"] == int(s["apid"]),
-         "heartbeat pid %r, first runner %r" % (s["hb"] and s["hb"].get("pid"), s["apid"]))
-
-
-def c42():
-    s = S("one-s1")
-    need(s["ready"] == "beat", "first runner readiness outcome: %s" % s["ready"])
-    need(s["salive"] == "yes" and s["hb"]["pid"] == int(s["apid"]),
-         "standby alive %r, heartbeat pid %r" % (s["salive"], s["hb"] and s["hb"].get("pid")))
-
-
-def c43():
-    s = S("one-s2")
-    need(s["takeover"] == "took_over", "standby readiness outcome: %s" % s["takeover"])
-    need(s["hb"] is not None and s["hb"]["pid"] == int(s["spid"]),
-         "heartbeat pid %r, standby %r" % (s["hb"] and s["hb"].get("pid"), s["spid"]))
-
-
-def c44():
-    s = S("mode-1")
-    need(s.get("q_mode") == "700", "queue folder mode %r" % s.get("q_mode"))
-
-
-def c45():
-    s = S("mode-2")
-    bad = {n: m for n, m in s["files"].items() if m != "600"}
-    need(not bad and "M1.json" in s["files"], "modes %r" % bad)
-
-
-def c46():
-    j = job(S("warm-1"), "W1")
-    need(j.get("hold") == "warm", "W1 hold %r" % j.get("hold"))
-
-
-def c47():
-    s = S("load")
-    holds = {t: job(s, t).get("hold", "absent") for t in ("D1", "P1", "F1")}
-    need(all(h is None for h in holds.values()), "holds %r" % holds)
-
-
-def c48():
-    j = job(S("swap-1"), "D1")
-    need(j.get("hold") == "swap", "D1 hold %r" % j.get("hold"))
-
-
-def c49():
-    held = [job(S("warm-2"), "W1"), job(S("swap-2"), "D1")]
-    need(all("hold" in j and j["hold"] is None for j in held), "holds after the start %r" % [j.get("hold") for j in held])
-
-
-def c50():
-    s = S("cfg")
-    need(len(running(s)) == 6 and s["hb"]["budget"] == 6, "running %r, budget %r" % (running(s), s["hb"]["budget"]))
-    need(job(s, "BAD") == {"ticket": "BAD"}, "the malformed job file became %r" % job(s, "BAD"))
-
-
-def c52():
-    j = job(S("env"), "S")
-    need(j["state"] == "running" and j.get("env", "absent") == {},
-         "state %r, env %r" % (j["state"], j.get("env", "absent")))
-
-
-def c53():
-    j = job(S("env"), "B")
-    need(j["state"] == "broken" and j.get("env", "absent") == {}
-         and isinstance(j.get("reason"), str) and j["reason"],
-         "broken job must have a reason and empty env")
-
+def heartbeat_of(name, ready_key, want, pid_key):
+    s = S(name)
+    need(s[ready_key] == want, "readiness outcome: %s" % s[ready_key])
+    need(s["hb"] is not None and s["hb"]["pid"] == int(s[pid_key]),
+         "heartbeat pid %r, %s %r" % (s["hb"] and s["hb"].get("pid"), pid_key, s[pid_key]))
 
 def untouched(t):
     """Job file t of the noenv scenario is byte-for-byte as written, and the runner ran (it wrote its heartbeat)."""
     need(S("noenv")["hb"] is not None, "the runner wrote no heartbeat")
     sc = os.path.join(os.path.dirname(SNAP), "noenv")
-    with open(os.path.join(sc, "before", t + ".json"), "rb") as f:
-        before = f.read()
-    try:
-        with open(os.path.join(sc, "run", "queue", t + ".json"), "rb") as f:
-            after = f.read()
-    except OSError:
-        after = None
+    before = open(os.path.join(sc, "before", t + ".json"), "rb").read()
+    p = os.path.join(sc, "run", "queue", t + ".json")
+    after = open(p, "rb").read() if os.path.exists(p) else None
     need(after == before, "%s.json was %s" % (t, "removed" if after is None else "changed"))
 
-
-def c54():
-    untouched("NR")
-
-
-def c55():
-    untouched("ND")
-
-
-def c56():
-    untouched("NB")
-
-
-def c57():
-    s = S("bigbudget")
+def big(name):
+    s = S(name)
     need(s["brc"] == "0", "runner exit %r" % s["brc"])
-    need(isinstance(s["hb"], dict), "no queue-runner.json beside the queue")
     need(running(s) == ["D1"], "running %r" % running(s))
 
-
-def c58():
-    hb = S("bigbudget")["hb"]
-    need(isinstance(hb, dict) and hb.get("budget") == 6 and "load_max" not in hb, "heartbeat %r" % (hb,))
-
-
-def c59():
-    s = S("bigclass")
-    need(s["brc"] == "0", "runner exit %r" % s["brc"])
-    need(running(s) == ["D1"], "running %r, D2 %r" % (running(s), job(s, "D2")["state"]))
-
-
-def c60():
-    j = job(S("settle"), "SIL")
-    need(j["state"] == "broken" and "process gone without a fresh record" in (j.get("reason") or ""),
-         "state %r, reason %r" % (j["state"], j.get("reason")))
-
-
-def answered_from_record(s, t):
-    j = job(s, t)
-    need(j["state"] == "done" and j.get("answered") is True and j.get("result") == "PASS" and j.get("exit") == 0,
-         "state %r, answered %r, result %r, exit %r" % (j["state"], j.get("answered"), j.get("result"), j.get("exit")))
-    hist = [h for h in s["history"] if h.get("hkey") == "k-" + t]
-    need(not hist, "a history line was written: %r" % hist)
-
-
-def c61():
-    answered_from_record(S("settle"), "ANS")
-
-
-def c62():
-    answered_from_record(S("settle"), "RST")
-
-
-def c63():
-    need(S("mode-1")["q_exists"] is True, "the runner did not create the queue folder")
-    need(not tm_lines(), "tmutil was called: %r" % tm_lines())
-
-
-def c64():
-    s = S("done50")
-    done = [t for t, j in s["jobs"].items() if j.get("state") == "done"]
-    need(running(s) == ["Q1", "Q2"] and len(done) == 50, "running %r, done %d" % (running(s), len(done)))
-
+def tm_lines():
+    """The argv lines the stub tmutil has recorded, one per call."""
+    p = os.path.join(os.path.dirname(SNAP), "tm.log")
+    return open(p).read().splitlines() if os.path.exists(p) else []
 
 CHECKS = [
     (1, "a finished run job has every S-16 field and empty env", c01),
-    (2, "a finished run job reads done, exit 0, result PASS from its record; no record at its start", c02),
-    (3, "the job's command runs once: one marker line", c03),
+    (2, "a finished run job reads done, exit 0, result PASS from its record; no record at its start",
+     lambda: has("basic", "T1", state="done", exit=0, result="PASS", record_mtime=None)),
+    (3, "the job's command runs once: one marker line",
+     lambda: need(len(S("basic")["marks"].get("T1", [])) == 1, "marker lines %r" % S("basic")["marks"].get("T1"))),
     (4, "no temporary job file is left and every job file parses", c04),
-    (5, "the child sees CODETEAM_SLOT_HELD=1, CODETEAM_BUILDQ_TICKET and the submitter's environment", c05),
-    (6, "the child of a dev job runs at nice 10", c06),
-    (7, "the child's pid is the job's pid", c07),
-    (8, "the child's working directory is the job's worktree", c08),
-    (9, "queue-runner.json is the heartbeat beside the queue, with its fields and a current beat", c09),
-    (10, "a finished job has position null", c10),
-    (11, "budget 1: a post job starts while a newer dev job waits", c11),
-    (12, "the post job starts before the newer dev job", c12),
-    (13, "the post job starts no later than the first dev job's finish", c13),
-    (14, "the newer dev job starts after the first dev job finishes (the budget)", c14),
-    (15, "budget 2: two dev jobs run at once", c15),
+    (5, "the child sees CODETEAM_SLOT_HELD=1, CODETEAM_BUILDQ_TICKET and the submitter's environment",
+     lambda: need((marker().get("held"), marker().get("ticket"), marker().get("foo")) == ("1", "T1", "bar"),
+                  "child saw %r" % marker())),
+    (6, "the child of a dev job runs at nice 10", lambda: need(marker().get("nice") == "10", "marker %r" % marker())),
+    (7, "the child's pid is the job's pid",
+     lambda: need(marker().get("pid") == str(T1().get("pid")), "child %r, job pid %r" % (marker(), T1().get("pid")))),
+    (8, "the child's working directory is the job's worktree",
+     lambda: need(marker().get("cwd") == os.path.realpath(T1()["worktree"]),
+                  "child %r, worktree %r" % (marker(), T1()["worktree"]))),
+    (9, "queue-runner.json is the heartbeat beside the queue, with its fields, a current beat and no load fields", c09),
+    (10, "a finished job has position null", lambda: has("basic", "T1", position=None)),
+    (11, "budget 1: a post job starts while a newer dev job waits",
+     lambda: (has("order-2", "P1", state="running"), has("order-2", "D2", state="queued"))),
+    (12, "the post job starts before the newer dev job",
+     lambda: started("order-final", "P1", "D2.started", lambda a, b: a < b)),
+    (13, "the post job starts no later than the first dev job's finish",
+     lambda: started("order-final", "P1", "D1.finished", lambda a, b: a <= b)),
+    (14, "the newer dev job starts after the first dev job finishes (the budget)",
+     lambda: started("order-final", "D2", "D1.finished", lambda a, b: a >= b)),
+    (15, "budget 2: two dev jobs run at once",
+     lambda: (need(running(S("full-1")) == ["D1", "D2"], "running %r" % running(S("full-1"))),
+              has("full-1", "D3", state="queued"))),
     (16, "a full job starts no later than the next dev finish", c16),
-    (17, "a dev job queued behind the full job starts after it", c17),
-    (18, "budget 6: six dev jobs run at once (dev has no ceiling)", c18),
-    (19, "post ceiling 2: two post jobs run, the third waits", c19),
-    (20, "queue.toml's budget beats CODETEAM_BUILD_BUDGET", c20),
-    (21, "CODETEAM_BUILD_BUDGET is the budget when queue.toml has none", c21),
-    (22, "the budget is 6 when neither is set", c22),
+    (17, "a dev job queued behind the full job starts after it",
+     lambda: started("full-final", "D3", "F1.started", lambda a, b: a > b)),
+    (18, "budget 6: six dev jobs run at once (dev has no ceiling)", lambda: nrun("six", 6)),
+    (19, "post ceiling 2: two post jobs run, the third waits",
+     lambda: (need(len([t for t in running(S("ceiling")) if t.startswith("P")]) == 2,
+                   "running %r" % running(S("ceiling"))), has("ceiling", "P3", state="queued"))),
+    (20, "queue.toml's budget beats CODETEAM_BUILD_BUDGET", lambda: nrun("budget_toml", 3)),
+    (21, "CODETEAM_BUILD_BUDGET is the budget when queue.toml has none", lambda: nrun("budget_env", 2)),
+    (22, "the budget is 6 when neither is set", lambda: nrun("budget_default", 6)),
     (23, "round-robin among running teams: places A2 1, B2 2, A3 3, not submission order", c23),
-    (24, "round-robin among running teams: A2 and B2 take the room, A3 waits", c24),
-    (25, "cost is the median of the last 5 cpu/wall ratios (3.0)", c25),
-    (26, "cost clamps up to 1 below a ratio of 1", c26),
-    (27, "cost clamps down to the budget above it", c27),
-    (28, "an empty key takes its history from the suite line (cost 2)", c28),
-    (29, "a dev job with no record costs 1", c29),
-    (30, "a full job with no record costs 4", c30),
+    (24, "round-robin among running teams: A2 and B2 take the room, A3 waits",
+     lambda: (need(running(S("rr-final")) == ["A1", "A2", "B1", "B2"], "running %r" % running(S("rr-final"))),
+              has("rr-final", "A3", state="queued"))),
+    (25, "cost is the median of the last 5 cpu/wall ratios (3.0, not the 4.0 of all seven)",
+     lambda: need(abs(job(S("cost-1"), "M1")["cost"] - 3.0) < 1e-9, "M1 cost %r" % job(S("cost-1"), "M1")["cost"])),
+] + [(n, label, lambda t=t, c=c: has("cost-1", t, cost=c)) for n, label, t, c in [
+    (26, "cost clamps up to 1 below a ratio of 1", "L1", 1),
+    (27, "cost clamps down to the budget above it", "H1", 6),
+    (28, "an empty key takes its history from the \"suite <command>\" line (cost 2)", "S1", 2),
+    (29, "a dev job with no record costs 1", "N1", 1),
+    (30, "a full job with no record costs 4", "F1", 4),
+]] + [
     (31, "a queued job with no history has a null estimated_start", c31),
-    (32, "a queued job's estimated_start is the running start plus its median wall", c32),
-    (33, "load far over load_max never holds a dev start", c33),
-    (34, "load far over load_max never holds a pre start", c34),
-    (35, "load far over load_max never holds a full start", c35),
-    (36, "swap over swap_max holds a dev start", c36),
-    (37, "when swap drops, the held dev job starts", c37),
+    (32, "a queued job's estimated_start is the running start plus its median wall, refreshed each decision", c32),
+] + [(n, "load 500 over load_max 10 never holds a %s start" % cls, lambda t=t: has("load", t, state="running"))
+     for n, cls, t in [(33, "dev", "D1"), (34, "pre", "P1"), (35, "full", "F1")]] + [
+    (36, "swap over swap_max holds a dev start", lambda: swap("swap-1", "queued", True)),
+    (37, "when swap drops, the held dev job starts", lambda: swap("swap-2", "running", False)),
     (38, "a warm lock held by flock holds its job", c38),
-    (39, "when the warm lock is released, its job starts", c39),
-    (40, "a second runner exits 0 at once, silently", c40),
-    (41, "the second runner leaves the first runner's heartbeat", c41),
-    (42, "--standby waits while another runner holds the queue", c42),
-    (43, "--standby takes over when the runner holding the queue dies", c43),
-    (44, "the runner creates the queue folder 0700", c44),
-    (45, "files the runner writes in the queue are 0600", c45),
-    (46, "a queued job behind a held warm lock has hold warm", c46),
-    (47, "no job is held by load: dev, pre and full started under load have hold null", c47),
-    (48, "a dev job held by swap has hold swap", c48),
-    (49, "hold is null once the job starts", c49),
-    (50, "a wrong-typed queue.toml gives defaults, load_max is ignored, and a job file missing its keys is skipped", c50),
-    (52, "a running slot job keeps its env ({})", c52),
-    (53, "a run job whose tool cannot start is broken, with a reason and empty env", c53),
-    (54, "a running run job with no env is skipped and left byte-for-byte", c54),
-    (55, "a done run job with no env is skipped and left byte-for-byte", c55),
-    (56, "a broken run job with no env is skipped and left byte-for-byte", c56),
-    (57, "a 400-digit budget does not stop the runner: exit 0, the queued job starts", c57),
-    (58, "a 400-digit budget gives the heartbeat budget 6; load_max is ignored (not in the heartbeat)", c58),
-    (59, "a 400-digit guaranteed share gives dev its default: one dev job starts at budget 1", c59),
-    (60, "a child that exits 0 with no fresh record is broken: process gone without a fresh record", c60),
-    (61, "a child answering from an older record is done: answered, PASS, no history line", c61),
-    (62, "a child answering with a restamp is done: answered, PASS, no history line", c62),
-    (63, "the runner makes no tmutil call, including the one that creates the queue folder", c63),
-    (64, "fifty finished job files and two queued dev jobs: one --once starts both", c64),
+    (39, "when the warm lock is released, its job starts", lambda: has("warm-2", "W1", state="running")),
+    (40, "a second runner exits 0 at once, silently",
+     lambda: need(S("one-b")["brc"] == "0" and S("one-b")["bout"].strip() == "",
+                  "exit %r, output %r" % (S("one-b")["brc"], S("one-b")["bout"]))),
+    (41, "the second runner leaves the first runner's heartbeat", lambda: heartbeat_of("one-b", "ready", "beat", "apid")),
+    (42, "--standby waits while another runner holds the queue",
+     lambda: (heartbeat_of("one-s1", "ready", "beat", "apid"),
+              need(S("one-s1")["salive"] == "yes", "standby alive %r" % S("one-s1")["salive"]))),
+    (43, "--standby takes over when the runner holding the queue dies",
+     lambda: heartbeat_of("one-s2", "takeover", "took_over", "spid")),
+    (44, "the runner creates the queue folder 0700",
+     lambda: need(S("mode-1").get("q_mode") == "700", "queue folder mode %r" % S("mode-1").get("q_mode"))),
+    (45, "files the runner writes in the queue are 0600",
+     lambda: need(all(m == "600" for m in S("mode-2")["files"].values()) and "M1.json" in S("mode-2")["files"],
+                  "modes %r" % S("mode-2")["files"])),
+    (46, "a queued job behind a held warm lock has hold warm", lambda: has("warm-1", "W1", hold="warm")),
+    (47, "no job is held by load: dev, pre and full started under load have hold null",
+     lambda: [has("load", t, hold=None) for t in ("D1", "P1", "F1")]),
+    (48, "a dev job held by swap has hold swap", lambda: has("swap-1", "D1", hold="swap")),
+    (49, "hold is null once the job starts", lambda: (has("warm-2", "W1", hold=None), has("swap-2", "D1", hold=None))),
+    (50, "a wrong-typed queue.toml gives defaults, load_max is ignored, and a job file missing its keys is skipped",
+     lambda: (nrun("cfg", 6), need(S("cfg")["hb"]["budget"] == 6, "budget %r" % S("cfg")["hb"]["budget"]),
+              need(job(S("cfg"), "BAD") == {"ticket": "BAD"}, "BAD became %r" % job(S("cfg"), "BAD")))),
+    (52, "a running slot job keeps its env ({})", lambda: has("env", "S", state="running", env={})),
+    (53, "a run job whose tool cannot start is broken, with a reason and empty env",
+     lambda: (broken("env", "B"), has("env", "B", env={}))),
+] + [(n, "a %s run job with no env is skipped and left byte-for-byte" % st, lambda t=t: untouched(t))
+     for n, st, t in [(54, "running", "NR"), (55, "done", "ND"), (56, "broken", "NB")]] + [
+    (57, "a 400-digit budget does not stop the runner: exit 0, the queued job starts",
+     lambda: (need(isinstance(S("bigbudget")["hb"], dict), "no queue-runner.json beside the queue"), big("bigbudget"))),
+    (58, "a 400-digit budget gives the heartbeat budget 6; load_max is ignored (not in the heartbeat)",
+     lambda: need(S("bigbudget")["hb"].get("budget") == 6 and "load_max" not in S("bigbudget")["hb"],
+                  "heartbeat %r" % S("bigbudget")["hb"])),
+    (59, "a 400-digit guaranteed share gives dev its default: one dev job starts at budget 1", lambda: big("bigclass")),
+    (60, "a child that exits 0 with no fresh record is broken: process gone without a fresh record",
+     lambda: broken("settle", "SIL", "process gone without a fresh record")),
+    (61, "a child answering from an older record is done: answered, PASS, no history line",
+     lambda: answered_from_record(S("settle"), "ANS")),
+    (62, "a child answering with a restamp is done: answered, PASS, no history line",
+     lambda: answered_from_record(S("settle"), "RST")),
+    (63, "the runner makes no tmutil call, including the one that creates the queue folder",
+     lambda: (need(S("mode-1")["q_exists"] is True, "the runner did not create the queue folder"),
+              need(not tm_lines(), "tmutil was called: %r" % tm_lines()))),
+    (64, "fifty finished job files and two queued dev jobs: one --once starts both",
+     lambda: need(running(S("done50")) == ["Q1", "Q2"] and
+                  len([j for j in S("done50")["jobs"].values() if j.get("state") == "done"]) == 50,
+                  "running %r" % running(S("done50")))),
 ]
-
-
-def check(scenarios):
-    root = os.path.dirname(SNAP)
-    failed_scenarios = []
-    for name in scenarios:
-        try:
-            with open(os.path.join(root, "status", name)) as f:
-                rc = f.read().strip()
-        except OSError:
-            rc = ""
-        if rc != "0":
-            failure = "FAIL scenario %s: %s" % (name, "exit " + rc if rc else "no status")
-            print(failure)
-            failed_scenarios.append(failure)
-    bad = []
-    for num, label, fn in CHECKS:
-        try:
-            fn()
-        except Exception as e:
-            bad.append("%d %s" % (num, label))
-            print("FAIL %d %s: %s: %s" % (num, label, type(e).__name__, e))
-            continue
-        print("ok   %d %s" % (num, label))
-    summary = ("buildq-sched: %d of 63 checks failed: %s" % (len(bad), "; ".join(bad + failed_scenarios))
-               if bad or failed_scenarios else "buildq-sched: all 63 checks ok")
-    with open(os.path.join(root, "summary"), "w") as f:
-        f.write(summary + "\n")
-    return 1 if bad or failed_scenarios else 0
-
-
-if __name__ == "__main__":
-    cmd, args = sys.argv[1], sys.argv[2:]
-    if cmd == "mkjobs":
-        mkjobs(args[0], args[1])
-    elif cmd == "many":
-        print(many(*args))
-    elif cmd == "snap":
-        snap(args[0], args[1], args[2:])
-    elif cmd == "done":
-        donejobs(args[0], args[1])
-    elif cmd == "reap":
-        reap(args[0])
-    elif cmd == "check":
-        SNAP = args[0]
-        TM = args[1]
-        BUILDQ = args[2]
-        sys.exit(check(args[3:]))
 PY
 
-mkdir -p "$tmp/stub"
-# Time Machine is never touched: a stub tmutil (first on PATH) records its argv in $tmp/tmutil.log and exits 0.
-cat > "$tmp/stub/tmutil" <<SH
-#!/bin/sh
-printf '%s\n' "\$*" >> "$tmp/tmutil.log"
-exit 0
-SH
-chmod +x "$tmp/stub/tmutil"
+tm_stub "$tmp/stub"
+# The hold cap: sc_order and sc_full release their held jobs after two --once runners capped at 60 s each, about
+# 120 s after the hold starts, so 300 s ends only a hold nothing will release.
+zone_tool_stub 300
 # Tools for the child-exit checks: one writes nothing, one answers from an older record, one restamps its record.
 printf '#!/bin/sh\nexit 0\n' > "$tmp/stub/zone-silent"
 printf '#!/bin/sh\necho "zone-test: PASS at 12:00 already recorded for this exact code; not run again"\nexit 0\n' \
@@ -888,193 +304,71 @@ printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$3"
 exit 0
 SH
 chmod +x "$tmp/stub/zone-silent" "$tmp/stub/zone-answer-old" "$tmp/stub/zone-restamp"
-# The job's tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`. SECONDS=hold waits for the scenario's
-# release/<ticket> file (0.05 s polls, 300 s safety cap; on expiry it names the release file on stderr and exits
-# 124 with no record). sc_order and sc_full release their held jobs after two --once runners capped at 60 s each,
-# about 120 s after the hold starts, so 300 s ends only a hold nothing will release. The start marker records the
-# ticket, held flag, FOO, cwd, pid and nice; after the wait the tool writes its record and exits.
-cat > "$tmp/stub/zone-tool" <<'SH'
-#!/bin/sh
-while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
-[ $# -gt 0 ] && shift
-secs=$1 mark=$2 rec=$3 code=${4:-0}
-echo "ticket=${CODETEAM_BUILDQ_TICKET:-unset} held=${CODETEAM_SLOT_HELD:-unset} foo=${FOO:-unset} cwd=$(pwd -P) pid=$$ nice=$(ps -o nice= -p $$ | tr -d ' ')" >> "$mark"
-c=
-trap '[ -z "$c" ] || kill "$c" 2>/dev/null; exit 143' TERM INT
-if [ "$secs" = hold ]; then
-  release="${mark%/marks/*}/release/${mark##*/}"
-  end=$(( $(date +%s) + 300 ))
-  while [ ! -e "$release" ]; do
-    [ "$(date +%s)" -lt "$end" ] || { echo "zone-tool stub: no release file $release within 300 s" >&2; exit 124; }
-    sleep 0.05 &
-    c=$!
-    wait "$c"
-  done
-else
-  sleep "$secs" &
-  c=$!
-  wait "$c"
-fi
-result=PASS
-[ "$code" = 0 ] || result=FAIL
-printf '{"result": "%s", "exit": %s, "cpu_seconds": 0.5, "seconds": 1}\n' "$result" "$code" > "$rec"
-exit "$code"
-SH
-chmod +x "$tmp/stub/zone-tool"
 
-# rn SC ARGS: one runner on scenario SC's queue, under env -i. RUNENV holds extra VAR=VALUE words (a later
-# word wins); EXEC=exec makes the runner replace the calling subshell, so $! is its pid; RUNWRAP wraps it.
-rn() {
-  local sc=$1
-  shift
-  ${RUNWRAP:-} ${EXEC:-} env -i PATH="$path" HOME="$tmp" CODETEAM_QUEUE_DIR="$sc/run/queue" \
-    CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE="$sc/load" \
-    ${RUNENV:-} "$runner" "$@"
-}
-# Safety caps bound a stuck runner, not how quickly a scheduling decision must finish under load.
-once() { RUNWRAP="/usr/bin/timeout 60" rn "$1" --once; }
-loop() { RUNWRAP="/usr/bin/timeout 120" rn "$1"; }
-# within SECS COMMAND...: retries COMMAND every 0.1 s until it succeeds or SECS have passed. The clock bounds it, not a
-# count: a sleep on a loaded machine can take several times its argument.
-within() {
-  local end=$(( $(date +%s) + $1 ))
-  shift
-  while ! "$@"; do
-    [ "$(date +%s)" -ge "$end" ] && return 1
-    sleep 0.1
-  done
-}
-# exited PID: PID is no longer running (a zombie child counts as exited).
-exited() {
-  case "$(ps -o stat= -p "$1" 2>/dev/null)" in
-    ""|Z*) return 0 ;;
-  esac
-  return 1
-}
 # Stop polling on readiness or exit, keeping the outcome distinct for the snapshot's checks.
 hb_or_exited() {
-  if test -e "$1/run/queue-runner.json"; then
-    ready=beat
-  elif exited "$2"; then
-    ready=exited
-  else
-    return 1
-  fi
+  if test -e "$1/run/queue-runner.json"; then ready=beat
+  elif exited "$2"; then ready=exited
+  else return 1; fi
 }
 took_over() {
-  if grep -Eq "\"pid\": *$2[^0-9]" "$1/run/queue-runner.json" 2>/dev/null; then
-    takeover=took_over
-  elif exited "$2"; then
-    takeover=exited
-  else
-    return 1
-  fi
+  if grep -Eq "\"pid\": *$2[^0-9]" "$1/run/queue-runner.json" 2>/dev/null; then takeover=took_over
+  elif exited "$2"; then takeover=exited
+  else return 1; fi
 }
-pyl() { "$py" -I "$tmp/lib.py" "$@"; }
-snap() { pyl snap "$@"; }
-# newsc SC: a scenario folder with its worktree, marker and record folders, and a quiet load file.
-newsc() {
-  mkdir -p "$1/wt" "$1/marks" "$1/records" "$1/release" "$1/run/queue"
-  printf '0.5\n0\n' > "$1/load"
+# Each scenario runs in $sc, a fresh scenario folder named after it (run_scenario); sc_mode removes its queue folder.
+B1="CODETEAM_BUILD_BUDGET=1" B2="CODETEAM_BUILD_BUDGET=2" B6="CODETEAM_BUILD_BUDGET=6"
+
+# simple NAME BUDGET TOML PREFIX COUNT CLASS: queue.toml from the printf format TOML (its %s is 399 zeros), COUNT
+# 3-second jobs of CLASS, one --once (with CODETEAM_BUILD_BUDGET=BUDGET when BUDGET is set), then a snapshot with
+# the runner's exit as brc.
+simple() {
+  local brc
+  [ -z "$3" ] || printf "$3" "$(printf '%0399d' 0)" > "$sc/run/queue.toml"
+  pyl mkjobs "$sc" "$(pyl many "$4" "$5" 3 "$6")"
+  RUNENV="${2:+CODETEAM_BUILD_BUDGET=$2}" once "$sc"
+  brc=$?
+  snap "$1" "$sc" brc="$brc"
 }
 
 sc_basic() {
-  trap - EXIT
-  local sc="$tmp/basic"
-  newsc "$sc"
   pyl mkjobs "$sc" '[{"ticket":"T1","submitted":1000,"sleep":0.3}]'
   loop "$sc"
   snap basic "$sc"
 }
 
 sc_order() {
-  trap - EXIT
-  local sc="$tmp/order"
-  newsc "$sc"
   pyl mkjobs "$sc" '[{"ticket":"D1","team":"team-a","submitted":1000,"sleep":"hold"}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
+  RUNENV=$B1 once "$sc"
   # One team throughout: a team with nothing running would start at once under the team guarantee (D555), and
   # this scenario is about the class order and the budget.
   pyl mkjobs "$sc" '[{"ticket":"P1","class":"post","team":"team-a","submitted":1001,"sleep":0.2},{"ticket":"D2","team":"team-a","submitted":1002,"sleep":0.2}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
+  RUNENV=$B1 once "$sc"
   snap order-2 "$sc"
   touch "$sc/release/D1"
-  RUNENV="CODETEAM_BUILD_BUDGET=1" loop "$sc"
+  RUNENV=$B1 loop "$sc"
   snap order-final "$sc"
 }
 
 sc_full() {
-  trap - EXIT
-  local sc="$tmp/full"
-  newsc "$sc"
   pyl mkjobs "$sc" '[{"ticket":"D1","team":"team-a","submitted":1000,"sleep":"hold"},{"ticket":"D2","team":"team-a","submitted":1001,"sleep":"hold"},{"ticket":"D3","team":"team-a","submitted":1002,"sleep":0.2}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
+  RUNENV=$B2 once "$sc"
   snap full-1 "$sc"
   pyl mkjobs "$sc" '[{"ticket":"F1","class":"full","team":"team-b","submitted":1003,"sleep":0.3}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
+  RUNENV=$B2 once "$sc"
   snap full-2 "$sc"
   touch "$sc/release/D1" "$sc/release/D2"
-  RUNENV="CODETEAM_BUILD_BUDGET=2" loop "$sc"
+  RUNENV=$B2 loop "$sc"
   snap full-final "$sc"
 }
 
-sc_six() {
-  trap - EXIT
-  local sc="$tmp/six"
-  newsc "$sc"
-  pyl mkjobs "$sc" "$(pyl many S 6 3 dev)"
-  RUNENV="CODETEAM_BUILD_BUDGET=6" once "$sc"
-  snap six "$sc"
-}
-
-sc_ceiling() {
-  trap - EXIT
-  local sc="$tmp/ceiling"
-  newsc "$sc"
-  printf '[classes.post]\nguaranteed = 1\nceiling = 2\n' > "$sc/run/queue.toml"
-  pyl mkjobs "$sc" "$(pyl many P 3 3 post)"
-  RUNENV="CODETEAM_BUILD_BUDGET=6" once "$sc"
-  snap ceiling "$sc"
-}
-
-sc_budget_toml() {
-  trap - EXIT
-  local sc="$tmp/budget_toml"
-  newsc "$sc"
-  printf 'budget = 3\n' > "$sc/run/queue.toml"
-  pyl mkjobs "$sc" "$(pyl many D 5 3 dev)"
-  RUNENV="CODETEAM_BUILD_BUDGET=5" once "$sc"
-  snap budget_toml "$sc"
-}
-
-sc_budget_env() {
-  trap - EXIT
-  local sc="$tmp/budget_env"
-  newsc "$sc"
-  pyl mkjobs "$sc" "$(pyl many D 4 3 dev)"
-  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
-  snap budget_env "$sc"
-}
-
-sc_budget_default() {
-  trap - EXIT
-  local sc="$tmp/budget_default"
-  newsc "$sc"
-  pyl mkjobs "$sc" "$(pyl many D 7 3 dev)"
-  once "$sc"
-  snap budget_default "$sc"
-}
-
 sc_rr() {
-  trap - EXIT
-  local sc="$tmp/rr"
-  newsc "$sc"
   # Round robin decides only among teams that already run a job: a team with nothing running starts at once under
   # the team guarantee (D555). A1 and B1 start that way (A1 first, so team-a's last start is the older one).
   pyl mkjobs "$sc" '[{"ticket":"A1","team":"team-a","submitted":1000,"sleep":"hold"},{"ticket":"B1","team":"team-b","submitted":1001,"sleep":"hold"}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
+  RUNENV=$B2 once "$sc"
   pyl mkjobs "$sc" '[{"ticket":"A2","team":"team-a","submitted":1002,"sleep":"hold"},{"ticket":"A3","team":"team-a","submitted":1003,"sleep":"hold"},{"ticket":"B2","team":"team-b","submitted":1004,"sleep":"hold"}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
+  RUNENV=$B2 once "$sc"
   snap rr-1 "$sc"
   RUNENV="CODETEAM_BUILD_BUDGET=4" once "$sc"
   snap rr-final "$sc"
@@ -1082,10 +376,7 @@ sc_rr() {
 }
 
 sc_cost() {
-  trap - EXIT
-  local sc="$tmp/cost"
-  newsc "$sc"
-  local hist="$sc/run/queue-history.jsonl"
+  local hist="$sc/run/queue-history.jsonl" c
   # k-med: seven lines, ratios 5 6 1 2 3 4 5; the median of the last five is 3.
   for c in 50 60 10 20 30 40 50; do
     printf '{"hkey": "k-med", "class": "dev", "cpu_seconds": %s, "wall_seconds": 10, "finished": 1}\n' "$c" >> "$hist"
@@ -1095,50 +386,41 @@ sc_cost() {
   printf '{"hkey": "suite 0.1 %s %s", "class": "dev", "cpu_seconds": 20, "wall_seconds": 10, "finished": 1}\n' \
     "$sc/marks/S1" "$sc/records/S1.json" >> "$hist"
   pyl mkjobs "$sc" '[{"ticket":"M1","key":"k-med","submitted":1001},{"ticket":"L1","key":"k-low","submitted":1002},{"ticket":"H1","key":"k-high","submitted":1003},{"ticket":"S1","key":"","sleep":0.1,"submitted":1004},{"ticket":"N1","submitted":1005},{"ticket":"F1","class":"full","key":"k-fnone","submitted":1006}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=6" once "$sc"
+  RUNENV=$B6 once "$sc"
   snap cost-1 "$sc"
 }
 
 sc_load() {
-  trap - EXIT
-  local sc="$tmp/load"
-  newsc "$sc"
   # The first word is ignored and swap is 0; the scenario also gives the jobs room in the budget.
   printf 'load_max = 10\n' > "$sc/run/queue.toml"
   printf '500\n0\n' > "$sc/load"
   pyl mkjobs "$sc" '[{"ticket":"D1","submitted":1000},{"ticket":"P1","class":"pre","team":"team-b","submitted":1001},{"ticket":"F1","class":"full","team":"team-c","submitted":1002}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=6" once "$sc"
+  RUNENV=$B6 once "$sc"
   snap load "$sc"
 }
 
 sc_swap() {
-  trap - EXIT
-  local sc="$tmp/swap"
-  newsc "$sc"
   printf 'swap_max = 0.9\n' > "$sc/run/queue.toml"
   printf '1\n0.95\n' > "$sc/load"
   pyl mkjobs "$sc" '[{"ticket":"D1","submitted":1000}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=6" once "$sc"
+  RUNENV=$B6 once "$sc"
   snap swap-1 "$sc"
   printf '1\n0.1\n' > "$sc/load"
-  RUNENV="CODETEAM_BUILD_BUDGET=6" once "$sc"
+  RUNENV=$B6 once "$sc"
   snap swap-2 "$sc"
 }
 
 sc_warm() {
-  trap - EXIT
-  local sc="$tmp/warm" lock
-  newsc "$sc"
-  lock="$sc/warm.lock"
+  local lock="$sc/warm.lock" hold warm_ready
   pyl mkjobs "$sc" "[{\"ticket\":\"W1\",\"submitted\":1000,\"warm_lock\":\"$lock\"}]"
   "$py" -I -c 'import fcntl, os, sys, time
 fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)
 fcntl.flock(fd, fcntl.LOCK_EX)
 open(sys.argv[2], "w").close()
 time.sleep(600)' "$lock" "$sc/warm.ready" >/dev/null 2>&1 &
-  local hold=$!
+  hold=$!
   within 30 test -e "$sc/warm.ready"
-  local warm_ready=$?
+  warm_ready=$?
   once "$sc"
   snap warm-1 "$sc" warm_ready="$warm_ready"
   kill "$hold" 2>/dev/null || :
@@ -1148,9 +430,7 @@ time.sleep(600)' "$lock" "$sc/warm.ready" >/dev/null 2>&1 &
 }
 
 sc_one() {
-  trap - EXIT
-  local sc="$tmp/one" a s out brc ready=timeout takeover=timeout
-  newsc "$sc"
+  local a s out brc ready=timeout takeover=timeout
   ( EXEC=exec RUNENV="CODETEAM_BUILDQ_IDLE_EXIT=0" rn "$sc" >/dev/null 2>&1 ) &
   a=$!
   within 30 hb_or_exited "$sc" "$a"
@@ -1170,10 +450,7 @@ sc_one() {
 }
 
 sc_mode() {
-  trap - EXIT
-  local sc="$tmp/mode"
-  mkdir -p "$sc/wt" "$sc/marks" "$sc/records" "$sc/run"
-  printf '0.5\n0\n' > "$sc/load"
+  rm -rf "$sc/release" "$sc/run/queue"
   once "$sc"
   snap mode-1 "$sc"
   pyl mkjobs "$sc" '[{"ticket":"M1","submitted":1000,"sleep":0.2}]'
@@ -1182,9 +459,6 @@ sc_mode() {
 }
 
 sc_cfg() {
-  trap - EXIT
-  local sc="$tmp/cfg"
-  newsc "$sc"
   printf 'classes = 3\nbudget = "x"\nload_max = [1]\n' > "$sc/run/queue.toml"
   pyl mkjobs "$sc" "$(pyl many D 7 3 dev)"
   printf '{"ticket": "BAD"}' > "$sc/run/queue/BAD.json"
@@ -1193,9 +467,7 @@ sc_cfg() {
 }
 
 sc_env() {
-  trap - EXIT
-  local sc="$tmp/env" live
-  newsc "$sc"
+  local live
   # Keep the slot alive across the decision; the scratch argument also lets cleanup find it on failure.
   "$py" -I -c 'import time; time.sleep(600)' "$sc/slot" >/dev/null 2>&1 &
   live=$!
@@ -1207,20 +479,14 @@ sc_env() {
 }
 
 sc_settle() {
-  trap - EXIT
-  local sc="$tmp/settle"
-  newsc "$sc"
-  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/ANS.json"
-  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/RST.json"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' | tee "$sc/records/ANS.json" > "$sc/records/RST.json"
   pyl mkjobs "$sc" "[{\"ticket\":\"SIL\",\"tool\":\"$tmp/stub/zone-silent\",\"submitted\":1000},{\"ticket\":\"ANS\",\"tool\":\"$tmp/stub/zone-answer-old\",\"submitted\":1001},{\"ticket\":\"RST\",\"tool\":\"$tmp/stub/zone-restamp\",\"submitted\":1002}]"
   loop "$sc"
   snap settle "$sc"
 }
 
 sc_noenv() {
-  trap - EXIT
-  local sc="$tmp/noenv" t
-  newsc "$sc"
+  local t
   mkdir -p "$sc/before"
   printf 'retention_hours = 1\n' > "$sc/run/queue.toml"
   pyl mkjobs "$sc" '[{"ticket":"NR","state":"running","pid":null,"started":900,"submitted":800,"noenv":true},{"ticket":"ND","state":"done","exit":0,"result":"PASS","started":1,"finished":1,"submitted":1,"noenv":true},{"ticket":"NB","state":"broken","reason":"x","started":1,"finished":1,"submitted":1,"noenv":true}]'
@@ -1229,74 +495,51 @@ sc_noenv() {
   snap noenv "$sc"
 }
 
-sc_bigbudget() {
-  trap - EXIT
-  local sc="$tmp/bigbudget" brc
-  newsc "$sc"
-  printf 'budget = 1%s\nload_max = 10\n' "$(printf '%0399d' 0)" > "$sc/run/queue.toml"
-  pyl mkjobs "$sc" "$(pyl many D 1 3 dev)"
-  once "$sc"
-  brc=$?
-  snap bigbudget "$sc" brc="$brc"
-}
-
-sc_bigclass() {
-  trap - EXIT
-  local sc="$tmp/bigclass" brc
-  newsc "$sc"
-  printf '[classes.dev]\nguaranteed = 1%s\n' "$(printf '%0399d' 0)" > "$sc/run/queue.toml"
-  pyl mkjobs "$sc" "$(pyl many D 2 3 dev)"
-  RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
-  brc=$?
-  snap bigclass "$sc" brc="$brc"
-}
-
 sc_done50() {
-  trap - EXIT
-  local sc="$tmp/done50"
-  newsc "$sc"
   pyl done "$sc" 50
   pyl mkjobs "$sc" '[{"ticket":"Q1","team":"team-a","submitted":1000,"sleep":3},{"ticket":"Q2","team":"team-b","submitted":1001,"sleep":3}]'
   once "$sc"
   snap done50 "$sc"
 }
 
-# ERR inheritance keeps a failed intermediate step (including a command substitution) from being masked by
-# a later successful snapshot. Expected failures, such as waiting for a killed child, are explicitly ignored.
+# run_scenario NAME COMMAND...: runs COMMAND in a fresh $tmp/NAME and writes its exit to $tmp/status/NAME. ERR
+# inheritance keeps a failed intermediate step (including a command substitution) from being masked by a later
+# successful snapshot. Expected failures, such as waiting for a killed child, are explicitly ignored.
 run_scenario() {
   trap - EXIT
-  local scenario=$1 rc
+  local name=$1 sc="$tmp/$1" rc
+  shift
+  newsc "$sc"
   set -E
-  trap 'printf "%s\n" "$?" > "$tmp/status/$scenario.failed"' ERR
-  "$scenario"
+  trap 'printf "%s\n" "$?" > "$tmp/status/$name.failed"' ERR
+  "$@"
   rc=$?
   trap - ERR
-  if [ -f "$tmp/status/$scenario.failed" ]; then
-    read -r rc < "$tmp/status/$scenario.failed"
-  fi
-  printf '%s\n' "$rc" > "$tmp/status/$scenario"
+  if [ -f "$tmp/status/$name.failed" ]; then read -r rc < "$tmp/status/$name.failed"; fi
+  printf '%s\n' "$rc" > "$tmp/status/$name"
   return "$rc"
 }
 
-scenarios=(sc_basic sc_order sc_cfg sc_full sc_six sc_ceiling sc_budget_toml sc_budget_env
-           sc_budget_default sc_rr sc_cost sc_load sc_swap sc_warm sc_one sc_mode sc_env
-           sc_settle sc_noenv sc_bigbudget sc_bigclass sc_done50)
 mkdir -p "$tmp/status"
-for scenario in "${scenarios[@]}"; do
-  run_scenario "$scenario" &
-  scen="$scen $scenario=$!"
+names=""
+for s in basic order cfg full rr cost load swap warm one mode env settle noenv done50; do
+  run_scenario "$s" "sc_$s" &
+  scen="$scen $s=$!" names="$names $s"
 done
+# The one-runner scenarios: NAME|BUDGET|queue.toml format|job prefix|count|class (see simple).
+while IFS='|' read -r s budget toml prefix count cls; do
+  run_scenario "$s" simple "$s" "$budget" "$toml" "$prefix" "$count" "$cls" </dev/null &
+  scen="$scen $s=$!" names="$names $s"
+done <<'T'
+six|6||S|6|dev
+ceiling|6|[classes.post]\nguaranteed = 1\nceiling = 2\n|P|3|post
+budget_toml|5|budget = 3\n|D|5|dev
+budget_env|2||D|4|dev
+budget_default|||D|7|dev
+bigbudget||budget = 1%s\nload_max = 10\n|D|1|dev
+bigclass|1|[classes.dev]\nguaranteed = 1%s\n|D|2|dev
+T
 # 480 s is twice the longest scenario's own bounds summed: sc_order and sc_full each run two --once runners capped
 # at 60 s and a loop capped at 120 s (240 s); sc_rr is 180 s, sc_warm 150 s, sc_one 90 s. A scenario still running
 # then is killed and named; it leaves no status, so the checker fails it too.
-scen_max=480
-wait_scenarios "$scen_max" $scen
-
-stage=checking
-pyl check "$tmp/snap" "$tmp/tmutil.log" "$runner" "${scenarios[@]}"
-rc=$?
-if [ -n "$late" ]; then
-  printf 'buildq-sched: FAIL: scenarios still running after %s s, killed:%s\n' "$scen_max" "$late" >> "$tmp/summary"
-  rc=1
-fi
-exit "$rc"
+check_scenarios 480 $names
