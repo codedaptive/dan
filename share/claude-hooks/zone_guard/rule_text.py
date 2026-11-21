@@ -4,9 +4,9 @@ from zone_guard.walls import walls
 
 # The zoned notices name the documentation exception so agents know they may edit
 # their zone's own SPEC and INTERFACE. lane_walls.owns_doc enforces the exception;
-# rule_text omits it from the whole-repo walls notice. tests/runtime/tests/zone-guard.sh (also pinned by the cli
-# lane), zone/tests/zone-guard-doc-exception.sh and zone/tests/zone-guard-moot-owns.sh pin this
-# phrase: a change to it is a change to all three.
+# rule_text omits it from the whole-repo walls notice. zone/tests/zone-guard-doc-exception.sh and
+# zone/tests/zone-guard-moot-owns.sh check that the notice names these three folders: a change to them is a
+# change to both.
 DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference` or "
                  "`docs/internal/reference` and their `docs/_public` copies")
 

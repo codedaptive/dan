@@ -52,7 +52,7 @@ event (argv[1]):
             with --pathspec-from-file also judge that top. git merge and add are
             not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to write
-            its handoff (/prepare-for-compact) and posts the same as a message.
+            its handoff (/prepare-for-compact); not posted as an inbox message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push

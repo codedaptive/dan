@@ -4,7 +4,7 @@
 # zone file) and a walled lane (bench, zone ".", a tracked file at the top). Controls: the same edits
 # are allowed when CODETEAM_MANIFEST points at a TOML without the key, and at a path that does not
 # exist. And a zoned lane's `git add docs/internal` (the parent of the owned reference folder, Q-8,
-# with docs/internal/reference/ in the scratch repo) is not refused (zone-guard.py holds_zone).
+# with docs/internal/reference/ in the scratch repo) is not refused (zone_guard/holds_zone.py).
 # Runs zone-guard.py's pretool mode on a throwaway team folder under scratchpad/, as
 # zone-guard-case.sh does, so the guard applies; the folder is removed on exit. Seven checks, each
 # a fresh python3 for the guard, plus one git setup: a few seconds at most. No sleeps, no network.

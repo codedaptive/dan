@@ -15,7 +15,7 @@ A redirect's write target is checked in every part, a part running one of codete
 
 Its helpers live beside this hook, one per file: segments.py (the command's parts; an `&` or `|` of a redirect
 operator such as `2>&1` does not split), redirects.py (a part's words apart from its redirects, and the files those
-write), command_words.py, part_folders.py and git_folder.py. A hyphenated hook can't be imported, so part_folders
+write), command_words.py, part_folders.py and git_folder.py. The helpers import nothing from harness_guard/, so part_folders
 takes its HOME folder, and both part_folders and git_folder take its cwd resolver, as arguments.
 Its own code is in harness_guard/ beside it, one symbol per file.
 """
