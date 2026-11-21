@@ -8,6 +8,7 @@ deck tests' folder (work order Step 1.5).
 """
 import datetime as dt
 import json
+import math
 import os
 import re
 import shutil
@@ -432,9 +433,9 @@ def case(name, box=None, line=None, *, snap=None, tweak=None, builds=None, empty
     """One row of a screen table, checked by RenderCase.check_case.
 
     The rows are render((snap or render_snapshot)() changed by tweak, width, **view), width 120 unless view names it;
-    or, with builds, the BUILDS body rows _builds(builds) gives. box narrows them to the box with that title. line
-    picks one of them: an index, a substring or a compiled pattern that exactly one row holds; None takes the text of
-    them all. The checks: empty (whether there are no rows at all), before (selectors whose rows come in that order),
+    or, with builds, the BUILDS body rows _build_rows(builds, math.inf) gives. box narrows them to the box with that
+    title. line picks one of them: an index, a substring or a compiled pattern that exactly one row holds; None
+    takes the text of them all. The checks: empty (whether there are no rows at all), before (selectors whose rows come in that order),
     order (texts in that order), has, absent (on the lowered text with lower), regex, not_regex, exact (the whole
     text), colours ((needle, "word word"[, after]): the colour under needle, searched from after, carries each word),
     uncoloured ((needle, word): it does not), coloured (words some non-blank segment of the row carries), count
@@ -473,8 +474,8 @@ class RenderCase(unittest.TestCase):
     def case_entries(self, c):
         """(row, text, left column) for each row a case looks at."""
         if c["builds"] is not None:
-            from codeteam2.deck.render._builds import _builds
-            return [(row, row_text(row), 0) for row in _builds(c["builds"])]
+            from codeteam2.deck.render._build_rows import _build_rows
+            return [(row, row_text(row), 0) for row in _build_rows(c["builds"], math.inf)]
         snap = (c["snap"] or render_snapshot)()
         if c["tweak"]:
             c["tweak"](snap)

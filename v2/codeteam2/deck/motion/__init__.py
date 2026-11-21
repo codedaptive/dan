@@ -3,7 +3,7 @@
 The names below are the ones app (and the render tests, for strip) read from the package; each lives in the file
 named after it.
 """
-from ._gauge import FPS
+from .gauge import FPS
 from .cells import cells
 from .enabled import enabled
 from .frame import frame

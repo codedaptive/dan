@@ -1,7 +1,7 @@
 """The overlay cells whose style changed at time t: the cheap per-frame draw."""
 import math
 
-from ._gauge import FPS
+from .gauge import FPS
 from .cells import Cell
 from .state import State
 

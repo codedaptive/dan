@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import math
 
-from ._gauge import _Gauge
+from .gauge import Gauge
 
 # Two dark frames mark the sweep's restart, so even a one-cell job visibly cycles.
 _HEAD_GAP_FRAMES = 2
@@ -15,7 +15,7 @@ class _Span:
     text: str
     colour: str | None
     effects: dict
-    gauge: _Gauge | None
+    gauge: Gauge | None
     offset: int
     head_length: int = 0
     stamp: tuple | None = None

@@ -1,7 +1,9 @@
-"""Tests for render/_build_box.py and render/_builds.py: the BUILDS box. _builds gives the body rows (no
-border, no width); each row of the builds_*_cases tables is a deck_support.case reported on its own.
+"""Tests for render/_build_box.py and render/_build_rows.py: the BUILDS box. _build_rows with no width
+bound (math.inf) gives the body rows (no border); each row of the builds_*_cases tables is a deck_support.case
+reported on its own.
 """
 import copy
+import math
 import re
 import unittest
 
@@ -9,7 +11,7 @@ from deck_support import (NOW, RenderCase, WARM, box_bodies, case, colour_at, co
                           render_class, render_empty_queue, render_job, render_queue, render_runner, render_snapshot,
                           row_text)
 from codeteam2.deck.render._build_box import _build_box
-from codeteam2.deck.render._builds import _builds
+from codeteam2.deck.render._build_rows import _build_rows
 
 
 LARGEST = {"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}
@@ -152,8 +154,8 @@ def builds_shown_cases():
 
 
 class BuildsPanelTests(RenderCase):
-    """The BUILDS box. _builds gives the body rows (no border, no width), before render fits them to the box
-    and drops what does not fit, so its rows are checked whole here; the title and its right side come from render()
+    """The BUILDS box. _build_rows with no width bound gives the body rows (no border), before render fits them to
+    the box and drops what does not fit, so its rows are checked whole here; the title and its right side come from render()
     (builds_screen_cases)."""
 
     def setUp(self):
@@ -164,7 +166,7 @@ class BuildsPanelTests(RenderCase):
         self.check_cases(builds_runner_cases() + builds_job_cases() + builds_shown_cases())
 
     def test_strip_is_running_then_queued_without_broken(self):
-        strip = _builds(panel(self.queue))[0]
+        strip = _build_rows(panel(self.queue), math.inf)[0]
         self.assertEqual(row_text(strip), "█" * 6)
         colours = [colour_at(strip, n) for n in range(6)]
         self.assertEqual([has(c, "green") for c in colours], [True] * 3 + [False] * 3)
@@ -176,7 +178,7 @@ class BuildsPanelTests(RenderCase):
                             "tessera": {"running": 1, "waiting": 0},
                             "moot": {"running": 8, "waiting": 3},
                             "alpha": {"running": 1, "waiting": 2}})
-        rows = _builds(panel(queue))
+        rows = _build_rows(panel(queue), math.inf)
         texts = [row_text(row) for row in rows]
         runner = next(i for i, text in enumerate(texts) if "budget" in text)
         self.assertEqual(texts[runner + 1], "teams  moot 8 run 3 wait  alpha 1 run 2 wait  "
@@ -190,7 +192,7 @@ class BuildsPanelTests(RenderCase):
         for fields, salmon in ((dict(swap_hold=True), True), (dict(swap_hold=False), False),
                                (dict(swap_hold=True, swap=None), False)):
             with self.subTest(**fields):
-                rows = _builds(panel(live(**fields)))
+                rows = _build_rows(panel(live(**fields)), math.inf)
                 row = rows[self.pick([(r, row_text(r), 0) for r in rows], "budget")]
                 at = row_text(row).index("swap")
                 self.assertEqual(any(has(colour_at(row, n), "salmon") for n in range(at, len(row_text(row)))),
@@ -202,7 +204,7 @@ class BuildsPanelTests(RenderCase):
         for runner in (bare, nones, NoLoadRunner(bare), NoLoadRunner(render_runner())):
             with self.subTest(runner=dict(runner)):
                 queue = {**self.queue, "runner": runner}
-                self.assertIn("budget", "\n".join(row_text(row) for row in _builds(panel(queue))))
+                self.assertIn("budget", "\n".join(row_text(row) for row in _build_rows(panel(queue), math.inf)))
                 snap = copy.deepcopy(self.snap)
                 snap["builds"]["queue"] = queue
                 self.assertIn("BUILDS", "\n".join(row_text(r) for r in self.r.render(snap, 120)))

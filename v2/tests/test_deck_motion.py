@@ -41,7 +41,7 @@ class MotionTests(unittest.TestCase):
 
     def setUp(self):
         from codeteam2.deck import motion
-        from codeteam2.deck.motion._gauge import EASE_FRAMES
+        from codeteam2.deck.motion.gauge import EASE_FRAMES
         from codeteam2.deck.motion.frame_cells import PULSE_S
         from codeteam2.deck.motion.state import FLASH_S
         self.m = motion
