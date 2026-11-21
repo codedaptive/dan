@@ -56,9 +56,6 @@ class Herdr:
     def pane_run(self, pane, command):
         return self.run("pane", "run", pane, command)
 
-    def pane_read(self, pane, lines=40, source="recent-unwrapped"):
-        return self.run("pane", "read", pane, "--source", source, "--lines", lines, raw=True)
-
     def pane_metadata(self, pane, source, display=None, tokens=None):
         """Display-only metadata in herdr's sidebar (never the agent's state)."""
         args = ["pane", "report-metadata", pane, "--source", source]

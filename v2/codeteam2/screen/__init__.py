@@ -15,7 +15,7 @@ and the others ◯ (`main` is the session itself), and the empty box's faint pla
 
 bin/codeteam-continue and bin/codeteam-type-all read plain, draft, agent_view and PROMPT off this package.
 """
-from .constants import OTHER_ESC, PROMPT, RULE_CHARS, SGR, TASK_ROW_SELECTED  # noqa: F401
+from .constants import OTHER_ESC, PROMPT, SGR, TASK_ROW_SELECTED  # noqa: F401
 from .plain import plain  # noqa: F401
 from .typed_text import typed_text  # noqa: F401
 from .task_list_focused import task_list_focused  # noqa: F401
