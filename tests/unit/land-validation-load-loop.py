@@ -104,8 +104,14 @@ def test_check_at_forwards_suite_log_and_positional_group():
 
 
 def test_remote_check_uses_distinct_log_before_suite():
-    assert 'log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"' in cl.REMOTE_CHECK
-    assert cl.REMOTE_CHECK.index('log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"') < cl.REMOTE_CHECK.index('sh -c "$suite"')
+    # Only live lines count: a commented-out or dead copy of the assignment must not pass (Kong #7624).
+    live = [line.strip() for line in cl.REMOTE_CHECK.splitlines() if line.strip() and not line.strip().startswith('#')]
+    assignments = [i for i, line in enumerate(live) if line.startswith('log=')]
+    assert [live[i] for i in assignments] == ['log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"']
+    suite = next(i for i, line in enumerate(live) if line.startswith('sh -c "$suite"'))
+    assert assignments[0] < suite
+    assert live[suite].startswith('sh -c "$suite" > "$log" 2>&1')
+    assert not any('$h.log' in line for line in live)
 
 
 def test_folder_kind_is_available_to_host():
