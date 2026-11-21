@@ -6,21 +6,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from conftest import integration_only
-from deck_support import BASE_UI, Elements, call_js, classes, needs_node
+from deck_support import BASE_UI, Elements, call_js, classes, needs_node, panel, rows_of
 
 THREE = [
     {"id": "1", "subject": "First", "status": "completed"},
     {"id": "2", "subject": "Second", "status": "in_progress"},
     {"id": "3", "subject": "Third", "status": "pending"},
 ]
-
-
-def rows_of(markup):
-    return sorted((el for el in Elements(markup).found if "row" in classes(el)), key=lambda el: el["start"])
-
-
-def panel(markup, name):
-    return next((el for el in Elements(markup).found if el["attrs"].get("data-panel") == name), None)
 
 
 @integration_only

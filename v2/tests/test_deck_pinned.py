@@ -1,5 +1,4 @@
 """At a fixed height, ALERTS shows six alerts and counts the rest."""
-import unittest
 
 from deck_support import NOW, RenderCase
 
@@ -17,7 +16,3 @@ class RenderAlertsTests(RenderCase):
         self.assertIn("+3 more", box[0][1])
         whole = self.box(self.rows(alert_log=self.log(9)), "ALERTS")
         self.assertEqual(sum("▲" in t for _, t, _ in whole), 9)
-
-
-if __name__ == "__main__":
-    unittest.main()

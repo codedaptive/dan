@@ -1,15 +1,11 @@
 """Tests for collect/read_runner.py: the build queue runner's state from queue-runner.json."""
 import json
 import os
-import sys
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (DIR, NOW, RUNNER_FIELDS, RUNNER_KEYS, QueueReadCase, assert_same,  # noqa: E402
+from deck_support import (DIR, NOW, RUNNER_FIELDS, RUNNER_KEYS, QueueReadCase, assert_same,
                           put_file, write_runner)
-from codeteam2.deck.collect.read_runner import read_runner  # noqa: E402
+from codeteam2.deck.collect.read_runner import read_runner
 
 
 # read_runner of a live runner (RUNNER_FIELDS, read 5 s after its beat).
@@ -74,6 +70,3 @@ class QueueRunnerTests(QueueReadCase):
                 if before is not None:
                     self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
                 self.assertEqual(set(self.root.iterdir()), entries)
-
-if __name__ == "__main__":
-    unittest.main()

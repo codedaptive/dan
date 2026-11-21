@@ -1,10 +1,7 @@
-import sys
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.savings_by_day import savings_by_day
 
 

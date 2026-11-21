@@ -5,13 +5,9 @@ live team, no herdr, no git, no network. Each reader has its own test file (test
 import contextlib
 import json
 import os
-import sys
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,  # noqa: E402
+from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,
                           ReadOnlyHerdr, assert_same, job, put_file, put_job, queue_class, silent_lane_fixture,
                           tickets, write_runner)
 
@@ -210,7 +206,3 @@ class SilentAgentTests(CollectReaderCase):
                 self.assertIs(lane_agent(snap)["flags"]["stalled"], stalled)
                 if ps_text is None:
                     self.assertTrue(any(e.startswith("ps") for e in snap["errors"]), snap["errors"])
-
-
-if __name__ == "__main__":
-    unittest.main()

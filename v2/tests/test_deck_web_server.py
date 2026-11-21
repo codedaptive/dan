@@ -1,14 +1,12 @@
 """Unit tests for the deck web server; all collector dependencies are fakes."""
 import json
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 class RouteTests(unittest.TestCase):

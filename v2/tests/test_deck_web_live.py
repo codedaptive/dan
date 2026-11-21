@@ -3,7 +3,6 @@ import http.client
 import json
 import os
 import socket
-import sys
 import tempfile
 import threading
 import unittest
@@ -12,7 +11,6 @@ from unittest.mock import patch
 
 from conftest import integration_only
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 class FakeCollector:

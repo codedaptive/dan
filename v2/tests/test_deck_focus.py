@@ -4,7 +4,6 @@ facts one gauge row shows are the rows of gauge_cases(), each a deck_support.cas
 """
 import copy
 import re
-import unittest
 
 from deck_support import (A3, LEFT_120, LONG_TRACE, NOW, RenderCase, TURNS, a_session, broken_boxes, case, colour_at,
                           colour_of, hhmm, row_text, set_session)
@@ -154,7 +153,3 @@ class GaugeTests(RenderCase):
         self.assertEqual(levels, sorted(levels), text)
         self.assertLess(levels[0], levels[3], text)
         self.assertEqual(spark[0], spark[5], "equal turns draw equal glyphs")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -1,12 +1,8 @@
 """Tests for collect/count_compactions.py: the compactions in a transcript's tail, followed across appends."""
 import json
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import BOUNDARY, USER_TURN, CollectReaderCase, append_text  # noqa: E402
-from codeteam2.deck.collect.count_compactions import count_compactions  # noqa: E402
+from deck_support import BOUNDARY, USER_TURN, CollectReaderCase, append_text
+from codeteam2.deck.collect.count_compactions import count_compactions
 
 
 class CollectTests(CollectReaderCase):
@@ -41,7 +37,3 @@ class CollectTests(CollectReaderCase):
                         append_text(path, text)
                     got = count_compactions(path, cache) if cached else count_compactions(path)
                     self.assertEqual(got if isinstance(want, tuple) else got[0], want)
-
-
-if __name__ == "__main__":
-    unittest.main()

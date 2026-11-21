@@ -7,14 +7,11 @@ import io
 import json
 import os
 import subprocess
-import sys
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.herdr import HerdrError  # noqa: E402
-from deck_support import NOW, FakeDeckHerdr  # noqa: E402
+from codeteam2.herdr import HerdrError
+from deck_support import NOW, FakeDeckHerdr
 
 
 class AppTests(unittest.TestCase):
@@ -147,7 +144,3 @@ class MotionAppTests(unittest.TestCase):
                               ([], {"TERM": "dumb"}, False)):
             with self.subTest(argv=argv, env=env):
                 self.assertIs(self.motion_on(argv, env), on)
-
-
-if __name__ == "__main__":
-    unittest.main()

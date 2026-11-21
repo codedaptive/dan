@@ -1,6 +1,5 @@
 """Tests for render/_mail_counts.py: a snapshot without broadcast fields shows no ring.
 """
-import unittest
 
 from deck_support import BUDGET_WIDTHS, RenderCase
 
@@ -14,7 +13,3 @@ class RenderBroadcastTests(RenderCase):
                 with self.subTest(width=width, cursor=cursor):
                     screen = self.screen(width=width, cursor=cursor)
                     self.assertNotIn("◎", screen)
-
-
-if __name__ == "__main__":
-    unittest.main()

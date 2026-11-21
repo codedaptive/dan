@@ -3,15 +3,11 @@ patched, and collect()'s disk entries. Every path is a tempdir fixture and du is
 import json
 import os
 import subprocess
-import sys
 import time
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, CollectReaderCase, ReadOnlyHerdr, write_manifest  # noqa: E402
-from codeteam2.deck.collect.parse_du import parse_du  # noqa: E402
+from deck_support import NOW, CollectReaderCase, ReadOnlyHerdr, write_manifest
+from codeteam2.deck.collect.parse_du import parse_du
 
 
 def du_output(root, sizes_gb):
@@ -134,8 +130,3 @@ class DiskScanTests(CollectReaderCase):
         self.assertEqual(with_scan["tessa"]["disk"]["size_gb"], 9.0)
         self.assertEqual(alone["tessa"]["disk"]["size_gb"], 1.0)
         self.assertIsNone(alone["bramble"]["disk"])
-
-
-
-if __name__ == "__main__":
-    unittest.main()

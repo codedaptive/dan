@@ -1,10 +1,6 @@
 """Tests for collect/_session_sources.py through collect(): which status-line log gives a session's context and cost."""
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, CollectReaderCase, iso, orc_team, orc_team_snapshot, write_jsonl  # noqa: E402
+from deck_support import NOW, CollectReaderCase, iso, orc_team, orc_team_snapshot, write_jsonl
 
 
 def status_row(sid, ts, used, cost, cwd):
@@ -94,7 +90,3 @@ class SessionMetricsCwdTests(CollectReaderCase):
                 self.assertEqual(((orc.get("context") or {}).get("used_pct"), cost.get("session_usd")), cells)
                 if seat is not None:
                     self.assertAlmostEqual(cost.get("seat_today_usd"), seat)
-
-
-if __name__ == "__main__":
-    unittest.main()

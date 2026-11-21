@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 V2 = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(V2))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
 from deck_support import NOW, changed, grid, tagged_span, words  # noqa: E402

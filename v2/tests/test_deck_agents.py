@@ -2,7 +2,6 @@
 """
 import copy
 import re
-import unittest
 
 from deck_support import (LEFT_120, NOW, RenderCase, a_session, broken_boxes, colour_of, coral_box, middle_rows,
                           render_agent, row_text, tall_snapshot)
@@ -188,7 +187,3 @@ class RenderAgentsCutTests(RenderCase):
                 with self.subTest(width=width, **kwargs):
                     self.assertEqual(shown, [f"task-{i:02d}" for i in range(1, 6)], column)
                     self.assertEqual([t for t in column if _MORE_ROW.match(t)], [])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -4,7 +4,6 @@ off and on. Fixtures come from deck_support; nothing here reads a file, a team o
 """
 import copy
 import curses
-import unittest
 from unittest.mock import patch
 
 from deck_support import (A3, LONG_TRACE, NOW, RenderCase, TURNS, a_session, a_team, find_box, fleet_snapshot,
@@ -294,7 +293,3 @@ class WidthTests(RenderCase):
                         with self.subTest(snap=name, width=width, motion=motion, view=view):
                             for row in self.rows(snap, width, motion=motion, **view):
                                 self.assertLessEqual(sum(len(t) for t, _ in row), width, row_text(row))
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.savings_panel_rows import savings_panel_rows  # noqa: E402
+from codeteam2.deck.savings_panel_rows import savings_panel_rows
 
 
 DAYS = [

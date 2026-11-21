@@ -1,6 +1,5 @@
 """Tests for render/palette.py and render/_placements.py: the colour palettes and where draw puts each segment.
 """
-import unittest
 
 from deck_support import RenderCase, tall_snapshot
 from codeteam2.deck.render._placements import _placements
@@ -52,7 +51,3 @@ class RenderDrawTests(RenderCase):
         rows = self.rows(tall_snapshot())
         got = _placements(rows, 40, 120)
         self.assertEqual(max(y for y, _, _, _ in got), 39)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -2,13 +2,9 @@
 does, and runs no git. Every path is a tempdir fixture and herdr is a fake."""
 import json
 import os
-import sys
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, CollectReaderCase, ReadOnlyHerdr  # noqa: E402
+from deck_support import NOW, CollectReaderCase, ReadOnlyHerdr
 
 
 class NoGitTests(CollectReaderCase):
@@ -60,8 +56,3 @@ class NoGitTests(CollectReaderCase):
         # v1's lane_wt: <repo name>-<short target>-<lane>, the repo name from origin (repo_name_of), target exchange.
         repo_name, short_target = "moot-ee-bench", "exchange"
         self.assertEqual(lane_row["cwd"], str(team_root / "workcrews" / "a" / f"{repo_name}-{short_target}-a"))
-
-
-
-if __name__ == "__main__":
-    unittest.main()

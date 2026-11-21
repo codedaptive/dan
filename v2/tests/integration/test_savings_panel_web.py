@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from conftest import integration_only
-from deck_support import BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, snapshot
+from deck_support import BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, panel, rows_of, snapshot
 
 
 DAYS = [
@@ -17,14 +17,6 @@ DAYS = [
     ]},
     {"day": "2026-11-19", "teams": []},
 ]
-
-
-def rows_of(markup):
-    return sorted((el for el in Elements(markup).found if "row" in classes(el)), key=lambda el: el["start"])
-
-
-def panel(markup, name):
-    return next((el for el in Elements(markup).found if el["attrs"].get("data-panel") == name), None)
 
 
 @integration_only

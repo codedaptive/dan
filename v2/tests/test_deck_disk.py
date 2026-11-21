@@ -2,7 +2,6 @@
 """
 import copy
 import re
-import unittest
 
 from deck_support import (NOW, RenderCase, WRAP_PARTS, a_team, box_bodies, box_span, colour_of, disk_blocks, find_box,
                           plain_snapshot, plain_team, render_agent, render_queue, row_text)
@@ -221,7 +220,3 @@ class RenderDiskEveryTeamTests(RenderCase):
         self.assertEqual(shown[200], 40, shown)
         self.assertIn(0, shown.values(), shown)
         self.assertTrue([n for n in shown.values() if 0 < n < 40], shown)
-
-
-if __name__ == "__main__":
-    unittest.main()
