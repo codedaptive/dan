@@ -46,6 +46,7 @@ def jj():
 def fake(monkeypatch, jj):
     files = {Path("R/.jj"): None, Path("settings.toml"): "config", RECORD: "ID\n"}
     calls = []
+    environments = []
     locks = []
     responses = {
         ("--version",): (0, "jj 0.47.1\n", ""),
@@ -92,6 +93,7 @@ def fake(monkeypatch, jj):
         assert kwargs["cwd"] == "zone_folder"
         command = tuple(argv[3:])
         calls.append(command)
+        environments.append((command, kwargs["env"]["JJ_CONFIG"]))
         code, stdout, stderr = responses[command]
         return SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
 
@@ -105,7 +107,7 @@ def fake(monkeypatch, jj):
     def withdraw(origin="main", zone="zone/app", **kwargs):
         return module.jj_withdraw("R", "zone_folder", origin, zone, config="settings.toml", run=run, lock=lock, **kwargs)
 
-    return SimpleNamespace(files=files, calls=calls, locks=locks, responses=responses, withdraw=withdraw)
+    return SimpleNamespace(files=files, calls=calls, environments=environments, locks=locks, responses=responses, withdraw=withdraw)
 
 
 @pytest.mark.parametrize("origin,zone,message", [
@@ -152,22 +154,13 @@ def test_withdraw_refuses_published_or_gone_squash(fake, jj, output):
     assert fake.files[RECORD] == "ID\n"
 
 
-def test_withdraw_propagates_unreadable_squash_identity(fake, jj, monkeypatch):
-    failure = jj.JjError("unreadable placement")
-    reads = []
-
-    def read_place(*args, **kwargs):
-        reads.append((args, kwargs))
-        raise failure
-
-    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_read_place=read_place))
+def test_withdraw_propagates_unreadable_squash_identity(fake, jj):
+    fake.responses[PLACE] = (0, "COMMIT unknown\n", "")
     with pytest.raises(jj.JjError) as caught:
         fake.withdraw()
-    assert caught.value is failure
-    assert len(reads) == 1
-    assert reads[0][0][:4] == ("zone_folder", "ID", "main", "settings.toml")
-    assert reads[0][1] == {"retry": "squash-withdraw"}
-    assert fake.calls == [("--version",)]
+    assert not isinstance(caught.value, jj.Divergent)
+    assert str(caught.value) == "cannot read the squash's place from 'COMMIT unknown'"
+    assert fake.calls == [("--version",), PLACE]
     assert fake.files[RECORD] == "ID\n"
 
 
@@ -274,22 +267,16 @@ def test_withdraw_keep_not_called_when_folders_open(fake, jj):
     assert fake.files[RECORD] == "ID\n"
 
 
-def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, jj, monkeypatch):
-    failure = jj.Divergent("ID", ["COMMIT1", "COMMIT2"], retry="squash-withdraw")
-    reads = []
-
-    def read_place(*args, **kwargs):
-        reads.append((args, kwargs))
-        raise failure
-
-    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_read_place=read_place))
+def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, jj):
+    fake.responses[PLACE] = (0, "COMMIT1 current\nCOMMIT2 current\n", "")
     kept = []
     with pytest.raises(jj.Divergent) as caught:
         fake.withdraw(keep=kept.append)
-    assert caught.value is failure
-    assert len(reads) == 1
-    assert reads[0][0][:4] == ("zone_folder", "ID", "main", "settings.toml")
-    assert reads[0][1] == {"retry": "squash-withdraw"}
+    assert caught.value.change_id == "ID"
+    assert caught.value.commits == ("COMMIT1", "COMMIT2")
+    assert caught.value.retry == "squash-withdraw"
+    assert fake.calls.count(PLACE) == 1
+    assert (PLACE, "settings.toml") in fake.environments
     assert kept == []
     assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
