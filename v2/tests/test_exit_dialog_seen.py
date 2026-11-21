@@ -56,7 +56,7 @@ def test_start_clears_previous_stop_state(field):
     team = FakeTeam(st)
     rt = SimpleNamespace(
         team=team,
-        store=SimpleNamespace(pending=lambda key: []),
+        store=SimpleNamespace(pending=lambda key, held=False: []),
         herdr=SimpleNamespace(pane_run=lambda pane, command: None),
         ensure_lane_rendered=lambda session: None,
         workspace=lambda: "workspace",

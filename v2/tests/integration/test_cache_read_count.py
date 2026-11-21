@@ -23,8 +23,7 @@ def test_cli_day_filters_records_by_timestamp_not_file_time(tmp_path, capsys):
 ''')
     assert cache_read_count.main(["--day", "2026-11-19", str(project)]) == 0
     output = capsys.readouterr().out.replace(",", "")
-    assert "session" in output
-    assert "30" in output
+    assert "project/session day: segments 1 cache read 30 per segment 30 calls 2 per call 15" in output.splitlines()
     assert "991" not in output
     assert "997" not in output
     assert "1021" not in output

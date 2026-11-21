@@ -60,6 +60,8 @@ from .agents_check_due import agents_check_due
 from .check_agents import check_agents
 from .clear_for_fresh import clear_for_fresh
 from .first_prompt_mail import first_prompt_mail
+from .held_fresh_barrier import held_fresh_barrier
+from .is_fresh import is_fresh
 from .follow_clear import follow_clear
 from .fresh_action import fresh_action
 from . import patrol as patrol_mod
@@ -326,10 +328,6 @@ def _ride(item):
     return bool(item[3]) if len(item) > 3 else False
 
 
-def _fresh(item):
-    return bool(item[4]) if len(item) > 4 else False
-
-
 def real(items):
     """The items that may start or wake a session: everything but ride-along messages."""
     return [it for it in (items or []) if not _ride(it)]
@@ -348,11 +346,11 @@ def bundle(items, now, gather_s):
         return (items[0][0],)
     head = []
     for it in items:
-        if _kind(it) == RUNTIME or _fresh(it):
+        if _kind(it) == RUNTIME or is_fresh(it):
             break
         head.append(it)
     reals = real(head)
-    if not reals and len(head) < len(items) and not _fresh(items[len(head)]):
+    if not reals and len(head) < len(items) and not is_fresh(items[len(head)]):
         # Only ride-alongs before a runtime command: they cannot go alone, so the command goes next and they wait
         # for a real message after it. Without this the command was never first and nothing was ever delivered
         # again (aimodel's orchestrator, 2026-11-06: 124 messages stuck for 3 h behind a /compact queued after
@@ -691,8 +689,10 @@ class Runtime:
             # after that, mail, a wake still pending or an up can bring it back.
             mail = []
             if getattr(self.team, "mail_in_first_prompt", True):
-                mail = first_prompt_mail([m for m in self.store.pending(s.key) if m["kind"] != RUNTIME],
-                                         resume)[:BUNDLE_MAX]
+                rows = self.store.pending(s.key, held=True)
+                barred = held_fresh_barrier(rows)
+                mail = first_prompt_mail([m for m in rows if m["state"] == "queued" and m["kind"] != RUNTIME
+                                          and m["id"] not in barred], resume)[:BUNDLE_MAX]
             starting_at = ts()
             fresh.setdefault(s.key, {}).update({"starting_at": starting_at, "startup_mids": [m["id"] for m in mail]})
             self.team._write_state(fresh)
@@ -971,6 +971,10 @@ class Runtime:
         except Refused as e:
             for m in msgs:
                 self.store.mark(m["id"], "held", e.code)
+            if any(m["fresh"] == 1 for m in msgs):
+                # Released later, the fresh message gets a /clear of its own: the session may have run other work
+                # since this one, and the follow of that /clear ends here (its message did not run).
+                st.setdefault(s.key, {}).update({"cleared_for": None, "cleared_at": None})
             self.log(f"deliver {', '.join('#%d' % m['id'] for m in msgs)} to {s.display}: held ({e.code}) until "
                      f"something changes for it")
             return
@@ -1215,10 +1219,14 @@ class Runtime:
         self.ingest_v1_inboxes()
         pending = {}
         waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar
-        for m in self.store.pending(held=True):
+        rows = self.store.pending(held=True)
+        barred = held_fresh_barrier(rows)
+        for m in rows:
             waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
             if m["state"] != "queued":
                 continue            # held: it waits for a change in its session (released above), not for a tick
+            if m["id"] in barred:
+                continue            # behind a held fresh message: it goes after that one
             if st.get(m["target"], {}).get("no_turn"):
                 continue            # its recipient's no-turn episode is open: nothing is prompted to it until it
                                     # ends above (still counted in waiting_n; DECISIONS 106)
