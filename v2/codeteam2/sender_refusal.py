@@ -3,8 +3,8 @@
 A session that names another session as FROM sends under that name: the message is filed as the other session's, and
 when that name is also the recipient (Kong's READY sent as Nagatha to Nagatha) it reaches no one. FROM is judged in the
 session's own team (CODETEAM_MANIFEST), so a say on another team's manifest is checked too. `codeteam` is not
-checked: tools post as codeteam from inside sessions (zone-guard.py, codeteam-land notify, `codeteam2 nudge`). A
-CODETEAM_SESSION that names no session of its team is refused too; only an unset one is not checked."""
+checked: tools post as codeteam from inside sessions (zone-guard.py, codeteam-land notify, `codeteam2 nudge`).
+A CODETEAM_SESSION naming no session of its team is refused too; only an unset one, or FROM codeteam, is not checked."""
 import shlex
 from pathlib import Path
 
