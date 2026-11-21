@@ -1,6 +1,5 @@
 """Record-reader contracts for empty test runs."""
 import json
-import sys
 
 import pytest
 
@@ -49,7 +48,3 @@ def test_commit_record_does_not_treat_no_tests_as_failure(zt, patch_zt, tmp_path
     patch_zt("latest_commit_records", lambda *args: [(0, rec)])
     assert zt.cmd_commit_record(["HEAD"]) == 0
     assert capsys.readouterr().out.startswith("NO TESTS ")
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q"]))

@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
 import pytest
 
@@ -275,7 +274,3 @@ def test_empty_group_defaults_to_unit(repo):
     assert run_test(tool, group="  ").returncode == 0
     record = json.loads(next(path.glob(".test-record-*.json")).read_text())
     assert record.get("group") == "unit"
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q"]))
