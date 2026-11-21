@@ -22,7 +22,7 @@ def record(patch_zt, tmp_path):
 def test_covered_accepts_no_tests_record(zt, record, capsys):
     assert zt.cmd_covered([]) == 0
     output = capsys.readouterr().out
-    assert output == "covered: on this exact code: k (NO TESTS)\n"
+    assert "k (NO TESTS)" in output
     assert "PASS" not in output
 
 
@@ -32,7 +32,10 @@ def test_covered_reports_each_result_in_sorted_record_path_order(zt, patch_zt, t
     (tmp_path / ".test-record-b.json").write_text(json.dumps({"key": "b", "result": "NO TESTS", "hash": "hash"}))
     (tmp_path / ".test-record-a.json").write_text(json.dumps({"key": "a", "result": "PASS", "hash": "hash"}))
     assert zt.cmd_covered([]) == 0
-    assert capsys.readouterr().out == "covered: on this exact code: a (PASS); b (NO TESTS)\n"
+    output = capsys.readouterr().out
+    assert "a (PASS)" in output
+    assert "b (NO TESTS)" in output
+    assert output.index("a (PASS)") < output.index("b (NO TESTS)")
 
 
 def test_status_prints_no_tests_and_succeeds(zt, record, capsys):

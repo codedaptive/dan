@@ -37,16 +37,11 @@ def load_with_tree_class(tmp_path, monkeypatch, root):
     return load
 
 
-def test_submit_dev_ignores_tree_class(load_with_tree_class):
-    load_with_tree_class("zone_tool_drop_tree_class_dev", "zone-tool")
+@pytest.mark.parametrize("job_class", ["dev", "full"])
+def test_submit_ignores_tree_class(load_with_tree_class, job_class):
+    load_with_tree_class("zone_tool_drop_tree_class", "zone-tool")
 
-    assert parse_submit(["--class", "dev", "--", "true"])["class"] == "dev"
-
-
-def test_submit_full_ignores_tree_class(load_with_tree_class):
-    load_with_tree_class("zone_tool_drop_tree_class_full", "zone-tool")
-
-    assert parse_submit(["--class", "full", "--", "true"])["class"] == "full"
+    assert parse_submit(["--class", job_class, "--", "true"])["class"] == job_class
 
 
 def test_slot_job_dev_ignores_tree_class(load_with_tree_class, tmp_path, monkeypatch):

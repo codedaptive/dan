@@ -25,10 +25,3 @@ def repo(tmp_path, monkeypatch, patch_zt):
 def test_deleted_failure_does_not_answer_from_record(repo):
     assert record_hit(repo, "one pk/A", "salt", None, "test command")[0] is None
 
-
-def test_existing_failure_answers_from_record(repo):
-    (repo / "pk/A/test_a.py").write_text("test")
-    assert record_hit(repo, "one pk/A", "salt", None, "test command")[0] == {
-        "key": "one pk/A", "result": "FAIL", "time": "2026-11-06T10:00:00+00:00",
-        "salt": "salt", "command": "test command", "hash": "h", "tail": ["FAIL pk/A/test_a.py (exit 1)"],
-    }

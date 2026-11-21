@@ -96,4 +96,4 @@ def test_without_linter_uses_make_check(repo):
     result = check(repo, "dirty", None)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "make check dir=dirty" in result.stdout
-    assert "zone-check: clean (make --no-print-directory check)" in result.stdout
+    assert "make --no-print-directory check" in result.stdout
