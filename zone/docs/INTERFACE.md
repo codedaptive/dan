@@ -47,7 +47,7 @@ owner, so the hook and the push give one answer. Import it by path: put
   (`("docs/reference", "docs/_public/reference", "docs/internal/reference")`): the folders where a zone's SPEC and
   INTERFACE and their copies live, named for the zone.
 
-The guard (`zone-guard.py`) builds its `Walls` through `load_walls` and passes `manifest=manifest()`, which is
+The guard (`share/claude-hooks/zone_guard/lane_rule.py`) builds its `Walls` through `load_walls` and passes `manifest=manifest()`, which is
 `CODETEAM_MANIFEST` when set (both launchers export it), else `<codeteam home>/teams/<team>.toml`. Its `holds_zone`
 (staging a folder that holds the zone or its docs is fine) treats `docs`, each `OWNED_DOC_DIRS` folder and their
 parents (`docs/_public`, `docs/internal`) alike.
@@ -105,7 +105,7 @@ file at a worktree's top (one that matches no tracked top entry even with case i
 housekeeping, not what a push may change. `codeteam preflight-lookup`'s plan record
 `<tree>/.test-record-preflight-plan.jsonl` (one JSON line per call: time and files; the plan is the union of its
 lines) is not matched by the `.test-record-<hex>.json` rule: `.gitignore`'s `.test-record*` ignores it, but classify
-names it exactly and returns "own" (zone-guard.py:414), before the untracked-file-at-the-top check. Nor does
+names it exactly and returns "own" (`share/claude-hooks/zone_guard/classify.py:56`), before the untracked-file-at-the-top check. Nor does
 classify say what a push may change: it answers only who owns a path.
 
 ## share/codeteam_launchd.py: reinstalling a launchd job
