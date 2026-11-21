@@ -1,5 +1,6 @@
 import importlib.machinery
 import importlib.util
+import shlex
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
@@ -86,7 +87,44 @@ def test_b_integration_name_and_key(tmp_path):
     folder.mkdir()
     (folder / "run.sh").touch()
     assert cl.repo_integration_steps(tmp_path, "suite", "land", "/zt") == [
-        ("integration tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; sh suite/run.sh || rc=1; exit $rc'")
+        ("integration tests (suite)", f"/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'python3 {cl.HERE}/land_v55/run_side_by_side.py '\"'\"'sh suite/run.sh'\"'\"''")
+    ]
+
+
+def test_b_validation_runs_each_pytest_file_side_by_side(tmp_path):
+    folder = tmp_path / "suite"
+    folder.mkdir()
+    for name in ("test_b.py", "test_a.py", "run.sh", "conftest.py"):
+        (folder / name).touch()
+    assert cl.repo_test_steps(tmp_path, "suite", "validation", "full", "/zt") == [
+        ("validation tests (suite)", f"/zt job submit --class full --wait 0 --key 'repo suite test-group=validation' -- sh -c 'python3 {cl.HERE}/land_v55/run_side_by_side.py '\"'\"'python3 -m pytest -q suite/test_a.py'\"'\"' '\"'\"'python3 -m pytest -q suite/test_b.py'\"'\"' '\"'\"'sh suite/run.sh'\"'\"''")
+    ]
+
+
+def test_b_integration_folder_with_space_quotes_each_level(tmp_path):
+    folder = tmp_path / "my suite"
+    folder.mkdir()
+    (folder / "test_one.py").touch()
+    (folder / "run me.sh").touch()
+    [(name, command)] = cl.repo_test_steps(tmp_path, "my suite", "integration", "land", "/zt")
+    assert name == "integration tests (my suite)"
+    words = shlex.split(command)
+    assert words[:-1] == ["/zt", "job", "submit", "--class", "land", "--wait", "0", "--key",
+                          "repo my suite test-group=integration", "--", "sh", "-c"]
+    assert shlex.split(words[-1]) == [
+        "python3", f"{cl.HERE}/land_v55/run_side_by_side.py",
+        "python3 -m pytest -q 'my suite/test_one.py'", "sh 'my suite/run me.sh'"]
+
+
+def test_b_narrowed_integration_runs_only_the_chosen_file(tmp_path):
+    folder = tmp_path / "suite"
+    folder.mkdir()
+    for name in ("test_a.py", "test_b.py"):
+        (folder / name).touch()
+    with patch.object(cl, "reaching_tests", return_value=["suite/test_a.py"]):
+        steps = cl.repo_integration_steps(tmp_path, "suite", "land", "/zt", files=["src/a.py"])
+    assert steps == [
+        ("integration tests (suite)", f"/zt job submit --class land --wait 0 --key 'repo suite test-group=integration only=test_a.py' -- sh -c 'python3 {cl.HERE}/land_v55/run_side_by_side.py '\"'\"'python3 -m pytest -q suite/test_a.py'\"'\"''")
     ]
 
 

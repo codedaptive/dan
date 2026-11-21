@@ -181,7 +181,7 @@ class RepoIntegration(unittest.TestCase):
             (folder / "test_one.py").touch()
             (folder / "run.sh").touch()
             self.assertEqual(cl.repo_integration_steps(tmp, "suite", "land", "/zt"),
-                [("integration tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; sh suite/run.sh || rc=1; exit $rc'")])
+                [("integration tests (suite)", f"/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'python3 {cl.HERE}/land_v55/run_side_by_side.py '\"'\"'python3 -m pytest -q suite/test_one.py'\"'\"' '\"'\"'sh suite/run.sh'\"'\"''")])
 
     def test_scripts_sorted_chain_and_full_class(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -190,7 +190,7 @@ class RepoIntegration(unittest.TestCase):
             (folder / "z.sh").touch()
             (folder / "a.py").touch()
             self.assertEqual(cl.repo_integration_steps(tmp, "suite", "full", "/zt"),
-                [("integration tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")])
+                [("integration tests (suite)", f"/zt job submit --class full --wait 0 --key 'repo suite test-group=integration' -- sh -c 'python3 {cl.HERE}/land_v55/run_side_by_side.py '\"'\"'python3 suite/a.py'\"'\"' '\"'\"'sh suite/z.sh'\"'\"''")])
 
 
 
