@@ -1,11 +1,16 @@
-"""`say` records each message once (2026-11-12: a message for the creator was recorded twice, once as the creator's mail
-and again as mail for no session, so general.log showed it twice). The store, herdr and the team are fakes."""
+"""`say` refuses a FROM that is not the sending session (CODETEAM_SESSION) and records each message once
+(2026-11-12: a message for the creator was recorded twice, once as the creator's mail and again as mail for no session,
+so general.log showed it twice). The store, herdr and the team are fakes."""
+import os
 import sys
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
@@ -38,7 +43,7 @@ class FakeTeam:
         return False
 
     def session(self, name):
-        return {"Orc-Codeteam": ORC, "Kong": KONG}.get(name)
+        return {"Orc-Codeteam": ORC, "orc": ORC, "Kong": KONG, "kong": KONG}.get(name)
 
     def resolve_recipient(self, to, channel):
         return self.session(to) or ORC
@@ -47,10 +52,20 @@ class FakeTeam:
         self.logged.append((kind, to, text))
 
 
+def say_env(session=None, manifest=None):
+    env = {k: v for k, v in os.environ.items() if k not in ("CODETEAM_SESSION", "CODETEAM_MANIFEST")}
+    if session is not None:
+        env["CODETEAM_SESSION"] = session
+    if manifest is not None:
+        env["CODETEAM_MANIFEST"] = manifest
+    return patch.dict(os.environ, env, clear=True)
+
+
 class SayTest(unittest.TestCase):
     def say(self, to, kind="NOTE", text="hello", sender="Orc-Codeteam"):
         team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-        with tempfile.TemporaryDirectory() as d, patch.object(cli, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
+        with say_env(), tempfile.TemporaryDirectory() as d, \
+                patch.object(cli, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
             cli.cmd_say(team, rt, SimpleNamespace(type=kind, text=[text], channel="general", sender=sender, to=to))
             inbox = (Path(d) / "creator-inbox.log").read_text().splitlines() if (Path(d) / "creator-inbox.log").exists() else []
         return team, rt.store, inbox
@@ -88,7 +103,7 @@ class SayTest(unittest.TestCase):
 
     def test_a_refused_name_in_a_list_stops_the_whole_message(self):
         team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-        with self.assertRaises(SystemExit):
+        with say_env(), self.assertRaises(SystemExit):
             cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["x"], channel="general", sender="Orc-Codeteam",
                                                   to="Kong,Orc-Codeteam-jj"))
         self.assertEqual((rt.store.rows, team.logged), ([], []))
@@ -96,6 +111,39 @@ class SayTest(unittest.TestCase):
     def test_an_unknown_name_from_another_session_still_goes_to_the_orchestrator(self):
         team, store, inbox = self.say("Orc-Codeteam-jj", sender="Kong")
         self.assertEqual(store.rows, [("Orc-Codeteam-jj", "orc", "hello")])
+
+
+@pytest.mark.parametrize(
+    "session,manifest,sender,to,got,expect",    # got: the session the message is stored for; None: nothing sent
+    [
+        pytest.param("kong", None, "Kong", "Orc-Codeteam", "orc", None, id="match-sends"),
+        pytest.param("kong", None, "Orc-Codeteam", "Kong", None,
+                     "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello",
+                     id="mismatch-refused"),
+        pytest.param(None, None, "Orc-Codeteam", "Kong", "kong", None, id="unset-sends"),
+        pytest.param("foo", None, "Nagatha", "Kong", None, "CODETEAM_SESSION=foo", id="unknown-session-refused"),
+        pytest.param("kong", None, "codeteam", "Kong", "kong", None, id="codeteam-sends"),     # tools post as codeteam
+        # Another team's orc saying on this team's manifest is judged in its own team, where orc is Orc-Temperare.
+        pytest.param("orc", "/x/teams/temperare.toml", "Orc-Temperare", "Kong", "kong", None, id="other-team-sends"),
+        pytest.param("orc", "/x/teams/temperare.toml", "Kong", "Orc-Codeteam", None,
+                     "codeteam2 say /nonexistent/teams/codeteam.toml general Orc-Temperare NOTE Orc-Codeteam hello",
+                     id="other-team-mismatch-refused"),
+    ],
+)
+def test_say_sender_is_session(session, manifest, sender, to, got, expect):
+    team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
+    orc = SimpleNamespace(key="orc", display="Orc-Temperare")
+    own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Temperare": orc}.get), []   # loaded: manifests Team got
+    with say_env(session, manifest), \
+            patch("codeteam2.sender_refusal.Team", lambda m: (loaded.append(m), own)[1]), \
+            (pytest.raises(SystemExit) if expect else nullcontext()) as exc:
+        cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender=sender, to=to))
+    if expect:
+        assert exc.value.code not in (None, 0)
+        assert expect in str(exc.value.code)
+    assert rt.store.rows == ([(to, got, "hello")] if got else [])
+    assert team.logged == ([("NOTE", to, "hello")] if got else [])
+    assert loaded == ([manifest] if manifest else [])
 
 
 if __name__ == "__main__":
