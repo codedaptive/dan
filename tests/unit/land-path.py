@@ -37,31 +37,24 @@ print(os.environ["PATH"])
     return result.stdout.strip().split(":")
 
 
-def test_import_path_preserves_inherited_order():
+def test_import_path():
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
-        got = imported_path(home, "/x/bin:/usr/bin")
-        want = [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"),
-                "/opt/homebrew/bin", "/x/bin", "/usr/bin", "/bin"]
-        assert got == want, f"got {got!r}, expected {want!r}"
-
-
-def test_import_path_deduplicates_preferred_entries():
-    with tempfile.TemporaryDirectory() as tmp:
-        home = Path(tmp)
-        got = imported_path(home, f"/opt/homebrew/bin:{ROOT / 'bin'}:/y")
-        want = [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"),
-                "/opt/homebrew/bin", "/y", "/usr/bin", "/bin"]
-        assert got == want, f"got {got!r}, expected {want!r}"
-
-
-def test_import_path_defaults_when_unset():
-    with tempfile.TemporaryDirectory() as tmp:
-        home = Path(tmp)
-        got = imported_path(home, None)
-        want = [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"),
-                "/opt/homebrew/bin", "/usr/bin", "/bin"]
-        assert got == want, f"got {got!r}, expected {want!r}"
+        prefix = [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"), "/opt/homebrew/bin"]
+        cases = [("inherited_order", "/x/bin:/usr/bin", ["/x/bin", "/usr/bin", "/bin"]),
+                 ("deduplicated", f"/opt/homebrew/bin:{ROOT / 'bin'}:/y", ["/y", "/usr/bin", "/bin"]),
+                 ("unset", None, ["/usr/bin", "/bin"])]
+        failed = []
+        for name, inherited, suffix in cases:
+            try:
+                got = imported_path(home, inherited)
+                assert got == prefix + suffix, f"got {got!r}, expected {prefix + suffix!r}"
+            except (Exception, SystemExit) as exc:
+                failed.append(name)
+                print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
+            else:
+                print(f"  PASS {name}")
+        assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 failed = 0

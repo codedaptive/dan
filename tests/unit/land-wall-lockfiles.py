@@ -55,23 +55,26 @@ def check(files, walls):
                 return ("refused", stop.code, listed)
 
 
-def test_a_lock_file_the_walls_allow_lands_with_the_zones_change():
-    files = ["apps/mootx01/Cargo.toml", "Cargo.lock"]
-    assert check(files, FakeWalls(locks={"Cargo.lock"})) == files
-
-
-def test_a_lock_file_the_walls_do_not_allow_is_refused():
-    # lockfile is False for a lock the manifest's orchestrator_owns names (forge's Package.resolved).
-    assert check(["apps/mootx01/x.rs", "Package.resolved"], FakeWalls()) == ("refused", cl.REFUSED, ["Package.resolved"])
-
-
-def test_any_other_file_outside_the_zone_is_still_refused_and_the_lock_is_not_listed():
-    files = ["apps/mootx01/x.rs", "Cargo.lock", "Cargo.toml"]
-    assert check(files, FakeWalls(locks={"Cargo.lock"})) == ("refused", cl.REFUSED, ["Cargo.toml"])
-
-
-def test_walls_that_cannot_be_read_refuse_the_lock_as_before():
-    assert check(["apps/mootx01/x.rs", "Cargo.lock"], None) == ("refused", cl.REFUSED, ["Cargo.lock"])
+def test_check_work_order_lockfiles():
+    allowed = ["apps/mootx01/Cargo.toml", "Cargo.lock"]
+    cases = [
+        ("allowed", allowed, FakeWalls(locks={"Cargo.lock"}), allowed),
+        ("owned_by_orchestrator", ["apps/mootx01/x.rs", "Package.resolved"], FakeWalls(),
+         ("refused", cl.REFUSED, ["Package.resolved"])),
+        ("other_outside", ["apps/mootx01/x.rs", "Cargo.lock", "Cargo.toml"], FakeWalls(locks={"Cargo.lock"}),
+         ("refused", cl.REFUSED, ["Cargo.toml"])),
+        ("unreadable_walls", ["apps/mootx01/x.rs", "Cargo.lock"], None, ("refused", cl.REFUSED, ["Cargo.lock"])),
+    ]
+    failed = []
+    for name, files, walls, expected in cases:
+        try:
+            assert check(files, walls) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(name)
+            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {name}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 # Run as a script (zone-tool and Stage 2 run tests/unit's plain scripts with python3); pytest, given the file by path,

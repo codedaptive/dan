@@ -36,16 +36,8 @@ def test_v54_three_argument_diff_defaults_to_head(monkeypatch):
     git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "B", "HEAD", check=False)
 
 
-def test_squash_default_roles_docs_are_code_and_diff_parent(monkeypatch):
-    cfg = {}
-    team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
-    git = set_diff(monkeypatch, "roles/zone-v55.md", "old\n", "new\n")
-    result = cl.comment_only_squash(team, "C")
-    git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "C^", "C", check=False)
-    assert result is False
-
-
 @pytest.mark.parametrize("cfg, path, before, after, expected", [
+    pytest.param({}, "roles/zone-v55.md", "old\n", "new\n", False, id="default-roles"),
     pytest.param({}, "docs/design/SPEC-x.md", "old\n", "new\n", True, id="spec"),
     pytest.param({}, "rules/global.md", "old\n", "new\n", True, id="rules"),
     pytest.param({}, "README.md", "old\n", "new\n", True, id="readme"),
@@ -55,8 +47,9 @@ def test_squash_default_roles_docs_are_code_and_diff_parent(monkeypatch):
 ])
 def test_squash_comment_only_classification(monkeypatch, cfg, path, before, after, expected):
     team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
-    set_diff(monkeypatch, path, before, after)
+    git = set_diff(monkeypatch, path, before, after)
     assert cl.comment_only_squash(team, "C") is expected
+    git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "C^", "C", check=False)
 
 
 if __name__ == "__main__":

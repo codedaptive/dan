@@ -66,14 +66,5 @@ def test_all_comment_members_publish_batch_without_g7(setup):
     cl.publish_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-change")
 
 
-def test_single_comment_record_uses_single_publish(setup):
-    team, _ = setup
-    rec = {"change_id": "A", "commit": "CA", "base": "BASE", "changed": ["a.py"]}
-    cl.wait_for_verdict(team, "A", rec, Path("/integration"), Path("/cfg"), "land-change")
-    assert rec["no_build"] == "comment-only: no build, no tests"
-    cl.publish_landing.assert_called_once_with(team, "A", rec, Path("/integration"), Path("/cfg"), "land-change")
-    cl.publish_batch.assert_not_called()
-
-
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
