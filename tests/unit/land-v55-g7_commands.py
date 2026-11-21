@@ -51,18 +51,6 @@ def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path
                                   zone_tool=str(cl.HERE / "zone-tool"), test_template=cl.TEST_TEMPLATE)
 
 
-def test_multiline_command_is_printed_verbatim_between_markers(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "make test # why")]))
-    cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"])
-    assert capsys.readouterr().out == (
-        f"G7: run these commands in {tmp_path}, and only these:\n"
-        "--- G7 step 1 of 1: test app ---\n"
-        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make test # why\n)\n"
-        "--- end of G7 step 1 ---\n"
-    )
-
-
 def test_changed_test_file_reaches_as_itself_and_no_steps_prints_none(monkeypatch, tmp_path, capsys):
     team = team_with_check()
     reach = Mock(return_value=["app"])

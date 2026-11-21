@@ -145,14 +145,6 @@ def test_config_uses_git_identity_and_auto_track():
         assert config["snapshot"]["auto-track"] == 'glob:"*.py" | glob:"docs/**"'
 
 
-def test_config_identity_falls_back_when_git_identity_is_missing():
-    with fixture() as (team, calls):
-        cl.jj_config(team)
-        config = tomllib.loads((team.dir / "jj-config.toml").read_text())
-        assert config["user"] == {"name": "codeteam-land", "email": "codeteam@local"}
-        assert "auto-track" not in config["snapshot"]
-
-
 def test_repository_setup_runs_again_when_jj_state_is_gone_though_marked():
     with fixture() as (team, calls):
         cut(team, "first")
@@ -319,6 +311,7 @@ def test_folder_remove_force_accepts_folder(state):
         remove(team, force=True)
         assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
         assert not team.wo_file("w").exists()
+        assert json.loads((team.dir / "wo" / "w.retired.json").read_text())["removed_by"] == "folder-remove"
 
 
 def test_folder_remove_refuses_when_v55_is_off():

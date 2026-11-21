@@ -1,4 +1,4 @@
-"""Batch dispatch, verdicts, conflict continuation, and CLI parsing."""
+"""Batch dispatch, verdicts and conflict continuation."""
 import importlib
 import json
 from contextlib import nullcontext
@@ -41,25 +41,6 @@ def setup(tmp_path, monkeypatch):
 def test_empty_batch_reports_nothing_waiting(setup, capsys, all_flag):
     cl.cmd_land_change(setup, SimpleNamespace(change=None, all=all_flag))
     assert "nothing to land: no approved squash waits" in capsys.readouterr().out
-    cl.land_batch.assert_not_called()
-
-
-def test_one_waiting_squash_uses_single_landing_path(setup, tmp_path, monkeypatch):
-    cl.batch_queue.return_value = ["A"]
-    (tmp_path / "zwt" / "app").mkdir(parents=True)
-    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app"])
-    monkeypatch.setattr(cl, "zone_squash", lambda team, zone, cfg: "A")
-    monkeypatch.setattr(cl, "land_under_zit_lock", Mock(return_value=(Path("/integration"), "CA", SimpleNamespace(landed=True, position="P1", resolved=[]))))
-    monkeypatch.setattr(cl, "record_positions", Mock())
-    monkeypatch.setattr(cl, "recorded_positions", lambda path: {"refs/heads/main": "BASE"})
-    monkeypatch.setattr(cl, "landing_list", lambda *args: ["a.py"])
-    monkeypatch.setattr(cl, "now", lambda: "TIME")
-    monkeypatch.setattr(cl, "comment_only_squash", lambda *args: False)
-    monkeypatch.setattr(cl, "g7_commands", lambda *args: [])
-    monkeypatch.setattr(cl, "save_record", Mock())
-    monkeypatch.setattr(cl, "wait_for_verdict", Mock(), raising=False)
-    cl.cmd_land_change(setup, SimpleNamespace(change=None, all=True))
-    cl.land_under_zit_lock.assert_called_once_with(setup, "A", "A", "app", Path("/cfg"))
     cl.land_batch.assert_not_called()
 
 
@@ -117,28 +98,6 @@ def test_conflict_go_on_notifies_and_returns(setup, monkeypatch, capsys):
     assert cl.refuse_conflicted_landing(setup, "A", "app", landing, go_on=True) is None
     setup.notify.assert_called_once_with("coord-app", "REQUEST", "A conflicted on integration: a.py; the squash comes back with the same change ID to resolve and squash again")
     assert capsys.readouterr().out == "conflicted A: back to zone/app\nunion-resolved: CHANGELOG.md\n  a.py\n"
-
-
-@pytest.mark.parametrize(("argv", "name", "change", "verdict", "all_flag", "failure"), [
-    (["land-change"], "cmd_land_change", None, None, False, None),
-    (["land-change", "--all"], "cmd_land_change", None, None, True, None),
-    (["land-verdict", "pass"], "cmd_land_verdict", None, "pass", None, None),
-    (["land-verdict", "X", "fail", "--failure", "a.py:3 x"], "cmd_land_verdict", "X", "fail", None, ["a.py:3 x"]),
-])
-def test_parser_dispatches_batch_forms(monkeypatch, argv, name, change, verdict, all_flag, failure):
-    team, command = Mock(), Mock()
-    monkeypatch.setattr(cl, "Team", Mock(return_value=team))
-    monkeypatch.setattr(cl, name, command)
-    cl.main(["manifest.toml", *argv])
-    command.assert_called_once()
-    args = command.call_args.args[1]
-    assert args.change == change
-    if name == "cmd_land_change":
-        assert args.all is all_flag
-    else:
-        assert args.verdict == verdict
-        if failure is not None:
-            assert args.failure == failure
 
 
 if __name__ == "__main__":

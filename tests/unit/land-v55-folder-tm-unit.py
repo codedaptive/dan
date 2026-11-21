@@ -2,7 +2,7 @@
 import importlib
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -38,33 +38,28 @@ def folders(tmp_path, monkeypatch):
     return SimpleNamespace(team=team, tm=tm, cfg=tmp_path / "config")
 
 
-def test_integration_creation_excludes_build_output_once(folders, tmp_path):
-    assert cl.integration_folder(folders.team, folders.cfg) == tmp_path / "jj-integration"
-    folders.tm.build_dirs.assert_called_once_with(tmp_path / "jj-integration")
-    folders.tm.exclude.assert_called_once_with([tmp_path / "jj-integration" / "DerivedData"])
+@pytest.mark.parametrize("exists", [False, True], ids=["created-excludes-once", "existing-no-exclusion"])
+def test_integration_folder_exclusion(folders, tmp_path, exists):
+    folder = tmp_path / "jj-integration"
+    if exists:
+        folder.mkdir()
+    assert cl.integration_folder(folders.team, folders.cfg) == folder
+    assert folders.tm.build_dirs.call_args_list == ([] if exists else [call(folder)])
+    assert folders.tm.exclude.call_args_list == ([] if exists else [call([folder / "DerivedData"])])
 
 
-def test_existing_integration_has_no_exclusion(folders, tmp_path):
-    (tmp_path / "jj-integration").mkdir()
-    assert cl.integration_folder(folders.team, folders.cfg) == tmp_path / "jj-integration"
-    folders.tm.build_dirs.assert_not_called()
-    folders.tm.exclude.assert_not_called()
-
-
-def test_request_creation_excludes_request_build_output_once(folders, tmp_path, monkeypatch):
+@pytest.mark.parametrize("fails", [False, True], ids=["created-excludes-once", "failed-add-no-exclusion"])
+def test_request_folder_exclusion(folders, tmp_path, monkeypatch, fails):
+    folder = tmp_path / "wo" / "app" / "ticket"
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(tmp_path / "zwt" / "app", "zone/app")))
-    assert cl.wo_cut_folder(folders.team, "app", "ticket", ["app"]) == tmp_path / "wo" / "app" / "ticket"
-    folders.tm.build_dirs.assert_called_once_with(tmp_path / "wo" / "app" / "ticket")
-    folders.tm.exclude.assert_called_once_with([tmp_path / "wo" / "app" / "ticket" / "DerivedData"])
-
-
-def test_failed_request_add_has_no_exclusion(folders, tmp_path, monkeypatch):
-    monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(tmp_path / "zwt" / "app", "zone/app")))
-    monkeypatch.setattr(cl.codeteam_jj, "add_request_folder", Mock(side_effect=cl.codeteam_jj.JjError("add failed")))
-    with pytest.raises(cl.codeteam_jj.JjError, match="add failed"):
-        cl.wo_cut_folder(folders.team, "app", "ticket", ["app"])
-    folders.tm.build_dirs.assert_not_called()
-    folders.tm.exclude.assert_not_called()
+    if fails:
+        monkeypatch.setattr(cl.codeteam_jj, "add_request_folder", Mock(side_effect=cl.codeteam_jj.JjError("add failed")))
+        with pytest.raises(cl.codeteam_jj.JjError, match="add failed"):
+            cl.wo_cut_folder(folders.team, "app", "ticket", ["app"])
+    else:
+        assert cl.wo_cut_folder(folders.team, "app", "ticket", ["app"]) == folder
+    assert folders.tm.build_dirs.call_args_list == ([] if fails else [call(folder)])
+    assert folders.tm.exclude.call_args_list == ([] if fails else [call([folder / "DerivedData"])])
 
 
 if __name__ == "__main__":

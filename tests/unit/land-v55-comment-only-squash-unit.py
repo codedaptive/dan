@@ -1,4 +1,4 @@
-"""Unit contracts for comment detection's v5.4 diff and v5.5 squash classification."""
+"""Unit contracts for comment detection's v5.5 squash classification."""
 import importlib
 import os
 import sys
@@ -23,12 +23,6 @@ def set_diff(monkeypatch, path, before, after):
     monkeypatch.setattr(cl, "git", fake_git)
     monkeypatch.setattr(cl, "_blob", lambda tree, sha: {"aa": before, "bb": after}[sha])
     return fake_git
-
-
-def test_v54_three_argument_diff_defaults_to_head(monkeypatch):
-    git = set_diff(monkeypatch, "src/a.py", "x = 1 # old\n", "x = 1 # new\n")
-    assert cl.comment_only("/t", "B", (".md",)) is True
-    git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "B", "HEAD", check=False)
 
 
 @pytest.mark.parametrize("cfg, path, before, after, expected", [

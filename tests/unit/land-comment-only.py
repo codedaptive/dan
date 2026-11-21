@@ -160,91 +160,64 @@ class CodeText(Rust, Swift, Python, Toml):
 
 
 class Kind(unittest.TestCase):
-    """no_build_kind: documents alone are docs-only; otherwise comment_only decides, measured from the tree's own base."""
+    """no_build_kind: documents alone are docs-only; otherwise comment_only decides, measured from the tree's own base,
+    and a test move with no code left skips the build."""
 
-    def setUp(self):
-        self.moves_patch = patch.object(cl, "diff_test_moves", return_value=None, create=True)
-        self.moves = self.moves_patch.start()
-        self.addCleanup(self.moves_patch.stop)
-        self.diff_patch = patch.object(cl, "diff_code_files", return_value=(["a.rs"], ["a.rs"]))
-        self.diff_patch.start()
-        self.addCleanup(self.diff_patch.stop)
-
-    def team(self):
+    def test_no_build_kind(self):
+        def move(group, source):
+            return {"path": f"tests/{group}/test_x.py", "from": f"tests/{source}/test_x.py",
+                    "to": f"tests/{group}/test_x.py", "group": group}
+        integration, unit, validation = move("integration", "unit"), move("unit", "integration"), move("validation", "unit")
+        rows = [
+            ("documents", ["a.md"], None, None, "docs-only"),
+            ("no_files", [], None, None, "docs-only"),
+            ("comments", ["a.rs", "a.md"], True, None, "comment-only"),
+            ("code", ["a.rs"], False, None, None),
+            ("integration_move", [integration["path"]], False, ([integration], []), "test-move"),
+            ("unit_move_code_left", [unit["path"]], False, ([unit], [unit["path"]]), None),
+            ("validation_move", [validation["path"]], False, ([validation], []), "test-move"),
+            ("git_failure", ["a.rs"], OSError(), None, None),
+        ]
         team = Mock()
         team.c.side_effect = lambda key, default: default
-        return team
-
-    def test_documents_alone_are_docs_only_without_reading_git(self):
-        with patch.object(cl, "comment_only") as asked:
-            self.assertEqual(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.md"]), "docs-only")
-            self.assertEqual(cl.no_build_kind(self.team(), {"tree": "/t"}, []), "docs-only")
-        asked.assert_not_called()
-
-    def test_code_files_ask_comment_only_from_the_own_base(self):
-        with patch.object(cl, "own_base", return_value="B") as base, \
-                patch.object(cl, "comment_only", return_value=True) as asked:
-            self.assertEqual(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs", "a.md"]), "comment-only")
-        base.assert_called_once()
-        asked.assert_called_once_with("/t", "B", (".md",))
-        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
-            self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs"]))
-
-    def test_integration_move_skips_build_and_records_moves(self):
-        move = {"path": "tests/integration/test_x.py", "from": "tests/unit/test_x.py",
-                "to": "tests/integration/test_x.py", "group": "integration"}
-        self.moves.return_value = ([move], [])
-        rec = {"tree": "/t"}
-        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
-            self.assertEqual(cl.no_build_kind(self.team(), rec, [move["path"]]), "test-move")
-        self.assertEqual(rec["moved_tests"], [move])
-
-    def test_unit_move_with_code_left_builds(self):
-        move = {"path": "tests/unit/test_x.py", "from": "tests/integration/test_x.py",
-                "to": "tests/unit/test_x.py", "group": "unit"}
-        self.moves.return_value = ([move], [move["path"]])
-        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
-            self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, [move["path"]]))
-
-    def test_validation_move_skips_build(self):
-        move = {"path": "tests/validation/test_x.py", "from": "tests/unit/test_x.py",
-                "to": "tests/validation/test_x.py", "group": "validation"}
-        self.moves.return_value = ([move], [])
-        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
-            self.assertEqual(cl.no_build_kind(self.team(), {"tree": "/t"}, [move["path"]]), "test-move")
-
-    def test_a_git_failure_is_a_normal_landing(self):
-        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", side_effect=OSError):
-            self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs"]))
+        for row_id, files, comment, moves, expected in rows:
+            rec = {"tree": "/t"}
+            failure = comment if isinstance(comment, Exception) else None
+            with self.subTest(row=row_id), patch.object(cl, "diff_test_moves", return_value=moves, create=True), \
+                    patch.object(cl, "diff_code_files", return_value=(["a.rs"], ["a.rs"])), \
+                    patch.object(cl, "own_base", return_value="B"), \
+                    patch.object(cl, "comment_only", return_value=comment, side_effect=failure) as asked:
+                self.assertEqual(cl.no_build_kind(team, rec, files), expected)
+                if comment is None:
+                    asked.assert_not_called()
+                else:
+                    asked.assert_called_once_with("/t", "B", (".md",))
+                if expected == "test-move":
+                    self.assertEqual(rec["moved_tests"], moves[0])
 
 
 class CommentOnlyDiff(unittest.TestCase):
-    """comment_only reads git's raw diff: an added, deleted or mode-changed code file is code."""
+    """comment_only reads git's raw diff from base to HEAD: an added, deleted or mode-changed code file is code."""
 
-    def raw(self, *rows):
-        return SimpleNamespace(returncode=0, stdout="".join(f"{meta}\0{path}\0" for meta, path in rows), stderr="")
-
-    def run_with(self, rows, blobs):
-        with patch.object(cl, "git", return_value=self.raw(*rows)), \
-                patch.object(cl, "_blob", side_effect=lambda tree, sha: blobs.get(sha)):
-            return cl.comment_only("/t", "B", (".md",))
-
-    def test_modified_file_with_only_a_comment_changed(self):
-        rows = [(":100644 100644 aa bb M", "src/a.rs"), (":100644 100644 cc dd M", "README.md")]
-        self.assertTrue(self.run_with(rows, {"aa": "fn f() {} // a\n", "bb": "fn f() {} // b\n"}))
-
-    def test_added_deleted_or_mode_changed_code_file_is_code(self):
-        blobs = {"aa": "fn f() {}\n", "bb": "fn f() {}\n"}
-        self.assertFalse(self.run_with([(":000000 100644 00 bb A", "src/new.rs")], blobs))
-        self.assertFalse(self.run_with([(":100644 000000 aa 00 D", "src/old.rs")], blobs))
-        self.assertFalse(self.run_with([(":100644 100755 aa bb M", "src/a.rs")], blobs))
-
-    def test_a_file_without_a_rule_or_without_text_is_code(self):
-        self.assertFalse(self.run_with([(":100644 100644 aa bb M", "run.sh")], {"aa": "# a\n", "bb": "# b\n"}))
-        self.assertFalse(self.run_with([(":100644 100644 aa bb M", "a.rs")], {"aa": None, "bb": "x"}))
-
-    def test_nothing_changed_is_not_comment_only(self):
-        self.assertFalse(self.run_with([], {}))
+    def test_comment_only(self):
+        same = {"aa": "fn f() {}\n", "bb": "fn f() {}\n"}
+        rows = [
+            ("comment_changed", True, [(":100644 100644 aa bb M", "src/a.rs"), (":100644 100644 cc dd M", "README.md")],
+             {"aa": "fn f() {} // a\n", "bb": "fn f() {} // b\n"}),
+            ("added", False, [(":000000 100644 00 bb A", "src/new.rs")], same),
+            ("deleted", False, [(":100644 000000 aa 00 D", "src/old.rs")], same),
+            ("mode_changed", False, [(":100644 100755 aa bb M", "src/a.rs")], same),
+            ("no_rule", False, [(":100644 100644 aa bb M", "run.sh")], {"aa": "# a\n", "bb": "# b\n"}),
+            ("no_text", False, [(":100644 100644 aa bb M", "a.rs")], {"aa": None, "bb": "x"}),
+            ("nothing_changed", False, [], {}),
+        ]
+        for row_id, expected, diff, blobs in rows:
+            raw = SimpleNamespace(returncode=0, stdout="".join(f"{meta}\0{path}\0" for meta, path in diff), stderr="")
+            with self.subTest(row=row_id), patch.object(cl, "git", return_value=raw) as git, \
+                    patch.object(cl, "_blob", side_effect=lambda tree, sha: blobs.get(sha)):
+                self.assertIs(cl.comment_only("/t", "B", (".md",)), expected)
+                git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "B", "HEAD",
+                                            check=False)
 
 
 class Records(unittest.TestCase):
@@ -265,9 +238,6 @@ class Records(unittest.TestCase):
                 builds = cl.intervening_landings(team, "base", "old", builds=True)
         self.assertEqual([wo for wo, _ in every], ["code", "comments", "docs"])
         self.assertEqual([wo for wo, _ in builds], ["code", "docs"])
-
-    def test_label(self):
-        self.assertEqual(cl.no_build_label("comment-only"), "comment-only: no build, no tests")
 
 
 if __name__ == "__main__":

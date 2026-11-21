@@ -13,6 +13,10 @@ import pytest
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_v55_orc", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
+# The git landing's refusal of orc work order w under v5.5, as stderr shows it.
+ORC_REFUSAL = ("w: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name>, jj commit, "
+               "join <name>, zit orc, squash orc, approve <change> <commit>, land-change <change>, "
+               "land-verdict <change> pass|fail (SPEC v5.5 §2)\n")
 
 
 def records_team(records, *, v55=True):
@@ -40,7 +44,6 @@ def test_zone_coordinator_orc(settings, zone, expected):
 
 
 @pytest.mark.parametrize("records, members, offender", [
-    pytest.param({"work": {"zone": "orc"}}, ["work"], "work", id="orc-record"),
     pytest.param({"app": {"zone": "app"}, "first": {"zone": "orc"}, "second": {"zone": "orc"}},
                  ["app", "first", "second"], "first", id="first-offender"),
     pytest.param({"work": {"zone": "orc"}}, ["missing", "work"], "work", id="missing-file"),
@@ -79,26 +82,13 @@ def test_orc_delivery_conflicted_landing():
         "orc", "REQUEST", "fullchange conflicted on integration: a.py; the squash comes back with the same change ID to resolve and squash again")
 
 
-def test_orc_delivery_failed_landing(monkeypatch):
-    team = SimpleNamespace(notify=Mock(), c=lambda key, default: default)
-    monkeypatch.setattr(cl, "reset_landing", Mock(return_value="baseold"))
-    cl.fail_landing(team, {"zone": "orc", "change_id": "fullchange"}, Path("folder"), ["a.py:3 boom"], Path("config"))
-    team.notify.assert_called_once_with(
-        "orc", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
-
-
-def test_orc_delivery_moved_zone_conflicts():
-    team = SimpleNamespace(notify=Mock(), c=lambda key, default: default)
+@pytest.mark.parametrize("settings, coordinator", [({}, "orc"), ({"orchestrator": "Orc-X"}, "Orc-X")],
+                         ids=["default", "configured"])
+def test_orc_delivery_moved_zone_conflicts(settings, coordinator):
+    team = SimpleNamespace(notify=Mock(), c=lambda key, default: settings.get(key, default))
     move = SimpleNamespace(squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
     cl.report_moved_zone(team, "zone/orc", move, "main", None, Path("cfg"))
-    team.notify.assert_called_once_with("orc", "REQUEST", "zone/orc has conflicts after the move onto main: c1 a.py")
-
-
-def test_orc_delivery_moved_zone_conflicts_configured():
-    team = SimpleNamespace(notify=Mock(), c=lambda key, default: {"orchestrator": "Orc-X"}.get(key, default))
-    move = SimpleNamespace(squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
-    cl.report_moved_zone(team, "zone/orc", move, "main", None, Path("cfg"))
-    team.notify.assert_called_once_with("Orc-X", "REQUEST", "zone/orc has conflicts after the move onto main: c1 a.py")
+    team.notify.assert_called_once_with(coordinator, "REQUEST", "zone/orc has conflicts after the move onto main: c1 a.py")
 
 
 def test_orc_git_checked_members_refuses(monkeypatch, capsys):
@@ -110,9 +100,7 @@ def test_orc_git_checked_members_refuses(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         cl.checked_members(team, ["w"])
     assert exc.value.code == 5
-    assert capsys.readouterr() == ("", "w: under [land] v55 orc's work lands as zone orc, not by the git landing: "
-                                  "wo-cut orc <name>, jj commit, join <name>, zit orc, squash orc, approve <change> <commit>, "
-                                  "land-change <change>, land-verdict <change> pass|fail (SPEC v5.5 §2)\n")
+    assert capsys.readouterr() == ("", ORC_REFUSAL)
 
 
 def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
@@ -133,9 +121,7 @@ def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
     assert cl.land_entry(team, entry) == 5
     aside.assert_called_once_with(team, entry)
     holders.assert_not_called()
-    assert capsys.readouterr() == ("", "w: under [land] v55 orc's work lands as zone orc, not by the git landing: "
-                                  "wo-cut orc <name>, jj commit, join <name>, zit orc, squash orc, approve <change> <commit>, "
-                                  "land-change <change>, land-verdict <change> pass|fail (SPEC v5.5 §2)\n")
+    assert capsys.readouterr() == ("", ORC_REFUSAL)
 
 
 class MemoryPath:

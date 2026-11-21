@@ -45,14 +45,5 @@ def test_base_bookmark(configure, manifest, expected):
     assert len(args) == 1
 
 
-def test_identity_auto_track_and_returned_path_are_unchanged(configure, tmp_path):
-    result, (args, kwargs) = configure({"land": {"jj_auto_track": ["zone/*", "wo/*"]}})
-    assert result == tmp_path / "jj-config.toml"
-    assert args == (tmp_path / "jj-config.toml",)
-    assert kwargs["user_name"] == "Test User"
-    assert kwargs["user_email"] == "test@example.com"
-    assert kwargs["auto_track"] == ("zone/*", "wo/*")
-
-
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

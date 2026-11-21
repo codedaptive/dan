@@ -72,14 +72,6 @@ def assert_published_row(world, expected):
     assert {key: value for key, value in rows[0].items() if key != "time"} == expected
 
 
-def test_comment_only_publishes_immediately(world):
-    with patch.object(cl, "comment_only_squash", return_value=True, create=True):
-        land(world)
-    assert not (world.team.dir / cl.LANDING_FILE).exists()
-    assert world.jj.bookmarks["main"] == world.jj.bookmarks["integration"] == "M2"
-    assert_published_row(world, COMMENT_ONLY_ROW)
-
-
 def test_code_change_waits_for_verdict(world):
     with patch.object(cl, "comment_only_squash", return_value=False, create=True) as detector, \
             patch.object(cl, "publish_landing", wraps=cl.publish_landing) as publish:

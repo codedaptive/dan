@@ -3,7 +3,7 @@ import fcntl
 import importlib
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -39,11 +39,15 @@ def folders(tmp_path, monkeypatch):
     return SimpleNamespace(team=team, tm=tm, cfg=tmp_path / "config")
 
 
-def test_zone_creation_excludes_build_output_once(folders, tmp_path):
-    result = cl.ensure_zone_folder(folders.team, "app", folders.cfg)
-    assert result == (tmp_path / "zwt" / "app", "zone/app")
-    folders.tm.build_dirs.assert_called_once_with(tmp_path / "zwt" / "app")
-    folders.tm.exclude.assert_called_once_with([tmp_path / "zwt" / "app" / "DerivedData"])
+@pytest.mark.parametrize("exists", [False, True], ids=["created-excludes-once", "existing-no-exclusion"])
+def test_zone_folder_exclusion(folders, tmp_path, monkeypatch, exists):
+    folder = tmp_path / "zwt" / "app"
+    if exists:
+        monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
+        folder.mkdir(parents=True)
+    assert cl.ensure_zone_folder(folders.team, "app", folders.cfg) == (folder, "zone/app")
+    assert folders.tm.build_dirs.call_args_list == ([] if exists else [call(folder)])
+    assert folders.tm.exclude.call_args_list == ([] if exists else [call([folder / "DerivedData"])])
 
 
 def test_zone_exclusion_runs_after_lock_release(folders):
@@ -55,14 +59,6 @@ def test_zone_exclusion_runs_after_lock_release(folders):
     folders.tm.exclude.side_effect = check_lock
     cl.ensure_zone_folder(folders.team, "app", folders.cfg)
     assert folders.tm.exclude.call_count == 1
-
-
-def test_existing_zone_has_no_exclusion(folders, tmp_path, monkeypatch):
-    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
-    (tmp_path / "zwt" / "app").mkdir(parents=True)
-    assert cl.ensure_zone_folder(folders.team, "app", folders.cfg) == (tmp_path / "zwt" / "app", "zone/app")
-    folders.tm.build_dirs.assert_not_called()
-    folders.tm.exclude.assert_not_called()
 
 
 if __name__ == "__main__":

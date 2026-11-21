@@ -1,7 +1,6 @@
-"""Forced request-folder retirement after workspace removal succeeds or fails."""
+"""Forced request-folder removal that fails keeps the record."""
 import importlib
 import io
-import json
 import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stderr
@@ -43,14 +42,6 @@ class FolderRemoveTests(unittest.TestCase):
         self.stack.enter_context(patch.object(cl, "jj_config", return_value=self.cfg))
         self.stack.enter_context(patch.object(cl, "now", return_value="fixed-time"))
         self.errors = self.stack.enter_context(redirect_stderr(io.StringIO()))
-
-    def test_force_success_retires_record(self):
-        with patch.object(cl.codeteam_jj, "remove_folder", return_value=None) as remove:
-            cl.cmd_folder_remove(self.team, SimpleNamespace(wo="wo-b", force=True))
-        remove.assert_called_once_with(self.team.repo, "workspace-b", config=self.cfg)
-        self.assertFalse(self.live.exists())
-        self.assertTrue(self.retired.exists())
-        self.assertEqual(json.loads(self.retired.read_text())["removed_by"], "folder-remove")
 
     def test_force_failure_reports_work_order_and_keeps_record(self):
         error = cl.codeteam_jj.JjError("jj workspace remove exited 1: Error: Permission denied")

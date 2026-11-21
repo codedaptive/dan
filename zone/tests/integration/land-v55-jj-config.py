@@ -96,9 +96,11 @@ def test_jj_config_writes_identity(capsys, identity, expected_user):
         assert captured.err == ""
         assert expected.is_file()
         with expected.open("rb") as config:
-            assert tomllib.load(config)["user"] == expected_user
+            written = tomllib.load(config)
+        assert written["user"] == expected_user
         assert case.calls == []
         if not identity:
+            assert "auto-track" not in written["snapshot"]
             assert not (case.repo / ".jj").exists()
             assert not (case.root / "team" / "land" / "jj-setup.json").exists()
 

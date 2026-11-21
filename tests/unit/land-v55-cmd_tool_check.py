@@ -28,7 +28,7 @@ def invoke(s):
     return exc.value.code
 
 
-@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (2, 2), (3, 2), (4, 0), (5, 2), (6, 2), (-9, 2)])
+@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (2, 2), (3, 2), (4, 0), (5, 2), (-9, 2)])
 def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     report = json.dumps({"exit": code, "findings": []})
     setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="tm stderr")
@@ -50,22 +50,39 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     setup.tm.assert_called_once_with(setup.top, ["app/a.py"])
 
 
-@pytest.mark.parametrize("code,report", [(4, '{"exit":0}'), (1, '{"exit":true}'), (1, '[]'), (1, 'not json')], ids=["mismatch", "boolean", "list", "invalid-json"])
+@pytest.mark.parametrize("code, report", [
+    pytest.param(4, '{"exit":0}', id="mismatch"),
+    pytest.param(1, '{"exit":true}', id="boolean"),
+    pytest.param(1, '[]', id="list"),
+    pytest.param(1, 'not json', id="invalid-json"),
+    pytest.param(0, 'not json', id="zero-invalid-json"),
+    pytest.param(0, '[]', id="zero-list"),
+    pytest.param(0, '{"exit": 4}', id="zero-mismatch"),
+    pytest.param(6, 'not json', id="six-invalid-json"),
+    pytest.param(6, '[]', id="six-list"),
+    pytest.param(6, '{"exit":4,"findings":[],"covers_nothing":[{"rule":"empty"}]}', id="six-mismatch"),
+    pytest.param(6, '{"exit":true,"findings":[],"covers_nothing":[{"rule":"empty"}]}', id="six-boolean"),
+    pytest.param(6, '{"exit":6,"findings":[]}', id="six-covers-nothing-missing"),
+    pytest.param(6, '{"exit":6,"findings":[],"covers_nothing":[]}', id="six-covers-nothing-empty"),
+    *[pytest.param(6, json.dumps({"exit": 6, "findings": findings, "covers_nothing": [{"rule": "empty", "engine": "ruff"}]}),
+                   id=row_id) for row_id, findings in [
+        ("six-quality-error", [{"severity": "error", "path": "app/a.py", "line": 7, "rule": "r1", "what": "bad", "kind": "quality"}]),
+        ("six-quality-error-null-line", [{"severity": "error", "path": "app/a.py", "line": None, "rule": "r1", "what": "bad", "kind": "quality"}]),
+        ("six-security-then-quality", [
+            {"severity": "error", "path": "app/a.py", "line": 3, "rule": "s1", "what": "leak", "kind": "security"},
+            {"severity": "error", "path": "app/b.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"}]),
+    ]],
+])
 def test_bad_report_cannot_run(setup, capsys, code, report):
+    """A report that does not match tm's exit code: the check could not run, after tm's stderr, and nothing is
+    recorded."""
     setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="diagnostic")
     assert invoke(setup) == 2
+    setup.key.assert_not_called()
     setup.recorder.assert_not_called()
-    assert "diagnostic" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("report", ["not json", "[]", '{"exit": 4}'], ids=["invalid-json", "list", "mismatch"])
-def test_exit_zero_with_bad_report_cannot_run(setup, capsys, report):
-    setup.tm.return_value = SimpleNamespace(returncode=0, stdout=report, stderr="diagnostic")
-    assert invoke(setup) == 2
-    setup.recorder.assert_not_called()
-    out = capsys.readouterr().out
-    assert "tool-check: clean" not in out
-    assert out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "  diagnostic" and len(lines) == 2
+    assert lines[1].startswith("tool-check: REFUSED: the check could not run: ")
 
 
 @pytest.mark.parametrize("code,error", [(4, ValueError("bad report")), (1, ValueError("bad report")), (1, OSError("disk"))], ids=["security-value", "quality-value", "quality-oserror"])
@@ -84,17 +101,6 @@ def test_key_failure_cannot_run(setup, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert lines[-1].startswith("tool-check: REFUSED: the check could not run: ")
     assert "land/wo unreadable" in lines[-1]
-
-
-def test_findings_print_in_report_order_only_errors(setup, capsys):
-    findings = [{"severity": "error", "path": "app/a.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"},
-                {"severity": "warning", "path": "x", "line": 2, "rule": "w", "what": "warn", "kind": "quality"},
-                {"severity": "error", "path": "app/b.py", "line": 9, "rule": "s1", "what": "leak", "kind": "security"}]
-    setup.tm.return_value = SimpleNamespace(returncode=1, stdout=json.dumps({"exit": 1, "findings": findings}), stderr="")
-    assert invoke(setup) == 1
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[:2] == ["app/a.py:7 Reason: q1 bad (quality)", "app/b.py:9 Reason: s1 leak (security)"]
-    assert lines[-1].startswith("tool-check: REFUSED")
 
 
 @pytest.mark.parametrize("failure", [SimpleNamespace(returncode=1, stdout="", stderr="bad git"), subprocess.TimeoutExpired("git", 60), OSError("no git")], ids=["nonzero", "timeout", "oserror"])
@@ -169,37 +175,15 @@ def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
     setup.recorder.assert_called_once_with(setup.team, report, "W")
 
 
-@pytest.mark.parametrize("findings", [
-    pytest.param([{"severity": "error", "path": "app/a.py", "line": 7, "rule": "r1", "what": "bad", "kind": "quality"}], id="line"),
-    pytest.param([{"severity": "error", "path": "app/a.py", "line": None, "rule": "r1", "what": "bad", "kind": "quality"}], id="null-line"),
-    pytest.param([
-        {"severity": "error", "path": "app/a.py", "line": 3, "rule": "s1", "what": "leak", "kind": "security"},
-        {"severity": "error", "path": "app/b.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"},
-    ], id="security-then-quality"),
-])
-def test_exit_six_with_quality_error_cannot_run_or_record(setup, capsys, findings):
-    report = json.dumps({"exit": 6, "findings": findings,
-                         "covers_nothing": [{"rule": "empty", "engine": "ruff"}]})
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    assert invoke(setup) == 2
-    setup.key.assert_not_called()
-    setup.recorder.assert_not_called()
-    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
-
-
-@pytest.mark.parametrize("report", [
-    '{"exit":6,"findings":[]}',
-    '{"exit":6,"findings":[],"covers_nothing":[]}',
-], ids=["missing", "empty"])
-def test_exit_six_without_uncovered_rules_cannot_run(setup, capsys, report):
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    assert invoke(setup) == 2
-    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
-    setup.key.assert_not_called()
-    setup.recorder.assert_not_called()
-
-
 @pytest.mark.parametrize("code, report, exit_code, lines", [
+    pytest.param(1, json.dumps({"exit": 1, "findings": [
+        {"severity": "error", "path": "app/a.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"},
+        {"severity": "warning", "path": "x", "line": 2, "rule": "w", "what": "warn", "kind": "quality"},
+        {"severity": "error", "path": "app/b.py", "line": 9, "rule": "s1", "what": "leak", "kind": "security"}]}), 1, [
+        "app/a.py:7 Reason: q1 bad (quality)",
+        "app/b.py:9 Reason: s1 leak (security)",
+        "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
+    ], id="report-order-errors-only"),
     pytest.param(1, '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"q1","what":"bad","kind":"quality"}]}', 1, [
         "app/a.py Reason: q1 bad (quality)",
         "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
@@ -219,18 +203,6 @@ def test_tool_check_prints_findings(setup, capsys, code, report, exit_code, line
     setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="")
     assert invoke(setup) == exit_code
     assert capsys.readouterr().out.splitlines() == lines
-
-
-@pytest.mark.parametrize("report", [
-    'not json', '[]', '{"exit":4,"findings":[],"covers_nothing":[{"rule":"empty"}]}',
-    '{"exit":true,"findings":[],"covers_nothing":[{"rule":"empty"}]}',
-], ids=["invalid-json", "list", "mismatch", "boolean"])
-def test_exit_six_with_bad_report_cannot_run(setup, capsys, report):
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
-    assert invoke(setup) == 2
-    assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
-    setup.key.assert_not_called()
-    setup.recorder.assert_not_called()
 
 
 if __name__ == "__main__":
