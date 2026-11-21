@@ -41,9 +41,14 @@ from codeteam_program_modules import program_modules
     ({"bin/prog": "import codeteam_tm\n", "share/codeteam_tm.py": "",
       "share/codeteam_tmux_terminal_start.py": ""}, "bin/prog",
      {"bin/prog", "share/codeteam_tm.py"}),
+    ({"bin/prog": "import codeteam_hang\n", "share/codeteam_hang.py": 'x = "codeteam_jj_load_with_host.py"\n',
+      "share/codeteam_jj_load_with_host.py": ""}, "bin/prog",
+     {"bin/prog", "share/codeteam_hang.py", "share/codeteam_jj_load_with_host.py"}),
+    ({"bin/prog": "import codeteam_hang\n", "share/codeteam_hang.py": 'x = "codeteam_jj_load_with_host.py"\n'},
+     "bin/prog", {"bin/prog", "share/codeteam_hang.py"}),
 ], ids=["direct-indirect", "missing-module", "string-comment", "missing-program",
         "jj-pieces", "hang-pieces", "tm-pieces", "launchd-pieces", "kinds-pytest-pieces",
-        "piece-import", "prefix-guard"])
+        "piece-import", "prefix-guard", "by-path-loader", "by-path-missing"])
 def test_program_modules(tmp_path, files, program, expected):
     for name, text in files.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)

@@ -183,6 +183,7 @@ def test_rework_message_earlier_refusals(jj, tmp_path):
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message="land wo-x")
     assert "zone-a" in str(caught.value)
+    assert "no squash to rework" in str(caught.value)
     assert events == [jj_event(folder, "--version"),
                       ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
                       ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]

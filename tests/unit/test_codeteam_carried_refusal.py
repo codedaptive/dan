@@ -13,9 +13,9 @@ from codeteam_carried_refusal import carried_refusal
     pytest.param(["comment"], {"host": "0123456789abcdef"}, [],
                  ["comment", "host", "0123456789", "land comment --with host"], [], id="not-queued"),
     pytest.param(["comment"], {"host": "c2"}, ["host"],
-                 ["comment", "host", "c2", "queued", "land"], ["--with"], id="queued"),
+                 ["comment", "host", "c2", "queued", "run land again"], ["--with"], id="queued"),
     pytest.param(["a", "b"], {"host": "c2", "late": "c7"}, ["late"],
-                 ["a, b", "host", "c2", "late", "c7", "land a --with b --with host", "queued"],
+                 ["a, b", "host", "c2", "late", "c7", "land a --with b --with host", "queued", "run land again"],
                  ["--with late"], id="mixed"),
 ])
 def test_carried_refusal(members, carried, queued, tokens, absent):

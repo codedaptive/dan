@@ -339,7 +339,7 @@ def place_read(change, origin):
     return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
             f'commit_id ++ " " ++ if(self.contained_in("::{origin}"), "published", '
             f'if(self.contained_in("{origin}::"), "current", "behind")) ++ "\\n"')
-@pytest.mark.parametrize("case", ["published", "nothing"])
+@pytest.mark.parametrize("case", ["missing", "empty", "published", "nothing"])
 def test_land_publish_rework_refusals(joined_jj, tmp_path, case):
     jj = joined_jj
     (tmp_path / ".jj").mkdir()
