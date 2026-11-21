@@ -1,29 +1,42 @@
 """Whether a Python module still gives a name that another file imports from it.
 
-A name counts when the module binds it anywhere: a def or class, an assignment, loop or with target, or an import
-(a package's re-export). A module that can bind names no reader sees (a star import, a module __getattr__, or a
-call to exec or globals, as a host that loads its pieces into its own namespace does) gives every name, so only a
-name a closed module lost is reported.
+A name counts when the module's own scope binds it: a def or class, an assignment, loop or with target, or an import
+(a package's re-export), also inside a module-level if, try, for, while or with, and a name a function declares
+global. A name bound only inside a function or class body does not count. A module that can bind names no reader
+sees (a star import, a module-level __getattr__, or a call to exec or globals anywhere in it, as a host that loads its
+pieces into its own namespace does) gives every name, so only a name a closed module lost is reported.
 """
 import ast
 
 from interface.callee import callee
 
 _OPEN_CALLS = {"exec", "globals"}
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def _module_nodes(node: ast.AST):
+    """The nodes of the module's own scope: every node except what lies inside a def, class or lambda body."""
+    for child in ast.iter_child_nodes(node):
+        yield child
+        if not isinstance(child, _SCOPES):
+            yield from _module_nodes(child)
 
 
 def _bound(tree: ast.Module) -> tuple[set[str], bool]:
     names, open_ = set(), False
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+    for node in _module_nodes(tree):
+        if isinstance(node, _SCOPES) and not isinstance(node, ast.Lambda):
             names.add(node.name)
-            open_ |= node.name == "__getattr__"
+            open_ |= node.name == "__getattr__" and not isinstance(node, ast.ClassDef)
         elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
             names.add(node.id)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             for alias in node.names:
                 open_ |= alias.name == "*"
                 names.add(alias.asname or alias.name.split(".")[0])
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            names.update(node.names)
         elif callee(node) in _OPEN_CALLS:
             open_ = True
     return names, open_
