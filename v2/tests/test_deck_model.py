@@ -1,11 +1,16 @@
-"""Tests for codeteam2.deck.model: the flags and alerts derived from plain session, team and snapshot dicts, and the
-alert log. Each flag has a row that raises it and one that does not.
+"""Tests for the codeteam2.deck.model package: the flags and alerts derived from plain session, team and snapshot
+dicts, and the alert log. Each flag has a row that raises it and one that does not.
 """
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2.deck.model.agent_flags import agent_flags  # noqa: E402
+from codeteam2.deck.model.alert_log import AlertLog  # noqa: E402
+from codeteam2.deck.model.alerts import alerts  # noqa: E402
+from codeteam2.deck.model.derive import THRESHOLDS, derive  # noqa: E402
+from codeteam2.deck.model.session_flags import session_flags  # noqa: E402
 from deck_support import HOUR, MIN, NOW  # noqa: E402
 
 HELD = {"key": "held:tessa:Coord-a", "kind": "held", "team": "tessa", "session": "Coord-a",
@@ -15,12 +20,10 @@ BLOCKED = {"key": "blocked:tessa:Coord-b", "kind": "blocked", "team": "tessa", "
 
 
 class ModelTests(unittest.TestCase):
-    """model.py: pure functions over plain dicts."""
+    """The model package: pure functions over plain dicts."""
 
     def setUp(self):
-        from codeteam2.deck import model
-        self.m = model
-        self.th = dict(model.THRESHOLDS)
+        self.th = dict(THRESHOLDS)
 
     def _sess(self, status="working", since=NOW - 600, transcript="in-turn", held=0, key="a", **extra):
         sess = {"team": "tessa", "key": key, "name": f"Coord-{key}", "role": "lane", "agent": f"tessa-{key}",
@@ -60,7 +63,7 @@ class ModelTests(unittest.TestCase):
         ]
         for case, sess, expected in rows:
             with self.subTest(case):
-                flags = self.m.session_flags(self._sess(**sess), NOW, self.th)
+                flags = session_flags(self._sess(**sess), NOW, self.th)
                 self.assertEqual({k: flags[k] for k in expected}, expected)
 
     def test_agent_flags(self):
@@ -91,7 +94,7 @@ class ModelTests(unittest.TestCase):
             with self.subTest(case):
                 agent = self._agent(**agent_args)
                 agents = [agent] + ([self._agent(**child_args)] if child_args else [])
-                flags = self.m.agent_flags(agent, agents, self._sess(status), builds, NOW, self.th)
+                flags = agent_flags(agent, agents, self._sess(status), builds, NOW, self.th)
                 self.assertIs(flags[flag], expected)
 
     def test_derive_raises_alerts(self):
@@ -130,8 +133,8 @@ class ModelTests(unittest.TestCase):
         for case, snap, overrides, kind, raised in rows:
             with self.subTest(case):
                 th = dict(self.th, **overrides)
-                self.m.derive(snap, NOW, th)
-                self.assertIs(kind in {a["kind"] for a in self.m.alerts(snap, NOW, th)}, raised)
+                derive(snap, NOW, th)
+                self.assertIs(kind in {a["kind"] for a in alerts(snap, NOW, th)}, raised)
 
     def test_alert_log_update(self):
         # (case, update calls as (alerts, now), the last call's lines): one line per key, newest first, each with
@@ -143,7 +146,7 @@ class ModelTests(unittest.TestCase):
         ]
         for case, calls, expected in rows:
             with self.subTest(case):
-                log = self.m.AlertLog()
+                log = AlertLog()
                 for alerts, now in calls:
                     lines = log.update(alerts, now)
                 self.assertEqual(lines, expected)

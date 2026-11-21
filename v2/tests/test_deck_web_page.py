@@ -1,24 +1,19 @@
-"""The deck's browser page (v2/codeteam2/deck/web): its ES modules run under node, and the real web folder served
-by build_server. Every case needs node or a socket, so every class is integration (rule 11) and skips without
-node. Expected facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen of the same
-fixture (deck_support.render_snapshot) at 120 columns."""
-import http.client
-import json
-import os
+"""The deck's browser page (v2/codeteam2/deck/web): its ES modules pass node's check, and deck.js's renderDeck runs
+under node. Every case needs node, so every class is integration (rule 11) and skips without node. handleKey is
+test_deck_web_keys', visible test_deck_web_visible', and the served page test_deck_web_served_page'. Expected
+facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen of the same fixture
+(deck_support.render_snapshot) at 120 columns."""
 import re
 import subprocess
 import sys
-import tempfile
-import threading
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from conftest import integration_only
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (BASE_UI, JS, NODE, WEB, Elements, call_js, classes, needs_node,  # noqa: E402
-                          render_agent, render_snapshot, snapshot)
+from deck_support import (BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, render_agent,  # noqa: E402
+                          snapshot)
 
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
 TERMINAL_GLYPHS = "╭╮╰╯│─▰▱▮▯█▁▂▃▄▅▆▇▏▎▍▌▋▊▉"
@@ -188,7 +183,8 @@ class RenderDeckChangesTests(DeckCase):
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", markup)
 
     def test_lanes_pips_round_half_to_even(self):
-        # 1 of 4 lanes in the team box's 10 cells is 2.5 cells; render._pips rounds half to even: 2 cells, 20%.
+        # 1 of 4 lanes in the team box's 10 cells is 2.5 cells; render's _pips (render/_lanes.py) rounds half to
+        # even: 2 cells, 20%.
         snap = snapshot()
         snap["teams"][0].update(lanes_running=1, cap=4)
         _, els = self.render(snap)
@@ -267,138 +263,6 @@ class TwoColumnTests(DeckCase):
         order = [[el["attrs"]["data-panel"] for el in sorted(self.inside(els, col), key=lambda el: el["start"])
                   if "data-panel" in el["attrs"]] for col in cols]
         self.assertEqual(order, [["team:alpha", "team:beta", "halted", "builds"], ["focus", "log", "disk"]])
-
-
-@integration_only
-@needs_node
-class HandleKeyTests(unittest.TestCase):
-    def test_handle_key(self):
-        # (key, ui before, what the result shows: "action", else a field of its ui)
-        rows = [
-            ("j", {}, {"cursor": 1}), ("j", {"cursor": 3}, {"cursor": 3}),
-            ("ArrowDown", {}, {"cursor": 1}), ("ArrowDown", {"cursor": 3}, {"cursor": 3}),
-            ("k", {"cursor": 2}, {"cursor": 1}), ("k", {}, {"cursor": 0}),
-            ("ArrowUp", {"cursor": 2}, {"cursor": 1}), ("ArrowUp", {}, {"cursor": 0}),
-            ("Enter", {"cursor": 1}, {"expanded": ["alpha/a"]}),
-            ("Enter", {"cursor": 1, "expanded": ["alpha/a"]}, {"expanded": []}),
-            ("a", {}, {"allAgents": True}), ("a", {"allAgents": True}, {"allAgents": False}),
-            # Bob, Q-deck-t (b), 2026-11-16: t shows the team's agents; shift-T (D528's key) does nothing now.
-            ("t", {}, {"teamAgents": True}), ("t", {"teamAgents": True}, {"teamAgents": False}),
-            ("T", {}, {"teamAgents": False}),
-            ("t", {"allAgents": True}, {"teamAgents": True, "allAgents": False}),
-            ("a", {"teamAgents": True}, {"allAgents": True, "teamAgents": False}),
-            ("t", {"teamFilter": "beta"}, {"teamFilter": "beta"}),
-            ("f", {"teamFilter": None, "cursor": 2}, {"teamFilter": "alpha", "cursor": 0}),
-            ("f", {"teamFilter": "alpha", "cursor": 0}, {"teamFilter": "beta", "cursor": 0}),
-            ("f", {"teamFilter": "beta", "cursor": 0}, {"teamFilter": "gamma", "cursor": 0}),
-            ("f", {"teamFilter": "gamma", "cursor": 0}, {"teamFilter": None, "cursor": 0}),
-            ("d", {}, {"action": "disk-now"}),
-        ] + [(key, {"cursor": 1}, {"action": None, "cursor": 1}) for key in ("x", "q", "Escape")]
-        for key, ui, shows in rows:
-            with self.subTest(key=key, ui=ui):
-                result = call_js("keys.js", "handleKey", key, {**BASE_UI, **ui}, snapshot())
-                got = {name: result["action"] if name == "action" else result["ui"][name] for name in shows}
-                # The types too, so 1 never stands in for True.
-                self.assertEqual({k: (v, type(v)) for k, v in got.items()},
-                                 {k: (v, type(v)) for k, v in shows.items()})
-
-    def test_input_is_not_mutated(self):
-        script = (f"import {{ handleKey }} from {json.dumps((JS / 'keys.js').as_uri())};\n"
-                  f"const snap = {json.dumps(snapshot())};\n"
-                  f"const ui = {json.dumps(BASE_UI)};\n"
-                  "const before = JSON.stringify(ui);\n"
-                  "for (const key of ['j', 'k', 'Enter', 'a', 'T', 't', 'd']) handleKey(key, ui, snap);\n"
-                  "process.stdout.write(JSON.stringify(JSON.stringify(ui) === before));\n")
-        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
-                              timeout=60)
-        self.assertEqual(done.stdout, "true", done.stderr)
-
-
-@integration_only
-@needs_node
-class VisibleTests(unittest.TestCase):
-    def test_visible_matches_render_visible(self):
-        from codeteam2.deck import render
-        for team_filter, expected in ((None, ["alpha/orc", "alpha/a", "alpha/b", "beta/kong"]),
-                                      ("beta", ["beta/kong"])):
-            with self.subTest(team_filter=team_filter):
-                self.assertEqual([sid for sid, _, _ in render.visible(snapshot(), team_filter)], expected)
-                self.assertEqual([row["id"] for row in call_js("visible.js", "visible", snapshot(), team_filter)],
-                                 expected)
-
-
-class FakeCollector:
-    def latest(self, now=None):
-        return render_snapshot(), []
-
-    def disk_now(self):
-        raise AssertionError("the page test never presses disk-now")
-
-
-@integration_only
-@needs_node
-class ServedPageTests(unittest.TestCase):
-    """The real web folder through build_server on 127.0.0.1, port 0, motion off."""
-
-    def setUp(self):
-        from codeteam2.deck.server.build_server import build_server
-
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = patch.dict(os.environ, {"CODETEAM_DECK_LOG": str(Path(tmp.name) / "deck.log")})
-        env.start()
-        self.addCleanup(env.stop)
-        self.server = build_server(FakeCollector(), port=0, web_dir=WEB, motion_on=False, interval=2.0)
-        self.addCleanup(self.server.server_close)
-        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(thread.join)
-        self.addCleanup(self.server.shutdown)
-
-    def get(self, path):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=5)
-        try:
-            conn.request("GET", path)
-            response = conn.getresponse()
-            return response.status, response.read().decode("utf-8")
-        finally:
-            conn.close()
-
-    def crawl(self):
-        """{path: (status, text)} for / and everything it links, followed through every JS import."""
-        seen, todo = {}, ["/"]
-        while todo:
-            path = todo.pop()
-            if path in seen:
-                continue
-            seen[path] = self.get(path)
-            text = seen[path][1]
-            if path == "/" or path.endswith(".css"):
-                todo += re.findall(r'(?:href|src)="(/[^"]*)"', text)
-            if path.endswith(".js"):
-                base = path.rsplit("/", 1)[0]
-                todo += [f"{base}/{name.removeprefix('./')}"
-                         for name in re.findall(r'(?:from|import)\s*["\'](\./[^"\']+)["\']', text)]
-        return seen
-
-    def test_page_is_served_with_motion_off(self):
-        status, text = self.get("/")
-        self.assertEqual(status, 200)
-        self.assertIn('data-motion="off"', text)
-        self.assertIn('data-interval="2.0"', text)
-
-    def test_every_linked_asset_and_import_answers(self):
-        pages = self.crawl()
-        self.assertIn("/js/main.js", pages)
-        self.assertIn("/js/deck.js", pages)
-        self.assertTrue(any(path.endswith(".css") for path in pages))
-        self.assertEqual({path: status for path, (status, _) in pages.items() if status != 200}, {})
-
-    def test_no_external_url(self):
-        for path, (_, text) in self.crawl().items():
-            with self.subTest(path):
-                self.assertNotRegex(text, r"https?:")
-                self.assertNotRegex(text, r'(?:href|src)="//|url\(\s*["\']?//|from\s*["\']//')
 
 
 if __name__ == "__main__":

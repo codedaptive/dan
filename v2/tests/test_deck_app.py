@@ -1,9 +1,11 @@
 """Tests for codeteam2.deck.app: `deck --json` and `deck --pane` through cli.main (herdr faked: a workspace created, a
-running pane reused, herdr's errors printed), `deck --web` handing its options to serve, and _parse's defaults.
+running pane reused, herdr's errors printed), `deck --web` handing its options to serve, _parse's defaults, and
+--no-motion with the environment switches that turn motion off.
 """
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -95,6 +97,63 @@ class AppTests(unittest.TestCase):
         args = _parse(["--web"])
         self.assertTrue(args.web)
         self.assertEqual(args.port, 8770)
+
+
+class MotionAppTests(unittest.TestCase):
+    """app.py: --no-motion, --pane passing it on, and the environment turning motion off."""
+
+    def main(self, argv, env):
+        """app.main(argv) under env (NO_MOTION and TERM unset unless given) with curses.wrapper faked; the
+        wrapper's call."""
+        from codeteam2.deck import app
+        with patch.dict(os.environ, env), patch("curses.wrapper") as wrapper, \
+                contextlib.redirect_stderr(io.StringIO()):
+            for name in {"NO_MOTION", "TERM"} - env.keys():
+                os.environ.pop(name, None)
+            try:
+                app.main(argv)
+            except SystemExit as e:
+                self.fail(f"deck {' '.join(argv)} exited at parse: {e}")
+        return wrapper.call_args
+
+    def motion_on(self, argv, env):
+        call = self.main(argv, env)
+        return call.kwargs.get("motion_on", call.args[-1])
+
+    def test_no_motion_parses(self):
+        from codeteam2.deck import app
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                self.assertTrue(app._parse(["--no-motion", "moot"]).no_motion)
+                self.assertFalse(app._parse(["moot"]).no_motion)
+            except SystemExit as e:
+                self.fail(f"--no-motion did not parse: {e}")
+
+    def test_pane_passes_no_motion_to_the_deck_it_runs(self):
+        from codeteam2.deck import app
+        from codeteam2.team import CODETEAM2
+        fake = FakeDeckHerdr([{"workspace_id": "w1", "label": "tessa"}],
+                             [{"pane_id": "p1", "workspace_id": "w1", "label": "tessa-orc"}])
+        with patch("codeteam2.deck.app.Herdr", return_value=fake), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            try:
+                self.assertEqual(app.main(["--pane", "--no-motion", "moot"]), 0)
+            except SystemExit as e:
+                self.fail(f"--pane --no-motion exited at parse: {e}")
+        runs = [call for call in fake.calls if call[:2] == ("pane", "run")]
+        self.assertEqual(len(runs), 1, fake.calls)
+        command = runs[0][3]
+        self.assertTrue(command.startswith(f"{CODETEAM2} deck "), command)
+        self.assertIn("--no-motion", command.split())
+        self.assertIn("moot", command.split())
+
+    def test_motion_is_on_unless_the_flag_no_motion_or_a_dumb_terminal_turns_it_off(self):
+        for argv, env, on in (([], {"TERM": "xterm-256color"}, True),
+                              (["--no-motion"], {"TERM": "xterm-256color"}, False),
+                              ([], {"NO_MOTION": "1", "TERM": "xterm-256color"}, False),
+                              ([], {"TERM": "dumb"}, False)):
+            with self.subTest(argv=argv, env=env):
+                self.assertIs(self.motion_on(argv, env), on)
 
 
 if __name__ == "__main__":

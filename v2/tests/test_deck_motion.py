@@ -1,19 +1,16 @@
-"""Tests for the deck's motion (SPEC-deck-motion §A): the engine in codeteam2.deck.motion over hand-built tagged rows,
-the app's --no-motion and its environment switches, and the engine over render(motion=True).
+"""Tests for the deck's motion (SPEC-deck-motion §A): the engine in the codeteam2.deck.motion package over hand-built
+tagged rows, and the engine over render(motion=True). The app's --no-motion and its environment switches are
+test_deck_app's MotionAppTests.
 
 Rows are render's shape: lists of (text, colour) segments, an animated segment carrying `~` colour words after its
 palette word. motion is imported in each class's setUp, so a class whose module is missing fails on its own.
 """
-import contextlib
-import io
 import math
-import os
 import subprocess
 import sys
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -21,7 +18,7 @@ V2 = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(V2))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
-from deck_support import FakeDeckHerdr, NOW, fleet_snapshot, render_snapshot  # noqa: E402
+from deck_support import NOW, fleet_snapshot, render_snapshot  # noqa: E402
 
 PULSE_SHADES = {"green", "pulse2", "pulse3"}
 CTX_KEY = "row:alpha/a:ctx"
@@ -68,11 +65,15 @@ def mail_snapshot(max_id=41, ids=(41, 40)):
 
 
 class MotionTests(unittest.TestCase):
-    """motion.py on hand-built tagged rows: the switch, strip, cells and the frames."""
+    """The motion package on hand-built tagged rows: the switch, strip, cells and the frames."""
 
     def setUp(self):
         from codeteam2.deck import motion
+        from codeteam2.deck.motion._gauge import EASE_FRAMES
+        from codeteam2.deck.motion.frame_cells import PULSE_S
+        from codeteam2.deck.motion.state import FLASH_S
         self.m = motion
+        self.EASE_FRAMES, self.FLASH_S, self.PULSE_S = EASE_FRAMES, FLASH_S, PULSE_S
 
     def frame_at(self, rows, t, state=None):
         return self.m.frame(rows, t, self.m.State() if state is None else state)
@@ -143,14 +144,14 @@ class MotionTests(unittest.TestCase):
 
     def test_pulse_at_phase_zero_is_the_still_frame(self):
         rows = [[("ab ", None), ("●", "green ~pulse"), (" Lane-a", "blue")]]
-        for t in (0.0, 3 * self.m.PULSE_S):
+        for t in (0.0, 3 * self.PULSE_S):
             self.assertEqual(grid(self.frame_at(rows, t)), grid(self.m.strip(rows)), t)
 
     def test_pulse_changes_shade_within_one_pulse(self):
         rows = [[("●", "green ~pulse")]]
         shades = set()
         for k in range(self.m.FPS):
-            colour = grid(self.frame_at(rows, k * self.m.PULSE_S / self.m.FPS))[(0, 0)][1]
+            colour = grid(self.frame_at(rows, k * self.PULSE_S / self.m.FPS))[(0, 0)][1]
             self.assertEqual(len(colour), 1, colour)
             shades |= colour
         self.assertEqual(shades, PULSE_SHADES)
@@ -200,26 +201,26 @@ class MotionTests(unittest.TestCase):
         state.arrived(mail_snapshot(), {"alpha": 40}, 100.0)
         rows = [[("log", "blue ~flash:alpha:41")]]
         self.assertEqual(self.flash_colour(rows, 100.0, state), {"amber", "bold"})
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.m.FLASH_S - 0.1, state), {"amber", "bold"})
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.m.FLASH_S + 0.1, state), {"blue"})
+        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S - 0.1, state), {"amber", "bold"})
+        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S + 0.1, state), {"blue"})
 
     def test_a_flash_outlives_a_refresh_inside_flash_s_and_ends_from_its_first_sighting(self):
         state = self.m.State()
         state.arrived(mail_snapshot(), {"alpha": 40}, 100.0)
         self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.5), {("alpha", 41)})
         rows = [[("log", "blue ~flash:alpha:41")]]
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.m.FLASH_S - 0.1, state), {"amber", "bold"})
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.m.FLASH_S + 0.1, state), {"blue"})
-        self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.0 + self.m.FLASH_S + 0.1), set())
+        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S - 0.1, state), {"amber", "bold"})
+        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S + 0.1, state), {"blue"})
+        self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.0 + self.FLASH_S + 0.1), set())
 
     def test_flash_holds_back_pulse_while_lit_and_pulse_resumes_after(self):
         state = self.m.State()
         state.arrived(mail_snapshot(), {"alpha": 40}, 0.0)
         rows = [[("●", "green ~pulse ~flash:alpha:41")]]
-        steps = [k * self.m.PULSE_S / self.m.FPS for k in range(self.m.FPS)]
+        steps = [k * self.PULSE_S / self.m.FPS for k in range(self.m.FPS)]
         for t in steps:
             self.assertEqual(self.flash_colour(rows, t, state), {"amber", "bold"}, t)
-        after = math.ceil(self.m.FLASH_S / self.m.PULSE_S + 1) * self.m.PULSE_S
+        after = math.ceil(self.FLASH_S / self.PULSE_S + 1) * self.PULSE_S
         self.assertEqual(self.flash_colour(rows, after, state), {"green"})
         shades = set().union(*(self.flash_colour(rows, after + t, state) for t in steps))
         self.assertEqual(shades, PULSE_SHADES)
@@ -231,7 +232,7 @@ class MotionTests(unittest.TestCase):
         state.retarget(self.m.cells(before))
         self.m.frame(before, t0, state)
         state.retarget(self.m.cells(after))
-        return [self.m.frame(after, t0 + k / self.m.FPS, state) for k in range(self.m.EASE_FRAMES + 1)]
+        return [self.m.frame(after, t0 + k / self.m.FPS, state) for k in range(self.EASE_FRAMES + 1)]
 
     def test_flash_and_ease_on_one_segment_ease_the_number_in_amber_bold(self):
         key = "~ease:focus:alpha/a:ctx:n"
@@ -243,7 +244,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual([gauge(f, 0, 4)[0] for f in frames], [" 20%", " 30%", " 40%", " 50%", " 60%"])
         for f in frames:
             self.assertEqual(set(gauge(f, 0, 4)[1]), {frozenset({"amber", "bold"})})
-        settled = self.m.frame(after, self.m.FLASH_S + 1.0, state)
+        settled = self.m.frame(after, self.FLASH_S + 1.0, state)
         self.assertEqual(gauge(settled, 0, 4), (" 60%", [frozenset({"salmon", "bold"})] * 4))
 
     def test_a_gauge_eases_over_ease_frames_in_the_target_colours(self):
@@ -283,7 +284,7 @@ class MotionTests(unittest.TestCase):
         key = f"~ease:{CTX_KEY}:n"
         state = self.m.State()
         frames = self.ease_frames([[(" 20%", f"green {key}")]], [[(" 60%", f"amber {key}")]], state)
-        later = self.m.frame([[(" 60%", f"amber {key}")]], (self.m.EASE_FRAMES + 3) / self.m.FPS, state)
+        later = self.m.frame([[(" 60%", f"amber {key}")]], (self.EASE_FRAMES + 3) / self.m.FPS, state)
         self.assertEqual(gauge(frames[-1], 0, 4)[0], " 60%")
         self.assertEqual(gauge(later, 0, 4)[0], " 60%")
 
@@ -319,63 +320,6 @@ class MotionTests(unittest.TestCase):
             want = grid(self.m.frame(rows, t, self.m.State()))
             self.assertEqual(screen, want, f"frame {k}")
             self.assertEqual(drawn, changed(before, want), f"frame {k}")
-
-
-class MotionAppTests(unittest.TestCase):
-    """app.py: --no-motion, --pane passing it on, and the environment turning motion off."""
-
-    def main(self, argv, env):
-        """app.main(argv) under env (NO_MOTION and TERM unset unless given) with curses.wrapper faked; the
-        wrapper's call."""
-        from codeteam2.deck import app
-        with patch.dict(os.environ, env), patch("curses.wrapper") as wrapper, \
-                contextlib.redirect_stderr(io.StringIO()):
-            for name in {"NO_MOTION", "TERM"} - env.keys():
-                os.environ.pop(name, None)
-            try:
-                app.main(argv)
-            except SystemExit as e:
-                self.fail(f"deck {' '.join(argv)} exited at parse: {e}")
-        return wrapper.call_args
-
-    def motion_on(self, argv, env):
-        call = self.main(argv, env)
-        return call.kwargs.get("motion_on", call.args[-1])
-
-    def test_no_motion_parses(self):
-        from codeteam2.deck import app
-        with contextlib.redirect_stderr(io.StringIO()):
-            try:
-                self.assertTrue(app._parse(["--no-motion", "moot"]).no_motion)
-                self.assertFalse(app._parse(["moot"]).no_motion)
-            except SystemExit as e:
-                self.fail(f"--no-motion did not parse: {e}")
-
-    def test_pane_passes_no_motion_to_the_deck_it_runs(self):
-        from codeteam2.deck import app
-        from codeteam2.team import CODETEAM2
-        fake = FakeDeckHerdr([{"workspace_id": "w1", "label": "tessa"}],
-                             [{"pane_id": "p1", "workspace_id": "w1", "label": "tessa-orc"}])
-        with patch("codeteam2.deck.app.Herdr", return_value=fake), contextlib.redirect_stdout(io.StringIO()), \
-                contextlib.redirect_stderr(io.StringIO()):
-            try:
-                self.assertEqual(app.main(["--pane", "--no-motion", "moot"]), 0)
-            except SystemExit as e:
-                self.fail(f"--pane --no-motion exited at parse: {e}")
-        runs = [call for call in fake.calls if call[:2] == ("pane", "run")]
-        self.assertEqual(len(runs), 1, fake.calls)
-        command = runs[0][3]
-        self.assertTrue(command.startswith(f"{CODETEAM2} deck "), command)
-        self.assertIn("--no-motion", command.split())
-        self.assertIn("moot", command.split())
-
-    def test_motion_is_on_unless_the_flag_no_motion_or_a_dumb_terminal_turns_it_off(self):
-        for argv, env, on in (([], {"TERM": "xterm-256color"}, True),
-                              (["--no-motion"], {"TERM": "xterm-256color"}, False),
-                              ([], {"NO_MOTION": "1", "TERM": "xterm-256color"}, False),
-                              ([], {"TERM": "dumb"}, False)):
-            with self.subTest(argv=argv, env=env):
-                self.assertIs(self.motion_on(argv, env), on)
 
 
 class MotionIntegrationTests(unittest.TestCase):
