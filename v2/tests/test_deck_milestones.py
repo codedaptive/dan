@@ -88,6 +88,8 @@ def test_no_milestones_key_renders_the_same_as_empty_lists_and_shows_no_panel():
     empty = copy.deepcopy(snap)
     for team in empty["teams"]:
         team["milestones"] = []
+    # The contract is the relation: no milestones key renders exactly as empty lists. The literal rows below anchor it.
+    assert render.render(snap, 120) == render.render(empty, 120)
     for screen in (snap, empty):
         texts = [row_text(row) for row in render.render(screen, 120)]
         assert "milestones" not in "\n".join(texts)

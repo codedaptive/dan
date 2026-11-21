@@ -239,12 +239,14 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
 @integration_only
 @needs_node
 @pytest.mark.parametrize("width", [500, 819])
-def test_narrow_builds_is_one_column_like_the_omitted_width(width):
-    """Below the split width, and with no width, BUILDS is one column holding what the wide test's two columns
-    hold, written from BUILDS_SNAPSHOT: the two running jobs longest first, the four queued in order, the counts,
-    budget, waits and warm rows."""
-    for label, markup in (("omitted", call_js("builds.js", "builds", BUILDS_SNAPSHOT, False)),
-                          ("narrow", call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, width))):
+def test_narrow_builds_matches_omitted_width(width):
+    """Below the split width BUILDS is the same markup as with no width (the contract is that relation), and both are
+    one column holding what the wide test's two columns hold, written from BUILDS_SNAPSHOT: the two running jobs
+    longest first, the four queued in order, the counts, budget, waits and warm rows."""
+    omitted = call_js("builds.js", "builds", BUILDS_SNAPSHOT, False)
+    narrow = call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, width)
+    assert narrow == omitted
+    for label, markup in (("omitted", omitted), ("narrow", narrow)):
         elements = Elements(markup).found
         assert not [el for el in elements if "split" in classes(el)], label
         rows = [el["text"] for el in elements if "row" in classes(el)]

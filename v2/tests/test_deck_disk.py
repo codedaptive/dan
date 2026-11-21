@@ -177,11 +177,17 @@ class RenderDiskEveryTeamTests(RenderCase):
         snap = disk_fleet_snapshot()
         snap["builds"]["queue"] = render_queue()
         snap["teams"][0]["sessions"][0]["agents"] = [render_agent("a1"), render_agent("a2", started=NOW - 300)]
+        # The other input: the same fleet with no worktrees. The contract is the relation (fitting DISK leaves the
+        # panels above the log's bottom and the team column as they are); the literal facts below anchor it.
+        bare = copy.deepcopy(snap)
+        for t in bare["teams"]:
+            t["disk"]["worktrees"] = []
         shown = {}
         # The floor of 52 leaves DISK room under the focus box's tools and turns rows (deck-motion B3-B5).
         for height in range(200, 51, -2):
             with self.subTest(height=height):
-                texts = self.texts(snap, 120, height=height)
+                rows, bare_rows = self.rows(snap, 120, height=height), self.rows(bare, 120, height=height)
+                texts = [row_text(row) for row in rows]
                 for title in ("Opus 5.5 · moot-s0", "BUILDS · queue", "log · moot", "DISK"):
                     self.assertTrue(has_box(texts, title), f"{title}\n" + "\n".join(texts))
                 self.assertTrue([t for t in texts if "agents · 2 running" in t], "\n".join(texts))
@@ -201,6 +207,14 @@ class RenderDiskEveryTeamTests(RenderCase):
                 moot_top, moot_bottom, _, _ = box_span(texts, "moot · 3 sessions")
                 self.assertEqual(moot_bottom - moot_top + 1, 7)
                 self.assertEqual([t[:66] for t in texts if re.search(r"-wt\d|DISK|not measured", t[:66])], [])
+                self.assertEqual([cells(row) for row in rows[:log_bottom + 1]],
+                                 [cells(row) for row in bare_rows[:log_bottom + 1]])
+                # The team column beside DISK, down to the bare screen's key line (a screen ends where its
+                # columns end, so the bare one is shorter where DISK was the longer column).
+                end = min(len(rows), len(bare_rows)) - 1
+                self.assertEqual([cells(row)[:66] for row in rows[:end]],
+                                 [cells(row)[:66] for row in bare_rows[:end]])
+                self.assertEqual(disk_blocks(box_bodies([row_text(row) for row in bare_rows], "DISK")), {})
                 shown[height] = len(disk_blocks(box_bodies(texts, "DISK")))
         # Not vacuous: DISK shows all 40 worktrees at the tallest heights and fewer, then none, as the room shrinks,
         # while the rest of the screen keeps the layout above.
