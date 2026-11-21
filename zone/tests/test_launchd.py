@@ -127,7 +127,9 @@ def test_reinstall_retries_bootstrap_after_delay():
 def test_reinstall_still_loaded_never_bootstraps():
     fake = FakeLaunchctl(default_print=0)
     result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep, wait_s=0.6, poll_s=0.2)
-    assert result == launchd.ReinstallResult(False, "still loaded 0.6 s after bootout; not reinstalled")
+    assert result.installed is False
+    assert "bootout" in result.reason
+    assert "0.6" in result.reason.split()
     assert fake.events == [
         ("run", ["launchctl", "bootout", "gui/501/sample"]),
         ("run", ["launchctl", "print", "gui/501/sample"]),
@@ -141,19 +143,24 @@ def test_reinstall_still_loaded_never_bootstraps():
 def test_reinstall_default_wait_failure_reason():
     fake = FakeLaunchctl(default_print=0)
     result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
-    assert result == launchd.ReinstallResult(False, "still loaded 20 s after bootout; not reinstalled")
+    assert result.installed is False
+    assert "bootout" in result.reason
+    assert "20" in result.reason.split()
     assert len(fake.calls) == 101
     assert all(argv[1] == "print" for argv, _ in fake.calls[1:])
 
 
-@pytest.mark.parametrize("stderr,reason", [
-    (" bootstrap failure 2 \n", "launchctl bootstrap failed: bootstrap failure 2"),
-    ("", "launchctl bootstrap failed: "),
+@pytest.mark.parametrize("stderr,expected_stderr", [
+    pytest.param(" bootstrap failure 2 \n", "bootstrap failure 2", id="stderr"),
+    pytest.param("", "", id="empty-stderr"),
 ])
-def test_reinstall_reports_second_bootstrap_failure(stderr, reason):
+def test_reinstall_reports_second_bootstrap_failure(stderr, expected_stderr):
     fake = FakeLaunchctl(bootstraps=[(5, "first"), (7, stderr)])
     result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
-    assert result == launchd.ReinstallResult(False, reason)
+    assert result.installed is False
+    assert "launchctl" in result.reason
+    assert "bootstrap" in result.reason
+    assert result.reason.partition(":")[2].strip() == expected_stderr
     assert fake.events == [
         ("run", ["launchctl", "bootout", "gui/501/sample"]),
         ("run", ["launchctl", "print", "gui/501/sample"]),

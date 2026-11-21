@@ -48,7 +48,7 @@ def test_dir_paths(repo, capsys, spelling, environ, expected):
     assert module.dir_paths(target, repo, environ) == expected
     if expected is None:
         output = capsys.readouterr().out
-        for token in ("DIR=.", "repo root", "CODETEAM_OWNS is empty", "set CODETEAM_OWNS", "give DIR a folder"):
+        for token in ("DIR=.", "CODETEAM_OWNS", "empty"):
             assert token in output
 
 

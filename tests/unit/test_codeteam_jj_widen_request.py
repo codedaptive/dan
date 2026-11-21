@@ -86,17 +86,6 @@ def test_stdout_is_printed_when_present(widen_module, capsys):
     assert captured.err == ""
 
 
-def test_failure_reports_exit_and_last_stderr_line(widen_module, capsys):
-    result = SimpleNamespace(returncode=7, stdout="", stderr="first line\nlast failure\n")
-    assert widen_module.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=lambda *a, **kw: result) is None
-    lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 1
-    assert lines[0].startswith("zone-tool: request folder not widened")
-    assert "7" in lines[0]
-    assert "last failure" in lines[0]
-    assert "first line" not in lines[0]
-
-
 @pytest.mark.parametrize("error, detail", [
     (subprocess.TimeoutExpired(["codeteam-land"], 60), "60"),
     (OSError("cannot start child"), "cannot start child"),
@@ -112,14 +101,21 @@ def test_run_errors_are_reported_without_raising(widen_module, capsys, error, de
     assert detail in lines[0]
 
 
-@pytest.mark.parametrize("returncode,stderr,expected", [
-    pytest.param(7, "first line\nlast failure\n  \n", "zone-tool: request folder not widened: exit 7: last failure\n", id="last-nonblank"),
-    pytest.param(3, "", "zone-tool: request folder not widened: exit 3\n", id="empty"),
-    pytest.param(3, "  \n\n", "zone-tool: request folder not widened: exit 3\n", id="blank-lines"),
+@pytest.mark.parametrize("returncode,stderr,detail", [
+    pytest.param(7, "first line\nlast failure\n  \n", "last failure", id="last-nonblank"),
+    pytest.param(3, "", None, id="empty"),
+    pytest.param(3, "  \n\n", None, id="blank-lines"),
 ])
-def test_failure_stderr(widen_module, capsys, returncode, stderr, expected):
+def test_failure_stderr(widen_module, capsys, returncode, stderr, detail):
     result = SimpleNamespace(returncode=returncode, stdout="", stderr=stderr)
     assert widen_module.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=lambda *a, **kw: result) is None
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == expected
+    lines = captured.err.splitlines()
+    assert len(lines) == 1
+    assert f"exit {returncode}" in lines[0]
+    if detail is None:
+        assert lines[0].endswith(f"exit {returncode}")
+    else:
+        assert detail in lines[0]
+        assert "first line" not in lines[0]

@@ -14,9 +14,9 @@ from codeteam_doc_fix_reviewer import doc_fix_reviewer
     pytest.param(None, "", False, ["CODETEAM_SESSION"], id="empty-session"),
     pytest.param(None, "Kong", False, ["no pending Stage 3 review"], id="no-review"),
     pytest.param({"wo": "docfix", "stage": 2, "state": "pending", "reviewers": {"Kong": "pending"}},
-                 "Kong", False, ["docfix", "Stage 3", "pending"], id="wrong-stage"),
+                 "Kong", False, ["docfix", "no pending Stage 3 review"], id="wrong-stage"),
     pytest.param({"wo": "docfix", "stage": 3, "state": "pass", "reviewers": {"Kong": "pending"}},
-                 "Kong", False, ["docfix", "Stage 3", "pending"], id="not-pending"),
+                 "Kong", False, ["docfix", "no pending Stage 3 review"], id="not-pending"),
     pytest.param({"wo": "docfix", "stage": 3, "state": "pending", "reviewers": {"Kong": "pending"}},
                  "Other", False, ["Other", "docfix", "not a pending Stage 3 reviewer"], id="other-session"),
     *[pytest.param({"wo": "docfix", "stage": 3, "state": "pending", "reviewers": {"Kong": verdict}},
@@ -31,3 +31,5 @@ def test_doc_fix_reviewer(row, session, allowed, tokens):
         assert reason is not None
         for token in tokens:
             assert token in reason
+        if row is None and session == "Kong":
+            assert reason.startswith("it ")

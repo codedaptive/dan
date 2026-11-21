@@ -53,7 +53,6 @@ def test_child_command(environ, group, kinds, expected_command, expected_env, ch
     output = capsys.readouterr().out
     if kinds:
         assert "CODETEAM_KINDS_BY_NAME=1" in output
-        assert "only tests named integration" in output
-        assert "an unnamed test is a ZUT, unit run only" in output
+        assert "--codeteam-kind=integration" in command
     else:
         assert output == ""

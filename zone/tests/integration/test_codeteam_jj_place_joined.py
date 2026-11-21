@@ -88,6 +88,9 @@ def assert_no_writes(fake):
     pytest.param("", "gone", id="gone"),
     pytest.param(f"{COMMIT_A} published\n", "published", id="published"),
     pytest.param(f"{COMMIT_A} current\n", "current", id="current"),
+    pytest.param("only-one-field\n", "malformed", id="one-field"),
+    pytest.param("a b c\n", "malformed", id="three-fields"),
+    pytest.param("a unknown\n", "malformed", id="unknown-placement"),
 ])
 def test_rework_placement(repo, output, case):
     fake = FakeJj(output)
@@ -103,7 +106,10 @@ def test_rework_placement(repo, output, case):
             assert error.commits == (COMMIT_B, COMMIT_A)
             assert all(token in str(error) for token in ("nxrrlxty", COMMIT_B, COMMIT_A, "jj abandon <commit>", "squash"))
         elif case == "behind":
-            assert all(part in str(error) for part in ("zone/a", "nxrrlxty", COMMIT_A, "main", "nothing moved", "codeteam-land"))
+            assert all(part in str(error) for part in ("zone/a", "nxrrlxty", COMMIT_A, "main", "nothing moved", "codeteam-land", "run squash again"))
+        elif case == "malformed":
+            assert "cannot read the squash's place" in str(error)
+            assert output.strip() in str(error)
         else:
             assert str(error) == "zone zone/a has no squash out to rework: nxrrlxty"
     if case in ("gone", "published", "current"):
@@ -253,10 +259,8 @@ def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, withdraw_
         fake.withdraw(keep=kept.append)
     assert caught.value.change_id == "ID"
     assert caught.value.commits == ("COMMIT1", "COMMIT2")
-    assert str(caught.value) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
-    )
+    assert all(token in str(caught.value) for token in
+               ("ID", "COMMIT1", "COMMIT2", "jj abandon <commit>", "run squash-withdraw again"))
     assert kept == []
     assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
@@ -375,10 +379,13 @@ def test_land_publish_move_divergent_squash_fails_before_rebase(joined_jj, tmp_p
         place_read("zvkzwmto", "main"): (0, "1111aaaa behind\n2222bbbb current\n", ""),
     })
     result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events))
-    assert result == {
-        "zone/a": jj.ZoneMove("failed", {}, None, None, "change zvkzwmto is divergent: commits 1111aaaa, 2222bbbb; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"),
-        "zone/b": jj.ZoneMove("moved", {}, None, None, None),
-    }
+    failure = result["zone/a"]
+    assert failure.status == "failed"
+    assert (failure.conflicts, failure.squash, failure.squash_commit) == ({}, None, None)
+    assert all(token in failure.error for token in
+               ("zvkzwmto", "1111aaaa", "2222bbbb", "jj abandon <commit>", "run squash again"))
+    assert result["zone/b"] == jj.ZoneMove("moved", {}, None, None, None)
+    assert set(result) == {"zone/a", "zone/b"}
     assert events == [jj_event(tmp_path, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
         jj_event(folders["zone/a"], *place_read("zvkzwmto", "main")),

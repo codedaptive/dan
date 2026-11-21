@@ -264,6 +264,7 @@ def test_write_config_escapes_name_and_globs(jj, tmp_path):
 
 
 @pytest.mark.parametrize("zone,filename,record,origin,change,output,expected", [
+    pytest.param("zone-a", "zone-a", None, "origin", None, "", None, id="missing-record"),
     pytest.param("zone-a", "zone-a", " \n\t", "origin", None, "", None, id="blank-record"),
     pytest.param("zone-a", "zone-a", "  wuoxstorfull \n", "origin", "wuoxstorfull", "c0ffee current\n", "wuoxstorfull", id="outstanding"),
     pytest.param("zone-a", "zone-a", "wuoxstorfull\n", "origin", "wuoxstorfull", "", None, id="stale-empty"),
@@ -272,7 +273,8 @@ def test_write_config_escapes_name_and_globs(jj, tmp_path):
 ])
 def test_squash_out_record(jj, tmp_path, public_call_events, zone, filename, record, origin, change, output, expected):
     (tmp_path / ".jj").mkdir()
-    (tmp_path / ".jj" / f"codeteam-squash-{filename}").write_text(record)
+    if record is not None:
+        (tmp_path / ".jj" / f"codeteam-squash-{filename}").write_text(record)
     folder = tmp_path / "zone"
     responses = {place_read(change, origin): (0, output, "")} if change else {}
     fake = FakeRunner(events=public_call_events, responses=responses)
