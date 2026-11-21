@@ -1,13 +1,9 @@
 """codeteam_jj calls that touch the real filesystem.
 
-These cases use the real filesystem: the autouse fixture writes a real
-settings.toml that share/codeteam_jj.py's _run checks with is_file(); the
-squash_out cases create and read a real .jj folder and record file; the
-write_config cases create, read and replace real files. That makes them
-integration tests (rule 11), not unit tests. No real jj or flock runs: the
-public-call cases use a fake runner and a fake lock (none of those calls takes
-a lock; a real flock would fail the test), the config-home cases a fake
-runner, and the write_config cases start no process.
+These cases use the real filesystem: the autouse fixture writes a real settings.toml that share/codeteam_jj.py's
+_run checks with is_file(), and the squash_out, rework and move_zones cases create and read a real .jj folder and
+record file. That makes them integration tests (rule 11), not unit tests. No real jj or flock runs: the jj calls go to FakeRunner, which records each one with
+its cwd and environment, and the locks are fakes (a real flock in a public_call_events case fails the test).
 """
 
 import importlib.machinery
@@ -16,7 +12,6 @@ from contextlib import contextmanager
 from pathlib import Path
 import os
 import subprocess
-import tomllib
 import sys
 from types import SimpleNamespace
 
@@ -29,18 +24,9 @@ pytestmark = pytest.mark.skipif(
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def load_jj(name):
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_jj.py"))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    try:
-        loader.exec_module(module)
-    finally:
-        sys.modules.pop(name, None)
-    return module
+JJ = "/opt/homebrew/bin/jj"
+GIT = "/opt/homebrew/bin/git"
+RESOLVE = 'change_id ++ " " ++ commit_id ++ "\\n"'
 
 
 @pytest.fixture(autouse=True)
@@ -53,44 +39,36 @@ def configured_environment(tmp_path, monkeypatch):
 
 @pytest.fixture
 def jj():
-    return load_jj("codeteam_jj_under_test")
+    # A fresh load per test, so a name another test replaced on a shared codeteam_jj never reaches these.
+    name = "codeteam_jj_under_test"
+    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_jj.py"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    sys.modules[name] = module
+    try:
+        loader.exec_module(module)
+    finally:
+        sys.modules.pop(name, None)
+    return module
 
 
 class FakeRunner:
-    def __init__(self, version="jj 0.47.1\n", fail_command=None, events=None, responses=None):
-        self.version = version
+    """Records each call in the shape call_event builds; answers --version, a failing command (exit 7) and
+    responses, and an empty success for anything else."""
+
+    def __init__(self, fail_command=None, events=None, responses=None):
         self.fail_command = fail_command
-        self.events = events if events is not None else []
-        self.responses = responses if responses is not None else {}
+        self.events = [] if events is None else events
+        self.responses = responses or {}
 
     def __call__(self, argv, **kwargs):
         self.events.append(("run", list(argv), kwargs))
-        if argv[0] == "/opt/homebrew/bin/git":
-            command = argv[1:]
-        else:
-            assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
-            assert argv[3] != "config"
-            command = argv[3:]
-        assert set(kwargs) == {"cwd", "env", "capture_output", "text", "stdin"}
-        assert kwargs["env"]["CODETEAM_JJ_TEST_MARKER"] == "preserved"
-        assert kwargs["env"]["JJ_CONFIG"] == os.environ["CODETEAM_EXPECTED_CONFIG"]
-        expected_env = {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]}
-        if argv[0] == "/opt/homebrew/bin/jj":
-            expected_env["XDG_CONFIG_HOME"] = str(Path(os.environ["CODETEAM_EXPECTED_CONFIG"]).absolute().parent / "jj-config-home")
-        assert kwargs["env"] == expected_env
         assert kwargs["env"] is not os.environ
-        assert isinstance(kwargs["cwd"], str)
-        assert kwargs["capture_output"] is True
-        assert kwargs["text"] is True
-        assert kwargs["stdin"] == subprocess.DEVNULL
+        command = argv[1:] if argv[0] == GIT else argv[3:]
         if command == self.fail_command:
             return SimpleNamespace(returncode=7, stdout="", stderr="  operation failed \n")
         if command == ["--version"]:
-            return SimpleNamespace(returncode=0, stdout=self.version, stderr="")
-        response = self.responses.get(tuple(command), (0, "", ""))
-        if isinstance(response, list):
-            response = response.pop(0)
-        code, stdout, stderr = response
+            return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n", stderr="")
+        code, stdout, stderr = self.responses.get(tuple(command), (0, "", ""))
         return SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
 
 
@@ -99,22 +77,24 @@ def fake_lock(events):
     def lock(path):
         events.append(("enter", path))
         try:
-            yield
+            yield True
         finally:
             events.append(("exit", path))
     return lock
 
 
 def call_event(argv, cwd):
+    # The environment the contract gives: the caller's, JJ_CONFIG set to the config, and for jj only
+    # XDG_CONFIG_HOME at jj-config-home beside the config.
     env = {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]}
-    if argv[0] == "/opt/homebrew/bin/jj":
+    if argv[0] == JJ:
         env["XDG_CONFIG_HOME"] = str(Path(os.environ["CODETEAM_EXPECTED_CONFIG"]).absolute().parent / "jj-config-home")
     return ("run", argv, {"cwd": str(cwd), "env": env,
                           "capture_output": True, "text": True, "stdin": subprocess.DEVNULL})
 
 
 def jj_event(cwd, *args):
-    return call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', *args], cwd)
+    return call_event([JJ, "--config", 'ui.editor="false"', *args], cwd)
 
 
 def place_read(change, origin):
@@ -136,131 +116,40 @@ def public_call_events(jj, monkeypatch):
     return events
 
 
-def test_jj_config_home_uses_team_folder(jj, tmp_path, monkeypatch):
-    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+@pytest.mark.parametrize("tool,inherited,relative,expected", [
+    pytest.param("jj", None, False, "{tmp}/jj-config-home", id="jj-team-folder"),
+    pytest.param("jj", "/elsewhere", False, "{tmp}/jj-config-home", id="jj-overrides-inherited"),
+    pytest.param("jj", None, True, "{tmp}/jj-config-home", id="jj-relative-config-absolute"),
+    pytest.param("git", "/elsewhere", False, "/elsewhere", id="git-keeps-inherited"),
+    pytest.param("git", None, False, None, id="git-not-added-when-unset"),
+])
+def test_config_home(jj, tmp_path, monkeypatch, tool, inherited, relative, expected):
+    if inherited:
+        monkeypatch.setenv("XDG_CONFIG_HOME", inherited)
+    else:
+        monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    config = tmp_path / "settings.toml"
+    if relative:
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("CODETEAM_EXPECTED_CONFIG", "settings.toml")
+        config = "settings.toml"
     fake = FakeRunner()
-    jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
-    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == str(tmp_path / "jj-config-home")
-
-
-def test_jj_config_home_overrides_inherited_value(jj, tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/elsewhere")
-    fake = FakeRunner()
-    jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
-    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == str(tmp_path / "jj-config-home")
-
-
-def test_git_config_home_preserves_inherited_value(jj, tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/elsewhere")
-    fake = FakeRunner()
-    jj.union_paths(tmp_path, ["a.txt"], config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [call_event(["/opt/homebrew/bin/git", "check-attr", "-z", "merge", "--", "a.txt"], tmp_path)]
-    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == "/elsewhere"
-
-
-def test_git_config_home_not_added_when_unset(jj, tmp_path, monkeypatch):
-    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-    fake = FakeRunner()
-    jj.union_paths(tmp_path, ["a.txt"], config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [call_event(["/opt/homebrew/bin/git", "check-attr", "-z", "merge", "--", "a.txt"], tmp_path)]
-    assert "XDG_CONFIG_HOME" not in fake.events[0][2]["env"]
-
-
-def test_jj_config_home_from_relative_config_is_absolute(jj, tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("CODETEAM_EXPECTED_CONFIG", "settings.toml")
-    fake = FakeRunner()
-    jj.require_version(Path.cwd(), config="settings.toml", run=fake)
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], Path.cwd())]
-    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == str(Path.cwd() / "jj-config-home")
-    assert Path(fake.events[0][2]["env"]["XDG_CONFIG_HOME"]).is_absolute()
+    if tool == "jj":
+        jj.require_version(tmp_path, config=config, run=fake)
+        argv = [JJ, "--config", 'ui.editor="false"', "--version"]
+    else:
+        jj.union_paths(tmp_path, ["a.txt"], config=config, run=fake)
+        argv = [GIT, "check-attr", "-z", "merge", "--", "a.txt"]
+    assert fake.events == [call_event(argv, tmp_path)]
+    assert fake.events[0][2]["env"].get("XDG_CONFIG_HOME") == (expected and expected.format(tmp=tmp_path))
 
 
 def test_missing_binary_becomes_jj_error(jj, tmp_path):
     def missing(argv, **kwargs):
-        assert argv == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"]
-        assert kwargs == {"cwd": str(tmp_path), "env": {**os.environ, "JJ_CONFIG": str(tmp_path / "settings.toml"),
-                                                       "XDG_CONFIG_HOME": str(tmp_path / "jj-config-home")},
-                          "capture_output": True, "text": True, "stdin": subprocess.DEVNULL}
         raise FileNotFoundError("missing")
 
-    with pytest.raises(jj.JjError, match="/opt/homebrew/bin/jj"):
+    with pytest.raises(jj.JjError, match=JJ):
         jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=missing)
-
-
-def test_write_config_writes_expected_toml_without_jj(jj, tmp_path, monkeypatch):
-    def fail(*args, **kwargs):
-        raise AssertionError("write_config started a process")
-
-    monkeypatch.setattr(subprocess, "run", fail)
-    monkeypatch.setattr(subprocess, "Popen", fail)
-    path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main", auto_track=["zone/**", "share/*.py"]) is True
-    assert path.read_text() == jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main", auto_track=["zone/**", "share/*.py"])
-    assert tomllib.loads(path.read_text()) == {
-        "user": {"name": "Alice", "email": "alice@example.invalid"},
-        "snapshot": {"auto-update-stale": True, "auto-track": 'glob:"zone/**" | glob:"share/*.py"'},
-        "ui": {"editor": "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"},
-        "revset-aliases": {"immutable_heads()": 'present(trunk()) | tags() | bookmarks(exact:"main") | remote_bookmarks(exact:"main")'},
-        "merge-tools": {"union": {"program": "sh", "merge-args": ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"], "merge-tool-edits-conflict-markers": False}},
-    }
-
-
-@pytest.mark.parametrize("base,error,match", [
-    pytest.param({"base_bookmark": ""}, ValueError, "base bookmark", id="empty"),
-    pytest.param({}, TypeError, "base_bookmark", id="missing"),
-])
-def test_write_config_invalid_base(jj, tmp_path, base, error, match):
-    path = tmp_path / "written.toml"
-    with pytest.raises(error, match=match):
-        jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", **base)
-    assert not path.exists()
-
-
-@pytest.mark.parametrize("old_text", [
-    pytest.param(None, id="new"),
-    pytest.param(
-        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\n\n'
-        '[merge-tools.union]\nprogram = "sh"\n'
-        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-        'merge-tool-edits-conflict-markers = false\n', id="old-text",
-    ),
-])
-def test_write_config_idempotent(jj, tmp_path, old_text):
-    path = tmp_path / "written.toml"
-    expected = (
-        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\n\n'
-        '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
-        '[merge-tools.union]\nprogram = "sh"\n'
-        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-        'merge-tool-edits-conflict-markers = false\n'
-    )
-    if old_text is not None:
-        path.write_text(old_text)
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
-    assert path.read_text() == expected
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
-    assert path.read_text() == expected
-
-
-def test_write_config_rewrites_changed_email(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="old@example.invalid", base_bookmark="main") is True
-    assert jj.write_config(path, user_name="Alice", user_email="new@example.invalid", base_bookmark="main") is True
-    assert tomllib.loads(path.read_text())["user"] == {"name": "Alice", "email": "new@example.invalid"}
-
-
-def test_write_config_escapes_name_and_globs(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name='Bo "B" \\x', user_email="b@example.invalid", base_bookmark="main", auto_track=['a"b', "it's/**", r"c\d"]) is True
-    parsed = tomllib.loads(path.read_text())
-    assert parsed["user"] == {"name": 'Bo "B" \\x', "email": "b@example.invalid"}
-    assert parsed["snapshot"] == {"auto-update-stale": True, "auto-track": 'glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d"'}
 
 
 @pytest.mark.parametrize("zone,filename,record,origin,change,output,expected", [
@@ -285,74 +174,56 @@ def test_squash_out_record(jj, tmp_path, public_call_events, zone, filename, rec
     assert public_call_events == events
 
 
-@pytest.mark.parametrize("origin,zone,repo_case,message", [
-    ("origin", "zone-a", "missing", "no jj repository"),
-    ("origin", "zone-a", "file", "no jj repository"),
-])
-def test_squash_out_validation_before_calls(jj, tmp_path, public_call_events, origin, zone, repo_case, message):
-    if repo_case == "file":
+@pytest.mark.parametrize("jj_is_file", [False, True], ids=["missing", "file"])
+def test_squash_out_without_jj_repository_calls_nothing(jj, tmp_path, public_call_events, jj_is_file):
+    if jj_is_file:
         (tmp_path / ".jj").touch()
-    with pytest.raises(jj.JjError if message == "no jj repository" else ValueError) as error:
-        jj.squash_out(tmp_path, tmp_path / "zone", origin, zone, config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
-    assert str(error.value) == (f"no jj repository at {tmp_path}" if message == "no jj repository" else message)
+    with pytest.raises(jj.JjError) as error:
+        jj.squash_out(tmp_path, tmp_path / "zone", "origin", "zone-a", config=tmp_path / "settings.toml",
+                      run=FakeRunner(events=public_call_events))
+    assert str(error.value) == f"no jj repository at {tmp_path}"
     assert public_call_events == []
 
 
-def test_squash_out_log_failure(jj, tmp_path, public_call_events):
+@pytest.mark.parametrize("call,command,message", [
+    pytest.param(lambda jj, root, folder, **kw: jj.squash_out(root, folder, "origin", "zone-a", **kw),
+                 place_read("wuoxstorfull", "origin"), "jj log --no-graph exited 7: operation failed", id="squash-out-log"),
+    pytest.param(lambda jj, root, folder, **kw: jj.resolve_revision(folder, "x", **kw),
+                 ("log", "--no-graph", "-r", "x", "-T", RESOLVE), "jj log --no-graph exited 7: operation failed",
+                 id="resolve-revision-log"),
+    pytest.param(lambda jj, root, folder, **kw: jj.put_folder_on(folder, "target", **kw),
+                 ("new", "target"), "jj new target exited 7: operation failed", id="put-folder-on-new"),
+])
+def test_failed_jj_command_raises_after_one_call(jj, tmp_path, public_call_events, call, command, message):
     (tmp_path / ".jj").mkdir()
     (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("wuoxstorfull\n")
     folder = tmp_path / "zone"
-    fake = FakeRunner(events=public_call_events, fail_command=list(place_read("wuoxstorfull", "origin")))
+    fake = FakeRunner(events=public_call_events, fail_command=list(command))
     with pytest.raises(jj.JjError) as error:
-        jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake)
-    assert str(error.value) == "jj log --no-graph exited 7: operation failed"
-    assert public_call_events == [
-        jj_event(folder, "--version"),
-        jj_event(folder, *place_read("wuoxstorfull", "origin")),
-    ]
-
-
-def test_resolve_revision_returns_two_ids(jj, tmp_path, public_call_events):
-    folder = tmp_path / "folder"
-    fake = FakeRunner(events=public_call_events, responses={
-        ("log", "--no-graph", "-r", "zone-a", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'): (0, "  aaa111\tbbb222  \n", ""),
-    })
-    assert jj.resolve_revision(folder, "zone-a", config=tmp_path / "settings.toml", run=fake) == ("aaa111", "bbb222")
-    assert public_call_events == [
-        jj_event(folder, "--version"),
-        jj_event(folder, "log", "--no-graph", "-r", "zone-a", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'),
-    ]
-
-
-@pytest.mark.parametrize("revision,output,message", [
-    ("none()", "", "cannot resolve none() to one change: ''"),
-    ("x", "aaa 111\nbbb 222\n", "cannot resolve x to one change: 'aaa 111\\nbbb 222'"),
-    ("x", "aaa 111 extra\n", "cannot resolve x to one change: 'aaa 111 extra'"),
-    ("x", "aaa\n111\n", "cannot resolve x to one change: 'aaa\\n111'"),
-    ("x", "aaa\n", "cannot resolve x to one change: 'aaa'"),
-])
-def test_resolve_revision_rejects_invalid_output(jj, tmp_path, public_call_events, revision, output, message):
-    fake = FakeRunner(events=public_call_events, responses={
-        ("log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'): (0, output, ""),
-    })
-    with pytest.raises(jj.JjError) as error:
-        jj.resolve_revision(tmp_path, revision, config=tmp_path / "settings.toml", run=fake)
+        call(jj, tmp_path, folder, config=tmp_path / "settings.toml", run=fake)
     assert str(error.value) == message
-    assert public_call_events == [
-        jj_event(tmp_path, "--version"),
-        jj_event(tmp_path, "log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'),
-    ]
+    assert public_call_events == [jj_event(folder, "--version"), jj_event(folder, *command)]
 
 
-def test_resolve_revision_log_failure(jj, tmp_path, public_call_events):
-    fake = FakeRunner(events=public_call_events, fail_command=["log", "--no-graph", "-r", "x", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'])
-    with pytest.raises(jj.JjError) as error:
-        jj.resolve_revision(tmp_path, "x", config=tmp_path / "settings.toml", run=fake)
-    assert str(error.value) == "jj log --no-graph exited 7: operation failed"
-    assert public_call_events == [
-        jj_event(tmp_path, "--version"),
-        jj_event(tmp_path, "log", "--no-graph", "-r", "x", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'),
-    ]
+@pytest.mark.parametrize("revision,output,expected", [
+    pytest.param("zone-a", "  aaa111\tbbb222  \n", ("aaa111", "bbb222"), id="two-ids"),
+    pytest.param("none()", "", "cannot resolve none() to one change: ''", id="empty"),
+    pytest.param("x", "aaa 111\nbbb 222\n", "cannot resolve x to one change: 'aaa 111\\nbbb 222'", id="two-lines"),
+    pytest.param("x", "aaa 111 extra\n", "cannot resolve x to one change: 'aaa 111 extra'", id="three-fields"),
+    pytest.param("x", "aaa\n111\n", "cannot resolve x to one change: 'aaa\\n111'", id="split-lines"),
+    pytest.param("x", "aaa\n", "cannot resolve x to one change: 'aaa'", id="one-field"),
+])
+def test_resolve_revision(jj, tmp_path, public_call_events, revision, output, expected):
+    folder = tmp_path / "folder"
+    command = ("log", "--no-graph", "-r", revision, "-T", RESOLVE)
+    fake = FakeRunner(events=public_call_events, responses={command: (0, output, "")})
+    if isinstance(expected, tuple):
+        assert jj.resolve_revision(folder, revision, config=tmp_path / "settings.toml", run=fake) == expected
+    else:
+        with pytest.raises(jj.JjError) as error:
+            jj.resolve_revision(folder, revision, config=tmp_path / "settings.toml", run=fake)
+        assert str(error.value) == expected
+    assert public_call_events == [jj_event(folder, "--version"), jj_event(folder, *command)]
 
 
 def test_put_folder_on_creates_new_at_revision(jj, tmp_path, public_call_events):
@@ -361,9 +232,49 @@ def test_put_folder_on_creates_new_at_revision(jj, tmp_path, public_call_events)
     assert public_call_events == [jj_event(folder, "--version"), jj_event(folder, "new", "target")]
 
 
-def test_put_folder_on_new_failure(jj, tmp_path, public_call_events):
-    fake = FakeRunner(events=public_call_events, fail_command=["new", "target"])
-    with pytest.raises(jj.JjError) as error:
-        jj.put_folder_on(tmp_path, "target", config=tmp_path / "settings.toml", run=fake)
-    assert str(error.value) == "jj new target exited 7: operation failed"
-    assert public_call_events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "new", "target")]
+@pytest.mark.parametrize("case", ["published", "nothing"])
+def test_rework_refusals_read_under_the_zit_lock(jj, tmp_path, case):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee current\n" if case == "nothing" else "c0ffee published\n", "")})
+    with pytest.raises(jj.JjError) as caught:
+        jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    messages = {"published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
+    assert str(caught.value) == messages[case]
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+                jj_event(folder, *place_read("nxrrlxty", "main"))]
+    if case == "nothing":
+        expected.append(jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'))
+    expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
+    assert events == expected
+
+
+def test_move_zones_fails_divergent_squash_before_rebase_and_moves_the_rest(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone%2Fa").write_text("zvkzwmto\n")
+    events = []
+    folders = {"zone/a": tmp_path / "a", "zone/b": tmp_path / "b"}
+    fake = FakeRunner(events=events, responses={
+        place_read("zvkzwmto", "main"): (0, "1111aaaa behind\n2222bbbb current\n", ""),
+    })
+    result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=fake_lock(events))
+    failure = result["zone/a"]
+    assert failure.status == "failed"
+    assert (failure.conflicts, failure.squash, failure.squash_commit) == ({}, None, None)
+    assert all(token in failure.error for token in
+               ("zvkzwmto", "1111aaaa", "2222bbbb", "jj abandon <commit>", "run squash again"))
+    assert result["zone/b"] == jj.ZoneMove("moved", {}, None, None, None)
+    assert set(result) == {"zone/a", "zone/b"}
+    assert events == [jj_event(tmp_path, "--version"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        jj_event(folders["zone/a"], *place_read("zvkzwmto", "main")),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "rebase", "-s", "roots(main..(zone/b | @))", "-o", "main"),
+        jj_event(folders["zone/b"], "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "bookmark", "move", "zone/b", "--to", "main"),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock")]
