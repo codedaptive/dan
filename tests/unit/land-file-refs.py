@@ -2,20 +2,13 @@
 """The landed-Markdown check reports file names that name no tracked file, except on a line marked
 <!-- external -->: another repository's files or a package's own contents (moot #3901, 2026-11-12), and except a name
 already on a line the landing removed, which the landing did not add (moot #4205, 2026-11-13, D430)."""
-import importlib.machinery
-import importlib.util
-import subprocess
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
+import importlib
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_refs", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_refs")
 
 TRACKED = ["A/Sources/a.swift", "docs/reference/A_SPEC.md"]
 NAMES = {"a.swift": ["A/Sources/a.swift"], "A_SPEC.md": ["docs/reference/A_SPEC.md"]}

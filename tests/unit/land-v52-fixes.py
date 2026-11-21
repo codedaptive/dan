@@ -3,8 +3,7 @@
 runner and its tick, which take the real stage-admission lock, are tested in tests/integration/land-v52-fixes.py
 (Orc-Codeteam-jj #4332, D479)."""
 import hashlib
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import subprocess
 import sys
@@ -13,15 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_fixes", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_fixes")
 
 # These isolated stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)

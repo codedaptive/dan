@@ -1,19 +1,14 @@
 """Stage 3 security findings hold nothing while other findings still hold. Production's D552 raises a security
 finding when it is filed (cmd_finding, notify_finding); its own cases are tests/unit/land-security-findings.py."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_stage3_security", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_stage3_security")
 
 
 def finding(fid, kind, wo="W1"):

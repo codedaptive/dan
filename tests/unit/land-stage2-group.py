@@ -1,21 +1,17 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 2 and recheck rows identify their batch without changing other fields."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
-import subprocess
 import sys
 import pytest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, mock_open, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_stage2_group", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_stage2_group")
 
 
 def stamped(batches):

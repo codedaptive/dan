@@ -1,23 +1,18 @@
-import importlib.machinery
-import importlib.util
+import importlib
 import os
-from pathlib import Path
 import subprocess
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="zone integration group only",
 )
 
-loader = importlib.machinery.SourceFileLoader("cl_tm_check", str(ROOT / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_tm_check")
 
 
 def test_missing_tm_never_runs(monkeypatch, tmp_path):

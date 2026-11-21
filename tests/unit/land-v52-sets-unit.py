@@ -1,12 +1,10 @@
 #!/opt/homebrew/bin/python3 -u
 """Unit contracts for zone and compile checks, repository integration steps, landing-set entries and the set
 landing of a queued entry."""
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
-import subprocess
 import tempfile
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stdout
@@ -14,15 +12,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, Mock, call, mock_open, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_sets_unit", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_sets_unit")
 
 # These isolated stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)

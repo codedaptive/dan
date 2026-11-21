@@ -1,7 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """Migrate's reland names count up per zone, hold no commit id, and skip an orig a record already brings back."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import re
 import sys
@@ -11,10 +10,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("reland_test_setup", str(ROOT / "tests/unit/land-v54.py"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-setup = importlib.util.module_from_spec(spec)
-loader.exec_module(setup)
+setup = importlib.import_module("land-v55-setup").load_entry("reland_test_setup", ROOT / "tests/unit/land-v54.py", run=None)
 cl = setup.cl
 ORIG = "0123456789abcdef0123456789abcdef01234567"
 OTHER = "fedcba9876543210fedcba9876543210fedcba98"

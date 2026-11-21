@@ -1,11 +1,9 @@
 #!/opt/homebrew/bin/python3 -u
 """Runner move guards for v5.5 and v5.4 teams without a landing ref."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -14,16 +12,13 @@ from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 
 _env_dir = tempfile.TemporaryDirectory(prefix="land-runner-env-")
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(_env_dir.name) / "queue")
 os.environ["SSH_AUTH_SOCK"] = str(Path(_env_dir.name) / "ssh-socket")
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v55_runner_unmoved", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_runner_unmoved")
 
 NOT_MOVED = "not moved to v5.4: run migrate-v54"
 

@@ -6,12 +6,10 @@ it. open_records, clean_idle and Team.wo skip or refuse a record a concurrent re
 the read. A failing write is simulated by os.fsync raising ENOSPC; a vanished record by read_text raising
 FileNotFoundError for it. The unit tests (ZUT, rule 11); the test of two writers at once is in
 tests/integration/land-record-atomic.py (Orc-Codeteam-jj #4332, D479)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -20,17 +18,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
+setup = importlib.import_module("land-v55-setup")
 
-
-def load(name, path):
-    loader = importlib.machinery.SourceFileLoader(name, str(path))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-        loader.exec_module(module)
-    return module
-
-
-cl = load("cl_record_atomic", ROOT / "bin" / "codeteam-land")
+cl = setup.load_entry("cl_record_atomic")
 REAL_READ_TEXT = Path.read_text
 
 

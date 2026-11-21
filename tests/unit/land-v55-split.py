@@ -1,27 +1,12 @@
 """Restart targets for the v5.5 split: runners restart, and session files also restart loops, but not buildq."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+setup = importlib.import_module("land-v55-setup")
 
-
-def load_land(name):
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / "codeteam-land"))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-        loader.exec_module(module)
-    return module
-
-
-cl = load_land("cl_v55_split")
+cl = setup.load_entry("cl_v55_split")
 
 
 @pytest.mark.parametrize("path, expected", [

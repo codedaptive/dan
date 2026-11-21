@@ -1,16 +1,14 @@
 """Real comment detection through a v5.5 landing, with fake Git blobs."""
-import importlib.machinery
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("comment_flow", str(Path(__file__).with_name("land-v55-comment-only.py")))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-flow = importlib.util.module_from_spec(spec)
-loader.exec_module(flow)
+setup = importlib.import_module("land-v55-setup")
+
+flow = setup.load_entry("comment_flow", Path(__file__).with_name("land-v55-comment-only.py"), run=None)
 cl = flow.cl
 world = flow.world
 

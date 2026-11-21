@@ -2,8 +2,7 @@
 """The opt-in v5.5 guarded-position contract."""
 import contextlib
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
@@ -20,12 +19,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_v55_guard", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_guard")
 
 INTEGRATION = "refs/heads/integration"
 BASE = "refs/heads/main"

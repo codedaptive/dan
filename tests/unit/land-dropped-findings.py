@@ -2,21 +2,15 @@
 """Stage 3: a work order whose reviewer findings were all dropped lands with no new commit; one with a finding
 still open is refused until something is committed (Orc-Tessera #3816, Orc-Aimodel #3813). Git and findings are
 faked; nothing touches a repo."""
-import importlib.machinery
-import importlib.util
-import subprocess
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import importlib
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_dropped", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_dropped", run={"stdout": "", "stderr": "", "returncode": 0})
 
 REC = {"wo": "w1", "tip": "t" * 40}
 PREVIOUS = {"reviewers": {"Kong": "findings"}, "seen": {"Kong": ["t" * 40]}}

@@ -1,6 +1,5 @@
 """Real sparse-folder widening on zone reuse and request use."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 from pathlib import Path
@@ -10,17 +9,14 @@ from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+setup = importlib.import_module("land-v55-setup")
+
 JJ = "/opt/homebrew/bin/jj"
 pytestmark = [
     pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="zone integration only"),
     pytest.mark.skipif(not Path(JJ).is_file(), reason="jj is not installed"),
 ]
-loader = importlib.machinery.SourceFileLoader("cl_folder_widen_real", str(ROOT / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_folder_widen_real")
 
 
 @pytest.fixture

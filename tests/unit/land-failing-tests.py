@@ -2,19 +2,14 @@
 """Stage 6 names failing zones and tests from the kept log, locally or on the validation machine.
 ssh, findings and the kept log are faked; no process starts. The cases that run the remote grep and tail in a real
 /bin/sh are in tests/integration/land-failing-tests.py."""
-import importlib.machinery
-import importlib.util
+import importlib
 import subprocess
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_failing", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_failing")
 
 TEAM = SimpleNamespace()
 

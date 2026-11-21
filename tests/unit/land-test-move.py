@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Stage 2 test-move wiring, with the landing dependencies faked."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import sys
 import pytest
@@ -10,11 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_test_move", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_test_move", run={"stdout": "", "stderr": "", "returncode": 0})
 
 INTEGRATION = "test-move: no build; the moved tests run in the integration step"
 VALIDATION = "test-move: no build; the moved tests run at Stage 6"

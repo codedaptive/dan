@@ -1,35 +1,22 @@
 """G7 reaches lane and repository integration tests for code-read documents."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 from pathlib import Path
 import subprocess
-import sys
 from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_g7_code_read_docs", str(ROOT / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-sys.modules[loader.name] = cl
-
-
-def isolated_env(home):
-    env = {key: value for key, value in os.environ.items()
-           if key != "GROUP" and not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
-
-
-with patch.dict(os.environ, isolated_env(ROOT / "unused-home"), clear=True):
-    loader.exec_module(cl)
+isolated_env = setup.isolated_env
+cl = setup.load_entry("cl_g7_code_read_docs", run=None, env=isolated_env(ROOT / "unused-home"), clear=True,
+                      register=True)
 
 
 @pytest.fixture

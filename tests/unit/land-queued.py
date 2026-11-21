@@ -1,35 +1,20 @@
 #!/opt/homebrew/bin/python3 -u
 """Queue waits and run times in job output and landing records."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
-import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))
 sys.dont_write_bytecode = True
+setup = importlib.import_module("land-v55-setup")
 
-
-def load(name, path, quiet=False):
-    loader = importlib.machinery.SourceFileLoader(name, str(path))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    if quiet:
-        with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-            loader.exec_module(module)
-    else:
-        loader.exec_module(module)
-    return module
-
-
-cl = load("cl_queued", ROOT / "bin" / "codeteam-land", quiet=True)
-zt = load("zt_queued", ROOT / "bin" / "zone-tool")
+cl = setup.load_entry("cl_queued")
+zt = setup.load_entry("zt_queued", ROOT / "bin" / "zone-tool", run=None)
 NO_QUEUE = Path("/nonexistent/queue")
 SUMMARY = "zone-test: PASS (exit 0); record /t/.test-record.json"
 

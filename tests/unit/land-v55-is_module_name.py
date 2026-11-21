@@ -1,20 +1,12 @@
 """is_module_name: whether a validation test's name is a dotted Python module name (Orc ruling #6998)."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader(
-    "cl_is_module_name", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land")
-)
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_is_module_name")
 
 
 # Every file extension the rule knows, written out here (not read from the module) so a dropped entry fails.

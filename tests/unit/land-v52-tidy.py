@@ -2,25 +2,18 @@
 """Pure stopped_by contracts: how a step's outcome and output read as a full disk, a compile cache error or a test
 failure. The changelog notice, Stage 2 step record, checked_members, team_env and feature-save locking tests are in
 tests/integration/land-v52-tidy-io.py, because they build a real team on disk (rule 11)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+
+setup = importlib.import_module("land-v55-setup")
 
 # Point the build queue at a scratch folder, so nothing these tests run reaches the checkout or the live queue.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_tidy", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_tidy", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
 def test_stopped_by():

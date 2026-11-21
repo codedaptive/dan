@@ -1,6 +1,5 @@
 """Tool findings through the real store, security router and findings-count CLI."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import subprocess
@@ -9,6 +8,8 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+
+setup = importlib.import_module("land-v55-setup")
 
 ROOT = Path(__file__).resolve().parents[3]
 pytestmark = pytest.mark.skipif(
@@ -25,9 +26,7 @@ def tool_team(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("HOME", str(tmp_path))
-    loader = importlib.machinery.SourceFileLoader("cl_tool_findings_zit", str(ROOT / "bin/codeteam-land"))
-    cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    loader.exec_module(cl)
+    cl = setup.load_entry("cl_tool_findings_zit", run=None)
     repo = tmp_path / "repo"
     repo.mkdir()
     manifest = tmp_path / "team.toml"

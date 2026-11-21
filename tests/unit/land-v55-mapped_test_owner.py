@@ -1,21 +1,15 @@
 """Unit contracts for the optional validation test owner map."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import sys
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v55_mapped_test_owner", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_v55_mapped_test_owner")
 
 
 def make_team(zones, setting, text=None, error=None):

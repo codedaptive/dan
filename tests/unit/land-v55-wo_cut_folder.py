@@ -1,19 +1,11 @@
 """Request folder preparation happens only after its add succeeds."""
-import importlib.machinery
-import importlib.util
-import subprocess
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
+import importlib
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_wo_cut_prepare_unit", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_wo_cut_prepare_unit")
 
 
 class FakePath:

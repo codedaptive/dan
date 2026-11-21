@@ -9,15 +9,14 @@ from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
 pytestmark = [
     pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="integration group only"),
     pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed"),
 ]
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("fix_folder_real_sandbox", ROOT / "zone/tests/validation/test_codeteam_jj_real.py")
-real = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(real)
+real = setup.load_entry("fix_folder_real_sandbox", ROOT / "zone/tests/validation/test_codeteam_jj_real.py", run=None)
 sandbox = real.sandbox
 jj = real.jj_folders
 

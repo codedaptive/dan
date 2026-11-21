@@ -1,8 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """v5.4 landing refuses queue-time tips whose work-order branches moved."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
@@ -15,12 +14,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_moved_tip", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_moved_tip")
 
 OLD = "1111111111222222222233333333334444444444"
 NEW = "aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd"

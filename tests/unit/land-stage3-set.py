@@ -2,20 +2,15 @@
 """A --with set's Stage 3 request tells the reviewer which members land with each one, and their tips, so a docs member
 describing a code member is judged at the set's tip, not at landing (Orc-Tessera #3927, 2026-11-12: tessera's
 docs-r24-vcs-sync bounced twice because its claims about sync's code were false at landing)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_stage3_set", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_stage3_set")
 
 
 class FakeTeam:

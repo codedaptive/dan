@@ -1,20 +1,14 @@
 #!/opt/homebrew/bin/python3 -u
 """Runner output is line-buffered before the runner begins work."""
-import importlib.machinery
-import importlib.util
-import subprocess
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import importlib
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_runner_line_buffered", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_runner_line_buffered")
 
 
 class _Sentinel(Exception):

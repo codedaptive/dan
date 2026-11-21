@@ -1,19 +1,16 @@
 """Callees of the function enclosing the failing test."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_test_callees", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_test_callees", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture

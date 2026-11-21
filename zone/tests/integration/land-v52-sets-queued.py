@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The queued-second-member refusal case, moved from tests/unit/land-v52-sets.py by rule 11 (Nagatha review #6548):
 team() makes a real mkdtemp and the case writes a real queue JSON, so it is an integration test."""
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
@@ -13,15 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_sets_queued", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader("cl_sets_queued", loader)
-cl = importlib.util.module_from_spec(spec)
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="")):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_sets_queued", run={"stdout": ""})
 
 # These stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)

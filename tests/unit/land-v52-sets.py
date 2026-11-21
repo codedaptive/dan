@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Contracts for the validation suite run and for landing sets driven through cmd_land."""
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
@@ -12,15 +11,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_sets", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader("cl_sets", loader)
-cl = importlib.util.module_from_spec(spec)
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="")):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_sets", run={"stdout": ""})
 
 # These stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)

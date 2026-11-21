@@ -1,21 +1,17 @@
 """function_ranges over stubbed rows of the index's nodes table (kind, name, start_line, end_line): the innermost
 function or method enclosing the line, both ends inclusive; None when the index cannot answer. The filesystem checks
 (host.os.path.islink, isfile) and sqlite are faked."""
-import importlib.machinery
-import importlib.util
+import importlib
 import sqlite3
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_function_ranges", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_function_ranges", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture

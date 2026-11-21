@@ -1,7 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """Landings already merged into a work order do not cause a recheck or conflict attribution."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import subprocess
@@ -9,16 +8,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+
+setup = importlib.import_module("land-v55-setup")
 
 queue_dir = tempfile.TemporaryDirectory(prefix="land-queue-")
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(queue_dir.name) / "queue")
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_recheck_in_tree", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_recheck_in_tree", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
 class RecheckInTree(unittest.TestCase):

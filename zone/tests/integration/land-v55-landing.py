@@ -1,18 +1,20 @@
 """The opt-in v5.5 landing and publication contract."""
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+
+setup = importlib.import_module("land-v55-setup")
 
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-landing-seed-", dir=ROOT)
@@ -21,20 +23,10 @@ SEED_REPO = Path(SEED.name) / "repo"
 (SEED_REPO / ".jj").mkdir(parents=True)
 
 
-def environment(home: Path) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), SSH_AUTH_SOCK="/tmp/test-agent.sock", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
+environment = partial(setup.environment, SSH_AUTH_SOCK="/tmp/test-agent.sock")
 
 
-loader = importlib.machinery.SourceFileLoader("cl_v55_landing", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
-with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_landing", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
 import codeteam_jj as jj
 
 

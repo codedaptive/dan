@@ -1,23 +1,15 @@
 """Unit contracts for zone-folder widening and seeding."""
 import fcntl
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 from contextlib import nullcontext
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch, sentinel
+from unittest.mock import Mock, sentinel
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v55_ensure_zone_folder_unit", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_v55_ensure_zone_folder_unit")
 
 
 class FakePath:

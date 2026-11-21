@@ -2,10 +2,8 @@
 """The slow-compile survey names as new only what is new to the code: a site in a file changed since the last survey
 that was not over the line then, or one over the line in two surveys running, reported once (Orc-Moot #3929,
 2026-11-12: sites in untouched files crossed 100 ms on alternate runs and came back as 'new' each time)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,11 +11,9 @@ from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_slow_new", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_slow_new")
 
 HPKE = ["pkg/ConvergenceKit/Tests/SecretSyncCryptoAdversarialTests.swift", 42,
         "instance method 'hpkeMalformedAndCrossRoleInputsReject()'", 869]

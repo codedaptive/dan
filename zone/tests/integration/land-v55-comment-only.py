@@ -1,7 +1,6 @@
 """The v5.5 comment-only landing and publication decisions."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import subprocess
@@ -13,12 +12,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("refused_publish", str(ROOT / "tests/unit/land-v55-refused-publish.py"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-existing = importlib.util.module_from_spec(spec)
-loader.exec_module(existing)
+existing = setup.load_entry("refused_publish", ROOT / "tests/unit/land-v55-refused-publish.py", run=None)
 cl = existing.cl
 
 

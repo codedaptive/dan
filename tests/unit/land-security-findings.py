@@ -3,19 +3,14 @@
 order back, never refuses its next land and is not closed by the work order landing; it goes to the orchestrator at
 once as a fix-forward for the owning zone. Other kinds hold as before. Git, findings and messages are faked; nothing
 touches a repo."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_security", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_security", run={"stdout": "", "stderr": "", "returncode": 0})
 
 TIP = "t" * 40
 REC = {"wo": "w1", "tip": TIP}

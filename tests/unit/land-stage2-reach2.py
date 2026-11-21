@@ -1,19 +1,16 @@
 #!/opt/homebrew/bin/python3 -u
 """Landing's reached roots and Stage 2/5 step selection, with fake collaborators."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))
-loader = importlib.machinery.SourceFileLoader("cl_reach2", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_reach2")
 
 
 def team(selector=None):

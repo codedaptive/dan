@@ -3,8 +3,7 @@
 Planner and default-group outcomes are covered by tests/unit/land-zone-plan.py.
 """
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
@@ -12,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -21,24 +21,16 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
+setup = importlib.import_module("land-v55-setup")
+
 HOME = Path(__file__).resolve().parents[3]
 LAND = str(HOME / "bin" / "codeteam-land")
 SEED = tempfile.TemporaryDirectory(prefix="land-unblock-seed-", dir=HOME)
 SEED_REPO = Path(SEED.name) / "repo"
 
 
-def environment(home: Path) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
-               CODETEAM_SESSION="orc", CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
-
-
-def git(repo: Path, *args: str, check: bool = True, env=None) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=repo, check=check, env=env, capture_output=True, text=True)
+environment = partial(setup.environment, **setup.COMMITTER, CODETEAM_SESSION="orc")
+git = setup.git
 
 
 def build_seed(repo: Path) -> None:
@@ -59,12 +51,7 @@ def build_seed(repo: Path) -> None:
 
 # An adopted integration commit predates the hook; copies have no installed hook or worktree.
 build_seed(SEED_REPO)
-loader = importlib.machinery.SourceFileLoader("cl_unblock", LAND)
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
-with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_unblock", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
 
 
 @contextlib.contextmanager

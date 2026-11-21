@@ -3,8 +3,7 @@
 language, and two versions with the same result differ only in comments. What a tool reads stays code: Rust doc
 comments that hold a code block, Swift doc comments with a compiled snippet (D529), Python docstrings and directive
 comments. Pure functions, no git."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import tempfile
@@ -13,14 +12,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_comment_only", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_comment_only", run={"stdout": "", "stderr": "", "returncode": 0})
 cl.v54_unmoved = Mock(return_value=False)
 
 

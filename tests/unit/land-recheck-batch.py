@@ -2,10 +2,8 @@
 """Stage 5 batching with git, processes, notifications and team boundaries faked."""
 import contextlib
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import sys
 import tempfile
 import traceback
@@ -13,11 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_batch", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_batch")
 
 ROWS = [
     {"time": "t0", "M": "done", "wo": "done", "zones": ["D"], "overlapping": [], "done": "old"},
