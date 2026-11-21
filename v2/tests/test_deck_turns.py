@@ -1,5 +1,5 @@
-"""SPEC-deck-motion B3-B5 in collect.py: the tool trace, the per-turn output tokens and the turns-left estimate,
-as functions over transcript records and as keys of collect()'s session row (DECISIONS 207-209).
+"""SPEC-deck-motion B3-B5 in the collect package: the tool trace, the per-turn output tokens and the turns-left
+estimate, as functions over transcript records and as keys of collect()'s session row (DECISIONS 207-209).
 
 A turn from turn_stats is {"output": tokens, "context": tokens}; a compaction is {"compacted": True}."""
 
@@ -13,6 +13,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import deck_support  # noqa: E402
 from deck_support import NOW, ReadOnlyHerdr, silent_lane_fixture, write_jsonl  # noqa: E402
+from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
+from codeteam2.deck.collect._transcript_info import _transcript_info  # noqa: E402
+from codeteam2.deck.collect.read_messages import read_messages  # noqa: E402
+from codeteam2.deck.collect.recent_trace import recent_trace  # noqa: E402
+from codeteam2.deck.collect.tail_records import tail_records  # noqa: E402
+from codeteam2.deck.collect.turn_stats import turn_stats  # noqa: E402
+from codeteam2.deck.collect.turns_left import turns_left  # noqa: E402
 
 BOUNDARY = {"type": "system", "subtype": "compact_boundary"}
 NEW_ROW_KEYS = {"turns", "turns_left"}
@@ -159,25 +166,21 @@ TURNS_LEFT = (
 class TurnsTests(unittest.TestCase):
     """recent_trace, turn_stats and turns_left over transcript records."""
 
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-
     def test_recent_trace(self):
         for name, records, n, trace in TRACES:
             with self.subTest(name):
-                got = self.c.recent_trace(records) if n is None else self.c.recent_trace(records, n=n)
+                got = recent_trace(records) if n is None else recent_trace(records, n=n)
                 self.assertEqual(got, trace)
 
     def test_turn_stats(self):
         for name, records, part, value in TURN_STATS:
             with self.subTest(name):
-                self.assertEqual(part(self.c.turn_stats(records)), value)
+                self.assertEqual(part(turn_stats(records)), value)
 
     def test_turns_left(self):
         for name, records, window, left in TURNS_LEFT:
             with self.subTest(name):
-                self.assertEqual(self.c.turns_left(self.c.turn_stats(records), window), left)
+                self.assertEqual(turns_left(turn_stats(records), window), left)
 
 
 # Expected nonvolatile Orc-Tessa fields from IntegrationTests' fixture; cwd, transcript_mtime and the mail's time
@@ -255,7 +258,7 @@ class SessionRowTurnsTests(unittest.TestCase):
         return snap["teams"][0]["sessions"][0], transcript.stat().st_size
 
     def test_the_row_carries_the_trace_the_turns_and_turns_left(self):
-        filler = {"type": "system", "subtype": "turn_duration", "pad": "x" * (self.c.TAIL + 4096)}
+        filler = {"type": "system", "subtype": "turn_duration", "pad": "x" * (TAIL + 4096)}
         cases = (("the trace and the turns with their compaction",
                   [user(), assistant("m1", out=100, tools=("Read",)), assistant("m1", out=100, tools=("Edit",)),
                    user_blocks(tool_result()), assistant("m2", out=30), BOUNDARY,
@@ -271,7 +274,7 @@ class SessionRowTurnsTests(unittest.TestCase):
             with self.subTest(name):
                 s, size = self.row(records)
                 if filler in records:
-                    self.assertGreater(size, self.c.TAIL)
+                    self.assertGreater(size, TAIL)
                 got = {"trace": s.get("recent", {}).get("trace"), "turns": s.get("turns"),
                        "turns_left": s.get("turns_left")}
                 self.assertEqual({key: got[key] for key in want}, want)
@@ -286,16 +289,16 @@ class IncrementalTurnWindowTests(unittest.TestCase):
             cache = collect.Cache()
 
             def check(step):
-                records = collect.tail_records(path)
-                expected_turns = collect.turn_stats(records)
-                info = collect._transcript_info(str(path), cache)
+                records = tail_records(path)
+                expected_turns = turn_stats(records)
+                info = _transcript_info(str(path), cache)
                 with self.subTest(step=step, field="trace"):
-                    self.assertEqual(info["trace"], collect.recent_trace(records))
+                    self.assertEqual(info["trace"], recent_trace(records))
                 with self.subTest(step=step, field="turns"):
                     self.assertEqual(info["turns"], expected_turns)
                 with self.subTest(step=step, field="turns_left"):
-                    self.assertEqual(collect.turns_left(info["turns"], 200000),
-                                     collect.turns_left(expected_turns, 200000))
+                    self.assertEqual(turns_left(info["turns"], 200000),
+                                     turns_left(expected_turns, 200000))
                 return info
 
             def append(records):
@@ -317,11 +320,11 @@ class IncrementalTurnWindowTests(unittest.TestCase):
                     user(), assistant("after2", out=5, inp=30000, tools=("Write",))])
             info = check("compaction and two new turns")
             self.assertEqual(outputs(info["turns"]), [9, 15, {"compacted": True}, 4, 5])
-            self.assertEqual(collect.turns_left(info["turns"], 200000), 17)
+            self.assertEqual(turns_left(info["turns"], 200000), 17)
 
             append([filler(30000)])
             info = check("expiration")
-            self.assertGreater(path.stat().st_size, collect.TAIL)
+            self.assertGreater(path.stat().st_size, TAIL)
             self.assertEqual(info["trace"], ["Read", "Edit", "Bash", "Grep", "Write"])
             self.assertEqual(outputs(info["turns"]), [15, {"compacted": True}, 4, 5])
 
@@ -341,13 +344,13 @@ class IncrementalTurnWindowTests(unittest.TestCase):
             self.assertEqual(check("replacement inode")["trace"], ["Edit", "Bash"])
 
             before = path.stat().st_size
-            append([filler(collect.TAIL + 1000), user(), assistant("big1", out=8, inp=60000, tools=("Grep",)),
+            append([filler(TAIL + 1000), user(), assistant("big1", out=8, inp=60000, tools=("Grep",)),
                     user(), assistant("big2", out=9, inp=70000, tools=("Write",))])
-            self.assertGreater(path.stat().st_size - before, collect.TAIL)
+            self.assertGreater(path.stat().st_size - before, TAIL)
             info = check("append larger than TAIL")
             self.assertEqual(info["trace"], ["Grep", "Write"])
             self.assertEqual(outputs(info["turns"]), [8, 9])
-            self.assertEqual(collect.turns_left(info["turns"], 200000), 13)
+            self.assertEqual(turns_left(info["turns"], 200000), 13)
 
 
 class TeamMessageTargetTests(unittest.TestCase):
@@ -373,7 +376,7 @@ class TeamMessageTargetTests(unittest.TestCase):
                                   "text": " ".join(r["body"][:400].split())[:80]})
 
     def test_message_summary_last_carries_each_store_target_without_changing_other_fields(self):
-        messages = self.c.read_messages(self.path, NOW)
+        messages = read_messages(self.path, NOW)
         self.assertEqual([m["target"] for m in messages["recent"]], ["orc", "orc", "a", "b", "a"])
         self.assertEqual(messages["last"], self.expected)
 

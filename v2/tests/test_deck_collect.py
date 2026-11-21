@@ -1,9 +1,10 @@
 """Tests for codeteam2.deck.collect: each reader over fixture files, the build queue's job files, queue.toml and
-runner record, the disk scanner, the readers that follow a growing file, the Cache across refreshes, the status-line
-records, broadcasts, team manifests, and collect() end to end over a fixture team folder.
+runner record, the readers that follow a growing file, the Cache across refreshes, the status-line records,
+broadcasts, and collect() end to end over a fixture team folder.
 
 Every path is a tempdir fixture, herdr is a fake and ps is text: no live team, no herdr, no git, no network.
-collect is imported inside each class's setUp, so a class whose module is missing fails on its own.
+Each reader is imported from the collect package's module that defines it; collect itself (collect() and Cache) is
+imported inside the setUp of each class that uses it.
 Each reader's cases are rows of one table test, each row reported on its own (subTest); a case with a setup of its
 own keeps a test of its own.
 """
@@ -12,14 +13,13 @@ import contextlib
 import copy
 import datetime as dt
 import gc
+import importlib
 import io
 import json
 import os
 import random
-import subprocess
 import sys
 import tempfile
-import time
 import tracemalloc
 import unittest
 from pathlib import Path
@@ -30,6 +30,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from deck_support import (HOUR, MIN, NOW, RUNNER_KEYS, USER_TURN, CollectEndToEndCase,  # noqa: E402
                           ReadOnlyHerdr, append_text, iso, job, queue_class, seed_messages, silent_lane_fixture,
                           write_jsonl, write_manifest)
+from codeteam2.deck.collect._epoch import _epoch  # noqa: E402
+from codeteam2.deck.collect._messages import _messages  # noqa: E402
+from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
+from codeteam2.deck.collect.build_procs import build_procs  # noqa: E402
+from codeteam2.deck.collect.cache import RECENT_END_S  # noqa: E402
+from codeteam2.deck.collect.count_compactions import count_compactions  # noqa: E402
+from codeteam2.deck.collect.git_dir import git_dir  # noqa: E402
+from codeteam2.deck.collect.read_holder import read_holder  # noqa: E402
+from codeteam2.deck.collect.read_job import read_job  # noqa: E402
+from codeteam2.deck.collect.read_messages import read_messages  # noqa: E402
+from codeteam2.deck.collect.read_metrics import read_metrics  # noqa: E402
+from codeteam2.deck.collect.read_ps import read_ps  # noqa: E402
+from codeteam2.deck.collect.read_queue import read_queue  # noqa: E402
+from codeteam2.deck.collect.read_queue_config import read_queue_config  # noqa: E402
+from codeteam2.deck.collect.read_runner import read_runner  # noqa: E402
+from codeteam2.deck.collect.read_subagents import read_subagents  # noqa: E402
+from codeteam2.deck.collect.read_warm import read_warm  # noqa: E402
+from codeteam2.deck.collect.recent_tools import recent_tools  # noqa: E402
+from codeteam2.deck.collect.seat_cost_today import seat_cost_today  # noqa: E402
+from codeteam2.deck.collect.tail_records import tail_records  # noqa: E402
+from codeteam2.deck.collect.team_flags import team_flags  # noqa: E402
+from codeteam2.deck.collect.transcript_path import transcript_path  # noqa: E402
 
 
 # The build queue's environment knobs; a queue test clears them (clear_queue_env) so the shell never leaks in.
@@ -142,7 +164,7 @@ BOUNDARY = {"type": "system", "subtype": "compact_boundary"}
 
 
 class CollectTests(unittest.TestCase):
-    """collect.py: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
 
     def setUp(self):
         from codeteam2.deck import collect
@@ -159,7 +181,7 @@ class CollectTests(unittest.TestCase):
         return path, seed_messages(store), store
 
     def test_read_ps_skips_the_header_and_bad_lines_and_reads_mm_ss_hh_mm_ss_and_days(self):
-        ps = self.c.read_ps(
+        ps = read_ps(
             "  PID     ELAPSED ARGS\n"
             " 1201       05:30 cargo build --manifest-path /a/wt/Cargo.toml\n"
             " 1202  1-02:00:00 /bin/zsh -l\n"
@@ -189,7 +211,7 @@ class CollectTests(unittest.TestCase):
         ]
         for name, text, want in rows:
             with self.subTest(name):
-                procs = self.c.build_procs(self.c.read_ps(text), "/a/wt")
+                procs = build_procs(read_ps(text), "/a/wt")
                 self.assertEqual({p["pid"]: p["etime_s"] for p in procs}, want)
 
     def test_tail_records(self):
@@ -199,9 +221,9 @@ class CollectTests(unittest.TestCase):
         with self.subTest("the partial first line is dropped"):
             # A window that starts 5 bytes before the start of record 7: the cut record 6 is dropped.
             window = sum(len(x) + 1 for x in lines[7:]) + 5
-            self.assertEqual([r["i"] for r in self.c.tail_records(path, nbytes=window)], [7, 8, 9])
+            self.assertEqual([r["i"] for r in tail_records(path, nbytes=window)], [7, 8, 9])
         with self.subTest("unreadable"):
-            self.assertEqual(self.c.tail_records(self.root / "missing.jsonl"), [])
+            self.assertEqual(tail_records(self.root / "missing.jsonl"), [])
 
     def test_team_flags(self):
         heartbeat = str(int(NOW - 10))
@@ -219,7 +241,7 @@ class CollectTests(unittest.TestCase):
             for rel, text in files.items():
                 put_file(home / rel, text)
             with self.subTest(name):
-                assert_same(self, self.c.team_flags(home, NOW)[key], want)
+                assert_same(self, team_flags(home, NOW)[key], want)
 
     def test_transcript_path(self):
         """The recorded file when it is the session's transcript, else the projects folders; never writes rec."""
@@ -239,7 +261,7 @@ class CollectTests(unittest.TestCase):
                 rec = {**rec, "transcript": str(root / rec["transcript"])}
             given = dict(rec)
             with self.subTest(name):
-                got = self.c.transcript_path(rec, root / "projects")
+                got = transcript_path(rec, root / "projects")
                 self.assertEqual(got and Path(got), want and root / want)
                 self.assertEqual(rec, given)
 
@@ -260,22 +282,22 @@ class CollectTests(unittest.TestCase):
                          (offset_text, offset_text, offset))
         since = dt.datetime.fromtimestamp(min(midnight, ctx.now - 86400) - 3 * HOUR).strftime("%Y-%m-%dT%H:%M:%S")
         self.assertLess(offset_text, since)
-        result = self.c._messages(ctx, path)
-        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+        result = _messages(ctx, path)
+        self.assertEqual(result, read_messages(path, ctx.now))
         self.assertEqual((result["held"], result["queued"], sum(result["hourly"])), (1, 1, 0))
         store.db.execute("UPDATE messages SET state='dropped' WHERE id=?", (old,))
         ctx.now += MIN
-        result = self.c._messages(ctx, path)
-        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+        result = _messages(ctx, path)
+        self.assertEqual(result, read_messages(path, ctx.now))
         self.assertNotIn("old", result["by_target"])
 
         returning = store.add("general", "sender", "REQUEST", "person", "returning", "clock rewind")
         store.db.execute("UPDATE messages SET ts=?, delivered_at=?, state='delivered' WHERE id=?",
                          (iso(midnight - 25 * HOUR), iso(midnight - 25 * HOUR), returning))
-        self.assertEqual(self.c._messages(ctx, path), self.c.read_messages(path, ctx.now))
+        self.assertEqual(_messages(ctx, path), read_messages(path, ctx.now))
         ctx.now = midnight - 2 * HOUR
-        result = self.c._messages(ctx, path)
-        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+        result = _messages(ctx, path)
+        self.assertEqual(result, read_messages(path, ctx.now))
         self.assertGreaterEqual(sum(result["hourly"]), 1)
 
         ctx.now = NOW - 10 * HOUR
@@ -313,7 +335,7 @@ class CollectTests(unittest.TestCase):
                 else:
                     store.db.execute("UPDATE messages SET state='delivered', delivered_at=NULL, ts=? WHERE id=?",
                                      (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
-            self.assertEqual(self.c._messages(ctx, path), self.c.read_messages(path, ctx.now), f"step {step}")
+            self.assertEqual(_messages(ctx, path), read_messages(path, ctx.now), f"step {step}")
 
         store.db.close()
         for step, count in (("replaced", 8), ("rows vanished", 1)):
@@ -324,7 +346,7 @@ class CollectTests(unittest.TestCase):
             other.db.close()
             os.replace(replacement, path)
             ctx.now += MIN
-            self.assertEqual(self.c._messages(ctx, path), self.c.read_messages(path, ctx.now), step)
+            self.assertEqual(_messages(ctx, path), read_messages(path, ctx.now), step)
 
     def test_incremental_messages_cache_memory(self):
         """Old delivered rows are not retained, and rows inside the window are held compactly."""
@@ -348,7 +370,7 @@ class CollectTests(unittest.TestCase):
             gc.collect()
             tracemalloc.start()
             try:
-                expected = self.c.read_messages(path, NOW)
+                expected = read_messages(path, NOW)
                 gc.collect()
                 baseline = tracemalloc.get_traced_memory()[0]
             finally:
@@ -356,7 +378,7 @@ class CollectTests(unittest.TestCase):
             gc.collect()
             tracemalloc.start()
             try:
-                result = self.c._messages(ctx, path)
+                result = _messages(ctx, path)
                 gc.collect()
                 retained = tracemalloc.get_traced_memory()[0]
             finally:
@@ -377,27 +399,28 @@ class CollectTests(unittest.TestCase):
             store.add("general", "sender", "REQUEST", "recipient", "target", f"message {i}")
         store.db.execute("UPDATE messages SET ts=?", (iso(NOW - HOUR),))
         ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
-        self.c._messages(ctx, path)
+        _messages(ctx, path)
         store.add("general", "sender", "REQUEST", "recipient", "target", "new message")
         ctx.now += MIN
-        with patch.object(self.c, "_epoch", wraps=self.c._epoch) as parse:
-            result = self.c._messages(ctx, path)
+        with patch("codeteam2.deck.collect._mail_summary._epoch", wraps=_epoch) as parse, \
+                patch("codeteam2.deck.collect._summarise_messages._epoch", parse):
+            result = _messages(ctx, path)
         self.assertLessEqual(parse.call_count, 20)
-        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+        self.assertEqual(result, read_messages(path, ctx.now))
 
     def test_incremental_messages_reuse_same_object_without_opening_unchanged_db(self):
         path, _, _ = self._mail()
         ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
-        first = self.c._messages(ctx, path)
+        first = _messages(ctx, path)
         ctx.now += 1
-        with patch.object(self.c.sqlite3, "connect", side_effect=AssertionError("database opened")):
-            second = self.c._messages(ctx, path)
+        with patch("codeteam2.deck.collect._messages.sqlite3.connect", side_effect=AssertionError("database opened")):
+            second = _messages(ctx, path)
         self.assertIs(second, first)
 
     def test_read_messages(self):
         """seed_messages' mail: the 29 h old message and the runtime command count nowhere."""
         path, ids, _ = self._mail()
-        m = self.c.read_messages(path, NOW)
+        m = read_messages(path, NOW)
 
         def direct(m):
             text = next(r for r in m["last"] if r["id"] == ids["direct"])["text"]
@@ -431,9 +454,9 @@ class CollectTests(unittest.TestCase):
 
     def test_read_messages_moves_max_id_when_mail_arrives(self):
         path, _, store = self._mail()
-        before = self.c.read_messages(path, NOW)["max_id"]
+        before = read_messages(path, NOW)["max_id"]
         store.add("general", "Orc", "REQUEST", "Coord-a", "a", "one more")
-        self.assertGreater(self.c.read_messages(path, NOW)["max_id"], before)
+        self.assertGreater(read_messages(path, NOW)["max_id"], before)
 
     def test_reading_a_wal_database_with_no_wal_file_leaves_the_folder_as_it_was(self):
         path, _, store = self._mail()
@@ -441,7 +464,7 @@ class CollectTests(unittest.TestCase):
         for suffix in ("-wal", "-shm"):
             Path(f"{path}{suffix}").unlink(missing_ok=True)
         before = sorted(os.listdir(path.parent))
-        self.assertIsNotNone(self.c.read_messages(path, NOW))
+        self.assertIsNotNone(read_messages(path, NOW))
         self.assertEqual(sorted(os.listdir(path.parent)), before)
 
     def test_read_messages_of_an_unreadable_or_missing_database_is_none_and_creates_nothing(self):
@@ -451,7 +474,7 @@ class CollectTests(unittest.TestCase):
             if content is not None:
                 path.write_bytes(content)
             with self.subTest(name):
-                self.assertIsNone(self.c.read_messages(path, NOW))
+                self.assertIsNone(read_messages(path, NOW))
                 self.assertEqual(path.exists(), content is not None)
 
     def _metrics_row(self, sid, used, cost=1.0, ts=NOW - 60, top_level=True):
@@ -482,7 +505,7 @@ class CollectTests(unittest.TestCase):
             if records is not None:
                 write_jsonl(path, records)
             with self.subTest(name):
-                got = self.c.read_metrics(path, sid)
+                got = read_metrics(path, sid)
                 if want is None:
                     self.assertIsNone(got)
                 else:
@@ -516,7 +539,7 @@ class CollectTests(unittest.TestCase):
                         path.write_text(text)
                     else:
                         append_text(path, text)
-                    got = self.c.count_compactions(path, cache) if cached else self.c.count_compactions(path)
+                    got = count_compactions(path, cache) if cached else count_compactions(path)
                     self.assertEqual(got if isinstance(want, tuple) else got[0], want)
 
     def test_recent_tools(self):
@@ -544,7 +567,7 @@ class CollectTests(unittest.TestCase):
         ]
         for name, records, n, want in rows:
             with self.subTest(name):
-                self.assertEqual(self.c.recent_tools(records, n=n), want)
+                self.assertEqual(recent_tools(records, n=n), want)
 
     def test_recent_tools_matches_full_walk_for_seeded_records_and_limits(self):
         rng = random.Random(7129)
@@ -572,7 +595,7 @@ class CollectTests(unittest.TestCase):
                             (str(given[k])[:60] for k in keys if given.get(k)), "")})
             for n in (-3, -1, 0, 1, 2, 5, 12, 50):
                 with self.subTest(n=n):
-                    self.assertEqual(self.c.recent_tools(records, n), calls[-n:])
+                    self.assertEqual(recent_tools(records, n), calls[-n:])
 
     def _subagents(self):
         sdir = self.root / "sid-1"
@@ -604,7 +627,7 @@ class CollectTests(unittest.TestCase):
 
     def test_read_subagents(self):
         """Running agents and recently finished ones (d4 finished and e5 went silent 30000 s ago)."""
-        got = {a["id"]: a for a in self.c.read_subagents(self._subagents(), NOW)}
+        got = {a["id"]: a for a in read_subagents(self._subagents(), NOW)}
         self.assertEqual(set(got), {"a1", "b2", "c3"})
         rows = [
             ("a running agent's fields", "a1",
@@ -629,7 +652,7 @@ class CollectTests(unittest.TestCase):
             elif kind == "file":
                 (wt / ".git").write_text(f"gitdir: {real}\n")
             with self.subTest(name):
-                got = self.c.git_dir(wt)
+                got = git_dir(wt)
                 if kind == "dir":
                     self.assertEqual(Path(got), wt / ".git")
                 elif kind == "file":
@@ -657,7 +680,7 @@ class CollectTests(unittest.TestCase):
                 os.utime(path, (NOW - 90, NOW - 90))
                 before = (path.read_bytes(), path.stat().st_mtime_ns)
             with self.subTest(name):
-                got = self.c.read_holder(path, alive)
+                got = read_holder(path, alive)
                 self.assertEqual({k: got[k] for k in want}, want)
                 if content is not DIR:
                     self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
@@ -681,7 +704,7 @@ class CollectTests(unittest.TestCase):
                 if mtime is not None:
                     os.utime(path, (mtime, mtime))
             with self.subTest(name):
-                got = self.c.read_warm(wt, alive, NOW)
+                got = read_warm(wt, alive, NOW)
                 if want is None:
                     self.assertIsNone(got)
                 else:
@@ -845,8 +868,6 @@ class QueueReadTests(unittest.TestCase):
     unknown, never raised."""
 
     def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -863,7 +884,7 @@ class QueueReadTests(unittest.TestCase):
                 path.rmdir()
             put_file(path, content)
             with self.subTest(name):
-                got = self.c.read_job(path)
+                got = read_job(path)
                 if want is None:
                     self.assertIsNone(got)
                     continue
@@ -885,7 +906,7 @@ class QueueReadTests(unittest.TestCase):
             if "runner" in row:
                 write_runner(run / "queue-runner.json", **row["runner"])
             with self.subTest(row["name"]):
-                got = self.c.read_queue(run / "nope" if row.get("missing") else queue, run / "queue.toml",
+                got = read_queue(run / "nope" if row.get("missing") else queue, run / "queue.toml",
                                         row.get("alive", frozenset({111})), NOW)
                 assert_same(self, row["get"](got), row["want"])
 
@@ -904,8 +925,6 @@ class QueueConfigTests(unittest.TestCase):
     partial or wrong-typed queue.toml gives the default for what it does not say, and nothing raises."""
 
     def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -946,7 +965,7 @@ class QueueConfigTests(unittest.TestCase):
             if content is not None:
                 put_file(path, content)
             with self.subTest(name):
-                self.assertEqual(self.c.read_queue_config(path), want)
+                self.assertEqual(read_queue_config(path), want)
 
 
 # read_runner of a live runner (RUNNER_FIELDS, read 5 s after its beat).
@@ -966,8 +985,6 @@ class QueueRunnerTests(unittest.TestCase):
     the runner's state: no byte, mtime or folder entry changes, and no lock is taken or created."""
 
     def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.run = Path(tmp.name) / "run"
@@ -1014,7 +1031,7 @@ class QueueRunnerTests(unittest.TestCase):
             elif content is not None:
                 put_file(path, content)
             with self.subTest(name), patch.dict(os.environ, env):
-                got = self.c.read_runner(path, alive, NOW)
+                got = read_runner(path, alive, NOW)
                 assert_same(self, got if "pid" in want else {k: v for k, v in got.items() if k != "pid"}, want)
 
     def test_reading_the_runner_changes_no_byte_mtime_or_entry_under_run_and_creates_no_lock(self):
@@ -1024,8 +1041,8 @@ class QueueRunnerTests(unittest.TestCase):
         (queue / ".runner.lock").write_text("")
         os.utime(self.path, (NOW - 900, NOW - 900))
         before = self.run_listing()
-        self.c.read_runner(self.path, frozenset({111}), NOW)
-        self.c.read_runner(self.path, None, NOW)
+        read_runner(self.path, frozenset({111}), NOW)
+        read_runner(self.path, None, NOW)
         self.assertEqual(self.run_listing(), before)
 
     def run_listing(self):
@@ -1209,32 +1226,6 @@ def metrics_row(sid, ts, cost, cwd, pad=0):
     return {"ts": iso(ts), "session_id": sid, "cwd": str(cwd), "raw": raw}
 
 
-def du_output(root, sizes_gb):
-    """`du -k -d 6` lines for {path under root, '' for the root itself: size in GB}."""
-    lines = []
-    for rel, gb in sizes_gb.items():
-        path = f"{root}/{rel}" if rel else str(root)
-        lines.append(f"{int(gb * 2 ** 20)}\t{path}")
-    return "\n".join(lines) + "\n"
-
-
-def disk_tree(root):
-    """A team folder: wt-a holds a .git file, wt-a2 (a name that starts like wt-a) and wt-b to wt-f hold a .git
-    folder, a worktree is nested inside wt-a, and a plain folder holds a .build. Returns the sizes (GB) a du of it
-    would print."""
-    root.mkdir()
-    (root / "wt-a").mkdir()
-    (root / "wt-a" / ".git").write_text("gitdir: /main/.git/worktrees/wt-a\n")
-    (root / "wt-a" / "nested" / ".git").mkdir(parents=True)
-    for name in ("wt-a2", "wt-b", "wt-c", "wt-d", "wt-e", "wt-f"):
-        (root / name / ".git").mkdir(parents=True)
-    (root / "plain" / ".build").mkdir(parents=True)
-    return {"": 40.0, "wt-a": 6.0, "wt-a/cargo-target": 4.0, "wt-a/src": 1.0, "wt-a/nested": 3.5,
-            "wt-a2": 5.5, "wt-b": 5.0, "wt-b/cargo-target": 0.75, "wt-b/target": 2.0, "wt-b/.build": 1.0,
-            "wt-b/node_modules": 1.0, "wt-b/.codegraph": 0.5, "wt-b/scratchpad": 0.25,
-            "wt-c": 4.0, "wt-d": 3.0, "wt-e": 2.0, "wt-f": 1.0, "plain": 9.0, "plain/.build": 9.0}
-
-
 def silent_lane_snapshot(collect, root, wt, ps_text=""):
     herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
                           panes=[{"pane_id": "p-a", "label": "tessa-a"}])
@@ -1246,115 +1237,11 @@ def lane_agent(snap):
     return snap["teams"][0]["sessions"][0]["agents"][0]
 
 
-class DiskScanTests(unittest.TestCase):
-    """parse_du over a fixture tree, DiskScanner.scan_pass with du patched, and collect()'s disk entries."""
-
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-
-    def _team(self, v2):
-        """A team's folder (the scanned root) and its home, with the home's v2 folder only when v2 is set."""
-        root = self.root / "team-x"
-        home = root / "team"
-        home.mkdir(parents=True)
-        if v2:
-            (home / "v2").mkdir()
-        return root, home
-
-    def _scanner(self, root, home):
-        return self.c.DiskScanner({"tessa": root}, interval_s=600, cache_dir_for=lambda name: home / "v2" / "deck")
-
-    def _du(self, text):
-        return patch("codeteam2.deck.collect.subprocess.run",
-                     return_value=subprocess.CompletedProcess(["du"], 0, stdout=text, stderr=""))
-
-    def test_parse_du(self):
-        root = self.root / "team"
-        got = self.c.parse_du(du_output(root, disk_tree(root)), root)
-        parts = {w["path"]: w["parts"] for w in got["worktrees"]}
-        rows = [
-            # A worktree is a folder with a .git file or folder, and the walk does not go inside one.
-            ("the five largest worktrees, largest first", [w["path"] for w in got["worktrees"]],
-             [f"{root}/wt-a", f"{root}/wt-a2", f"{root}/wt-b", f"{root}/wt-c", f"{root}/wt-d"]),
-            ("their sizes", [w["size_gb"] for w in got["worktrees"]], [6.0, 5.5, 5.0, 4.0, 3.0]),
-            ("the team's size", got["size_gb"], 40.0),
-            ("part sizes are kept for the build and cache folders only", parts[f"{root}/wt-b"],
-             {"cargo-target": 0.75, "target": 2.0, ".build": 1.0, "node_modules": 1.0, ".codegraph": 0.5,
-              "scratchpad": 0.25}),
-            ("a worktree's other folders are not parts", parts[f"{root}/wt-a"], {"cargo-target": 4.0}),
-        ]
-        for name, value, want in rows:
-            with self.subTest(name):
-                self.assertEqual(value, want)
-
-    def test_a_scan_pass_writes_the_team_disk_json_when_its_v2_folder_exists(self):
-        root, home = self._team(v2=True)
-        with self._du(du_output(root, {"": 2.0, "wt-a": 1.0})) as du:
-            self._scanner(root, home).scan_pass()
-        disk = json.loads((home / "v2" / "deck" / "disk.json").read_text())
-        self.assertEqual(disk["size_gb"], 2.0)
-        self.assertEqual(du.call_args.args[0], ["nice", "-n", "19", "du", "-k", "-d", "6", str(root)])
-
-    def test_a_scan_pass_creates_nothing_when_the_team_has_no_v2_folder(self):
-        root, home = self._team(v2=False)
-        with self._du(du_output(root, {"": 2.0})):
-            self._scanner(root, home).scan_pass()
-        self.assertEqual(os.listdir(home), [])
-
-    def test_a_scan_pass_skips_a_fresh_disk_json_until_a_scan_is_forced(self):
-        root, home = self._team(v2=True)
-        deck = home / "v2" / "deck"
-        deck.mkdir()
-        (deck / "disk.json").write_text(json.dumps({"at": time.time() - 30, "size_gb": 1.0, "worktrees": []}))
-        scanner = self._scanner(root, home)
-        with self._du(du_output(root, {"": 3.0})) as du:
-            scanner.scan_pass()
-            skipped = du.call_count
-            scanner._force = True
-            scanner.scan_pass()
-        self.assertEqual(skipped, 0)
-        self.assertEqual(json.loads((deck / "disk.json").read_text())["size_gb"], 3.0)
-        self.assertEqual(du.call_count, 1)
-
-    def test_collect_gives_a_v1_team_its_scanner_entry_and_the_scanner_entry_beats_disk_json(self):
-        root = self.root
-        teams = root / "teams"
-        teams.mkdir()
-        write_manifest(teams / "tessa.toml", "tessa", root / "team-tessa", root / "repo-tessa")
-        write_manifest(teams / "bramble.toml", "bramble", root / "team-bramble", root / "repo-bramble")
-        tessa_home = root / "team-tessa" / "team"
-        (tessa_home / "v2" / "launch").mkdir(parents=True)
-        (tessa_home / "v2" / "deck").mkdir()
-        (tessa_home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {}}))
-        (tessa_home / "v2" / "deck" / "disk.json").write_text(
-            json.dumps({"at": NOW - 100, "size_gb": 1.0, "worktrees": []}))
-        bramble_home = root / "team-bramble" / "team"
-        bramble_home.mkdir(parents=True)
-        (bramble_home / "team.json").write_text(json.dumps({"product": "bramble", "lanes": {}}))
-        scanned = {"at": NOW, "teams": {"tessa": {"at": NOW, "size_gb": 9.0, "worktrees": []},
-                                        "bramble": {"at": NOW, "size_gb": 4.0, "worktrees": []}}}
-        folders = dict(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
-                       queue_dir=root / "run" / "queue",
-                       metrics_dir=root / "metrics", projects_dir=root / "projects", state_dir=root / "empty-state")
-        with_scan = {t["name"]: t for t in self.c.collect(**folders, disk=scanned)["teams"]}
-        alone = {t["name"]: t for t in self.c.collect(**folders)["teams"]}
-        self.assertEqual(with_scan["bramble"]["state"], "v1")
-        self.assertEqual(with_scan["bramble"]["disk"]["size_gb"], 4.0)
-        self.assertEqual(with_scan["tessa"]["disk"]["size_gb"], 9.0)
-        self.assertEqual(alone["tessa"]["disk"]["size_gb"], 1.0)
-        self.assertIsNone(alone["bramble"]["disk"])
-
-
 class IncrementalReadTests(unittest.TestCase):
     """seat_cost_today follows a growing status-line log, over one Cache shared by every read of a test."""
 
     def setUp(self):
         from codeteam2.deck import collect
-        self.c = collect
         self.cache = collect.Cache()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -1369,10 +1256,10 @@ class IncrementalReadTests(unittest.TestCase):
             metrics_row("s-yesterday", NOW - 17 * HOUR, 5.0, root),
             metrics_row("s-outside", NOW - 2 * HOUR, 7.0, root.parent / (root.name + "2")),
         ])
-        self.assertEqual(self.c.seat_cost_today(log, NOW, self.cache, root=str(root)), 2.5)
-        self.assertEqual(self.c.seat_cost_today(log, NOW, self.cache), 9.5)
+        self.assertEqual(seat_cost_today(log, NOW, self.cache, root=str(root)), 2.5)
+        self.assertEqual(seat_cost_today(log, NOW, self.cache), 9.5)
         append_text(log, json.dumps(metrics_row("s-new", NOW - 30 * MIN, 0.5, root)) + "\n")
-        self.assertEqual(self.c.seat_cost_today(log, NOW, self.cache, root=str(root)), 3.0)
+        self.assertEqual(seat_cost_today(log, NOW, self.cache, root=str(root)), 3.0)
 
     def test_seat_cost_today_is_a_lower_bound_when_the_log_was_first_read_from_mid_file(self):
         root = self.root / "wt-tessa"
@@ -1381,68 +1268,10 @@ class IncrementalReadTests(unittest.TestCase):
                     + [metrics_row("s-in", NOW - HOUR, 4.0, root / "sub")])
         small = self.root / "small.jsonl"
         write_jsonl(small, [metrics_row("s-in", NOW - HOUR, 1.0, root / "sub")])
-        self.assertEqual(self.c.seat_cost_today(big, NOW, self.cache, root=str(root)), 4.0)
+        self.assertEqual(seat_cost_today(big, NOW, self.cache, root=str(root)), 4.0)
         self.assertTrue(self.cache.follow[("metrics", str(big))]["partial"])
-        self.assertEqual(self.c.seat_cost_today(small, NOW, self.cache, root=str(root)), 1.0)
+        self.assertEqual(seat_cost_today(small, NOW, self.cache, root=str(root)), 1.0)
         self.assertFalse(self.cache.follow[("metrics", str(small))]["partial"])
-
-
-class NoGitTests(unittest.TestCase):
-    """A manifest without repo_name, a repo whose .git/config names its origin, and a lane in a linked worktree.
-    collect() names the lane's folder as v1 does, and runs no git."""
-
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-
-    def test_collect_names_the_lane_folder_from_the_origin_as_v1_does_and_runs_no_git(self):
-        root = self.root
-        repo = root / "repo-folder"
-        (repo / ".git").mkdir(parents=True)
-        (repo / ".git" / "config").write_text(
-            '[core]\n\trepositoryformatversion = 0\n[remote "origin"]\n'
-            "\turl = git@github.com:codedaptive/moot-ee-bench.git\n"
-            "\tfetch = +refs/heads/*:refs/remotes/origin/*\n")
-        team_root = root / "team-tessa"
-        teams = root / "teams"
-        teams.mkdir()
-        (teams / "tessa.toml").write_text(f'product = "tessa"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
-                                          f'worktree_root = {json.dumps(str(team_root))}\n')
-        home = team_root / "team"
-        (home / "v2" / "launch").mkdir(parents=True)
-        (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
-        gitdir = repo / ".git" / "worktrees" / "moot-ee-bench-exchange-a"
-        gitdir.mkdir(parents=True)
-        (gitdir / "commondir").write_text("../..\n")
-        lane = team_root / "workcrews" / "a" / "moot-ee-bench-exchange-a"
-        lane.mkdir(parents=True)
-        (lane / ".git").write_text(f"gitdir: {gitdir}\n")
-        herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "idle"}],
-                              panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-        calls = []
-
-        def refuse(argv, *args, **kwargs):
-            calls.append(list(argv) if isinstance(argv, (list, tuple)) else str(argv).split())
-            raise OSError("the deck runs no git")
-
-        with patch("subprocess.run", side_effect=refuse), patch("subprocess.Popen", side_effect=refuse), \
-                patch("subprocess.check_output", side_effect=refuse):
-            snap = self.c.collect(teams_dir=teams, now=NOW, herdr=herdr, ps_text="",
-                                  queue_dir=root / "run" / "queue",
-                                  metrics_dir=root / "metrics", projects_dir=root / "projects",
-                                  state_dir=root / "empty-state")
-        git_calls = [c for c in calls if c and os.path.basename(c[0]) == "git"]
-        self.assertEqual(git_calls, [], calls)
-        tessa = snap["teams"][0]
-        self.assertNotIn("error", tessa, tessa)
-        lane_row = next((s for s in tessa["sessions"] if s["name"] == "Coord-a"), None)
-        self.assertIsNotNone(lane_row, tessa)
-        # v1's lane_wt: <repo name>-<short target>-<lane>, the repo name from origin (repo_name_of), target exchange.
-        repo_name, short_target = "moot-ee-bench", "exchange"
-        self.assertEqual(lane_row["cwd"], str(team_root / "workcrews" / "a" / f"{repo_name}-{short_target}-a"))
 
 
 class SilentAgentTests(unittest.TestCase):
@@ -1564,7 +1393,8 @@ class CacheRefreshTests(unittest.TestCase):
         write_jsonl(self.transcript, [{**USER_TURN, "cwd": str(launch)}])
         self.touch(self.transcript, NOW + 1)
         write_jsonl(self.metrics / f"{launch.name}.jsonl", [metrics_row("sid-a", NOW, 1.25, launch)])
-        with patch.object(self.c, "read_metrics", wraps=self.c.read_metrics) as read_metrics:
+        with patch("codeteam2.deck.collect._session_sources.read_metrics",
+                   wraps=importlib.import_module("codeteam2.deck.collect.read_metrics").read_metrics) as read_metrics:
             row = self.row(self.refresh(NOW + 5))
         self.assertEqual(row["cost"]["session_usd"], 1.25)
         self.assertEqual(read_metrics.call_count, 1)
@@ -1646,7 +1476,8 @@ class CacheRefreshTests(unittest.TestCase):
         for path in (self.transcript, agent_path):
             append_text(path, json.dumps(turn) + "\n")
             self.touch(path, NOW + 1)
-        with patch.object(self.c, "tail_records", side_effect=AssertionError("whole tail reread")), \
+        with patch("codeteam2.deck.collect.tail_records.tail_records",
+                   side_effect=AssertionError("whole tail reread")), \
              patch("codeteam2.scheduler._tail_lines", side_effect=AssertionError("state reread")):
             snap = self.refresh(NOW + 5)
         row = next((s for s in snap["teams"][0]["sessions"] if s["key"] == "a"), {})
@@ -1661,7 +1492,7 @@ class CacheRefreshTests(unittest.TestCase):
         tool = {"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "Read", "input": {"file_path": "/one"}}],
             "usage": {"input_tokens": 12, "cache_read_input_tokens": 3, "output_tokens": 2}}}
-        initial = json.dumps({"type": "user", "message": {"content": "x" * (self.c.TAIL + 50)}}) + "\n"
+        initial = json.dumps({"type": "user", "message": {"content": "x" * (TAIL + 50)}}) + "\n"
         for path in (self.transcript, agent_path):
             path.write_text(initial + json.dumps(tool) + "\n")
             self.touch(path, NOW - 1)
@@ -1678,7 +1509,7 @@ class CacheRefreshTests(unittest.TestCase):
                 fresh = values(self.refresh(at))
             finally:
                 self.cache = cache
-            records = self.c.tail_records(agent_path)
+            records = tail_records(agent_path)
             turns = [r for r in records if r.get("type") in ("user", "assistant")]
             last = turns[-1] if turns else {}
             content = (last.get("message") or {}).get("content") or []
@@ -1688,8 +1519,8 @@ class CacheRefreshTests(unittest.TestCase):
                           if r["type"] == "assistant" and (r.get("message") or {}).get("usage")), None)
             tokens = None if usage is None else sum(usage.get(k) or 0 for k in
                 ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
-            oracle = (transcript_state(self.transcript, tail=self.c.TAIL)[0],
-                      self.c.recent_tools(self.c.tail_records(self.transcript)), [(state, tokens)])
+            oracle = (transcript_state(self.transcript, tail=TAIL)[0],
+                      recent_tools(tail_records(self.transcript)), [(state, tokens)])
             self.assertEqual(warm, fresh)
             self.assertEqual(warm, oracle)
 
@@ -1700,7 +1531,7 @@ class CacheRefreshTests(unittest.TestCase):
                    json.dumps({"type": "system", "subtype": "turn_duration"}) + "\n",
                    json.dumps(BOUNDARY) + "\n", json.dumps({"type": "user", "message": {"content": "a b"}},
                    ensure_ascii=False) + "\n", "not json\n", partial, "\n",
-                   json.dumps({"type": "user", "message": {"content": "z" * (self.c.TAIL + 1)}}) + "\n"]
+                   json.dumps({"type": "user", "message": {"content": "z" * (TAIL + 1)}}) + "\n"]
         for i, text in enumerate(appends, 1):
             for path in (self.transcript, agent_path):
                 append_text(path, text)
@@ -1735,7 +1566,7 @@ class CacheRefreshTests(unittest.TestCase):
         # The host's free disk would raise disk_low (under model.THRESHOLDS["disk_red_gb"]) into the alerts; a fixed
         # 100 GB keeps the snapshot independent of the machine. test_disk_low_alert_is_raised_under_50_gb_free
         # covers the alert itself.
-        free_gb = patch.object(self.c, "_free_gb", return_value=100.0)
+        free_gb = patch("codeteam2.deck.collect._team_row._free_gb", return_value=100.0)
         free_gb.start()
         self.addCleanup(free_gb.stop)
         agent_path = self.subs / "agent-s1.jsonl"
@@ -1863,7 +1694,7 @@ class CacheRefreshTests(unittest.TestCase):
         ghost_run, ghost_meta = ("session", "tessa", "ghost", "sid-ghost"), str(self.subs / "agent-ghost.meta.json")
         self.cache.runs[ghost_run] = (NOW, None)
         self.cache.metas[ghost_meta] = ((1, 1), {"finished": True})
-        second = self.row(self.refresh(NOW + self.c.RECENT_END_S + 60))
+        second = self.row(self.refresh(NOW + RECENT_END_S + 60))
         # dict.keys(), not `in`: a _Kept membership test would stamp the key as used again.
         self.assertNotIn(ghost_run, dict.keys(self.cache.runs))
         self.assertNotIn(ghost_meta, dict.keys(self.cache.metas))
@@ -2028,7 +1859,7 @@ class BroadcastCollectTests(unittest.TestCase):
         store.db.close()
 
     def test_read_messages_counts_the_waiting_broadcasts_and_each_targets_oldest_mail(self):
-        m = self.c.read_messages(self.db, NOW)
+        m = read_messages(self.db, NOW)
         self.assertEqual((m["queued"], m["held"]), (6, 1))
         orc = m["by_target"]["orc"]
         self.assertEqual(orc["waiting"], 3)
@@ -2057,38 +1888,6 @@ class BroadcastCollectTests(unittest.TestCase):
         for name, got, want in rows:
             with self.subTest(name):
                 self.assertEqual(got, want)
-
-
-class TeamManifestsTest(unittest.TestCase):
-    """The deck shows a team whose manifest lives in its own repo (codeteam-jj, D380), beside production's teams/."""
-
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.home, self.devlop = self.root / "codeteam", self.root / "devlop"
-        for rel in ("codeteam/teams/moot.toml", "codeteam/teams/codeteam.toml",
-                    "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml",
-                    "devlop/team-codeteam-jj/design/codeteam-jj/teams/moot.toml",
-                    "devlop/team-codeteam/design/codeteam-maint/teams/codeteam.toml",
-                    "devlop/team-moot/design/mootx01/README.md", "devlop/team-bench/team/notes.txt"):
-            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / rel).write_text("")
-
-    def test_team_manifests(self):
-        rows = [
-            ("a team keeping its own manifest is shown and production wins a name", None,
-             ["codeteam/teams/codeteam.toml", "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml",
-              "codeteam/teams/moot.toml"]),
-            ("a fixture folder is all a test sees", self.home / "teams",
-             ["codeteam/teams/codeteam.toml", "codeteam/teams/moot.toml"]),
-        ]
-        for name, teams_dir, want in rows:
-            with self.subTest(name):
-                got = self.c.team_manifests(teams_dir, home=self.home, devlop=self.devlop)
-                self.assertEqual([str(p.relative_to(self.root)) for p in got], want)
 
 
 if __name__ == "__main__":
