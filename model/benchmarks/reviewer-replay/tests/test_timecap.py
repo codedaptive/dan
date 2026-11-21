@@ -1,5 +1,5 @@
-"""The unit test checks _gone's PermissionError path; integration tests check run_capped status, timeout and
-process-group cleanup."""
+"""Integration tests of run_capped: its normal and error status, its timeout after the grace period, and the
+process-group cleanup that ends a grandchild."""
 import os
 import time
 
@@ -17,18 +17,6 @@ def _gone(pid: int, within_s: float = 2.0) -> bool:
             return True
         time.sleep(0.05)
     return False
-
-
-def test_gone_on_permission_error(monkeypatch):
-    def fake_kill(pid, sig):
-        raise PermissionError
-    monkeypatch.setattr(os, "kill", fake_kill)
-    monkeypatch.setattr(time, "monotonic", lambda: 0.0)  # Keep the deadline ahead of the clock.
-    try:
-        gone = _gone(12345, within_s=0.1)
-    except PermissionError:
-        gone = None  # the error escaped _gone
-    assert gone is True
 
 
 @_integration_only

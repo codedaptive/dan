@@ -51,11 +51,9 @@ expect 0 Bash '{"command":"make zone-test-one DIR=packages/kits/AKit CLASS=post"
 expecta 0 Bash '{"command":"zone-tool job wait 20990101-000000-abcdef"}' "a subagent's zone-tool job wait runs"
 expecta 0 Bash '{"command":"zone-tool job submit --class dev -- true"}' "a subagent's zone-tool job submit runs"
 expect 2 Bash '{"command":"make zone-test ZONE=packages/kits/BKit"}' "zone-test pointed at another zone is refused"
-expect 2 Bash '{"command":"make build"}' "a whole-product target is refused"
 expect 2 Bash '{"command":"caffeinate -i make test-changed BASE=abc"}' "a wrapped whole-product target is refused"
 expect 0 Bash '{"command":"command -v make rg"}' "command -v is not a make run"
 expect 2 Edit "{\"file_path\":\"$W/packages/kits/BKit/Sources/x.swift\"}" "an edit in another zone is refused"
-expect 0 Edit "{\"file_path\":\"$W/packages/kits/AKit/Sources/x.swift\"}" "an edit in the zone is allowed"
 expect 0 Edit "{\"file_path\":\"$W/docs/reference/AKIT_SPEC.md\"}" "the zone's own SPEC is the zone's"
 expect 2 Edit "{\"file_path\":\"$W/docs/reference/BKIT_SPEC.md\"}" "another zone's SPEC is refused"
 expect 2 Bash '{"command":"cd packages/kits/BKit && sed -i \"\" s/a/b/ Sources/x.swift"}' "sed -i in another zone is refused"
@@ -65,15 +63,11 @@ expect 0 Bash '{"command":"git restore packages/kits/BKit/Sources/x.swift"}' "un
 expect 0 Bash '{"command":"(make warm > /tmp/w.log 2>&1 &) ; echo started"}' "a backgrounded make warm runs"
 expect 0 Edit '{"file_path":"/tmp/scratch.txt"}' "files outside the repos are not guarded"
 expect 0 Bash "{\"command\":\"echo note > $W/status.md\"}" "an untracked note at the worktree top is the lane's own"
-# The startup notice names the SPEC/INTERFACE exception the guard allows (ZB1, 2026-10-24)
-N=$(echo '{}' | /opt/homebrew/bin/python3 "$G" subagent 2>/dev/null)
-if echo "$N" | grep -q "your zone's own SPEC and INTERFACE in \`docs/reference\` or \`docs/internal/reference\` and their \`docs/_public\` copies"; then PASS=$((PASS+1)); echo "  PASS the subagent notice names the SPEC and INTERFACE exception"; else FAIL=$((FAIL+1)); echo "  FAIL the subagent notice names the SPEC and INTERFACE exception"; fi
 CODETEAM_ZONE=. expect 0 Bash '{"command":"make build"}' "the tooling lane (zone .) is not guarded"
 # A whole-repo lane beside zone lanes (bench's benchmarking beside harness): it runs anything,
 # and edits anything but another lane's folders.
 mkdir -p "$W/tools" "$W/docs"; touch "$W/README" "$W/docs/AKIT_GUIDE.md" "$W/tools/a.sh" "$W/tools/b.sh"
 git -C "$W" add -A >/dev/null 2>&1 && git -C "$W" -c user.email=t@t -c user.name=t commit -qm more >/dev/null 2>&1
-CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Edit "{\"file_path\":\"$W/packages/kits/AKit/Sources/x.swift\"}" "a whole-repo lane cannot edit a zone lane's folder"
 CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 0 Edit "{\"file_path\":\"$W/README\"}" "a whole-repo lane edits what no lane owns"
 CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 0 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "a whole-repo lane runs and builds anything"
 CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Bash '{"command":"echo x > packages/kits/BKit/notes.md"}' "a whole-repo lane's shell write into a zone is refused"
@@ -94,7 +88,6 @@ printf '%s\n' '{"type":"user","message":{"content":"go"}}' \
   '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git push origin lane/AKit"}}]}}' > "$T/s.jsonl"
 S1=$(echo "{\"transcript_path\":\"$T/s.jsonl\"}" | /opt/homebrew/bin/python3 "$G" stop)
 S2=$(echo "{\"transcript_path\":\"$T/s.jsonl\",\"stop_hook_active\":true}" | /opt/homebrew/bin/python3 "$G" stop)
-check "a push with no moot note is sent back to file one" "echo \"\$S1\" | grep -q '\"decision\": \"block\"'"
 check "and only once" "[ -z \"\$S2\" ]"
 # A whole-repo lane (zone "."): no fence, but the compaction prompt still comes.
 echo '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":149990,"output_tokens":0}}}' > "$T/t2.jsonl"

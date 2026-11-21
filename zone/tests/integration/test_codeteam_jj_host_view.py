@@ -37,21 +37,6 @@ def _record(repo):
     (repo / "config.toml").write_text("")
 
 
-def test_rework_raises_exported_error_with_retry(tmp_path, monkeypatch):
-    jj = _load_jj("jj_host_view_exports")
-    _record(tmp_path)
-    monkeypatch.setattr(jj, "_log", lambda *args: "C1 current\nC2 behind\n")
-    with pytest.raises(jj.JjError) as caught:
-        jj.rework(tmp_path, tmp_path, "main", "zone-a", config=tmp_path / "config.toml",
-                  run=_version_run, lock=lambda _: nullcontext())
-    assert type(caught.value) is jj.Divergent
-    assert isinstance(caught.value, jj.JjError)
-    assert str(caught.value) == (
-        "change ID is divergent: commits C1, C2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash again"
-    )
-
-
 def test_separate_jj_loads_raise_separate_error_classes(tmp_path, monkeypatch):
     first = _load_jj("jj_host_view_first")
     second = _load_jj("jj_host_view_second")

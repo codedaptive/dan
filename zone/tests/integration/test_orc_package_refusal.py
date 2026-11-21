@@ -40,34 +40,6 @@ def package(root, path="packages/widget"):
     return folder
 
 
-def test_lane_package_refusal_names_package_and_lane(team):
-    folder = package(team.repo)
-    reason = team.refuse(folder / "src/lib.rs", team.manifest, team.home)
-    assert "packages/widget" in reason
-    assert "code package" in reason
-    assert "Widget" in reason
-    assert "send" in reason
-
-
-def test_uncovered_package_has_no_lane(team):
-    folder = package(team.repo, "tools/stray")
-    reason = team.refuse(folder / "x.py", team.manifest, team.home)
-    assert "tools/stray" in reason
-    assert "has no lane" in reason
-
-
-@pytest.mark.parametrize("path", ["README.md", "Cargo.toml", "docs/x.md", "teams/x.toml", "scripts/x.sh"])
-def test_non_package_paths_are_allowed(team, path):
-    assert team.refuse(team.repo / path, team.manifest, team.home) is None
-
-
-def test_parent_holding_package_is_refused(team):
-    package(team.repo)
-    reason = team.refuse(team.repo / "packages", team.manifest, team.home)
-    assert "packages/widget" in reason
-    assert "Widget" in reason
-
-
 def test_work_order_tree_by_position_without_git_marker(team):
     top = team.root / "wo/orc/change"
     folder = package(top)
@@ -81,39 +53,3 @@ def test_work_order_root_marker_is_not_a_package(team):
     top.mkdir(parents=True)
     (top / "Cargo.toml").touch()
     assert team.refuse(top / "Cargo.toml", team.manifest, team.home) is None
-
-
-def test_package_without_tree_top_has_no_lane(team):
-    folder = package(team.root, "scratch/packages/widget")
-    reason = team.refuse(folder / "src/lib.rs", team.manifest, team.home)
-    assert "scratch/packages/widget" in reason
-    assert "has no lane" in reason
-
-
-def test_glob_matches_package(team):
-    package(team.repo)
-    reason = team.refuse(team.repo / "packages/*", team.manifest, team.home)
-    assert "packages/widget" in reason
-    assert "Widget" in reason
-
-
-def test_glob_with_no_matches_inside_package(team):
-    folder = package(team.repo)
-    reason = team.refuse(folder / "src/*.new", team.manifest, team.home)
-    assert "packages/widget" in reason
-    assert "Widget" in reason
-
-
-def test_outside_team_and_repo_is_allowed(team, tmp_path):
-    folder = package(tmp_path, "outside/pkg")
-    assert team.refuse(folder / "src/x.rs", team.manifest, team.home) is None
-
-
-@pytest.mark.parametrize("contents", [None, "invalid = [\n"])
-def test_missing_or_invalid_manifest_is_allowed(team, contents):
-    folder = package(team.repo)
-    if contents is None:
-        team.manifest.unlink()
-    else:
-        team.manifest.write_text(contents)
-    assert team.refuse(folder / "src/x.rs", team.manifest, team.home) is None

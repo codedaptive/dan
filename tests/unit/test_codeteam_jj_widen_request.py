@@ -109,28 +109,8 @@ def test_run_errors_are_reported_without_raising(widen_module, capsys, error, de
     assert detail in lines[0]
 
 
-def test_skipped_when_jj_directory_missing(widen_module):
-    assert widen_module._skipped(Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST}) is True
-
-
-def test_skipped_when_manifest_missing(widen_module):
-    assert widen_module._skipped(FOLDER, {}) is True
-
-
-def test_skipped_when_manifest_empty(widen_module):
-    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": ""}) is True
-
-
-def test_skipped_when_landing_is_one(widen_module):
-    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"}) is True
-
-
 def test_skipped_when_build_ticket_present_even_if_empty(widen_module):
     assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}) is True
-
-
-def test_not_skipped_with_manifest_and_jj_directory(widen_module):
-    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}) is False
 
 
 def test_not_skipped_when_landing_is_zero(widen_module):

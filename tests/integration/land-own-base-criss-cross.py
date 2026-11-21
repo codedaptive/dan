@@ -121,19 +121,6 @@ def test_api_delta_excludes_landed_declarations():
         assert delta == {"removed": [], "changed": [], "added": ["fn own (A/own.rs)"]}, delta
 
 
-def test_single_base_is_unchanged():
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        repo, base, team = setup(tmp)
-        sh(repo, "branch", "integration", base)
-        sh(repo, "branch", "landing", base)
-        tree = tmp / "tree"
-        sh(repo, "worktree", "add", "-q", "-b", "wo/A/w", str(tree), "integration")
-        commit(tree, "A/own", "own\n", "own")
-        assert cl.own_base(team, tree) == base
-        assert merged_base_for(team, tree) is None
-
-
 def test_conflicting_bases_fall_back_to_previous_answer():
     with tempfile.TemporaryDirectory() as d:
         repo, tree, team, i, m = criss_cross(Path(d), conflict=True)

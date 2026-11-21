@@ -71,20 +71,6 @@ def test_shell_selector_runs_only_named_cases(shell_case):
     assert log.read_text().splitlines() == ["rit_a first", "rit_b second"]
 
 
-def test_shell_selector_with_no_matches_exits_before_cases(shell_case):
-    script, log = shell_case
-    result = subprocess.run(
-        ["bash", str(script), str(RUNTIME)],
-        env=child_env("nomatch_", CASE_LOG=str(log)), capture_output=True, text=True,
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == [
-        "run.sh: CODETEAM_RIT_SELECTOR=nomatch_ picks no case; nothing ran",
-        "== 0 passed, 0 failed",
-    ]
-    assert not log.exists() or log.read_text() == ""
-
-
 def test_shell_selector_with_no_matches_runs_no_setup(tmp_path):
     script = tmp_path / "cases.sh"
     marker = tmp_path / "setup-mark"

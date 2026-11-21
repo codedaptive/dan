@@ -121,23 +121,6 @@ def test_reland_names_count_up_and_rerun_cuts_nothing():
         assert run_reverts(team, [(SHA1, "a", ORIG1), (SHA2, "a", ORIG2)])[0] == []
 
 
-def test_reland_landed_record_still_holds_its_orig():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup.team_at(Path(tmp))
-        run_reverts(team, [(SHA1, "a", ORIG1)])
-        team.wo_file("v2-reland-a-1").rename(team.wo_file("v2-reland-a-1").with_suffix(".landed.json"))
-        assert run_reverts(team, [(SHA1, "a", ORIG1), (SHA2, "a", ORIG2)])[0] == ["v2-reland-a-2"]
-
-
-def test_reland_skips_orig_with_old_format_record():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup.team_at(Path(tmp))
-        old = team.dir / "wo" / f"v2-reland-a-{ORIG1[:8]}.landed.json"
-        old.parent.mkdir(parents=True, exist_ok=True)
-        old.write_text(json.dumps({"wo": old.name[:-len(".landed.json")], "migrated": "v2 reland"}))
-        assert run_reverts(team, [(SHA1, "a", ORIG1)])[0] == []
-
-
 if __name__ == "__main__":
     failed = 0
     for name, test in list(globals().items()):

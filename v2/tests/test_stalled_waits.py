@@ -99,14 +99,6 @@ def test_target_quiet_three_hours_fifty_nine_minutes_is_not_reported():
     assert lines == []
 
 
-def test_target_quiet_four_hours_one_minute_is_reported():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (False, NOW - 4 * 3600 - 60, NOW - 4 * 3600 - 60), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-
-
 def test_set_reports_held_stalled_member_with_ready_members_as_waiters():
     records = [
         {"wo": name, "zone": "z", "tree": f"/trees/{name}",

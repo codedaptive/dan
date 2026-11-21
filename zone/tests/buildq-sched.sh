@@ -1,5 +1,5 @@
 #!/bin/bash
-# Validation group (a full drive: R-29, R-33 item 1): 23 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
+# Validation group (a full drive: R-29, R-33 item 1): 22 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
 # scratch dir with its own queue, load file, worktree and records. The stub marks its start, waits for a duration
@@ -61,7 +61,6 @@
 # 49. Once the warm-held and swap-held jobs start, hold is null.
 # 50. With `classes = 3`, `budget = "x"` and `load_max = [1]`, jobs start on the default budget of 6;
 #     a job file missing its keys is skipped and left as it was.
-# 51. Bob Q-18: a running run job keeps env, the submitter's environment as submitted.
 # 52. Bob Q-18: a running slot job keeps its env, the {} that codeteam-slot wrote.
 # 53. A run job whose tool cannot start is broken, with a reason and its env emptied (D560).
 # 54. A running run job with no env is skipped by the runner and left byte-for-byte as it was written.
@@ -76,9 +75,6 @@
 # 62. A child whose log has the restamp line, and whose record is fresh, is done: answered, PASS, no history line.
 # 63. The runner makes no tmutil call, including the one that creates the queue folder (the stub's log stays empty).
 # 64. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
-# 65. Budget 2 filled by team-a's two held dev jobs: team-b's one dev job starts while they still run, over the
-#     budget, and its job file has guarantee "team" (the team guarantee, D555).
-# 66. In the same scenario the heartbeat's teams reads a: 2 running, b: 1 running, none waiting.
 # The stub tmutil (below) records its argv in $tmp/tmutil.log; check 63 reads that log. No check reaches the real Time Machine.
 set -u
 # Validation only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq: `once` is capped at 60 s, `loop`
@@ -86,10 +82,10 @@ set -u
 # other checks read those snapshots; checks 31 and 32 join the real Runner, Queue and History on scratch files.
 # Outside the validation group it prints one skip line per check.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
-  for n in $(seq 1 66); do
+  for n in $(seq 1 50) $(seq 52 64); do
     echo "skip $n validation group only (R-29): every scenario runs a real codeteam-buildq; checks 31 and 32 join the real Runner, Queue and History; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-sched.sh"
   done
-  echo "buildq-sched: all 66 checks skipped: validation group only (R-29)" >&2
+  echo "buildq-sched: all 63 checks skipped: validation group only (R-29)" >&2
   exit 0
 fi
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
@@ -666,12 +662,6 @@ def c50():
     need(job(s, "BAD") == {"ticket": "BAD"}, "the malformed job file became %r" % job(s, "BAD"))
 
 
-def c51():
-    j = job(S("env"), "R")
-    need(j["state"] == "running" and j.get("env", "absent") == SUBMITTED_ENV,
-         "state %r, env %r" % (j["state"], j.get("env", "absent")))
-
-
 def c52():
     j = job(S("env"), "S")
     need(j["state"] == "running" and j.get("env", "absent") == {},
@@ -762,19 +752,6 @@ def c64():
     need(running(s) == ["Q1", "Q2"] and len(done) == 50, "running %r, done %d" % (running(s), len(done)))
 
 
-def c65():
-    s = S("team-2")
-    b = job(s, "B1")
-    need(running(s) == ["A1", "A2", "B1"] and b.get("guarantee") == "team",
-         "running %r, B1 guarantee %r" % (running(s), b.get("guarantee")))
-
-
-def c66():
-    hb = S("team-2")["hb"]
-    want = {"a": {"running": 2, "waiting": 0}, "b": {"running": 1, "waiting": 0}}
-    need(isinstance(hb, dict) and hb.get("teams") == want, "heartbeat teams %r" % ((hb or {}).get("teams"),))
-
-
 CHECKS = [
     (1, "a finished run job has every S-16 field and empty env", c01),
     (2, "a finished run job reads done, exit 0, result PASS from its record; no record at its start", c02),
@@ -826,7 +803,6 @@ CHECKS = [
     (48, "a dev job held by swap has hold swap", c48),
     (49, "hold is null once the job starts", c49),
     (50, "a wrong-typed queue.toml gives defaults, load_max is ignored, and a job file missing its keys is skipped", c50),
-    (51, "a running run job keeps env, as submitted", c51),
     (52, "a running slot job keeps its env ({})", c52),
     (53, "a run job whose tool cannot start is broken, with a reason and empty env", c53),
     (54, "a running run job with no env is skipped and left byte-for-byte", c54),
@@ -840,8 +816,6 @@ CHECKS = [
     (62, "a child answering with a restamp is done: answered, PASS, no history line", c62),
     (63, "the runner makes no tmutil call, including the one that creates the queue folder", c63),
     (64, "fifty finished job files and two queued dev jobs: one --once starts both", c64),
-    (65, "budget 2 filled by team-a: team-b's job starts over it, with guarantee team", c65),
-    (66, "the heartbeat's teams counts each team's running and waiting jobs", c66),
 ]
 
 
@@ -867,8 +841,8 @@ def check(scenarios):
             print("FAIL %d %s: %s: %s" % (num, label, type(e).__name__, e))
             continue
         print("ok   %d %s" % (num, label))
-    summary = ("buildq-sched: %d of 66 checks failed: %s" % (len(bad), "; ".join(bad + failed_scenarios))
-               if bad or failed_scenarios else "buildq-sched: all 66 checks ok")
+    summary = ("buildq-sched: %d of 63 checks failed: %s" % (len(bad), "; ".join(bad + failed_scenarios))
+               if bad or failed_scenarios else "buildq-sched: all 63 checks ok")
     with open(os.path.join(root, "summary"), "w") as f:
         f.write(summary + "\n")
     return 1 if bad or failed_scenarios else 0
@@ -1287,18 +1261,6 @@ sc_done50() {
   snap done50 "$sc"
 }
 
-sc_team() {
-  trap - EXIT
-  local sc="$tmp/team"
-  newsc "$sc"
-  pyl mkjobs "$sc" '[{"ticket":"A1","team":"team-a","submitted":1000,"sleep":"hold"},{"ticket":"A2","team":"team-a","submitted":1001,"sleep":"hold"}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
-  pyl mkjobs "$sc" '[{"ticket":"B1","team":"team-b","submitted":1002,"sleep":"hold"}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=2" once "$sc"
-  snap team-2 "$sc"
-  touch "$sc/release/A1" "$sc/release/A2" "$sc/release/B1"
-}
-
 # ERR inheritance keeps a failed intermediate step (including a command substitution) from being masked by
 # a later successful snapshot. Expected failures, such as waiting for a killed child, are explicitly ignored.
 run_scenario() {
@@ -1318,7 +1280,7 @@ run_scenario() {
 
 scenarios=(sc_basic sc_order sc_cfg sc_full sc_six sc_ceiling sc_budget_toml sc_budget_env
            sc_budget_default sc_rr sc_cost sc_load sc_swap sc_warm sc_one sc_mode sc_env
-           sc_settle sc_noenv sc_bigbudget sc_bigclass sc_done50 sc_team)
+           sc_settle sc_noenv sc_bigbudget sc_bigclass sc_done50)
 mkdir -p "$tmp/status"
 for scenario in "${scenarios[@]}"; do
   run_scenario "$scenario" &

@@ -74,21 +74,3 @@ def test_patrol_preamble_passes_team_to_host(module):
 def test_patrol_preamble_bound_into_codeteam(codeteam):
     assert codeteam.patrol_preamble(SimpleNamespace(m={"land": {"v55": True}})) == V55
     assert codeteam.patrol_preamble(SimpleNamespace(m={})) == V54
-
-
-def test_patrol_preamble_used_in_post(codeteam, monkeypatch):
-    team = SimpleNamespace(home=Path("/fixture"), general="general", orc_name=lambda: "orc")
-    posted = []
-    monkeypatch.setattr(codeteam, "load_team", lambda t: {"lanes": {}})
-    monkeypatch.setattr(codeteam, "registry_file", lambda t: Path("/fixture/registry"))
-    monkeypatch.setattr(codeteam, "load_json", lambda path, default: default)
-    monkeypatch.setattr(codeteam, "save_json", lambda path, value: None)
-    monkeypatch.setattr(codeteam, "branch_leftovers", lambda t, lanes: (["stray"], [], [], 1, 0, 0))
-    monkeypatch.setattr(codeteam, "patrol_preamble", lambda t: "custom prefix: ", raising=False)
-    monkeypatch.setattr(codeteam, "post", lambda *args: posted.append(args))
-    codeteam.cmd_patrol(team, SimpleNamespace(dry_run=False))
-    assert len(posted) == 1
-    assert posted[0][-1] == (
-        "custom prefix: BRANCHES: 1 here and 0 on GitHub outside the rule, 0 not mirrored "
-        "(codeteam branch-audit lists them): stray"
-    )

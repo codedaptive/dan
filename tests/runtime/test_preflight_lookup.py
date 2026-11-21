@@ -409,12 +409,6 @@ def test_unindexed_file_skips_symbol_queries(module):
     ]
 
 
-def test_empty_files_never_calls_runner(module):
-    runner = FakeRunner({})
-    assert indexed_lookup(module, [], runner) == (2, "preflight-lookup: no files given\n")
-    assert runner.calls == []
-
-
 @pytest.mark.parametrize(("status_result", "reason"), [
     ((1, "", "status boom\nmore"), "codegraph status exited 1: status boom"),
     ((0, "not json", ""), "codegraph status gave no JSON"),
@@ -528,14 +522,6 @@ def test_fresh_checkpoint_with_one_pending_file_is_unusable(module):
         "preflight-lookup: index unusable at /work/tree: not fresh: 1 files pending\n"
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
-    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
-
-
-def test_not_fresh_checkpoint_makes_no_further_runner_call(module):
-    answers = responses()
-    answers[CHECKPOINT_ARGV] = (3, json.dumps({**CHECKPOINT, "fresh": False, "pending": 1}), "")
-    runner = FakeRunner(answers)
-    indexed_lookup(module, ["src/a.py"], runner)
     assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
 
 

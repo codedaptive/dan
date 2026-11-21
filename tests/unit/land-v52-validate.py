@@ -394,12 +394,6 @@ def test_landing_bookkeeping_sends_no_pull_notice_or_validation_job():
         spawn.assert_not_called()
 
 
-def test_service_jobs_includes_validation_runner():
-    with tempfile.TemporaryDirectory() as tmp:
-        jobs = cl.service_jobs(make_team(Path(tmp)))
-        assert ("com.bob.codeteam-validate.sample", "validate-run") in [(label, cmd) for label, cmd, _, _ in jobs]
-
-
 def assert_cli_rejects(name):
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))

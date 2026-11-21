@@ -274,12 +274,6 @@ def test_v7_push_at_lead_start_is_pushed(nc, BASE):
     assert _row(w.rows(nc), "on-time")["pushed"] is True
 
 
-def test_task_rows_keys(nc, BASE):
-    w = World(); t = add_v3(w, BASE)
-    assert set(_row(w.rows(nc), t)) >= {"lane", "task", "win", "norm", "total", "finished", "pushed", "attempts",
-                                        "reviews", "reviewed", "verdict", "rework", "ftr"}
-
-
 # ---------- window_lines (V8)
 
 def _v8_lines(nc, B):

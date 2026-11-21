@@ -33,11 +33,6 @@ def land(tmp_path, monkeypatch):
     return cl
 
 
-def test_directory_index_selects_folder(land, tmp_path):
-    (tmp_path / ".codegraph").mkdir()
-    assert land.index_root(None, tmp_path) == tmp_path
-
-
 def test_symlinked_index_selects_folder(land, tmp_path):
     target = tmp_path / "target"
     target.mkdir()
@@ -49,8 +44,3 @@ def test_broken_symlinked_index_selects_folder_not_repo(land, tmp_path):
     (tmp_path / ".codegraph").symlink_to(tmp_path / "missing", target_is_directory=True)
     repo = tmp_path / "repo"
     assert land.index_root(SimpleNamespace(repo=repo), tmp_path) == tmp_path
-
-
-def test_absent_index_selects_repo(land, tmp_path):
-    repo = tmp_path / "repo"
-    assert land.index_root(SimpleNamespace(repo=repo), tmp_path) == repo

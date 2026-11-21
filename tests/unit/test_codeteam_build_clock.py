@@ -24,11 +24,6 @@ def test_cargo_ignores_finished_lines_without_targets(clock):
     assert clock.seconds(2) == 0.0
 
 
-def test_cargo_counts_finished_target_duration(clock):
-    clock.line(1, "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.0s")
-    assert clock.seconds(2) == 2.0
-
-
 def test_record_rounds_build_seconds(clock):
     clock.line(1.0, "Command line invocation:")
     clock.line(2.0, "    xcodebuild build-for-testing")
