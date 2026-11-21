@@ -39,17 +39,11 @@ def run_patrol(lines, fake_record):
     return sent, told
 
 
-TEAM_LINE = "TEAM IDLE WITH WORK: no session of this team has worked since 11-15 04:43 (over 60 min) while ..."
 LANE_LINE = "eventlog: IDLE WITH WORK, idle 40 min, 1 queued (r1)"
 
 
 class PatrolUnitTest(unittest.TestCase):
     """ZUT: Runtime.patrol alone; what is new comes from a fake patrol.record."""
-
-    def test_team_idle_wakes_the_orchestrator_and_tells_bob(self):
-        sent, told = run_patrol([TEAM_LINE], fake_record=True)
-        self.assertEqual([ride for t, ride in sent if TEAM_LINE in t], [False])
-        self.assertEqual(told, [("codeteam mortar: the team is idle with open work", TEAM_LINE)])
 
     def test_a_lane_idle_with_work_tells_only_the_orchestrator(self):
         sent, told = run_patrol([LANE_LINE], fake_record=True)

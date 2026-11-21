@@ -25,57 +25,26 @@ class CliStatusTests(unittest.TestCase):
         self.store.db.close()
         self.d.cleanup()
 
-    def test_status_heartbeat_empty_is_absent(self):
+    def test_status_heartbeat_invalid_is_absent(self):
         import contextlib
         import io
         from codeteam2.cli import cmd_status
-        (self.team.dir / "heartbeat").write_text("")
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            try:
-                cmd_status(self.team, self.rt, SimpleNamespace())
-            except (ValueError, OSError) as e:
-                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
-        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
-
-    def test_status_heartbeat_whitespace_is_absent(self):
-        import contextlib
-        import io
-        from codeteam2.cli import cmd_status
-        (self.team.dir / "heartbeat").write_text(" \t\n")
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            try:
-                cmd_status(self.team, self.rt, SimpleNamespace())
-            except (ValueError, OSError) as e:
-                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
-        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
-
-    def test_status_heartbeat_garbage_is_absent(self):
-        import contextlib
-        import io
-        from codeteam2.cli import cmd_status
-        (self.team.dir / "heartbeat").write_text("12ab\n")
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            try:
-                cmd_status(self.team, self.rt, SimpleNamespace())
-            except (ValueError, OSError) as e:
-                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
-        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
-
-    def test_status_heartbeat_unreadable_is_absent(self):
-        import contextlib
-        import io
-        from codeteam2.cli import cmd_status
-        (self.team.dir / "heartbeat").mkdir()
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            try:
-                cmd_status(self.team, self.rt, SimpleNamespace())
-            except (ValueError, OSError) as e:
-                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
-        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
+        heartbeat = self.team.dir / "heartbeat"
+        for name, content in (("empty", ""), ("whitespace", " \t\n"),
+                              ("garbage", "12ab\n"), ("unreadable", None)):
+            with self.subTest(name=name):
+                if content is None:
+                    heartbeat.unlink(missing_ok=True)
+                    heartbeat.mkdir()
+                else:
+                    heartbeat.write_text(content)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    try:
+                        cmd_status(self.team, self.rt, SimpleNamespace())
+                    except (ValueError, OSError) as e:
+                        self.fail(f"cmd_status raised {type(e).__name__}: {e}")
+                self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
 
     def test_status_heartbeat_valid_is_shown(self):
         import contextlib
