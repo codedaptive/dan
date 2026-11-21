@@ -1,17 +1,15 @@
 """Runtime.tick's starts (work order start-agent-check): one start at a time until its first turn shows or
 START_STAGGER_S passes; a start resumes per start_resumes; check_agents runs once per tick while the team is up.
-Unit tests: the real tick over test_v2's in-memory fakes (team, herdr, store), a settable clock, and Runtime.start
+Unit tests: the real tick over shared in-memory fakes (team, herdr, store), a settable clock, and Runtime.start
 replaced by a recorder (cli up's direct start is not under test here)."""
-import sys
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pytest
+
 from codeteam2 import scheduler  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
-from test_v2 import FakeHerdr, FakePath, FakeStore, FakeTeam  # noqa: E402
+from conftest import FakeHerdr, FakePath, FakeStore, FakeTeam  # noqa: E402
 
 T0 = 2_000_000_000.0
 
@@ -19,7 +17,7 @@ T0 = 2_000_000_000.0
 class TickStartTests(unittest.TestCase):
     def setUp(self):
         self.clock = T0
-        for target, name in ((scheduler, "ts"), (scheduler.time, "monotonic")):
+        for target, name in ((scheduler, "ts"), (scheduler.runtime_observe.time, "monotonic")):
             p = patch.object(target, name, lambda: self.clock)
             p.start()
             self.addCleanup(p.stop)
@@ -46,45 +44,11 @@ class TickStartTests(unittest.TestCase):
         for k in keys if mail else ():
             self.store.add("general", "Orc", "REQUEST", f"Coord-{k}", k, f"for {k}")
 
-    # ---------------------------------------------------------------- the stagger
-    def test_the_second_start_waits_for_the_first_turn(self):
-        self.make(["a", "b"])
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False)])
-        self.clock = T0 + 5
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False)])
-        self.herdr.status["a"] = "working"                  # a's first turn shows
-        self.clock = T0 + 10
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False), ("b", False)])
-
-    def test_the_second_start_waits_at_most_the_stagger(self):
-        self.make(["a", "b"])
-        self.rt.tick()
-        self.clock = T0 + 29
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False)])
-        self.clock = T0 + 30
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False), ("b", False)])
-
-    # ---------------------------------------------------------------- resume
-    def test_a_start_asked_to_resume_by_the_agent_check_resumes(self):
-        self.make(["a"], state={"a": {"sid": "s-old", "agents_resume": True}})
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", True)])
-
-    def test_the_team_s_resume_setting_resumes(self):
-        self.make(["a"], state={"a": {"sid": "s-old"}}, cfg={"resume": True})
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", True)])
-
     # ---------------------------------------------------------------- the agent check
     def test_the_agent_check_runs_once_per_tick(self):
         self.make(["a", "b"], mail=False)
         self.herdr.status.update({"a": "idle", "b": "working"})
-        with patch.object(scheduler, "check_agents") as check:
+        with patch.object(scheduler.runtime_tick, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 1)
         rt, sessions, status, st, now, held = check.call_args.args
@@ -99,9 +63,49 @@ class TickStartTests(unittest.TestCase):
         self.make(["a"], mail=False)
         self.herdr.status["a"] = "idle"
         self.team.halted = lambda: True
-        with patch.object(scheduler, "check_agents") as check:
+        with patch.object(scheduler.runtime_tick, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 0)
+
+
+@pytest.fixture
+def tick_case():
+    case = TickStartTests("runTest")
+    case.setUp()
+    try:
+        yield case
+    finally:
+        case.doCleanups()
+
+
+@pytest.mark.parametrize("middle, end, working", [
+    pytest.param(5, 10, True, id="first-turn"),
+    pytest.param(29, 30, False, id="stagger-bound"),
+])
+def test_tick_staggers_starts(tick_case, middle, end, working):
+    case = tick_case
+    case.make(["a", "b"])
+    case.rt.tick()
+    if working:
+        assert case.starts == [("a", False)]
+    case.clock = T0 + middle
+    case.rt.tick()
+    assert case.starts == [("a", False)]
+    if working:
+        case.herdr.status["a"] = "working"
+    case.clock = T0 + end
+    case.rt.tick()
+    assert case.starts == [("a", False), ("b", False)]
+
+
+@pytest.mark.parametrize("state, cfg", [
+    pytest.param({"a": {"sid": "s-old", "agents_resume": True}}, None, id="agents"),
+    pytest.param({"a": {"sid": "s-old"}}, {"resume": True}, id="team"),
+])
+def test_tick_resumes(tick_case, state, cfg):
+    tick_case.make(["a"], state=state, cfg=cfg)
+    tick_case.rt.tick()
+    assert tick_case.starts == [("a", True)]
 
 
 if __name__ == "__main__":

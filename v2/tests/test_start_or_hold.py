@@ -1,7 +1,7 @@
 """start_or_hold (work order start-agent-check): a planned start is made, resuming per start_resumes, unless another
 session's start holds it. Unit tests: a fake runtime records starts and logs."""
 import sys
-import unittest
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,40 +28,23 @@ def session(key):
     return SimpleNamespace(key=key, display=f"Coord-{key}")
 
 
-class StartOrHoldTests(unittest.TestCase):
-    def test_nothing_holding_starts_fresh(self):
-        rt = FakeRuntime()
-        self.assertIs(start_or_hold(rt, session("b"), {"b": {"sid": "s-old"}}, NOW), True)
-        self.assertEqual(rt.starts, [("b", False)])
-
-    def test_a_start_asked_to_resume_resumes(self):
-        rt = FakeRuntime()
-        start_or_hold(rt, session("b"), {"b": {"sid": "s-old", "agents_resume": True}}, NOW)
-        self.assertEqual(rt.starts, [("b", True)])
-
-    def test_the_team_s_resume_setting_resumes(self):
-        rt = FakeRuntime(cfg={"resume": True})
-        start_or_hold(rt, session("b"), {"b": {"sid": "s-old"}}, NOW)
-        self.assertEqual(rt.starts, [("b", True)])
-
-    def test_a_refused_start_is_not_a_start(self):
-        rt = FakeRuntime(result=False)
-        self.assertIs(start_or_hold(rt, session("b"), {}, NOW), False)
-        self.assertEqual(rt.starts, [("b", False)])
-
-    def test_held_starts_nothing_and_names_the_holder(self):
-        rt = FakeRuntime()
-        st = {"a": {"starting_at": NOW - 12, "first_turn_seen": False}}
-        self.assertIs(start_or_hold(rt, session("b"), st, NOW), False)
-        self.assertEqual(rt.starts, [])
-        self.assertEqual(rt.logs, ["start Coord-b held: a started 12s ago and has not shown its first turn"])
-
-    def test_a_start_earlier_in_the_same_tick_shows_as_zero_seconds_ago(self):
-        rt = FakeRuntime()
-        st = {"a": {"starting_at": NOW + 3}}
-        self.assertIs(start_or_hold(rt, session("b"), st, NOW), False)
-        self.assertEqual(rt.logs, ["start Coord-b held: a started 0s ago and has not shown its first turn"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("cfg, result, st, expected_result, starts, logs", [
+    pytest.param({}, True, {"b": {"sid": "s-old"}}, True, [("b", False)], None, id="fresh"),
+    pytest.param({}, True, {"b": {"sid": "s-old", "agents_resume": True}}, None, [("b", True)], None,
+                 id="agents-resume"),
+    pytest.param({"resume": True}, True, {"b": {"sid": "s-old"}}, None, [("b", True)], None, id="team-resume"),
+    pytest.param({}, False, {}, False, [("b", False)], None, id="refused"),
+    pytest.param({}, True, {"a": {"starting_at": NOW - 12, "first_turn_seen": False}}, False, [],
+                 ["start Coord-b held: a started 12s ago and has not shown its first turn"], id="held"),
+    pytest.param({}, True, {"a": {"starting_at": NOW + 3}}, False, None,
+                 ["start Coord-b held: a started 0s ago and has not shown its first turn"], id="same-tick"),
+])
+def test_start_or_hold(cfg, result, st, expected_result, starts, logs):
+    rt = FakeRuntime(cfg=cfg, result=result)
+    actual = start_or_hold(rt, session("b"), st, NOW)
+    if expected_result is not None:
+        assert actual is expected_result
+    if starts is not None:
+        assert rt.starts == starts
+    if logs is not None:
+        assert rt.logs == logs

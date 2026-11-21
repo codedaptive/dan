@@ -1,7 +1,7 @@
 """clear_wake (work order staff-agent-resume): a cancelled resume's wake is cleared in the state file, a later wake
 is kept. Unit tests: a fake team whose state is a dict and whose lock records that it was held."""
 import sys
-import unittest
+import pytest
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -33,33 +33,25 @@ class FakeTeam:
         self.disk = st
 
 
-class ClearWakeTests(unittest.TestCase):
-    def test_every_case(self):
-        cases = [
-            ("the cancelled wake", {"a": {"wake_requested": 1030.0, "sid": "s"}}, 1030.0, None, 1),
-            ("an earlier wake", {"a": {"wake_requested": 1000.0}}, 1030.0, None, 1),
-            ("a later wake (launch since the load)", {"a": {"wake_requested": 1500.0}}, 1030.0, 1500.0, 0),
-            ("no wake", {"a": {"wake_requested": None}}, 1030.0, None, 0),
-            ("no wake field", {"a": {}}, 1030.0, None, 0),
-        ]
-        for why, disk, upto, want, writes in cases:
-            with self.subTest(why):
-                team = FakeTeam(disk)
-                clear_wake(team, "a", upto)
-                self.assertEqual(team.disk["a"].get("wake_requested"), want)
-                self.assertEqual(len(team.writes), writes)
-
-    def test_other_sessions_and_fields_are_kept(self):
-        team = FakeTeam({"a": {"wake_requested": 1030.0, "sid": "s"}, "b": {"wake_requested": 1010.0}})
-        clear_wake(team, "a", 1030.0)
-        self.assertEqual(team.disk, {"a": {"wake_requested": None, "sid": "s"}, "b": {"wake_requested": 1010.0}})
-
-    def test_no_record_for_the_session(self):
-        team = FakeTeam({"b": {"wake_requested": 1010.0}})
-        clear_wake(team, "a", 1030.0)
-        self.assertEqual(team.disk, {"b": {"wake_requested": 1010.0}})
-        self.assertEqual(team.writes, [])
-
-
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("disk, upto, want, write_count, expected_disk, empty_writes", [
+    pytest.param({"a": {"wake_requested": 1030.0, "sid": "s"}}, 1030.0, None, 1, None, False, id="cancelled"),
+    pytest.param({"a": {"wake_requested": 1000.0}}, 1030.0, None, 1, None, False, id="earlier"),
+    pytest.param({"a": {"wake_requested": 1500.0}}, 1030.0, 1500.0, 0, None, False, id="later"),
+    pytest.param({"a": {"wake_requested": None}}, 1030.0, None, 0, None, False, id="no-wake"),
+    pytest.param({"a": {}}, 1030.0, None, 0, None, False, id="no-field"),
+    pytest.param({"a": {"wake_requested": 1030.0, "sid": "s"}, "b": {"wake_requested": 1010.0}},
+                 1030.0, None, None, {"a": {"wake_requested": None, "sid": "s"},
+                                      "b": {"wake_requested": 1010.0}}, False, id="other-fields"),
+    pytest.param({"b": {"wake_requested": 1010.0}}, 1030.0, None, None,
+                 {"b": {"wake_requested": 1010.0}}, True, id="no-record"),
+])
+def test_clear_wake(disk, upto, want, write_count, expected_disk, empty_writes):
+    team = FakeTeam(disk)
+    clear_wake(team, "a", upto)
+    if write_count is not None:
+        assert team.disk["a"].get("wake_requested") == want
+        assert len(team.writes) == write_count
+    if expected_disk is not None:
+        assert team.disk == expected_disk
+    if empty_writes:
+        assert team.writes == []

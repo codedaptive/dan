@@ -4,6 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.scheduler import Runtime  # noqa: E402
 
@@ -31,24 +33,17 @@ def confirm(reason):
     return herdr.keys, st["a"], logs
 
 
-def test_sleep_cancels_exit_and_holds_background_work():
-    keys, rec, logs = confirm("sleep")
-    assert keys == ["esc"]
-    assert rec["stopping_at"] is None
-    assert rec["bg_until"] == NOW + 600
-    assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
-
-
-def test_agents_resume_cancels_exit_and_holds_background_work():
-    # The missing-agent check's resume never ends background work (work order start-agent-check).
-    keys, rec, logs = confirm("agents")
-    assert keys == ["esc"]
-    assert rec["stopping_at"] is None
-    assert rec["bg_until"] == NOW + 600
-    assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
-
-
-def test_asked_exit_stops_background_work():
-    keys, _, logs = confirm("asked")
-    assert keys == ["enter"]
-    assert logs == ["confirm exit Coord-a: background work stopped"]
+@pytest.mark.parametrize("reason, expected_keys, check_hold, expected_logs", [
+    pytest.param("sleep", ["esc"], True,
+                 ["exit Coord-a cancelled: background work is running; left alone for 10 min"], id="sleep"),
+    pytest.param("agents", ["esc"], True,
+                 ["exit Coord-a cancelled: background work is running; left alone for 10 min"], id="agents"),
+    pytest.param("asked", ["enter"], False, ["confirm exit Coord-a: background work stopped"], id="asked"),
+])
+def test_confirm_exit(reason, expected_keys, check_hold, expected_logs):
+    keys, rec, logs = confirm(reason)
+    assert logs == expected_logs
+    assert keys == expected_keys
+    if check_hold:
+        assert rec["stopping_at"] is None
+        assert rec["bg_until"] == NOW + 600

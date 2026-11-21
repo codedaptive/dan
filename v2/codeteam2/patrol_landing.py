@@ -5,7 +5,7 @@ from typing import Protocol
 
 
 class _Team(Protocol):
-    """What this function reads of v1's Team (bin/codeteam, loaded at runtime by team.py, so not importable)."""
+    """What this function reads of v1's Team (bin/codeteam, loaded at runtime by team/load_v1.py, so not importable)."""
 
     @property
     def root(self) -> Path: ...

@@ -2,6 +2,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from status_counts.lead_traffic import _notification, _rework
 from status_counts.lead_traffic import lead_traffic
@@ -41,8 +43,7 @@ START = datetime(2026, 11, 18, 16, tzinfo=timezone.utc)
 END = datetime(2026, 11, 18, 17, tzinfo=timezone.utc)
 
 
-def test_briefs_are_distinct_lead_launches_from_assistant_records_in_window():
-    records = [
+BRIEFS_RECORDS = [
         {"type": "api-request-blob", "timestamp": "2026-11-18T16:00:00Z", "message": {"content": [{"type": "tool_use", "name": "Agent", "id": "a", "input": {"subagent_type": "request-lead"}}]}},
         {"type": "assistant", "timestamp": "2026-11-18T16:00:00Z", "message": {"content": [{"type": "tool_use", "name": "Agent", "id": "a", "input": {"subagent_type": "request-lead"}}]}},
         {"type": "assistant", "timestamp": "2026-11-18T16:01:00Z", "message": {"content": [{"type": "tool_use", "name": "Agent", "id": "a", "input": {"subagent_type": "request-lead"}}, {"type": "tool_use", "name": "Task", "id": "b", "input": {"subagent_type": "request-lead"}}, {"type": "tool_use", "name": "Agent", "id": "other", "input": {"subagent_type": "coder"}}]}},
@@ -52,22 +53,18 @@ def test_briefs_are_distinct_lead_launches_from_assistant_records_in_window():
         {"type": "queue-operation", "timestamp": "2026-11-18T16:03:00Z", "message": {"content": [{"type": "tool_use", "name": "Task", "id": "queued", "input": {"subagent_type": "request-lead"}}]}},
         {},
     ]
-    assert lead_traffic(records, START, END, set()) == {"briefs": 2, "handbacks": 0, "rework": 0}
 
 
-def test_async_launch_is_not_handback_but_foreground_result_is():
-    records = [
+ASYNC_RECORDS = [
         {"type": "assistant", "timestamp": "2026-11-18T15:59:00Z", "message": {"content": [{"type": "tool_use", "id": "async", "name": "Agent", "input": {"subagent_type": "request-lead"}}, {"type": "tool_use", "id": "foreground", "name": "Task", "input": {"subagent_type": "request-lead"}}, {"type": "tool_use", "id": "text-async", "name": "Agent", "input": {"subagent_type": "request-lead"}}]}},
         {"type": "user", "timestamp": "2026-11-18T16:01:00Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "async", "content": "Async agent launched"}]}, "toolUseResult": {"status": "async_launched", "agentId": "lead-seen"}},
         {"type": "user", "timestamp": "2026-11-18T16:02:00Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "text-async", "content": "Async agent launched: agent xyz"}]}},
         {"type": "user", "timestamp": "2026-11-18T16:03:00Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "foreground", "content": "work complete"}]}},
         {"type": "user", "timestamp": "2026-11-18T16:04:00Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "unrelated", "content": "done"}]}},
     ]
-    assert lead_traffic(records, START, END, set()) == {"briefs": 0, "handbacks": 1, "rework": 0}
 
 
-def test_notifications_count_only_user_leads_once_and_recognize_prior_launches():
-    records = [
+NOTIFICATION_RECORDS = [
         {"type": "assistant", "timestamp": "2026-11-18T15:50:00Z", "message": {"content": [{"type": "tool_use", "id": "launch", "name": "Agent", "input": {"subagent_type": "request-lead"}}]}},
         {"type": "user", "timestamp": "2026-11-18T15:51:00Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "launch", "content": "Async agent launched"}]}, "toolUseResult": {"status": "async_launched", "agentId": "seen"}},
         {"type": "api-request-shape", "uuid": "n1", "timestamp": "2026-11-18T16:00:00Z", "origin": {"kind": "task-notification"}, "message": {"content": "<task-notification><task-id>seen</task-id><status>completed</status></task-notification>"}},
@@ -79,11 +76,9 @@ def test_notifications_count_only_user_leads_once_and_recognize_prior_launches()
         {"type": "queue-operation", "uuid": "n5", "timestamp": "2026-11-18T16:04:00Z", "message": {"content": "<task-notification><task-id>known</task-id></task-notification>"}},
         {"type": "user", "uuid": "end", "timestamp": "2026-11-18T17:00:00Z", "message": {"content": "<task-notification><task-id>known</task-id></task-notification>"}},
     ]
-    assert lead_traffic(records, START, END, {"known"}) == {"briefs": 0, "handbacks": 2, "rework": 0}
 
 
-def test_rework_counts_distinct_messages_to_known_or_seen_leads_only():
-    records = [
+REWORK_RECORDS = [
         {"type": "assistant", "timestamp": "2026-11-18T15:50:00Z", "message": {"content": [{"type": "tool_use", "name": "Agent", "id": "launch", "input": {"subagent_type": "request-lead"}}]}},
         {"type": "user", "timestamp": "2026-11-18T15:51:00Z", "toolUseResult": {"status": "async_launched", "agentId": "seen"}, "message": {"content": [{"type": "tool_result", "tool_use_id": "launch", "content": "Async agent launched"}]}},
         {"type": "api-request-blob", "timestamp": "2026-11-18T16:00:00Z", "message": {"content": [{"type": "tool_use", "id": "r1", "name": "SendMessage", "input": {"to": "known", "summary": "fix", "message": "Please fix"}}]}},
@@ -93,4 +88,13 @@ def test_rework_counts_distinct_messages_to_known_or_seen_leads_only():
         {"type": "queue-operation", "timestamp": "2026-11-18T16:02:00Z", "message": {"content": [{"type": "tool_use", "id": "r5", "name": "SendMessage", "input": {"to": "known"}}]}},
         {"type": "assistant", "timestamp": "2026-11-18T17:00:00Z", "message": {"content": [{"type": "tool_use", "id": "r6", "name": "SendMessage", "input": {"to": "known"}}]}},
     ]
-    assert lead_traffic(records, START, END, {"known"}) == {"briefs": 0, "handbacks": 0, "rework": 2}
+
+
+@pytest.mark.parametrize("records, leads, expected", [
+    pytest.param(BRIEFS_RECORDS, set(), {"briefs": 2, "handbacks": 0, "rework": 0}, id="briefs"),
+    pytest.param(ASYNC_RECORDS, set(), {"briefs": 0, "handbacks": 1, "rework": 0}, id="async"),
+    pytest.param(NOTIFICATION_RECORDS, {"known"}, {"briefs": 0, "handbacks": 2, "rework": 0}, id="notifications"),
+    pytest.param(REWORK_RECORDS, {"known"}, {"briefs": 0, "handbacks": 0, "rework": 2}, id="rework"),
+])
+def test_lead_traffic(records, leads, expected):
+    assert lead_traffic(records, START, END, leads) == expected

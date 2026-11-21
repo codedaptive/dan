@@ -10,6 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
@@ -150,12 +152,12 @@ class StalledTest(unittest.TestCase):
         rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
         rt.log = lambda *a: None
         rt.herdr = SimpleNamespace(notify=lambda *a: None)
-        real = scheduler.patrol_mod.findings
-        scheduler.patrol_mod.findings = lambda *a: ["eventlog: STALLED WORK ORDER rework, ...", "BRANCHES: 1 here"]
+        real = scheduler.runtime_patrol.patrol_mod.findings
+        scheduler.runtime_patrol.patrol_mod.findings = lambda *a: ["eventlog: STALLED WORK ORDER rework, ...", "BRANCHES: 1 here"]
         try:
             rt.patrol({}, {}, self.now)
         finally:
-            scheduler.patrol_mod.findings = real
+            scheduler.runtime_patrol.patrol_mod.findings = real
         self.assertEqual(len(sent), 2)
         woke = [t for t, ride in sent if not ride]
         self.assertEqual(len(woke), 1)
@@ -261,17 +263,22 @@ class PatrolHeldStalledTest(unittest.TestCase):
                                                           held=frozenset({"eventlog"})), [])
 
 
+@pytest.mark.parametrize("listing, expected", [
+    pytest.param(f"{PY} {LAND} {MOOT} land agent-a1\n", {"agent-a1"}, id="python"),
+    pytest.param(f"{PY} {LAND} {MOOT} land agent-a1 --with agent-a2 --with=agent-a3 --fixes agent-a9#1\n",
+                 {"agent-a1", "agent-a2", "agent-a3", "agent-a9#1"}, id="set"),
+    pytest.param(f"{LAND} {MOOT} land agent-a1\n", {"agent-a1"}, id="direct"),
+    pytest.param("", set(), id="empty"),
+])
+def test_landing_work_order_names(listing, expected):
+    assert patrol.landing_work_orders(listing, MOOT) == expected
+
+
 class LandingWorkOrdersTest(unittest.TestCase):
     """Which work orders a live `codeteam-land <manifest> land` names, read from a process listing (Orc-Moot #4070)."""
 
     def names(self, *lines, manifest=MOOT):
         return patrol.landing_work_orders("\n".join(lines) + "\n", manifest)
-
-    def test_a_lone_land_and_every_member_of_a_set(self):
-        self.assertEqual(self.names(f"{PY} {LAND} {MOOT} land agent-a1"), {"agent-a1"})
-        self.assertEqual(self.names(f"{PY} {LAND} {MOOT} land agent-a1 --with agent-a2 --with=agent-a3 --fixes agent-a9#1"),
-                         {"agent-a1", "agent-a2", "agent-a3", "agent-a9#1"})
-        self.assertEqual(self.names(f"{LAND} {MOOT} land agent-a1"), {"agent-a1"})
 
     def test_another_team_another_command_or_no_land_names_nothing(self):
         self.assertEqual(self.names(f"{PY} {LAND} /Users/bob/devlop/codeteam/teams/tessera.toml land agent-a1"), set())
@@ -283,10 +290,6 @@ class LandingWorkOrdersTest(unittest.TestCase):
         self.assertEqual(self.names(f"/bin/zsh -c source x.sh && {LAND} {MOOT} land agent-a1",
                                     f"/Users/bob/.local/bin/claude --agent zone-coordinator run {LAND} {MOOT} land agent-a2"),
                          set())
-
-    def test_an_empty_listing_names_nothing(self):
-        self.assertEqual(patrol.landing_work_orders("", MOOT), set())
-
 
 if __name__ == "__main__":
     unittest.main()
