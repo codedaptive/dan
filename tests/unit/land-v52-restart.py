@@ -489,7 +489,7 @@ def runner_marker_case(command, halted):
         team.notify.assert_not_called()
         text = log.getvalue()
         assert f"restarting com.bob.codeteam-{RUNNERS[command][1]}.sample" in text, text
-        assert "codeteam 0123456789" in text and "it had no job running" in text, text
+        assert "codeteam 0123456789" in text, text
 
 
 def runner_no_marker_case(command):

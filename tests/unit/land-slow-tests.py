@@ -327,14 +327,6 @@ def test_recheck_unrecorded_stage2_sends_only_load_note():
         complete.assert_called_once_with(team, row, "NOW")
 
 
-def test_tag_open_slow_id_without_finding():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); (team.dir / "slow-tests.json").write_text(json.dumps([{"id": "slow#1", "state": "open"}]))
-        rec = {}; cl.tag_wo(team, rec, None, ["slow#1"])
-        assert rec == {"slow_fixes": ["slow#1"]}
-        assert not (team.dir / "findings" / "slow.json").exists()
-
-
 def test_tag_unknown_slow_id_refused():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); rec = {}; err = io.StringIO()

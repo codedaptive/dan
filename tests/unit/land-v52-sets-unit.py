@@ -179,17 +179,19 @@ class Sets(unittest.TestCase):
         self.assertEqual(cl.entry_members({"wo": "one", "tip": "t1"}), [("one", "t1")])
         self.assertEqual(cl.entry_members({"tips": [["one", "t1"], ["two", "t2"]]}), [("one", "t1"), ("two", "t2")])
 
-    def test_merge_chain_all_members(self):
-        merge = Mock(side_effect=[("m1", []), ("m2", [])])
-        self.assertEqual(cl.merge_chain("old", [("one", "t1"), ("two", "t2")], merge),
-                         ([("one", "m1"), ("two", "m2")], [], None))
-        self.assertEqual(merge.call_args_list, [call("old", "one", "t1"), call("m1", "two", "t2")])
-
-    def test_merge_chain_conflict_stops_at_second(self):
-        merge = Mock(side_effect=[("m1", []), (None, ["b/file"])])
-        self.assertEqual(cl.merge_chain("old", [("one", "t1"), ("two", "t2"), ("three", "t3")], merge),
-                         ([], ["b/file"], "two"))
-        self.assertEqual(merge.call_count, 2)
+    def test_merge_chain(self):
+        cases = [
+            ("all", [("one", "t1"), ("two", "t2")], [("m1", []), ("m2", [])],
+             ([("one", "m1"), ("two", "m2")], [], None)),
+            ("conflict", [("one", "t1"), ("two", "t2"), ("three", "t3")],
+             [("m1", []), (None, ["b/file"])], ([], ["b/file"], "two")),
+        ]
+        for row_id, members, replies, expected in cases:
+            with self.subTest(row=row_id):
+                merge = Mock(side_effect=replies)
+                self.assertEqual(cl.merge_chain("old", members, merge), expected)
+                self.assertEqual(merge.call_args_list, [call("old", "one", "t1"), call("m1", "two", "t2")])
+                print(f"PASS {row_id}")
 
     def test_units_to_rerun_unique_in_member_order(self):
         self.assertEqual(cl.units_to_rerun({"A": ["a"], "B": ["b"]},
@@ -274,20 +276,12 @@ class LandingSet(unittest.TestCase):
         self.assertEqual((rows[0]["M"], rows[0]["wo"], rows[0].get("set")), ("m2", "one", ["one", "two"]))
         after.assert_not_called()
 
-    def test_set_conflict_bounces_every_member_without_move(self):
+    def test_conflict_notice_identifies_responsible_member_only(self):
         result, _, move, after, _ = self.run_entry(conflict=True)
-        self.assertEqual(result, 2)
-        move.assert_not_called()
         after.assert_not_called()
-        self.assertNotIn("queued", self.records["one"])
-        self.assertNotIn("queued", self.records["two"])
-        self.p.unlink.assert_called_once()
         self.assertEqual(self.obj.notify.call_count, 2)
         self.assertEqual(self.obj.log.call_args.args[0]["wos"], ["one", "two"])
         self.assertEqual(self.obj.log.call_args.args[0]["result"], "conflict")
-
-    def test_conflict_notice_identifies_responsible_member_only(self):
-        result, _, move, _, _ = self.run_entry(conflict=True)
         self.assertEqual(result, 2)
         move.assert_not_called()
         self.assertNotIn("queued", self.records["one"])

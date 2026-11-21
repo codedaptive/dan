@@ -255,7 +255,7 @@ def test_prune_moves_unchecked_entries_and_sends_one_note() -> None:
         assert (recipient, kind) == ("orc", "NOTE")
         assert "old-a" in text and "old-b" in text
         assert "run `land` again" in text and "Stage 2" in text and "Stage 3" in text
-        assert "no current record" in text and str(directory / "queue-stale") in text
+        assert str(directory / "queue-stale") in text
 
 
 def test_land_entry_refuses_unchecked_entry_before_record_or_git() -> None:

@@ -38,15 +38,11 @@ def test_v55_zones(zones, expected):
 @pytest.mark.parametrize("settings, zone, expected", [
     pytest.param({}, "orc", "orc", id="orc-default"),
     pytest.param({"orchestrator": "Orc-Custom"}, "orc", "Orc-Custom", id="orc-configured"),
+    pytest.param({"orchestrator": "Orc-Custom"}, "app", "Coord-app", id="app"),
 ])
 def test_zone_coordinator_orc(settings, zone, expected):
     team = SimpleNamespace(c=lambda key, default: settings.get(key, default))
     assert cl.zone_coordinator(team, zone) == expected
-
-
-def test_zone_coordinator_app():
-    team = SimpleNamespace(c=lambda key, default: "Orc-Custom")
-    assert cl.zone_coordinator(team, "app") == "Coord-app"
 
 
 @pytest.mark.parametrize("records, members, offender", [

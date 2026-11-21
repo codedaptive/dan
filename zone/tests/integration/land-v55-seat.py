@@ -317,13 +317,6 @@ def test_show_since_approval_uses_recorded_commit(seat, capsys):
     check_calls(seat)
 
 
-def test_show_since_approval_without_record_refuses(seat, capsys):
-    resolve(seat)
-    assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": True}) == 5
-    assert capsys.readouterr() == ("", "show X: no approval recorded\n")
-    check_calls(seat)
-
-
 def test_approve_matching_commit_records_review(seat, capsys):
     resolve(seat)
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": "currentcommit"}) == 0

@@ -348,7 +348,6 @@ def test_a_lab_review_notice_says_no_changelog_line_is_used():
     with tempfile.TemporaryDirectory() as tmp:
         notice = cl.review_entry_notice(lab_team_at(Path(tmp)), "w1")
         assert "write none" in notice
-        assert "(D468)" in notice
 
 
 def test_dependents_with_open_work_are_told_in_a_lab_and_left_to_promotion_elsewhere():

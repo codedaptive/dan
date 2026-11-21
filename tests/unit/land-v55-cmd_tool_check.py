@@ -204,36 +204,26 @@ def test_exit_six_without_uncovered_rules_cannot_run(setup, capsys, report):
     setup.recorder.assert_not_called()
 
 
-def test_exit_one_null_line_prints_without_colon(setup, capsys):
-    report = '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"q1","what":"bad","kind":"quality"}]}'
-    setup.tm.return_value = SimpleNamespace(returncode=1, stdout=report, stderr="")
-    assert invoke(setup) == 1
-    assert capsys.readouterr().out.splitlines() == [
+@pytest.mark.parametrize("code, report, exit_code, lines", [
+    pytest.param(1, '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"q1","what":"bad","kind":"quality"}]}', 1, [
         "app/a.py Reason: q1 bad (quality)",
         "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
-    ]
-
-
-def test_exit_one_prints_uncovered_rules_after_errors(setup, capsys):
-    report = '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}'
-    setup.tm.return_value = SimpleNamespace(returncode=1, stdout=report, stderr="")
-    assert invoke(setup) == 1
-    assert capsys.readouterr().out.splitlines() == [
+    ], id="quality-null-line"),
+    pytest.param(1, '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}', 1, [
         "app/a.py:7 Reason: q1 bad (quality)",
         "temperare.toml Reason: empty covers nothing (rule-file)",
         "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
-    ]
-
-
-def test_exit_four_prints_uncovered_rules_after_null_line_error(setup, capsys):
-    report = '{"exit":4,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"s1","what":"leak","kind":"security"}],"covers_nothing":[{"rule":"empty"}]}'
-    setup.tm.return_value = SimpleNamespace(returncode=4, stdout=report, stderr="")
-    assert invoke(setup) == 0
-    assert capsys.readouterr().out.splitlines() == [
+    ], id="quality-uncovered"),
+    pytest.param(4, '{"exit":4,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"s1","what":"leak","kind":"security"}],"covers_nothing":[{"rule":"empty"}]}', 0, [
         "app/a.py Reason: s1 leak (security)",
         "temperare.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with security findings only (recorded: W#1)",
-    ]
+    ], id="security-null-line-uncovered"),
+])
+def test_tool_check_prints_findings(setup, capsys, code, report, exit_code, lines):
+    setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="")
+    assert invoke(setup) == exit_code
+    assert capsys.readouterr().out.splitlines() == lines
 
 
 @pytest.mark.parametrize("report", [
