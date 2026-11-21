@@ -35,37 +35,20 @@ def runtime(repo, *, lab=False, manifest=None):
     return Runtime(team, herdr=object(), store=object(), transport=object())
 
 
-def test_landing_team_includes_default_landing_branch(repo):
-    git(repo, "branch", "landing")
-    assert runtime(repo, manifest={"land": {"enabled": True}}).backup_branches() == [
-        "lane/a", "exchange", "integration", "landing"
-    ]
-
-
-def test_landing_team_omits_missing_landing_branch(repo):
-    assert runtime(repo, manifest={"land": {"enabled": True}}).backup_branches() == [
-        "lane/a", "exchange", "integration"
-    ]
-
-
-def test_landing_team_includes_custom_landing_not_default(repo):
-    git(repo, "branch", "staged")
-    git(repo, "branch", "landing")
-    assert runtime(repo, manifest={"land": {"enabled": True, "landing": "staged"}}).backup_branches() == [
-        "lane/a", "exchange", "integration", "staged"
-    ]
-
-
-def test_lab_team_omits_landing_branch(repo):
-    git(repo, "branch", "landing")
-    assert runtime(repo, lab=True, manifest={"land": {"enabled": True}}).backup_branches() == [
-        "lane/a", "exchange", "integration"
-    ]
-
-
-def test_v1_team_omits_landing_branch(repo):
-    git(repo, "branch", "landing")
-    assert runtime(repo, manifest={}).backup_branches() == ["lane/a", "exchange", "integration"]
+@pytest.mark.parametrize("branches, lab, manifest, expected", [
+    pytest.param(("landing",), False, {"land": {"enabled": True}},
+                 ["lane/a", "exchange", "integration", "landing"], id="default-landing"),
+    pytest.param((), False, {"land": {"enabled": True}}, ["lane/a", "exchange", "integration"], id="missing-landing"),
+    pytest.param(("staged", "landing"), False, {"land": {"enabled": True, "landing": "staged"}},
+                 ["lane/a", "exchange", "integration", "staged"], id="custom-landing"),
+    pytest.param(("landing",), True, {"land": {"enabled": True}},
+                 ["lane/a", "exchange", "integration"], id="lab"),
+    pytest.param(("landing",), False, {}, ["lane/a", "exchange", "integration"], id="v1"),
+])
+def test_backup_branches(repo, branches, lab, manifest, expected):
+    for branch in branches:
+        git(repo, "branch", branch)
+    assert runtime(repo, lab=lab, manifest=manifest).backup_branches() == expected
 
 
 # The hourly backup's one background job: push, then v1's branch sweep (D452). Cron has not reached GitHub since
@@ -89,38 +72,31 @@ def backup_runtime(repo, monkeypatch, branches, manifest=PRODUCTION_MANIFEST):
     return rt, started
 
 
-def test_backup_pushes_then_sweeps_in_one_background_job(repo, monkeypatch):
-    rt, started = backup_runtime(repo, monkeypatch, ["lane/a", "exchange"])
+@pytest.mark.parametrize("branches, manifest, case", [
+    pytest.param(["lane/a", "exchange"], PRODUCTION_MANIFEST, "push-sweep", id="push-sweep"),
+    pytest.param([], PRODUCTION_MANIFEST, "empty-sweep", id="empty-sweep"),
+    pytest.param(["lane/a"], "/elsewhere/teams/jj.toml", "outside-push", id="outside-push"),
+    pytest.param([], "/elsewhere/teams/jj.toml", "outside-empty", id="outside-empty"),
+])
+def test_backup_job(repo, monkeypatch, branches, manifest, case):
+    rt, started = backup_runtime(repo, monkeypatch, branches, manifest=manifest)
     rt.backup({}, 10 ** 6)
-    assert len(started) == 1, started
-    argv, kw = started[0]
-    assert argv == ["/bin/sh", "-c", Runtime.PUSH_THEN_SWEEP, "backup",
-                    "refs/heads/lane/a:refs/heads/lane/a", "refs/heads/exchange:refs/heads/exchange"]
-    env = kw["env"]
-    assert env["CT_REPO"] == str(repo) and env["CT_MANIFEST"] == PRODUCTION_MANIFEST
-    assert env["CT_V1"].endswith("/bin/codeteam") and Path(env["CT_V1"]).is_file(), env["CT_V1"]
-    assert kw["start_new_session"] and kw["stdin"] == subprocess.DEVNULL
-
-
-def test_backup_with_nothing_to_push_still_sweeps(repo, monkeypatch):
-    rt, started = backup_runtime(repo, monkeypatch, [])
-    rt.backup({}, 10 ** 6)
-    assert [argv[4:] for argv, _ in started] == [[]], started
-
-
-def test_a_manifest_outside_teams_is_pushed_and_never_swept(repo, monkeypatch):
-    """codeteam-jj's loop runs this codeteam2 on a manifest in its own repo; that team runs its own tools, and this
-    checkout's sweep never deletes its branches (cron's sweep covered teams/*.toml only)."""
-    rt, started = backup_runtime(repo, monkeypatch, ["lane/a"], manifest="/elsewhere/teams/jj.toml")
-    rt.backup({}, 10 ** 6)
-    assert [(argv[4:], kw["env"]["CT_MANIFEST"]) for argv, kw in started] == [
-        (["refs/heads/lane/a:refs/heads/lane/a"], "")], started
-
-
-def test_a_manifest_outside_teams_with_nothing_to_push_starts_nothing(repo, monkeypatch):
-    rt, started = backup_runtime(repo, monkeypatch, [], manifest="/elsewhere/teams/jj.toml")
-    rt.backup({}, 10 ** 6)
-    assert started == []
+    if case == "push-sweep":
+        assert len(started) == 1, started
+        argv, kw = started[0]
+        assert argv == ["/bin/sh", "-c", Runtime.PUSH_THEN_SWEEP, "backup",
+                        "refs/heads/lane/a:refs/heads/lane/a", "refs/heads/exchange:refs/heads/exchange"]
+        env = kw["env"]
+        assert env["CT_REPO"] == str(repo) and env["CT_MANIFEST"] == PRODUCTION_MANIFEST
+        assert env["CT_V1"].endswith("/bin/codeteam") and Path(env["CT_V1"]).is_file(), env["CT_V1"]
+        assert kw["start_new_session"] and kw["stdin"] == subprocess.DEVNULL
+    elif case == "empty-sweep":
+        assert [argv[4:] for argv, _ in started] == [[]], started
+    elif case == "outside-push":
+        assert [(argv[4:], kw["env"]["CT_MANIFEST"]) for argv, kw in started] == [
+            (["refs/heads/lane/a:refs/heads/lane/a"], "")], started
+    else:
+        assert started == []
 
 
 def fake_tools(tmp_path, push_rc):

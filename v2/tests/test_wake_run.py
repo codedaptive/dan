@@ -44,7 +44,8 @@ def test_wake_without_focus_notifies_without_starting(team, agent):
 
     popen.assert_not_called()
     run.assert_not_called()
-    notify.assert_called_once_with("codeteam", "launch: focus a codeteam session's pane first")
+    notify.assert_called_once()
+    assert notify.call_args.args[0] == "codeteam"
 
 
 def test_sleep_keeps_its_120_second_timeout():

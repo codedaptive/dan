@@ -4,6 +4,8 @@ nothing to push. The job's shell script and v1's git are faked here; test_backup
 import subprocess
 from types import SimpleNamespace
 
+import pytest
+
 from test_v2 import FakeTeam, Runtime        # puts v2/ on sys.path
 from codeteam2.team import CT_HOME, v1
 
@@ -25,36 +27,27 @@ def job(tmp_path, monkeypatch, *, backup, backup_min=60, origin=True, manifest=P
     return rt, started, gits
 
 
-def test_backup_on_pushes_and_sweeps(tmp_path, monkeypatch):
-    rt, started, gits = job(tmp_path, monkeypatch, backup=True)
-    rt.backup({}, 10 ** 6)
-    assert started == [(["refs/heads/lane/a:refs/heads/lane/a"], PRODUCTION_MANIFEST)]
-    assert gits == [("remote", "get-url", "origin")]
-
-
-def test_backup_off_still_sweeps_and_asks_git_nothing(tmp_path, monkeypatch):
-    rt, started, gits = job(tmp_path, monkeypatch, backup=False)
-    rt.backup({}, 10 ** 6)
-    assert started == [([], PRODUCTION_MANIFEST)] and gits == []
-
-
-def test_no_origin_still_sweeps(tmp_path, monkeypatch):
-    rt, started, _ = job(tmp_path, monkeypatch, backup=True, origin=False)
-    rt.backup({}, 10 ** 6)
-    assert started == [([], PRODUCTION_MANIFEST)]
-
-
-def test_backup_min_zero_sweeps_hourly_and_never_pushes(tmp_path, monkeypatch):
-    rt, started, gits = job(tmp_path, monkeypatch, backup=True, backup_min=0)
+@pytest.mark.parametrize("backup, origin, backup_min, manifest, times, expected, expected_gits, empty_state", [
+    pytest.param(True, True, 60, PRODUCTION_MANIFEST, (10 ** 6,),
+                 [(["refs/heads/lane/a:refs/heads/lane/a"], PRODUCTION_MANIFEST)],
+                 [("remote", "get-url", "origin")], False, id="push-and-sweep"),
+    pytest.param(False, True, 60, PRODUCTION_MANIFEST, (10 ** 6,), [([], PRODUCTION_MANIFEST)], [], False,
+                 id="off-sweep"),
+    pytest.param(True, False, 60, PRODUCTION_MANIFEST, (10 ** 6,), [([], PRODUCTION_MANIFEST)], None, False,
+                 id="no-origin-sweep"),
+    pytest.param(True, True, 0, PRODUCTION_MANIFEST, (10 ** 6, 10 ** 6 + HOUR - 1, 10 ** 6 + HOUR),
+                 [([], PRODUCTION_MANIFEST)] * 2, [], False, id="hourly-sweep"),
+    pytest.param(False, True, 60, "/elsewhere/teams/jj.toml", (10 ** 6,), [], None, True, id="outside-teams"),
+])
+def test_backup_sweep(tmp_path, monkeypatch, backup, origin, backup_min, manifest, times,
+                      expected, expected_gits, empty_state):
+    rt, started, gits = job(tmp_path, monkeypatch, backup=backup, origin=origin, backup_min=backup_min,
+                            manifest=manifest)
     st = {}
-    for now in (10 ** 6, 10 ** 6 + HOUR - 1, 10 ** 6 + HOUR):
+    for now in times:
         rt.backup(st, now)
-    assert started == [([], PRODUCTION_MANIFEST)] * 2 and gits == []
-
-
-def test_backup_off_outside_teams_starts_nothing_and_keeps_no_state(tmp_path, monkeypatch):
-    """codeteam-jj's manifest: this checkout neither pushes (backup off) nor sweeps its branches."""
-    rt, started, _ = job(tmp_path, monkeypatch, backup=False, manifest="/elsewhere/teams/jj.toml")
-    st = {}
-    rt.backup(st, 10 ** 6)
-    assert started == [] and st == {}
+    assert started == expected
+    if expected_gits is not None:
+        assert gits == expected_gits
+    if empty_state:
+        assert st == {}

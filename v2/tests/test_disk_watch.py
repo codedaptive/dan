@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
@@ -13,10 +15,26 @@ from codeteam2.scheduler import Runtime  # noqa: E402
 M = "/teams/x.toml"
 
 
-class DiskWarningTest(unittest.TestCase):
-    def test_plenty_of_space_says_nothing(self):
-        self.assertEqual(patrol.disk_warning(120, None, M), (None, None))
+@pytest.mark.parametrize("free, warned, options, expected, check", [
+    pytest.param(120, None, {}, (None, None), "pair", id="plenty"),
+    pytest.param(15, 50, {}, 20, "level_text", id="next_level"),
+    pytest.param(60, 50, {}, (50, None), "pair", id="between_levels"),
+    pytest.param(90, 20, {}, (20, None), "pair", id="recovery_start"),
+    pytest.param(90, 20, {"above_s": 7199}, (20, None), "pair", id="before_rearm"),
+    pytest.param(90, 20, {"above_s": 7200}, (None, None), "pair", id="rearm"),
+    pytest.param(40, None, {}, 50, "level", id="warn_after_rearm"),
+])
+def test_disk_warning_cases(free, warned, options, expected, check):
+    result = patrol.disk_warning(free, warned, M, **options)
+    if check == "pair":
+        assert result == expected
+    else:
+        assert result[0] == expected
+        if check == "level_text":
+            assert "below 20 GiB" in result[1]
 
+
+class DiskWarningTest(unittest.TestCase):
     def test_below_the_first_level_warns_once(self):
         warned, text = patrol.disk_warning(45, None, M)
         self.assertEqual(warned, 50)
@@ -24,22 +42,6 @@ class DiskWarningTest(unittest.TestCase):
         self.assertIn(f"codeteam sweep {M}", text)
         self.assertIn("Time Machine's hourly snapshot holds every deleted file", text)    # moot #3923
         self.assertEqual(patrol.disk_warning(44, warned, M), (50, None))
-
-    def test_the_next_level_down_warns_again(self):
-        warned, text = patrol.disk_warning(15, 50, M)
-        self.assertEqual(warned, 20)
-        self.assertIn("below 20 GiB", text)
-
-    def test_between_the_levels_and_rearm_keeps_quiet(self):
-        self.assertEqual(patrol.disk_warning(60, 50, M), (50, None))
-
-    def test_recovery_rearms_only_after_two_hours_above(self):
-        # Orc-Mortar #4129, D407: Time Machine's hourly snapshot swings free space above 80 GiB and back every hour.
-        self.assertEqual(patrol.disk_warning(90, 20, M), (20, None))
-        self.assertEqual(patrol.disk_warning(90, 20, M, above_s=7199), (20, None))
-        self.assertEqual(patrol.disk_warning(90, 20, M, above_s=7200), (None, None))
-        self.assertEqual(patrol.disk_warning(40, None, M)[0], 50)
-
 
 class DiskWatchTest(unittest.TestCase):
     def runtime(self):

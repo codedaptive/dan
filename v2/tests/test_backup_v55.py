@@ -48,34 +48,29 @@ def test_backup_v55_manifest_boolean_predicate(manifest, expected):
     assert v1.land_v55(SimpleNamespace(m=manifest)) is expected
 
 
-def test_backup_v55_selection_includes_zone_sources_in_order_and_filters():
-    branches, _ = backup_branches(
-        {"land": {"v55": True, "enabled": True, "landing": "landing"}},
-        lane_heads="lane/v2\nlane/cli\nmain\npin/other\nland/temp\nworktree-lead\nfeature/missing\n",
-        zone_heads="zone/detached\nzone/v2\nlane/v2\nfeature/missing\n",
-        worktree_heads=("feature/wip", "zone/work", "zone/v2", "main", "pin/work", "land/work", "worktree-1"),
-    )
-    assert branches == ["lane/v2", "lane/cli", "zone/detached", "zone/v2", "exchange", "integration",
-                        "landing", "feature/wip", "zone/work"]
-
-
-def test_backup_v55_selection_queries_zone_refs():
-    _, calls = backup_branches({"land": {"v55": True}})
-    assert calls[:2] == [("for-each-ref", "--format=%(refname:short)", "refs/heads/lane/"),
-                         ("for-each-ref", "--format=%(refname:short)", "refs/heads/zone/")]
-
-
-def test_backup_v55_selection_keeps_zone_lane_prefix():
-    branches, _ = backup_branches({"land": {"v55": True}}, prefix="zone/",
-                                   lane_heads="zone/v2\nzone/cli\n", worktree_heads=("feature/wip",))
-    assert branches == ["zone/v2", "zone/cli", "exchange", "integration", "feature/wip"]
-
-
-@pytest.mark.parametrize("manifest", LEGACY_MANIFESTS)
-def test_backup_v55_legacy_selection_keeps_worktree_zone_without_querying_zones(manifest):
-    branches, calls = backup_branches(manifest)
-    assert branches == ["lane/v2", "lane/cli", "exchange", "integration", "feature/wip", "zone/work"]
-    assert ("for-each-ref", "--format=%(refname:short)", "refs/heads/zone/") not in calls
+@pytest.mark.parametrize("manifest, options, expected, calls_mode", [
+    pytest.param({"land": {"v55": True, "enabled": True, "landing": "landing"}}, {
+        "lane_heads": "lane/v2\nlane/cli\nmain\npin/other\nland/temp\nworktree-lead\nfeature/missing\n",
+        "zone_heads": "zone/detached\nzone/v2\nlane/v2\nfeature/missing\n",
+        "worktree_heads": ("feature/wip", "zone/work", "zone/v2", "main", "pin/work", "land/work", "worktree-1"),
+    }, ["lane/v2", "lane/cli", "zone/detached", "zone/v2", "exchange", "integration", "landing", "feature/wip",
+        "zone/work"], None, id="v55-selection"),
+    pytest.param({"land": {"v55": True}}, {}, None, "zone-query", id="v55-zone-query"),
+    pytest.param({"land": {"v55": True}}, {"prefix": "zone/", "lane_heads": "zone/v2\nzone/cli\n",
+                                           "worktree_heads": ("feature/wip",)},
+                 ["zone/v2", "zone/cli", "exchange", "integration", "feature/wip"], None, id="zone-prefix"),
+    *[pytest.param(manifest, {}, ["lane/v2", "lane/cli", "exchange", "integration", "feature/wip", "zone/work"],
+                   "no-zone-query", id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
+])
+def test_backup_v55_selection(manifest, options, expected, calls_mode):
+    branches, calls = backup_branches(manifest, **options)
+    if expected is not None:
+        assert branches == expected
+    zone_query = ("for-each-ref", "--format=%(refname:short)", "refs/heads/zone/")
+    if calls_mode == "zone-query":
+        assert calls[:2] == [("for-each-ref", "--format=%(refname:short)", "refs/heads/lane/"), zone_query]
+    elif calls_mode == "no-zone-query":
+        assert zone_query not in calls
 
 
 def push_args(tmp_path, monkeypatch, manifest):
@@ -97,18 +92,17 @@ def push_args(tmp_path, monkeypatch, manifest):
     return calls
 
 
-def test_backup_v55_pushes_only_backup_refs(tmp_path, monkeypatch):
-    assert push_args(tmp_path, monkeypatch, {"land": {"v55": True}}) == [[
-        "/bin/sh", "-c", scheduler.Runtime.PUSH_THEN_SWEEP, "backup",
+@pytest.mark.parametrize("manifest, refs", [
+    pytest.param({"land": {"v55": True}}, [
         "refs/heads/lane/v2:refs/backup/lane/v2", "refs/heads/zone/v2:refs/backup/zone/v2",
         "refs/heads/integration:refs/backup/integration", "refs/heads/landing:refs/backup/landing",
-    ]]
-
-
-@pytest.mark.parametrize("manifest", LEGACY_MANIFESTS)
-def test_backup_v55_legacy_pushes_heads_unchanged(tmp_path, monkeypatch, manifest):
-    assert push_args(tmp_path, monkeypatch, manifest) == [[
-        "/bin/sh", "-c", scheduler.Runtime.PUSH_THEN_SWEEP, "backup",
+    ], id="v55"),
+    *[pytest.param(manifest, [
         "refs/heads/lane/v2:refs/heads/lane/v2", "refs/heads/zone/v2:refs/heads/zone/v2",
         "refs/heads/integration:refs/heads/integration", "refs/heads/landing:refs/heads/landing",
+    ], id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
+])
+def test_backup_v55_push_refs(tmp_path, monkeypatch, manifest, refs):
+    assert push_args(tmp_path, monkeypatch, manifest) == [[
+        "/bin/sh", "-c", scheduler.Runtime.PUSH_THEN_SWEEP, "backup", *refs,
     ]]

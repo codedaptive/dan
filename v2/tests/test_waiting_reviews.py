@@ -1,62 +1,51 @@
-"""Patrol tells the orchestrator about a Stage 3 review pending over 2 hours, once (Bob, Q-53 (a), creator #3848)."""
+"""Patrol reports Stage 3 reviews pending over two hours (Bob, Q-53 (a), creator #3848)."""
 import datetime as dt
 import json
 import sys
-import tempfile
 import time
-import unittest
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 
 
-class WaitingReviewsTest(unittest.TestCase):
-    def setUp(self):
-        self.land = Path(tempfile.mkdtemp()) / "land"
-        (self.land / "reviews").mkdir(parents=True)
-        self.now = time.time()
-
-    def review(self, wo, age_h, state="pending", reviewers=None, stage=3):
-        asked = dt.datetime.fromtimestamp(self.now - age_h * 3600).astimezone().isoformat(timespec="seconds")
-        row = {"stage": stage, "wo": wo, "zone": "eventlog", "reviewers": reviewers or {"Kong": "pending"},
-               "requested": asked, "state": state}
-        (self.land / "reviews" / f"{wo}.json").write_text(json.dumps(row))
-
-    def lines(self):
-        return patrol.waiting_reviews(self.land, self.now)
-
-    def test_a_review_pending_over_two_hours_is_reported(self):
-        self.review("rework", 3)
-        out = self.lines()
-        self.assertEqual(len(out), 1)
-        self.assertIn("eventlog: REVIEW WAITING rework, asked of Kong", out[0])
-        self.assertTrue(any(w in out[0] for w in patrol.WAKES))
-
-    def test_a_recent_review_is_not(self):
-        self.review("fresh", 1)
-        self.assertEqual(self.lines(), [])
-
-    def test_an_answered_review_is_not(self):
-        self.review("done", 5, state="land", reviewers={"Kong": "pass"})
-        self.assertEqual(self.lines(), [])
-
-    def test_only_the_reviewers_still_pending_are_named(self):
-        self.review("two", 3, reviewers={"Kong": "pass", "Perkins": "pending"})
-        out = self.lines()
-        self.assertIn("asked of Perkins at", out[0])
-        self.assertNotIn("Kong", out[0])
-
-    def test_backlog_reviews_are_not_stage_3(self):
-        self.review("backlog-x", 9, stage=None)
-        self.assertEqual(self.lines(), [])
-
-    def test_the_line_is_the_same_on_the_next_patrol(self):
-        self.review("rework", 3)
-        first = self.lines()
-        self.now += 600
-        self.assertEqual(self.lines(), first)
-
-
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize(
+    "wo, age, state, reviewers, stage, length, includes, excludes, wakes, stable",
+    [
+        pytest.param("rework", 3, "pending", {"Kong": "pending"}, 3, 1,
+                     "eventlog: REVIEW WAITING rework, asked of Kong", None, True, False, id="pending"),
+        pytest.param("fresh", 1, "pending", {"Kong": "pending"}, 3, 0,
+                     None, None, False, False, id="recent"),
+        pytest.param("done", 5, "land", {"Kong": "pass"}, 3, 0,
+                     None, None, False, False, id="answered"),
+        pytest.param("two", 3, "pending", {"Kong": "pass", "Perkins": "pending"}, 3, None,
+                     "asked of Perkins at", "Kong", False, False, id="pending_reviewer"),
+        pytest.param("backlog-x", 9, "pending", {"Kong": "pending"}, None, 0,
+                     None, None, False, False, id="backlog"),
+        pytest.param("rework", 3, "pending", {"Kong": "pending"}, 3, None,
+                     None, None, False, True, id="same_next_patrol"),
+    ],
+)
+def test_waiting_reviews(tmp_path, wo, age, state, reviewers, stage, length, includes, excludes, wakes, stable):
+    land = tmp_path / "land"
+    (land / "reviews").mkdir(parents=True)
+    now = time.time()
+    asked = dt.datetime.fromtimestamp(now - age * 3600).astimezone().isoformat(timespec="seconds")
+    row = {"stage": stage, "wo": wo, "zone": "eventlog", "reviewers": reviewers,
+           "requested": asked, "state": state}
+    (land / "reviews" / f"{wo}.json").write_text(json.dumps(row))
+    out = patrol.waiting_reviews(land, now)
+    if length == 0:
+        assert out == []
+    elif length is not None:
+        assert len(out) == length
+    if includes is not None:
+        assert includes in out[0]
+    if excludes is not None:
+        assert excludes not in out[0]
+    if wakes:
+        assert any(w in out[0] for w in patrol.WAKES)
+    if stable:
+        assert patrol.waiting_reviews(land, now + 600) == out

@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from codeteam2 import scheduler  # noqa: E402
@@ -46,40 +48,6 @@ class TickStartTests(unittest.TestCase):
         for k in keys if mail else ():
             self.store.add("general", "Orc", "REQUEST", f"Coord-{k}", k, f"for {k}")
 
-    # ---------------------------------------------------------------- the stagger
-    def test_the_second_start_waits_for_the_first_turn(self):
-        self.make(["a", "b"])
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False)])
-        self.clock = T0 + 5
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False)])
-        self.herdr.status["a"] = "working"                  # a's first turn shows
-        self.clock = T0 + 10
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False), ("b", False)])
-
-    def test_the_second_start_waits_at_most_the_stagger(self):
-        self.make(["a", "b"])
-        self.rt.tick()
-        self.clock = T0 + 29
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False)])
-        self.clock = T0 + 30
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", False), ("b", False)])
-
-    # ---------------------------------------------------------------- resume
-    def test_a_start_asked_to_resume_by_the_agent_check_resumes(self):
-        self.make(["a"], state={"a": {"sid": "s-old", "agents_resume": True}})
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", True)])
-
-    def test_the_team_s_resume_setting_resumes(self):
-        self.make(["a"], state={"a": {"sid": "s-old"}}, cfg={"resume": True})
-        self.rt.tick()
-        self.assertEqual(self.starts, [("a", True)])
-
     # ---------------------------------------------------------------- the agent check
     def test_the_agent_check_runs_once_per_tick(self):
         self.make(["a", "b"], mail=False)
@@ -102,6 +70,46 @@ class TickStartTests(unittest.TestCase):
         with patch.object(scheduler, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 0)
+
+
+@pytest.fixture
+def tick_case():
+    case = TickStartTests("runTest")
+    case.setUp()
+    try:
+        yield case
+    finally:
+        case.doCleanups()
+
+
+@pytest.mark.parametrize("middle, end, working", [
+    pytest.param(5, 10, True, id="first-turn"),
+    pytest.param(29, 30, False, id="stagger-bound"),
+])
+def test_tick_staggers_starts(tick_case, middle, end, working):
+    case = tick_case
+    case.make(["a", "b"])
+    case.rt.tick()
+    if working:
+        assert case.starts == [("a", False)]
+    case.clock = T0 + middle
+    case.rt.tick()
+    assert case.starts == [("a", False)]
+    if working:
+        case.herdr.status["a"] = "working"
+    case.clock = T0 + end
+    case.rt.tick()
+    assert case.starts == [("a", False), ("b", False)]
+
+
+@pytest.mark.parametrize("state, cfg", [
+    pytest.param({"a": {"sid": "s-old", "agents_resume": True}}, None, id="agents"),
+    pytest.param({"a": {"sid": "s-old"}}, {"resume": True}, id="team"),
+])
+def test_tick_resumes(tick_case, state, cfg):
+    tick_case.make(["a"], state=state, cfg=cfg)
+    tick_case.rt.tick()
+    assert tick_case.starts == [("a", True)]
 
 
 if __name__ == "__main__":

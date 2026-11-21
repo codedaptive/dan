@@ -22,62 +22,62 @@ RECORDS = [
 ]
 
 
-def test_stalled_target_names_target_and_wakes_patrol():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
-
+@pytest.mark.parametrize(
+    "wait, quiet, reported, waiter, complete",
+    [
+        pytest.param("waits for B", (False, NOW - 5 * 3600, NOW - 5 * 3600), True, True, True,
+                     id="stalled_target"),
+        pytest.param("waits for B", (False, NOW - 30 * 60, NOW - 30 * 60), False, False, False,
+                     id="recent"),
+        pytest.param("waits for B", None, False, False, False, id="unjudgeable"),
+        pytest.param("waits for B.", (False, NOW - 5 * 3600, NOW - 5 * 3600), True, True, False,
+                     id="trailing_period"),
+        pytest.param("waits for B", (False, NOW - 3 * 3600 - 59 * 60, NOW - 3 * 3600 - 59 * 60),
+                     False, False, False, id="three_hours_fifty_nine"),
+        pytest.param("waits for B", (True, NOW - 5 * 3600, NOW - 5 * 3600), False, False, False,
+                     id="live_target"),
+        pytest.param("waits for B", (False, NOW - 5 * 3600, None), True, False, False,
+                     id="unknown_commit"),
+        pytest.param("waits for B", (False, NOW - 4 * 3600, NOW - 4 * 3600), True, True, False,
+                     id="four_hours"),
+        pytest.param("Waits-B", (False, NOW - 5 * 3600, NOW - 5 * 3600), True, True, False,
+                     id="capitalized"),
+        *[pytest.param(f"{prefix}-B", (False, NOW - 5 * 3600, NOW - 5 * 3600), True, True, False,
+                       id=f"prefix_{prefix}")
+          for prefix in ("blocked", "waiting", "held", "handed", "accepted", "for")],
+    ],
+)
+def test_stalled_named_waits(wait, quiet, reported, waiter, complete):
+    lines = stalled_waits(RECORDS, {"A": wait}, [], lambda rec: quiet, NOW)
+    if not reported:
+        assert lines == []
+        return
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on B:")
-    assert "A wait for it" in lines[0]
-    assert "STALLED WAIT on A" not in lines[0]
-    assert any(w in lines[0] for w in patrol.WAKES)
-    assert lines[0].endswith("Give it a lead, or tell the work waiting on it why it waits.")
+    if waiter:
+        assert "A wait for it" in lines[0]
+    if complete:
+        assert "STALLED WAIT on A" not in lines[0]
+        assert any(w in lines[0] for w in patrol.WAKES)
+        assert lines[0].endswith("Give it a lead, or tell the work waiting on it why it waits.")
 
 
-def test_recent_activity_does_not_report_target():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (False, NOW - 30 * 60, NOW - 30 * 60), NOW)
-
-    assert lines == []
-
-
-def test_unjudgeable_target_is_not_reported():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [], lambda rec: None, NOW)
-
-    assert lines == []
-
-
-def test_wait_text_matches_target_with_trailing_period():
-    lines = stalled_waits(RECORDS, {"A": "waits for B."}, [],
-                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-    assert "A wait for it" in lines[0]
-
-
-def test_wait_text_matches_hyphenated_target_inside_token():
-    records = [RECORDS[0], {"wo": "PK-helper", "zone": "z", "tree": "/trees/PK-helper"}]
+@pytest.mark.parametrize("names, waiter, excluded", [
+    pytest.param(("A", "PK-helper"), True, (), id="hyphenated_target"),
+    pytest.param(("A", "PK-helper", "helper", "promote"), False, ("helper", "promote"),
+                 id="suffix_parts"),
+])
+def test_stalled_hyphenated_wait(names, waiter, excluded):
+    records = [{"wo": name, "zone": "z", "tree": f"/trees/{name}"} for name in names]
     lines = stalled_waits(records, {"A": "waits-PK-helper-promote"}, [],
                           lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
 
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on PK-helper:")
-    assert "A wait for it" in lines[0]
-
-
-def test_wait_text_does_not_match_suffix_parts_as_targets():
-    records = [
-        {"wo": name, "zone": "z", "tree": f"/trees/{name}"}
-        for name in ("A", "PK-helper", "helper", "promote")
-    ]
-    lines = stalled_waits(records, {"A": "waits-PK-helper-promote"}, [],
-                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on PK-helper:")
-    assert "STALLED WAIT on helper:" not in lines[0]
-    assert "STALLED WAIT on promote:" not in lines[0]
+    if waiter:
+        assert "A wait for it" in lines[0]
+    for name in excluded:
+        assert f"STALLED WAIT on {name}:" not in lines[0]
 
 
 def test_held_reason_does_not_split_unprefixed_hyphenated_token():
@@ -92,49 +92,67 @@ def test_held_reason_does_not_split_unprefixed_hyphenated_token():
     assert lines == []
 
 
-def test_target_quiet_three_hours_fifty_nine_minutes_is_not_reported():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (False, NOW - 3 * 3600 - 59 * 60, NOW - 3 * 3600 - 59 * 60), NOW)
-
-    assert lines == []
-
-
-def test_set_reports_held_stalled_member_with_ready_members_as_waiters():
-    records = [
-        {"wo": name, "zone": "z", "tree": f"/trees/{name}",
-         "held": {"because": "waits for the Rust-half set", "at": "2026-01-01T00:00:00+00:00"}}
-        for name in ("A", "B", "C")
-    ]
-    times = {
-        "A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
-        "B": (False, NOW - 7 * 3600, NOW - 7 * 3600),
-        "C": (False, NOW - 12 * 3600, NOW - 12 * 3600),
-    }
-
-    lines = stalled_waits(records, {}, [(["A", "B", "C"], NOW - 10 * 3600, {"C"})],
+@pytest.mark.parametrize("records, members, owing, times, target, waiters, excluded", [
+    pytest.param(
+        [{"wo": name, "zone": "z", "tree": f"/trees/{name}",
+          "held": {"because": "waits for the Rust-half set", "at": "2026-01-01T00:00:00+00:00"}}
+         for name in ("A", "B", "C")], ["A", "B", "C"], {"C"},
+        {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
+         "B": (False, NOW - 7 * 3600, NOW - 7 * 3600),
+         "C": (False, NOW - 12 * 3600, NOW - 12 * 3600)},
+        "C", "A, B wait for it", ("A", "B"), id="held_member"),
+    pytest.param(
+        [{"wo": name, "zone": "z", "tree": f"/trees/{name}"} for name in ("A", "B", "C")],
+        ["A", "B", "C"], {"A", "B", "C"},
+        {"A": (True, NOW - 8 * 3600, NOW - 8 * 3600), "B": None,
+         "C": (False, NOW - 12 * 3600, NOW - 12 * 3600)},
+        "C", "A wait for it", (), id="live_ready_member"),
+    pytest.param(
+        [{**RECORDS[0], "queued": True}, RECORDS[1]], ["A", "B"], {"A", "B"},
+        {"A": (False, NOW - 12 * 3600, NOW - 12 * 3600),
+         "B": (False, NOW - 12 * 3600, NOW - 12 * 3600)},
+        "B", "A wait for it", (), id="queued_ready_member"),
+    pytest.param(
+        [RECORDS[0], {"wo": "C", "zone": "z", "tree": "/trees/C"}], ["A", "C"], {"A", "C"},
+        {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
+         "C": (False, NOW - 4 * 3600, NOW - 10 * 3600)},
+        "C", "A wait for it", (), id="four_hours_commit_at_request"),
+])
+def test_stalled_set_finding(records, members, owing, times, target, waiters, excluded):
+    lines = stalled_waits(records, {}, [(members, NOW - 10 * 3600, owing)],
                           lambda rec: times[rec["wo"]], NOW)
-
     assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on C:")
-    assert "A, B wait for it" in lines[0]
-    assert "STALLED WAIT on A" not in lines[0]
-    assert "STALLED WAIT on B" not in lines[0]
+    assert lines[0].startswith(f"z: STALLED WAIT on {target}:")
+    assert waiters in lines[0]
+    for name in excluded:
+        assert f"STALLED WAIT on {name}" not in lines[0]
 
 
-def test_set_member_without_findings_is_not_reported():
-    records = [
-        {"wo": name, "zone": "z", "tree": f"/trees/{name}"}
-        for name in ("A", "B", "C")
-    ]
-    times = {
-        "A": (False, NOW - 12 * 3600, NOW - 12 * 3600),
-        "B": (False, NOW - 12 * 3600, NOW - 12 * 3600),
-        "C": (False, NOW - 9 * 3600, NOW - 9 * 3600),
-    }
-
-    lines = stalled_waits(records, {}, [(["A", "B", "C"], NOW - 10 * 3600, {"C"})],
+@pytest.mark.parametrize("names, members, owing, times", [
+    pytest.param(("A", "B", "C"), ["A", "B", "C"], {"C"},
+                 {"A": (False, NOW - 12 * 3600, NOW - 12 * 3600),
+                  "B": (False, NOW - 12 * 3600, NOW - 12 * 3600),
+                  "C": (False, NOW - 9 * 3600, NOW - 9 * 3600)}, id="no_findings"),
+    pytest.param(("A", "C"), ["A", "C"], {"A", "C"},
+                 {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
+                  "C": (False, NOW - 12 * 3600, None)}, id="unknown_commit"),
+    pytest.param(("A", "B"), ["A", "B"], {"A", "B"},
+                 {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
+                  "B": (True, NOW - 12 * 3600, NOW - 12 * 3600)}, id="live_owing"),
+    pytest.param(("A", "B"), ["A", "B", "closed"], {"A", "B"},
+                 {"A": (False, NOW - 12 * 3600, NOW - 12 * 3600),
+                  "B": (False, NOW - 12 * 3600, NOW - 12 * 3600)}, id="no_ready_open"),
+    pytest.param(("A", "B"), ["A", "B"], {"A", "B"},
+                 {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
+                  "B": (False, NOW - 3600, NOW - 12 * 3600)}, id="recent_activity"),
+    pytest.param(("A", "C"), ["A", "C"], {"A", "C"},
+                 {"A": (False, NOW - 3600, NOW - 10 * 3600),
+                  "C": (False, NOW - 12 * 3600, NOW - 12 * 3600)}, id="commit_at_request"),
+])
+def test_stalled_set_without_finding(names, members, owing, times):
+    records = [{"wo": name, "zone": "z", "tree": f"/trees/{name}"} for name in names]
+    lines = stalled_waits(records, {}, [(members, NOW - 10 * 3600, owing)],
                           lambda rec: times[rec["wo"]], NOW)
-
     assert lines == []
 
 
@@ -149,46 +167,6 @@ def test_held_record_reason_reports_the_target_it_names():
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on B:")
     assert "X wait for it" in lines[0]
-
-
-def test_set_owing_member_with_unknown_commit_is_not_stalled():
-    records = [{"wo": name, "zone": "z", "tree": f"/trees/{name}"} for name in ("A", "C")]
-    times = {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
-             "C": (False, NOW - 12 * 3600, None)}
-
-    lines = stalled_waits(records, {}, [(["A", "C"], NOW - 10 * 3600, {"A", "C"})],
-                          lambda rec: times[rec["wo"]], NOW)
-
-    assert lines == []
-
-
-def test_live_ready_set_member_can_wait_for_stalled_member():
-    records = [{"wo": name, "zone": "z", "tree": f"/trees/{name}"} for name in ("A", "B", "C")]
-    times = {"A": (True, NOW - 8 * 3600, NOW - 8 * 3600),
-             "B": None,
-             "C": (False, NOW - 12 * 3600, NOW - 12 * 3600)}
-
-    lines = stalled_waits(records, {}, [(["A", "B", "C"], NOW - 10 * 3600, {"A", "B", "C"})],
-                          lambda rec: times[rec["wo"]], NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on C:")
-    assert "A wait for it" in lines[0]
-
-
-def test_live_named_target_is_not_stalled_despite_old_activity():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (True, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
-
-    assert lines == []
-
-
-def test_named_target_with_unknown_commit_can_be_stalled():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (False, NOW - 5 * 3600, None), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
 
 
 def test_commit_time_empty_log_is_unknown():
@@ -359,15 +337,6 @@ def test_evidence_findings_includes_real_stalled_wait():
     assert "A wait for it" in lines[0]
 
 
-def test_evidence_live_owing_set_member_is_not_stalled():
-    times = {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
-             "B": (True, NOW - 12 * 3600, NOW - 12 * 3600)}
-    lines = stalled_waits(RECORDS, {}, [(["A", "B"], NOW - 10 * 3600, {"A", "B"})],
-                          lambda rec: times[rec["wo"]], NOW)
-
-    assert lines == []
-
-
 @pytest.mark.parametrize("target", [
     {"wo": "B", "zone": "z", "tree": "/trees/B", "held": {"because": "on hold", "at": "2026-01-01"}},
     {"wo": "B", "zone": "z", "tree": "/trees/B", "queued": True},
@@ -430,23 +399,6 @@ def test_evidence_glue_returns_empty_when_land_wo_missing():
         assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {}, RECORDS,
                                     frozenset(), frozenset(), NOW) == []
     check.assert_not_called()
-
-
-def test_evidence_set_without_ready_open_member_has_no_finding():
-    lines = stalled_waits(RECORDS, {}, [(["A", "B", "closed"], NOW - 10 * 3600, {"A", "B"})],
-                          lambda rec: (False, NOW - 12 * 3600, NOW - 12 * 3600), NOW)
-
-    assert lines == []
-
-
-def test_evidence_queued_set_member_is_ready_and_not_stalled():
-    records = [{**RECORDS[0], "queued": True}, RECORDS[1]]
-    lines = stalled_waits(records, {}, [(["A", "B"], NOW - 10 * 3600, {"A", "B"})],
-                          lambda rec: (False, NOW - 12 * 3600, NOW - 12 * 3600), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-    assert "A wait for it" in lines[0]
 
 
 def test_evidence_quiet_is_called_once_when_target_is_in_two_sets():
@@ -694,25 +646,6 @@ def test_sweep_missing_tree_does_not_prevent_other_finding():
     assert "A wait for it" in lines[0]
 
 
-def test_sweep_capitalized_wait_prefix_names_target():
-    lines = stalled_waits(RECORDS, {"A": "Waits-B"}, [],
-                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-    assert "A wait for it" in lines[0]
-
-
-@pytest.mark.parametrize("prefix", ["blocked", "waiting", "held", "handed", "accepted", "for"])
-def test_sweep_wait_word_prefix_names_target(prefix):
-    lines = stalled_waits(RECORDS, {"A": f"{prefix}-B"}, [],
-                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-    assert "A wait for it" in lines[0]
-
-
 def test_sweep_held_record_without_reason_preserves_other_wait():
     records = RECORDS + [{"wo": "X", "zone": "z", "tree": "/trees/X", "held": {"at": "x"}}]
     lines = stalled_waits(records, {"A": "waits for B"}, [],
@@ -723,41 +656,3 @@ def test_sweep_held_record_without_reason_preserves_other_wait():
     assert "A wait for it" in lines[0]
 
 
-def test_sweep_owing_set_member_with_recent_activity_is_not_stalled():
-    times = {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
-             "B": (False, NOW - 3600, NOW - 12 * 3600)}
-    lines = stalled_waits(RECORDS, {}, [(["A", "B"], NOW - 10 * 3600, {"A", "B"})],
-                          lambda rec: times[rec["wo"]], NOW)
-
-    assert lines == []
-
-
-def test_boundary_commit_at_request_is_not_ready():
-    records = [RECORDS[0], {"wo": "C", "zone": "z", "tree": "/trees/C"}]
-    times = {"A": (False, NOW - 3600, NOW - 10 * 3600),
-             "C": (False, NOW - 12 * 3600, NOW - 12 * 3600)}
-    lines = stalled_waits(records, {}, [(["A", "C"], NOW - 10 * 3600, {"A", "C"})],
-                          lambda rec: times[rec["wo"]], NOW)
-
-    assert lines == []
-
-
-def test_boundary_set_member_commit_at_request_and_activity_at_four_hours_is_stalled():
-    records = [RECORDS[0], {"wo": "C", "zone": "z", "tree": "/trees/C"}]
-    times = {"A": (False, NOW - 8 * 3600, NOW - 8 * 3600),
-             "C": (False, NOW - 4 * 3600, NOW - 10 * 3600)}
-    lines = stalled_waits(records, {}, [(["A", "C"], NOW - 10 * 3600, {"A", "C"})],
-                          lambda rec: times[rec["wo"]], NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on C:")
-    assert "A wait for it" in lines[0]
-
-
-def test_boundary_named_target_quiet_exactly_four_hours_is_stalled():
-    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
-                          lambda rec: (False, NOW - 4 * 3600, NOW - 4 * 3600), NOW)
-
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-    assert "A wait for it" in lines[0]

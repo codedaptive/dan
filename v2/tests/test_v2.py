@@ -45,81 +45,126 @@ class PlanTests(unittest.TestCase):
     def test_deliver_only_when_ready(self):
         pend = {"a": [(1, NOW - 5)]}
         for s, want in (("idle", True), ("done", True), ("working", False), ("blocked", False), ("unknown", False)):
-            acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend)
-            self.assertEqual(("deliver", "a", (1,)) in acts, want, s)
+            with self.subTest(status=s):
+                acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend)
+                self.assertEqual(("deliver", "a", (1,)) in acts, want, s)
 
-    def test_everything_waiting_goes_in_one_prompt(self):
-        pend = {"a": [(1, NOW - 9), (2, NOW - 5)]}
-        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend), "a"), [(1, 2)])
-        # just delivered, turn not seen yet: wait
-        acts = P(status={"a": "idle"}, pending={"a": [(3, NOW - 5)]},
-                 st={"a": {"awaiting_turn": True, "delivered_at": NOW - 3}})
-        self.assertFalse(delivered(acts, "a"))
-        # the grace passed with no turn seen and nothing to put back: deliver
-        acts = P(status={"a": "idle"}, pending={"a": [(3, NOW - 5)]},
-                 st={"a": {"awaiting_turn": True, "delivered_at": NOW - 60}})
-        self.assertEqual(delivered(acts, "a"), [(3,)])
-
-    def test_gather_window_is_bounded(self):
-        cold = {"a": {"state_since": NOW - 600}}         # idle 10 min: its prompt cache is cold
-        # The oldest message is 10 s old: wait for company.
-        self.assertFalse(delivered(P(status={"a": "idle"}, pending={"a": [(1, NOW - 10)]}, st=cold, gather_s=30), "a"))
-        # It has waited 31 s: go, with everything that joined since (even a message 1 s old).
-        acts = P(status={"a": "idle"}, pending={"a": [(1, NOW - 31), (2, NOW - 1)]}, st=cold, gather_s=30)
-        self.assertEqual(delivered(acts, "a"), [(1, 2)])
-
-    def test_warm_session_is_prompted_at_once(self):
-        # Its turn ended 20 s ago: a wake is cheap, so no waiting for company.
-        warm = {"a": {"state_since": NOW - 20}}
-        acts = P(status={"a": "idle"}, pending={"a": [(1, NOW - 1)]}, st=warm, gather_s=30, warm_s=240)
-        self.assertEqual(delivered(acts, "a"), [(1,)])
-
-    def test_runtime_commands_go_alone_and_in_order(self):
-        # A runtime command at the head goes at once, alone, even inside the gather window.
-        pend = {"a": [(1, NOW - 1, RUNTIME), (2, NOW - 1, "NOTE")]}
+    def test_plan_table_deliver_prompt(self):
         cold = {"a": {"state_since": NOW - 600}}
-        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=cold, gather_s=30), "a"), [(1,)])
-        # Messages ahead of a runtime command go first, and the bundle stops at it.
-        pend = {"a": [(1, NOW - 40, "NOTE"), (2, NOW - 40, RUNTIME), (3, NOW - 40, "NOTE")]}
-        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, gather_s=30), "a"), [(1,)])
+        warm = {"a": {"state_since": NOW - 20}}
+        cases = (
+            ("bundle", {"pending": {"a": [(1, NOW - 9), (2, NOW - 5)]}}, [(1, 2)]),
+            ("awaiting turn", {"pending": {"a": [(3, NOW - 5)]},
+                               "st": {"a": {"awaiting_turn": True, "delivered_at": NOW - 3}}}, None),
+            ("grace passed", {"pending": {"a": [(3, NOW - 5)]},
+                              "st": {"a": {"awaiting_turn": True, "delivered_at": NOW - 60}}}, [(3,)]),
+            ("gather waits", {"pending": {"a": [(1, NOW - 10)]}, "st": cold, "gather_s": 30}, None),
+            ("gather sends", {"pending": {"a": [(1, NOW - 31), (2, NOW - 1)]}, "st": cold,
+                              "gather_s": 30}, [(1, 2)]),
+            ("warm", {"pending": {"a": [(1, NOW - 1)]}, "st": warm, "gather_s": 30, "warm_s": 240}, [(1,)]),
+            ("runtime first", {"pending": {"a": [(1, NOW - 1, RUNTIME), (2, NOW - 1, "NOTE")]},
+                               "st": cold, "gather_s": 30}, [(1,)]),
+            ("runtime after note", {"pending": {"a": [(1, NOW - 40, "NOTE"), (2, NOW - 40, RUNTIME),
+                                                      (3, NOW - 40, "NOTE")]}, "gather_s": 30}, [(1,)]),
+        )
+        for name, kwargs, expected in cases:
+            with self.subTest(name=name):
+                actual = delivered(P(status={"a": "idle"}, **kwargs), "a")
+                if expected is None:
+                    self.assertFalse(actual)
+                else:
+                    self.assertEqual(actual, expected)
 
     def test_bundle_size_cap(self):
         items = [(i, NOW - 60) for i in range(1, BUNDLE_MAX + 3)]
         self.assertEqual(bundle(items, NOW, 30), tuple(range(1, BUNDLE_MAX + 1)))
 
-    def test_no_delivery_before_first_turn(self):
+    def test_first_turn_delivery_cases(self):
         pend = {"a": [(1, NOW - 5)]}
-        st = {"a": {"starting_at": NOW - 10, "first_turn_seen": False}}
-        self.assertFalse(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"))
-        st["a"]["first_turn_seen"] = True
-        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
-        st = {"a": {"starting_at": NOW - 500, "first_turn_seen": False}}     # grace over
-        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
-        # ready and quiet for a while, well after the start: the turn ran even if no one saw it
-        st = {"a": {"starting_at": NOW - 40, "first_turn_seen": False, "state_since": NOW - 20}}
-        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
-        # idle for a moment just after the start: not yet
-        st = {"a": {"starting_at": NOW - 8, "first_turn_seen": False, "state_since": NOW - 3}}
-        self.assertFalse(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"))
+        cases = (
+            ("not seen", {"starting_at": NOW - 10, "first_turn_seen": False}, None),
+            ("seen", {"starting_at": NOW - 10, "first_turn_seen": True}, [(1,)]),
+            ("grace over", {"starting_at": NOW - 500, "first_turn_seen": False}, [(1,)]),
+            ("quiet after start", {"starting_at": NOW - 40, "first_turn_seen": False, "state_since": NOW - 20}, [(1,)]),
+            ("just idle", {"starting_at": NOW - 8, "first_turn_seen": False, "state_since": NOW - 3}, None),
+        )
+        for name, record, expected in cases:
+            with self.subTest(name=name):
+                actual = delivered(P(status={"a": "idle"}, pending=pend, st={"a": record}), "a")
+                if expected is None:
+                    self.assertFalse(actual)
+                else:
+                    self.assertEqual(actual, expected)
 
-    def test_redeliver_when_no_turn(self):
-        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]}}
-        self.assertIn(("redeliver", "a", (7, 8)), P(status={"a": "idle"}, st=st))
-        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7, 8]}}
-        self.assertFalse([x for x in P(status={"a": "idle"}, st=st) if x[0] == "redeliver"])
-        # a state file written before bundles (last_mid) still works
-        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7}}
-        self.assertIn(("redeliver", "a", (7,)), P(status={"a": "idle"}, st=st))
+    def test_plan_table_redeliver(self):
+        from codeteam2 import scheduler
+        cases = (
+            ("bundle", "idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]},
+             ("redeliver", "a", (7, 8))),
+            ("within grace", "idle", {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7, 8]},
+             None),
+            ("legacy message", "idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7},
+             ("redeliver", "a", (7,))),
+            ("between turns", "working", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [4]},
+             ("redeliver", "a", [4])),
+            ("hook timeout", "working", {"awaiting_turn": True, "delivered_at": NOW - 31, "last_mids": [4]},
+             None),
+            ("compact normal grace", "working", {"awaiting_turn": True,
+                "delivered_at": NOW - scheduler.TURN_GRACE_S, "last_mids": [4], "compacting": True}, False),
+            ("compact extended grace", "working", {"awaiting_turn": True,
+                "delivered_at": NOW - scheduler.COMPACT_GRACE_S, "last_mids": [4], "compacting": True}, True),
+            ("normal prompt", "working", {"awaiting_turn": True,
+                "delivered_at": NOW - scheduler.TURN_GRACE_S, "last_mids": [4], "compacting": False}, True),
+        )
+        for name, status, record, expected in cases:
+            with self.subTest(name=name):
+                if name == "hook timeout":
+                    self.assertGreater(scheduler.TURN_GRACE_S, 30)
+                if name == "compact normal grace":
+                    self.assertGreater(scheduler.COMPACT_GRACE_S, scheduler.TURN_GRACE_S)
+                kwargs = {"status": {"a": status}, "st": {"a": record}}
+                if status == "working":
+                    kwargs.update(pending={}, between_turns={"a"})
+                acts = P(**kwargs)
+                redeliveries = [x for x in acts if x[0] == "redeliver"]
+                if expected is None:
+                    self.assertFalse(redeliveries)
+                elif isinstance(expected, bool):
+                    self.assertEqual(bool(redeliveries), expected, (record["compacting"], NOW - record["delivered_at"]))
+                elif name == "between turns":
+                    self.assertIn(expected, [(x[0], x[1], list(x[2])) for x in redeliveries])
+                else:
+                    self.assertIn(expected, acts)
 
-    def test_wake_lane_with_mail_up_to_cap(self):
-        pend = {"a": [(1, NOW - 50)], "b": [(2, NOW - 10)]}
-        acts = P(status={"orc": "idle", "a": "absent", "b": "absent"}, pending=pend, cap=1)
-        self.assertIn(("start", "a"), acts)          # oldest mail first
-        self.assertNotIn(("start", "b"), acts)
-
-    def test_no_double_start(self):
-        acts = P(status={"a": "absent"}, pending={"a": [(1, NOW)]}, st={"a": {"starting_at": NOW - 10}})
-        self.assertNotIn(("start", "a"), acts)
+    def test_plan_table_start_and_hold(self):
+        cases = (
+            ("oldest mail first", {"status": {"orc": "idle", "a": "absent", "b": "absent"},
+                                   "pending": {"a": [(1, NOW - 50)], "b": [(2, NOW - 10)]}, "cap": 1},
+             (("start", "a"),), (("start", "b"),)),
+            ("already starting", {"status": {"a": "absent"}, "pending": {"a": [(1, NOW)]},
+                                  "st": {"a": {"starting_at": NOW - 10}}}, (), (("start", "a"),)),
+            ("launch within cap", {"status": {"a": "absent", "b": "absent"},
+                                   "st": {"b": {"wake_requested": NOW - 5}}, "cap": 1}, (("start", "b"),), ()),
+            ("launch at cap", {"status": {"a": "working", "b": "absent"},
+                               "st": {"b": {"wake_requested": NOW - 5}}, "cap": 1}, (), (("start", "b"),)),
+            ("staff outside cap", {"status": {"orc": "absent", "a": "idle", "b": "idle"},
+                                   "pending": {"orc": [(5, NOW)]}, "cap": 0}, (("start", "orc"),), ()),
+            ("held absent", {"status": {"orc": "absent"}, "pending": {"orc": [(1, NOW - 60)]},
+                             "held": {"orc"}}, (), (("start", "orc"),)),
+            ("held wake", {"status": {"a": "absent"}, "st": {"a": {"wake_requested": NOW - 5}},
+                           "held": {"a"}}, (), (("start", "a"),)),
+            ("held idle", {"status": {"orc": "idle"}, "pending": {"orc": [(1, NOW - 60)]},
+                           "held": {"orc"}}, (), ()),
+        )
+        for name, kwargs, present, absent in cases:
+            with self.subTest(name=name):
+                acts = P(**kwargs)
+                for action in present:
+                    self.assertIn(action, acts)
+                for action in absent:
+                    self.assertNotIn(action, acts)
+                if name == "held idle":
+                    self.assertFalse(delivered(acts, "orc"))
 
     def test_swap_idle_lane_at_cap(self):
         pend = {"b": [(2, NOW - 10)]}
@@ -134,48 +179,42 @@ class PlanTests(unittest.TestCase):
         acts = P(status={"a": "working", "b": "absent"}, pending=pend, st=st, cap=1)
         self.assertFalse(stops(acts, "a"))
 
-    def test_over_cap_idle_lanes_go(self):
+    def test_over_cap_cases(self):
         st = {"a": {"state_since": NOW - 300}, "b": {"state_since": NOW - 600}}
-        acts = P(status={"a": "done", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])   # idle longest goes
-        acts = P(status={"a": "working", "b": "working"}, st=st, cap=1, swap_idle_min=1)
-        self.assertFalse([x for x in acts if x[0] == "stop"])                   # never a working lane
+        cases = (
+            ("idle longest", {"a": "done", "b": "idle"}, [("stop", "b", "swap")]),
+            ("working", {"a": "working", "b": "working"}, None),
+        )
+        for name, status, expected in cases:
+            with self.subTest(name=name):
+                acts = P(status=status, st=st, cap=1, swap_idle_min=1)
+                stopped = [x for x in acts if x[0] == "stop"]
+                if expected is None:
+                    self.assertFalse(stopped)
+                else:
+                    self.assertEqual(stopped, expected)
 
-    def test_swap_passes_over_a_lane_held_in_a_subagent_view(self):
-        """A lane whose pane shows a subagent's view cannot take /exit: swap and over-cap pick another lane, idle exit skips it."""
+    def test_swap_passes_over_a_lane_held_by_its_screen(self):
         sessions = S + [("c", "lane")]
-        view = {"view": "request-lead", "view_since": NOW - 40 * 60}
-        st = {"a": {"state_since": NOW - 40 * 60, **view}, "b": {"state_since": NOW - 25 * 60}}
-        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
-                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
-        self.assertIn(("stop", "b", "swap"), acts)
-        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
-        # over the cap: a idled longest but is held in a view, so b goes
-        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
-        # idle exit: not while held in a view; the same lane in its main view is ended
-        long_idle = {"a": {"state_since": NOW - 7 * 3600, **view}}
-        acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
-        self.assertFalse(stops(acts, "a"))
-        acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
-        self.assertIn(("stop", "a", "idle"), acts)
-
-    def test_swap_passes_over_a_lane_with_a_draft(self):
-        """A lane with unsent text in its input box cannot take /exit either: swap, over-cap and idle exit pass over it."""
-        sessions = S + [("c", "lane")]
-        draft = {"draft_since": NOW - 40 * 60}
-        st = {"a": {"state_since": NOW - 40 * 60, **draft}, "b": {"state_since": NOW - 25 * 60}}
-        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
-                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
-        self.assertIn(("stop", "b", "swap"), acts)
-        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
-        # over the cap: a idled longest but holds a draft, so b goes
-        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
-        # idle exit: not while a draft is in its input box
-        long_idle = {"a": {"state_since": NOW - 7 * 3600, **draft}}
-        acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
-        self.assertFalse(stops(acts, "a"))
+        cases = (
+            ("view", {"view": "request-lead", "view_since": NOW - 40 * 60}),
+            ("draft", {"draft_since": NOW - 40 * 60}),
+        )
+        for name, hold in cases:
+            with self.subTest(name=name):
+                st = {"a": {"state_since": NOW - 40 * 60, **hold}, "b": {"state_since": NOW - 25 * 60}}
+                acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                         pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
+                self.assertIn(("stop", "b", "swap"), acts)
+                self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+                acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+                self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+                long_idle = {"a": {"state_since": NOW - 7 * 3600, **hold}}
+                acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
+                self.assertFalse(stops(acts, "a"))
+                if name == "view":
+                    acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
+                    self.assertIn(("stop", "a", "idle"), acts)
 
     def test_swap_and_over_cap_pass_over_a_lane_on_hold(self):
         """A lane the user put on hold stays as it is: the cap swap and the over-cap pass take another idle lane,
@@ -207,31 +246,19 @@ class PlanTests(unittest.TestCase):
         st["a"]["exit_confirmed"] = True
         self.assertNotIn(("confirm_exit", "a"), P(status={"a": "blocked", "b": "idle"}, st=st, cap=1))
 
-    def test_launch_request_wakes_within_cap(self):
-        acts = P(status={"a": "absent", "b": "absent"}, st={"b": {"wake_requested": NOW - 5}}, cap=1)
-        self.assertIn(("start", "b"), acts)
-        acts = P(status={"a": "working", "b": "absent"}, st={"b": {"wake_requested": NOW - 5}}, cap=1)
-        self.assertNotIn(("start", "b"), acts)
-
-    def test_staff_start_without_cap(self):
-        acts = P(status={"orc": "absent", "a": "idle", "b": "idle"}, pending={"orc": [(5, NOW)]}, cap=0)
-        self.assertIn(("start", "orc"), acts)
-
-    def test_held_session_is_never_started_or_prompted(self):
-        acts = P(status={"orc": "absent"}, pending={"orc": [(1, NOW - 60)]}, held={"orc"})
-        self.assertNotIn(("start", "orc"), acts)
-        acts = P(status={"orc": "idle"}, pending={"orc": [(1, NOW - 60)]}, held={"orc"})
-        self.assertFalse(delivered(acts, "orc"))
-        acts = P(status={"a": "absent"}, st={"a": {"wake_requested": NOW - 5}}, held={"a"})
-        self.assertNotIn(("start", "a"), acts)
-
-    def test_blocked_alert_once(self):
-        acts = P(status={"a": "blocked"}, st={"a": {"state_since": NOW - 300}})
-        self.assertIn(("alert", "a", 5.0), acts)
-        acts = P(status={"a": "blocked"}, st={"a": {"state_since": NOW - 300, "alerted": True}})
-        self.assertFalse([x for x in acts if x[0] == "alert"])
-        acts = P(status={"a": "blocked"}, st={"a": {"state_since": NOW - 30}})
-        self.assertFalse([x for x in acts if x[0] == "alert"])
+    def test_blocked_alert_cases(self):
+        cases = (
+            ("long blocked", {"state_since": NOW - 300}, ("alert", "a", 5.0)),
+            ("already alerted", {"state_since": NOW - 300, "alerted": True}, None),
+            ("recently blocked", {"state_since": NOW - 30}, None),
+        )
+        for name, record, expected in cases:
+            with self.subTest(name=name):
+                acts = P(status={"a": "blocked"}, st={"a": record})
+                if expected is None:
+                    self.assertFalse([x for x in acts if x[0] == "alert"])
+                else:
+                    self.assertIn(expected, acts)
 
 
 # ---------------------------------------------------------------------- the loop, against fakes
@@ -1220,11 +1247,6 @@ class BetweenTurnsTests(unittest.TestCase):
                  st={"a": {"state_since": NOW - 7200}})
         self.assertFalse([x for x in acts if x[0] == "stop"])
 
-    def test_prompt_that_never_ran_is_put_back(self):
-        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [4]}}
-        acts = P(status={"a": "working"}, pending={}, st=st, between_turns={"a"})
-        self.assertIn(("redeliver", "a", [4]), [(x[0], x[1], list(x[2])) for x in acts if x[0] == "redeliver"])
-
     def test_transcript_state(self):
         from codeteam2.scheduler import transcript_state
         rows = [{"type": "user", "timestamp": "2026-10-29T22:00:00Z", "message": {"content": "[codeteam] #1 hi"}},
@@ -1361,14 +1383,6 @@ class BetweenTurnsTests(unittest.TestCase):
             finally:
                 store.db.close()
 
-    def test_turn_grace_outlasts_a_prompt_hook_timeout(self):
-        """Claude Code writes a prompt only after its UserPromptSubmit hooks, which may run their 30 s timeout."""
-        from codeteam2 import scheduler
-        self.assertGreater(scheduler.TURN_GRACE_S, 30)
-        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 31, "last_mids": [4]}}
-        self.assertFalse([x for x in P(status={"a": "working"}, pending={}, st=st, between_turns={"a"})
-                          if x[0] == "redeliver"])
-
     def test_between_turns_clears_awaiting_for_a_wrapped_prompt_that_ran(self):
         """A delivered prompt that Claude Code recorded as <pasted_content ...> [codeteam] ran: the session's
         awaiting_turn clears, and once its turn has ended it counts as between turns."""
@@ -1423,19 +1437,6 @@ class BetweenTurnsTests(unittest.TestCase):
                 self.assertFalse(rec["awaiting_turn"])
             finally:
                 store.db.close()
-
-    def test_a_delivered_compact_gets_the_longer_grace(self):
-        """A /compact awaiting its turn is not typed again after TURN_GRACE_S, only after COMPACT_GRACE_S; other
-        prompts keep TURN_GRACE_S."""
-        from codeteam2 import scheduler
-        self.assertGreater(scheduler.COMPACT_GRACE_S, scheduler.TURN_GRACE_S)
-        for compacting, waited, expect in ((True, scheduler.TURN_GRACE_S, False),
-                                           (True, scheduler.COMPACT_GRACE_S, True),
-                                           (False, scheduler.TURN_GRACE_S, True)):
-            st = {"a": {"awaiting_turn": True, "delivered_at": NOW - waited, "last_mids": [4],
-                        "compacting": compacting}}
-            acts = P(status={"a": "working"}, pending={}, st=st, between_turns={"a"})
-            self.assertEqual(bool([x for x in acts if x[0] == "redeliver"]), expect, (compacting, waited))
 
 
 class ScreenTests(unittest.TestCase):

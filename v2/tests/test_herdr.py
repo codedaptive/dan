@@ -12,6 +12,8 @@ from collections import deque
 from pathlib import Path
 from unittest.mock import call, patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
@@ -113,12 +115,6 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertNotIn("KeepAlive", config)
         self.sleep.assert_called_once_with(0.2)
 
-    def test_launch_with_logfile(self):
-        self.assert_launch(str(Path(self.temp.name) / "herdr.log"))
-
-    def test_launch_without_logfile(self):
-        self.assert_launch(None)
-
     def test_plist_permissions_ignore_umask(self):
         self.commands.statuses.extend([False, False, True])
         previous_umask = os.umask(0o022)
@@ -182,43 +178,6 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(self.commands.launchctl_calls, [["launchctl", "print", self.target]])
         self.assertEqual(self.sleep.call_args_list, [call(0.2), call(0.2)])
 
-    def test_bootout_gone_at_once(self):
-        self.commands.statuses.extend([False, False, True])
-        self.assertTrue(self.client.ensure_server())
-        self.assertEqual(self.commands.launchctl_calls, [
-            ["launchctl", "print", self.target],
-            ["launchctl", "bootout", self.target],
-            ["launchctl", "print", self.target],
-            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
-        ])
-        self.assertEqual(self.sleep.call_args_list, [call(0.2)])
-        self.assertEqual(self.commands.print_kwargs, [
-            {"capture_output": True, "text": True, "timeout": 15},
-            {"capture_output": True, "text": True, "timeout": 15},
-        ])
-
-    def test_bootout_lingers_then_goes(self):
-        self.commands.loaded_after_bootout = 3
-        self.commands.statuses.extend([False, False, True])
-        self.assertTrue(self.client.ensure_server())
-        self.assertEqual(self.commands.launchctl_calls, [
-            ["launchctl", "print", self.target],
-            ["launchctl", "bootout", self.target],
-            ["launchctl", "print", self.target],
-            ["launchctl", "print", self.target],
-            ["launchctl", "print", self.target],
-            ["launchctl", "print", self.target],
-            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
-        ])
-        self.assertEqual(self.commands.events[4:12], [
-            ["launchctl", "print", self.target], call(0.2),
-            ["launchctl", "print", self.target], call(0.2),
-            ["launchctl", "print", self.target], call(0.2),
-            ["launchctl", "print", self.target],
-            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
-        ])
-        self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 4)
-
     def test_bootout_never_unloads_at_bound(self):
         self.commands.loaded_after_bootout = None
         with self.assertRaises(herdr.HerdrError) as raised:
@@ -227,7 +186,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 99)
         self.assertFalse(any(argv[:2] == ["launchctl", "bootstrap"] for argv in self.commands.calls))
         self.assertEqual(raised.exception.code, "server_start")
-        self.assertIn("still loaded", raised.exception.message)
+        self.assertIn(self.target, raised.exception.message)
         self.assertFalse(self.plist.exists())
         self.assertEqual(self.commands.calls.count([herdr.HERDR_BIN, "status", "server"]), 2)
 
@@ -310,6 +269,39 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(result, [False])
         self.assertEqual(self.commands.launchctl_calls, [])
+
+
+@pytest.fixture
+def launchd_case():
+    case = TestHerdrLaunchd("runTest")
+    case.setUp()
+    try:
+        yield case
+    finally:
+        case.doCleanups()
+
+
+@pytest.mark.parametrize("scenario", ["with-log", "without-log", "bootout-gone", "bootout-lingers"])
+def test_ensure_server_launch(launchd_case, scenario):
+    case = launchd_case
+    if scenario in ("with-log", "without-log"):
+        logfile = str(Path(case.temp.name) / "herdr.log") if scenario == "with-log" else None
+        case.assert_launch(logfile)
+        return
+    lingering = scenario == "bootout-lingers"
+    case.commands.loaded_after_bootout = 3 if lingering else 0
+    case.commands.statuses.extend([False, False, True])
+    assert case.client.ensure_server()
+    printed = ["launchctl", "print", case.target]
+    bootstrap = ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(case.plist)]
+    assert case.commands.launchctl_calls == [printed, ["launchctl", "bootout", case.target],
+                                             *([printed] * (4 if lingering else 1)), bootstrap]
+    assert case.sleep.call_args_list == [call(0.2)] * (4 if lingering else 1)
+    if lingering:
+        assert case.commands.events[4:12] == [printed, call(0.2), printed, call(0.2),
+                                               printed, call(0.2), printed, bootstrap]
+    else:
+        assert case.commands.print_kwargs == [{"capture_output": True, "text": True, "timeout": 15}] * 2
 
 
 class TestHerdrActionTracking(unittest.TestCase):

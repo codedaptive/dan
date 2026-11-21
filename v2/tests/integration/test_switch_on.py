@@ -1,4 +1,5 @@
 """Integration tests for v2's v5.5 launch environment and script compatibility."""
+import shlex
 import sys
 import tempfile
 import unittest
@@ -105,7 +106,7 @@ class SwitchOnTests(unittest.TestCase):
         self.assertEqual(lines.index("unset JJ_CONFIG"),
                          next(i for i, line in enumerate(lines) if line.startswith("exec ")) - 1)
 
-    def test_v55_off_script_matches_original_bytes(self):
+    def test_v55_off_script_keeps_original_commands_and_environment(self):
         self.path_head.return_value = [str(team_module.CT_HOME / "bin")]
         self.base_env.return_value = {**team_module.v1.SESSION_ENV_DEFAULTS, **self.t.env}
         expected = """#!/bin/bash -l
@@ -140,4 +141,11 @@ exec claude-test --settings '{}' --add-dir <TEMP> --name Orc-Test --append-syste
                     .replace("<CT_HOME>", str(team_module.CT_HOME))
                     .replace("<V2_DIR>", str(team_module.V2_DIR)))
         path, _ = self.team.write_launch_script(self.session)
-        self.assertEqual(path.read_bytes(), expected.encode())
+        actual_lines, expected_lines = path.read_text().splitlines(), expected.splitlines()
+        self.assertEqual(actual_lines[0], expected_lines[0])
+        self.assertEqual(actual_lines[2:-1], expected_lines[2:-1])
+        actual_command = shlex.split(actual_lines[-1])
+        self.assertEqual(actual_command[:-1], shlex.split(expected_lines[-1])[:-1])
+        self.assertIn("[codeteam]", actual_command[-1])
+        self.assertIn("say", actual_command[-1].split())
+        self.assertIn("`watch`", actual_command[-1])

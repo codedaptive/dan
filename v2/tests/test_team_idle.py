@@ -15,6 +15,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol, scheduler  # noqa: E402
 from codeteam2.team_idle import team_idle  # noqa: E402
@@ -42,6 +44,24 @@ class LandFolder:
         return team_idle(status, st, NOW, self.land)
 
 
+@pytest.mark.parametrize("status, state", [
+    pytest.param({"Orc": "idle", "eventlog": "working"},
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, id="working"),
+    pytest.param({"Orc": "idle", "eventlog": "blocked"},
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, id="blocked"),
+    pytest.param({"Orc": "idle", "eventlog": "idle"},
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}, id="recent_work"),
+    pytest.param({}, {}, id="no_sessions"),
+    pytest.param({"Orc": "idle"}, {}, id="no_times"),
+])
+def test_team_idle_without_idle_work(tmp_path, status, state):
+    land = tmp_path / "land"
+    (land / "wo").mkdir(parents=True)
+    (land / "queue").mkdir()
+    (land / "wo" / "rework.json").write_text(json.dumps({"wo": "rework", "zone": "eventlog"}))
+    assert team_idle(status, state, NOW, land) is None
+
+
 class TeamIdleTest(LandFolder, unittest.TestCase):
     def test_a_team_idle_an_hour_with_an_open_work_order_is_reported(self):
         self.wo("rework")
@@ -51,17 +71,6 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
         self.assertIn(time.strftime("%m-%d %H:%M", time.localtime(HOUR_AGO)), out)
         self.assertIn("while a work order is open or a queued landing is held", out)
         self.assertTrue(any(w in out for w in patrol.WAKES))
-
-    def test_a_working_or_blocked_session_means_the_team_is_not_idle(self):
-        self.wo("rework")
-        for state in ("working", "blocked"):
-            self.assertIsNone(self.line({"Orc": "idle", "eventlog": state},
-                                        {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}))
-
-    def test_work_within_the_hour_is_not_idle(self):
-        self.wo("rework")
-        self.assertIsNone(self.line({"Orc": "idle", "eventlog": "idle"},
-                                    {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}))
 
     def test_worked_at_comes_before_state_since(self):
         # A session put to sleep at 10 min ago had last worked 70 min ago: the team is idle since then.
@@ -102,12 +111,6 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
         self.wo("fix-recheck-1")
         self.wo("fix-recheck-2")
         self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 1800, self.land), first)
-
-    def test_no_sessions_or_no_times_say_nothing(self):
-        self.wo("rework")
-        self.assertIsNone(self.line({}, {}))
-        self.assertIsNone(self.line({"Orc": "idle"}, {}))
-
 
 class PatrolHeldTeamIdleTest(LandFolder, unittest.TestCase):
     def test_patrolheld_only_held_order_is_not_open_work(self):
