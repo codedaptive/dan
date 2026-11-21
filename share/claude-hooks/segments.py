@@ -1,4 +1,4 @@
-"""The parts of a compound shell command, split where the shell splits it; harness-guard.py uses it."""
+"""The parts of a compound shell command, split where the shell splits it; harness_guard/refusal.py uses it."""
 import os
 import re
 import shlex

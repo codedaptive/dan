@@ -1,4 +1,4 @@
-"""The folder a git command writes in, from its `-C <dir>` options; harness-guard.py uses it."""
+"""The folder a git command writes in, from its `-C <dir>` options; harness_guard/part_target.py uses it."""
 import os
 
 

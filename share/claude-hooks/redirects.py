@@ -1,4 +1,4 @@
-"""The redirects among one part's words: what the part runs and the files it writes; harness-guard.py and
+"""The redirects among one part's words: what the part runs and the files it writes; harness_guard/part_target.py and
 part_folders.py use it."""
 import re
 import sys

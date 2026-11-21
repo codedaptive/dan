@@ -1,4 +1,4 @@
-"""The folder each part of a compound shell command runs in, following its `cd`s; harness-guard.py uses it."""
+"""The folder each part of a compound shell command runs in, following its `cd`s; harness_guard/refusal.py uses it."""
 import os
 import sys
 

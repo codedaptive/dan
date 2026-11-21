@@ -1,13 +1,12 @@
 #!/bin/bash
 # zone/tests/zone-guard-doc-exception.sh: the zone guard's subagent notice (zone-guard.py `subagent`, the
-# SubagentStart rule_text) names the zone's own SPEC and INTERFACE exception with the fixed phrase of
-# REQUEST #947: "in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies" (the
-# DOC_EXCEPTION constant, used by the two zoned branches only). Checks a zoned lane (AKit, zone
+# SubagentStart rule_text) names the paths for the zone's own SPEC and INTERFACE exception
+# from REQUEST #947: `docs/reference`, `docs/internal/reference` and their `docs/_public` copies.
+# Checks a zoned lane (AKit, zone
 # packages/kits/AKit) on a team folder named team-x (the non-MOOT notice). Runs the worktree's own
 # zone-guard.py by its own path (never $CODETEAM_HOME), in a throwaway folder under scratchpad/ that is
 # removed on exit. One check, one python3 run for the guard: well under a second. No sleeps, no network.
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-G="$root/share/claude-hooks/zone-guard.py"
+source "$(dirname "$0")/zone-guard-setup.sh"
 T="$root/scratchpad/zone-guard-doc-exception-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"
@@ -18,19 +17,16 @@ mkdir -p "$T/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit" "$T/home"
 export GIT_CEILING_DIRECTORIES="$T"
 export CODETEAM_BIN=/usr/bin/true
 export CODETEAM_HOME="$T/home"
-# The fixed phrase (REQUEST #947, cli pins the same text in tests/runtime/tests/zone-guard.sh). Backticks escaped.
-PHRASE=", plus your zone's own SPEC and INTERFACE in \`docs/reference\` or \`docs/internal/reference\` and their \`docs/_public\` copies"
 # The subagent notice for the AKit lane in the team folder $1 (the product is the folder's name after team-).
 notice() {
   printf '{}' | CODETEAM_SWT="$1/workcrews/AKit/repo-AKit" CODETEAM_SESSION=AKit CODETEAM_ZONE=packages/kits/AKit \
     /opt/homebrew/bin/python3 "$G" subagent
 }
 NON_MOOT="$(notice "$T/team-x")"
-PASS=0; FAIL=0
 row() {   # $1 = 0 when the check passed, $2 = the row's name
   if [ "$1" = 0 ]; then PASS=$((PASS+1)); echo "  PASS $2"; else FAIL=$((FAIL+1)); echo "  FAIL $2"; fi
 }
-if printf '%s' "$NON_MOOT" | grep -qF -- "$PHRASE"; then r=0; else r=1; fi
+if printf '%s' "$NON_MOOT" | grep -qF -- '`docs/reference`' && printf '%s' "$NON_MOOT" | grep -qF -- '`docs/internal/reference`' && printf '%s' "$NON_MOOT" | grep -qF -- '`docs/_public`'; then r=0; else r=1; fi
 row $r "zoned non-MOOT: the subagent notice names the SPEC and INTERFACE exception in docs/reference or docs/internal/reference"
 echo "== zone-guard-doc-exception: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

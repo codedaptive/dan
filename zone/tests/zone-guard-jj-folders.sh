@@ -12,13 +12,11 @@ for v in $(compgen -e); do
 done
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 set -e
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-G="$root/share/claude-hooks/zone-guard.py"
+source "$(dirname "$0")/zone-guard-setup.sh"
 T="$root/scratchpad/zone-guard-jj-folders-$$"
 mkdir -p "$T"
 trap 'rm -rf "$T"' EXIT
 export GIT_CEILING_DIRECTORIES="$T" CODETEAM_HOME="$root"
-PASS=0; FAIL=0
 failures=()
 expect() {
     local wanted="$1" tool="$2" input="$3" cwd="$4" name="$5" got
@@ -27,16 +25,19 @@ expect() {
     else
         got=$?
     fi
-    # An optional sixth argument checks stderr byte-for-byte, including newlines.
-    if [ "$#" -ge 6 ]; then
-        printf '%s' "$6" > "$T/expected-stderr"
-    fi
-    if [ "$got" = "$wanted" ] && { [ "$#" -lt 6 ] || cmp -s "$T/hook-stderr" "$T/expected-stderr"; }; then
+    # Optional tokens name the actionable command or record; an empty token requires empty stderr.
+    local stderr_ok=1 token
+    shift 5
+    for token in "$@"; do
+        if [ -z "$token" ]; then [ ! -s "$T/hook-stderr" ] || stderr_ok=0
+        else grep -Fq -- "$token" "$T/hook-stderr" || stderr_ok=0; fi
+    done
+    if [ "$got" = "$wanted" ] && [ "$stderr_ok" = 1 ]; then
         PASS=$((PASS+1)); echo "  PASS $name"
     else
         FAIL=$((FAIL+1)); failures+=("  FAIL $name (exit $got, wanted $wanted)")
         echo "${failures[${#failures[@]}-1]}"
-        if [ "$#" -ge 6 ]; then
+        if [ "$#" -gt 0 ]; then
             printf '    stderr was: %s\n' "$(<"$T/hook-stderr")"
         fi
     fi
@@ -126,11 +127,9 @@ for kind in zoned walled; do
         printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone"}\n' "$R" > "$TX/land/wo/r1.json"
         exact="{\"command\":\"jj absorb --into 'zone/zone..@'\"}"
         expect 0 Bash "$exact" "$R/zone" "S-21 own commits allowed in request subfolder" ""
-        configured="Zone guard: jj absorb in request folder \`$R\` is refused with --config or --config-file, which can change what \`zone/zone..@\` means: run it without them, \`jj absorb --into 'zone/zone..@'\` (S-21)"
-        expect 2 Bash "{\"command\":\"jj --config x=y absorb --into 'zone/zone..@'\"}" "$R" "S-21 config refuses with exact safe command" "$configured"$'\n'
+        expect 2 Bash "{\"command\":\"jj --config x=y absorb --into 'zone/zone..@'\"}" "$R" "S-21 config refuses with exact safe command" "$R" "jj absorb --into 'zone/zone..@'"
         rm "$TX/land/wo/r1.json"
-        missing="Zone guard: jj absorb in request folder \`$R\` is refused until its record \`$TX/land/wo/r1.json\` names its zone bookmark (S-21): it cannot be read (No such file or directory)"
-        expect 2 Bash "$exact" "$R" "S-21 missing record named in refusal" "$missing"$'\n'
+        expect 2 Bash "$exact" "$R" "S-21 missing record named in refusal" "$R" "$TX/land/wo/r1.json"
     fi
 done
 

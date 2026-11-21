@@ -1,6 +1,6 @@
 """Whether a path relative to a worktree's top is one of the lane's own names there: `.claude/`, the
 ledger, the cargo target folder, the zone tool's test records and preflight-lookup's plan record.
-classify in zone-guard.py calls it to class such a path 'own'."""
+classify in zone_guard/classify.py calls it to class such a path 'own'."""
 import re
 
 
