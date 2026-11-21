@@ -52,28 +52,12 @@ INCOMPLETE = re.compile(
     re.I)
 
 
-class _Host:
-    """This file's globals as attributes, read and written at each access by the files _load runs."""
-
-    def __init__(self, namespace: dict) -> None:
-        self.__dict__ = namespace
-
-
-def _load(folder: Path, names: tuple[str, ...]) -> None:
-    """Run each <folder>/<name>.py as a fresh module whose `host` is this file's globals, so a name a file reads
-    through host is the one bound here at call time; bind here every name in the file's __all__, else <name>."""
-    host = _Host(globals())
-    for name in names:
-        spec = importlib.util.spec_from_file_location(f"watch_agent.{name}", folder / f"{name}.py")
-        module = importlib.util.module_from_spec(spec)
-        module.host = host
-        spec.loader.exec_module(module)
-        for symbol in getattr(module, "__all__", (name,)):
-            globals()[symbol] = getattr(module, symbol)
-
-
-# The functions, one per file. Path(__file__).resolve(): the tool is run through symlinks and from PATH.
-_load(Path(__file__).resolve().parent / "land_v55" / "session" / "watch_agent",
+# The functions, one per file, bound here by land_v55/session/_tool_load.py. Path(__file__).resolve(): the tool is
+# run through symlinks and from PATH.
+_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "watch_agent", "watch_agent",
       ("find_transcript", "tail_record", "finished", "text_of", "handed_back", "parked", "newest_activity",
        "worktree_of", "build_running", "default_max"))
 

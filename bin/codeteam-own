@@ -11,98 +11,24 @@ returned, or 128 plus the signal number if it is signalled. Without the macOS re
 command runs directly."""
 import ctypes
 import ctypes.util
+import importlib.util
 import os
 import re
 import signal
 import sys
+from pathlib import Path
 
 
-# Pin the program so the responsibility bypass cannot reach another file named ssh or a PATH entry.
+# Pin the program so the responsibility bypass cannot reach another file named ssh or a PATH entry. Read by refused
+# and command through host, so a rebinding of this global reaches them.
 SSH = "/usr/bin/ssh"
 
-
-def refused(argv: list[str]) -> str | None:
-    """Name what is refused (the program, or what is wrong with the command), or None for ssh with an optional
-    fixed-form /usr/bin/timeout."""
-    if not argv:
-        return "no command"
-    program = argv[0]
-    if program == "/usr/bin/timeout":
-        if len(argv) < 3:
-            return "/usr/bin/timeout (no command)"
-        if re.fullmatch(r"\d+(\.\d+)?[smhd]?", argv[1]) is None:
-            return "/usr/bin/timeout (invalid duration)"
-        program = argv[2]
-    if program in ("ssh", SSH):
-        return None
-    return program or "empty program"
-
-
-def command(argv: list[str]) -> list[str]:
-    """Pin bare ssh in an admitted command without changing the caller's argv."""
-    cmd = list(argv)
-    program = 2 if cmd[0] == "/usr/bin/timeout" else 0
-    if cmd[program] == "ssh":
-        cmd[program] = SSH
-    return cmd
-
-
-def main(argv: list[str]) -> int:
-    if name := refused(argv):
-        sys.stderr.write(f"codeteam-own: refused {name}: only ssh or /usr/bin/ssh, alone or under "
-                         "/usr/bin/timeout <n>, may be started\n")
-        return 2
-    cmd = command(argv)
-    try:
-        libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
-        disclaim = libc.responsibility_spawnattrs_setdisclaim
-    except (OSError, AttributeError, TypeError):
-        try:
-            os.execv(cmd[0], cmd)
-        except OSError as err:
-            sys.stderr.write(f"codeteam-own: {cmd[0]}: {err.strerror}\n")
-            return 127
-    attr = ctypes.c_void_p()
-    libc.posix_spawnattr_init(ctypes.byref(attr))
-    disclaim(ctypes.byref(attr), 1)
-    args = (ctypes.c_char_p * (len(cmd) + 1))(*[a.encode() for a in cmd], None)
-    env = (ctypes.c_char_p * (len(os.environ) + 1))(*[f"{k}={v}".encode() for k, v in os.environ.items()], None)
-    pid, early = ctypes.c_int(), []
-
-    def forward(n, _frame):
-        if not pid.value:
-            early.append(n)
-            return
-        try:
-            os.kill(pid.value, n)
-        except ProcessLookupError:   # the command has already gone; waitpid reports how
-            pass
-
-    # The handlers go in before the spawn (Orc-Codeteam-jj #4561): a TERM between posix_spawn and the handlers
-    # killed the wrapper and left the command running. Python runs a handler between bytecodes, never inside the
-    # posix_spawn call, so one sees either no pid yet (kept in early, sent on below) or the command's pid.
-    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(s, forward)
-    err = libc.posix_spawn(ctypes.byref(pid), cmd[0].encode(), None, ctypes.byref(attr), args, env)
-    if err:
-        sys.stderr.write(f"codeteam-own: {cmd[0]}: {os.strerror(err)}\n")
-        return 127
-    for n in early:
-        forward(n, None)
-    return exit_status(pid.value)
-
-
-def exit_status(pid: int) -> int:
-    """Wait for the spawned command and return its exit status, or 128 plus the signal number if it was signalled; a
-    wait a forwarded signal interrupts is waited again."""
-    while True:
-        try:
-            _, status = os.waitpid(pid, 0)
-            break
-        except InterruptedError:
-            continue
-    code = os.waitstatus_to_exitcode(status)
-    return code if code >= 0 else 128 - code
+# The functions, one per file in land_v55/session/own/, bound here by land_v55/session/_tool_load.py.
+# Path(__file__).resolve(): the tool is run through symlinks and from PATH.
+_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "own", "own", ("refused", "command", "main", "exit_status"))
 
 
 if __name__ == "__main__":
