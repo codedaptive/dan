@@ -250,6 +250,14 @@ def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fix
     assert [commit for commit, _, _ in f.runs] == ["integ+ta+ta2+tb"]
     assert f.records["b"]["stage2"][-1]["kept"] == "batch-integ+ta+t"
     assert "src/b.py" in text
+    assert f.land.integration_send_back.call_args.args[1] == "integration"
+    assert "integration" in text
+    f.land.report_slow_tests.assert_called_once()
+    args = f.land.report_slow_tests.call_args.args
+    assert args[0] is f.team and args[1] == {"total_s": 901}
+    assert args[3] == "Stage 2"
+    assert args[4] == {"wo": "a", "zone": "A", "stage": 2, "commit": "integ+ta+ta2+tb"}
+    assert set(args[5]) == {"src/a", "src/b", "shared"}
 
 
 def test_failing_step_records_incomplete_callees(fixture, monkeypatch):
@@ -322,27 +330,10 @@ def test_conflict_note_uses_integration_tip_and_earlier_batch_causes(fixture):
                                        (None, ["shared"]) if rec["wo"] == "b" else (cur + "+" + tip, []))
     assert queue_batch(f.team, f.paths, f.land) is True
     f.land.conflicting_landings.assert_called_once_with(f.team, "base", "integ", ["shared"])
-    assert f.land.landing_conflict.call_args.args[5] == ["prior", "a", "a2"]
-
-
-def test_send_back_request_names_integration_tip(fixture):
-    f = fixture
-    f.state["fail"] = "tb"
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert f.land.integration_send_back.call_args.args[1] == "integration"
-    assert "integration" in f.team.notify.call_args.args[2]
-
-
-def test_first_whole_batch_slow_flag_is_reported_once(fixture):
-    f = fixture
-    f.state["fail"] = "tb"
-    assert queue_batch(f.team, f.paths, f.land) is True
-    f.land.report_slow_tests.assert_called_once()
-    args = f.land.report_slow_tests.call_args.args
-    assert args[0] is f.team and args[1] == {"total_s": 901}
-    assert args[3] == "Stage 2"
-    assert args[4] == {"wo": "a", "zone": "A", "stage": 2, "commit": "integ+ta+ta2+tb"}
-    assert set(args[5]) == {"src/a", "src/b", "shared"}
+    assert [name for name, _ in f.landed] == ["a"]
+    args = f.land.landing_conflict.call_args.args
+    assert args[1] == f.paths[1]
+    assert args[3:] == (["shared"], "b", ["prior", "a", "a2"])
 
 
 def _check_slow_report_source(f, first_zones, second_zones):
@@ -369,12 +360,12 @@ def _check_slow_report_source(f, first_zones, second_zones):
     f.land.step_owner.assert_called_once_with(f.team, "tests B (src/b)")
 
 
-def test_slow_report_selects_matching_entry_over_wider_nonmatching_first(fixture):
-    _check_slow_report_source(fixture, ["A", "C", "D", "E", "F"], ["B"])
-
-
-def test_slow_report_selects_widest_matching_entry_even_when_later(fixture):
-    _check_slow_report_source(fixture, ["A", "B"], ["B", "C", "D"])
+@pytest.mark.parametrize("first, second", [
+    (["A", "C", "D", "E", "F"], ["B"]),
+    (["A", "B"], ["B", "C", "D"]),
+], ids=["nonmatching-first", "widest-later"])
+def test_slow_report_selects_matching_source(fixture, first, second):
+    _check_slow_report_source(fixture, first, second)
 
 
 def test_compile_failure_never_runs_integration_steps(fixture):
@@ -385,17 +376,6 @@ def test_compile_failure_never_runs_integration_steps(fixture):
     assert all(call.kwargs.get("group") == "compile" for call in f.land.step_results.call_args_list)
     assert [name for name, _ in f.landed] == ["a"]
     assert not f.paths[1].exists()
-
-
-def test_conflict_with_an_earlier_batch_entry_names_its_work_orders(fixture):
-    f = fixture
-    f.land.merge_landing_member = Mock(side_effect=lambda team, base, cur, rec, tip:
-                                       (None, ["shared"]) if rec["wo"] == "b" else (cur + "+" + tip, []))
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["a"]
-    args = f.land.landing_conflict.call_args.args
-    assert args[1] == f.paths[1]
-    assert args[3:] == (["shared"], "b", ["prior", "a", "a2"])
 
 
 def test_entry_held_while_its_group_ran_is_not_landed(fixture):

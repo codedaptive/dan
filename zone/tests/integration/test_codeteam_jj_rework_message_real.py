@@ -64,14 +64,18 @@ def _state(box, zone, change_id):
     )
 
 
-def test_message_only_rewrites_squash_and_preserves_record(squash_state):
+@pytest.mark.parametrize("message", [
+    pytest.param("new review", id="ordinary"),
+    pytest.param("-x lead", id="leading-dash"),
+])
+def test_message_only_rewrites_squash_and_preserves_record(squash_state, message):
     box, zone, original = squash_state
     record = _record_file(box).read_bytes()
-    result = jj_folders.rework(box.repo, zone, "main", "zone/test", config=box.config, message="new review")
+    result = jj_folders.rework(box.repo, zone, "main", "zone/test", config=box.config, message=message)
     assert result.change_id == original.change_id
     assert result.commit_id != original.commit_id
     assert box.commit_id(original.change_id, cwd=zone) == result.commit_id
-    assert _description(box, zone, original.change_id) == "new review"
+    assert _description(box, zone, original.change_id) == message
     assert box.commit_id("zone/test", cwd=zone) == result.commit_id
     assert box.commit_id("@-", cwd=zone) == result.commit_id
     assert _record_file(box).read_bytes() == record == (original.change_id + "\n").encode()
@@ -107,12 +111,6 @@ def test_no_message_and_nothing_to_fold_refuses_without_moving(squash_state):
     with pytest.raises(jj_folders.JjError, match="nothing to fold"):
         jj_folders.rework(box.repo, zone, "main", "zone/test", config=box.config)
     assert _state(box, zone, original.change_id) == before
-
-
-def test_message_starting_with_dash_is_stored_verbatim(squash_state):
-    box, zone, original = squash_state
-    jj_folders.rework(box.repo, zone, "main", "zone/test", config=box.config, message="-x lead")
-    assert _description(box, zone, original.change_id) == "-x lead"
 
 
 def test_repeating_message_keeps_commit_id(squash_state):

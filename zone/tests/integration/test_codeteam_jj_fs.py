@@ -220,7 +220,17 @@ def test_write_config_requires_base(jj, tmp_path):
         jj.write_config(tmp_path / "written.toml", user_name="Alice", user_email="alice@example.invalid")
 
 
-def test_write_config_new_text_is_idempotent(jj, tmp_path):
+@pytest.mark.parametrize("old_text", [
+    pytest.param(None, id="new"),
+    pytest.param(
+        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
+        '[snapshot]\nauto-update-stale = true\n\n'
+        '[merge-tools.union]\nprogram = "sh"\n'
+        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
+        'merge-tool-edits-conflict-markers = false\n', id="old-text",
+    ),
+])
+def test_write_config_idempotent(jj, tmp_path, old_text):
     path = tmp_path / "written.toml"
     expected = (
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
@@ -231,31 +241,8 @@ def test_write_config_new_text_is_idempotent(jj, tmp_path):
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
     )
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
-    assert path.read_text() == expected
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
-    assert path.read_text() == expected
-
-
-def test_write_config_rewrites_old_text_once(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    old_text = (
-        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\n\n'
-        '[merge-tools.union]\nprogram = "sh"\n'
-        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-        'merge-tool-edits-conflict-markers = false\n'
-    )
-    expected = (
-        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\n\n'
-        '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
-        '[merge-tools.union]\nprogram = "sh"\n'
-        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-        'merge-tool-edits-conflict-markers = false\n'
-    )
-    path.write_text(old_text)
+    if old_text is not None:
+        path.write_text(old_text)
     assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
     assert path.read_text() == expected
     assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False

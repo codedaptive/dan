@@ -38,7 +38,8 @@ def widen_module(monkeypatch):
     {"CODETEAM_MANIFEST": ""},
     {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"},
     {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": "ticket"},
-], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket"])
+    {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""},
+], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket", "empty-build-ticket"])
 def test_skip_environments_do_not_run(widen_module, environ):
     calls = []
     assert widen_module.jj_widen_request(FOLDER, environ, run=lambda *a, **kw: calls.append((a, kw))) is None
@@ -52,9 +53,11 @@ def test_non_jj_folder_does_not_run(widen_module):
     assert calls == []
 
 
-def test_invokes_land_with_exact_arguments_and_copied_environment(widen_module):
+@pytest.mark.parametrize("extra", [{"EXAMPLE": "value"}, {"CODETEAM_LANDING": "0"}],
+                         ids=["copied-environment", "landing-zero"])
+def test_invokes_land_with_exact_arguments_and_copied_environment(widen_module, extra):
     calls = []
-    environ = {"CODETEAM_MANIFEST": MANIFEST, "EXAMPLE": "value"}
+    environ = {"CODETEAM_MANIFEST": MANIFEST, **extra}
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
@@ -109,33 +112,14 @@ def test_run_errors_are_reported_without_raising(widen_module, capsys, error, de
     assert detail in lines[0]
 
 
-def test_skipped_when_build_ticket_present_even_if_empty(widen_module):
-    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}) is True
-
-
-def test_not_skipped_when_landing_is_zero(widen_module):
-    assert widen_module._skipped(FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "0"}) is False
-
-
-def test_report_failure_uses_last_nonblank_stderr_line(widen_module, capsys):
-    result = SimpleNamespace(returncode=7, stderr="first line\nlast failure\n  \n")
-    assert widen_module._report_failure(result) is None
+@pytest.mark.parametrize("returncode,stderr,expected", [
+    pytest.param(7, "first line\nlast failure\n  \n", "zone-tool: request folder not widened: exit 7: last failure\n", id="last-nonblank"),
+    pytest.param(3, "", "zone-tool: request folder not widened: exit 3\n", id="empty"),
+    pytest.param(3, "  \n\n", "zone-tool: request folder not widened: exit 3\n", id="blank-lines"),
+])
+def test_failure_stderr(widen_module, capsys, returncode, stderr, expected):
+    result = SimpleNamespace(returncode=returncode, stdout="", stderr=stderr)
+    assert widen_module.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=lambda *a, **kw: result) is None
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "zone-tool: request folder not widened: exit 7: last failure\n"
-
-
-def test_report_failure_with_empty_stderr(widen_module, capsys):
-    result = SimpleNamespace(returncode=3, stderr="")
-    assert widen_module._report_failure(result) is None
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == "zone-tool: request folder not widened: exit 3\n"
-
-
-def test_report_failure_with_blank_stderr_lines(widen_module, capsys):
-    result = SimpleNamespace(returncode=3, stderr="  \n\n")
-    assert widen_module._report_failure(result) is None
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == "zone-tool: request folder not widened: exit 3\n"
+    assert captured.err == expected

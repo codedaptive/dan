@@ -155,31 +155,24 @@ def test_constants(jj):
     assert jj.SQUASH_PREFIX == "codeteam-squash-"
 
 
-@pytest.mark.parametrize("output,expected", [
-    ("jj 0.47.1\n", (0, 47, 1)),
-    ("jj 0.48.0-abc123\n", (0, 48, 0)),
-    ("jj 0.100.0\n", (0, 100, 0)),
+@pytest.mark.parametrize("output,expected,old_version", [
+    pytest.param("jj 0.47.1\n", (0, 47, 1), None, id="minimum"),
+    pytest.param("jj 0.48.0-abc123\n", (0, 48, 0), None, id="suffix"),
+    pytest.param("jj 0.100.0\n", (0, 100, 0), None, id="large-minor"),
+    pytest.param("jj 0.47.0\n", None, "0.47.0", id="old-patch"),
+    pytest.param("jj 0.46.9\n", None, "0.46.9", id="old-minor"),
+    pytest.param("garbage", None, None, id="unparseable"),
 ])
-def test_require_version_parses_numeric_versions(jj, tmp_path, output, expected):
+def test_require_version(jj, tmp_path, output, expected, old_version):
     fake = FakeRunner(version=output)
-    assert jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake) == expected
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
-
-
-@pytest.mark.parametrize("version", ["0.47.0", "0.46.9"])
-def test_require_version_rejects_old_version_with_diagnostic(jj, tmp_path, version):
-    fake = FakeRunner(version=f"jj {version}\n")
-    with pytest.raises(jj.JjError) as error:
-        jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
-    assert version in str(error.value)
-    assert "0.47.1" in str(error.value)
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
-
-
-def test_require_version_rejects_unparseable_output(jj, tmp_path):
-    fake = FakeRunner(version="garbage")
-    with pytest.raises(jj.JjError):
-        jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
+    if expected is None:
+        with pytest.raises(jj.JjError) as error:
+            jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
+        if old_version:
+            assert old_version in str(error.value)
+            assert "0.47.1" in str(error.value)
+    else:
+        assert jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake) == expected
     assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
 
 

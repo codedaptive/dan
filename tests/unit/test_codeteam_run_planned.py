@@ -105,16 +105,18 @@ def test_nothing_run_says_no_tests_and_exits_0(runs, capsys, planned):
     assert capsys.readouterr().out.splitlines()[-1] == "test-one: pkg: no tests"
 
 
-def test_skipped_only_pytest_is_no_tests(runs, capsys):
-    runs.lines = {"pkg": ["89 skipped in 1.20s\n"]}
+@pytest.mark.parametrize("lines, expected", [
+    (["89 skipped in 1.20s\n"], "test-one: pkg: no tests"),
+    (["===== 3 skipped, 2 deselected, 1 warning in 0.10s =====\n"], "test-one: pkg: no tests"),
+    (["89 skipped in 1.20s\n", "bye from atexit\n"], "test-one: pkg: no tests"),
+    (["===== 1 failed, 1 skipped in 0.10s =====\n"], "test-one: 1 passed, 0 failed"),
+    (["===== 1 xfailed, 1 skipped in 0.10s =====\n"], "test-one: 1 passed, 0 failed"),
+    (["===== 1 xpassed, 1 skipped in 0.10s =====\n"], "test-one: 1 passed, 0 failed"),
+], ids=["skipped", "warning", "atexit", "failed", "xfailed", "xpassed"])
+def test_pytest_summary_classification(runs, capsys, lines, expected):
+    runs.lines = {"pkg": lines}
     assert module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "test-one: pkg: no tests"
-
-
-def test_skipped_with_deselection_and_warning_is_no_tests(runs, capsys):
-    runs.lines = {"pkg": ["===== 3 skipped, 2 deselected, 1 warning in 0.10s =====\n"]}
-    assert module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "test-one: pkg: no tests"
+    assert capsys.readouterr().out.splitlines()[-1] == expected
 
 
 def test_passed_and_skipped_pytest_counts_as_passed(runs, capsys):
@@ -141,13 +143,6 @@ def test_pytest_output_is_echoed_in_order_before_ok(runs, capsys):
         "ok   pkg (0.0 s)", "test-one: 1 passed, 0 failed"]
 
 
-@pytest.mark.parametrize("count", ["1 failed", "1 xfailed", "1 xpassed"])
-def test_skipped_with_other_outcomes_counts_as_a_run(runs, capsys, count):
-    runs.lines = {"pkg": [f"===== {count}, 1 skipped in 0.10s =====\n"]}
-    assert module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "test-one: 1 passed, 0 failed"
-
-
 def test_pytest_failure_remains_failure_even_with_skipped_summary(runs, capsys):
     runs.codes = {"pkg": 1}
     runs.lines = {"pkg": ["89 skipped in 1.20s\n"]}
@@ -155,12 +150,6 @@ def test_pytest_failure_remains_failure_even_with_skipped_summary(runs, capsys):
     out = capsys.readouterr().out.splitlines()
     assert "FAIL pkg (exit 1, 0.0 s)" in out
     assert out[-1] == "test-one: 0 passed, 1 failed: pkg"
-
-
-def test_skipped_pytest_with_atexit_output_is_no_tests(runs, capsys):
-    runs.lines = {"pkg": ["89 skipped in 1.20s\n", "bye from atexit\n"]}
-    assert module.run_planned([("py", "pkg")], PYTEST, "py3", Path("/r"), ENV, "pkg") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "test-one: pkg: no tests"
 
 
 def test_pytest_output_error_kills_before_exit_and_propagates(runs, monkeypatch):

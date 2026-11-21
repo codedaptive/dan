@@ -13,42 +13,22 @@ spec.loader.exec_module(module)
 SUMMARY = "zone-test: PASS (exit 0); record /tmp/record.json"
 
 
-def test_empty_output_has_no_run_time():
-    assert module.ran_seconds("") is None
-
-
-def test_one_job_reports_its_run_time():
-    assert module.ran_seconds(f"zone-tool: queued 612 s, ran 7 s (job a)\n{SUMMARY}\n") == 7
-
-
-def test_several_jobs_add_their_run_times():
-    assert module.ran_seconds(f"zone-tool: queued 10 s, ran 5 s (job a)\n{SUMMARY}\n"
-                              f"zone-tool: queued 7 s, ran 1 s (job b)\n{SUMMARY}\n") == 6
-
-
-def test_quoted_job_without_immediate_summary_does_not_count():
-    assert module.ran_seconds(f"zone-tool: queued 99 s, ran 4 s (job x)\nother output\n{SUMMARY}\n") is None
-
-
-def test_exact_code_record_means_no_run():
-    assert module.ran_seconds("zone-test: PASS at 14:23 already recorded for this exact code; not run again\n") == 0
-
-
-def test_unchanged_inputs_record_means_no_run():
-    assert module.ran_seconds("zone-test: PASS at 14:23 already recorded; nothing these tests touch has changed since; not run again\n") == 0
-
-
-def test_answered_job_record_means_no_run():
-    assert module.ran_seconds("zone-test: PASS (exit 0); answered from record /tmp/record.json\n") == 0
-
-
-def test_job_time_takes_precedence_over_cached_marker():
-    assert module.ran_seconds(f"zone-tool: queued 20 s, ran 8 s (job a)\n{SUMMARY}\n"
-                              "zone-test: PASS at 14:23 already recorded for this exact code; not run again\n") == 8
-
-
-def test_plain_output_has_no_run_time():
-    assert module.ran_seconds("all passed\n") is None
+def test_ran_seconds():
+    rows = [
+        ("empty", "", None),
+        ("one-job", f"zone-tool: queued 612 s, ran 7 s (job a)\n{SUMMARY}\n", 7),
+        ("multiple-jobs", f"zone-tool: queued 10 s, ran 5 s (job a)\n{SUMMARY}\n"
+                          f"zone-tool: queued 7 s, ran 1 s (job b)\n{SUMMARY}\n", 6),
+        ("not-immediate", f"zone-tool: queued 99 s, ran 4 s (job x)\nother output\n{SUMMARY}\n", None),
+        ("exact-code", "zone-test: PASS at 14:23 already recorded for this exact code; not run again\n", 0),
+        ("unchanged", "zone-test: PASS at 14:23 already recorded; nothing these tests touch has changed since; not run again\n", 0),
+        ("answered", "zone-test: PASS (exit 0); answered from record /tmp/record.json\n", 0),
+        ("job-before-cache", f"zone-tool: queued 20 s, ran 8 s (job a)\n{SUMMARY}\n"
+                             "zone-test: PASS at 14:23 already recorded for this exact code; not run again\n", 8),
+        ("plain", "all passed\n", None),
+    ]
+    for case, output, expected in rows:
+        assert module.ran_seconds(output) == expected, case
 
 
 if __name__ == "__main__":

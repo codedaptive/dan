@@ -8,76 +8,33 @@ sys.path.insert(0, str(ROOT / "share"))
 from lane_failures_gone import lane_failures_gone
 
 
-@pytest.mark.parametrize("line", [
-    "FAIL pk/A/test_a.py pk/A/test_b.sh (exit 1)",
-    "FAILED pk/A/test_a.py::test_one - assertion",
-    "ERROR pk/A/test_a.py::test_one - collection error",
-])
-def test_missing_named_failure_files_are_gone(tmp_path, line):
-    assert lane_failures_gone([line], [], tmp_path) is True
-
-
-def test_deleted_absolute_failure_path_is_gone(tmp_path):
-    assert lane_failures_gone([f"FAILED {tmp_path}/pk/A/test_a.py::test_one"], [], tmp_path) is True
-
-
-def test_any_existing_named_file_prevents_gone(tmp_path):
-    existing = tmp_path / "pk/A/test_b.sh"
-    existing.parent.mkdir(parents=True)
-    existing.write_text("test")
-    assert lane_failures_gone(["FAIL pk/A/test_a.py pk/A/test_b.sh (exit 1)"], [], tmp_path) is False
-
-
-def test_existing_absolute_pytest_file_prevents_gone(tmp_path):
-    existing = tmp_path / "test_a.py"
-    existing.write_text("test")
-    assert lane_failures_gone([f"ERROR {existing}::test_one"], [], tmp_path) is False
-
-
-@pytest.mark.parametrize("lines", [
-    ["boom"], ["FAIL command (exit 1)"], ["some output pk/A/test_a.py"], [],
-])
-def test_no_named_failure_file_is_not_gone(tmp_path, lines):
-    assert lane_failures_gone(lines, [], tmp_path) is False
-
-
-def test_pytest_only_first_word_is_a_failure_file(tmp_path):
-    (tmp_path / "existing.py").write_text("test")
-    assert lane_failures_gone(["FAILED test_a.txt existing.py"], [], tmp_path) is True
-
-
-def test_exit_text_is_not_a_failure_file(tmp_path):
-    assert lane_failures_gone(["FAIL command (exit 1 missing.py)"], [], tmp_path) is False
-
-
-def test_deleted_recorded_ts_file_is_gone(tmp_path):
-    assert lane_failures_gone([], ["src/a.test.ts"], tmp_path) is True
-
-
-def test_existing_recorded_ts_file_is_not_gone(tmp_path):
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src/a.test.ts").write_text("test")
-    assert lane_failures_gone([], ["src/a.test.ts"], tmp_path) is False
-
-
-def test_existing_recorded_file_prevents_deleted_tail_from_unlocking(tmp_path):
-    (tmp_path / "existing.ts").write_text("test")
-    assert lane_failures_gone(["FAIL deleted.py (exit 1)"], ["existing.ts"], tmp_path) is False
-
-
-def test_coloured_fail_names_deleted_file(tmp_path):
-    assert lane_failures_gone(["\x1b[31mFAIL\x1b[0m pk/a.py (exit 1)"], [], tmp_path) is True
-
-
-def test_fail_line_names_deleted_ts_file(tmp_path):
-    assert lane_failures_gone(["FAIL src/a.test.ts (exit 1)"], [], tmp_path) is True
-
-
-def test_batch_label_does_not_name_a_file(tmp_path):
-    assert lane_failures_gone(["FAIL 2 pytest files (exit 1)"], [], tmp_path) is False
-
-
-def test_existing_absolute_file_in_fail_line_prevents_gone(tmp_path):
-    existing = tmp_path / "test_a.py"
-    existing.write_text("test")
-    assert lane_failures_gone([f"FAIL {existing} (exit 1)"], [], tmp_path) is False
+@pytest.mark.parametrize("lines, recorded, existing, expected", [
+    (["FAIL pk/A/test_a.py pk/A/test_b.sh (exit 1)"], [], [], True),
+    (["FAILED pk/A/test_a.py::test_one - assertion"], [], [], True),
+    (["ERROR pk/A/test_a.py::test_one - collection error"], [], [], True),
+    (["FAILED {root}/pk/A/test_a.py::test_one"], [], [], True),
+    (["FAIL pk/A/test_a.py pk/A/test_b.sh (exit 1)"], [], ["pk/A/test_b.sh"], False),
+    (["ERROR {root}/test_a.py::test_one"], [], ["test_a.py"], False),
+    (["boom"], [], [], False),
+    (["FAIL command (exit 1)"], [], [], False),
+    (["some output pk/A/test_a.py"], [], [], False),
+    ([], [], [], False),
+    (["FAILED test_a.txt existing.py"], [], ["existing.py"], True),
+    (["FAIL command (exit 1 missing.py)"], [], [], False),
+    ([], ["src/a.test.ts"], [], True),
+    ([], ["src/a.test.ts"], ["src/a.test.ts"], False),
+    (["FAIL deleted.py (exit 1)"], ["existing.ts"], ["existing.ts"], False),
+    (["\x1b[31mFAIL\x1b[0m pk/a.py (exit 1)"], [], [], True),
+    (["FAIL src/a.test.ts (exit 1)"], [], [], True),
+    (["FAIL 2 pytest files (exit 1)"], [], [], False),
+    (["FAIL {root}/test_a.py (exit 1)"], [], ["test_a.py"], False),
+], ids=["missing-fail", "missing-failed", "missing-error", "missing-absolute",
+        "existing-named", "existing-absolute-error", "no-name", "command", "output-path",
+        "empty", "first-pytest-word", "exit-text", "missing-recorded", "existing-recorded",
+        "recorded-prevents-unlock", "coloured", "missing-ts", "batch-label", "existing-absolute-fail"])
+def test_lane_failures_gone(tmp_path, lines, recorded, existing, expected):
+    for name in existing:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("test")
+    assert lane_failures_gone([line.format(root=tmp_path) for line in lines], recorded, tmp_path) is expected

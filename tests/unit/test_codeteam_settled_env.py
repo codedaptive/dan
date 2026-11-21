@@ -1,4 +1,5 @@
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -7,28 +8,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_settled_env import settled_env  # noqa: E402
 
 
-@pytest.mark.parametrize("state", ["done", "broken"])
-def test_settled_job_gets_empty_env_without_mutating_input(state):
-    job = {"state": state, "ticket": "T1", "env": {"JOBENV_FAKE": "x"}, "result": "example"}
+@pytest.mark.parametrize("job, expected, copied", [
+    ({"state": "done", "ticket": "T1", "env": {"JOBENV_FAKE": "x"}, "result": "example"},
+     {"state": "done", "ticket": "T1", "env": {}, "result": "example"}, True),
+    ({"state": "broken", "ticket": "T1", "env": {"JOBENV_FAKE": "x"}, "result": "example"},
+     {"state": "broken", "ticket": "T1", "env": {}, "result": "example"}, True),
+    ({"state": "queued", "env": {"JOBENV_FAKE": "x"}, "ticket": "T1"},
+     {"state": "queued", "env": {"JOBENV_FAKE": "x"}, "ticket": "T1"}, False),
+    ({"state": "running", "env": {"JOBENV_FAKE": "x"}, "ticket": "T1"},
+     {"state": "running", "env": {"JOBENV_FAKE": "x"}, "ticket": "T1"}, False),
+    ({"state": "done", "ticket": "T1"}, {"state": "done", "ticket": "T1"}, False),
+    ({"state": "broken", "ticket": "T1"}, {"state": "broken", "ticket": "T1"}, False),
+    ({"state": "done", "env": {}}, {"state": "done", "env": {}}, True),
+], ids=["done", "broken", "queued", "running", "done-no-env", "broken-no-env", "empty-env"])
+def test_settled_env(job, expected, copied):
+    original = deepcopy(job)
     result = settled_env(job)
-    assert result == {"state": state, "ticket": "T1", "env": {}, "result": "example"}
-    assert result is not job
-    assert job == {"state": state, "ticket": "T1", "env": {"JOBENV_FAKE": "x"}, "result": "example"}
-
-
-@pytest.mark.parametrize("state", ["queued", "running"])
-def test_unsettled_job_keeps_its_env(state):
-    job = {"state": state, "env": {"JOBENV_FAKE": "x"}, "ticket": "T1"}
-    assert settled_env(job) == {"state": state, "env": {"JOBENV_FAKE": "x"}, "ticket": "T1"}
-
-
-@pytest.mark.parametrize("state", ["done", "broken"])
-def test_settled_job_without_env_does_not_gain_one(state):
-    assert settled_env({"state": state, "ticket": "T1"}) == {"state": state, "ticket": "T1"}
-
-
-def test_settled_job_with_empty_env_still_returns_a_copy():
-    job = {"state": "done", "env": {}}
-    result = settled_env(job)
-    assert result == {"state": "done", "env": {}}
-    assert result is not job
+    assert result == expected
+    if copied:
+        assert result is not job
+    assert job == original
