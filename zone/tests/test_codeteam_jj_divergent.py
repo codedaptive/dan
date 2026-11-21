@@ -28,8 +28,8 @@ def test_divergent_error_contract(change, options, retry):
                (change, "COMMIT1", "COMMIT2", "jj abandon <commit>", f"run {retry} again"))
 
 
-# The pure parse of a squash's place, tested directly on the piece (Orc #7944, rule 11: a ZUT tests the file's private
-# helpers). The piece is loaded alone with a stand-in host, so no jj runs.
+# The parse of a squash's place is tested on the piece itself: pure code, no jj run, a ZUT (rule 11). The piece is
+# loaded alone with a stand-in host.
 class _JjError(Exception):
     pass
 
