@@ -1,27 +1,16 @@
-"""Tests for SPEC-deck-motion §B and the motion tags in render.py: heat colours, eighth-block bars, the focus box's
-tool trace, turns sparkline and turns left, and the `~` tags render(motion=True) puts on animated segments (plan
-deck-motion, "The contract between units (tags)" and Unit 2). The facts one screen row shows are the rows of
-gauge_cases(), each a deck_support.case reported on its own.
-
-Fixtures come from deck_support; nothing here reads a file, a team or a terminal.
+"""Tests for render/_tag.py: the `~` tags render(motion=True) puts on animated segments (SPEC-deck-motion, plan
+deck-motion "The contract between units (tags)"), draw ignoring them, and every row fitting the width with motion
+off and on. Fixtures come from deck_support; nothing here reads a file, a team or a terminal.
 """
 import copy
-import re
 import unittest
 from unittest.mock import patch
 
-from deck_support import (NOW, RenderCase, a_session, a_team, case, colour_at, colour_of, fleet_snapshot, find_box,
-                          render_snapshot, row_text, set_session, stress_snapshot)
+from deck_support import (A3, LONG_TRACE, NOW, RenderCase, TURNS, a_session, a_team, find_box, fleet_snapshot,
+                          render_snapshot, row_text, stress_snapshot)
 
-SPARK = "▁▂▃▄▅▆▇█"
+
 WIDTHS = (60, 80, 120, 200)
-# Twelve tool names, far wider together than any focus box body.
-LONG_TRACE = ["Read", "Grep", "Edit", "Bash", "Read", "MultiEdit", "Bash", "Write", "Read", "Edit", "Bash",
-              "TodoWrite"]
-TURNS = [100, 200, 400, 800, {"compacted": True}, 100, 300]
-ORC = "Opus 5.5 · Orc-Alpha"
-A3 = "alpha · 3 sessions"
-HEAT = ((29, "green"), (30, "amber"), (40, "orange"), (50, "salmon"))
 
 
 def words(colour):
@@ -77,115 +66,6 @@ def working(snap, name="Orc-Alpha"):
     s["herdr"]["status"] = "working"
     s["flags"]["between_turns"] = False
     return snap
-
-
-def set_context(pct):
-    return lambda snap: a_session(snap, "Orc-Alpha")["context"].update(used_pct=pct)
-
-
-def set_trace(names):
-    return lambda snap: a_session(snap, "Orc-Alpha")["recent"].update(trace=list(names))
-
-
-def gauge_cases():
-    turns_left = ((31, "green"), (30, "amber"), (16, "amber"), (15, "orange"), (6, "orange"), (5, "salmon"))
-    return [
-        *(case(f"row heat at {pct}%", A3, "Orc-Alpha", cursor=0, tweak=set_context(pct),
-               colours=(("█", colour), (f"{pct}%", colour))) for pct, colour in HEAT),
-        *(case(f"focus heat at {pct}%", ORC, "ctx ", cursor=0, tweak=set_context(pct),
-               colours=(("█", colour), (f"{pct}%", f"{colour} bold"))) for pct, colour in HEAT),
-        # 42% of 6 cells is 20 eighths; of 10 cells 34; budget 3/6 of 6 is 24; swap 0.5 of 5 is 20;
-        # DISK alpha 80/95 of 12 cells is 81.
-        case("row context bar", A3, "Orc-Alpha", cursor=0, has=("▕██▌   ▏ 42%",)),
-        case("focus context bar", ORC, cursor=0, has=("ctx ▕████▎     ▏ 42%",)),
-        case("budget and swap bars", "BUILDS · queue", cursor=0, has=("budget ▕███   ▏ 3/6", "swap ▕██▌  ▏ 50%")),
-        case("disk bar", "DISK", "alpha", cursor=0, has=("▕" + "█" * 10 + "▏ ▏",)),
-        case("lanes keep pips", None, None, cursor=0, has=("▰▰▰▰▰▱▱▱▱▱ 1/2 lanes", "▰▰▰▱▱▱ 1/2")),
-        case("trace lower-cased oldest first", ORC, "tools ", cursor=0, tweak=set_trace(["Read", "Edit", "Bash"]),
-             has=("tools read → edit → bash",)),
-        case("recent tool names without a trace", ORC, "tools ", cursor=0, has=("tools read",)),
-        case("the trace wins over the recent tools", ORC, "tools ", cursor=0, tweak=set_trace(["Grep"]),
-             has=("tools grep",), absent=("read",)),
-        case("no tools", "Sonnet 4.6 · Coord-b", "tools ", cursor=2, has=("tools –",), colours=(("–", "dim"),)),
-        case("expanded detail lists every tool", ORC, cursor=0, expanded={"alpha/orc"},
-             tweak=set_trace(["Grep", "Edit"]), has=("tool Read render.py",)),
-        case("missing turns", ORC, "turns ", cursor=0, has=("turns ?",), colours=(("?", "amber", "turns "),)),
-        case("no turns yet", ORC, "turns ", cursor=0, tweak=set_session("Orc-Alpha", turns=[]), has=("turns –",),
-             colours=(("–", "dim", "turns "),)),
-        *(case(f"{left} turns left", ORC, "turns ", cursor=0, tweak=set_session("Orc-Alpha", turns=TURNS,
-                                                                                 turns_left=left),
-               has=(f"~{left} turns left",), colours=((f"~{left}", colour),)) for left, colour in turns_left),
-        case("no estimate", ORC, "turns ", cursor=0, tweak=set_session("Orc-Alpha", turns=TURNS, turns_left=None),
-             absent=("turns left",)),
-    ]
-
-
-class GaugeTests(RenderCase):
-    """B1-B5 on screen: heat colours, bars, the tool trace and the turns row (gauge_cases), and what the table cannot
-    hold."""
-
-    def test_each_gauge_row_shows_its_facts_and_colours(self):
-        self.check_cases(gauge_cases())
-
-    def test_ctx_colour_between_and_without_the_thresholds(self):
-        # The thresholds themselves are rows of gauge_cases (HEAT); these two values are not on screen.
-        for pct, colour in ((39.9, "amber"), (None, "amber")):
-            with self.subTest(pct=pct):
-                self.assertEqual(self.r._ctx_colour(pct), colour)
-
-    def test_bar_text(self):
-        """_bar(value, maximum, cells, colour): `▕` + cells eighth-block cells + `▏`; an unreadable bar is an amber
-        `?`."""
-        for value, maximum, text in ((0, 80, "▕" + " " * 10 + "▏"), (1, 80, "▕▏" + " " * 9 + "▏"),
-                                     (79, 80, "▕" + "█" * 9 + "▉▏"), (80, 80, "▕" + "█" * 10 + "▏"),
-                                     (500, 80, "▕" + "█" * 10 + "▏"), (0.01, 80, "▕▏" + " " * 9 + "▏"),
-                                     (None, 80, "?"), (5, None, "?"), (5, 0, "?"), (float("nan"), 80, "?")):
-            with self.subTest(value=value, maximum=maximum):
-                row = self.r._bar(value, maximum, 10, "green")
-                self.assertEqual(row_text(row), text)
-                if text == "?":
-                    self.assertWord(colour_at(row, 0), "amber", "unreadable")
-
-    def test_filled_cells_are_in_the_colour_and_spaces_and_edges_are_faint(self):
-        for value in (1, 41, 79):
-            row = self.r._bar(value, 80, 10, "green")
-            text = row_text(row)
-            with self.subTest(value=value):
-                for col, char in enumerate(text):
-                    edge = col in (0, len(text) - 1)
-                    expected = "faint" if edge or char == " " else "green"
-                    self.assertWord(colour_at(row, col), expected, f"cell {col} {char!r} of {text!r}")
-
-    def test_the_oldest_tools_give_way_at_a_narrow_width_behind_a_leading_ellipsis(self):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha")["recent"]["trace"] = list(LONG_TRACE)
-        names = [n.lower() for n in LONG_TRACE]
-        for width in (60, 120):
-            with self.subTest(width=width):
-                text = self.line(self.box(self.rows(snap, width, cursor=0), ORC), "tools ")[1]
-                body, room = text[2:-2].rstrip(), len(text) - 4
-                self.assertTrue(body.startswith("tools … → "), body)
-                self.assertLessEqual(len(body), room, body)
-                shown = body[len("tools … → "):].split(" → ")
-                self.assertEqual(shown, names[-len(shown):], body)
-                longer = "tools … → " + " → ".join(names[-len(shown) - 1:])
-                self.assertGreater(len(longer), room, f"{body!r} gave way more than the width needs")
-
-    def test_the_turns_sparkline_scales_turns_to_the_largest_and_marks_a_compaction(self):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Orc-Alpha")["turns"] = TURNS
-        row, text, x0 = self.line(self.box(self.rows(snap, cursor=0), ORC), "turns ")
-        spark = re.search(r"turns (\S+)", text)[1]
-        self.assertEqual(len(spark), len(TURNS), text)
-        self.assertEqual(spark[4], "↓", text)
-        self.assertWord(colour_of(row, "↓", x0), "sky", "compaction")
-        bars = spark[:4] + spark[5:]
-        self.assertTrue(set(bars) <= set(SPARK), text)
-        self.assertEqual(spark[3], "█", "the largest turn is a full block")
-        levels = [SPARK.index(c) for c in spark[:4]]
-        self.assertEqual(levels, sorted(levels), text)
-        self.assertLess(levels[0], levels[3], text)
-        self.assertEqual(spark[0], spark[5], "equal turns draw equal glyphs")
 
 
 class FakeScreen:

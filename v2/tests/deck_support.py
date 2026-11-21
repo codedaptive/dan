@@ -8,6 +8,7 @@ file the small-files rule gives the deck tests' folder.
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -469,7 +470,8 @@ class RenderCase(unittest.TestCase):
     def case_entries(self, c):
         """(row, text, left column) for each row a case looks at."""
         if c["builds"] is not None:
-            return [(row, row_text(row), 0) for row in self.r._builds(c["builds"])]
+            from codeteam2.deck.render._builds import _builds
+            return [(row, row_text(row), 0) for row in _builds(c["builds"])]
         snap = (c["snap"] or render_snapshot)()
         if c["tweak"]:
             c["tweak"](snap)
@@ -552,6 +554,179 @@ class RenderCase(unittest.TestCase):
 
     def assertWord(self, colour, word, what=""):
         self.assertTrue(has(colour, word), f"{what}: colour {colour!r} lacks {word!r}")
+
+
+def render_empty_queue():
+    """read_queue's shape with nothing in it: no jobs, no waits, no broken jobs, no unreadable file, and no runner."""
+    runner = {key: None for key in RUNNER_KEYS} | {"state": "none"}
+    return {"state": "ok", "unknown": 0, "runner": runner,
+            "classes": [render_class(name, 1) for name in ("full", "post", "pre", "dev")]}
+
+
+def hhmm(ts, secs=False):
+    return dt.datetime.fromtimestamp(ts).astimezone().strftime("%H:%M:%S" if secs else "%H:%M")
+
+
+def broken_boxes(texts):
+    """Every box fault: a top corner with no right corner, a side row whose ends are not `│`, a box that never
+    closes, or corners that do not pair up."""
+    faults = []
+    for y, line in enumerate(texts):
+        for x0, char in enumerate(line):
+            if char != "╭":
+                continue
+            x1 = line.find("╮", x0)
+            if x1 < 0:
+                faults.append(f"row {y}: no ╮ after column {x0}: {line!r}")
+                continue
+            for yy in range(y + 1, len(texts)):
+                row = texts[yy].ljust(x1 + 1)
+                if row[x0] == "╰" and row[x1] == "╯" and set(row[x0 + 1:x1]) == {"─"}:
+                    break
+                if row[x0] != "│" or row[x1] != "│":
+                    faults.append(f"row {yy}: the box from row {y} needs │ at {x0} and {x1}: {texts[yy]!r}")
+                    break
+            else:
+                faults.append(f"the box at row {y} column {x0} never closes")
+    counts = {corner: sum(t.count(corner) for t in texts) for corner in "╭╮╰╯"}
+    if len(set(counts.values())) > 1:
+        faults.append(f"corners do not pair up: {counts}")
+    return faults
+
+
+def tall_snapshot():
+    """render_snapshot plus delta, an up team with 30 sessions (Coord-d00..Coord-d29, the last visible ones), and 60
+    more queued dev jobs: taller than any screen, so pinning has to scroll and the job strip has to be cut."""
+    snap = render_snapshot()
+    sessions = [render_session("delta", f"d{n:02d}", f"Coord-d{n:02d}", "lane") for n in range(30)]
+    snap["teams"].append({"name": "delta", "manifest": "/m/delta.toml", "home": "/t/delta/team", "root": "/t/delta",
+                          "state": "up", "heartbeat_age_s": 3, "cap": 4, "running": 30, "lanes_running": 2,
+                          "mail_waiting": 0, "msgs_last_hour": 3, "free_gb": 300.0, "messages": render_messages(),
+                          "disk": None, "sessions": sessions})
+    queue_class(snap["builds"]["queue"], "dev")["queued"] += [
+        render_job(f"d-x{n}", "dev", "queued", position=n + 3, waiting_s=10) for n in range(60)]
+    return snap
+
+
+# Every BUILD_PARTS, in no BUILD_PARTS order, 4-digit sizes: about 110 cells together, wider than any body, while
+# the widest item (`node_modules 2345.6G`, 20 cells) still fits the 30-column body (26) less its 2-cell indent.
+WRAP_PARTS = {"cargo-target": 345.6, "target": 1234.5, ".build": 7.8, "node_modules": 2345.6, ".codegraph": 56.7,
+              "scratchpad": 123.4}
+BUILD_PARTS = tuple(WRAP_PARTS)
+_WORKTREE_ROW = re.compile(r"^  (?P<tail>\S+) (?P<size>\d+\.\dG)(?P<rest>.*)$")
+_PART_ITEM = re.compile(r"(\S+) (\d+\.\dG)")
+
+
+def disk_blocks(bodies):
+    """{path tail: (size, ["<part> <size>", ...])} for each DISK worktree row: the parts on its own row, then on the
+    continuation rows right under it (indented, starting with a build part). Any other row ends the block, so a part
+    cut mid-field or shown under another worktree is missing from its block."""
+    blocks, current = {}, None
+    for body in bodies:
+        lead = _PART_ITEM.match(body.lstrip())
+        if current is not None and body.startswith("  ") and lead and lead[1] in BUILD_PARTS:
+            current += [" ".join(item) for item in _PART_ITEM.findall(body)]
+            continue
+        row = _WORKTREE_ROW.match(body)
+        if row and row["tail"] not in BUILD_PARTS:
+            current = [" ".join(item) for item in _PART_ITEM.findall(row["rest"])]
+            blocks[row["tail"]] = (row["size"], current)
+        else:
+            current = None
+    return blocks
+
+
+# The left column at 120 columns is width - 54; the right one starts after a one-column gap.
+LEFT_120 = 66
+KEY_LINE = "↑↓ j k move   ⏎ expand   a all agents   t team   d disk now   q quit"
+WARM = {"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}
+BUDGET_WIDTHS = (80, 120, 150, 180, 186, 240)
+
+
+def box_bodies(texts, title):
+    """The body text of each row of the box titled `title`, between `│ ` and ` │`, right spaces stripped."""
+    y, x0, x1 = find_box(texts, title)
+    out = []
+    for text in texts[y + 1:]:
+        if text[x0:x0 + 1] != "│":
+            break
+        out.append(text[x0 + 2:x1 - 1].rstrip())
+    return out
+
+
+def coral_box(rows):
+    """The focus box (the one coral border) as (texts cut to the box, closed): its rows from the title down, and
+    whether its bottom border is on screen. None when no coral top corner shows."""
+    texts = [row_text(row) for row in rows]
+    for y, (row, text) in enumerate(zip(rows, texts)):
+        x0 = text.find("╭")
+        while x0 >= 0 and not has(colour_at(row, x0), "coral"):
+            x0 = text.find("╭", x0 + 1)
+        if x0 < 0:
+            continue
+        x1 = text.index("╮", x0)
+        box = [text[x0:x1 + 1]]
+        for below in texts[y + 1:]:
+            below = below.ljust(x1 + 1)
+            box.append(below[x0:x1 + 1])
+            if below[x0] == "╰" and below[x1] == "╯":
+                return box, True
+            if below[x0] != "│" or below[x1] != "│":
+                break
+        return box, False
+    return None
+
+
+def middle_rows(texts):
+    """The screen rows between the pinned top (header, legend, blank, FLEET box) and the pinned bottom (ALERTS box
+    and the key line)."""
+    fleet = next((y for y, t in enumerate(texts) if t.startswith("╭─ FLEET")), None)
+    if fleet is not None:
+        start = next((y for y in range(fleet + 1, len(texts)) if texts[y].startswith("╰")), len(texts) - 1) + 1
+    else:
+        start = 0
+        while start < len(texts) and ("CODETEAM DECK" in texts[start] or "■ orc" in texts[start]
+                                      or not texts[start].strip()):
+            start += 1
+    end = len(texts) - (1 if texts and texts[-1].strip() == KEY_LINE else 0)
+    end = next((y for y in range(start, end) if texts[y].startswith("╭─ ALERTS")), end)
+    return texts[start:end]
+
+
+def box_span(texts, title):
+    """(top row, bottom row, left column, right column) of the first box titled `title`."""
+    y, x0, x1 = find_box(texts, title)
+    for bottom in range(y + 1, len(texts)):
+        if texts[bottom][x0:x0 + 1] == "╰":
+            return y, bottom, x0, x1
+    raise AssertionError(f"the box {title!r} never closes:\n" + "\n".join(texts))
+
+
+def quiet_messages():
+    """A team's messages with nothing in the log: its box is the from and to rows."""
+    return {"hourly": [0] * 24, "last_hour": 0, "top_senders": [], "top_recipients": [], "broadcasts_today": 0,
+            "queued": 0, "held": 0, "delivered_today": 0, "last": [], "by_target": {}, "max_id": 0}
+
+
+def plain_team(name, sessions, disk=None):
+    """An up team with `sessions` plain lane sessions: its box is 4 rows plus one per session."""
+    return {"name": name, "manifest": f"/m/{name}.toml", "home": f"/t/{name}/team", "root": f"/t/{name}",
+            "state": "up", "heartbeat_age_s": 5, "cap": 2, "running": sessions, "lanes_running": 0,
+            "mail_waiting": 0, "msgs_last_hour": 0, "free_gb": 300.0, "messages": quiet_messages(), "disk": disk,
+            "sessions": [render_session(name, f"k{n}", f"{name}-s{n}", "lane") for n in range(sessions)]}
+
+
+def plain_snapshot(teams, largest=()):
+    return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
+            "builds": {"queue": render_empty_queue(), "warms": [], "largest": list(largest), "procs": {}},
+            "disk_at": NOW - 600, "alerts": []}
+
+
+# Twelve tool names, far wider together than any focus box body.
+LONG_TRACE = ["Read", "Grep", "Edit", "Bash", "Read", "MultiEdit", "Bash", "Write", "Read", "Edit", "Bash",
+              "TodoWrite"]
+TURNS = [100, 200, 400, 800, {"compacted": True}, 100, 300]
+A3 = "alpha · 3 sessions"
 
 
 class FakeDeckHerdr(Herdr):

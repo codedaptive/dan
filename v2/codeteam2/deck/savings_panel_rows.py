@@ -55,7 +55,8 @@ def _team_row(team: dict) -> list[tuple[str, str | None]]:
 def savings_panel_rows(days, width: int) -> list[list[tuple[str, str | None]]]:
     """For each day in order, a bold day row, then per team its name (cut to 12 cells), its total (green when
     >= 0, salmon below) and the ts, tm and mr savings ("-" for a tool with no line that day); every row cut to width.
-    [] when days is not a non-empty list. Plain segment lists: render.py imports this, so it cannot import render."""
+    [] when days is not a non-empty list. Plain segment lists: render/_left.py imports this, so it cannot import
+    render."""
     if not isinstance(days, list):
         return []
     rows = []

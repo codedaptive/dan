@@ -1,6 +1,6 @@
 // Markup pieces every panel draws with: escaped text in a colour, bars, pips, boxes. Bars and pips are CSS boxes
 // whose fill width is a percentage, so a changed value eases by CSS transition; the terminal's block characters
-// never appear. Colour words are render.py's (coral, dim, ...); each maps to a `c-<word>` class in deck.css.
+// never appear. Colour words are the render package's (coral, dim, ...); each maps to a `c-<word>` class in deck.css.
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
