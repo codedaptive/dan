@@ -90,16 +90,32 @@ def symbol_answers(answers, path, names):
         })
 
 
-def test_node_truncation_at_200_stops_immediately(module):
-    names = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"]
-    rows = "".join(f"- `{name}` (function) (x) -> int — :4\n" for name in names * 20)
+@pytest.mark.parametrize(("node", "names", "detail"), [
+    pytest.param(
+        "**src/a.py** — 205 symbols\n\n**Symbols**\n" + "".join(
+            f"- `{name}` (function) (x) -> int — :4\n"
+            for name in ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"] * 20
+        ) + "- … +5 more\n", ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"],
+        "200 shown, +5 more", id="200-symbols"),
+    pytest.param(TWO_SYMBOLS + "- … +0 more\n", ["alpha", "beta"], "2 shown, +0 more", id="two-plus-zero"),
+    pytest.param(TWO_SYMBOLS + "- … +1 more\n", ["alpha", "beta"], "2 shown, +1 more", id="two-plus-one"),
+    pytest.param(TWO_SYMBOLS + "- … +4800 more\n", ["alpha", "beta"], "2 shown, +4800 more", id="two-plus-4800"),
+    pytest.param("**src/a.py** — 3 symbols\n\n**Symbols**\n"
+                 "- `alpha` (function) (x) -> int — :4\n- `beta` (variable) = object — :9\n"
+                 "- `gamma` (function) () -> int — :12\n\n... (output truncated)\n",
+                 ["alpha", "beta", "gamma"], "3 shown, output truncated", id="output-truncated"),
+    pytest.param("**src/a.py** — 10 symbols\n\n**Symbols**\n"
+                 "- `alpha` (function) (x) -> int — :4\n- `beta` (variable) = object — :9\n"
+                 "- `gamma` (function) () -> int — :12\n- … +7 more\n\n... (output truncated)\n",
+                 ["alpha", "beta", "gamma"], "3 shown, +7 more", id="symbol-marker-precedence"),
+])
+def test_node_truncation(module, node, names, detail):
     answers = responses()
-    answers[NODE_A] = (0, "**src/a.py** — 205 symbols\n\n**Symbols**\n" + rows + "- … +5 more\n", "")
+    answers[NODE_A] = (0, node, "")
     symbol_answers(answers, "src/a.py", names)
     runner = FakeRunner(answers)
-
     assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
-        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (200 shown, +5 more)\n"
+        f"preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short ({detail})\n"
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
     assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
@@ -128,23 +144,6 @@ def test_node_200_symbols_without_truncation_is_complete(module):
     ] * 20
 
 
-@pytest.mark.parametrize(("remaining", "expected"), [
-    (0, "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (2 shown, +0 more)\n"),
-    (1, "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (2 shown, +1 more)\n"),
-    (4800, "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (2 shown, +4800 more)\n"),
-])
-def test_node_truncation_after_two_symbols(module, remaining, expected):
-    answers = responses()
-    answers[NODE_A] = (0, TWO_SYMBOLS + f"- … +{remaining} more\n", "")
-    symbol_answers(answers, "src/a.py", ["alpha", "beta"])
-    runner = FakeRunner(answers)
-
-    assert indexed_lookup(module, ["src/a.py"], runner) == (3, expected + (
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
-
-
 def test_node_truncation_in_second_file_discards_first_block(module):
     answers = responses()
     answers[NODE_B] = (0, (
@@ -166,45 +165,6 @@ def test_node_truncation_in_second_file_discards_first_block(module):
     assert runner.calls == [list(argv) for argv in (
         CHECKPOINT_ARGV, STATUS_ARGV, NODE_A, CALL_ALPHA, IMPACT_ALPHA, NODE_B,
     )]
-
-
-def test_node_output_truncated_stops_immediately(module):
-    answers = responses()
-    answers[NODE_A] = (0, (
-        "**src/a.py** — 3 symbols\n\n**Symbols**\n"
-        "- `alpha` (function) (x) -> int — :4\n"
-        "- `beta` (variable) = object — :9\n"
-        "- `gamma` (function) () -> int — :12\n\n"
-        "... (output truncated)\n"
-    ), "")
-    symbol_answers(answers, "src/a.py", ["alpha", "beta", "gamma"])
-    runner = FakeRunner(answers)
-
-    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
-        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (3 shown, output truncated)\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
-
-
-def test_node_symbol_marker_takes_precedence_over_output_truncated(module):
-    answers = responses()
-    answers[NODE_A] = (0, (
-        "**src/a.py** — 10 symbols\n\n**Symbols**\n"
-        "- `alpha` (function) (x) -> int — :4\n"
-        "- `beta` (variable) = object — :9\n"
-        "- `gamma` (function) () -> int — :12\n"
-        "- … +7 more\n\n"
-        "... (output truncated)\n"
-    ), "")
-    symbol_answers(answers, "src/a.py", ["alpha", "beta", "gamma"])
-    runner = FakeRunner(answers)
-
-    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
-        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (3 shown, +7 more)\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
 
 
 def test_node_output_truncated_phrase_with_suffix_is_complete(module):
@@ -250,27 +210,16 @@ def test_impact_truncation_discards_partial_result(module):
     )]
 
 
-def test_impact_explicitly_not_truncated_is_complete(module):
+@pytest.mark.parametrize("extra", [
+    pytest.param({"truncated": False}, id="explicitly-not-truncated"),
+    pytest.param({}, id="absent-truncated-key"),
+])
+def test_impact_complete(module, extra):
     answers = responses()
     answers[IMPACT_ALPHA] = ok({
-        "symbol": "alpha", "targets": [], "truncated": False,
+        "symbol": "alpha", "targets": [], **extra,
         "affected": [{"name": "consumer", "kind": "function", "filePath": "src/use.py", "startLine": 12}],
     })
-
-    assert indexed_lookup(module, ["src/a.py"], FakeRunner(answers)) == (0, (
-        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
-        "    (no callers)\n    impact consumer src/use.py:12\n"
-        "== tests\n  (no tests found by codegraph affected)\n"
-    ))
-
-
-def test_impact_absent_truncated_key_is_complete(module):
-    answers = responses()
-    answers[IMPACT_ALPHA] = ok({
-        "symbol": "alpha", "targets": [],
-        "affected": [{"name": "consumer", "kind": "function", "filePath": "src/use.py", "startLine": 12}],
-    })
-
     assert indexed_lookup(module, ["src/a.py"], FakeRunner(answers)) == (0, (
         "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
         "    (no callers)\n    impact consumer src/use.py:12\n"
@@ -480,46 +429,19 @@ def test_fresh_checkpoint_ignores_status_pending_changes(module):
     ]
 
 
-@pytest.mark.parametrize("rc", [0, 3])
-def test_not_fresh_checkpoint_with_pending_files(module, rc):
+@pytest.mark.parametrize(("rc", "fresh", "pending", "reason"), [
+    pytest.param(0, False, 356, "not fresh: 356 files pending", id="stale-pending-rc0"),
+    pytest.param(3, False, 356, "not fresh: 356 files pending", id="stale-pending-rc3"),
+    pytest.param(3, False, 0, "not fresh", id="stale-no-pending"),
+    pytest.param(0, True, 2, "not fresh: 2 files pending", id="fresh-two-pending"),
+    pytest.param(0, True, 1, "not fresh: 1 files pending", id="fresh-one-pending"),
+])
+def test_checkpoint_not_fresh(module, rc, fresh, pending, reason):
     answers = responses()
-    answers[CHECKPOINT_ARGV] = (rc, json.dumps({**CHECKPOINT, "fresh": False, "pending": 356}), "")
+    answers[CHECKPOINT_ARGV] = (rc, json.dumps({**CHECKPOINT, "fresh": fresh, "pending": pending}), "")
     runner = FakeRunner(answers)
     assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
-        "preflight-lookup: index unusable at /work/tree: not fresh: 356 files pending\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
-
-
-def test_not_fresh_checkpoint_without_pending_files(module):
-    answers = responses()
-    answers[CHECKPOINT_ARGV] = (3, json.dumps({**CHECKPOINT, "fresh": False}), "")
-    runner = FakeRunner(answers)
-    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
-        "preflight-lookup: index unusable at /work/tree: not fresh\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
-
-
-def test_fresh_checkpoint_with_pending_files_is_unusable(module):
-    answers = responses()
-    answers[CHECKPOINT_ARGV] = ok({**CHECKPOINT, "pending": 2})
-    runner = FakeRunner(answers)
-    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
-        "preflight-lookup: index unusable at /work/tree: not fresh: 2 files pending\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
-
-
-def test_fresh_checkpoint_with_one_pending_file_is_unusable(module):
-    runner = FakeRunner({CHECKPOINT_ARGV: ok({
-        "head": "25af", "dirtyHash": None, "pending": 1, "fresh": True, "waitedMs": 0, "timedOut": False,
-    })})
-    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
-        "preflight-lookup: index unusable at /work/tree: not fresh: 1 files pending\n"
+        f"preflight-lookup: index unusable at /work/tree: {reason}\n"
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
     assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
@@ -575,37 +497,28 @@ def test_no_files_never_runs_or_seeds_for_either_index_state(module, indexed):
     seed.assert_not_called()
 
 
-@pytest.mark.parametrize("git_result", [
-    (0, "false\n", ""),
-    (128, "", "fatal: not a git repository (or any of the parent directories): .git\n"),
+@pytest.mark.parametrize(("git_result", "seed_enabled", "prefix"), [
+    pytest.param((0, "false\n", ""), True, "no index: /work/tree is outside git (R-46); ", id="false-seed"),
+    pytest.param((0, "false\n", ""), False, "no index: /work/tree is outside git (R-46); ", id="false-no-seed"),
+    pytest.param((128, "", "fatal: not a git repository (or any of the parent directories): .git\n"), True,
+                 "no index: /work/tree is outside git (R-46); ", id="not-git-seed"),
+    pytest.param((128, "", "fatal: not a git repository (or any of the parent directories): .git\n"), False,
+                 "no index: /work/tree is outside git (R-46); ", id="not-git-no-seed"),
+    pytest.param((128, "", "fatal: detected dubious ownership in repository at '/work/tree'\nmore\n"), True,
+                 "index unusable at /work/tree: git rev-parse exited 128: fatal: detected dubious ownership in repository at '/work/tree'\n", id="dubious"),
+    pytest.param((0, "maybe\n", ""), True,
+                 "index unusable at /work/tree: git rev-parse gave no answer\n", id="no-answer"),
 ])
-@pytest.mark.parametrize("seed_enabled", [True, False])
-def test_missing_index_outside_git_never_seeds(module, git_result, seed_enabled):
+def test_missing_index_git_never_seeds(module, git_result, seed_enabled, prefix):
     runner = FakeRunner({GIT_ARGV: git_result})
     seed = Mock() if seed_enabled else None
     assert module.preflight_lookup(W, ["src/a.py"], runner, False, seed) == (3, (
-        "preflight-lookup: no index: /work/tree is outside git (R-46); fallback: rg -nw <symbol> in /work/tree "
-        "for each symbol the planned files define; no codegraph result is shown\n"
+        f"preflight-lookup: {prefix}"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
     assert runner.calls == [list(GIT_ARGV)]
     if seed is not None:
         seed.assert_not_called()
-
-
-@pytest.mark.parametrize(("git_result", "reason"), [
-    ((128, "", "fatal: detected dubious ownership in repository at '/work/tree'\nmore\n"),
-     "git rev-parse exited 128: fatal: detected dubious ownership in repository at '/work/tree'"),
-    ((0, "maybe\n", ""), "git rev-parse gave no answer"),
-])
-def test_missing_index_git_no_answer_never_seeds(module, git_result, reason):
-    runner = FakeRunner({GIT_ARGV: git_result})
-    seed = Mock()
-    assert module.preflight_lookup(W, ["src/a.py"], runner, False, seed) == (3, (
-        f"preflight-lookup: index unusable at /work/tree: {reason}\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [list(GIT_ARGV)]
-    seed.assert_not_called()
 
 
 def test_missing_index_seed_switch_off(module):

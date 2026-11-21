@@ -49,6 +49,12 @@ cases = [
     ("refuses an option in place of the timeout duration", ["/usr/bin/timeout", "-k", "5", "ssh"], ""),
     ("refuses an empty command", [], ""),
 ]
+cases.extend((f"allows duration {duration!r}", ["/usr/bin/timeout", duration, "ssh"], None)
+             for duration in ("0", "1", "900", "1.5", "1s", "2m", "3h", "4d", "0.25s"))
+cases.extend((f"refuses duration {duration!r}", ["/usr/bin/timeout", duration, "ssh"], "/usr/bin/timeout")
+             for duration in ("", "-k", "-1", "+1", ".5", "1.", "1ms", "1e2", "1S", " 1", "1\n"))
+cases.extend((f"missing timeout command is named for {argv!r}", argv, "/usr/bin/timeout")
+             for argv in (["/usr/bin/timeout"], ["/usr/bin/timeout", "5"]))
 for label, argv, expected in cases:
     if refused is None:
         t(label, False, "refused API is missing")
@@ -57,7 +63,8 @@ for label, argv, expected in cases:
     if expected is None:
         t(label, result is None, result)
     else:
-        t(label, isinstance(result, str) and bool(result) and expected in result, result)
+        t(label, isinstance(result, str) and bool(result) and expected in result
+          and (not label.startswith("missing timeout command") or "no command" in result), result)
 
 with patch.object(own, "SSH", "/test/ssh", create=True):
     accepted = refused(["/test/ssh", "h"])
@@ -79,17 +86,6 @@ with patch.object(own, "SSH", "/test/ssh", create=True):
     result = command(["ssh", "h"]) if command is not None else None
     t("command reads SSH at call time", result == ["/test/ssh", "h"],
       result if command is not None else "command API is missing")
-
-for duration in ("0", "1", "900", "1.5", "1s", "2m", "3h", "4d", "0.25s"):
-    result = refused(["/usr/bin/timeout", duration, "ssh"])
-    t(f"allows duration {duration!r}", result is None, result)
-for duration in ("", "-k", "-1", "+1", ".5", "1.", "1ms", "1e2", "1S", " 1", "1\n"):
-    result = refused(["/usr/bin/timeout", duration, "ssh"])
-    t(f"refuses duration {duration!r}", isinstance(result, str) and "/usr/bin/timeout" in result, result)
-for argv in (["/usr/bin/timeout"], ["/usr/bin/timeout", "5"]):
-    result = refused(argv)
-    t(f"missing timeout command is named for {argv!r}",
-      isinstance(result, str) and "/usr/bin/timeout" in result and "no command" in result, result)
 
 for argv, name in ((["/bin/sh"], "/bin/sh"),
                    (["/usr/bin/timeout", "5", "/bin/sh"], "/bin/sh"),
