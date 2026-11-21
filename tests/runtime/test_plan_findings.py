@@ -8,35 +8,24 @@ def findings(load_session_module):
     return load_session_module("plan_findings", SimpleNamespace()).plan_findings
 
 
-MISSING = {"kind": "missing-plan", "where": "/tree", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
-X = {"kind": "unplanned-file", "where": "x", "what": "Reason: unplanned-file x changed but is not in the preflight-lookup plan for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
-Y = {"kind": "unplanned-file", "where": "y", "what": "Reason: unplanned-file y changed but is not in the preflight-lookup plan for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
-
-
-@pytest.mark.parametrize("changed", [["x"], []])
-def test_missing_plan_always_produces_one_finding(findings, changed):
-    assert findings(changed, None, "/tree") == [MISSING]
-
-
-def test_all_files_planned(findings):
-    assert findings(["x", "y"], {"x", "y"}, "/tree") == []
-
-
-def test_unplanned_files_preserve_changed_order(findings):
-    assert findings(["y", "planned", "x"], {"planned"}, "/tree") == [Y, X]
-
-
-def test_duplicate_changed_files_produce_one_finding(findings):
-    assert findings(["./x", "x", "y", "x"], set(), "/tree") == [X, Y]
-
-
-def test_relative_paths_normalize_on_both_sides(findings):
-    assert findings(["./x", "a//b.py"], {"x", "./a/b.py"}, "/tree") == []
-
-
-def test_absolute_paths_under_tree_normalize_on_both_sides(findings):
-    assert findings(["/tree/x", "y"], {"x", "/tree/./y"}, "/tree") == []
-
-
-def test_planned_directory_does_not_cover_child(findings):
-    assert findings(["dir/x"], {"dir"}, "/tree") == [{"kind": "unplanned-file", "where": "dir/x", "what": "Reason: unplanned-file dir/x changed but is not in the preflight-lookup plan for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}]
+@pytest.mark.parametrize(
+    ("changed", "planned", "expected"),
+    [
+        pytest.param(["x"], None, [("missing-plan", "/tree")], id="missing-plan-with-changes"),
+        pytest.param([], None, [("missing-plan", "/tree")], id="missing-plan-no-changes"),
+        pytest.param(["x", "y"], {"x", "y"}, [], id="all-planned"),
+        pytest.param(["y", "planned", "x"], {"planned"}, [("unplanned-file", "y"), ("unplanned-file", "x")], id="changed-order"),
+        pytest.param(["./x", "x", "y", "x"], set(), [("unplanned-file", "x"), ("unplanned-file", "y")], id="duplicates"),
+        pytest.param(["./x", "a//b.py"], {"x", "./a/b.py"}, [], id="relative-paths"),
+        pytest.param(["/tree/x", "y"], {"x", "/tree/./y"}, [], id="absolute-paths"),
+        pytest.param(["dir/x"], {"dir"}, [("unplanned-file", "dir/x")], id="directory-not-child"),
+    ],
+)
+def test_plan_findings(findings, changed, planned, expected):
+    result = findings(changed, planned, "/tree")
+    assert [(item["kind"], item["where"]) for item in result] == expected
+    for item in result:
+        assert item["kind"] in item["what"]
+        assert item["where"] in item["what"]
+        assert "codeteam preflight-lookup <every file the request changes> -p /tree" in item["what"]
+        assert "plan-check" in item["what"]

@@ -51,42 +51,20 @@ class FakeTeam:
 LANES = {"lanes": {"cli": {}, "docs": {}, "external": {"ref": "other/main"}}}
 
 
-def test_keeps_default_landing_branch(codeteam):
-    team = FakeTeam({"branch_keep": ["stable/1"], "land": {"enabled": True}})
-
-    assert codeteam.kept_branches(team, LANES) == {
-        "main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "landing"
-    }
-
-
-def test_keeps_custom_landing_branch(codeteam):
-    team = FakeTeam({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}})
-
-    assert codeteam.kept_branches(team, LANES) == {
-        "main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "land/main"
-    }
-
-
-def test_lab_landing_team_keeps_existing_branches_only(codeteam):
-    team = FakeTeam({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}}, lab=True)
-
-    assert codeteam.kept_branches(team, LANES) == {"main", "stable/1", "lane/cli", "lane/docs"}
-
-
-def test_team_without_land_keeps_existing_branches_only(codeteam):
-    team = FakeTeam({"branch_keep": ["stable/1"]})
-
-    assert codeteam.kept_branches(team, LANES) == {
-        "main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs"
-    }
-
-
-def test_disabled_landing_keeps_existing_branches_only(codeteam):
-    team = FakeTeam({"branch_keep": ["stable/1"], "land": {"enabled": False, "landing": "land/main"}})
-
-    assert codeteam.kept_branches(team, LANES) == {
-        "main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs"
-    }
+@pytest.mark.parametrize("manifest,lab,expected", [
+    ({"branch_keep": ["stable/1"], "land": {"enabled": True}}, False,
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "landing"}),
+    ({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}}, False,
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "land/main"}),
+    ({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}}, True,
+     {"main", "stable/1", "lane/cli", "lane/docs"}),
+    ({"branch_keep": ["stable/1"]}, False,
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs"}),
+    ({"branch_keep": ["stable/1"], "land": {"enabled": False, "landing": "land/main"}}, False,
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs"}),
+], ids=["default-landing", "custom-landing", "lab", "no-land", "disabled-landing"])
+def test_kept_branches(codeteam, manifest, lab, expected):
+    assert codeteam.kept_branches(FakeTeam(manifest, lab=lab), LANES) == expected
 
 
 @pytest.mark.parametrize("extra_index", [0, 1], ids=["local", "remote"])
