@@ -4,22 +4,9 @@ zone-tool test-one tests (zone/zone_tool/tests/unit/test_zone_tool_*.py,
 zone/zone_tool/tests/integration/zone-tool-kinds.py, zone/zone_tool/tests/integration/zone-tool-rit-selector.py,
 zone/tests/zone-test-one.sh).
 """
-import importlib.util
-import sys
-from pathlib import Path
-
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("codeteam_dir_paths", ROOT / "share" / "codeteam_dir_paths.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
+import codeteam_dir_paths as module
 
 
 @pytest.fixture

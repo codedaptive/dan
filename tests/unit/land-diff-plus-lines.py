@@ -1,6 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
 """Unit contract for new-side added line numbers in a two-dot diff."""
-import inspect
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -61,14 +60,5 @@ diff --git a/B/two.rs b/B/two.rs
 
 
 if __name__ == "__main__":
-    failed = 0
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and inspect.isfunction(fn):
-            try:
-                fn()
-                print(f"  PASS {name}")
-            except Exception as ex:
-                failed += 1
-                print(f"  FAIL {name}: {type(ex).__name__}: {ex}")
-    print("all passed" if not failed else f"{failed} failed")
-    raise SystemExit(1 if failed else 0)
+    test_diff_plus_lines()
+    print("all passed")

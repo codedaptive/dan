@@ -1,21 +1,9 @@
 """The per-run temporary environment, with filesystem calls faked."""
-import importlib.util
 import os
-import sys
-from pathlib import Path
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("lane_run_tmpdir", ROOT / "share" / "lane_run_tmpdir.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
+import lane_run_tmpdir as module
 
 
 @pytest.fixture

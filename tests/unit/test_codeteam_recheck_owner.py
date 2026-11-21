@@ -1,7 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_recheck_owner import recheck_owner
 
 ROWS = [{"wo": "one", "M": "m1", "zones": ["A", "B"], "overlapping": []},

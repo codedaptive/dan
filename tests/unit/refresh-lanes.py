@@ -51,12 +51,5 @@ def test_refresh_lanes():
 
 
 if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-            except AssertionError:
-                print(f"FAIL {name}")
-                raise
-            print(f"PASS {name}")
+    test_refresh_lanes()
     print("all passed")

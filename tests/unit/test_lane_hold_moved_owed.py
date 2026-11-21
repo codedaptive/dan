@@ -1,10 +1,8 @@
 """lane_hold_moved_owed checks only current, unheld, land-reviewed owed entries."""
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 
-from lane_hold_moved_owed import lane_hold_moved_owed  # noqa: E402
+from lane_hold_moved_owed import lane_hold_moved_owed
 
 
 def _current(entry):

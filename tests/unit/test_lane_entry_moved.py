@@ -1,11 +1,9 @@
 """lane_entry_moved reads each member's branch head from its work-order record and reports the moved ones."""
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_entry_moved import lane_entry_moved
 
 RECORDS = {"one": {"branch": "wo/A/one"}, "same": {"branch": "wo/A/same"}, "none": {}}
