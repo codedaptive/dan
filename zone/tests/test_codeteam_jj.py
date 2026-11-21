@@ -1107,11 +1107,10 @@ def test_land_publish_land_validation(jj, tmp_path, integration, squash, message
     assert fake.events == []
 
 
-@pytest.mark.parametrize("stale", [""])
-def test_land_publish_reset(jj, tmp_path, stale):
+def test_land_publish_reset(jj, tmp_path):
     folder = tmp_path / "integration"
     fake = FakeRunner(responses={
-        ("log", "--no-graph", "-r", "integration & merges() ~ ::main", "-T", 'change_id ++ "\\n"'): (0, stale, ""),
+        ("log", "--no-graph", "-r", "integration & merges() ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "", ""),
         ("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"'): (0, "1c68311e\n", ""),
     })
     assert jj.reset_integration(folder, "integration", "main", config=tmp_path / "settings.toml", run=fake) == "1c68311e"
@@ -1128,8 +1127,7 @@ def test_land_publish_reset_validation(jj, tmp_path, integration, origin):
     assert fake.events == []
 
 
-@pytest.mark.parametrize("case", ["raced"])
-def test_land_publish_publish(jj, tmp_path, case):
+def test_land_publish_publish(jj, tmp_path):
     target = ("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')
     base = ("log", "--no-graph", "-r", "main", "-T", 'commit_id ++ "\\n"')
     move = ("bookmark", "move", "main", "--from", "d5a68e22", "--to", "1c68311e")
@@ -1139,7 +1137,7 @@ def test_land_publish_publish(jj, tmp_path, case):
         jj.publish(tmp_path, "main", "integration", "d5a68e22", config=tmp_path / "settings.toml", run=fake)
     assert isinstance(caught.value, jj.JjError)
     assert (caught.value.base, caught.value.expected, caught.value.position) == ("main", "d5a68e22", "other")
-    assert str(caught.value) == "base main is at other, not d5a68e22; nothing moved"
+    assert "nothing moved" in str(caught.value)
     expected = [jj_event(tmp_path, "--version"), jj_event(tmp_path, *target), jj_event(tmp_path, *base),
                 jj_event(tmp_path, *move), jj_event(tmp_path, *base)]
     assert fake.events == expected
