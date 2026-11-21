@@ -14,7 +14,8 @@ WINDOW_ENV = "CODETEAM_HANG_WINDOW"
 CPU_ENV = "CODETEAM_HANG_CPU_PCT"
 
 
-# The rest lives in sibling files, one symbol each, loaded by path so this file still loads by path with share off
+# The rest lives in sibling files, one symbol each except the rusage piece, which holds _rusage_cpu with the ctypes
+# reader only it uses, loaded by path so this file still loads by path with share off
 # sys.path (zone/tests/test_hang_rule.py does). Each piece reads this module's names through `host`, a live view of
 # this namespace, so a name replaced on this module (_rusage_cpu, _process_table ...) reaches the moved code; the
 # loader's own names are deleted afterwards, so they are not taken for codeteam_hang's own.

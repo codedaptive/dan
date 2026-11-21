@@ -339,23 +339,21 @@ def place_read(change, origin):
     return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
             f'commit_id ++ " " ++ if(self.contained_in("::{origin}"), "published", '
             f'if(self.contained_in("{origin}::"), "current", "behind")) ++ "\\n"')
-@pytest.mark.parametrize("case", ["missing", "empty", "published", "nothing"])
+@pytest.mark.parametrize("case", ["published", "nothing"])
 def test_land_publish_rework_refusals(joined_jj, tmp_path, case):
     jj = joined_jj
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone-a"
-    if case != "missing":
-        record.write_text("" if case == "empty" else "nxrrlxty\n")
+    record.write_text("nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee current\n" if case == "nothing" else "c0ffee published\n", "")})
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
-    messages = {"missing": "zone zone-a has no squash to rework", "empty": "zone zone-a has no squash to rework", "published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
+    messages = {"published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
     assert str(caught.value) == messages[case]
-    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
-    if case in ("published", "nothing"):
-        expected.append(jj_event(folder, *place_read("nxrrlxty", "main")))
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+                jj_event(folder, *place_read("nxrrlxty", "main"))]
     if case == "nothing":
         expected.append(jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'))
     expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))

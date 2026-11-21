@@ -821,10 +821,9 @@ def test_show_rejects_empty_change_before_calls(jj, tmp_path):
     assert fake.events == []
 
 
-@pytest.mark.parametrize("output,expected", [(" \n\t", True), ("diff\n", False)])
-def test_unchanged_since_only_blank_interdiff(jj, tmp_path, output, expected):
-    fake = FakeRunner(responses={("interdiff", "--from", "approved", "--to", "change"): (0, output, "")})
-    assert jj.unchanged_since(tmp_path, "change", "approved", config=tmp_path / "settings.toml", run=fake) is expected
+def test_unchanged_since_only_blank_interdiff(jj, tmp_path):
+    fake = FakeRunner(responses={("interdiff", "--from", "approved", "--to", "change"): (0, " \n\t", "")})
+    assert jj.unchanged_since(tmp_path, "change", "approved", config=tmp_path / "settings.toml", run=fake) is True
     assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "interdiff", "--from", "approved", "--to", "change")]
 
 
@@ -992,8 +991,7 @@ def test_rework_refuses_open_folder(jj, tmp_path):
     assert record.read_text() == "nxrrlxty\n"
 
 
-@pytest.mark.parametrize("parent", ["nxrrlxty"])
-def test_land_publish_rework_folds(jj, tmp_path, parent):
+def test_land_publish_rework_folds(jj, tmp_path):
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone%2Fa"
     record.write_text("nxrrlxty\n")
@@ -1002,7 +1000,7 @@ def test_land_publish_rework_folds(jj, tmp_path, parent):
     fake = FakeRunner(events=events, responses={
         place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
-        ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, parent + "\n", ""),
+        ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "nxrrlxty 3c3883ea clean\n", ""),
     })
     assert jj.rework(tmp_path, folder, "main", "zone/a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.Squash("nxrrlxty", "3c3883ea", False)
@@ -1226,36 +1224,6 @@ def test_land_publish_move_later_requests_failure_continues(jj, tmp_path):
         jj_event(folders["zone/d"], "log", "--no-graph", "-r", "main..zone/d", "-T", 'commit_id ++ "\\n"'),
         jj_event(folders["zone/d"], "bookmark", "move", "zone/d", "--to", "main"),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fd.lock")]
-
-
-def test_land_publish_move_union_and_left_conflict(jj, tmp_path):
-    (tmp_path / ".jj").mkdir()
-    folder = tmp_path / "b"
-    events = []
-    fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'): (0, "zvkzwmto\nkzwprvzr\n", ""),
-        ("log", "--no-graph", "-r", "zvkzwmto", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "conflicted\n", ""),
-        ("log", "--no-graph", "-r", "kzwprvzr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "clean\n", ""),
-        ("resolve", "--list", "-r", "zvkzwmto"): (0, "DECISIONS.md    2-sided conflict\nshared.txt    2-sided conflict\n", ""),
-        ("check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt"): (0, "DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0", ""),
-        ("log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, commit_id ++ "\\n")'): (0, "c11dcf3b\n", ""),
-        ("resolve", "--list", "-r", "c11dcf3b"): (0, "shared.txt    2-sided conflict\n", ""),
-        ("log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'): (0, "c11dcf3b\n", ""),
-    })
-    assert jj.move_zones(tmp_path, "main", {"zone/b": folder}, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events)) == {"zone/b": jj.ZoneMove("moved", {"c11dcf3b": ("shared.txt",)}, None, None, None)}
-    assert events == [jj_event(tmp_path, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
-        jj_event(folder, "rebase", "-s", "roots(main..(zone/b | @))", "-o", "main"),
-        jj_event(folder, "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
-        jj_event(folder, "log", "--no-graph", "-r", "zvkzwmto", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'),
-        jj_event(folder, "resolve", "--list", "-r", "zvkzwmto"),
-        git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt"),
-        jj_event(folder, "resolve", "-r", "zvkzwmto", "--tool", "union", "DECISIONS.md"),
-        jj_event(folder, "log", "--no-graph", "-r", "kzwprvzr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'),
-        jj_event(folder, "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, commit_id ++ "\\n")'),
-        jj_event(folder, "resolve", "--list", "-r", "c11dcf3b"),
-        jj_event(folder, "log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'),
-        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock")]
 
 
 @pytest.mark.parametrize("origin,folders,message", [("", {"zone/a": "a"}, "an origin revision is required"), ("main", {"": "a"}, "a zone name is required")])

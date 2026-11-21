@@ -213,15 +213,14 @@ def test_rework_message_describe_failure_exits_lock(jj, tmp_path):
     ]
 
 
-@pytest.mark.parametrize("pending", ["01c62237\n"], ids=["something-to-fold"])
-def test_rework_message_refuses_open_folders(jj, tmp_path, pending):
+def test_rework_message_refuses_open_folders(jj, tmp_path):
     (tmp_path / ".jj").mkdir()
     (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
         place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
-        ("log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'): (0, pending, ""),
+        ("log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, "WO-a-1\n", ""),
     })
     with pytest.raises(jj.JjError) as caught:

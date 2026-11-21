@@ -128,8 +128,7 @@ def test_reinstall_still_loaded_never_bootstraps():
     fake = FakeLaunchctl(default_print=0)
     result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep, wait_s=0.6, poll_s=0.2)
     assert result.installed is False
-    assert "bootout" in result.reason
-    assert "0.6" in result.reason.split()
+    assert "still loaded 0.6 s after bootout; not reinstalled" in result.reason
     assert fake.events == [
         ("run", ["launchctl", "bootout", "gui/501/sample"]),
         ("run", ["launchctl", "print", "gui/501/sample"]),
@@ -144,8 +143,7 @@ def test_reinstall_default_wait_failure_reason():
     fake = FakeLaunchctl(default_print=0)
     result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
     assert result.installed is False
-    assert "bootout" in result.reason
-    assert "20" in result.reason.split()
+    assert "still loaded 20 s after bootout; not reinstalled" in result.reason
     assert len(fake.calls) == 101
     assert all(argv[1] == "print" for argv, _ in fake.calls[1:])
 
@@ -158,8 +156,7 @@ def test_reinstall_reports_second_bootstrap_failure(stderr, expected_stderr):
     fake = FakeLaunchctl(bootstraps=[(5, "first"), (7, stderr)])
     result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
     assert result.installed is False
-    assert "launchctl" in result.reason
-    assert "bootstrap" in result.reason
+    assert result.reason.startswith("launchctl bootstrap failed:")
     assert result.reason.partition(":")[2].strip() == expected_stderr
     assert fake.events == [
         ("run", ["launchctl", "bootout", "gui/501/sample"]),

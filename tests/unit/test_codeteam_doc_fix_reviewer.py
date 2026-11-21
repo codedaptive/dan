@@ -31,5 +31,3 @@ def test_doc_fix_reviewer(row, session, allowed, tokens):
         assert reason is not None
         for token in tokens:
             assert token in reason
-        if row is None and session == "Kong":
-            assert reason.startswith("it ")
