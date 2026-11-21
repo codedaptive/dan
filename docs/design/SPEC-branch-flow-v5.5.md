@@ -138,7 +138,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 1. Each new origin commit is sent to alphaLLM (or the team's local validation tier), except when every landing since the last passing run changed neither product code nor a validation test: then no run starts. A change to other tests already ran them before it landed (its ZUTs at G1, its zone's ZITs at G4), and a docs change needs none (Bob, 2026-11-20, creator #7311, item 5: "already ran their own tests at Stage 2", in v5.4's numbering).
 2. If 3 jobs are waiting, the 2 older ones are dropped and the newest is tested.
-3. **G9.** Full build and every test, including slow and validation tests.
+3. **G9.** Full build, then the tests between zones (every RIT) and the validation drive, run side by side. A zone's own tests (its ZUTs and ZITs) are not run again here: they ran at G1 and G4 before its squash landed (Bob, 2026-11-20, #7586: objective tatertot 6.3, `25-PLAN-test-economy-2026-11-20.md` decision 2 (b); rule 11: "A RIT should not have to run ZIT"). The validation runner's list holds this; once Tensile's receipts are in (tatertot Stage 5), a zone check also runs here when a merge changed its code and no receipt answers for it.
 4. Fail: fix forward. `jj bisect run --range <last pass>..<failed>` names the squash that broke it, and a fix work order goes to its zone. Origin is never rolled back. Only a real failure (step 5) does this.
 5. **Load failures are not findings** (Bob, 2026-11-20, creator #7311: "v5.5 must never loop the way codegraph did today"; on codeteam-jj and every v5.5 team). Before anything is filed for a failed test (`open_validation_finding`):
    - **History first.** If the test passed at an earlier validated commit and no landing since touched the test or the code it covers, it is a load failure: nothing is filed and no REQUEST is sent; it is appended to `land/load-failures.jsonl` with the test, the commit, the run's seconds and the load average.
@@ -175,7 +175,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone; the rest go on |
 | G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone; integration back to origin; the rest land through G8 |
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |
-| G9 | Full build and test | alphaLLM | its clone | fix forward |
+| G9 | Full build, RITs and validation | alphaLLM | its clone | fix forward |
 
 A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The Backporter's move from `candidate` to `main` refuses a change that still carries an open security finding, and it is the only step that does: G8's move of `develop`, public or not, and any push of `develop` are never held for one (Bob, 2026-11-20, Q-develop-publish-gate (a), creator #7283: "main is stable and secure; develop is fast-moving develop with no promises and no social contract"; catalog rule 12).
 
