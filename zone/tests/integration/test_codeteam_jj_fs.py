@@ -1,7 +1,7 @@
 """codeteam_jj calls that touch the real filesystem.
 
-These cases use the real filesystem: the autouse fixture writes a real settings.toml that share/codeteam_jj.py's
-_run checks with is_file(), and the squash_out, rework and move_zones cases create and read a real .jj folder and
+These cases use the real filesystem: the autouse fixture writes a real settings.toml that codeteam_jj._run
+(share/codeteam_jj_run.py) checks with is_file(), and the squash_out, rework and move_zones cases create and read a real .jj folder and
 record file. That makes them integration tests (rule 11), not unit tests. No real jj or flock runs: the jj calls go to FakeRunner, which records each one with
 its cwd and environment, and the locks are fakes (a real flock in a public_call_events case fails the test).
 """
