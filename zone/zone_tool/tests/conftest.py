@@ -1,4 +1,5 @@
-"""Setup shared by zone-tool's tests: the repo root, the path-loaded bin/zone-tool, and patching its globals."""
+"""Setup shared by zone-tool's tests: the repo root, the path-loaded bin/zone-tool, patching its globals, and a
+scratch git repo driven through the real CLI."""
 import importlib.machinery
 import importlib.util
 import os
