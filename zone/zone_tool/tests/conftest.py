@@ -1,8 +1,10 @@
-"""Setup shared by zone-tool's tests: the repo root, the path-loaded bin/zone-tool, patching its globals, and a
-scratch git repo driven through the real CLI."""
+"""Setup shared by zone-tool's tests: the repo root, path-loaded bin scripts, patching zone-tool's globals, the
+integration-only gate, a scratch git repo driven through the real CLI, a jj workspace, and plan trees. Past 150
+lines because it is the one setup file both test folders share (small-files rule 4)."""
 import importlib.machinery
 import importlib.util
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +12,31 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
+HERE = Path(__file__).resolve().parent
+JJ = "/opt/homebrew/bin/jj"
 sys.path[:0] = [str(ROOT / "share"), str(ROOT / "zone")]
+
+
+def pytest_collection_modifyitems(items):
+    """The tests in integration/ run only in the integration group."""
+    if os.environ.get("CODETEAM_TEST_GROUP", "unit") == "integration":
+        return
+    skip = pytest.mark.skip(reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
+    for item in items:
+        if item.path.parent == HERE / "integration":
+            item.add_marker(skip)
+
+
+def load(filename, name):
+    previous = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / filename))
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+        loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = previous
 
 
 @pytest.fixture(scope="session")
@@ -19,18 +45,14 @@ def root():
 
 
 @pytest.fixture(scope="session")
+def load_bin():
+    """load_bin(filename): a fresh module loaded from bin/<filename>."""
+    return lambda filename: load(filename, filename.replace("-", "_"))
+
+
+@pytest.fixture(scope="session")
 def zt():
-    previous = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        loader = importlib.machinery.SourceFileLoader(f"zone_tool_entry_{Path(__file__).parent.name}",
-                                                      str(ROOT / "bin" / "zone-tool"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = previous
+    return load("zone-tool", f"zone_tool_entry_{HERE.name}")
 
 
 @pytest.fixture
@@ -47,32 +69,143 @@ def patch_zt(zt, monkeypatch):
     return patch
 
 
+def scratch_env(home):
+    """The caller's environment without codeteam's, herdr's, git's, zone's and make's variables, git set up."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("CODETEAM_", "HERDR_", "GIT_", "ZONE_"))
+           and k not in ("GROUP", "MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "MAKEFILES", "DIR",
+                         "PYTEST_ADDOPTS")}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_QUEUE_DIR=str(home / "queue"), CODETEAM_BUILDQ="/nonexistent")
+    return env
+
+
+def run(args, cwd, env, check=False):
+    # 300 s: these commands finish in about a second; the bound only ends a child that never returns.
+    return subprocess.run(args, cwd=cwd, env=env, check=check, capture_output=True, text=True, timeout=300)
+
+
 @pytest.fixture
 def cli_repo(tmp_path):
+    """(repo, env, tool, git): a committed repo with pk/A and pk/B; tool runs bin/zone-tool there with env as it is
+    at the call (group= sets GROUP); git returns its stripped output."""
     repo = tmp_path / "repo"
     (repo / "pk/A").mkdir(parents=True)
     (repo / "pk/B").mkdir()
     (repo / "pk/A/test_a.py").write_text("test\n")
     (repo / "pk/A/Package.swift").write_text("// package\n")
     (repo / "pk/B/test_b.py").write_text("test\n")
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("CODETEAM_", "HERDR_", "GIT_", "ZONE_"))
-           and k not in ("GROUP", "MAKEFLAGS", "MAKEFILES", "DIR")}
-    env.update(HOME=str(tmp_path), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
-               CODETEAM_QUEUE_DIR=str(tmp_path / "queue"), CODETEAM_BUILDQ="/nonexistent")
+    env = scratch_env(tmp_path)
 
     def git(*args):
-        return subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True, timeout=300)
+        return run(["git", *args], repo, env, check=True).stdout.strip()
 
     for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
         git(*args)
 
     def tool(*args, group=None):
-        run_env = dict(env)
-        if group is not None:
-            run_env["GROUP"] = group
-        return subprocess.run([str(ROOT / "bin/zone-tool"), *args], cwd=repo, env=run_env,
-                              text=True, capture_output=True, timeout=300)
+        return run([str(ROOT / "bin/zone-tool"), *args], repo, dict(env, **({} if group is None else {"GROUP": group})))
 
     return repo, env, tool, git
+
+
+@pytest.fixture
+def caller_tmp(cli_repo, tmp_path):
+    """cli_repo with a TMPDIR of its own for the caller, and test-one's children on this Python with no plugins."""
+    folder = tmp_path / "caller-tmp"
+    folder.mkdir()
+    cli_repo[1].update(TMPDIR=str(folder), ZONE_CHECK="0", ZONE_PYTHON=sys.executable,
+                       PYTHONDONTWRITEBYTECODE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+    return folder
+
+
+@pytest.fixture
+def jj_workspace(tmp_path):
+    """(ws, git, jj, tool): a colocated jj repo's second workspace, sparse to src/, with docs/ outside it and
+    untracked cargo-target/ output; tool(no_config=True) runs without JJ_CONFIG and CODETEAM_MANIFEST."""
+    if not os.access(JJ, os.X_OK):
+        pytest.skip("jj is not executable")
+    config = tmp_path / "jj-config.toml"
+    config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n[ui]\neditor = "false"\n')
+    env = scratch_env(tmp_path)
+    env.update(SSH_AUTH_SOCK=str(tmp_path / "agent.sock"), JJ_CONFIG=str(config), XDG_CONFIG_HOME=str(tmp_path / "xdg"))
+    repo, ws = tmp_path / "repo", tmp_path / "ws"
+
+    def git(cwd, *args):
+        return run(["git", *args], cwd, env, check=True).stdout.strip()
+
+    def jj(cwd, *args):
+        return run([JJ, *args], cwd, env, check=True).stdout.strip()
+
+    for rel, text in (("src/a.txt", "source\n"), ("docs/b.txt", "docs\n"), ("cargo-target/x", "tracked build file\n")):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "initial")
+    jj(repo, "git", "init", "--colocate")
+    jj(repo, "workspace", "add", str(ws), "--name", "ws", "-r", "main", "--sparse-patterns", "empty")
+    jj(ws, "sparse", "set", "--add", "src")
+    (ws / "cargo-target" / "debug").mkdir(parents=True)
+    (ws / "cargo-target" / "debug" / "out").write_text("build output\n")
+
+    def tool(*args, no_config=False):
+        drop = ("JJ_CONFIG", "CODETEAM_MANIFEST") if no_config else ()
+        return run([str(ROOT / "bin/zone-tool"), *args], ws, {k: v for k, v in env.items() if k not in drop})
+
+    return ws, git, jj, tool
+
+
+@pytest.fixture
+def lint_make(cli_repo, tmp_path):
+    """(make, linter): make(target, DIR, ZONE_CHECK_CMD or None) through zone.mk in cli_repo, where dirty/ and later/
+    hold what the linter flags and clean/ does not, and the repo's own `make check` prints its DIR."""
+    repo, env, _, git = cli_repo
+    write_tree(repo, {"dirty/x.rs": "LINT_ME\n", "clean/x.rs": "fine\n", "later/x.rs": "LINT_ME\n",
+                      "Makefile": "check:\n\t@printf 'make check dir=%s\\n' \"$$DIR\"\n"})
+    linter = write_tree(tmp_path, {"linter": "#!/bin/sh\nfiles=$(grep -rl LINT_ME \"$@\")\n"
+                                             "[ -z \"$files\" ] && exit 0\necho 'warning: this looks wrong'\n"
+                                             "printf '  --> %s:1:1\\n' \"$files\"\nexit 1\n"}) / "linter"
+    linter.chmod(0o755)
+    git("add", ".")
+    git("commit", "-qm", "lint")
+    env.update(MAKEFILES=str(ROOT / "zone" / "zone.mk"), ZONE_TOOL=str(ROOT / "bin" / "zone-tool"),
+               PYTHONDONTWRITEBYTECODE="1", ZONE_TEST_ONE_CMD="true", ZONE_JOB_WAIT="0")
+    env.pop("BASH_DEFAULT_TIMEOUT_MS", None)
+
+    def make(target, directory, command):
+        check = {} if command is None else {"ZONE_CHECK_CMD": command}
+        return run(["make", "--no-print-directory", target, f"DIR={directory}"], repo, dict(env, **check))
+
+    return make, shlex.quote(str(linter))
+
+
+def write_tree(base, files):
+    for rel, text in files.items():
+        (base / rel).parent.mkdir(parents=True, exist_ok=True)
+        (base / rel).write_text(text)
+    return base
+
+
+@pytest.fixture
+def plan_tree(tmp_path):
+    """Repo test folders (tests/...) and a zone's own kind folders (zone/tests/...), for test-one's plan."""
+    return write_tree(tmp_path, dict.fromkeys((
+        "tests/unit/land-a.py", "tests/unit/test_b.py", "tests/unit/conftest.py", "tests/unit/__init__.py",
+        "tests/unit/c.sh", "tests/unit/notes.txt", "tests/integration/land-flow.py", "tests/integration/test_e2e.py",
+        "tests/validation/land-docs.py", "tests/validation/test_rate.py", "tests/name_of.py", "tests/zone-guard.sh",
+        "tests/run.sh", "zone/tests/test_tool.py", "zone/tests/guard.sh", "zone/tests/integration/land-alpha.py",
+        "zone/tests/integration/test_flow.py", "zone/tests/integration/conftest.py", "zone/tests/unit/land-unit.py",
+        "zone/tests/validation/land-docs.py", "zone/integration/land-not-kind.py",
+        "zone/sub/tests/integration/land-deep.py"), ""))
+
+
+@pytest.fixture
+def kinds_tree(tmp_path):
+    """A package's shell tests (one reads its group itself) beside the repo's unit and integration scripts."""
+    return write_tree(tmp_path, {
+        "pkg/tests/plain.sh": "echo ok\n",
+        "pkg/tests/gated.sh": '[ "${CODETEAM_TEST_GROUP:-unit}" = validation ] || exit 0\n',
+        "pkg/tests/run.sh": "echo manual\n", "pkg/tests/test_a.py": "def test_a(): pass\n",
+        "tests/unit/land-a.py": "", "tests/integration/land-b.py": ""})

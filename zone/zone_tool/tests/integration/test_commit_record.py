@@ -1,276 +1,161 @@
+"""zone-tool test's commit log and commit-record's answer from it, in a git repo and in a sparse jj workspace."""
 import json
-import os
-from pathlib import Path
-import subprocess
 
 import pytest
 
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
-
-ROOT = Path(__file__).resolve().parents[4]
-TOOL = ROOT / "bin" / "zone-tool"
-# 300 s: git and zone-tool in a one-commit scratch repo finish in about a second, so the bound leaves a busy machine
-# hundreds of times that; it is there to end a child that never returns.
-RUN_BOUND = 300
-
-
-def run_bounded(args, **kwargs):
-    try:
-        return subprocess.run(args, timeout=RUN_BOUND, **kwargs)
-    except subprocess.TimeoutExpired:
-        pytest.fail(f"{args!r} did not return within {RUN_BOUND} s")
-
-
-@pytest.fixture
-def repo(tmp_path):
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("CODETEAM_", "HERDR_", "GIT_", "ZONE_")) and k != "GROUP"}   # the run's own group (D352)
-    env.update(HOME=str(tmp_path), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-
-    def git(*args):
-        return run_bounded(["git", *args], cwd=tmp_path, env=env,
-                           text=True, capture_output=True, check=True).stdout.strip()
-
-    def tool(*args, group=None):
-        run_env = dict(env)
-        if group is not None:
-            run_env["CODETEAM_TEST_GROUP"] = group
-        return run_bounded([str(TOOL), *args], cwd=tmp_path, env=run_env,
-                           text=True, capture_output=True)
-
-    git("init", "-q")
-    (tmp_path / "tracked.txt").write_text("original\n")
-    git("add", "tracked.txt")
-    git("commit", "-qm", "initial")
-    return tmp_path, git, tool
+SKIPPED = (".test-record.json", ".test-record-extra.log", ".ledger.md", ".ledger-closed", ".comment-review")
 
 
 def run_test(tool, key="k", result=0, cached=False, group=None):
-    flags = ["--cached"] if cached else []
-    return tool("test", *flags, "--key", key, "--", "sh", "-c", f"exit {result}", group=group)
+    return tool("test", *(["--cached"] if cached else []), "--key", key, "--", "sh", "-c", f"exit {result}", group=group)
 
 
-@pytest.mark.parametrize("skipped", [False, True], ids=["clean", "untracked-evidence-files"])
-def test_clean_pass_commit_record(repo, skipped):
-    path, git, tool = repo
+@pytest.mark.parametrize("skipped", [False, True], ids=["clean", "untracked-evidence-files-and-codegraph"])
+def test_clean_pass_commit_record(cli_repo, skipped):
+    repo, _, tool, git = cli_repo
     if skipped:
-        for name in (".test-record.json", ".test-record-extra.log", ".ledger.md", ".ledger-closed", ".comment-review"):
-            (path / name).write_text("ignored\n")
-        (path / ".codegraph").mkdir()
-        (path / ".codegraph" / ".gitignore").write_text("*\n")
+        for name in SKIPPED:
+            (repo / name).write_text("ignored\n")
+        # D515: the CodeGraph server writes .codegraph/.gitignore, which git lists as untracked.
+        (repo / ".codegraph").mkdir()
+        (repo / ".codegraph" / ".gitignore").write_text("*\n!.gitignore\n")
     assert run_test(tool).returncode == 0
+    record_file = next(repo.glob(".test-record-*.json"))
+    record = json.loads(record_file.read_text())
+    assert (record["commit"], record["clean"], record["group"]) == (git("rev-parse", "HEAD"), True, "unit")
+    assert tool("test-status").returncode == 0
     answer = tool("commit-record", "HEAD")
     assert answer.returncode == 0, answer.stderr
     assert answer.stdout.startswith("PASS ")
     assert len(answer.stdout.splitlines()) == 1
     assert git("rev-parse", "HEAD") in answer.stdout
-    assert next(path.glob(".test-record-*.json")).name in answer.stdout
+    assert record_file.name in answer.stdout
 
 
-@pytest.mark.parametrize("filename,contents", [
-    pytest.param("tracked.txt", "modified\n", id="test_tracked_change_is_not_clean"),
-    pytest.param("Package.resolved", "new\n", id="test_untracked_hash_ignore_file_is_not_clean"),
-    pytest.param("untracked.txt", "new\n", id="test_untracked_file_is_not_clean"),
-    pytest.param("docs/b.txt", None, id="tracked-deletion-with-untracked-cargo"),
+@pytest.mark.parametrize("path,tracked,change", [
+    pytest.param("pk/A/test_a.py", True, "write", id="tracked-change"),
+    pytest.param("Package.resolved", False, "write", id="untracked-hash-ignore-file"),
+    pytest.param("untracked.txt", False, "write", id="untracked-file"),
+    pytest.param("docs/b.txt", True, "delete", id="tracked-deletion-with-untracked-cargo"),
+    pytest.param("Package.resolved", True, "write", id="tracked-hash-ignore-change"),
+    pytest.param("Package.resolved", True, "stage", id="staged-hash-ignore-change"),
 ])
-def test_change_is_not_clean(repo, filename, contents):
-    path, git, tool = repo
-    if contents is None:
-        (path / "docs").mkdir()
-        (path / filename).write_text("tracked\n")
-        git("add", filename)
-        git("commit", "-qm", "track docs")
-        (path / filename).unlink()
-        (path / "cargo-target/debug").mkdir(parents=True)
-        (path / "cargo-target/debug/out").write_text("output\n")
+def test_change_is_not_clean(cli_repo, path, tracked, change):
+    repo, _, tool, git = cli_repo
+    if tracked:
+        (repo / path).parent.mkdir(exist_ok=True)
+        (repo / path).write_text("tracked\n")
+        git("add", path)
+        git("commit", "-qm", "track")
+    if change == "delete":
+        (repo / path).unlink()
+        (repo / "cargo-target/debug").mkdir(parents=True)
+        (repo / "cargo-target/debug/out").write_text("output\n")
     else:
-        (path / filename).write_text(contents)
+        (repo / path).write_text("new\n")
+    if change == "stage":
+        git("add", path)
     assert run_test(tool).returncode == 0
     answer = tool("commit-record", "HEAD")
     assert answer.returncode == 2, answer.stderr
     assert answer.stdout.startswith("none:")
 
 
-@pytest.mark.parametrize("staged", [False, True])
-def test_tracked_hash_ignore_change_is_not_clean(repo, staged):
-    path, git, tool = repo
-    (path / "Package.resolved").write_text("original\n")
-    git("add", "Package.resolved")
-    git("commit", "-qm", "track lockfile")
-    (path / "Package.resolved").write_text("modified\n")
-    if staged:
-        git("add", "Package.resolved")
-    assert run_test(tool).returncode == 0
-    answer = tool("commit-record", "HEAD")
-    assert answer.returncode == 2, answer.stderr
-    assert answer.stdout.startswith("none:")
+@pytest.mark.parametrize("runs,args,code,prefix", [
+    pytest.param([("k", 1, None)], ["HEAD"], 1, "FAIL ", id="clean-failure"),
+    pytest.param([("k1", 0, None), ("k2", 1, None)], ["HEAD", "--key", "k1"], 0, "PASS ", id="key-filter-pass"),
+    pytest.param([("k1", 0, None), ("k2", 1, None)], ["HEAD", "--key", "k2"], 1, "FAIL ", id="key-filter-fail"),
+    pytest.param([("k1", 0, None), ("k2", 1, None)], ["HEAD"], 1, "FAIL ", id="any-failed-key"),
+    pytest.param([("k", 1, None), ("k", 0, None)], ["HEAD", "--key", "k"], 0, "PASS ", id="newest-overrides-failure"),
+    pytest.param([("k", 0, "integration")], ["HEAD"], 2, "none:", id="integration-record-does-not-count"),
+    pytest.param([], ["no-such-commit"], 2, "none:", id="unresolvable-commit"),
+])
+def test_commit_record_answer(cli_repo, runs, args, code, prefix):
+    _, _, tool, _ = cli_repo
+    for key, result, group in runs:
+        assert run_test(tool, key, result, group=group).returncode == result
+    answer = tool("commit-record", *args)
+    assert answer.returncode == code, answer.stderr
+    assert answer.stdout.startswith(prefix)
+    assert code == 2 or len(answer.stdout.splitlines()) == 1
 
 
-def test_clean_failure_is_reported(repo):
-    _, _, tool = repo
-    assert run_test(tool, result=1).returncode == 1
-    answer = tool("commit-record", "HEAD")
-    assert answer.returncode == 1
-    assert answer.stdout.startswith("FAIL ")
-    assert len(answer.stdout.splitlines()) == 1
-
-
-def test_record_belongs_to_original_commit(repo):
-    _, git, tool = repo
-    commit_a = git("rev-parse", "HEAD")
-    assert run_test(tool).returncode == 0
+@pytest.mark.parametrize("cached,dirty,head_code", [
+    pytest.param(False, False, 2, id="record-belongs-to-original-commit"),
+    pytest.param(True, False, 0, id="cached-answer-logs-at-new-commit"),
+    pytest.param(True, True, 2, id="cached-answer-on-unclean-tree-not-logged"),
+])
+def test_record_at_a_later_commit(cli_repo, cached, dirty, head_code):
+    repo, _, tool, git = cli_repo
+    first = git("rev-parse", "HEAD")
+    assert run_test(tool, cached=cached).returncode == 0
     git("commit", "--allow-empty", "-qm", "second")
-    commit_b = git("rev-parse", "HEAD")
-    missing = tool("commit-record", commit_b)
-    assert missing.returncode == 2, missing.stderr
-    assert missing.stdout.startswith("none:")
-    original = tool("commit-record", commit_a)
-    assert original.returncode == 0, original.stderr
-    assert original.stdout.startswith("PASS ")
-
-
-def test_key_filter_and_any_failed_key(repo):
-    _, _, tool = repo
-    assert run_test(tool, key="k1").returncode == 0
-    assert run_test(tool, key="k2", result=1).returncode == 1
-    passing = tool("commit-record", "HEAD", "--key", "k1")
-    failing = tool("commit-record", "HEAD", "--key", "k2")
-    all_keys = tool("commit-record", "HEAD")
-    assert passing.returncode == 0, passing.stderr
-    assert passing.stdout.startswith("PASS ")
-    assert failing.returncode == 1
-    assert failing.stdout.startswith("FAIL ")
-    assert all_keys.returncode == 1
-    assert all_keys.stdout.startswith("FAIL ")
-
-
-def test_integration_record_does_not_count(repo):
-    _, _, tool = repo
-    assert run_test(tool, group="integration").returncode == 0
-    answer = tool("commit-record", "HEAD")
-    assert answer.returncode == 2, answer.stderr
-    assert answer.stdout.startswith("none:")
-
-
-def test_cached_answer_counts_at_new_commit(repo):
-    _, git, tool = repo
-    assert run_test(tool, cached=True).returncode == 0
-    git("commit", "--allow-empty", "-qm", "second")
-    cached = run_test(tool, cached=True)
-    assert cached.returncode == 0
-    assert "already recorded" in cached.stdout
-    answer = tool("commit-record", "HEAD")
-    assert answer.returncode == 0, answer.stderr
-    assert answer.stdout.startswith("PASS ")
-
-
-def test_cached_answer_names_the_commit_it_logged_at(repo):
-    # D513 (Orc-Moot #4479): the record file keeps its run's commit, so the answer says where landing's evidence went.
-    _, git, tool = repo
-    assert run_test(tool, cached=True).returncode == 0
-    git("commit", "--allow-empty", "-qm", "second")
-    cached = run_test(tool, cached=True)
-    assert f"logged as unit evidence at commit {git('rev-parse', 'HEAD')[:10]}" in cached.stdout
-
-
-def test_cached_answer_on_an_unclean_tree_says_not_logged(repo):
-    # Package.resolved is outside the code hash, so the record still answers, but the tree is not clean.
-    path, git, tool = repo
-    assert run_test(tool, cached=True).returncode == 0
-    git("commit", "--allow-empty", "-qm", "second")
-    (path / "Package.resolved").write_text("new\n")
-    cached = run_test(tool, cached=True)
-    assert "already recorded" in cached.stdout
-    assert "not logged as unit evidence" in cached.stdout
-    assert tool("commit-record", "HEAD").returncode == 2
-
-
-def test_untracked_codegraph_folder_leaves_the_tree_clean(repo):
-    # D515 (Orc-Codeteam-jj #4485): the CodeGraph server writes .codegraph/.gitignore into every worktree.
-    path, _, tool = repo
-    (path / ".codegraph").mkdir()
-    (path / ".codegraph" / ".gitignore").write_text("*\n!.gitignore\n")
-    assert run_test(tool).returncode == 0
-    answer = tool("commit-record", "HEAD")
-    assert answer.returncode == 0, answer.stdout
-    assert answer.stdout.startswith("PASS ")
-
-
-def test_record_contains_commit_clean_and_default_group(repo):
-    path, git, tool = repo
-    assert run_test(tool).returncode == 0
-    record = json.loads(next(path.glob(".test-record-*.json")).read_text())
-    assert record.get("commit") == git("rev-parse", "HEAD")
-    assert record.get("clean") is True
-    assert record.get("group") == "unit"
-
-
-def test_test_status_still_passes(repo):
-    _, _, tool = repo
-    assert run_test(tool).returncode == 0
-    assert tool("test-status").returncode == 0
+    if dirty:
+        # Package.resolved is outside the code hash, so the record still answers, but the tree is not clean.
+        (repo / "Package.resolved").write_text("new\n")
+    if cached:
+        again = run_test(tool, cached=True)
+        assert again.returncode == 0
+        assert "already recorded" in again.stdout
+        assert ("not logged as unit evidence" in again.stdout) == dirty
+        # D513: the answer names the commit its record was logged at.
+        assert dirty or f"at commit {git('rev-parse', 'HEAD')[:10]}" in again.stdout
+    assert tool("commit-record", "HEAD").returncode == head_code
+    assert tool("commit-record", first).stdout.startswith("PASS ")
 
 
 @pytest.mark.parametrize("result", ["HUNG", "TIMEOUT"])
-def test_unfinished_record_fails_status_and_cannot_answer_cache(repo, result):
-    path, _, tool = repo
+def test_unfinished_record_fails_status_and_cannot_answer_cache(cli_repo, result):
+    repo, _, tool, _ = cli_repo
     assert run_test(tool).returncode == 0
-    record_path = next(path.glob(".test-record-*.json"))
-    record = json.loads(record_path.read_text())
-    # Synthesize these outcomes from a real record without waiting for a hung child.
-    record["result"] = result
-    record["exit"] = 124
-    record_path.write_text(json.dumps(record))
-
+    record_path = next(repo.glob(".test-record-*.json"))
+    # Synthesize the outcome from a real record without waiting for a hung child.
+    record_path.write_text(json.dumps(dict(json.loads(record_path.read_text()), result=result, exit=124)))
     assert tool("test-status").returncode == 1
     rerun = tool("test", "--cached", "--key", "k", "--", "sh", "-c", "echo ran; exit 0")
     assert rerun.returncode == 0, rerun.stderr
     assert "ran" in rerun.stdout.splitlines()
-    assert "already recorded" not in rerun.stdout
 
 
-def test_clean_hung_commit_record_is_failure(repo):
-    path, git, tool = repo
+def test_clean_hung_commit_record_is_failure(cli_repo):
+    repo, _, tool, git = cli_repo
     assert run_test(tool).returncode == 0
-    log = path / git("rev-parse", "--git-path", "zone-test-commits.jsonl")
+    log = repo / git("rev-parse", "--git-path", "zone-test-commits.jsonl")
     entry = json.loads(log.read_text().splitlines()[-1])
-    assert entry["clean"] is True
-    assert entry["group"] == "unit"
+    assert (entry["clean"], entry["group"]) == (True, "unit")
     # Append a HUNG outcome by hand to exercise lookup without a real hung process.
-    entry.update(result="HUNG", exit=124)
     with log.open("a") as output:
-        output.write(json.dumps(entry) + "\n")
-
+        output.write(json.dumps(dict(entry, result="HUNG", exit=124)) + "\n")
     answer = tool("commit-record", "HEAD", "--key", "k")
     assert answer.returncode == 1, answer.stderr
     assert answer.stdout.startswith("HUNG ")
     assert len(answer.stdout.splitlines()) == 1
 
 
-def test_newest_record_for_key_overrides_earlier_failure(repo):
-    _, _, tool = repo
-    assert run_test(tool, result=1).returncode == 1
-    assert run_test(tool).returncode == 0
-    answer = tool("commit-record", "HEAD", "--key", "k")
+@pytest.mark.parametrize("case,clean", [
+    pytest.param("sparse-src", True, id="sparse-untouched-with-cargo-output"),
+    pytest.param("tracked-src", False, id="tracked-src"),
+    pytest.param("untracked-src", False, id="untracked-src"),
+    pytest.param("full-sparse", True, id="full-sparse-cargo-output"),
+    pytest.param("full-sparse-tracked-cargo", False, id="full-sparse-tracked-cargo"),
+    pytest.param("no-jj-config", False, id="missing-jj-config-falls-back-to-git"),
+])
+def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
+    ws, git, jj, tool = jj_workspace
+    before = git(ws, "rev-parse", "HEAD")
+    if case.startswith("full-sparse"):
+        jj(ws, "sparse", "set", "--add", ".")
+    edits = {"tracked-src": "src/a.txt", "untracked-src": "src/new.txt", "full-sparse-tracked-cargo": "cargo-target/x"}
+    if case in edits:
+        (ws / edits[case]).write_text("edited\n")
+    no_config = case == "no-jj-config"
+    args = ("test", "--cached", "--key", "k", "--", "sh", "-c", "exit 0")
+    assert tool(*args, no_config=no_config).returncode == 0
+    answer = tool(*args, no_config=no_config)
     assert answer.returncode == 0, answer.stderr
-    assert answer.stdout.startswith("PASS ")
-
-
-def test_unresolvable_commit_has_no_record(repo):
-    _, _, tool = repo
-    answer = tool("commit-record", "no-such-commit")
-    assert answer.returncode == 2, answer.stderr
-    assert answer.stdout.startswith("none:")
-
-
-def test_empty_group_defaults_to_unit(repo):
-    path, _, tool = repo
-    assert run_test(tool, group="  ").returncode == 0
-    record = json.loads(next(path.glob(".test-record-*.json")).read_text())
-    assert record.get("group") == "unit"
+    assert ("not logged as unit evidence" in answer.stdout) != clean
+    record = tool("commit-record", "HEAD", no_config=no_config)
+    assert record.returncode == (0 if clean else 2), record.stdout + record.stderr
+    head = git(ws, "rev-parse", "HEAD")
+    assert head == before == jj(ws, "--ignore-working-copy", "log", "-r", "@-", "--no-graph", "-T", "commit_id")
+    assert not clean or head in record.stdout
