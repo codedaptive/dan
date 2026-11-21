@@ -1,4 +1,6 @@
-# test_folder: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
+# def_test_folder: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
+# Named def_test_folder, not test_folder: zone-tool runs pytest over any folder holding a test_*.py
+# file, and would collect this file as tests.
 
 def test_folder(tree: str | Path, folder: str, path_lane: bool) -> bool:
     if folder.strip("/") in ("", "."):

@@ -1,4 +1,6 @@
-# test_units: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
+# def_test_units: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
+# Named def_test_units, not test_units: zone-tool runs pytest over any folder holding a test_*.py
+# file, and would collect this file as tests.
 
 def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[str] = ()) -> None:
     """The units of zone (default the record's own) in rec's tree; the results are saved in rec, whose zone stays

@@ -18,7 +18,7 @@ ORDER = (
     "unit_record_steps",
     "commit_record",
     "current_units",
-    "test_units",
+    "def_test_units",
     "stage2_record",
     "queue_fields",
     "slow_tests_limit_s",
