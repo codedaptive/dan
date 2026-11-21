@@ -75,17 +75,18 @@ def recent(tools, messages):
 
 @integration_only
 @needs_node
-@pytest.mark.parametrize(("session", "expanded", "data_rows", "right", "left_heads", "right_lacks"), [
-    (SESSION, False, "8", NEWEST_TOOLS[:4] + MESSAGES[:4], HEADS, ("alpha file", "fifth message")),
-    (recent(2, 5), False, "8", ["tool Write beta file", "tool Read alpha file"] + MESSAGES, None, ()),
-    (recent(5, 1), False, "8", NEWEST_TOOLS + MESSAGES[:1], None, ()),
-    (SESSION, True, "10", NEWEST_TOOLS + MESSAGES, None, ()),
-    ({"name": "Empty"}, False, "8", ["nothing recent"], None, ()),
-], ids=["collapsed, balanced", "collapsed, 2 tools", "collapsed, 1 message", "expanded", "nothing recent"])
-def test_wide(session, expanded, data_rows, right, left_heads, right_lacks):
+@pytest.mark.parametrize(("width", "session", "expanded", "data_rows", "right", "left_heads", "right_lacks"), [
+    (1000, SESSION, False, "8", NEWEST_TOOLS[:4] + MESSAGES[:4], HEADS, ("alpha file", "fifth message")),
+    (684, SESSION, False, "8", NEWEST_TOOLS[:4] + MESSAGES[:4], HEADS, ("alpha file", "fifth message")),
+    (1000, recent(2, 5), False, "8", ["tool Write beta file", "tool Read alpha file"] + MESSAGES, None, ()),
+    (1000, recent(5, 1), False, "8", NEWEST_TOOLS + MESSAGES[:1], None, ()),
+    (1000, SESSION, True, "10", NEWEST_TOOLS + MESSAGES, None, ()),
+    (1000, {"name": "Empty"}, False, "8", ["nothing recent"], None, ()),
+], ids=["collapsed, balanced", "threshold wide", "collapsed, 2 tools", "collapsed, 1 message", "expanded", "nothing recent"])
+def test_wide(width, session, expanded, data_rows, right, left_heads, right_lacks):
     """At 1000 px the focus box splits: its rows on the left, the recent tools and messages on the right; a collapsed
     box gives one kind's unused rows to the other."""
-    elements = render(session, expanded=expanded)
+    elements = render(session, expanded=expanded, width=width)
     split, left, right_part = split_parts(elements)
     assert split["attrs"]["data-rows"] == data_rows
     assert detail_texts(elements, right_part) == right
@@ -99,12 +100,13 @@ def test_wide(session, expanded, data_rows, right, left_heads, right_lacks):
 @needs_node
 @pytest.mark.parametrize(("width", "expanded", "heads", "details"), [
     (500, False, HEADS, []),
+    (683, False, HEADS, []),
     (OMITTED, False, HEADS, []),
     (None, False, HEADS, []),
     (0, False, HEADS, []),
     (500, True, HEADS[:-1] + ["tool"] * 5 + ["msg"] * 5 + ["flags"], TOOLS + MESSAGES),
     (OMITTED, True, HEADS[:-1] + ["tool"] * 5 + ["msg"] * 5 + ["flags"], TOOLS + MESSAGES),
-], ids=["500", "omitted", "null", "zero", "500 expanded", "omitted expanded"])
+], ids=["500", "threshold narrow", "omitted", "null", "zero", "500 expanded", "omitted expanded"])
 def test_narrow(width, expanded, heads, details):
     """Narrow, or with no width, one column: collapsed shows no detail; expanded puts the tools then the messages
     before the flags row."""
@@ -118,10 +120,3 @@ def test_narrow(width, expanded, heads, details):
     else:
         assert matching(elements, "detail") == []
 
-
-@integration_only
-@needs_node
-@pytest.mark.parametrize(("width", "wide"), [(683, False), (684, True)])
-def test_focus_split_width_threshold(width, wide):
-    elements = render(width=width)
-    assert bool(matching(elements, "split")) is wide

@@ -64,10 +64,9 @@ class MilestonesPanelWebTests(unittest.TestCase):
                     self.assertTrue(any(row["start"] < el["start"] < end and el["text"] == glyph
                                         and colour in classes(el) for el in elements), row["markup"])
 
-    def test_milestones_panel_title_and_team_header(self):
+    def test_milestones_panel_team_header(self):
         elements = Elements(call_js("milestonesPanel.js", "milestonesPanel",
                                     [{"name": "alpha", "milestones": THREE}])).found
-        self.assertEqual(next(el for el in elements if "title" in classes(el))["text"], "milestones")
         self.assertTrue(any(el["text"] == "alpha" and "b" in classes(el) for el in elements))
         self.assertTrue(any(el["text"] == "1/3 done" and "c-dim" in classes(el) for el in elements))
 

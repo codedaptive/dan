@@ -17,29 +17,6 @@ def record(day, folder, tool, saving, hour=12):
             "folder": folder, "tool": tool, "saving": saving}
 
 
-def test_team_day_and_tool_totals_with_other_last():
-    records = [record(20, "/x/b/a", "mr", 300), record(20, "/x/a", "tm", 5),
-               record(20, "/x/b", "ts", 1200), record(20, "/unknown", "ts", -4),
-               record(20, "/x/b", "ts", 10), record(19, "/x/b", "tm", 20),
-               record(20, "/ignored/a", "mr", 2)]
-    teams = [{"name": "beta", "root": "/x/b", "manifest": "/m/b.toml"},
-             {"name": "alpha", "root": "/x/a", "manifest": "/m/a.toml"},
-             {"name": "bad", "root": None}, {"name": "missing"}]
-    assert savings_by_day(records, teams, NOW, tz=UTC) == [
-        {"day": "2026-11-20", "teams": [
-            {"team": "alpha", "total": 5, "tools": {"tm": 5}},
-            {"team": "beta", "total": 1510, "tools": {"ts": 1210, "mr": 300}},
-            {"team": "other", "total": -2, "tools": {"ts": -4, "mr": 2}}]},
-        {"day": "2026-11-19", "teams": [{"team": "beta", "total": 20, "tools": {"tm": 20}}]},
-        {"day": "2026-11-18", "teams": []},
-        {"day": "2026-11-17", "teams": []},
-        {"day": "2026-11-16", "teams": []},
-        {"day": "2026-11-15", "teams": []},
-        {"day": "2026-11-14", "teams": []},
-    ]
-    assert list(savings_by_day(records, teams, NOW, tz=UTC)[0]["teams"][1]["tools"]) == ["ts", "mr"]
-
-
 TEAM_B_FIRST = [{"name": "team-b", "root": "/x/team/.", "manifest": "/a/b.toml"},
                 {"name": "team-a", "root": "/x/team", "manifest": "/z/a.toml"}]
 LOCAL_DAY_NOW = datetime(2026, 11, 20, 23, 45, tzinfo=UTC).timestamp()
@@ -50,6 +27,19 @@ def empty_days(*days):
 
 
 ROWS = [
+    pytest.param([record(20, "/x/b/a", "mr", 300), record(20, "/x/a", "tm", 5),
+                  record(20, "/x/b", "ts", 1200), record(20, "/unknown", "ts", -4),
+                  record(20, "/x/b", "ts", 10), record(19, "/x/b", "tm", 20),
+                  record(20, "/ignored/a", "mr", 2)],
+                 [{"name": "beta", "root": "/x/b", "manifest": "/m/b.toml"},
+                  {"name": "alpha", "root": "/x/a", "manifest": "/m/a.toml"},
+                  {"name": "bad", "root": None}, {"name": "missing"}], NOW, UTC, False,
+                 [{"day": "2026-11-20", "teams": [
+                     {"team": "alpha", "total": 5, "tools": {"tm": 5}},
+                     {"team": "beta", "total": 1510, "tools": {"ts": 1210, "mr": 300}},
+                     {"team": "other", "total": -2, "tools": {"ts": -4, "mr": 2}}]},
+                  {"day": "2026-11-19", "teams": [{"team": "beta", "total": 20, "tools": {"tm": 20}}]},
+                  *empty_days(18, 17, 16, 15, 14)], id="team_day_and_tool_totals_with_other_last"),
     # first_only: the row's want is the first day alone.
     pytest.param([record(20, "/x/team/work", "ts", 15)], TEAM_B_FIRST, NOW, UTC, True,
                  {"day": "2026-11-20", "teams": [{"team": "team-a", "total": 15, "tools": {"ts": 15}}]},
@@ -84,3 +74,5 @@ ROWS = [
 def test_savings_by_day(records, teams, now, tz, first_only, want):
     days = savings_by_day(records, teams, now, tz=tz)
     assert (days[0] if first_only else days) == want
+    if len(teams) == 4:
+        assert list(days[0]["teams"][1]["tools"]) == ["ts", "mr"]
