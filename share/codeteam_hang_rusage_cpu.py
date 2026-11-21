@@ -38,7 +38,7 @@ def _rusage_api():
 def _rusage_cpu(pid: int) -> float | None:
     """Own and reaped-children CPU seconds, or unknown if the native reader fails."""
     try:
-        libproc, seconds_per_tick = _rusage_api()
+        libproc, seconds_per_tick = host._rusage_api()
         info = _RusageInfoV2()
         # RUSAGE_INFO_V2 includes reaped children, so workers between ps samples still count.
         if libproc.proc_pid_rusage(pid, 2, host.ctypes.byref(info)) != 0:

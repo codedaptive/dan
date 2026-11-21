@@ -43,14 +43,13 @@ BATCH = 400          # paths per tmutil call, well inside the argument limit
 # The functions live in sibling files, one symbol each, loaded by path so this file still loads by path with share off
 # sys.path (tests/integration/tm-exclusions.py loads it so and replaces platform and mark on it). Each piece reads this
 # module's names through `host`, a live view of this namespace, so a replacement reaches the moved code. _API, the
-# API cache, lives in its piece beside _api, the one function that writes it; the _API bound here is its value at
-# load, None. Listed in load order; the loader's own
-# names are deleted afterwards, so they are not taken for codeteam_tm's own.
+# API cache, lives only in codeteam_tm_api.py beside _api, the one function that writes it, and is not bound here.
+# Listed in load order; the loader's own names are deleted afterwards, so they are not taken for codeteam_tm's own.
 _here = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host", _here / "codeteam_jj_load_with_host.py")
 _loader = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_loader)
-for _stem, _names in (("build_dirs", "build_dirs"), ("api", "_API _api"), ("mark", "mark"), ("exclude", "exclude"),
+for _stem, _names in (("build_dirs", "build_dirs"), ("api", "_api"), ("mark", "mark"), ("exclude", "exclude"),
                       ("team_paths", "team_paths"), ("exclude_team", "exclude_team")):
     _piece = _loader.codeteam_jj_load_with_host(_here / f"codeteam_tm_{_stem}.py", globals())
     globals().update({_name: getattr(_piece, _name) for _name in _names.split()})
