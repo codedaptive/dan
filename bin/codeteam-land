@@ -6279,8 +6279,9 @@ def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str,
     files are matched by prefix: bin/land_v55/ and share/codeteam_jj_* for the runners, bin/buildq/ for the queue,
     share/codeteam_launchd_* for the loops."""
     files = set(files)
-    # bin/codeteam binds bin/land_v55/session/ at import, and the v2 loops load bin/codeteam; share/codeteam_launchd.py
-    # is a facade over its share/codeteam_launchd_* pieces, so a change to one piece restarts the loops too.
+    # bin/codeteam binds bin/land_v55/session/ at import, and the v2 loops load bin/codeteam. Once the shared lane's
+    # split lands, share/codeteam_launchd.py is a facade over share/codeteam_launchd_* pieces, so a change to one piece
+    # restarts the loops too; until then the prefix matches no file.
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py",
                                    "share/codeteam_detached_wo_branches.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/", "bin/land_v55/session/",
