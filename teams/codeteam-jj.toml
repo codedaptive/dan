@@ -377,7 +377,15 @@ owns = [
         "v2/tests/test_v2.py",
         "v2/tests/test_waiting_reviews.py",
         "v2/tests/test_wake_run.py",
-        "v2/tests/test_work_order_records.py"
+        "v2/tests/test_work_order_records.py",
+        # the split's per-module test files (Coord-loop #7790)
+        "v2/tests/test_scheduler_*",
+        "v2/tests/test_herdr_*",
+        "v2/tests/test_screen_*",
+        "v2/tests/test_store_*",
+        "v2/tests/test_transport_*",
+        "v2/tests/test_plugin_*",
+        "v2/tests/test_team_[!m]*"
         ]
 deps = ["deck", "runtime", "land", "buildq", "zonetool", "hooks", "shared"]
 job = "Loop: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup) except its deck, its plugin, smoke runs, tools and team files, and their tests; v2/DECISIONS.md and v2/RESULTS.md."
