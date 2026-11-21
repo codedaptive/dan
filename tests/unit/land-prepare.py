@@ -7,6 +7,8 @@ import importlib
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_prepare_unit")
+# sha256 of b"abc", the prepare_key file's bytes in the cases that have one.
+ABC_DIGEST = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
 
 
 @pytest.fixture
@@ -98,36 +100,28 @@ def test_jj_mark_and_command_without_git(setup):
     setup.dirs.add("tree/.jj")
     setup.files["tree/lock"] = b"abc"
     cl.prepare(setup.team, setup.tree)
-    assert setup.files["tree/.jj/codeteam-prepared"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
+    assert setup.files["tree/.jj/codeteam-prepared"] == ABC_DIGEST
     setup.out.assert_not_called()
     setup.run.assert_called_once_with("install", shell=True, cwd=setup.tree, capture_output=True, text=True, env={"TEST": "1"})
 
 
-def test_git_mark_uses_absolute_git_dir(setup):
+@pytest.mark.parametrize("mark, key, lock, ran, expected", [
+    pytest.param(None, True, None, True, "none\n", id="first-run-marks-git-dir"),
+    pytest.param(None, False, None, True, "none\n", id="absent-default-key"),
+    pytest.param("none\n", True, None, False, "none\n", id="same-digest-skips"),
+    pytest.param("none\n", True, b"abc", True, ABC_DIGEST, id="changed-digest-reruns"),
+])
+def test_git_dir_mark(setup, mark, key, lock, ran, expected):
+    if mark:
+        setup.files["gitdir/codeteam-prepared"] = mark
+    if not key:
+        del setup.cfg["prepare_key"]
+    if lock:
+        setup.files["tree/lock"] = lock
     cl.prepare(setup.team, setup.tree)
     setup.out.assert_called_once_with(setup.tree, "rev-parse", "--path-format=absolute", "--git-dir")
-    assert setup.files["gitdir/codeteam-prepared"] == "none\n"
-
-
-def test_same_digest_skips_command(setup):
-    setup.files["gitdir/codeteam-prepared"] = "none\n"
-    cl.prepare(setup.team, setup.tree)
-    setup.run.assert_not_called()
-    assert setup.files["gitdir/codeteam-prepared"] == "none\n"
-
-
-def test_changed_digest_reruns_and_replaces_mark(setup):
-    setup.files["gitdir/codeteam-prepared"] = "none\n"
-    setup.files["tree/lock"] = b"abc"
-    cl.prepare(setup.team, setup.tree)
-    setup.run.assert_called_once()
-    assert setup.files["gitdir/codeteam-prepared"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
-
-
-def test_absent_default_key_marks_none(setup):
-    del setup.cfg["prepare_key"]
-    cl.prepare(setup.team, setup.tree)
-    assert setup.files["gitdir/codeteam-prepared"] == "none\n"
+    assert setup.run.call_count == int(ran)
+    assert setup.files["gitdir/codeteam-prepared"] == expected
 
 
 def test_failure_reports_tail_and_does_not_write_mark(setup):

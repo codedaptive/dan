@@ -48,9 +48,6 @@ def rows_file(path, rows):
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
 
 
-
-
-
 def test_review_records_ignore_v51_verdict():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -71,18 +68,6 @@ def test_mark_recheck_done_default_has_no_stage5_key():
         cl._mark_recheck_done_unlocked(team, 0, "finished")
         result = json.loads((team.dir / "recheck.jsonl").read_text())
         assert result == {"wo": "w", "done": "finished"}
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def test_land_with_arguments():

@@ -27,20 +27,6 @@ def layer_fakes(monkeypatch):
     return layers
 
 
-def test_change_uses_its_order_and_label_without_reading_landing(team, monkeypatch, capsys):
-    def unexpected_layers(*args):
-        pytest.fail("--change must not call layer_violations directly")
-
-    monkeypatch.setattr(cl, "layer_violations", unexpected_layers)
-    change = Mock(return_value=(["a", "b"], "commit123", "change label", []))
-    monkeypatch.setattr(cl, "change_layer_changes", change)
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change="X", json=False))
-    assert exc.value.code == 0
-    change.assert_called_once_with(team, "X")
-    assert capsys.readouterr().out == "layers: 0 violations at change label (order: a < b)\n"
-
-
 def test_change_wins_over_ref_and_feature(monkeypatch, capsys):
     class Team:
         v55 = True

@@ -32,33 +32,27 @@ def unit(tmp_path, monkeypatch):
     return SimpleNamespace(team=team, args=args, items=items)
 
 
-def test_unknown_change_dies(unit, capsys):
-    cl.published_change.return_value = None
+def filed(number, kind="spec"):
+    """The finding row cmd_finding files for the fixture's arguments, numbered number."""
+    return {"id": f"fullchangeid123#{number}", "time": "now", "by": "Reviewer", "also": [], "feature": "fullchangeid123",
+            "change_id": "fullchangeid123", "commit": "commit123456789", "wos": [], "zone": "app", "where": "a.py:3",
+            "severity": 2, "kind": kind, "what": "broken", "belongs": "app", "state": "open", "fixed_by": None,
+            "closed": None, "reason": None}
+
+
+@pytest.mark.parametrize("change, token", [
+    pytest.param(lambda u: setattr(cl.published_change, "return_value", None), "not a published change",
+                 id="unknown-change"),
+    pytest.param(lambda u: setattr(u.args, "wo", ["W1"]), "not work orders", id="work-order"),
+    *[pytest.param(lambda u, field=field: setattr(u.args, field, None), "--" + field, id="missing-" + field)
+      for field in ("zone", "where", "severity", "kind", "what")],
+    pytest.param(lambda u: setattr(u.args, "zone", "nowhere"), "unknown zone nowhere", id="unknown-zone"),
+])
+def test_refusal_dies_and_files_nothing(unit, capsys, change, token):
+    change(unit)
     with pytest.raises(SystemExit):
         cl.cmd_finding(unit.team, unit.args)
-    assert "not a published change" in capsys.readouterr().err
-
-
-def test_work_order_is_refused(unit, capsys):
-    unit.args.wo = ["W1"]
-    with pytest.raises(SystemExit):
-        cl.cmd_finding(unit.team, unit.args)
-    assert "not work orders" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("field", ["zone", "where", "severity", "kind", "what"])
-def test_missing_field_dies(unit, field, capsys):
-    setattr(unit.args, field, None)
-    with pytest.raises(SystemExit):
-        cl.cmd_finding(unit.team, unit.args)
-    assert "--" + field in capsys.readouterr().err
-
-
-def test_unknown_zone_dies_and_files_nothing(unit, capsys):
-    unit.args.zone = "nowhere"
-    with pytest.raises(SystemExit):
-        cl.cmd_finding(unit.team, unit.args)
-    assert "unknown zone nowhere" in capsys.readouterr().err
+    assert token in capsys.readouterr().err
     assert unit.items == []
     unit.team.notify.assert_not_called()
 
@@ -66,10 +60,7 @@ def test_unknown_zone_dies_and_files_nothing(unit, capsys):
 def test_record_and_sequential_ids(unit):
     cl.cmd_finding(unit.team, unit.args)
     cl.cmd_finding(unit.team, unit.args)
-    assert unit.items == [
-        {"id": "fullchangeid123#1", "time": "now", "by": "Reviewer", "also": [], "feature": "fullchangeid123", "change_id": "fullchangeid123", "commit": "commit123456789", "wos": [], "zone": "app", "where": "a.py:3", "severity": 2, "kind": "spec", "what": "broken", "belongs": "app", "state": "open", "fixed_by": None, "closed": None, "reason": None},
-        {"id": "fullchangeid123#2", "time": "now", "by": "Reviewer", "also": [], "feature": "fullchangeid123", "change_id": "fullchangeid123", "commit": "commit123456789", "wos": [], "zone": "app", "where": "a.py:3", "severity": 2, "kind": "spec", "what": "broken", "belongs": "app", "state": "open", "fixed_by": None, "closed": None, "reason": None},
-    ]
+    assert unit.items == [filed(1), filed(2)]
 
 
 def test_request_goes_to_zone_coordinator_with_fix_forward(unit):
@@ -94,13 +85,7 @@ def test_security_change_routes_through_fix_forward(unit, monkeypatch):
     cl.cmd_finding(unit.team, unit.args)
     assert len(unit.items) == 1
     assert (unit.items[0]["kind"], unit.items[0]["state"]) == ("security", "open")
-    route.assert_called_once_with(unit.team,
-                                  {"id": "fullchangeid123#1", "time": "now", "by": "Reviewer", "also": [],
-                                   "feature": "fullchangeid123", "change_id": "fullchangeid123", "commit": "commit123456789",
-                                   "wos": [], "zone": "app", "where": "a.py:3", "severity": 2, "kind": "security",
-                                   "what": "broken", "belongs": "app", "state": "open", "fixed_by": None,
-                                   "closed": None, "reason": None},
-                                  "change fullchangeid123 at commit123456",
+    route.assert_called_once_with(unit.team, filed(1, "security"), "change fullchangeid123 at commit123456",
                                   "codeteam-land team.toml squash app --fixes fullchangeid123#1")
     unit.team.notify.assert_not_called()
 

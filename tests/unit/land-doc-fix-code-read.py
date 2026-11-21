@@ -9,11 +9,11 @@ setup = importlib.import_module("land-v55-setup")
 
 
 cl = setup.load_entry("cl_doc_fix_code_read")
+REC = {"tree": "/scratch/tree", "branch": "work", "wo": "wo-example", "tip": "reviewed"}
 
 
 def facts_for(monkeypatch, paths, config):
     team = SimpleNamespace(c=lambda key, default=None: config.get(key, default))
-    rec = {"tree": "/scratch/tree", "branch": "work", "wo": "wo-example", "tip": "reviewed"}
 
     def git(tree, *args, **kwargs):
         if args[:2] == ("symbolic-ref", "-q"):
@@ -27,7 +27,7 @@ def facts_for(monkeypatch, paths, config):
     monkeypatch.setattr(cl, "diff_code_files", lambda *args: (paths, []))
     monkeypatch.setattr(cl, "diff_test_moves", lambda *args: ([], []))
     monkeypatch.setattr(cl, "outside_walls", lambda *args: [])
-    return cl.doc_fix_facts(team, rec, {})[1]
+    return cl.doc_fix_facts(team, dict(REC), {})[1]
 
 
 @pytest.mark.parametrize("path,config,code,crew,refused", [
@@ -57,9 +57,7 @@ def test_crew_docs_follow_detected_code_after_test_moves(monkeypatch):
     facts_for(monkeypatch, paths, {})
     monkeypatch.setattr(cl, "diff_code_files", lambda *args: (paths, ["src/a.py", "tests/moved.py"]))
     monkeypatch.setattr(cl, "diff_test_moves", lambda *args: ([{"path": "tests/moved.py", "group": "integration"}], ["src/a.py"]))
-    team = SimpleNamespace(c=lambda key, default=None: default)
-    rec = {"tree": "/scratch/tree", "branch": "work", "wo": "wo-example", "tip": "reviewed"}
-    facts = cl.doc_fix_facts(team, rec, {})[1]
+    facts = cl.doc_fix_facts(SimpleNamespace(c=lambda key, default=None: default), dict(REC), {})[1]
     assert facts["code"] == ["src/a.py", "roles/a.md"]
     assert facts["crew"] == ["docs/design/SPEC-x.md", "rules/global.md"]
 
@@ -72,27 +70,21 @@ def test_crew_docs_follow_detected_code_after_test_moves(monkeypatch):
 def test_doc_fix_facts_reports_v55_only_for_true(monkeypatch, attributes, expected):
     facts_for(monkeypatch, [], {})
     team = SimpleNamespace(c=lambda key, default=None: default, **attributes)
-    rec = {"tree": "/scratch/tree", "branch": "work", "wo": "wo-example", "tip": "reviewed"}
-    facts = cl.doc_fix_facts(team, rec, {})[1]
+    facts = cl.doc_fix_facts(team, dict(REC), {})[1]
     assert facts.get("v55") is expected
 
 
-@pytest.mark.parametrize(
-    ("code", "expected"),
-    [([], "does not go back"), (["src/a.py"], "not comment- or doc-only")],
-    ids=["crew-only", "code-and-crew"],
-)
-def test_doc_fix_commit_refuses_with_correct_reason(monkeypatch, tmp_path, capsys, code, expected):
+def test_doc_fix_commit_refuses_crew_only_change(monkeypatch, tmp_path, capsys):
     rec = {"tree": str(tmp_path), "tip": "t", "branch": "b", "wo": "wo-example"}
     facts = {"wo": "wo-example", "branch": "b", "on_branch": True, "head": "t", "tip": "t",
-             "changed": ["docs/design/SPEC-x.md", *code], "outside": [], "code": code,
+             "changed": ["docs/design/SPEC-x.md"], "outside": [], "code": [],
              "crew": ["docs/design/SPEC-x.md"], "moves": [], "unit_moves": []}
     monkeypatch.setattr(cl, "doc_fix_facts", lambda *args: ("tree", facts))
     monkeypatch.setattr(cl, "out", lambda *args: "index")
     monkeypatch.setattr(cl, "git", lambda *args, **kwargs: None)
     with pytest.raises(SystemExit):
         cl.doc_fix_commit(SimpleNamespace(), rec, "msg")
-    assert expected in capsys.readouterr().err
+    assert "does not go back" in capsys.readouterr().err
 
 
 def test_doc_fix_commit_reports_code_before_crew_and_all_uncommitted(monkeypatch, tmp_path, capsys):

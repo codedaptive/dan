@@ -49,34 +49,26 @@ def test_twenty_first_callee_is_returned_when_complete(run_callees, tmp_path):
     callees = [{"filePath": f"app/{i}.py", "startLine": str(i)} for i in range(1, 22)]
     answer(run_callees, [{"callees": callees, "total": 21, "limit": 10000, "truncated": False}])
     result = cl.failing_test_callees(None, tmp_path, "tests/test.py", 17)
-    assert result == [("app/1.py", 1), ("app/2.py", 2), ("app/3.py", 3), ("app/4.py", 4), ("app/5.py", 5),
-                      ("app/6.py", 6), ("app/7.py", 7), ("app/8.py", 8), ("app/9.py", 9), ("app/10.py", 10),
-                      ("app/11.py", 11), ("app/12.py", 12), ("app/13.py", 13), ("app/14.py", 14), ("app/15.py", 15),
-                      ("app/16.py", 16), ("app/17.py", 17), ("app/18.py", 18), ("app/19.py", 19), ("app/20.py", 20),
-                      ("app/21.py", 21)]
+    assert result == [(f"app/{n}.py", n) for n in range(1, 22)]
 
 
-@pytest.mark.parametrize("definitions, overrides", [
+@pytest.mark.parametrize("definitions, overrides, returncode", [
     pytest.param([{"callees": [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 21)],
-                   "total": 21, "limit": 20, "truncated": False}], {}, id="definition-fewer-than-total"),
-    pytest.param([{"callees": [], "total": 0, "limit": 20, "truncated": True}], {}, id="definition-truncated"),
+                   "total": 21, "limit": 20, "truncated": False}], {}, 0, id="definition-fewer-than-total"),
+    pytest.param([{"callees": [], "total": 0, "limit": 20, "truncated": True}], {}, 0, id="definition-truncated"),
     pytest.param([{"callees": [{"filePath": "app/a.py", "startLine": 12}], "total": 1, "truncated": False}],
-                 {"truncated": True}, id="top-level-truncated"),
+                 {"truncated": True}, 0, id="top-level-truncated"),
     pytest.param([{"callees": [{"filePath": "app/b.py", "startLine": 23}], "total": 1, "truncated": False}],
-                 {"total": 2}, id="top-level-fewer-than-total"),
+                 {"total": 2}, 0, id="top-level-fewer-than-total"),
     pytest.param([{"callees": [], "total": 0, "truncated": False},
-                  {"callees": [], "total": 1, "truncated": False}], {}, id="later-incomplete"),
+                  {"callees": [], "total": 1, "truncated": False}], {}, 0, id="later-incomplete"),
+    pytest.param([{"total": 0, "limit": 20, "truncated": False}], {}, 0, id="missing-callees"),
+    pytest.param([{"callees": [], "limit": 20, "truncated": False}], {}, 0, id="missing-total"),
+    pytest.param([{"callees": [], "total": 0, "limit": 20}], {}, 0, id="missing-truncated"),
+    pytest.param([], {}, 1, id="nonzero-exit"),
 ])
-def test_incomplete_callee_results_return_none(run_callees, tmp_path, definitions, overrides):
-    answer(run_callees, definitions, **overrides)
-    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
-
-
-@pytest.mark.parametrize("missing", ["callees", "total", "truncated"])
-def test_missing_completeness_field_returns_none(run_callees, tmp_path, missing):
-    definition = {"callees": [], "total": 0, "limit": 20, "truncated": False}
-    del definition[missing]
-    answer(run_callees, [definition])
+def test_incomplete_or_failed_answer_returns_none(run_callees, tmp_path, definitions, overrides, returncode):
+    answer(run_callees, definitions, returncode, **overrides)
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
 
 
@@ -102,11 +94,6 @@ def test_unavailable_or_empty_range_skips_cli(run_callees, tmp_path, ranges):
 @pytest.mark.parametrize("output", ["not json", '{"definitions": {}}', '{"definitions": [{"callees": [{"filePath": "a.py"}], "total": 1, "truncated": false}]}'])
 def test_bad_json_or_shape_returns_none(run_callees, tmp_path, output):
     run_callees.return_value = SimpleNamespace(returncode=0, stdout=output)
-    assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
-
-
-def test_nonzero_exit_returns_none(run_callees, tmp_path):
-    answer(run_callees, [], returncode=1)
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
 
 

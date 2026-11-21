@@ -53,16 +53,15 @@ def call_folder(folders, kind):
     return cl.ensure_zone_folder(folders.team, "app", folders.cfg)
 
 
-def expected(folders, kind):
-    if kind == "integration":
-        return folders.team.root / "jj-integration"
-    return (folders.team.root / "zwt" / "app", "zone/app")
-
-
 def path_for(folders, kind):
     if kind == "integration":
         return folders.team.root / "jj-integration"
     return folders.team.root / "zwt" / "app"
+
+
+def expected(folders, kind):
+    """What call_folder returns: the integration folder, or the zone folder and its bookmark."""
+    return path_for(folders, kind) if kind == "integration" else (path_for(folders, kind), "zone/app")
 
 
 def assert_seed_command(folders, kind):

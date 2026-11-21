@@ -26,12 +26,7 @@ def test_a_pass_reads_no_remote_log():
 
 
 def test_a_local_tier_reads_no_remote_log():
-    with patch.object(cl, "kept_failure_lines", return_value=""), \
-            patch.object(cl, "ssh", side_effect=AssertionError("local ssh")), \
-            patch.object(cl, "all_findings", return_value=[]):
-        out = cl.validation_test_rows(TEAM, {"local": True, "host": "val"}, "c" * 40,
-                                      {"result": "fail", "tail": "FAILED ZONES: zone"})
-    assert [t["name"] for t in out] == ["zone"]
+    assert [t["name"] for t in local_rows({"result": "fail", "tail": "FAILED ZONES: zone"})] == ["zone"]
 
 
 def test_an_unreachable_machine_falls_back_to_the_tail():
@@ -40,18 +35,6 @@ def test_an_unreachable_machine_falls_back_to_the_tail():
     with patch.object(cl, "ssh", broken), patch.object(cl, "all_findings", return_value=[]):
         out = cl.validation_test_rows(TEAM, {"host": "val"}, "c" * 40, {"result": "fail", "tail": "FAILED ZONES: A"})
     assert [t["name"] for t in out] == ["A"] and "failing" not in out[0]
-
-
-def test_the_finding_text_names_the_failing_tests():
-    team = SimpleNamespace(c=lambda k, d: d, notify=lambda *a: sent.append(a), manifest="m.toml", landing="landing",
-                           zones={"AriaMcpKit": ["AriaMcpKit"]}, v55=False)
-    sent, saved = [], []
-    with patch.object(cl, "load_findings", return_value=[]), \
-            patch.object(cl, "save_findings", lambda team, feature, items: saved.extend(items)):
-        cl.open_validation_finding(team, "c" * 40, {"name": "AriaMcpKit", "result": "fail",
-                                                    "failing": ["dreaming::x"]}, "now")
-    assert saved[0]["zone"] == "AriaMcpKit" and "failing tests: dreaming::x" in saved[0]["what"], saved
-    assert "failing tests: dreaming::x" in sent[0][2]
 
 
 VITEST = (" FAIL   engine  __tests__/daemon-older-version.test.ts > a launcher > never stops a server from a newer install\n"
@@ -116,26 +99,23 @@ def test_local_pass_does_not_read_failure_log():
             {"name": "suite", "result": "pass", "seconds": 4}]
 
 
-def test_finding_and_notice_append_log_after_failing_tests():
-    team = SimpleNamespace(c=lambda k, d: d, notify=lambda *a: sent.append(a), manifest="m.toml", landing="landing",
-                           zones={"core": ["core"]}, v55=False)
-    sent, saved = [], []
-    with patch.object(cl, "load_findings", return_value=[]), \
-            patch.object(cl, "save_findings", lambda team, feature, items: saved.extend(items)):
-        cl.open_validation_finding(team, "c" * 40, {"name": "core", "result": "fail", "failing": ["a::b"],
-                                                    "log": LOCAL_LOG}, "now")
-    assert saved[0]["what"].endswith("; failing tests: a::b; log: " + LOCAL_LOG), saved
-    assert "; failing tests: a::b; log: " + LOCAL_LOG in sent[0][2], sent
-
-
-def test_finding_without_log_is_unchanged():
-    team = SimpleNamespace(c=lambda k, d: d, notify=lambda *a: None, manifest="m.toml", landing="landing",
-                           zones={"core": ["core"]}, v55=False)
-    saved = []
-    with patch.object(cl, "load_findings", return_value=[]), \
-            patch.object(cl, "save_findings", lambda team, feature, items: saved.extend(items)):
-        cl.open_validation_finding(team, "c" * 40, {"name": "core", "result": "fail"}, "now")
-    assert saved[0]["what"] == "core fails in validation at C cccccccccc"
+def test_finding_and_notice_name_failing_tests_and_log():
+    cases = [({"name": "AriaMcpKit", "failing": ["dreaming::x"]}, "; failing tests: dreaming::x"),
+             ({"name": "core", "failing": ["a::b"], "log": LOCAL_LOG}, "; failing tests: a::b; log: " + LOCAL_LOG),
+             ({"name": "core"}, None)]
+    for row, tail in cases:
+        sent, saved = [], []
+        team = SimpleNamespace(c=lambda k, d: d, notify=lambda *a: sent.append(a), manifest="m.toml",
+                               landing="landing", zones={row["name"]: [row["name"]]}, v55=False)
+        with patch.object(cl, "load_findings", return_value=[]), \
+                patch.object(cl, "save_findings", lambda team, feature, items: saved.extend(items)):
+            cl.open_validation_finding(team, "c" * 40, {**row, "result": "fail"}, "now")
+        assert saved[0]["zone"] == row["name"], saved
+        if tail is None:
+            assert saved[0]["what"] == "core fails in validation at C cccccccccc", saved
+        else:
+            assert saved[0]["what"].endswith(tail), saved
+            assert tail in sent[0][2], sent
 
 
 if __name__ == "__main__":

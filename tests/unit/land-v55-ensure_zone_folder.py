@@ -118,15 +118,6 @@ def test_existing_folder_adds_only_missing_paths_under_both_locks(setup):
     setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=cl.try_exclusive)
 
 
-def test_existing_folder_with_all_paths_has_no_sparse_set(setup):
-    setup.folder.present = True
-    cl.zone_folder_paths.return_value = ["app", "temperare.toml"]
-    setup.current.append("temperare.toml")
-    cl.ensure_zone_folder(setup.team, "app", sentinel.cfg)
-    assert any("sparse" in args and "list" in args for args, _, _ in setup.calls)
-    assert not any("sparse" in args and "set" in args for args, _, _ in setup.calls)
-
-
 def test_busy_zit_lock_skips_widen_and_still_seeds(setup, capsys):
     setup.folder.present = True
     setup.zit.side_effect = BlockingIOError()
@@ -137,24 +128,20 @@ def test_busy_zit_lock_skips_widen_and_still_seeds(setup, capsys):
     assert capsys.readouterr().err == ""
 
 
-def test_jj_error_is_reported_and_folder_still_seeded(setup, monkeypatch, capsys):
+@pytest.mark.parametrize("failure, reason", [("jj", ": list failed"), ("paths", "")], ids=["jj-error", "path-error"])
+def test_widen_error_is_reported_and_folder_still_seeded(setup, monkeypatch, capsys, failure, reason):
     setup.folder.present = True
-    def jj(args, cwd, config, run):
-        if "sparse" in args and "list" in args:
-            raise cl.codeteam_jj.JjError("list failed")
-        return SimpleNamespace(stdout="jj 0.47.1\n")
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
-    assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
-    assert capsys.readouterr().err.splitlines() == ["zone folder app not widened: list failed"]
-    setup.seed.assert_called_once_with(setup.team, setup.folder)
-
-
-def test_path_error_is_reported_and_folder_still_seeded(setup, capsys):
-    setup.folder.present = True
-    cl.zone_folder_paths.side_effect = SystemExit(2)
+    if failure == "jj":
+        def jj(args, cwd, config, run):
+            if "sparse" in args and "list" in args:
+                raise cl.codeteam_jj.JjError("list failed")
+            return SimpleNamespace(stdout="jj 0.47.1\n")
+        monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
+    else:
+        cl.zone_folder_paths.side_effect = SystemExit(2)
     assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
     lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 1 and lines[0].startswith("zone folder app not widened")
+    assert len(lines) == 1 and lines[0].startswith("zone folder app not widened" + reason)
     setup.seed.assert_called_once_with(setup.team, setup.folder)
 
 

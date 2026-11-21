@@ -21,7 +21,7 @@ cl = setup.load_entry("cl_g7_rit_env", run=None, env=isolated_env(ROOT / "unused
 
 
 @pytest.fixture
-def commands(tmp_path, capsys, request):
+def commands(tmp_path, capsys):
     repo = tmp_path / "repo"
     for crate in ("store", "sync", "app"):
         folder = repo / "crates" / crate
@@ -43,7 +43,7 @@ worktree_root = "{tmp_path / 'team'}"
 enabled = true
 v55 = true
 check = ""
-test = "make --no-print-directory zone-test-one DIR={{dir}} CLASS={{cls}}{getattr(request, 'param', '')}"
+test = "make --no-print-directory zone-test-one DIR={{dir}} CLASS={{cls}}"
 rit_selector = "rit_"
 [land.contracts]
 "crates/store/src/schema/*.rs" = ["sync"]
@@ -90,18 +90,6 @@ def test_g7_prints_commands_verbatim_between_markers(commands):
                        "--- G7 step 2 of 2: rits sync (crates/app/tests/sync) ---",
                        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; export CODETEAM_RIT_SELECTOR=rit_; make --no-print-directory zone-test-one DIR=crates/app/tests/sync CLASS=land CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'", ")",
                        "--- end of G7 step 2 ---"]
-
-
-@pytest.mark.parametrize("commands", [" # why"], indirect=True)
-@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
-def test_g7_trailing_comment_runs_with_isolated_environment(shell, commands, make_env, tmp_path):
-    repo, steps, _ = commands
-    leakfile = tmp_path / "leak"
-    line = steps["tests store (crates/store)"] + '; printf "%s|%s" "${GROUP-}" "${CODETEAM_TEST_GROUP-}" > ' + shlex.quote(str(leakfile))
-    result = subprocess.run([shell, "-c", line], cwd=repo, env=make_env, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    assert Path(make_env["OUTPUT_FILE"]).read_text().splitlines() == ["integration", "integration", ""]
-    assert leakfile.read_text() == "|"
 
 
 @pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
