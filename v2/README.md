@@ -96,23 +96,23 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 
 ## Files
 
-- `codeteam2/herdr.py`: herdr CLI client.
-- `codeteam2/store.py`: the message store (SQLite now, moot later; one interface).
-- `codeteam2/team.py`: the team (v1 loaded as a library), sessions, launch scripts, role rendering
+- `codeteam2/herdr/`: herdr CLI client.
+- `codeteam2/store/`: the message store (SQLite now, moot later; one interface).
+- `codeteam2/team/`: the team (v1 loaded as a library, `load_v1.py`), sessions, launch scripts, role rendering
   with the runtime verbs pointed at codeteam2.
 - `codeteam2/scheduler/`: layout in herdr, and the loop (`plan.py` holds its rules as a pure function; Runtime's
   methods are in `runtime_<method>.py`, bound in `runtime.py`).
-- `codeteam2/screen.py`: reading a session's screen: unsent text in its input box, an API error.
-- `codeteam2/patrol.py`: v1's patrol checks, run by the loop.
+- `codeteam2/screen/`: reading a session's screen: unsent text in its input box, an API error.
+- `codeteam2/patrol/`: v1's patrol checks, run by the loop.
 - `codeteam2/stalled_waits.py`: the STALLED WAIT rule (pure); `codeteam2/patrol_stalled_waits.py` reads the team for it.
-- `codeteam2/cli.py`: the commands. `codeteam2/plugin.py` and `plugin/`: the herdr plugin.
+- `codeteam2/cli/`: the commands. `codeteam2/plugin/` and `plugin/`: the herdr plugin.
 - `tests/test_v2.py`: the loop's rules, the loop against a fake herdr, the plugin, the store, launch
   parity with v1, the role rewrites, the entry point.
 - `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
-- `smoke/run.py`: a repeatable smoke run (fresh project and team, one task, checked end to end;
+- `smoke/run.py` (steps in `smoke/smoke_run/`): a repeatable smoke run (fresh project and team, one task, checked end to end;
   `--herdr-session` runs it away from real teams).
-- `smoke/restart_test.py`: typing guard, loop death, server restart and rollback on a kept smoke team.
-- `codeteam2/transport.py`: how a message reaches a session (herdr prompt now; moot push planned).
+- `smoke/restart_test.py` (steps in `smoke/smoke_restart/`): typing guard, loop death, server restart and rollback on a kept smoke team.
+- `codeteam2/transport/`: how a message reaches a session (herdr prompt now; moot push planned).
 - `codeteam2/task_list_env.py`: the task list variable a session's launch script exports.
 - `codeteam2/task_list_unset.py`: the launch script line that unsets an inherited task list when the session gets none.
 

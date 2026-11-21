@@ -17,7 +17,7 @@ starts, or its no-turn episode ends when state_change_seq moves (DECISIONS 106).
 prompt in its transcript ends the episode, held messages its headers name are settled as delivered without
 another attempt; only the rest are released (DECISIONS 193). A person can drop held mail.
 
-flags is a bitmap of per-message facts (bit assignments below); a bit, once assigned, keeps its meaning.
+flags is a bitmap of per-message facts (bit assignments in constants.py); a bit, once assigned, keeps its meaning.
 
 A ride-along message (ride = 1) never starts or wakes its recipient: it waits and goes with the
 next prompt that delivers something else (codeteam's own reports, such as patrol's; the spend
