@@ -4983,6 +4983,13 @@ def _someone_inside(path: Path) -> bool:
     return any(c == root or c.startswith(root + "/") for c in _CWDS)
 
 
+def refresh_live_cwds() -> None:
+    """Forget the cached listing of process working directories, so the next _someone_inside lists them
+    again; for a long-lived caller that checks once each round."""
+    global _CWDS
+    _CWDS = None
+
+
 def _last_activity(path: Path) -> float:
     """Newest of: the HEAD commit, any uncommitted file (in a jj workspace, deleted ones
     left out), and the build folders two levels down (a build adds files there)."""

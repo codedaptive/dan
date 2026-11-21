@@ -3,7 +3,7 @@
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
 # The landing that waits for its verdict, the log of published squashes, and the zones whose move after a publish was
-# put off or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
+# put off, failed or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"

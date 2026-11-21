@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.savings_panel_rows import savings_panel_rows  # noqa: E402
+from codeteam2.deck.savings_panel_rows import _tok, savings_panel_rows  # noqa: E402
 
 
 DAYS = [
@@ -65,6 +65,35 @@ def test_invalid_tool_values_render_as_question_mark(value):
         {"team": "alpha", "total": 0, "tools": {"ts": value}}
     ]}]
     assert savings_panel_rows(days, 80)[1][3] == ("     ?", None)
+
+
+@pytest.mark.parametrize("value, expected", [
+    (18014398509482049, "18014398509482.0k"),
+    (-18014398509482049, "-18014398509482.0k"),
+])
+def test_large_integer_rounds_half_up_without_float_precision_loss(value, expected):
+    days = [{"day": "2026-11-20", "teams": [
+        {"team": "alpha", "total": value, "tools": {"ts": value}}
+    ]}]
+    row = savings_panel_rows(days, 120)[1]
+    assert row[1][0].strip() == expected
+    assert row[3][0].strip() == expected
+
+
+def test_tok_formats_integer_too_large_for_float():
+    # (10**400 - 1 + 50) // 100 = 10**398 tenths: 10**397 thousands and 0 tenths.
+    assert _tok(10**400 - 1) == "1" + "0" * 397 + ".0k"
+
+
+@pytest.mark.parametrize("value, expected", [
+    (999, "999"), (1000, "1.0k"), (1250, "1.3k"), (1249, "1.2k"),
+    (-1250, "-1.3k"), (12.5, "13"), (float("inf"), "?"), (True, "?"),
+])
+def test_existing_token_formats_are_unchanged(value, expected):
+    days = [{"day": "2026-11-20", "teams": [
+        {"team": "alpha", "total": 0, "tools": {"ts": value}}
+    ]}]
+    assert savings_panel_rows(days, 80)[1][3][0].strip() == expected
 
 
 def test_row_longer_than_width_is_cut_with_ellipsis():

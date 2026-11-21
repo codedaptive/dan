@@ -484,11 +484,6 @@ def _milestones(teams, width):
     return _box(_c("milestones", "dim bold"), [_pad(r, width - 4) for r in rows], width) if rows else []
 
 
-def _savings(days, width):
-    rows = savings_panel_rows(days, width - 4)
-    return _box(_c("tokens saved (upper bound)", "dim bold"), [_pad(r, width - 4) for r in rows], width) if rows else []
-
-
 def _model(s):
     model = str(s.get("model") or "?").removeprefix("claude-")
     if model.startswith("opus-"):
@@ -913,7 +908,8 @@ def _left(teams, current_team, current, now, width, two_across, motion, flash, s
         rows = sum(boxes, [])
     rows += _halted(teams, width)
     rows += _milestones(teams, width)
-    rows += _savings(savings, width)
+    saved = savings_panel_rows(savings, width - 4)
+    rows += _box(_c("tokens saved (upper bound)", "dim bold"), [_pad(r, width - 4) for r in saved], width) if saved else []
     return rows
 
 
