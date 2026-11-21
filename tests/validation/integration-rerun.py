@@ -35,7 +35,7 @@ from gates_integration import gates_integration  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 REPO_FOLDER = "tests/integration"
 # The folders Stage 2 tests for this team's lanes (its "tests <zone> (<folder>)" steps): tests/runtime (runtime and
-# hooks), v2 (loop and deck) and zone (zonetool, land, buildq, shared and hooks).
+# hooks), v2 (loop and deck) and zone (zonetool, land, buildq, shared, hooks and runtime).
 ZONE_FOLDERS = ("tests/runtime", "v2", "zone")
 SKIP_DIRS = {".git", ".jj", ".codegraph", "__pycache__", "node_modules", ".pytest_cache"}
 
