@@ -2,7 +2,7 @@
 import json
 import os
 
-from zone_tool.constants import GUARD_FILE
+from zone_tool._guards_load import GUARD_FILE
 from zone_tool.git_dir import git_dir
 
 

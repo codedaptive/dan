@@ -2,7 +2,7 @@
 import datetime as dt
 import sys
 
-from zone_tool.constants import LEDGER_CLOSED
+from zone_tool.exclude_ledger import LEDGER_CLOSED
 from zone_tool.ledger_root import ledger_root
 from zone_tool.read_ledger import read_ledger
 from zone_tool.write_ledger import write_ledger

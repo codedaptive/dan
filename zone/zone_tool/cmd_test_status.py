@@ -3,10 +3,14 @@ import datetime as dt
 import json
 
 from zone_tool.code_hash import code_hash
-from zone_tool.constants import PASSING
 from zone_tool.record_current import record_current
 from zone_tool.snapshot import snapshot
 from zone_tool.top import top
+
+# The results a reader counts as passing. NO TESTS (a run that ran no test) fails nothing: zit reads it as "none" and
+# fails only a run that could not start (S-34). It is a result of its own because a zone folder missing its crates
+# recorded PASS with no test run (wo-zone-v55-zit-runs-zits).
+PASSING = ("PASS", "NO TESTS")
 
 
 def cmd_test_status(args):

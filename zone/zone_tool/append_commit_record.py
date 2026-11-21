@@ -3,7 +3,7 @@ import fcntl
 import json
 from pathlib import Path
 
-from zone_tool.constants import PASSING
+from zone_tool.cmd_test_status import PASSING
 from zone_tool.git_dir import git_dir
 from zone_tool.record_path import record_path
 

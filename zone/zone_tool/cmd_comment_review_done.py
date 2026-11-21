@@ -1,5 +1,5 @@
 """zone-tool comment-review-done: mark the comment review done now."""
-from zone_tool.constants import REVIEW_MARK
+from zone_tool.cmd_comment_review_due import REVIEW_MARK
 from zone_tool.now import now
 from zone_tool.top import top
 

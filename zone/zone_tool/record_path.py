@@ -1,7 +1,8 @@
 """The path of a test record: the zone suite's, or a keyed run's beside it."""
 import hashlib
 
-from zone_tool.constants import RECORD
+# The zone suite's test record at the worktree root; the code hash and the cleanliness check skip it.
+RECORD = ".test-record.json"
 
 
 def record_path(root, key=""):

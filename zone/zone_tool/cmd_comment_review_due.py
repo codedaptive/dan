@@ -1,9 +1,11 @@
 """zone-tool comment-review-due: whether a week has passed since the last comment review."""
 import datetime as dt
 
-from zone_tool.constants import REVIEW_MARK
 from zone_tool.now import now
 from zone_tool.top import top
+
+# The mark of the last comment review at the worktree root; comment-review-done writes it.
+REVIEW_MARK = ".comment-review"
 
 
 def cmd_comment_review_due(args):

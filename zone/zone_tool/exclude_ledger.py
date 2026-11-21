@@ -3,8 +3,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from zone_tool.constants import LEDGER, LEDGER_CLOSED
 from zone_tool.git import git
+from zone_tool.read_ledger import LEDGER
+
+# The log of a lane's closed requests beside its ledger, kept out of git with it.
+LEDGER_CLOSED = ".ledger-closed"
 
 
 def exclude_ledger(root):

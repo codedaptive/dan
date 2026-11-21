@@ -1,5 +1,6 @@
 """The open requests of a lane's ledger, as [name, stage, worktrees] rows."""
-from zone_tool.constants import LEDGER
+# A lane's ledger of open requests at the worktree root, kept out of git.
+LEDGER = ".ledger.md"
 
 
 def read_ledger(root):

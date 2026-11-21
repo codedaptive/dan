@@ -1,8 +1,8 @@
 """zone-tool commit-record <commit> [--key K]: look up clean unit results, newest per key."""
 import subprocess
 
+from zone_tool.cmd_test_status import PASSING
 from zone_tool.commit_record_options import commit_record_options
-from zone_tool.constants import PASSING
 from zone_tool.git import git
 from zone_tool.latest_commit_records import latest_commit_records
 from zone_tool.top import top

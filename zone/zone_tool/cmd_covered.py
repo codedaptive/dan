@@ -2,7 +2,7 @@
 import json
 
 from zone_tool.code_hash import code_hash
-from zone_tool.constants import PASSING
+from zone_tool.cmd_test_status import PASSING
 from zone_tool.top import top
 
 
