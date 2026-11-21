@@ -8,8 +8,7 @@
 # Runs zone-guard.py's pretool mode on a throwaway team folder under scratchpad/, as
 # zone-guard-case.sh does, so the guard applies; the folder is removed on exit. Seven checks, each
 # a fresh python3 for the guard, plus one git setup: a few seconds at most. No sleeps, no network.
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-G="$root/share/claude-hooks/zone-guard.py"
+source "$(dirname "$0")/zone-guard-setup.sh"
 T="$root/scratchpad/zone-guard-orc-owns-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"
@@ -48,9 +47,6 @@ path = "packages/kits/AKit"
 TOML
 MISSING="$T/no-such-manifest.toml"
 export CODETEAM_SWT="$W" CODETEAM_HOME="$root"
-PASS=0; FAIL=0
-run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
-expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
 # Zoned lane: AKit, zone packages/kits/AKit. Its own file, listed by orchestrator_owns, is refused.
 CODETEAM_MANIFEST="$T/orc.toml" CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 2 Edit "{\"file_path\":\"$W/packages/kits/AKit/Sources/x.swift\"}" "zoned: an edit to packages/kits/AKit/Sources/x.swift, which orchestrator_owns names, is refused"
 # Walled lane: bench, zone "."; README is a tracked file at the top that it otherwise owns.

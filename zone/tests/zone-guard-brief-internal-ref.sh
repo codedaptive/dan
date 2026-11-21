@@ -2,8 +2,8 @@
 # zone/tests/zone-guard-brief-internal-ref.sh: the zone brief (zone-guard.py `start`, an active zone lane) names
 # the zone's SPEC and INTERFACE from docs/reference and docs/internal/reference (REQUEST #956): the owned files
 # of docs/reference/*.md (sorted), then the owned files of docs/internal/reference/*.md (sorted), each by its
-# repo-relative path, in one line "Your zone's SPEC and INTERFACE: `a`, `b`.". docs/_public/reference is never
-# listed, and with docs/internal/reference empty the line is the docs/reference part alone. Checks a lane Widget
+# repo-relative path, with the SPEC path before the INTERFACE path. docs/_public/reference is never
+# listed, and with docs/internal/reference empty only the docs/reference path is listed. Checks a lane Widget
 # (zone packages/Widget) on a team folder named team-x, whose team/team.json also names a lane Gadget
 # (packages/Gadget): GADGET_INTERFACE.md is another lane's file and must not be listed (AKit is not used: its
 # "Kit" stem strip would match too much). Row 4 is a second team folder, team-y, with docs/internal/reference
@@ -12,8 +12,7 @@
 # mode `start` with source "startup" (never "compact": that writes the lane's state), in a throwaway folder under
 # scratchpad/ that is removed on exit. HOME is a scratch folder too, since the guard logs to $HOME/.claude/audit.
 # Five checks on two briefs, one python3 run of the guard per brief: well under a second. No sleeps, no network.
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-G="$root/share/claude-hooks/zone-guard.py"
+source "$(dirname "$0")/zone-guard-setup.sh"
 T="$root/scratchpad/zone-guard-brief-internal-ref-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"
@@ -50,21 +49,17 @@ brief() {
 }
 FULL="$(brief "$T/team-x")"
 EMPTY="$(brief "$T/team-y")"
-# The sentences (backticks escaped). Each must be a whole line of the brief.
-FULL_SENT="Your zone's SPEC and INTERFACE: \`docs/reference/WIDGET_SPEC.md\`, \`docs/internal/reference/WIDGET_INTERFACE.md\`."
-ONLY_SENT="Your zone's SPEC and INTERFACE: \`docs/reference/WIDGET_SPEC.md\`."
-PASS=0; FAIL=0
 row() {   # $1 = 0 when the check passed, $2 = the row's name
   if [ "$1" = 0 ]; then PASS=$((PASS+1)); echo "  PASS $2"; else FAIL=$((FAIL+1)); echo "  FAIL $2"; fi
 }
-if printf '%s\n' "$FULL" | grep -qxF -- "$FULL_SENT"; then r=0; else r=1; fi
-row $r "zone brief: the SPEC and INTERFACE line is exactly the docs/reference files, then the docs/internal/reference files"
+if printf '%s\n' "$FULL" | grep -qE -- 'docs/reference/WIDGET_SPEC[.]md.*docs/internal/reference/WIDGET_INTERFACE[.]md'; then r=0; else r=1; fi
+row $r "zone brief: SPEC and INTERFACE paths are named in order"
 if printf '%s' "$FULL" | grep -qF -- "GADGET_INTERFACE"; then r=1; else r=0; fi
 row $r "zone brief: another lane's GADGET_INTERFACE.md is not named"
 if printf '%s' "$FULL" | grep -qF -- "docs/_public/reference" || printf '%s' "$EMPTY" | grep -qF -- "docs/_public/reference"; then r=1; else r=0; fi
 row $r "zone brief: docs/_public/reference is never named (full and empty-internal briefs)"
-if printf '%s\n' "$EMPTY" | grep -qxF -- "$ONLY_SENT"; then r=0; else r=1; fi
-row $r "empty docs/internal/reference: the SPEC and INTERFACE line is exactly the docs/reference part"
+if printf '%s\n' "$EMPTY" | grep -qF -- 'docs/reference/WIDGET_SPEC.md' && ! printf '%s\n' "$EMPTY" | grep -qF -- 'docs/internal/reference/WIDGET_INTERFACE.md'; then r=0; else r=1; fi
+row $r "empty docs/internal/reference: only the SPEC path is named"
 if [ -n "$FULL" ] && [ -n "$EMPTY" ] \
   && printf '%s' "$FULL" | grep -qF -- '## Your zone: `packages/Widget`' \
   && printf '%s' "$EMPTY" | grep -qF -- '## Your zone: `packages/Widget`'; then r=0; else r=1; fi

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
-import orc_git_paths
+from orc_git_paths import orc_git_paths
 
 
 @pytest.mark.parametrize("sub, rest, expected", [
@@ -14,22 +14,7 @@ import orc_git_paths
     ("checkout", ["branch", "dir"], ["branch", "dir"]),
     ("restore", ["--source=HEAD", "x"], ["x"]),
     ("restore", [], []),
+    ("restore", ["-S", "x"], []),
 ])
-def test_paths_and_option_values(monkeypatch, sub, rest, expected):
-    calls = []
-    def index_only(*args):
-        calls.append(args)
-        return False
-    monkeypatch.setattr(orc_git_paths, "orc_index_only", index_only)
-    assert orc_git_paths.orc_git_paths(sub, rest) == expected
-    assert calls == [(sub, rest)]
-
-
-def test_index_only_restore_has_no_paths(monkeypatch):
-    calls = []
-    def index_only(*args):
-        calls.append(args)
-        return True
-    monkeypatch.setattr(orc_git_paths, "orc_index_only", index_only)
-    assert orc_git_paths.orc_git_paths("restore", ["-S", "x"]) == []
-    assert calls == [("restore", ["-S", "x"])]
+def test_orc_git_paths(sub, rest, expected):
+    assert orc_git_paths(sub, rest) == expected

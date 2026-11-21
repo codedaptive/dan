@@ -11,8 +11,7 @@
 for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*|GIT_*) unset "$v";; esac; done
 unset PYTHONPATH PYTHONHOME
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-G="$root/share/claude-hooks/zone-guard.py"
+source "$(dirname "$0")/zone-guard-setup.sh"
 T="$root/scratchpad/zone-guard-scratch-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"
@@ -34,9 +33,6 @@ done
 # A symlink in the lane's scratchpad to the lane repo's top, outside the zone.
 ln -s "$W" "$L/scratchpad/link"
 export CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit CODETEAM_SWT="$W"
-PASS=0; FAIL=0
-run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
-expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
 expect 0 Edit "{\"file_path\":\"$L/scratchpad/pf-clone/src/a.py\"}" "an edit in a clone in the lane's scratchpad is allowed"
 expect 0 Bash "{\"command\":\"rm -rf $L/scratchpad/pf-clone\"}" "rm of a clone in the lane's scratchpad is allowed"
 expect 0 Bash "{\"command\":\"echo y > $L/scratchpad/pf-clone/src/a.py\"}" "a shell write in a scratchpad clone is allowed"

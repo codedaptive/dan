@@ -6,8 +6,7 @@
 # Runs zone-guard.py's pretool mode on a throwaway team folder inside ~/devlop, so the guard
 # applies; the folder is removed on exit. About 1 s: 11 checks each start a fresh python3 for
 # the guard, which runs git itself, and setup git-inits and commits one repository. No sleeps.
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-G="$root/share/claude-hooks/zone-guard.py"
+source "$(dirname "$0")/zone-guard-setup.sh"
 T="$root/scratchpad/zone-guard-case-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"
@@ -19,6 +18,8 @@ mkdir -p "$T/team-x/team" "$W/packages/kits/AKit/Sources" "$W/packages/kits/BKit
 export GIT_CEILING_DIRECTORIES="$T"
 git -C "$W" init -q
 echo x > "$W/README"
+echo x > "$W/.test-record-0a1b.json"
+echo x > "$W/.test-record-preflight-plan.jsonl"
 echo x > "$W/packages/kits/AKit/Sources/x.swift"
 echo x > "$W/packages/kits/BKit/Sources/x.swift"
 git -C "$W" add -A; git -C "$W" -c user.email=t@t -c user.name=t commit -qm init
@@ -26,9 +27,6 @@ git -C "$W" ls-files --error-unmatch README packages/kits/AKit/Sources/x.swift p
   || { echo "  FAIL setup: lane repo not created"; exit 1; }
 echo '{"lanes": {"AKit": {"path": "packages/kits/AKit"}, "BKit": {"path": "packages/kits/BKit"}, "bench": {"path": ".", "owns": []}}}' > "$T/team-x/team/team.json"
 export CODETEAM_SWT="$W"
-PASS=0; FAIL=0
-run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
-expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
 # Walled lane: bench, zone "." beside AKit and BKit.
 CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Edit "{\"file_path\":\"$W/PACKAGES/kits/AKit/Sources/x.swift\"}" "walled: an edit under PACKAGES/kits/AKit (top folder case variant) is refused"
 CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Bash "{\"command\":\"echo x > Packages/Kits/BKit/notes.md\"}" "walled: a shell write under Packages/Kits/BKit (top folder case variant) is refused"
@@ -42,5 +40,8 @@ CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 2 Edit "{\"file_pa
 CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 2 Edit "{\"file_path\":\"$W/readme\"}" "zoned: a case variant of the tracked README (no lane owns it) is refused"
 CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 0 Edit "{\"file_path\":\"$W/status.md\"}" "zoned: an untracked file at the top (status.md) is the lane's own"
 CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 0 Edit "{\"file_path\":\"$W/packages/kits/AKit/Sources/x.swift\"}" "zoned control: an edit in its own zone is allowed"
+for record in .test-record-0a1b.json .test-record-preflight-plan.jsonl; do
+  CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 0 Edit "{\"file_path\":\"$W/$record\"}" "zoned: tracked $record is the lane's own"
+done
 echo "== zone-guard-case: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -162,6 +162,28 @@ def test_outside_team_and_repo_is_allowed(setup_team, tmp_path):
     assert t.refuse(pkg / "src/x.rs", t.manifest, t.home) is None
 
 
+@pytest.mark.parametrize("package_marker, path, expected", [
+    ("packages/widget", "packages/widget/src/lib.rs", ("packages/widget", "Widget")),
+    ("", "Cargo.toml", None),
+])
+def test_work_order_tree_without_git_marker(setup_team, package_marker, path, expected):
+    t = setup_team
+    top = t.team / "wo/orc/change"
+    top.mkdir(parents=True)
+    if package_marker:
+        t.package(top, package_marker)
+        t.state.lanes["Widget"] = {"path": "packages/widget"}
+        t.state.owners["packages/widget"] = "Widget"
+        t.state.owners["packages/widget/src/lib.rs"] = "Widget"
+    else:
+        (top / "Cargo.toml").touch()
+    reason = t.refuse(top / path, t.manifest, t.home)
+    if expected is None:
+        assert reason is None
+    else:
+        assert all(token in reason for token in expected)
+
+
 def test_jj_workspace_under_team_root(setup_team):
     t = setup_team
     workspace = t.team / "wo/orc/x"
