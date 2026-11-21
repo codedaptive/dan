@@ -5,10 +5,6 @@ def stage7(team: Team, C: str) -> str:
         path = team.dir / "promote.json"
         if path.exists():
             record = json.loads(path.read_text())
-            try:
-                finish_promotion(team, record)
-            except PromotionRefused as ex:
-                raise leftover_promotion(path, record, refusal=ex) from ex
         else:
             check_promotion(team, C)
             old_integration = out(team.repo, "rev-parse", team.integration)
@@ -17,6 +13,9 @@ def stage7(team: Team, C: str) -> str:
                 return current_base
             record = {"C": C, "old_integration": old_integration, "time": now()}
             save_record(path, record)
+        try:
             finish_promotion(team, record)
+        except PromotionRefused as ex:
+            raise leftover_promotion(path, record, refusal=ex) from ex
         path.unlink()
         return record["C"]

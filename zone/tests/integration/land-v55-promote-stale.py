@@ -24,7 +24,7 @@ def git(repo, *args):
                           cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def setup(root, divergent):
+def setup(root, divergent, fresh=False):
     repo = root / "repo"
     repo.mkdir()
     manifest = root / "sample.toml"
@@ -39,26 +39,34 @@ def setup(root, divergent):
         git(repo, "commit", "-q", "--allow-empty", "-m", "Bob commit")
         git(repo, "checkout", "-q", "main")
     old = git(repo, "rev-parse", "integration")
-    git(repo, "commit", "-q", "--allow-empty", "-m", "landing C")
-    C = git(repo, "rev-parse", "main")
+    if fresh:
+        base = git(repo, "rev-parse", "main")
+        C = git(repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "landing C")
+        git(repo, "branch", "landing", C)
+        (team.dir / "validation-results.jsonl").write_text(json.dumps({"commit": C, "result": "pass", "tests": []}) + "\n")
+    else:
+        git(repo, "commit", "-q", "--allow-empty", "-m", "landing C")
+        C = git(repo, "rev-parse", "main")
     H = git(repo, "commit-tree", f"{C}^{{tree}}", "-p", C, "-m", "landing H")
     path = team.dir / "promote.json"
-    path.write_text(json.dumps({"C": C, "old_integration": old, "time": "t"}))
+    if not fresh:
+        path.write_text(json.dumps({"C": C, "old_integration": old, "time": "t"}))
     return team, path, C, old, H
 
 
 def test_promote_stale_resume():
     failed = []
-    for row in ("new-hash", "plain-stuck", "interrupted", "interrupted-same-hash"):
+    for row in ("new-hash", "plain-stuck", "interrupted", "interrupted-same-hash", "fresh-stuck"):
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                team, path, C, old, H = setup(Path(tmp), row in ("new-hash", "plain-stuck"))
-                before = path.read_bytes()
-                requested = H if row == "new-hash" else C[:10] if row == "interrupted-same-hash" else None
+                fresh = row == "fresh-stuck"
+                team, path, C, old, H = setup(Path(tmp), row in ("new-hash", "plain-stuck") or fresh, fresh)
+                before = None if fresh else path.read_bytes()
+                requested = C if fresh else H if row == "new-hash" else C[:10] if row == "interrupted-same-hash" else None
                 stderr = io.StringIO()
                 with patch.object(cl, "after_promote"), patch.object(cl, "promoted_notices"), \
                         patch.object(cl, "promotion_stamp"), contextlib.redirect_stderr(stderr):
-                    if row in ("new-hash", "plain-stuck"):
+                    if row in ("new-hash", "plain-stuck", "fresh-stuck"):
                         try:
                             cl.cmd_promote(team, SimpleNamespace(hash=requested))
                         except SystemExit as exc:
@@ -67,7 +75,7 @@ def test_promote_stale_resume():
                             raise AssertionError("expected refusal")
                     else:
                         assert cl.cmd_promote(team, SimpleNamespace(hash=requested)) == C
-                if row in ("new-hash", "plain-stuck"):
+                if row in ("new-hash", "plain-stuck", "fresh-stuck"):
                     message = stderr.getvalue()
                     assert str(path) in message, f"missing intent path in {message!r}"
                     assert C[:10] in message, f"missing C in {message!r}"
@@ -76,7 +84,10 @@ def test_promote_stale_resume():
                         assert H[:10] in message, f"missing requested hash in {message!r}"
                     else:
                         assert "sync_integration" in message, f"missing refusing step in {message!r}"
-                    assert path.read_bytes() == before
+                    if fresh:
+                        assert json.loads(path.read_text())["C"] == C
+                    else:
+                        assert path.read_bytes() == before
                     assert git(team.repo, "rev-parse", "main") == C
                     assert git(team.repo, "rev-parse", "integration") == old
                 else:
