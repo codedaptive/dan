@@ -52,10 +52,12 @@ class FakeTeam:
         self.logged.append((kind, to, text))
 
 
-def say_env(session=None):
+def say_env(session=None, manifest=None):
     env = {k: v for k, v in os.environ.items() if k not in ("CODETEAM_SESSION", "CODETEAM_MANIFEST")}
     if session is not None:
         env["CODETEAM_SESSION"] = session
+    if manifest is not None:
+        env["CODETEAM_MANIFEST"] = manifest
     return patch.dict(os.environ, env, clear=True)
 
 
@@ -111,26 +113,39 @@ class SayTest(unittest.TestCase):
         self.assertEqual(store.rows, [("Orc-Codeteam-jj", "orc", "hello")])
 
 
+OTHER_ORC = SimpleNamespace(key="orc", display="Orc-Temperare")
+MISMATCH = "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello"
+
+
 @pytest.mark.parametrize(
-    "session,sender,to,rows,logged,refused",
+    "session,manifest,sender,to,rows,logged,expect",
     [
-        pytest.param("kong", "Kong", "Orc-Codeteam", [("Orc-Codeteam", "orc", "hello")],
-                     [("NOTE", "Orc-Codeteam", "hello")], False, id="match-sends"),
-        pytest.param("kong", "Orc-Codeteam", "Kong", [], [], True, id="mismatch-refused"),
-        pytest.param(None, "Orc-Codeteam", "Kong", [("Kong", "kong", "hello")],
-                     [("NOTE", "Kong", "hello")], False, id="unset-sends"),
+        pytest.param("kong", None, "Kong", "Orc-Codeteam", [("Orc-Codeteam", "orc", "hello")],
+                     [("NOTE", "Orc-Codeteam", "hello")], None, id="match-sends"),
+        pytest.param("kong", None, "Orc-Codeteam", "Kong", [], [], MISMATCH, id="mismatch-refused"),
+        pytest.param(None, None, "Orc-Codeteam", "Kong", [("Kong", "kong", "hello")],
+                     [("NOTE", "Kong", "hello")], None, id="unset-sends"),
         # Tools (zone-guard, codeteam-land, nudge) post as codeteam from inside sessions.
-        pytest.param("kong", "codeteam", "Kong", [("Kong", "kong", "hello")],
-                     [("NOTE", "Kong", "hello")], False, id="codeteam-sends"),
+        pytest.param("kong", None, "codeteam", "Kong", [("Kong", "kong", "hello")],
+                     [("NOTE", "Kong", "hello")], None, id="codeteam-sends"),
+        # Another team's orc saying on this team's manifest is judged in its own team, where orc is Orc-Temperare.
+        pytest.param("orc", "/x/teams/temperare.toml", "Orc-Temperare", "Kong", [("Kong", "kong", "hello")],
+                     [("NOTE", "Kong", "hello")], None, id="other-team-session-sends"),
+        pytest.param("orc", "/x/teams/temperare.toml", "Kong", "Orc-Codeteam", [], [],
+                     "codeteam2 say /nonexistent/teams/codeteam.toml general Orc-Temperare NOTE Orc-Codeteam hello",
+                     id="other-team-mismatch-refused"),
     ],
 )
-def test_say_sender_is_session(session, sender, to, rows, logged, refused):
+def test_say_sender_is_session(session, manifest, sender, to, rows, logged, expect):
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-    with say_env(session), (pytest.raises(SystemExit) if refused else nullcontext()) as exc:
+    own = SimpleNamespace(session={"orc": OTHER_ORC, "Orc-Temperare": OTHER_ORC}.get)
+    with say_env(session, manifest), \
+            (patch("codeteam2.sender_refusal.Team", lambda m: own) if manifest else nullcontext()), \
+            (pytest.raises(SystemExit) if expect else nullcontext()) as exc:
         cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender=sender, to=to))
-    if refused:
+    if expect:
         assert exc.value.code not in (None, 0)
-        assert "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello" in str(exc.value.code)
+        assert expect in str(exc.value.code)
     assert rt.store.rows == rows
     assert team.logged == logged
 

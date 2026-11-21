@@ -1,18 +1,35 @@
 """sender_refusal: a `say` from inside a session must name that session as its sender.
 
-A session that names another session as FROM sends under that name: the message is filed as the other session's,
-and a READY meant for someone else reaches no one. `codeteam` is not checked: tools post as codeteam from inside
-sessions (zone-guard.py, codeteam-land notify, `codeteam2 nudge`)."""
+A session that names another session as FROM sends under that name: the message is filed as the other session's, and
+when that name is also the recipient (Kong's READY sent as Nagatha to Nagatha) it reaches no one. FROM is judged in the
+session's own team (CODETEAM_MANIFEST), so a say on another team's manifest is checked too. `codeteam` is not
+checked: tools post as codeteam from inside sessions (zone-guard.py, codeteam-land notify, `codeteam2 nudge`)."""
 import shlex
+from pathlib import Path
+
+from .team import Team
+
+
+def _own_team(team, environ):
+    """The team the session belongs to: the say's own when CODETEAM_MANIFEST is unset or names it; None when the
+    session's manifest cannot be read."""
+    manifest = environ.get("CODETEAM_MANIFEST")
+    if not manifest or Path(manifest).name == Path(team.manifest).name:
+        return team
+    try:
+        return Team(manifest)
+    except OSError:
+        return None
 
 
 def sender_refusal(team, a, kind: str, text: str, environ) -> str | None:
     """None when the say may go ahead; else why it is refused, with the command to send it as this session."""
     key = environ.get("CODETEAM_SESSION")
-    me = team.session(key) if key else None
+    own = _own_team(team, environ) if key else None
+    me = own.session(key) if own else None
     if me is None or a.sender.lower() == "codeteam":
         return None
-    named = team.session(a.sender)
+    named = own.session(a.sender)
     if named is not None and named.key == me.key:
         return None
     return (f"codeteam2 say: this session is {me.display} (CODETEAM_SESSION={key}), "
