@@ -30,6 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .herdr import HerdrError
+from .say_sender import sender_refusal
 from .say_unknown import unknown_names
 from .scheduler import READY, Runtime, last_mids
 from .start_resumes import start_resumes
@@ -216,6 +217,9 @@ def cmd_say(team, rt, a):
         sys.exit(f"type must be one of {', '.join(TYPES)}")
     text = " ".join(a.text)
     t = team.t
+    why = sender_refusal(team, a, kind, text, os.environ)
+    if why:
+        sys.exit(why)
     # Another team (link:<team>) or an external assistant: v1's own post, which logs the channel and
     # drops the message in the recipient's inbox; a team on v2 takes it from there into its store
     # (2026-10-27: v2 had sent these to the sender's own orchestrator).
