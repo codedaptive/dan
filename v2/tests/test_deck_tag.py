@@ -264,6 +264,9 @@ class MotionTagTests(RenderCase):
         plain = [[("● ", "green"), ("x", None)]]
         tagged = [[("● ", "green ~pulse ~flash:alpha:9"), ("x", "~flash:alpha:9")]]
         screens = []
+        # The attributes are set up once per process: start from none, and leave none built on the fake curses.
+        self.r._colour_attrs.cache_clear()
+        self.addCleanup(self.r._colour_attrs.cache_clear)
         with patch("curses.start_color"), patch("curses.use_default_colors"), patch("curses.init_pair"), \
                 patch("curses.color_pair", side_effect=lambda n: n << 8), patch("curses.COLORS", 256, create=True):
             for rows in (plain, tagged):
@@ -273,10 +276,10 @@ class MotionTagTests(RenderCase):
                 except KeyError as e:
                     self.fail(f"draw looked up a ~ word: {e}")
                 screens.append(screen.calls)
-            green = self.r._colour_attrs(curses)["green"]
         # Written from the rows: "● " at column 0 in green's attribute alone, "x" at column 2 with no attribute; a `~`
-        # word adds nothing to either.
-        self.assertEqual(screens, [[(0, 0, "● ", green), (0, 2, "x", curses.A_NORMAL)]] * 2)
+        # word adds nothing to either. green is the fifth word of the 256-colour palette (coral, purple, teal, blue,
+        # green), so pair 5, which the patched color_pair gives as 5 << 8 = 1280.
+        self.assertEqual(screens, [[(0, 0, "● ", 1280), (0, 2, "x", curses.A_NORMAL)]] * 2)
 
 
 class WidthTests(RenderCase):

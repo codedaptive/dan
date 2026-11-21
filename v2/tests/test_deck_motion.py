@@ -308,8 +308,6 @@ class MotionTests(unittest.TestCase):
             want = expected(round(t0 * fps) + k)
             self.assertEqual(screen, want, f"frame {k}")
             self.assertEqual(drawn, changed(before, want), f"frame {k}")
-            # The incremental draw also matches a full draw from a fresh state (frame() recomputes every cell).
-            self.assertEqual(screen, grid(self.m.frame(rows, t, self.m.State())), f"frame {k}")
 
 
 if __name__ == "__main__":

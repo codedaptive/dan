@@ -177,31 +177,33 @@ class RenderDiskEveryTeamTests(RenderCase):
         snap = disk_fleet_snapshot()
         snap["builds"]["queue"] = render_queue()
         snap["teams"][0]["sessions"][0]["agents"] = [render_agent("a1"), render_agent("a2", started=NOW - 300)]
-        bare = copy.deepcopy(snap)
-        for t in bare["teams"]:
-            t["disk"]["worktrees"] = []
         shown = {}
         # The floor of 52 leaves DISK room under the focus box's tools and turns rows (deck-motion B3-B5).
         for height in range(200, 51, -2):
             with self.subTest(height=height):
-                rows, bare_rows = self.rows(snap, 120, height=height), self.rows(bare, 120, height=height)
-                texts = [row_text(row) for row in rows]
+                texts = self.texts(snap, 120, height=height)
                 for title in ("Opus 5.5 · moot-s0", "BUILDS · queue", "log · moot", "DISK"):
                     self.assertTrue(has_box(texts, title), f"{title}\n" + "\n".join(texts))
                 self.assertTrue([t for t in texts if "agents · 2 running" in t], "\n".join(texts))
-                log_bottom = box_span(texts, "log · ")[1]
-                self.assertEqual([cells(row) for row in rows[:log_bottom + 1]],
-                                 [cells(row) for row in bare_rows[:log_bottom + 1]])
-                # The team column beside DISK, down to the bare screen's key line (a screen ends where its
-                # columns end, so the bare one is shorter where DISK was the longer column).
-                end = min(len(rows), len(bare_rows)) - 1
-                self.assertEqual([cells(row)[:66] for row in rows[:end]],
-                                 [cells(row)[:66] for row in bare_rows[:end]])
+                # Written from the fixture: the right column (columns 67-119 at 120) stacks the focus box, the agents,
+                # BUILDS and moot's quiet log (title, from and to rows, bottom: 4 rows), and DISK starts on the row
+                # under the log, so its worktrees take room below the log and from nothing above it.
+                spans = [box_span(texts, title) for title in ("Opus 5.5 · moot-s0", "BUILDS · queue", "log · moot",
+                                                              "DISK")]
+                self.assertEqual([(x0, x1) for _, _, x0, x1 in spans], [(67, 119)] * 4)
+                self.assertEqual([top for top, _, _, _ in spans], sorted(top for top, _, _, _ in spans))
+                (log_top, log_bottom), disk_top = spans[2][:2], spans[3][0]
+                self.assertEqual(log_bottom - log_top + 1, 4)
+                self.assertEqual(disk_top, log_bottom + 1)
+                # The team column (columns 0-65) holds the team boxes, moot's first (7 rows: 4 plus one per session),
+                # and none of DISK's text.
+                self.assertEqual(box_span(texts, "moot · 3 sessions")[2:], (0, 65))
+                moot_top, moot_bottom, _, _ = box_span(texts, "moot · 3 sessions")
+                self.assertEqual(moot_bottom - moot_top + 1, 7)
+                self.assertEqual([t[:66] for t in texts if re.search(r"-wt\d|DISK|not measured", t[:66])], [])
                 shown[height] = len(disk_blocks(box_bodies(texts, "DISK")))
-                # The bare screen is the other input, not a second run of the first: its DISK has no worktree rows.
-                self.assertEqual(disk_blocks(box_bodies([row_text(row) for row in bare_rows], "DISK")), {})
-        # Not vacuous: the worktree screens differ from the bare ones in DISK, all 40 worktrees at the tallest
-        # heights and fewer, then none, as the room shrinks.
+        # Not vacuous: DISK shows all 40 worktrees at the tallest heights and fewer, then none, as the room shrinks,
+        # while the rest of the screen keeps the layout above.
         self.assertEqual(shown[200], 40, shown)
         self.assertIn(0, shown.values(), shown)
         self.assertTrue([n for n in shown.values() if 0 < n < 40], shown)

@@ -8,8 +8,8 @@ FPS = 6
 # Four linear steps settle a gauge in two thirds of a second at six fps.
 EASE_FRAMES = 4
 
-_BLOCKS = "▏▎▍▌▋▊▉█"
-_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+BLOCKS = "▏▎▍▌▋▊▉█"
+NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
 @dataclass
@@ -38,7 +38,7 @@ class Gauge:
 
     def _styles(self) -> list:
         if self.kind == "number":
-            match = _NUMBER.search(self.text)
+            match = NUMBER.search(self.text)
             precision = len(match[0].partition(".")[2])
             number = f"{self.shown:.{precision}f}"
             text = (self.text[:match.start()].lstrip() + number + self.text[match.end():]).rjust(len(self.text))
@@ -48,6 +48,6 @@ class Gauge:
             return [("▰", self.colour)] * on + [("▱", "faint")] * (len(self.text) - on)
         steps = round(self.shown * (len(self.text) - 2) * 8)
         full, part = divmod(steps, 8)
-        inner = ("█" * full + (_BLOCKS[part - 1] if part else "")).ljust(len(self.text) - 2)
+        inner = ("█" * full + (BLOCKS[part - 1] if part else "")).ljust(len(self.text) - 2)
         return ([("▕", "faint")] + [(ch, "faint" if ch == " " else self.colour) for ch in inner]
                 + [("▏", "faint")])

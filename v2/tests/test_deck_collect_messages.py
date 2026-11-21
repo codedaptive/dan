@@ -32,64 +32,95 @@ def top5(counts):
     return [[name, n] for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]
 
 
-def recount(path, now):
-    """The summary the deck shows for messages.db, recounted from every row at once. RUNTIME commands count nowhere.
-    The day's counts take only rows inside the deck's SQL text margin: ts or delivered_at, as text, at or after
-    3 hours before the earlier of local midnight and now - 24 h. Hourly is the last 24 hours oldest first; today
-    (from local midnight) gives the senders, recipients, broadcasts (to all, any case) and deliveries; waiting
-    (queued or held, any age, in id order) gives each target's counts, its oldest waiting time and, leaving out
-    broadcasts (RULINGs or messages to all), its oldest mail. recent is the newest 200, last the newest 10."""
-    # Opened as the deck opens it: immutable with no -wal file, so the recount never adds -wal or -shm files.
+def read_rows(path):
+    """(every non-RUNTIME row in id order, the newest id of any kind), opened as the deck opens the database:
+    immutable with no -wal file, so the recount never adds -wal or -shm files."""
     mode = "mode=ro" if Path(f"{path}-wal").exists() else "mode=ro&immutable=1"
     db = sqlite3.connect(f"file:{quote(str(Path(path).resolve()))}?{mode}", uri=True)
     try:
         rows = db.execute("SELECT id, ts, sender, kind, recipient, target, body, state, delivered_at FROM messages "
                           "WHERE kind != ? ORDER BY id", (RUNTIME,)).fetchall()
-        max_id = db.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
+        return rows, db.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
     finally:
         db.close()
+
+
+def target_entry(by_target, name):
+    return by_target.setdefault(name, {"waiting": 0, "held": 0, "delivered_today": 0, "oldest_waiting_ts": None,
+                                       "broadcasts": 0, "oldest_mail_ts": None})
+
+
+def in_margin(ts, delivered_at, since):
+    """Inside the deck's SQL text margin: ts or delivered_at, as text, at or after since."""
+    return ts >= since or (delivered_at is not None and delivered_at >= since)
+
+
+def count_window_row(counts, row, now, midnight):
+    _, ts, sender, _, recipient, name, _, state, delivered_at = row
+    t = at(ts)
+    if t is not None and now - t < 86400:
+        counts["hourly"][23 - int(max(now - t, 0) // 3600)] += 1
+    if t is not None and t >= midnight:
+        counts["senders"][sender] = counts["senders"].get(sender, 0) + 1
+        counts["recipients"][recipient] = counts["recipients"].get(recipient, 0) + 1
+        counts["broadcasts"] += recipient.lower() == "all"
+    if state == "delivered" and (at(delivered_at or ts) or 0) >= midnight:
+        counts["delivered"] += 1
+        target_entry(counts["by_target"], name)["delivered_today"] += 1
+
+
+def window_counts(rows, now):
+    """The day's counts over the rows inside the margin (3 hours before the earlier of local midnight and
+    now - 24 h): hourly over the last 24 hours oldest first; from local midnight the senders, recipients, broadcasts
+    (to all, any case) and deliveries, the deliveries also per target."""
     midnight = dt.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     since = dt.datetime.fromtimestamp(min(midnight, now - 86400) - 3 * HOUR).strftime("%Y-%m-%dT%H:%M:%S")
-    hourly, senders, recipients, by_target = [0] * 24, {}, {}, {}
-    today = {"broadcasts": 0, "delivered": 0}
-    waiting = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
+    counts = {"hourly": [0] * 24, "senders": {}, "recipients": {}, "broadcasts": 0, "delivered": 0, "by_target": {}}
+    for row in rows:
+        if in_margin(row[1], row[8], since):
+            count_window_row(counts, row, now, midnight)
+    return counts
 
-    def target(name):
-        return by_target.setdefault(name, {"waiting": 0, "held": 0, "delivered_today": 0, "oldest_waiting_ts": None,
-                                           "broadcasts": 0, "oldest_mail_ts": None})
 
-    for _, ts, sender, kind, recipient, name, _, state, delivered_at in rows:
-        if not (ts >= since or (delivered_at is not None and delivered_at >= since)):
-            continue
-        t = at(ts)
-        if t is not None and now - t < 86400:
-            hourly[23 - int(max(now - t, 0) // 3600)] += 1
-        if t is not None and t >= midnight:
-            senders[sender] = senders.get(sender, 0) + 1
-            recipients[recipient] = recipients.get(recipient, 0) + 1
-            today["broadcasts"] += recipient.lower() == "all"
-        if state == "delivered" and (at(delivered_at or ts) or 0) >= midnight:
-            today["delivered"] += 1
-            target(name)["delivered_today"] += 1
+def waiting_counts(rows, by_target):
+    """Queued and held mail of any age, in id order: the totals, and per target its counts, its oldest waiting time
+    and, leaving out broadcasts (RULINGs or messages to all), its oldest mail."""
+    totals = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
     for _, ts, _, kind, recipient, name, _, state, _ in rows:
         if state not in ("queued", "held"):
             continue
-        entry = target(name)
+        entry = target_entry(by_target, name)
         entry["waiting"] += 1
         entry["held"] += state == "held"
         entry["oldest_waiting_ts"] = entry["oldest_waiting_ts"] or ts
         broadcast = kind == "RULING" or recipient.lower() == "all"
         entry["broadcasts"] += broadcast
-        waiting["broadcasts_waiting"] += broadcast
+        totals["broadcasts_waiting"] += broadcast
         if not broadcast:
             entry["oldest_mail_ts"] = entry["oldest_mail_ts"] or ts
-        waiting[state] += 1
-    recent = [{"id": i, "ts": ts, "sender": sender, "kind": kind, "recipient": recipient, "target": name,
-               "text": " ".join(body[:400].split())[:80]}
-              for i, ts, sender, kind, recipient, name, body, _, _ in reversed(rows)][:200]
-    return {"hourly": hourly, "last_hour": hourly[23], "top_senders": top5(senders), "top_recipients": top5(recipients),
-            "broadcasts_today": today["broadcasts"], **waiting, "delivered_today": today["delivered"],
-            "last": [dict(r) for r in recent[:10]], "recent": recent, "by_target": by_target, "max_id": max_id}
+        totals[state] += 1
+    return totals
+
+
+def recent_list(rows):
+    """The newest 200 messages, newest first, each text the body's first 400 characters on one line cut to 80."""
+    return [{"id": i, "ts": ts, "sender": sender, "kind": kind, "recipient": recipient, "target": name,
+             "text": " ".join(body[:400].split())[:80]}
+            for i, ts, sender, kind, recipient, name, body, _, _ in reversed(rows)][:200]
+
+
+def recount(path, now):
+    """The summary the deck shows for messages.db, recounted from every row at once with no cache and nothing from
+    collect/. RUNTIME commands count nowhere; last is the newest 10 of recent."""
+    rows, max_id = read_rows(path)
+    counts = window_counts(rows, now)
+    waiting = waiting_counts(rows, counts["by_target"])
+    recent = recent_list(rows)
+    hourly = counts["hourly"]
+    return {"hourly": hourly, "last_hour": hourly[23], "top_senders": top5(counts["senders"]),
+            "top_recipients": top5(counts["recipients"]), "broadcasts_today": counts["broadcasts"], **waiting,
+            "delivered_today": counts["delivered"], "last": [dict(r) for r in recent[:10]], "recent": recent,
+            "by_target": counts["by_target"], "max_id": max_id}
 
 
 class CollectTests(CollectReaderCase):

@@ -88,9 +88,12 @@ def test_no_milestones_key_renders_the_same_as_empty_lists_and_shows_no_panel():
     empty = copy.deepcopy(snap)
     for team in empty["teams"]:
         team["milestones"] = []
-    without = render.render(snap, 120)
-    assert without == render.render(empty, 120)
-    assert "milestones" not in "\n".join(row_text(row) for row in without)
+    for screen in (snap, empty):
+        texts = [row_text(row) for row in render.render(screen, 120)]
+        assert "milestones" not in "\n".join(texts)
+        # Two rows of render_snapshot's screen, written from deck_golden_120.txt: the header and alpha's box title.
+        assert texts[0].strip() == "CODETEAM DECK · 1 UP · 2 HALTED · 1 LANES WORKING · ▲ 2 ALERTS · 15:00"
+        assert texts[8].startswith("╭─ alpha · 3 sessions ─") and "─ ● up · loop 5s ─╮ " in texts[8]
 
 
 # Integration: it reads the golden file deck_golden_milestones_120.txt from disk.

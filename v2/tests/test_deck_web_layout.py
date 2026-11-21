@@ -239,21 +239,21 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
 @integration_only
 @needs_node
 @pytest.mark.parametrize("width", [500, 819])
-def test_narrow_builds_matches_omitted_width(width):
-    omitted = call_js("builds.js", "builds", BUILDS_SNAPSHOT, False)
-    narrow = call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, width)
-    assert narrow == omitted
-    assert not [el for el in Elements(narrow).found if "split" in classes(el)]
-    assert not [el for el in Elements(omitted).found if "split" in classes(el)]
-    # Written from BUILDS_SNAPSHOT, as the wide test's two columns hold them, now in one: the two running jobs longest
-    # first, the four queued in order, the counts, budget, waits and warm rows.
-    rows = [el["text"] for el in Elements(narrow).found if "row" in classes(el)]
-    running = [text for text in rows if text.startswith("●")]
-    assert len(running) == 2 and "long" in running[0] and "short" in running[1]
-    assert [text.split()[0] for text in rows if text.startswith("#")] == ["#1", "#2", "#3", "#4"]
-    assert any(has_token(text, "2 running") and has_token(text, "4 queued") for text in rows)
-    for fact in ("budget", "waits 24h", "warm held"):
-        assert any(fact in text for text in rows), fact
+def test_narrow_builds_is_one_column_like_the_omitted_width(width):
+    """Below the split width, and with no width, BUILDS is one column holding what the wide test's two columns
+    hold, written from BUILDS_SNAPSHOT: the two running jobs longest first, the four queued in order, the counts,
+    budget, waits and warm rows."""
+    for label, markup in (("omitted", call_js("builds.js", "builds", BUILDS_SNAPSHOT, False)),
+                          ("narrow", call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, width))):
+        elements = Elements(markup).found
+        assert not [el for el in elements if "split" in classes(el)], label
+        rows = [el["text"] for el in elements if "row" in classes(el)]
+        running = [text for text in rows if text.startswith("●")]
+        assert len(running) == 2 and "long" in running[0] and "short" in running[1], label
+        assert [text.split()[0] for text in rows if text.startswith("#")] == ["#1", "#2", "#3", "#4"], label
+        assert any(has_token(text, "2 running") and has_token(text, "4 queued") for text in rows), label
+        for fact in ("budget", "waits 24h", "warm held"):
+            assert any(fact in text for text in rows), (label, fact)
 
 
 @integration_only

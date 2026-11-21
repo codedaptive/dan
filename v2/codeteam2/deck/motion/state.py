@@ -1,7 +1,7 @@
 """The motion state kept between frames: flash deadlines, gauges and the styles on screen."""
 from ._span import _Span
 from .cells import Cell
-from .gauge import _BLOCKS, _NUMBER, Gauge
+from .gauge import BLOCKS, NUMBER, Gauge
 
 # Mail stays noticeable across a short refresh interval, but does not keep shouting after arrival.
 FLASH_S = 2.0
@@ -11,8 +11,8 @@ def _reading(text: str) -> tuple[str, float] | None:
     if text and not set(text) - {"▰", "▱"}:
         return "pips", text.count("▰") / len(text)
     if text.startswith("▕") and text.endswith("▏") and len(text) > 2:
-        return "bar", sum(_BLOCKS.index(ch) + 1 for ch in text[1:-1] if ch in _BLOCKS) / ((len(text) - 2) * 8)
-    if match := _NUMBER.search(text):
+        return "bar", sum(BLOCKS.index(ch) + 1 for ch in text[1:-1] if ch in BLOCKS) / ((len(text) - 2) * 8)
+    if match := NUMBER.search(text):
         return "number", float(match[0])
     return None
 
