@@ -33,14 +33,11 @@ def land(tmp_path, monkeypatch):
     return cl
 
 
-def test_symlinked_index_selects_folder(land, tmp_path):
-    target = tmp_path / "target"
-    target.mkdir()
+@pytest.mark.parametrize("broken", [False, True], ids=["symlink", "broken-symlink"])
+def test_symlinked_index_selects_folder(land, tmp_path, broken):
+    target = tmp_path / ("missing" if broken else "target")
+    if not broken:
+        target.mkdir()
     (tmp_path / ".codegraph").symlink_to(target, target_is_directory=True)
-    assert land.index_root(None, tmp_path) == tmp_path
-
-
-def test_broken_symlinked_index_selects_folder_not_repo(land, tmp_path):
-    (tmp_path / ".codegraph").symlink_to(tmp_path / "missing", target_is_directory=True)
-    repo = tmp_path / "repo"
-    assert land.index_root(SimpleNamespace(repo=repo), tmp_path) == tmp_path
+    team = SimpleNamespace(repo=tmp_path / "repo") if broken else None
+    assert land.index_root(team, tmp_path) == tmp_path

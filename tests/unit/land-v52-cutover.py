@@ -91,22 +91,26 @@ def test_mark_recheck_done_default_has_no_stage5_key():
 
 
 
-def test_land_with_one_option_adds_all_members():
-    with patch.object(cl, "Team", return_value=object()), patch.object(cl, "cmd_land") as land:
-        cl.main(["m", "land", "a", "--with", "b", "c"])
-    assert land.call_args.args[1].with_ == ["b", "c"]
-
-
-def test_land_repeated_with_adds_members():
-    with patch.object(cl, "Team", return_value=object()), patch.object(cl, "cmd_land") as land:
-        cl.main(["m", "land", "a", "--with", "b", "--with", "c"])
-    assert land.call_args.args[1].with_ == ["b", "c"], f"lost members: {land.call_args.args[1].with_!r}"
-
-
-def test_land_without_with_has_no_members():
-    with patch.object(cl, "Team", return_value=object()), patch.object(cl, "cmd_land") as land:
-        cl.main(["m", "land", "a"])
-    assert not land.call_args.args[1].with_
+def test_land_with_arguments():
+    cases = [("one_option", ["m", "land", "a", "--with", "b", "c"], ["b", "c"]),
+             ("repeated_option", ["m", "land", "a", "--with", "b", "--with", "c"], ["b", "c"]),
+             ("no_option", ["m", "land", "a"], None)]
+    failed = []
+    for row_id, args, expected in cases:
+        try:
+            with patch.object(cl, "Team", return_value=object()), patch.object(cl, "cmd_land") as land:
+                cl.main(args)
+            members = land.call_args.args[1].with_
+            if expected is None:
+                assert not members
+            else:
+                assert members == expected, f"lost members: {members!r}"
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 failed = 0

@@ -64,31 +64,25 @@ def drive(on, names, current=None):
 
 
 class StageTwoTests(unittest.TestCase):
-    def test_off_lone_regression(self):
-        batches, calls, _, _ = drive(False, ["one"])
-        self.assertEqual(batches, [("unit", [("unit A", "run A")]),
-                                   ("compile", [("compile", "compile cmd")]),
-                                   ("unit", [("repo unit", "unit cmd")])])
-        self.assertEqual(calls, 1)
-
-    def test_off_set_regression(self):
-        batches, calls, _, _ = drive(False, ["one", "two"])
-        self.assertEqual(batches, [("unit", [("unit A", "run A")]), ("unit", [("unit B", "run B")]),
-                                   ("compile", [("compile", "compile cmd")]),
-                                   ("unit", [("repo unit", "unit cmd")])])
-        self.assertEqual(calls, 2)
-
-    def test_on_lone_stage2_has_no_units(self):
-        batches, calls, _, _ = drive(True, ["one"])
-        self.assertEqual(batches, [("compile", [("compile", "compile cmd")])])
-        self.assertEqual(calls, 0)
-
-    def test_on_set_stage2_has_no_units(self):
-        batches, calls, records, _ = drive(True, ["one", "two"])
-        self.assertEqual(batches, [("compile", [("compile", "compile cmd")])])
-        self.assertEqual(calls, 0)
-        self.assertNotIn("units_on_merge", records["one"])
-        self.assertNotIn("units_on_merge", records["two"])
+    def test_stage2_switch_batches(self):
+        cases = [
+            ("off_lone", False, ["one"], [("unit", [("unit A", "run A")]),
+             ("compile", [("compile", "compile cmd")]), ("unit", [("repo unit", "unit cmd")])], 1, False),
+            ("off_set", False, ["one", "two"], [("unit", [("unit A", "run A")]),
+             ("unit", [("unit B", "run B")]), ("compile", [("compile", "compile cmd")]),
+             ("unit", [("repo unit", "unit cmd")])], 2, False),
+            ("on_lone", True, ["one"], [("compile", [("compile", "compile cmd")])], 0, False),
+            ("on_set", True, ["one", "two"], [("compile", [("compile", "compile cmd")])], 0, True),
+        ]
+        for row_id, on, names, expected, expected_calls, check_records in cases:
+            with self.subTest(row=row_id):
+                batches, calls, records, _ = drive(on, names)
+                self.assertEqual(batches, expected)
+                self.assertEqual(calls, expected_calls)
+                if check_records:
+                    self.assertNotIn("units_on_merge", records["one"])
+                    self.assertNotIn("units_on_merge", records["two"])
+                print(f"PASS {row_id}")
 
     def test_on_set_member_without_its_own_record_is_unit_tested_on_the_merged_tips(self):
         # Bob, Q-set-units (a) (creator #4612, D547): moot's AriaMcpKit member imports VaultKit's new codec from

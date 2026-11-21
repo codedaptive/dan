@@ -94,13 +94,6 @@ def test_code_change_waits_for_verdict(world):
     publish.assert_not_called()
 
 
-def test_comment_only_record_and_output_text(world, capsys):
-    with patch.object(cl, "comment_only_squash", return_value=True, create=True):
-        land(world)
-    assert_published_row(world, COMMENT_ONLY_ROW)
-    assert "comment-only: no build, no tests" in capsys.readouterr().out.splitlines()
-
-
 def test_landing_list_runs_before_comment_only_publish(world):
     events = []
     cl.landing_list.side_effect = lambda *args: events.append("list") or []

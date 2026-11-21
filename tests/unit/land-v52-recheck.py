@@ -48,14 +48,22 @@ def test_hang_examples():
     assert cl.hang_settings({"hang_min": 2.5, "hang_cpu_pct": 0.5}) == {"CODETEAM_HANG_WINDOW": "150", "CODETEAM_HANG_CPU_PCT": "0.5"}
 
 
-def test_hung_full_line_with_failure():
-    with patch.object(cl, "records_pass", return_value=False):
-        assert cl.step_outcome(1, "zone-test: HUNG: no output for 600 s; stopped the run and every process under it") == "HUNG"
-
-
-def test_hung_full_line_with_success_and_passing_records():
-    with patch.object(cl, "records_pass", return_value=True):
-        assert cl.step_outcome(0, "  zone-test: HUNG: no output for 600 s; stopped the run and every process under it  ") == "HUNG"
+def test_step_outcome_hung_line():
+    cases = [
+        ("failure", 1, "zone-test: HUNG: no output for 600 s; stopped the run and every process under it", False),
+        ("success_passing_records", 0, "  zone-test: HUNG: no output for 600 s; stopped the run and every process under it  ", True),
+    ]
+    failed = []
+    for row_id, code, output, records_pass in cases:
+        try:
+            with patch.object(cl, "records_pass", return_value=records_pass):
+                assert cl.step_outcome(code, output) == "HUNG"
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_units_pass_codes():

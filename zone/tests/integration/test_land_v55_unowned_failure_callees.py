@@ -74,25 +74,17 @@ def test_complete_answer_attributes_twenty_first_callee(attribution):
     team.notify.assert_not_called()
 
 
-@pytest.mark.parametrize(("total", "truncated"), [(21, False), (20, True)], ids=["short-list", "truncated-flag"])
-def test_incomplete_answer_attributes_stack_frame_files(attribution, capsys, total, truncated):
+@pytest.mark.parametrize("count, total, truncated, overrides", [
+    (20, 21, False, {}),
+    (20, 20, True, {}),
+    (21, 21, False, {"truncated": True}),
+    (21, 21, False, {"total": 22}),
+], ids=["short-list", "truncated-flag", "top-level-truncated", "top-level-short-list"])
+def test_incomplete_answer_attributes_stack_frame_files(attribution, capsys, count, total, truncated, overrides):
     cl, team, folder, rec, run = attribution
-    callees = [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 21)]
+    callees = [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, count + 1)]
     run.return_value = SimpleNamespace(returncode=0, stdout=answer([
         {"callees": callees, "total": total, "truncated": truncated},
-    ]))
-    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["A"]
-    assert capsys.readouterr().out == f"no CodeGraph index in {folder}: matched on the failure's stack frames alone\n"
-    team.notify.assert_not_called()
-
-
-@pytest.mark.parametrize("overrides", [{"truncated": True}, {"total": 22}],
-                         ids=["top-level-truncated", "top-level-short-list"])
-def test_incomplete_top_level_attributes_stack_frame_files(attribution, capsys, overrides):
-    cl, team, folder, rec, run = attribution
-    callees = [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 22)]
-    run.return_value = SimpleNamespace(returncode=0, stdout=answer([
-        {"callees": callees, "total": 21, "truncated": False},
     ], **overrides))
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["A"]
     assert capsys.readouterr().out == f"no CodeGraph index in {folder}: matched on the failure's stack frames alone\n"

@@ -47,14 +47,15 @@ def team(cfg=None, env=None):
 
 
 class Checks(unittest.TestCase):
-    def test_make_check_success(self):
-        self.assertTrue(cl.make_has_check(0, ""))
-
-    def test_make_check_no_rule(self):
-        self.assertFalse(cl.make_has_check(2, "make: No rule to make target 'check'."))
-
-    def test_make_check_broken_is_still_a_check(self):
-        self.assertTrue(cl.make_has_check(2, "syntax error"))
+    def test_make_has_check(self):
+        for row_id, code, output, expected in [
+            ("success", 0, "", True),
+            ("no_rule", 2, "make: No rule to make target 'check'.", False),
+            ("broken_is_still_a_check", 2, "syntax error", True),
+        ]:
+            with self.subTest(row=row_id):
+                self.assertIs(cl.make_has_check(code, output), expected)
+                print(f"PASS {row_id}")
 
     def test_has_zone_check_manifest_or_make(self):
         self.assertEqual([cl.has_zone_check("", False), cl.has_zone_check("/pc", False),
@@ -160,15 +161,19 @@ class Checks(unittest.TestCase):
 
 
 class Sets(unittest.TestCase):
-    def test_queue_entry_one_member_preserves_shape(self):
-        self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", [("one", "t1")]),
-            {"wos": ["one"], "wo": "one", "tip": "t1", "base": "base", "zones": ["A", "B"],
-             "queued": "now", "state": "waiting", "review": "pending"})
-
-    def test_queue_entry_set_shape(self):
-        self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", [("one", "t1"), ("two", "t2")]),
-            {"wos": ["one", "two"], "wo": "one", "tip": "t1", "tips": [["one", "t1"], ["two", "t2"]],
-             "base": "base", "zones": ["A", "B"], "queued": "now", "state": "waiting", "review": "pending"})
+    def test_queue_entry(self):
+        cases = [
+            ("one_member", [("one", "t1")],
+             {"wos": ["one"], "wo": "one", "tip": "t1", "base": "base", "zones": ["A", "B"],
+              "queued": "now", "state": "waiting", "review": "pending"}),
+            ("set", [("one", "t1"), ("two", "t2")],
+             {"wos": ["one", "two"], "wo": "one", "tip": "t1", "tips": [["one", "t1"], ["two", "t2"]],
+              "base": "base", "zones": ["A", "B"], "queued": "now", "state": "waiting", "review": "pending"}),
+        ]
+        for row_id, members, expected in cases:
+            with self.subTest(row=row_id):
+                self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", members), expected)
+                print(f"PASS {row_id}")
 
     def test_entry_members_both_shapes(self):
         self.assertEqual(cl.entry_members({"wo": "one", "tip": "t1"}), [("one", "t1")])

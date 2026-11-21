@@ -38,35 +38,31 @@ def test_check_landing_empty_interdiff_still_rerecords_s3(state, capsys):
     jj.show.assert_not_called()
 
 
-def test_rerecord_recorded_fix_keeps_approval(state, capsys):
+@pytest.mark.parametrize("mode", ["recorded-fix", "extra-line", "empty-interdiff"],
+                         ids=["recorded-fix", "extra-line", "empty-interdiff"])
+def test_rerecord_approval(state, capsys, mode):
     team, jj = state
-    try:
+    if mode == "extra-line":
+        jj.show.return_value = "fix\nextra\n"
+    elif mode == "empty-interdiff":
+        jj.unchanged_since.return_value = True
+    if mode == "extra-line":
+        with pytest.raises(SystemExit) as exc:
+            cl.rerecord_approval(team, "short", "id", "C", "A", Path("cfg"))
+        assert exc.value.code == 3
+        assert capsys.readouterr().err == "approve short: changed since its approval at A; review show --since-approval, then approve short C\n"
+        cl.save_approval.assert_not_called()
+    else:
         cl.rerecord_approval(team, "short", "id", "C", "A", Path("cfg"))
-    except SystemExit as exc:
-        pytest.fail(f"recorded fix should keep approval, got exit {exc.code}")
-    cl.save_approval.assert_called_once_with(team, "id", "C", "re-record-fix", "A")
-    jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
-    assert capsys.readouterr().out == "re-recorded id C (only the recorded fix since R)\n"
-
-
-def test_rerecord_extra_line_voids_approval(state, capsys):
-    team, jj = state
-    jj.show.return_value = "fix\nextra\n"
-    with pytest.raises(SystemExit) as exc:
-        cl.rerecord_approval(team, "short", "id", "C", "A", Path("cfg"))
-    assert exc.value.code == 3
-    assert capsys.readouterr().err == "approve short: changed since its approval at A; review show --since-approval, then approve short C\n"
-    cl.save_approval.assert_not_called()
-    jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
-
-
-def test_rerecord_empty_interdiff_still_rerecords_s3(state, capsys):
-    team, jj = state
-    jj.unchanged_since.return_value = True
-    cl.rerecord_approval(team, "short", "id", "C", "A", Path("cfg"))
-    cl.save_approval.assert_called_once_with(team, "id", "C", "re-record", "A")
-    assert capsys.readouterr().out == "re-recorded id C (no change since A)\n"
-    jj.show.assert_not_called()
+        how = "re-record-fix" if mode == "recorded-fix" else "re-record"
+        cl.save_approval.assert_called_once_with(team, "id", "C", how, "A")
+        output = ("re-recorded id C (only the recorded fix since R)\n" if mode == "recorded-fix"
+                  else "re-recorded id C (no change since A)\n")
+        assert capsys.readouterr().out == output
+    if mode == "empty-interdiff":
+        jj.show.assert_not_called()
+    else:
+        jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
 
 
 if __name__ == "__main__":

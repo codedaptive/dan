@@ -159,45 +159,34 @@ def test_switch_off_refuses_each_command(seat, capsys, name, args):
     assert not (seat.team.dir / "jj-config.toml").exists()
 
 
-def test_join_advances_bookmark_and_marks_record(seat, capsys):
+@pytest.mark.parametrize(
+    "moved, conflicted, code, output",
+    [
+        (False, False, 0, "joined w: zone/app\n"),
+        (True, False, 3, "moved w: rebased onto zone/app; run the request's tests again, then join again\n"),
+        (False, True, 2, "conflicted w: resolve, test, join again\n  badcommit app/a.txt, app/b.txt\n"),
+        (True, True, 2, "moved w: rebased onto zone/app with conflicts; resolve, test, join again\n  badcommit app/a.txt, app/b.txt\n"),
+    ],
+    ids=["joined", "moved", "conflicted", "moved-conflicted"],
+)
+def test_join_result(seat, capsys, moved, conflicted, code, output):
     rec = request(seat)
-    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 0
-    assert capsys.readouterr() == ("joined w: zone/app\n", "")
-    assert (("bookmark", "move", "zone/app", "--to", "@-"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
-    assert seat.team.wo("w")["joined"]
-    check_calls(seat)
-
-
-def test_join_moved_rebases_and_requires_retest(seat, capsys):
-    rec = request(seat)
-    answer_log(seat, "@-..zone/app", 'commit_id ++ "\\n"', "othercommit\n")
-    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 3
-    assert capsys.readouterr() == ("moved w: rebased onto zone/app; run the request's tests again, then join again\n", "")
-    assert (("rebase", "-b", "@-", "-o", "zone/app"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
-    assert "joined" not in seat.team.wo("w")
-    check_calls(seat)
-
-
-def test_join_conflicted_reports_commit_paths(seat, capsys):
-    request(seat)
-    answer_log(seat, "zone/app..@-", 'if(conflict, commit_id ++ "\\n")', "badcommit\n")
-    seat.answers[("resolve", "--list", "-r", "badcommit")] = ("app/a.txt  2-sided conflict\napp/b.txt  2-sided conflict\n", "")
-    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 2
-    assert capsys.readouterr() == ("conflicted w: resolve, test, join again\n  badcommit app/a.txt, app/b.txt\n", "")
-    assert "joined" not in seat.team.wo("w")
-    check_calls(seat)
-
-
-def test_join_moved_with_conflicts_reports_commit_paths(seat, capsys):
-    rec = request(seat)
-    answer_log(seat, "@-..zone/app", 'commit_id ++ "\\n"', "othercommit\n")
-    answer_log(seat, "zone/app..@-", 'if(conflict, commit_id ++ "\\n")', "badcommit\n")
-    seat.answers[("resolve", "--list", "-r", "badcommit")] = ("app/a.txt  2-sided conflict\napp/b.txt  2-sided conflict\n", "")
-    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 2
-    assert capsys.readouterr() == ("moved w: rebased onto zone/app with conflicts; resolve, test, join again\n  badcommit app/a.txt, app/b.txt\n", "")
-    assert (("rebase", "-b", "@-", "-o", "zone/app"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
-    assert not any(a[:2] == ("bookmark", "move") for a, _, _, _ in seat.calls)
-    assert "joined" not in seat.team.wo("w")
+    if moved:
+        answer_log(seat, "@-..zone/app", 'commit_id ++ "\\n"', "othercommit\n")
+    if conflicted:
+        answer_log(seat, "zone/app..@-", 'if(conflict, commit_id ++ "\\n")', "badcommit\n")
+        seat.answers[("resolve", "--list", "-r", "badcommit")] = ("app/a.txt  2-sided conflict\napp/b.txt  2-sided conflict\n", "")
+    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == code
+    assert capsys.readouterr() == (output, "")
+    if moved:
+        assert (("rebase", "-b", "@-", "-o", "zone/app"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
+    if moved and conflicted:
+        assert not any(a[:2] == ("bookmark", "move") for a, _, _, _ in seat.calls)
+    if not moved and not conflicted:
+        assert (("bookmark", "move", "zone/app", "--to", "@-"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
+        assert seat.team.wo("w")["joined"]
+    else:
+        assert "joined" not in seat.team.wo("w")
     check_calls(seat)
 
 

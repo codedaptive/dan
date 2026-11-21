@@ -218,30 +218,32 @@ def test_migrate_refuses_pending_promotion_before_creating_move():
         work.assert_not_called()
 
 
-def test_move_boundary_prevents_stage6_falling_back_before_T():
-    with tempfile.TemporaryDirectory() as tmp:
-        team, (before, T, L1) = moved_team(Path(tmp))
-        (team.dir / "recheck.jsonl").write_text(json.dumps({"M": T, "move": True}) + "\n")
-        assert cl.stage6_target(team) is None, "a pending move cannot validate T~1"
-
-
-def test_done_move_with_pending_at_T_does_not_validate_before_T():
-    with tempfile.TemporaryDirectory() as tmp:
-        team, (before, T, L1) = moved_team(Path(tmp))
-        (team.dir / "recheck.jsonl").write_text(
-            json.dumps({"M": T, "move": True, "done": "yes"}) + "\n"
-            + json.dumps({"M": T, "wo": "w"}) + "\n")
-        target = cl.stage6_target(team)
-        assert target is None, f"pending T must hold Stage 6, not return {target} (before T: {before})"
-
-
-def test_done_move_with_pending_at_L1_allows_T():
-    with tempfile.TemporaryDirectory() as tmp:
-        team, (before, T, L1) = moved_team(Path(tmp))
-        (team.dir / "recheck.jsonl").write_text(
-            json.dumps({"M": T, "move": True, "done": "yes"}) + "\n"
-            + json.dumps({"M": L1, "wo": "w"}) + "\n")
-        assert cl.stage6_target(team) == T, "pending L1 must not block T"
+def test_stage6_target_move_boundary():
+    cases = [("pending_move", False, None), ("pending_at_T", True, "T"),
+             ("pending_at_L1", True, "L1")]
+    failed = []
+    for row_id, done, pending in cases:
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                team, (before, T, L1) = moved_team(Path(tmp))
+                move = {"M": T, "move": True}
+                if done:
+                    move["done"] = "yes"
+                rechecks = [move]
+                if pending:
+                    rechecks.append({"M": {"T": T, "L1": L1}[pending], "wo": "w"})
+                (team.dir / "recheck.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rechecks))
+                target = cl.stage6_target(team)
+                if pending == "L1":
+                    assert target == T, "pending L1 must not block T"
+                else:
+                    assert target is None, f"{row_id} must not validate before T ({before}): {target}"
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_move_boundary_prevents_promotion_target_before_T():

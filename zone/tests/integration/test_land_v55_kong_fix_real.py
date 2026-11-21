@@ -57,22 +57,15 @@ def test_prefold_approval_matches_folded_interdiff_and_lands(sandbox):
     assert box.git("show", "integration:app/a.txt").stdout == "reviewed feature\n# corrected documentation\n"
 
 
-def test_unfolded_fix_holds_and_preserves_approval_bytes(sandbox):
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+def test_unfolded_fix_holds_and_preserves_approval_bytes(sandbox, batch):
     box = sandbox
     change, reviewed, _ = _approve_fix(box)
     approval = box.land_dir / "approvals" / f"{change}.json"
     before = approval.read_bytes()
-    result = box.land("land-change", change, expected=3)
+    result = box.land("land-change", "--all" if batch else change, expected=3)
     assert result.stderr == f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; fold it into {change}, then land it again\n"
     assert approval.read_bytes() == before
-    assert box.git("rev-parse", "integration").stdout.strip() == box.seed
-
-
-def test_batch_with_only_unfolded_fix_holds(sandbox):
-    box = sandbox
-    change, reviewed, _ = _approve_fix(box)
-    result = box.land("land-change", "--all", expected=3)
-    assert result.stderr == f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; fold it into {change}, then land it again\n"
     assert box.git("rev-parse", "integration").stdout.strip() == box.seed
 
 

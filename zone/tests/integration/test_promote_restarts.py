@@ -65,14 +65,12 @@ def fleet(tmp_path):
         yield teams
 
 
-def test_the_fork_s_promote_restarts_mortar_s_runners_and_not_its_own(fleet):
-    cl.after_promote(fleet["codeteam-jj"], OLD, TIP)
-    assert restarts(fleet["mortar"]) == ["queue-run.json", "recheck-run.json", "validate-run.json"]
-    assert restarts(fleet["codeteam-jj"]) == restarts(fleet["codeteam"]) == []
-
-
-def test_production_s_promote_restarts_the_fork_team_s_runners_and_not_mortar_s(fleet):
-    cl.after_promote(fleet["codeteam"], OLD, TIP)
+@pytest.mark.parametrize("promoter, restarted", [
+    ("codeteam-jj", ["mortar"]),
+    ("codeteam", ["codeteam", "codeteam-jj"]),
+], ids=["fork", "production"])
+def test_promote_restarts_runners_of_changed_program(fleet, promoter, restarted):
+    cl.after_promote(fleet[promoter], OLD, TIP)
     expected = ["queue-run.json", "recheck-run.json", "validate-run.json"]
-    assert restarts(fleet["codeteam"]) == restarts(fleet["codeteam-jj"]) == expected
-    assert restarts(fleet["mortar"]) == []
+    for name in ("codeteam", "codeteam-jj", "mortar"):
+        assert restarts(fleet[name]) == (expected if name in restarted else [])

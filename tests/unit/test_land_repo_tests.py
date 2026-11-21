@@ -24,61 +24,31 @@ def make_team(config=None):
     return team
 
 
-def test_a_missing_folder_returns_no_steps(tmp_path):
-    assert cl.repo_test_steps(tmp_path, "missing", "unit", "land", "/zt") == []
-
-
-def test_a_nothing_runnable_returns_no_steps(tmp_path):
-    folder = tmp_path / "suite"
-    folder.mkdir()
-    (folder / "conftest.py").touch()
-    (folder / "__init__.py").touch()
-    (folder / "notes.txt").touch()
-    (folder / "sub").mkdir()
-    (folder / "sub" / "test_nested.py").touch()
-    assert cl.repo_test_steps(tmp_path, "suite", "unit", "land", "/zt") == []
-
-
-def test_a_scripts_only_sorted_with_group_and_class(tmp_path):
-    folder = tmp_path / "suite"
-    folder.mkdir()
-    for name in ("z.sh", "a.py", "conftest.py", "__init__.py"):
-        (folder / name).touch()
-    assert cl.repo_test_steps(tmp_path, "suite", "unit", "full", "/zt") == [
+@pytest.mark.parametrize("folder_name,files,cls,tool,expected", [
+    pytest.param("missing", None, "land", "/zt", [], id="missing"),
+    pytest.param("suite", ["conftest.py", "__init__.py", "notes.txt", "sub/test_nested.py"], "land", "/zt", [], id="nothing-runnable"),
+    pytest.param("suite", ["z.sh", "a.py", "conftest.py", "__init__.py"], "full", "/zt", [
         ("unit tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")
-    ]
-
-
-def test_a_pytest_files_only_run_pytest_once(tmp_path):
-    folder = tmp_path / "suite"
-    folder.mkdir()
-    for name in ("test_one.py", "other_test.py", "conftest.py", "__init__.py"):
-        (folder / name).touch()
-    assert cl.repo_test_steps(tmp_path, "suite", "unit", "land", "/zt") == [
+    ], id="scripts"),
+    pytest.param("suite", ["test_one.py", "other_test.py", "conftest.py", "__init__.py"], "land", "/zt", [
         ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
-    ]
-
-
-def test_a_mixed_worked_example(tmp_path):
-    folder = tmp_path / "suite"
-    folder.mkdir()
-    for name in ("test_one.py", "run.sh", "a.py", "conftest.py"):
-        (folder / name).touch()
-    (folder / "sub").mkdir()
-    (folder / "sub" / "x.py").touch()
-    assert cl.repo_test_steps(tmp_path, "suite", "unit", "land", "/zt") == [
+    ], id="pytest"),
+    pytest.param("suite", ["test_one.py", "run.sh", "a.py", "conftest.py", "sub/x.py"], "land", "/zt", [
         ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; python3 suite/a.py || rc=1; sh suite/run.sh || rc=1; exit $rc'")
-    ]
-
-
-def test_a_paths_are_shell_quoted(tmp_path):
-    folder = tmp_path / "my suite"
-    folder.mkdir()
-    (folder / "test_one.py").touch()
-    (folder / "run me.sh").touch()
-    assert cl.repo_test_steps(tmp_path, "my suite", "unit", "full", "/zone tool") == [
+    ], id="mixed"),
+    pytest.param("my suite", ["test_one.py", "run me.sh"], "full", "/zone tool", [
         ("unit tests (my suite)", """'/zone tool' job submit --class full --wait 0 --key 'repo my suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q '"'"'my suite'"'"' || rc=1; sh '"'"'my suite/run me.sh'"'"' || rc=1; exit $rc'""")
-    ]
+    ], id="shell-quoted"),
+])
+def test_repo_test_steps(tmp_path, folder_name, files, cls, tool, expected):
+    if files is not None:
+        folder = tmp_path / folder_name
+        folder.mkdir()
+        for name in files:
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+    assert cl.repo_test_steps(tmp_path, folder_name, "unit", cls, tool) == expected
 
 
 def test_b_integration_name_and_key(tmp_path):

@@ -85,18 +85,11 @@ def test_zone_filters_both_record_types(team, capsys):
         "by raiser: Kong 2, Nagatha 1\n")
 
 
-def test_until_filters_both_types_inclusively_by_offset(team, capsys):
+@pytest.mark.parametrize("until", ["2026-11-16T17:40:00+00:00", "2026-11-16T11:46-06:00"],
+                         ids=["inclusive-offset", "worked-example"])
+def test_until_filters_both_record_types(team, capsys, until):
     example(team)
-    cl.cmd_findings_count(team, args(until="2026-11-16T17:40:00+00:00"))
-    assert capsys.readouterr().out == ("findings 3: land/findings 2, sent-back 1\n"
-        "by kind: comment 2, (none) 1\n"
-        "by Reason: comment-false 2, code-wrong 1\n"
-        "by raiser: Kong 3\n")
-
-
-def test_until_worked_example(team, capsys):
-    example(team)
-    cl.cmd_findings_count(team, args(until="2026-11-16T11:46-06:00"))
+    cl.cmd_findings_count(team, args(until=until))
     assert capsys.readouterr().out == ("findings 3: land/findings 2, sent-back 1\n"
         "by kind: comment 2, (none) 1\n"
         "by Reason: comment-false 2, code-wrong 1\n"

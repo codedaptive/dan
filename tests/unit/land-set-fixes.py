@@ -63,38 +63,34 @@ def refused(*a, **kw):
     return False
 
 
-def test_an_own_fix_committed_after_the_finding_lands_with_nothing_new():
-    assert ranges([finding("f#1", T1)]) == {}
-
-
-def test_a_finding_after_every_own_commit_is_refused_alone():
-    assert refused([finding("f#1", T1), finding("f#2", T2)])
-
-
-def test_a_partner_fix_after_the_finding_answers_it_in_the_set():
-    assert ranges([finding("f#1", T1), finding("f#2", T2)], members=[PORT, DATA]) == {}
-
-
-def test_a_finding_nobody_claims_is_refused_even_with_later_commits():
+def test_reviewer_ranges_finding_fixes():
     port, data = dict(PORT, fixes=["f#2"]), dict(DATA, fixes=["f#2"])
-    assert refused([finding("f#1", T1), finding("f#2", T2)], rec=port, members=[port, data])
-
-
-def test_a_claim_whose_commits_all_came_before_the_finding_is_refused():
-    assert refused([finding("f#1", "2026-11-12T15:00:00-06:00")], members=[PORT, DATA])
-
-
-def test_a_partner_fix_the_findings_reviewer_does_not_review_is_refused():
-    # The patched reviewer set stands for whoever stage3_reviewers names for the partner's fix.
-    assert refused([finding("f#2", T2, by="Perkins")], members=[PORT, DATA], reviewers=("Kong",))
-
-
-def test_a_partner_fix_in_files_the_findings_reviewer_reviews_answers_it():
-    assert ranges([finding("f#2", T2, by="Perkins")], members=[PORT, DATA], reviewers=("Kong", "Perkins")) == {}
-
-
-def test_a_finding_with_no_time_is_never_answered():
-    assert refused([{"id": "f#1", "state": "open", "by": "Kong", "also": [], "wos": ["port"]}], members=[PORT, DATA])
+    cases = [
+        ("own_fix", [finding("f#1", T1)], {}, False),
+        ("finding_after_own_commits", [finding("f#1", T1), finding("f#2", T2)], {}, True),
+        ("partner_fix", [finding("f#1", T1), finding("f#2", T2)], {"members": [PORT, DATA]}, False),
+        ("unclaimed", [finding("f#1", T1), finding("f#2", T2)], {"rec": port, "members": [port, data]}, True),
+        ("all_commits_before", [finding("f#1", "2026-11-12T15:00:00-06:00")], {"members": [PORT, DATA]}, True),
+        ("partner_not_reviewed", [finding("f#2", T2, by="Perkins")],
+         {"members": [PORT, DATA], "reviewers": ("Kong",)}, True),
+        ("partner_reviewed", [finding("f#2", T2, by="Perkins")],
+         {"members": [PORT, DATA], "reviewers": ("Kong", "Perkins")}, False),
+        ("missing_time", [{"id": "f#1", "state": "open", "by": "Kong", "also": [], "wos": ["port"]}],
+         {"members": [PORT, DATA]}, True),
+    ]
+    failed = []
+    for row_id, findings, kwargs, is_refused in cases:
+        try:
+            if is_refused:
+                assert refused(findings, **kwargs)
+            else:
+                assert ranges(findings, **kwargs) == {}
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_the_landing_set_reaches_each_members_review_record():

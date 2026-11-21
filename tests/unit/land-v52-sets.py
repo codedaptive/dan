@@ -185,18 +185,12 @@ class StageTwoSet(unittest.TestCase):
         self.assertFalse(self.queue_file.exists())
         self.assert_member_checks_faked()
 
-    def test_a_set_tests_each_members_zone_once_on_the_merged_tips_in_the_first_tree(self):
-        # Bob, 2026-11-11 (Q-52, tessera #3835): never a member alone, so halves that build only together land.
+    def test_a_set_tests_each_zone_on_merged_tips_in_the_first_record(self):
+        # Q-52: test the halves together. D382: do not save a copy with the second member's zone over the first.
         self.current.return_value = False
         cl.cmd_land(self.obj, self.args)
         self.assertEqual([(c.args[0], c.args[1]["tree"], c.args[2]) for c in self.units.call_args_list],
                          [(self.obj, "tree1", "A"), (self.obj, "tree1", "B")])
-        self.assert_member_checks_faked()
-
-    def test_a_set_tests_other_zones_in_the_first_record_itself_never_a_copy_with_their_zone(self):
-        # Orc-Moot #4053, D382: dict(first, zone=zone) was saved by stage2_steps over the first member's record.
-        self.current.return_value = False
-        cl.cmd_land(self.obj, self.args)
         self.assertTrue(all(c.args[1] is self.records["w1"] for c in self.units.call_args_list))
         self.assertEqual(self.records["w1"]["zone"], "A")
         self.assert_member_checks_faked()

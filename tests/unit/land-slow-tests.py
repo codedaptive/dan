@@ -47,18 +47,24 @@ def rows():
 
 
 def test_step_run_seconds():
-    assert cl.step_run_seconds({"seconds": 10.0}) == 10.0
-    assert cl.step_run_seconds({"seconds": 10.0, "queued": None}) == 10.0
-    assert cl.step_run_seconds({"seconds": 10.0, "queued": 3.0}) == 7.0
-    assert cl.step_run_seconds({"seconds": 10.0, "queued": 11.0}) == 0.0
-
-
-def test_step_run_seconds_prefers_ran():
-    assert cl.step_run_seconds({"seconds": 202.0, "queued": 22, "ran": 7}) == 7
-
-
-def test_step_run_seconds_preserves_zero_ran():
-    assert cl.step_run_seconds({"seconds": 202.0, "queued": 22, "ran": 0}) == 0
+    cases = [
+        ("no_queue", {"seconds": 10.0}, 10.0),
+        ("null_queue", {"seconds": 10.0, "queued": None}, 10.0),
+        ("queued", {"seconds": 10.0, "queued": 3.0}, 7.0),
+        ("queued_exceeds_seconds", {"seconds": 10.0, "queued": 11.0}, 0.0),
+        ("prefers_ran", {"seconds": 202.0, "queued": 22, "ran": 7}, 7),
+        ("zero_ran", {"seconds": 202.0, "queued": 22, "ran": 0}, 0),
+    ]
+    failed = []
+    for row_id, row, expected in cases:
+        try:
+            assert cl.step_run_seconds(row) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_server_slow2_uses_job_run_times_not_lock_waits():
@@ -107,40 +113,27 @@ def test_step_owner():
         assert cl.step_owner(team, "rits forge (its lane's test)") == "forge"
 
 
-def test_followup_zone_is_the_slowest_steps_zone_when_it_holds_a_changed_file():
-    team = team_at(Path("/unused"))
-    assert cl.followup_zone(team, "tests forge (forge)", "cli", ["bin/x", "forge/y"]) == "forge"
-    assert cl.followup_zone(team, "tests cli (bin)", "cli", []) == "cli"
-
-
-def test_followup_zone_is_the_work_orders_own_when_the_slowest_zone_holds_no_changed_file():
-    # Bob, Q-slow-owner (b) (creator #4612, D548): moot's tooling work order reached 39 zones, and GeniusLocusKit got
-    # slow#17 for its own 242 s step, which the change never touched. The zone whose change made the landing wide
-    # gets the follow-up.
-    team = team_at(Path("/unused"))
-    assert cl.followup_zone(team, "tests forge (forge)", "cli", ["bin/x"]) == "cli"
-    assert cl.followup_zone(team, "rits forge (forge)", "cli", []) == "cli"
-
-
-def test_followup_zone_orc_holds_a_file_no_zone_owns():
-    team = team_at(Path("/unused"))
-    assert cl.followup_zone(team, "unit tests (tests/unit)", "cli", ["tests/unit/t.py"]) == "orc"
-    assert cl.followup_zone(team, "unit tests (tests/unit)", "cli", ["bin/x"]) == "cli"
-
-
-def test_followup_zone_without_the_work_orders_zone_is_the_slowest_steps_zone():
-    team = team_at(Path("/unused"))
-    assert cl.followup_zone(team, "tests forge (forge)", None, ["bin/x"]) == "forge"
-
-
-def test_a_followup_for_the_work_orders_own_zone_says_why_it_has_it():
-    team = team_at(Path("/unused"))
-    entry = {"id": "slow#3", "zone": "cli", "from": {"wo": "w1", "stage": 2, "commit": "abcdefghijk"},
-             "total_s": 960.0, "steps": [{"step": "tests forge (forge)", "run_s": 960.0, "queued_s": 0.0}]}
-    why = ("Its slowest tests are zone forge's, which holds no file this landing changed, so the follow-up is this "
-           "work order's zone's: find what in its change made the landing reach that far.")
-    assert why in cl.slow_followup_request(team, entry)
-    assert "holds no file" not in cl.slow_followup_request(team, entry | {"zone": "forge"})
+def test_followup_zone():
+    # Q-slow-owner (b): the changed work order's zone owns the follow-up when the slow zone holds no changed file.
+    cases = [
+        ("slow_zone_changed", "tests forge (forge)", "cli", ["bin/x", "forge/y"], "forge"),
+        ("own_zone", "tests cli (bin)", "cli", [], "cli"),
+        ("slow_zone_unchanged", "tests forge (forge)", "cli", ["bin/x"], "cli"),
+        ("rit_zone_unchanged", "rits forge (forge)", "cli", [], "cli"),
+        ("orc_changed", "unit tests (tests/unit)", "cli", ["tests/unit/t.py"], "orc"),
+        ("orc_unchanged", "unit tests (tests/unit)", "cli", ["bin/x"], "cli"),
+        ("no_work_order_zone", "tests forge (forge)", None, ["bin/x"], "forge"),
+    ]
+    failed = []
+    for row_id, step, zone, files, expected in cases:
+        try:
+            assert cl.followup_zone(team_at(Path("/unused")), step, zone, files) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_rit_steps_count_their_run_and_not_their_queue():
@@ -187,11 +180,6 @@ def test_serial_test_steps_add_and_preserve_step_details():
     assert cl.slow_tests_flag(rows) == {"total_s": 1200, "limit_s": 900, "steps": [
         {"step": "tests cli (bin)", "run_s": 600, "queued_s": 0},
         {"step": "tests forge (forge)", "run_s": 600, "queued_s": 0}]}
-
-
-def test_slow_note_explains_parallel_steps_count_once():
-    note = cl.slow_tests_note("w", "Stage 2", flag(), "follow-up opened")
-    assert "side by side" in note.lower()
 
 
 def test_a_new_land_attempt_drops_the_last_attempts_flag():

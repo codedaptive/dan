@@ -128,9 +128,6 @@ class RecordRaceTests(unittest.TestCase):
     def test_save_wo_partial_write_preserves_existing_target(self):
         self._failed_write("save")
         self.assertEqual(self.live.read_text(), self.old)
-
-    def test_save_wo_partial_write_leaves_glob_parseable(self):
-        self._failed_write("save")
         self._assert_glob_json()
 
     def test_retire_request_preserves_json_bytes(self):
@@ -142,13 +139,7 @@ class RecordRaceTests(unittest.TestCase):
     def test_retire_request_partial_write_leaves_no_partial_target(self):
         self._failed_write("request")
         self.assertFalse(self.retired.exists())
-
-    def test_retire_request_partial_write_leaves_glob_parseable(self):
-        self._failed_write("request")
         self._assert_glob_json()
-
-    def test_retire_request_failure_keeps_live_record(self):
-        self._failed_write("request")
         self.assertEqual(self.live.read_text(), self.old)
 
     def test_cmd_wo_retire_preserves_json_bytes(self):
@@ -161,13 +152,7 @@ class RecordRaceTests(unittest.TestCase):
     def test_cmd_wo_retire_partial_write_leaves_no_partial_target(self):
         self._failed_write("command")
         self.assertFalse(self.retired.exists())
-
-    def test_cmd_wo_retire_partial_write_leaves_glob_parseable(self):
-        self._failed_write("command")
         self._assert_glob_json()
-
-    def test_cmd_wo_retire_failure_keeps_live_record(self):
-        self._failed_write("command")
         self.assertEqual(self.live.read_text(), self.old)
 
 
