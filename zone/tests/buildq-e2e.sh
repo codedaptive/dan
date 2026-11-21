@@ -15,7 +15,7 @@
 #     file is written, and the tool runs under the job's ticket.
 #  6. A gate-held run job keeps env while running (Q-18); once done its env is emptied (D560).
 # Cases 1-6 run only in the validation group (R-29, R-33 item 1): each waits on the real runner, and case 3 on case
-# 2's PASS record; an integration run prints six skips, a unit run one.
+# 2's PASS record; a unit run prints six skips.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0. Setup: buildq-lib.
 . "$(dirname "$0")/buildq-lib"
 zt="$here/bin/zone-tool"

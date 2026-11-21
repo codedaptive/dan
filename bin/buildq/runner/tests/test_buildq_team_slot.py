@@ -83,8 +83,14 @@ START_ROWS = {
 }
 
 
-@pytest.mark.parametrize("jobs, swap, expected", START_ROWS.values(), ids=START_ROWS)
-def test_start_jobs(setup_runner, jobs, swap, expected):
+# The cost of every running job after the decision, for rows that check the budget's accounting: eight moot jobs of
+# cost 1 hold the whole budget of 8, and the idle team's start over it adds its own 1.
+RUNNING_COST = {"idle-team-starts-over-full-budget": 9}
+
+
+@pytest.mark.parametrize("row", START_ROWS)
+def test_start_jobs(setup_runner, row):
+    jobs, swap, expected = START_ROWS[row]
     queued = [j["ticket"] for j in jobs if j["state"] == "queued"]
     runner, cfg, guard, starts = setup_runner(jobs, swap)
     runner.start_jobs(cfg, guard)
@@ -97,7 +103,10 @@ def test_start_jobs(setup_runner, jobs, swap, expected):
     for ticket in queued:
         assert runner.jobs[ticket]["state"] == ("running" if ticket in started else "queued"), ticket
     for ticket, guarantee in started.items():
+        assert runner.jobs[ticket].get("guarantee", absent) == guarantee, ticket
         assert json.loads((runner.q / f"{ticket}.json").read_text()).get("guarantee", absent) == guarantee, ticket
+    if row in RUNNING_COST:
+        assert sum(j["cost"] for j in runner.jobs.values() if j["state"] == "running") == RUNNING_COST[row]
 
 
 def test_heartbeat_contains_literal_team_counts_and_existing_fields(setup_runner):

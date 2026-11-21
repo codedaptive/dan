@@ -75,7 +75,7 @@ def main():
     # xcodebuild sets OS_ACTIVITY_DT_MODE=YES in test processes, which sends system log
     # lines to stderr (child processes inherit it), and a test that checks a child's stderr
     # exactly then fails. swift test leaves it unset; this turns it off the same way.
-    # (OS_ACTIVITY_DT_MODE: the scheme below unsets it; a TEST_RUNNER_ value, even NO or
+    # (OS_ACTIVITY_DT_MODE: SCHEME_XML in constants.py unsets it; a TEST_RUNNER_ value, even NO or
     # empty, leaves it set, and turning logging off instead broke a test that counts children.)
     say(f"xcodebuild test, scheme {scheme}, compile cache {CAS}" + (f", traits {' '.join(conds)}" if conds else ""))
     if flags.BUILD_ONLY:

@@ -210,7 +210,7 @@ import fcntl, json, os, time
 q = os.environ["CODETEAM_QUEUE_DIR"]
 lock = open(os.path.join(q, ".runner.lock"), "a+")
 deadline = time.monotonic() + 0.5
-while True:   # a client probe (brief LOCK_NB) may hold it for an instant: retry, as bin/codeteam-buildq does
+while True:   # a client probe (brief LOCK_NB) may hold it for an instant: retry, as bin/buildq/runner/take_runner_lock.py does
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         break
@@ -383,7 +383,7 @@ def snap(name, sc, extra):
         names = sorted(os.listdir(q))
         out["q_mode"] = mode(q)
         out["files"] = {n: mode(os.path.join(q, n)) for n in names if os.path.isfile(os.path.join(q, n))}
-        out["jobs"] = {n[:-5]: read_json(os.path.join(q, n)) or {"unreadable": n}
+        out["jobs"] = {n[:-5]: body if (body := read_json(os.path.join(q, n))) is not None else {"unreadable": n}
                        for n in names if not n.startswith(".") and n.endswith(".json")}
     md = os.path.join(sc, "marks")
     out["marks"] = {t: open(os.path.join(md, t)).read().splitlines() for t in

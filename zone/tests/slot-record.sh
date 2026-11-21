@@ -5,7 +5,7 @@
 # Checks 1-4 are validation-only (R-29, R-33 item 1): each starts a fresh queue and buildq-lib's fake runner, which
 # grants the job on its first tick, and polls until it does. Any runner start requested by codeteam-slot goes through
 # fake-launchctl, never the live launchd job.
-# Checks 5-9 also run in the integration group. Run with CODETEAM_TEST_GROUP=validation make zone-test-one
+# Checks 5-9 run in the unit group too. Run with CODETEAM_TEST_GROUP=validation make zone-test-one
 # DIR=zone/tests/slot-record.sh for all nine.
 #  1. A gated `cargo build` from a team-x worktree writes Q/<ticket>.json: kind "slot", class "dev", pid
 #     the tool's, team "team-x", session "s1", worktree the git top level, tool "cargo", command

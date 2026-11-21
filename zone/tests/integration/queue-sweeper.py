@@ -23,9 +23,21 @@ job("20261108-000005-eeeeee", "queued", dead.pid, kind="run")
 s1 = subprocess.Popen(["sleep", "60"]); s2 = subprocess.Popen(["sleep", "60"])
 job("20261108-000006-ffffff", "running", s1.pid, wt="/w/b", sub=1, tool="cargo")
 job("20261108-000007-gggggg", "running", s2.pid, wt="/w/b", sub=2, tool="cargo")
-# a dangling link is listed and fails to read as a pruned file does, with no timing involved
-(q / "20261108-000008-hhhhhh.json").symlink_to(q / "pruned.json")
-lines = wd.sweep_queue(q)
+# a dangling link is listed and fails to read as a pruned file does, with no timing involved; the listing hands it
+# over first, so a sweep that stopped at it would leave every check on the other jobs below failing
+GONE = "20261108-000008-hhhhhh.json"
+(q / GONE).symlink_to(q / "pruned.json")
+listed, glob = [], Path.glob
+def gone_first(self, pattern, *args, **kwargs):
+    found = sorted(glob(self, pattern, *args, **kwargs), key=lambda p: p.name != GONE)
+    listed.extend(p.name for p in found)
+    return iter(found)
+Path.glob = gone_first
+try:
+    lines = wd.sweep_queue(q)
+finally:
+    Path.glob = glob
+t("the gone file was listed first, ahead of the jobs still to sweep", listed[:1] == [GONE] and len(listed) == 8, listed)
 time.sleep(0.5)
 t("a queued build whose process is gone is cancelled", json.loads((q / "20261108-000001-aaaaaa.json").read_text())["state"] == "broken", lines)
 t("the older of two identical running builds is stopped", old.poll() is not None)
