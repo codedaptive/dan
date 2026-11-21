@@ -10,13 +10,13 @@ from zone_guard.rule_text import rule_text
 from zone_guard.save_state import save_state
 
 
-def owns_doc(rel):
+def _owns_doc(rel):
     """True for <ZONE>_*.md in docs/reference, docs/_public/reference or docs/internal/reference
     (the rule is lane_walls')."""
     return lane_rule().owns_doc(rel)
 
 
-def zone_brief(source):
+def _zone_brief(source):
     zdir = Path(SWT) / ZONE
     spec = ""
     for f in (zdir / "docs" / "SPEC.md", zdir / "README.md"):
@@ -28,7 +28,7 @@ def zone_brief(source):
     for sub in ("docs/reference", "docs/internal/reference"):
         ref = Path(SWT) / sub
         if ref.is_dir():
-            docs += sorted(f"{sub}/{f.name}" for f in ref.glob("*.md") if owns_doc(f"{sub}/{f.name}"))
+            docs += sorted(f"{sub}/{f.name}" for f in ref.glob("*.md") if _owns_doc(f"{sub}/{f.name}"))
     if docs:
         spec += ("\n\n" if spec else "") + "Your zone's SPEC and INTERFACE: " + ", ".join(f"`{d}`" for d in docs) + "."
     handoff = LANE_DIR / "ledger" / "reports" / "handoff.md"
@@ -62,7 +62,7 @@ def mode_start(d):
     if source == "compact":
         save_state({"session": d.get("session_id", "")})
     if active():
-        print(zone_brief(source))
+        print(_zone_brief(source))
     elif source == "compact":
         handoff = LANE_DIR / "ledger" / "reports" / "handoff.md"
         print(f"You ({LANE} lane) have just compacted. Before anything else, do steps 1-3 of "

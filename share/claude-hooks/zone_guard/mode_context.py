@@ -9,7 +9,7 @@ from zone_guard.save_state import save_state
 from zone_guard.tail_lines import tail_lines
 
 
-def context_tokens(transcript):
+def _context_tokens(transcript):
     for line in reversed(tail_lines(transcript)):
         if '"usage"' not in line:
             continue
@@ -31,7 +31,7 @@ def mode_context(d):
     tr = d.get("transcript_path")
     if not tr:
         return
-    used = context_tokens(tr)
+    used = _context_tokens(tr)
     window = int(os.environ.get("CODETEAM_CTX_WINDOW") or 200000)
     if not used:
         return

@@ -4,7 +4,7 @@
 # walled lane (bench, zone ".") and a zoned lane (AKit). A real untracked file at the top
 # (status.md) stays the lane's own, and the exact-case controls stay as they are.
 # Runs zone-guard.py's pretool mode on a throwaway team folder inside ~/devlop, so the guard
-# applies; the folder is removed on exit. About 1 s: 11 checks each start a fresh python3 for
+# applies; the folder is removed on exit. About 1 s: 15 checks each start a fresh python3 for
 # the guard, which runs git itself, and setup git-inits and commits one repository. No sleeps.
 source "$(dirname "$0")/zone-guard-setup.sh"
 T="$root/scratchpad/zone-guard-case-test-$$"
@@ -14,16 +14,20 @@ rm -rf "$T"
 # exported, then set the lane's own facts per check (tests/runtime/tests/zone-guard.sh:18-21 does the same).
 for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
 L="$T/team-x/workcrews/AKit"; W="$L/repo-AKit"
-mkdir -p "$T/team-x/team" "$W/packages/kits/AKit/Sources" "$W/packages/kits/BKit/Sources" "$T/team-x/workcrews/BKit/scratchpad"
+mkdir -p "$T/team-x/team" "$W/packages/kits/AKit/Sources" "$W/packages/kits/BKit/Sources" "$W/sub" "$T/team-x/workcrews/BKit/scratchpad"
 export GIT_CEILING_DIRECTORIES="$T"
 git -C "$W" init -q
 echo x > "$W/README"
 echo x > "$W/.test-record-0a1b.json"
 echo x > "$W/.test-record-preflight-plan.jsonl"
+echo x > "$W/.test-record-preflight-plan.jsonl.bak"
+echo x > "$W/sub/.test-record-preflight-plan.jsonl"
 echo x > "$W/packages/kits/AKit/Sources/x.swift"
 echo x > "$W/packages/kits/BKit/Sources/x.swift"
-git -C "$W" add -A; git -C "$W" -c user.email=t@t -c user.name=t commit -qm init
-git -C "$W" ls-files --error-unmatch README packages/kits/AKit/Sources/x.swift packages/kits/BKit/Sources/x.swift >/dev/null 2>&1 \
+git -C "$W" add -A
+git -C "$W" add -f .test-record-0a1b.json .test-record-preflight-plan.jsonl .test-record-preflight-plan.jsonl.bak sub/.test-record-preflight-plan.jsonl
+git -C "$W" -c user.email=t@t -c user.name=t commit -qm init
+git -C "$W" ls-files --error-unmatch README packages/kits/AKit/Sources/x.swift packages/kits/BKit/Sources/x.swift .test-record-0a1b.json .test-record-preflight-plan.jsonl .test-record-preflight-plan.jsonl.bak sub/.test-record-preflight-plan.jsonl >/dev/null 2>&1 \
   || { echo "  FAIL setup: lane repo not created"; exit 1; }
 echo '{"lanes": {"AKit": {"path": "packages/kits/AKit"}, "BKit": {"path": "packages/kits/BKit"}, "bench": {"path": ".", "owns": []}}}' > "$T/team-x/team/team.json"
 export CODETEAM_SWT="$W"
@@ -42,6 +46,9 @@ CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 0 Edit "{\"file_pa
 CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 0 Edit "{\"file_path\":\"$W/packages/kits/AKit/Sources/x.swift\"}" "zoned control: an edit in its own zone is allowed"
 for record in .test-record-0a1b.json .test-record-preflight-plan.jsonl; do
   CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 0 Edit "{\"file_path\":\"$W/$record\"}" "zoned: tracked $record is the lane's own"
+done
+for record in sub/.test-record-preflight-plan.jsonl .test-record-preflight-plan.jsonl.bak; do
+  CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit expect 2 Edit "{\"file_path\":\"$W/$record\"}" "zoned: tracked $record is outside the lane"
 done
 echo "== zone-guard-case: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

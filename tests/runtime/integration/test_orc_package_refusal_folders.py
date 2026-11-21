@@ -1,4 +1,4 @@
-"""Route package writes under the coordinator contract for R-41 item 2; a ZIT: real folders and a manifest."""
+"""Route package writes using real folders and a manifest with fake lane walls."""
 import importlib.util
 import json
 import sys

@@ -12,7 +12,7 @@ from zone_guard.repo_rel import repo_rel
 from zone_guard.worktree_root import worktree_root
 
 
-def untracked_root_file(p):
+def _untracked_root_file(p):
     """A file of the lane's own at a worktree's top (status.md, notes) that git does not track,
     even with case ignored: on APFS `PACKAGES/x` is the tracked `packages/x`, so a case variant
     of a tracked top entry is never the lane's own (K-31; R-3: case is never folded to let a
@@ -54,6 +54,6 @@ def classify(p):
         return "zone"
     if own_name(rel):
         return "own"
-    if untracked_root_file(p):
+    if _untracked_root_file(p):
         return "own"
     return "outside"

@@ -1,7 +1,7 @@
 import os
 import re
 
-WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
+_WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer"}
 
 
@@ -18,7 +18,7 @@ def strip_prefix(words):
         base = os.path.basename(w)
         if base == "command" and i + 1 < len(words) and words[i + 1] in ("-v", "-V"):
             return envs, []
-        if base in WRAPPERS:
+        if base in _WRAPPERS:
             i += 1
             while i < len(words) and words[i].startswith("-"):
                 opt = words[i]
@@ -26,7 +26,7 @@ def strip_prefix(words):
                 if base == "env":
                     # env's options that take a value. -C/--chdir moves the folder the
                     # command runs in, -S/--split-string carries a command line; both go
-                    # back to check_segment under keys no shell variable can have.
+                    # back to _check_segment under keys no shell variable can have.
                     key = {"-C": " cwd", "--chdir": " cwd", "-S": " split", "--split-string": " split"}
                     name, eq, val = opt.partition("=")
                     if eq and name in key:

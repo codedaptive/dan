@@ -9,9 +9,10 @@ instructions in the team's effort ladders (catalog v4 -> team/claude/hooks/effor
                      holds the stop once and hands over the new mode, which replaces the earlier one.
 Only roles and model families that have a ladder are touched; for anything else the hook does nothing.
 Usage (settings.json): effort-mode.py   (reads the hook event from stdin)
-The code is in the effort_mode package beside this file, one symbol per file."""
+The code is in the effort_mode package beside this file, one public symbol per file, private helpers beside it; config.py holds its settings."""
 import sys
 
+sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 from effort_mode.main import main
 
 if __name__ == "__main__":

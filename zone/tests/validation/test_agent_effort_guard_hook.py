@@ -25,10 +25,14 @@ def payload(agent, **fields):
 
 def assert_updated(result, expected):
     assert result.returncode == 0
-    output = json.loads(result.stdout)["hookSpecificOutput"]
-    assert output["hookEventName"] == "PreToolUse"
-    assert output["permissionDecision"] == "allow"
-    assert output["updatedInput"] == expected
+    output = json.loads(result.stdout)
+    assert set(output) == {"hookSpecificOutput"}
+    hook_output = output["hookSpecificOutput"]
+    assert set(hook_output) == {"hookEventName", "permissionDecision", "permissionDecisionReason", "updatedInput"}
+    assert hook_output["hookEventName"] == "PreToolUse"
+    assert hook_output["permissionDecision"] == "allow"
+    assert isinstance(hook_output["permissionDecisionReason"], str)
+    assert hook_output["updatedInput"] == expected
 
 
 LOG_SUFFIX = Path("scratchpad/usage/agent-effort-guard.log")
@@ -96,6 +100,7 @@ def dropped_row(tmp_path):
     ("Agent", {"model": "fable", "effort": "low"}, {"model": "fable"}, "fable", "low", "dropped"),
     ("Agent", {"model": "fable", "effort": "max"}, {"model": "fable"}, "fable", "max", "dropped"),
     ("Agent", {"model": "fable", "effort": "High"}, {"model": "fable"}, "fable", "High", "dropped"),
+    ("Agent", {"model": "fable", "effort": "minimal"}, {"model": "fable"}, "fable", "minimal", "dropped"),
     ("Agent", {"effort": "low"}, {}, "no model given", "low", "dropped"),
     ("Agent", {"model": "fable", "effort": ""}, None, "fable", "no effort given", "none"),
     ("Agent", {"model": "fable"}, None, "fable", "no effort given", "none"),
@@ -115,6 +120,7 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
             "subagent_type": "bakeoff-worker", "description": "A task description",
             "prompt": "Do the task", **updated,
         })
+        assert logged_effort in json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
     assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, logged_model, logged_effort, action)
 
 

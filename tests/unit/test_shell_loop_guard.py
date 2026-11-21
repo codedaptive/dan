@@ -96,7 +96,10 @@ def call(command, tool="Bash"):
 def test_decide(raw, denied):
     output = decide(raw)
     if denied:
-        assert json.loads(output)["hookSpecificOutput"]["permissionDecision"] == "deny"
+        hook_output = json.loads(output)["hookSpecificOutput"]
+        assert hook_output["hookEventName"] == "PreToolUse"
+        assert hook_output["permissionDecision"] == "deny"
+        assert "Rule 6" in hook_output["permissionDecisionReason"]
     else:
         assert output == ""
 

@@ -1,4 +1,4 @@
-"""The words of one part of a shell command from the program it runs on; harness-guard.py uses it."""
+"""The words of one part of a shell command from the program it runs on; harness_guard/part_target.py uses it."""
 
 
 def command_words(words):

@@ -3,22 +3,22 @@ import os
 from codegraph_first.code_target import code_target
 from codegraph_first.symbolish import symbolish
 
-SEARCH = {"rg", "grep", "egrep", "fgrep", "ggrep"}
+_SEARCH = {"rg", "grep", "egrep", "fgrep", "ggrep"}
 # rg options that take a value (so the next word is not the pattern or a path)
-RG_VAL = {"-e", "--regexp", "-f", "--file", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-m",
+_RG_VAL = {"-e", "--regexp", "-f", "--file", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-m",
           "--max-count", "-A", "-B", "-C", "--after-context", "--before-context", "--context", "-M", "--max-columns",
           "--max-depth", "-d", "--maxdepth", "-j", "--threads", "-r", "--replace", "--sort", "--sortr", "--color",
           "--colors", "--encoding", "-E", "--type-add", "--pre", "--pre-glob", "--max-filesize", "--path-separator"}
-GREP_VAL = {"-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--max-count", "-d", "-D",
+_GREP_VAL = {"-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--max-count", "-d", "-D",
             "--color", "--label"}
 
 
 def examine(words, piped):
     """None, or (pattern) when this segment is a code-symbol search by rg/grep."""
     cmd = os.path.basename(words[0])
-    if cmd not in SEARCH:
+    if cmd not in _SEARCH:
         return None
-    vals = RG_VAL if cmd == "rg" else GREP_VAL
+    vals = _RG_VAL if cmd == "rg" else _GREP_VAL
     pattern, paths, opts, i, explicit = None, [], [], 1, False
     files_only = False
     globs = []

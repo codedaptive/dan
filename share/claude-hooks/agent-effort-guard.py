@@ -13,10 +13,11 @@ Every bake-off start is logged, with or without a model or effort.
 Each drop and each bake-off start is a row in $CODETEAM_HOME/scratchpad/usage/agent-effort-guard.log,
 or under the repo holding this hook when CODETEAM_HOME is unset (read by the analysis).
 
-The code is in the agent_effort_guard package beside this file, one function per file.
+The code is in the agent_effort_guard package beside this file, one public symbol per file (bakeoff_rules.py is the guarded import of effort_guard_bakeoff with its fallback; config.py holds the settings).
 """
 import sys
 
+sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 from agent_effort_guard.main import main
 
 

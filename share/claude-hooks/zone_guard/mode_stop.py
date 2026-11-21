@@ -13,7 +13,7 @@ from zone_guard.save_state import save_state
 from zone_guard.tail_lines import tail_lines
 
 
-def turn_lines(transcript):
+def _turn_lines(transcript):
     """Transcript lines since the last prompt the session was given."""
     lines = tail_lines(transcript, 2_000_000)
     start = 0
@@ -31,7 +31,7 @@ def turn_lines(transcript):
     return lines[start:]
 
 
-def last_reply(lines):
+def _last_reply(lines):
     """The text of the last main-thread assistant record with text among the turn's lines; "" when none."""
     for line in reversed(lines):
         try:
@@ -51,18 +51,18 @@ def mode_stop(d):
     tr = d.get("transcript_path")
     if not tr:
         return
-    lines = turn_lines(tr)
+    lines = _turn_lines(tr)
     s = load_state()
     # 1. The handoff is written: codeteam runs /compact, then the resume line.
     if s.get("prompted") and not s.get("compact_sent"):
         # The hook can run before Claude Code has written the turn's last reply to the transcript (Kong, tessera
         # #6931, 2026-11-11: the handoff ended 'Run /compact now', the hook saw the reply before it, and /compact
         # never ran). Take the reply from the hook's input when given; otherwise read again for up to 3 s.
-        last_text = str(d.get("last_assistant_message") or "") or last_reply(lines)
+        last_text = str(d.get("last_assistant_message") or "") or _last_reply(lines)
         deadline = time.time() + 3
         while "Run /compact now" not in last_text and time.time() < deadline:
             time.sleep(0.25)
-            last_text = last_reply(turn_lines(tr))
+            last_text = _last_reply(_turn_lines(tr))
         if "Run /compact now" in last_text:
             s["compact_sent"] = time.time()
             save_state(s)

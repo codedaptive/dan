@@ -9,8 +9,8 @@ from zone_guard.denied import Denied
 # changes. Every other way to run them (cargo test, swift test, xcodebuild test, make test-one, the runner's own
 # scripts) has no record and no cache, and was how sessions re-ran passing tests "to be sure". The whole zone suite
 # (`make zone-test`) is the coordinator's: a subagent (a lead, coder, writer, reviewer) never runs it.
-DIRECT_TEST_MAKE = {"test-one", "test-one-no-features", "test-repeat"}
-TEST_HELPERS = ("moot-test-xcode.py", "swift-test-xcode", "moot-test")
+_DIRECT_TEST_MAKE = {"test-one", "test-one-no-features", "test-repeat"}
+_TEST_HELPERS = ("moot-test-xcode.py", "swift-test-xcode", "moot-test")
 
 
 def check_test_route(words):
@@ -28,15 +28,15 @@ def check_test_route(words):
         if any(a in ("-n", "--dry-run", "--just-print", "--recon", "-q", "--question") for a in args):
             return
         targets = [a for a in args if not a.startswith("-") and "=" not in a]
-        direct = [t for t in targets if t in DIRECT_TEST_MAKE]
+        direct = [t for t in targets if t in _DIRECT_TEST_MAKE]
         if direct:
             why = f"`make {direct[0]}`"
         elif "zone-test" in targets and state.AGENT_ID:
             raise Denied(TEST_ROUTE + "`make zone-test` (the whole zone suite) is the coordinator's; a subagent "
                          "runs only the tests its brief names, with `make zone-test-one`")
-    elif cmd in TEST_HELPERS or words[0].endswith("/moot-test") or (
-            cmd.startswith("python") and any(os.path.basename(a) in TEST_HELPERS for a in args)):
-        why = f"`{next((os.path.basename(w) for w in words if os.path.basename(w) in TEST_HELPERS), cmd)}`"
+    elif cmd in _TEST_HELPERS or words[0].endswith("/moot-test") or (
+            cmd.startswith("python") and any(os.path.basename(a) in _TEST_HELPERS for a in args)):
+        why = f"`{next((os.path.basename(w) for w in words if os.path.basename(w) in _TEST_HELPERS), cmd)}`"
     if why:
         raise Denied(TEST_ROUTE + f"{why} runs tests with no record and no cache; run them with "
                      "`make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers "

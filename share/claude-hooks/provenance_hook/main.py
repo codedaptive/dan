@@ -11,11 +11,11 @@ from provenance_hook.is_commit import is_commit
 from provenance_hook.load import load
 from provenance_hook.who import who
 
-EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+_EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # A Backporter's commits are public release commits and carry plain messages, so they get no trailers. Both launchers
 # set CODETEAM_SESSION to the assistant's manifest name (v1 bin/codeteam write_launch_script, v2 v2/codeteam2/team.py
 # Team.write_launch_script), which is "Backporter" in moot, mortar and temperare (Orc-Codeteam-jj #6183).
-BACKPORTER = "Backporter"
+_BACKPORTER = "Backporter"
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     ev, tool = d.get("hook_event_name"), d.get("tool_name")
     inp = d.get("tool_input") or {}; cwd = d.get("cwd") or os.getcwd()
     agent = d.get("agent_type") or ""
-    if ev == "PostToolUse" and tool in EDIT_TOOLS:
+    if ev == "PostToolUse" and tool in _EDIT_TOOLS:
         f = inp.get("file_path") or inp.get("notebook_path")
         if not f: return 0
         f = os.path.realpath(f if os.path.isabs(f) else os.path.join(cwd, f))
@@ -37,7 +37,7 @@ def main():
         return 0
     if tool != "Bash" or not is_commit(inp.get("command", "")):
         return 0
-    if ev == "PreToolUse" and os.environ.get("CODETEAM_SESSION") == BACKPORTER:
+    if ev == "PreToolUse" and os.environ.get("CODETEAM_SESSION") == _BACKPORTER:
         return 0
     cmd = inp["command"]; wd = commit_dir(cmd, cwd); gd, top = gitdir_of(wd)
     if not gd: return 0

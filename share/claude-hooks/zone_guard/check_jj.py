@@ -9,17 +9,17 @@ from zone_guard.protected import protected
 from zone_guard.resolve import resolve
 
 # jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
-JJ_VALUE_OPTIONS = {"-R", "--repository", "--at-operation", "--at-op", "--color", "--config", "--config-file"}
-JJ_JUDGED = {"diff", "log", "status", "st", "commit", "ci", "absorb", "resolve"}
+_JJ_VALUE_OPTIONS = {"-R", "--repository", "--at-operation", "--at-op", "--color", "--config", "--config-file"}
+_JJ_JUDGED = {"diff", "log", "status", "st", "commit", "ci", "absorb", "resolve"}
 
 
-def jj_words(args):
+def _jj_words(args):
     """(subcommand, the last -R/--repository value or None). jj takes global options after
     the subcommand too, so -R is looked for in every word."""
     sub, repo, i = "", None, 0
     while i < len(args):
         a = args[i]
-        if a in JJ_VALUE_OPTIONS:
+        if a in _JJ_VALUE_OPTIONS:
             if a in ("-R", "--repository") and i + 1 < len(args):
                 repo = args[i + 1]
             i += 2; continue
@@ -43,8 +43,8 @@ def check_jj(args, cwd):
     request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
     (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
     without them is not judged on it."""
-    sub, repo = jj_words(args)
-    if sub not in JJ_JUDGED:
+    sub, repo = _jj_words(args)
+    if sub not in _JJ_JUDGED:
         return
     if repo is not None and ("$" in repo or "`" in repo):
         return
@@ -54,6 +54,6 @@ def check_jj(args, cwd):
     if protected(where) and not lane_copy(where):
         deny(f"jj {sub} in `{where}` (not one of this lane's folders)")
     if sub == "absorb" and TEAM_ROOT and LANE:
-        refusal = absorb_refusal(args, where, str(TEAM_ROOT), LANE, JJ_VALUE_OPTIONS)
+        refusal = absorb_refusal(args, where, str(TEAM_ROOT), LANE, _JJ_VALUE_OPTIONS)
         if refusal:
             raise Denied(JJ_ROUTE + refusal)

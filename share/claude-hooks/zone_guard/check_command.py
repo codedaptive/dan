@@ -25,7 +25,7 @@ from zone_guard.tokens import tokens
 from zone_guard.walls import walls
 
 
-def check_segment(seg, cwd):
+def _check_segment(seg, cwd):
     words, redirs = split_redirects(seg)
     for r in redirs:
         check_write(r, cwd, "writing")
@@ -37,7 +37,7 @@ def check_segment(seg, cwd):
         return cwd
     if " cwd" in envs:     # env -C DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
         here = None if "$" in envs[" cwd"] else resolve(envs[" cwd"], cwd or SWT)
-        check_segment(words, here)
+        _check_segment(words, here)
         return cwd
     cmd = os.path.basename(words[0])
     args = words[1:]
@@ -102,4 +102,4 @@ def check_command(cmd, cwd):
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
     for seg in segments(toks):
-        cwd = check_segment(seg, cwd)
+        cwd = _check_segment(seg, cwd)

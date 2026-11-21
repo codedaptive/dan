@@ -10,7 +10,7 @@ PreToolUse Bash, on a `git commit` outside a Backporter session  rewrites the co
     plus `Worktree: <branch>` (codeteam's accept carries these into the squash, beside Request:).
 PostToolUse Bash, after a `git commit`  drops the records of files that are no longer uncommitted.
 The model can't skip it: the trailers are added to the command by Claude Code before it runs, and
-`--no-verify` does not affect `--trailer`. Its code lives in provenance_hook/ beside it, one symbol per file."""
+`--no-verify` does not affect `--trailer`. Its code lives in provenance_hook/ beside it, one public function per file, private names beside it."""
 import os
 import sys
 

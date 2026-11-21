@@ -10,9 +10,9 @@ from codegraph_first.log import log
 from codegraph_first.segments import segments
 from codegraph_first.worktree_of import worktree_of
 
-MARK = "codegraph-checked"
+_MARK = "codegraph-checked"
 # Roles without the CodeGraph tools (they run make and read logs): never stopped.
-NO_CODEGRAPH = {"test-runner", "bench-runner"}
+_NO_CODEGRAPH = {"test-runner", "bench-runner"}
 
 
 def main():
@@ -24,14 +24,14 @@ def main():
         cwd = d.get("cwd") or os.getcwd()
         if "/devlop/team-" not in os.path.realpath(cwd) and "/devlop/team-" not in cmd:
             return 0
-        if (d.get("agent_type") or "") in NO_CODEGRAPH:
+        if (d.get("agent_type") or "") in _NO_CODEGRAPH:
             return 0
-        if MARK in cmd:
+        if _MARK in cmd:
             # What the marker let through, and whether CodeGraph was asked first (Bob, 2026-11-06: agents marked
             # 188 commands in the first hours and were stopped 59 times).
             pats = [x for x in (examine(w, p) for w, p in segments(re.sub(r"<<-?\s*'?(\w+)'?.*?\n\1\b", "", cmd, flags=re.S))) if x]
             n, ago = asked_codegraph(d)
-            why = cmd.split(MARK, 1)[1].lstrip(":").strip()[:200]
+            why = cmd.split(_MARK, 1)[1].lstrip(":").strip()[:200]
             log("marked", d, pats[0] if pats else None, {"would_stop": bool(pats), "why": why, "codegraph_calls": n,
                                                           "last_codegraph_s_ago": ago, "command": cmd[:300]})
             return 0
@@ -53,7 +53,7 @@ def main():
                       f"  who calls it: codegraph callers {last} -p {wt}  (MCP: codegraph_callers)\n"
                       f"  its source, callers and callees: codegraph node {last} -p {wt}  (MCP: codegraph_node)\n"
                       f"If you have asked CodeGraph and still need this text search (a string, a generated file, something "
-                      f"the index cannot see), run the same command with `# {MARK}: <why>` at the end. rg for docs, "
+                      f"the index cannot see), run the same command with `# {_MARK}: <why>` at the end. rg for docs, "
                       f"config, logs and prose needs no marker.", file=sys.stderr)
                 return 2
     except Exception:

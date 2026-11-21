@@ -13,7 +13,7 @@ cannot see) adds the marker `# codegraph-checked: <why>` at the end of the same 
 
 A hook, not an rg wrapper on PATH: it sees only the agent's own commands, so scripts and make recipes that call rg
 are never affected. Any error inside it allows the call. Log: ~/.codegraph/codegraph-first.log (one line per stop
-and per marker, for measuring). Its code lives in codegraph_first/ beside this file, one symbol per file."""
+and per marker, for measuring). Its code lives in codegraph_first/ beside this file, one public symbol per file, private helpers beside it; config.py holds its settings."""
 import sys
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout

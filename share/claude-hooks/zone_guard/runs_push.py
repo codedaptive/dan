@@ -7,10 +7,10 @@ from zone_guard.split_redirects import split_redirects
 from zone_guard.strip_prefix import strip_prefix
 from zone_guard.tokens import tokens
 
-SHELL_KEYWORDS = ("if", "then", "do", "else", "elif", "while", "until", "!")
+_SHELL_KEYWORDS = ("if", "then", "do", "else", "elif", "while", "until", "!")
 
 
-def git_subcommand(args):
+def _git_subcommand(args):
     """The git subcommand in args, after git's global options. Skips the same options check_git's loop
     does (-C, -c, --git-dir, --work-tree and their =value forms, --namespace, --exec-path,
     --config-env, --attr-source) but only to find the subcommand; it checks nothing."""
@@ -38,7 +38,7 @@ def runs_push(cmd):
         return False
     for seg in segments(toks):
         words, _ = split_redirects(seg)
-        while words and words[0] in SHELL_KEYWORDS:
+        while words and words[0] in _SHELL_KEYWORDS:
             words = words[1:]
         envs, words = strip_prefix(words)
         if " split" in envs and runs_push(" ".join([envs[" split"], *map(shlex.quote, words)])):
@@ -62,7 +62,7 @@ def runs_push(cmd):
             if runs_push(" ".join(args)):
                 return True
             continue
-        if name == "git" and git_subcommand(args) == "push":
+        if name == "git" and _git_subcommand(args) == "push":
             return True
         if name in ("codeteam", "codeteam2") and next((a for a in args if not a.startswith("-")), None) == "push-up":
             return True
