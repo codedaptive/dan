@@ -5,8 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
-
+from unittest.mock import Mock, call, patch
 
 
 class RouteTests(unittest.TestCase):
@@ -89,7 +88,7 @@ class HandlerFileLookupTests(unittest.TestCase):
 
         self.files = self.listed()
         self.listing = patch("codeteam2.deck.server.handler.web_files", side_effect=lambda _: dict(self.files))
-        self.listing.start()
+        self.web_files = self.listing.start()
         self.addCleanup(self.listing.stop)
         cls = make_handler(Mock(), Path("/fake/web"), False, 2.0)
         self.handler = cls.__new__(cls)
@@ -150,6 +149,13 @@ class HandlerFileLookupTests(unittest.TestCase):
                     result = self.request(path)
                     self.assertIsNotNone(result)
                     self.assertEqual(result if isinstance(expected, tuple) else result[0], expected)
+
+    def test_listing_is_read_once_per_request_from_web_folder(self):
+        self.web_files.reset_mock()
+        self.request("/js/existing.js")
+        self.request("/js/existing.js")
+        self.assertEqual(self.web_files.call_args_list, [call(Path("/fake/web")), call(Path("/fake/web"))])
+
 
 class FakeScanner:
     def __init__(self):

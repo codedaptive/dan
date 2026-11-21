@@ -140,6 +140,7 @@ class BroadcastCollectTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(got, want)
 
+
 class TeamMessageTargetTests(unittest.TestCase):
     def setUp(self):
         from codeteam2.deck import collect

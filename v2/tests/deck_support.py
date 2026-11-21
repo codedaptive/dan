@@ -799,8 +799,8 @@ LANE_A_WORKING = {"a": {"status": "working", "state_since": NOW - 600, "sid": "s
 
 def orc_team(root, repo_name="repo-tessa", state=None):
     """Team tessa (lane a) with state.json holding `state`: by default the orchestrator (sid-orc, launched in
-    root/<repo_name>) and lane a (sid-a), both working in herdr. Returns (the folders collect() reads, the team's v2
-    folder, the orchestrator's launch folder)."""
+    root/<repo_name>) and lane a (sid-a), both marked working in state.json. Returns (the folders collect() reads, the
+    team's v2 folder, the orchestrator's launch folder)."""
     folders = {name: root / name for name in ("teams", "projects", "metrics")}
     queue = root / "run" / "queue"
     for folder in (*folders.values(), queue):

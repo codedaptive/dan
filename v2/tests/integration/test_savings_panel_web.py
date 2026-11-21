@@ -54,9 +54,12 @@ class SavingsPanelWebTests(unittest.TestCase):
                 else:
                     self.assertEqual([row["text"] for row in rows_of(markup)], expected)
 
-    def test_box_identity(self):
+    def test_box_identity_and_title(self):
         markup = call_js("savingsPanel.js", "savingsPanel", DAYS)
-        self.assertIsNotNone(panel(markup, "savings"))
+        box = panel(markup, "savings")
+        self.assertIsNotNone(box)
+        title = next(el for el in Elements(box["markup"]).found if "title" in classes(el))
+        self.assertEqual(title["text"], "tokens saved (upper bound)")
 
     def test_total_colours_follow_sign(self):
         markup = call_js("savingsPanel.js", "savingsPanel", DAYS)

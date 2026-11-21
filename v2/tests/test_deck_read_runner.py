@@ -21,7 +21,8 @@ def unread(state, beat_age_s):
 
 
 class QueueRunnerTests(QueueReadCase):
-    """read_runner over queue-runner.json: live, stale or none, and the files that read as "?"."""
+    """read_runner over queue-runner.json: live, stale or none, and the files that read as "?". The deck only reads
+    the runner's state: no byte, mtime or folder entry changes under the run folder, and no lock is taken or created."""
 
     def test_read_runner(self):
         """A dict is the runner's fields over RUNNER_FIELDS; text or DIR the file as it is; None no file. A want
@@ -56,17 +57,20 @@ class QueueRunnerTests(QueueReadCase):
             ("a bool hold is kept", {"load_hold": True, "swap_hold": False}, {111}, {},
              {**LIVE, "load_hold": True, "swap_hold": False}),
         ]
+        put_file(self.root / "queue" / ".runner.lock", "")
         for i, (name, content, alive, env, want) in enumerate(rows):
             path = self.root / f"runner-{i}.json"
             if isinstance(content, dict):
                 write_runner(path, **content)
             elif content is not None:
                 put_file(path, content)
-            before = (path.read_bytes(), path.stat().st_mtime_ns) if path.is_file() else None
-            entries = set(self.root.iterdir())
+            before = self.run_listing()
             with self.subTest(name), patch.dict(os.environ, env):
                 got = read_runner(path, alive, NOW)
                 assert_same(self, got if "pid" in want else {k: v for k, v in got.items() if k != "pid"}, want)
-                if before is not None:
-                    self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
-                self.assertEqual(set(self.root.iterdir()), entries)
+                self.assertEqual(self.run_listing(), before)
+
+    def run_listing(self):
+        """Every path under the run folder (self.root) with its kind, bytes and mtime."""
+        return {p: (p.is_dir(), p.read_bytes() if p.is_file() else None, p.stat().st_mtime_ns)
+                for p in [self.root, *sorted(self.root.rglob("*"))]}

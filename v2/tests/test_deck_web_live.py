@@ -12,7 +12,6 @@ from unittest.mock import patch
 from conftest import integration_only
 
 
-
 class FakeCollector:
     def __init__(self):
         self.scans = 0

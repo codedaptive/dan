@@ -42,7 +42,7 @@ class SessionRowExistingKeysTests(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         self.orc = fixture._session(fixture._team("tessa"), "Orc-Tessa")
 
-    def test_every_existing_key_keeps_its_value(self):
+    def test_every_existing_key_keeps_its_value_and_the_row_gains_trace_turns_and_turns_left(self):
         self.assertEqual(set(self.orc) - NEW_ROW_KEYS, set(BEFORE_ORC) | VOLATILE)
         self.assertEqual({k: self.orc[k] for k in BEFORE_ORC}, BEFORE_ORC)
         self.assertTrue(self.orc["cwd"].endswith("/repo-tessa"), self.orc["cwd"])
