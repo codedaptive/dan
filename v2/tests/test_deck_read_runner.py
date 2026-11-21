@@ -22,7 +22,8 @@ def unread(state, beat_age_s):
 
 class QueueRunnerTests(QueueReadCase):
     """read_runner over queue-runner.json: live, stale or none, and the files that read as "?". The deck only reads
-    the runner's state: no byte, mtime or folder entry changes under the run folder, and no lock is taken or created."""
+    the runner's state: no byte, mtime or folder entry changes under the test folder, and no lock is taken or
+    created."""
 
     def test_read_runner(self):
         """A dict is the runner's fields over RUNNER_FIELDS; text or DIR the file as it is; None no file. A want
@@ -71,6 +72,6 @@ class QueueRunnerTests(QueueReadCase):
                 self.assertEqual(self.run_listing(), before)
 
     def run_listing(self):
-        """Every path under the run folder (self.root) with its kind, bytes and mtime."""
+        """Every path under the test folder (self.root, which holds the runner files) with its kind, bytes and mtime."""
         return {p: (p.is_dir(), p.read_bytes() if p.is_file() else None, p.stat().st_mtime_ns)
                 for p in [self.root, *sorted(self.root.rglob("*"))]}
