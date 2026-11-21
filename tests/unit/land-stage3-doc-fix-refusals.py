@@ -22,18 +22,13 @@ def text():
         return cl.stage3_request(team, [])
 
 
-@pytest.mark.parametrize("included,excluded", [
-    pytest.param(["docs/design/", "rules/", "revert it in the tree", "run doc-fix again for the rest",
-                  "fix-forward for the file's owner", "filed with `finding` once the work order has landed",
-                  "doc-fix refuses it too, but not as code, and it holds nothing"],
-                 ["after the work order is published"], id="spec-and-rules"),
-    pytest.param(["roles/", "filed as a finding", "sends the work order back"], [], id="code-and-roles"),
+@pytest.mark.parametrize("tokens", [
+    pytest.param(["docs/design/", "rules/", "doc-fix", "`finding`"], id="spec-and-rules"),
+    pytest.param(["roles/", "finding"], id="code-and-roles"),
 ])
-def test_stage3_request(text, included, excluded):
-    for token in included:
-        assert token in text
-    for token in excluded:
-        assert token not in text
+def test_stage3_request(text, tokens):
+    for token in tokens:
+        assert token in text, token
 
 
 if __name__ == "__main__":

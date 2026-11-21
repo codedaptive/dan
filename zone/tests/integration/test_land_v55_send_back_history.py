@@ -1,11 +1,10 @@
-"""Exercise cmd_send_back's round history and existing-record refusal through the real record check and save."""
+"""Exercise cmd_send_back's round history and existing-record refusal through the real record check and save, with
+tests/unit/land-v55-send-back.py's fixture."""
 import importlib
 import json
 import os
-import subprocess
 import sys
-from types import SimpleNamespace
-from unittest.mock import Mock
+from pathlib import Path
 
 import pytest
 
@@ -15,50 +14,11 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="zone integration group only",
 )
-cl = setup.load_entry("cl_v55_send_back_zit")
-
-
-@pytest.fixture
-def unit(tmp_path, monkeypatch):
-    root = tmp_path / "team"
-    (root / "zwt" / "app").mkdir(parents=True)
-    (root / "zwt" / "orc").mkdir()
-    land = root / "land"
-    land.mkdir()
-    team = SimpleNamespace(v55=True, zones={"app": [], "orc": []}, root=root, dir=land,
-                           repo=tmp_path / "repo", m={"base": "main"},
-                           c=lambda key, default: default, notify=Mock(), save_wo=Mock(),
-                           wo_file=lambda wo: land / "wo" / f"{wo}.json")
-    cfg = land / "config"
-    resolve = Mock(return_value=("fullchange", "currentcommit"))
-    squash = Mock(side_effect=lambda team, zone, cfg: "fullchange" if zone == "app" else None)
-    show = Mock(return_value="diff output\n")
-    save = Mock(wraps=cl.save_record)
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
-    monkeypatch.setattr(cl, "zone_squash", squash)
-    monkeypatch.setattr(cl, "save_record", save)
-    monkeypatch.setattr(cl, "now", Mock(return_value="review-time"))
-    monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", resolve)
-    monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(side_effect=AssertionError("unexpected jj call")))
-    monkeypatch.setattr(cl.codeteam_jj, "show", show)
-    monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    monkeypatch.setattr(cl, "run", Mock(side_effect=AssertionError("unexpected command")))
-    monkeypatch.setattr(cl, "spawn", Mock(side_effect=AssertionError("unexpected notice")))
-    monkeypatch.setattr(cl, "cmd_wo_cut", Mock(side_effect=AssertionError("unexpected work order")))
-    monkeypatch.setattr(cl, "cmd_finding", Mock(side_effect=AssertionError("unexpected finding work")))
-    return SimpleNamespace(team=team, cfg=cfg, resolve=resolve, squash=squash, show=show, save=save)
-
-
-def args(findings=None, commit="currentcommit"):
-    return SimpleNamespace(change="X", commit=commit, finding=findings if findings is not None else [
-        ["a.py:3", "2", "boom"], ["b.py:4-6", "1", "x y"]])
-
-
-def approval(team, commit="oldapproval"):
-    path = team.dir / "approvals" / "fullchange.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"commit_id": commit}))
-    return path
+# The unit tests' fixture, args and approval, on their module's cl; their file's autouse fake of sent_back_record is
+# not taken here, so these tests reach the real one.
+UNIT_TESTS = Path(__file__).resolve().parents[3] / "tests/unit/land-v55-send-back.py"
+unit_tests = setup.load_entry("send_back_unit_tests", UNIT_TESTS, run=None)
+cl, unit, args, approval = unit_tests.cl, unit_tests.unit, unit_tests.args, unit_tests.approval
 
 
 def test_second_send_back_preserves_first_round(unit):

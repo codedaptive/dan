@@ -71,9 +71,6 @@ case("touches unknown zone", lambda: cl.touches_zone(zones, ["src/a/f.py"], "mis
 case("docs only nonempty", lambda: cl.docs_only(["a.md", "guide.txt"], [".md", ".txt"]), True)
 case("docs only mixed files", lambda: cl.docs_only(["a.md", "src/a.py"], [".md", ".txt"]), False)
 case("docs only empty files", lambda: cl.docs_only([], [".md"]), False)
-case("queue entry", lambda: cl.queue_entry("wo-2", "tip123", "base456", ["z", "a"], "now"),
-     {"wos": ["wo-2"], "wo": "wo-2", "tip": "tip123", "base": "base456", "zones": ["a", "z"],
-      "queued": "now", "state": "waiting", "review": "pending"})
 case("landing message", lambda: cl.landing_message("wo-2", "a", "one\ntwo"),
      "wo-2 (a)\n\none\ntwo\n\nWork-Order: wo-2\nZone: a\nLanded-By: codeteam land-one\n")
 

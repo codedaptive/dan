@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """codeteam-land's Git guard and queue storage interfaces.
-Planner and default-group outcomes are covered by tests/unit/land-zone-plan.py.
+Planner outcomes are covered by tests/unit/land-zone-plan.py, the default group by
+tests/unit/land-removal-units-unit.py.
 """
 import contextlib
 import importlib

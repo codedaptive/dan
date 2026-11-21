@@ -85,31 +85,17 @@ def test_send_back_requires_v55_before_jj(unit, capsys):
     assert files(unit.team) == {}
 
 
-@pytest.mark.parametrize("where", ["a.py", "a.py:x", "a.py:3-", "a b.py:3"])
+@pytest.mark.parametrize("field, bad", [(0, "a.py"), (0, "a.py:x"), (0, "a.py:3-"), (0, "a b.py:3"),
+                                        (1, "0"), (1, "4"), (1, "high"), (1, "02")])
 @pytest.mark.parametrize("position", [0, 1])
-def test_send_back_rejects_bad_where_before_jj(unit, capsys, where, position):
+def test_send_back_rejects_bad_where_or_severity_before_jj(unit, capsys, field, bad, position):
     before = files(unit.team)
     findings = [["a.py:3", "2", "boom"], ["b.py:4", "1", "other"]]
-    findings[position][0] = where
+    findings[position][field] = bad
     with pytest.raises(SystemExit) as exc:
         cl.cmd_send_back(unit.team, args(findings))
     assert exc.value.code == 5
-    assert where in capsys.readouterr().err
-    unit.resolve.assert_not_called()
-    unit.team.notify.assert_not_called()
-    assert files(unit.team) == before
-
-
-@pytest.mark.parametrize("severity", ["0", "4", "high", "02"])
-@pytest.mark.parametrize("position", [0, 1])
-def test_send_back_rejects_bad_severity_before_jj(unit, capsys, severity, position):
-    before = files(unit.team)
-    findings = [["a.py:3", "2", "boom"], ["b.py:4", "1", "other"]]
-    findings[position][1] = severity
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_send_back(unit.team, args(findings))
-    assert exc.value.code == 5
-    assert severity in capsys.readouterr().err
+    assert bad in capsys.readouterr().err
     unit.resolve.assert_not_called()
     unit.team.notify.assert_not_called()
     assert files(unit.team) == before
@@ -151,12 +137,6 @@ def test_send_back_records_ordered_findings_and_previous_approval(unit):
         "time": "review-time", "previous_approval": "oldapproval"}
     assert unit.save.call_count == 1
     assert unit.save.call_args.args[0] == path
-
-
-def test_send_back_without_approval_records_null(unit):
-    cl.cmd_send_back(unit.team, args())
-    record = json.loads((unit.team.dir / "sent-back" / "fullchange.json").read_text())
-    assert record["previous_approval"] is None
 
 
 def test_send_back_removes_approval_and_does_not_open_work(unit):

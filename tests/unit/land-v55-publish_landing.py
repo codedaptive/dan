@@ -37,15 +37,10 @@ def unit(tmp_path, monkeypatch):
     return SimpleNamespace(team=team, rec=rec)
 
 
-def test_publish_queries_reach_once_with_recorded_base(unit):
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
-    cl.reach.assert_called_once_with(unit.team, unit.team.dir, unit.rec["changed"], base="base0")
-
-
 def test_publish_notifies_reached_zones_in_order_except_publisher(unit):
-    unit.team.zones = {"app": [], "orc": [], "web": [], "unused": []}
     cl.reach.return_value = ["web", "app", "orc"]
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.reach.assert_called_once_with(unit.team, unit.team.dir, unit.rec["changed"], base="base0")
     assert unit.team.notify.call_args_list == [
         call("Coord-web", "NOTE", "change from zone/app is on main at target: it changes your code or code you call: file"),
         call("Orchestrator", "NOTE", "change from zone/app is on main at target: it changes your code or code you call: file"),
@@ -62,7 +57,7 @@ def test_reach_error_reports_and_publish_continues(unit, capsys):
     assert json.loads((unit.team.dir / cl.PUBLISHED_FILE).read_text())["change_id"] == "change"
 
 
-def test_close_and_review_follow_published_row_and_precede_moves(unit):
+def test_close_notes_and_review_follow_published_row_and_precede_moves(unit):
     events = []
     def close(team, change):
         assert json.loads((team.dir / cl.PUBLISHED_FILE).read_text())["change_id"] == "change"
@@ -72,18 +67,8 @@ def test_close_and_review_follow_published_row_and_precede_moves(unit):
         assert json.loads((team.dir / cl.PUBLISHED_FILE).read_text())["commit"] == "target"
         events.append("review")
     cl.close_fixes.side_effect = close
-    cl.ask_review.side_effect = ask
-    cl.move_zones_onto.side_effect = lambda *args: events.append("moves")
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
-    assert events == ["close", "review", "moves"]
-
-
-def test_notes_follow_close_and_precede_review_and_moves(unit):
-    unit.team.zones = {"app": [], "orc": []}
-    events = []
-    cl.close_fixes.side_effect = lambda *args: events.append("close") or []
     unit.team.notify.side_effect = lambda *args: events.append("note")
-    cl.ask_review.side_effect = lambda *args: events.append("review")
+    cl.ask_review.side_effect = ask
     cl.move_zones_onto.side_effect = lambda *args: events.append("moves")
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
     assert events == ["close", "note", "review", "moves"]

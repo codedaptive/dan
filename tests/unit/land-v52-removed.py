@@ -1,11 +1,10 @@
 #!/opt/homebrew/bin/python3 -u
 """Unit contracts for v5.2 removals. A ZUT script (rule 11): each check is an argparse refusal with Team
-faked, or team_env or Team on a manifest in a temp folder that sets TMPDIR, and codeteam-land's import-time launchctl
-call is faked."""
+faked, or Team on a manifest in a temp folder that sets TMPDIR, and codeteam-land's import-time launchctl call is
+faked. The team environment's test flags are tests/unit/land-removal-units-unit.py's test_team_environment_flags."""
 import contextlib
 import importlib
 import io
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -47,19 +46,7 @@ refused("base-clear refused", ["base-clear"])
 refused("land-one --skip-review refused", ["land-one", "wo1", "--skip-review"])
 refused("promote --accept refused", ["promote", "abc", "--accept", "reason"])
 
-with patch.dict(os.environ, {}, clear=True):
-    env = cl.team_env(team)
-t("default environment omits ZONE_TEST_ONE_FLAGS", env.get("ZONE_TEST_ONE_FLAGS") == "", repr(env.get("ZONE_TEST_ONE_FLAGS")))
-t("default environment omits ZONE_TEST_FLAGS", env.get("ZONE_TEST_FLAGS") == "", repr(env.get("ZONE_TEST_FLAGS")))
 t("Team landing defaults to landing", team.landing == "landing", repr(getattr(team, "landing", None)))
-
-(W / "custom.toml").write_text(f'repo = "{W / "repo"}"\nworktree_root = "{W / "root"}"\n'
-                               f'[env]\nTMPDIR = "{W}"\nZONE_TEST_ONE_FLAGS = "custom-one"\n'
-                               'ZONE_TEST_FLAGS = "custom-all"\n')
-with patch.dict(os.environ, {}, clear=True):
-    custom = cl.team_env(cl.Team(str(W / "custom.toml")))
-t("manifest timeout flags are preserved", custom.get("ZONE_TEST_ONE_FLAGS") == "custom-one" and
-  custom.get("ZONE_TEST_FLAGS") == "custom-all", repr((custom.get("ZONE_TEST_ONE_FLAGS"), custom.get("ZONE_TEST_FLAGS"))))
 
 print(f"{failed} failed" if failed else "all passed")
 sys.exit(1 if failed else 0)

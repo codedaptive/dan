@@ -23,11 +23,7 @@ def rows(monkeypatch):
     pytest.param("missing", None, id="no-match"),
 ])
 def test_published_change(rows, change, expected):
-    result = cl.published_change(rows, change)
-    if expected is None:
-        assert result is None
-    else:
-        assert result == expected
+    assert cl.published_change(rows, change) == expected
 
 
 def test_ambiguous_different_ids_die(rows, capsys):

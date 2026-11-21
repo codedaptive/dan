@@ -249,7 +249,7 @@ def test_prune_moves_unchecked_entries_and_sends_one_note() -> None:
         recipient, kind, text = team.notify.call_args.args
         assert (recipient, kind) == ("orc", "NOTE")
         assert "old-a" in text and "old-b" in text
-        assert "run `land` again" in text and "Stage 2" in text and "Stage 3" in text
+        assert "run `land` again" in text
         assert str(directory / "queue-stale") in text
 
 

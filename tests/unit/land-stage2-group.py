@@ -20,6 +20,15 @@ def stamped(batches):
     return lambda *args, **kw: [row | ({"group": kw["group"]} if "group" in kw else {}) for row in next(batches)]
 
 
+# Step results with a queue wait or a run time from zone-tool, read by stage2_record (key "step") and integration_result
+# (key "name").
+QUEUED = [{"name": "zone", "outcome": "PASS", "seconds": 614.04, "queued": 612},
+          {"name": "v2", "outcome": "PASS", "seconds": 3.0}]
+RAN = [{"name": "job", "outcome": "PASS", "seconds": 20.0, "queued": 12, "ran": 7},
+       {"name": "cached", "outcome": "PASS", "seconds": 3.0, "ran": 0},
+       {"name": "plain", "outcome": "PASS", "seconds": 2.0}]
+
+
 @pytest.mark.parametrize("results,kwargs,expected", [
     ([{"name": "one", "outcome": "PASS", "seconds": 1.24, "queued": 2},
       {"name": "two", "outcome": "FAIL", "seconds": 3.16, "stopped_by": "disk"}], {"group": group},
@@ -35,7 +44,15 @@ def stamped(batches):
       {"name": "end", "outcome": "PASS", "seconds": 1, "end": 0.0}], {},
      [{"step": "start", "result": "pass", "seconds": 1, "start": 0.0},
       {"step": "end", "result": "pass", "seconds": 1, "end": 0.0}]),
-], ids=["unit", "compile", "timing-records", "zero-timestamps"])
+    (QUEUED, {}, [{"step": "zone", "result": "pass", "seconds": 614.0, "queued": 612},
+                  {"step": "v2", "result": "pass", "seconds": 3.0}]),
+    (RAN, {}, [{"step": "job", "result": "pass", "seconds": 20.0, "queued": 12, "ran": 7},
+               {"step": "cached", "result": "pass", "seconds": 3.0, "ran": 0},
+               {"step": "plain", "result": "pass", "seconds": 2.0}]),
+    ([{"name": "compile A", "outcome": "PASS", "seconds": 1.24, "tail": ["noise"]},
+      {"name": "tests A", "outcome": "HUNG", "seconds": 2.36, "tail": []}], {},
+     [{"step": "compile A", "result": "pass", "seconds": 1.2}, {"step": "tests A", "result": "hung", "seconds": 2.4}]),
+], ids=["unit", "compile", "timing-records", "zero-timestamps", "queued", "ran", "hung-no-tail"])
 def test_stage2_record(results, kwargs, expected):
     assert cl.stage2_record(results, **kwargs) == expected
 
@@ -84,7 +101,12 @@ def test_stale_lock_row_uses_batch_kind():
       {"name": "legacy", "result": "fail", "seconds": 2, "tail": ["bad"]}]),
     ([{"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5}],
      [{"name": "tests A", "result": "pass", "seconds": 2.4, "start": 100.1, "end": 102.5}]),
-], ids=["groups", "timing"])
+    (QUEUED, [{"name": "zone", "result": "pass", "seconds": 614.0, "queued": 612},
+              {"name": "v2", "result": "pass", "seconds": 3.0}]),
+    (RAN, [{"name": "job", "result": "pass", "seconds": 20.0, "queued": 12, "ran": 7},
+           {"name": "cached", "result": "pass", "seconds": 3.0, "ran": 0},
+           {"name": "plain", "result": "pass", "seconds": 2.0}]),
+], ids=["groups", "timing", "queued", "ran"])
 def test_integration_result(results, expected):
     row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
     assert cl.integration_result(row, results, "now")["tests"] == expected

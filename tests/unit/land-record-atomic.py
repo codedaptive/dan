@@ -9,9 +9,9 @@ tests/integration/land-record-atomic.py (Orc-Codeteam-jj #4332, D479)."""
 import importlib
 import json
 import os
-import shutil
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -51,13 +51,14 @@ def vanishing(name):
     return read_text
 
 
+@contextmanager
 def scratch():
-    return Path(tempfile.mkdtemp(prefix="land-record-atomic-"))
+    with tempfile.TemporaryDirectory(prefix="land-record-atomic-") as d:
+        yield Path(d)
 
 
 def test_a_save_cut_short_leaves_the_old_record_whole_and_no_temporary_file():
-    d = scratch()
-    try:
+    with scratch() as d:
         team = FakeTeam(d)
         team.save_wo({"wo": "a", "zone": "cli", "tree": "/t/a"})
         with patch.object(os, "fsync", full_disk):
@@ -69,38 +70,29 @@ def test_a_save_cut_short_leaves_the_old_record_whole_and_no_temporary_file():
                 raise AssertionError("the failing write was not exercised")
         assert json.loads(team.wo_file("a").read_text()) == {"wo": "a", "zone": "cli", "tree": "/t/a"}
         assert sorted(p.name for p in (d / "wo").iterdir()) == ["a.json"]
-    finally:
-        shutil.rmtree(d)
 
 
 def test_a_save_leaves_only_the_record():
-    d = scratch()
-    try:
+    with scratch() as d:
         team = FakeTeam(d)
         team.save_wo({"wo": "a", "zone": "cli"})
         team.save_wo({"wo": "a", "zone": "cli", "joined": "now"})
         assert sorted(p.name for p in (d / "wo").iterdir()) == ["a.json"]
         assert team.wo("a") == {"wo": "a", "zone": "cli", "joined": "now"}
-    finally:
-        shutil.rmtree(d)
 
 
 def test_a_save_is_on_disk_before_it_replaces_the_record():
-    d = scratch()
-    try:
+    with scratch() as d:
         calls = []
         real_fsync, real_replace = os.fsync, Path.replace
         with patch.object(os, "fsync", lambda fd: (calls.append("fsync"), real_fsync(fd))), \
                 patch.object(Path, "replace", lambda self, to: (calls.append("replace"), real_replace(self, to))[1]):
             cl.save_record(d / "r.json", {"a": 1})
         assert calls == ["fsync", "replace"], calls
-    finally:
-        shutil.rmtree(d)
 
 
 def test_a_retire_cut_short_leaves_no_torn_retired_record():
-    d = scratch()
-    try:
+    with scratch() as d:
         team = FakeTeam(d)
         team.save_wo({"wo": "a", "zone": "cli", "tree": str(d / "gone"), "branch": "wo/cli/a"})
         a = SimpleNamespace(wo="a", force=False, reason=None)
@@ -113,13 +105,10 @@ def test_a_retire_cut_short_leaves_no_torn_retired_record():
                 pass
         assert sorted(p.name for p in (d / "wo").iterdir()) == ["a.json"]
         assert team.wo("a")["zone"] == "cli"
-    finally:
-        shutil.rmtree(d)
 
 
 def test_a_retire_keeps_the_whole_record_as_retired():
-    d = scratch()
-    try:
+    with scratch() as d:
         team = FakeTeam(d)
         team.save_wo({"wo": "a", "zone": "cli", "tree": str(d / "gone"), "branch": "wo/cli/a"})
         a = SimpleNamespace(wo="a", force=False, reason="done")
@@ -129,13 +118,10 @@ def test_a_retire_keeps_the_whole_record_as_retired():
         assert sorted(p.name for p in (d / "wo").iterdir()) == ["a.retired.json"]
         kept = json.loads((d / "wo" / "a.retired.json").read_text())
         assert kept["zone"] == "cli" and kept["retired_reason"] == "done" and kept["retired"]
-    finally:
-        shutil.rmtree(d)
 
 
 def test_open_records_skip_a_record_gone_since_the_listing_or_one_that_does_not_parse():
-    d = scratch()
-    try:
+    with scratch() as d:
         team = FakeTeam(d)
         team.save_wo({"wo": "a", "zone": "cli", "feature": "f"})
         team.save_wo({"wo": "b", "zone": "v2", "feature": "f"})
@@ -145,24 +131,18 @@ def test_open_records_skip_a_record_gone_since_the_listing_or_one_that_does_not_
             assert [rec["wo"] for _, rec in cl.open_records(team)] == ["a"]
             assert cl.open_tagged(team, "f") == ["a"]
             assert cl.promotion_coordinators(team, []) == {}
-    finally:
-        shutil.rmtree(d)
 
 
 def test_idle_clean_skips_a_record_gone_since_the_listing():
-    d = scratch()
-    try:
+    with scratch() as d:
         team = FakeTeam(d)
         team.save_wo({"wo": "b", "zone": "v2", "tree": str(d / "no-tree")})
         with patch.object(Path, "read_text", vanishing("b.json")):
             cl.clean_idle(team)
-    finally:
-        shutil.rmtree(d)
 
 
 def test_a_work_order_gone_since_it_was_named_is_unknown_not_a_crash():
-    d = scratch()
-    try:
+    with scratch() as d:
         team = FakeTeam(d)
         team.save_wo({"wo": "b", "zone": "v2"})
         with patch.object(Path, "read_text", vanishing("b.json")):
@@ -172,8 +152,6 @@ def test_a_work_order_gone_since_it_was_named_is_unknown_not_a_crash():
                 assert stop.code == cl.REFUSED
             else:
                 raise AssertionError("no refusal")
-    finally:
-        shutil.rmtree(d)
 
 
 if __name__ == "__main__":

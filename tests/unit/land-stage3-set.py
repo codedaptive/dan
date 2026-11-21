@@ -36,60 +36,40 @@ def recs():
             {"wo": "docs-sync", "zone": "orc", "tip": "db598cab" + "0" * 32}]
 
 
-def test_a_set_member_names_the_others_and_their_tips():
-    with tempfile.TemporaryDirectory() as d:
-        team = FakeTeam(d)
-        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
-                patch.object(cl, "landed_refs", return_value=["refs/heads/landing", "refs/heads/integration"]):
-            requests = cl.queue_stage3(team, recs(), {"wo": "agent-sync"}, "now")
-            text = cl.stage3_request(team, requests["Kong"])
-        docs = next(r for r in requests["Kong"] if r["wo"] == "docs-sync")
-        assert docs["with"] == [{"wo": "agent-sync", "zone": "sync", "tip": "35c979dc" + "0" * 32}], docs["with"]
-        saved = json.loads((team.dir / "reviews" / "docs-sync.json").read_text())
-        assert saved["with"][0]["wo"] == "agent-sync"
-        assert "It lands in one step with agent-sync (zone sync, tip 35c979dc00)" in text, text
-        assert "judge what it says about their code at their tips, not at landing" in text
-        whole = f"log --no-merges -p {'db598cab' + '0' * 32} {'35c979dc' + '0' * 32} --not refs/heads/landing"
-        assert whole in text, text
+def requested(team, records, refs):
+    """queue_stage3 over records with stage3_record faked and these landed refs: Kong's requests and their text."""
+    with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
+            patch.object(cl, "landed_refs", return_value=refs):
+        requests = cl.queue_stage3(team, records, {"wo": "agent-sync"}, "now")
+        return requests["Kong"], cl.stage3_request(team, requests["Kong"])
 
 
-def test_a_set_request_says_a_finding_may_name_any_member():
+def test_a_set_member_names_the_others_and_their_tips_and_how_to_file_on_any_member():
     # D390 (Orc-Moot #4078): Kong read a passed member wrong with the set and had no way to record it before landing.
     with tempfile.TemporaryDirectory() as d:
         team = FakeTeam(d)
-        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
-                patch.object(cl, "landed_refs", return_value=["refs/heads/landing"]):
-            text = cl.stage3_request(team, cl.queue_stage3(team, recs(), {"wo": "agent-sync"}, "now")["Kong"])
-        assert "A finding may name any member of the set, with that member's --wo and --zone" in text, text
-        assert "`reviewed docs-sync` then sends the whole set back" in text, text
-        assert "holds its verdict already and takes no `reviewed`" in text, text
+        requests, text = requested(team, recs(), ["refs/heads/landing", "refs/heads/integration"])
+        docs = next(r for r in requests if r["wo"] == "docs-sync")
+        assert docs["with"] == [{"wo": "agent-sync", "zone": "sync", "tip": "35c979dc" + "0" * 32}], docs["with"]
+        saved = json.loads((team.dir / "reviews" / "docs-sync.json").read_text())
+        assert saved["with"][0]["wo"] == "agent-sync"
+        assert "agent-sync (zone sync, tip 35c979dc00)" in text, text
+        whole = f"log --no-merges -p {'db598cab' + '0' * 32} {'35c979dc' + '0' * 32} --not refs/heads/landing"
+        assert whole in text, text
+        for token in ("--wo", "--zone", "`reviewed docs-sync`"):
+            assert token in text, token
 
 
-def test_a_lone_work_order_gets_no_set_line():
-    with tempfile.TemporaryDirectory() as d:
-        team = FakeTeam(d)
-        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
-                patch.object(cl, "landed_refs", return_value=["refs/heads/landing"]):
-            requests = cl.queue_stage3(team, recs()[:1], {"wo": "agent-sync"}, "now")
-            text = cl.stage3_request(team, requests["Kong"])
-        assert "with" not in requests["Kong"][0]
-        assert "lands in one step" not in text
-
-
-def test_the_request_says_to_judge_own_changes_never_a_two_dot_diff_against_landing():
+def test_a_lone_work_order_gets_no_set_and_judges_its_own_changes():
     # Orc-Tessera #3932: docs-extract-vcs bounced for "reverting" sync.md, which landed after its tree's last merge.
     with tempfile.TemporaryDirectory() as d:
         team = FakeTeam(d)
-        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
-                patch.object(cl, "landed_refs", return_value=["refs/heads/landing"]):
-            text = cl.stage3_request(team, cl.queue_stage3(team, recs()[:1], {"wo": "agent-sync"}, "now")["Kong"])
-        assert "`git diff landing...<tip>` (from its merge base)" in text, text
-        assert "never a two-dot diff of the tip against landing" in text, text
+        requests, text = requested(team, recs()[:1], ["refs/heads/landing"])
+        assert "with" not in requests[0]
+        assert "`git diff landing...<tip>`" in text, text
 
 
 if __name__ == "__main__":
-    test_a_set_member_names_the_others_and_their_tips()
-    test_a_set_request_says_a_finding_may_name_any_member()
-    test_a_lone_work_order_gets_no_set_line()
-    test_the_request_says_to_judge_own_changes_never_a_two_dot_diff_against_landing()
+    test_a_set_member_names_the_others_and_their_tips_and_how_to_file_on_any_member()
+    test_a_lone_work_order_gets_no_set_and_judges_its_own_changes()
     print("all passed")

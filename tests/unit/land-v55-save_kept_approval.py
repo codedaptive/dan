@@ -1,3 +1,5 @@
+"""save_kept_approval's record and line. The unchanged re-record is zone/tests/integration/land-v55-seat.py's
+test_approve_rerecords_empty_interdiff, through cmd_approve."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -11,11 +13,10 @@ cl = setup.load_entry("cl_save_kept_approval", env={"SSH_AUTH_SOCK": "/tmp/test-
 
 
 @pytest.mark.parametrize("kept,moved,how,output", [
-    (("re-record", "A"), False, "re-record", "re-recorded id C (no change since A)\n"),
     (("re-record-fix", "R"), False, "re-record-fix", "re-recorded id C (only the recorded fix since R)\n"),
     (("re-record", "A"), True, "re-record", "re-recorded id C (moved, no change since A)\n"),
     (("re-record-fix", "R"), True, "re-record-fix", "re-recorded id C (moved, only the recorded fix since R)\n"),
-], ids=["unchanged", "fix", "moved-unchanged", "moved-fix"])
+], ids=["fix", "moved-unchanged", "moved-fix"])
 def test_save_kept_approval(monkeypatch, capsys, kept, moved, how, output):
     team = SimpleNamespace(repo=Path("repo"))
     monkeypatch.setattr(cl, "save_approval", Mock())

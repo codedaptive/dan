@@ -1,10 +1,10 @@
 #!/opt/homebrew/bin/python3 -u
-"""Check landing zone test planning and environment settings."""
+"""Check landing zone test planning. The landing environment's default group is
+tests/unit/land-removal-units-unit.py's test_team_environment_flags."""
 import importlib
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
 
 setup = importlib.import_module("land-v55-setup")
 
@@ -43,14 +43,6 @@ def test_skipped_owned_folder_is_not_a_landing_step():
                         {"A": ["A", "A/tests/live"]}, {"skip_tests": ["A/tests/*"], "test": "true"})
         steps = cl.zone_tests(team, str(REPO), "A", "land")
         assert [n for n, _ in steps] == ["tests A (A)"]
-
-
-def test_landing_environment_defaults_to_unit_group():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = TeamStub(root, [], {}, {}, {"TMPDIR": str(root)})
-        with patch.object(cl.subprocess, "run", side_effect=AssertionError("unexpected subprocess")):
-            assert cl.team_env(team).get("GROUP") == "unit"
 
 
 def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root():

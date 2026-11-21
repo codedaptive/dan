@@ -129,11 +129,8 @@ def test_repo_integration_steps_narrows_scripts():
     with patch.object(Path, "is_dir", return_value=True), patch.object(Path, "is_file", return_value=True), \
             patch.object(Path, "glob", side_effect=lambda pattern: scripts if pattern == "*.py" else []), \
             patch.object(cl, "reaching_tests", return_value=["tests/integration/test_a.py"], create=True):
-        try:
-            steps = cl.repo_integration_steps("/tree", "tests/integration", "land", "zone-tool",
-                                              files=["src/a.py"], docs=(".md",))
-        except TypeError:
-            assert False, "repo_integration_steps does not accept changed files"
+        steps = cl.repo_integration_steps("/tree", "tests/integration", "land", "zone-tool",
+                                          files=["src/a.py"], docs=(".md",))
     assert len(steps) == 1
     assert "only=test_a.py" in steps[0][1]
     assert "tests/integration/test_a.py" in steps[0][1]

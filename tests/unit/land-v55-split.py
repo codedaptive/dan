@@ -11,6 +11,7 @@ cl = setup.load_entry("cl_v55_split")
 
 @pytest.mark.parametrize("path, expected", [
     pytest.param("bin/land_v55/cmd_join.py", {"loops": False, "runners": True, "buildq": False}, id="function"),
+    pytest.param("bin/land_v55/__init__.py", {"loops": False, "runners": True, "buildq": False}, id="package-init"),
     pytest.param("bin/land_v55/session/session_env.py", {"loops": True, "runners": True, "buildq": False}, id="session"),
     pytest.param("bin/land_v55x/a.py", {"loops": False, "runners": False, "buildq": False}, id="similar-folder"),
     pytest.param("bin/buildq/runner/runner.py", {"loops": False, "runners": False, "buildq": True}, id="buildq-package"),
@@ -24,10 +25,6 @@ cl = setup.load_entry("cl_v55_split")
 ])
 def test_restart_targets_v55_paths(path, expected):
     assert cl.restart_targets([path]) == expected
-
-
-def test_restart_targets_v55_package_init_restarts_runners():
-    assert cl.restart_targets(["bin/land_v55/__init__.py"]) == {"loops": False, "runners": True, "buildq": False}
 
 
 if __name__ == "__main__":

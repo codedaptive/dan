@@ -1,4 +1,5 @@
-"""Unit contracts for zone test steps and v5.5 zit reporting."""
+"""Unit contracts for zone test steps and v5.5 zit reporting. A named zone's steps and their output through zit, and
+a zone with none, are zone/tests/integration/land-v55-seat.py's test_zit_ tests."""
 import importlib
 import json
 import os
@@ -41,45 +42,25 @@ def _record(folder, name, key, log, counts=(), result=None):
     return record
 
 
-def test_named_zone_uses_integration_and_prints_steps(monkeypatch, tmp_path, capsys):
-    team = _team(tmp_path, {"land": ["crates/land"]})
-    steps, zone_tests, env, team_env, run_steps = _steps(
-        monkeypatch, lambda *args, **kwargs: (True, ["first line", "second line"]))
-    assert cl.zit_passes(team, tmp_path, "land") is True
-    zone_tests.assert_called_once_with(team, tmp_path, "land", "post", group="integration")
-    team_env.assert_called_once_with(team, "integration")
-    run_steps.assert_called_once_with(tmp_path, steps, env, on_result=ANY)
-    assert capsys.readouterr() == ("first line\nsecond line\n", "")
-
-
-def test_orc_discovers_unowned_roots(monkeypatch, tmp_path, capsys):
-    for file in ("crates/land/Cargo.toml", "crates/land/tests/a.rs", "crates/cli/Cargo.toml",
-                 "crates/cli/tests/a.rs", "crates/testkit/Cargo.toml", "target/debug/x/Cargo.toml",
-                 ".jj/repo/Cargo.toml", "docs/readme.md"):
+@pytest.mark.parametrize("files, owned, roots", [
+    pytest.param(("crates/land/Cargo.toml", "crates/land/tests/a.rs", "crates/cli/Cargo.toml", "crates/cli/tests/a.rs",
+                  "crates/testkit/Cargo.toml", "target/debug/x/Cargo.toml", ".jj/repo/Cargo.toml", "docs/readme.md"),
+                 ["crates/land"], ["crates/cli", "crates/testkit"], id="unowned-roots"),
+    pytest.param(tuple(f"{d}/Cargo.toml" for d in ("crates/land", "crates/land/sub", "crates/cli", "cargo-target/a",
+                                                   "node_modules/a", ".build/a", "other/deep/too/far", "other/a")),
+                 ["crates/lan*"], ["crates/cli", "other/a", "other/deep/too/far"], id="owned-and-build-outputs-skipped"),
+])
+def test_orc_discovers_unowned_roots(monkeypatch, tmp_path, capsys, files, owned, roots):
+    for file in files:
         path = tmp_path / file
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
-    team = _team(tmp_path, {"land": ["crates/land"]})
+    team = _team(tmp_path, {"land": owned})
     # The fake recognizes Cargo packages; the walk itself is the unit under test.
     monkeypatch.setattr(cl, "test_folder", lambda folder, d, path_lane: (folder / d / "Cargo.toml").is_file())
     _, zone_tests, _, _, _ = _steps(monkeypatch, lambda *args, **kwargs: (True, ["PASS orc"]))
     assert cl.zit_passes(team, tmp_path, "orc") is True
-    zone_tests.assert_called_once_with(team, tmp_path, "orc", "post", group="integration",
-                                       roots=["crates/cli", "crates/testkit"])
-    assert capsys.readouterr() == ("PASS orc\n", "")
-
-
-def test_orc_skips_owned_and_build_outputs_but_finds_deep_roots(monkeypatch, tmp_path, capsys):
-    for directory in ("crates/land", "crates/land/sub", "crates/cli", "cargo-target/a", "node_modules/a",
-                      ".build/a", "other/deep/too/far", "other/a"):
-        (tmp_path / directory).mkdir(parents=True, exist_ok=True)
-        (tmp_path / directory / "Cargo.toml").touch()
-    team = _team(tmp_path, {"land": ["crates/lan*"]})
-    monkeypatch.setattr(cl, "test_folder", lambda folder, d, path_lane: (folder / d / "Cargo.toml").is_file())
-    _, zone_tests, _, _, _ = _steps(monkeypatch, lambda *args, **kwargs: (True, ["PASS orc"]))
-    assert cl.zit_passes(team, tmp_path, "orc") is True
-    zone_tests.assert_called_once_with(team, tmp_path, "orc", "post", group="integration",
-                                       roots=["crates/cli", "other/a", "other/deep/too/far"])
+    zone_tests.assert_called_once_with(team, tmp_path, "orc", "post", group="integration", roots=roots)
     assert capsys.readouterr() == ("PASS orc\n", "")
 
 
@@ -96,16 +77,6 @@ def test_unlistable_folder_has_no_roots(monkeypatch, tmp_path, capsys):
     assert cl.zit_passes(team, tmp_path, "orc") is True
     zone_tests.assert_called_once_with(team, tmp_path, "orc", "post", group="integration", roots=[])
     assert capsys.readouterr() == ("zit orc: no zone integration tests\n", "")
-
-
-def test_no_steps_prints_none_and_passes(monkeypatch, tmp_path, capsys):
-    team = _team(tmp_path, {"land": ["crates/land"]})
-    monkeypatch.setattr(cl, "zone_tests", Mock(return_value=[]))
-    run_steps = Mock()
-    monkeypatch.setattr(cl, "run_steps", run_steps)
-    assert cl.zit_passes(team, tmp_path, "land") is True
-    run_steps.assert_not_called()
-    assert capsys.readouterr() == ("zit land: no zone integration tests\n", "")
 
 
 def test_worked_log_example_prints_only_test_summaries(monkeypatch, tmp_path, capsys):
@@ -309,15 +280,17 @@ def test_no_test_target_in_failed_record_is_reported(monkeypatch, tmp_path, caps
         f"zit land: could not start: no test target: the Makefile in {tmp_path} has no test-one (land integration)\n", "")
 
 
-def test_no_steps_skips_missing_makefile_check(monkeypatch, tmp_path, capsys):
+def test_no_steps_skips_missing_makefile_check_and_slow_tests(monkeypatch, tmp_path, capsys):
     team = _team(tmp_path, {"land": []})
     (team.repo / "Makefile").touch()
     monkeypatch.setattr(cl, "zone_tests", Mock(return_value=[]))
-    run_steps = Mock()
+    run_steps, report = Mock(), Mock()
     monkeypatch.setattr(cl, "run_steps", run_steps)
+    monkeypatch.setattr(cl, "zit_slow_tests", report, raising=False)
     assert cl.zit_passes(team, tmp_path, "land") is True
     assert capsys.readouterr() == ("zit land: no zone integration tests\n", "")
     run_steps.assert_not_called()
+    report.assert_not_called()
 
 
 @pytest.mark.parametrize("ok", [True, False], ids=["pass", "fail"])
@@ -339,15 +312,6 @@ def test_step_results_reach_slow_tests_in_order(monkeypatch, capsys, ok):
     cl.zit_slow_tests.side_effect = report
     assert cl.zit_passes(team, folder, "cli") is ok
     cl.zit_slow_tests.assert_called_once_with(team, folder, "cli", results)
-
-
-def test_no_steps_does_not_report_slow_tests(monkeypatch):
-    team = SimpleNamespace(zones={"cli": ["bin"]})
-    monkeypatch.setattr(cl, "zone_tests", Mock(return_value=[]))
-    report = Mock()
-    monkeypatch.setattr(cl, "zit_slow_tests", report, raising=False)
-    assert cl.zit_passes(team, Path("/unused"), "cli") is True
-    report.assert_not_called()
 
 
 def test_could_not_start_does_not_report_slow_tests(monkeypatch):

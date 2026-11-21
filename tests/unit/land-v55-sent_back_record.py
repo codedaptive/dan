@@ -1,4 +1,5 @@
-"""Contracts for parsing one sent-back record."""
+"""Contracts for parsing one sent-back record. A whole record, a non-JSON or unreadable one and a malformed top level
+are zone/tests/integration/test_land_v55_sent_back_records_rounds.py's, through sent_back_records."""
 import importlib
 import json
 import sys
@@ -17,41 +18,8 @@ def record():
             "time": "later", "previous_approval": None}
 
 
-@pytest.mark.parametrize("multi_round", [False, True], ids=["old", "multi-round"])
-def test_record_is_returned(tmp_path, record, multi_round):
-    if multi_round:
-        record["earlier"] = [{"commit_id": "c1", "zone": "cli", "findings": [],
-                              "time": "earlier", "previous_approval": None}]
-    path = tmp_path / "record.json"
-    path.write_text(json.dumps(record))
-    assert cl.sent_back_record(path) == record
-
-
-@pytest.mark.parametrize("kind", ["missing", "directory", "non-json"])
-def test_unreadable_or_invalid_json_returns_none(tmp_path, kind):
-    path = tmp_path / "record.json"
-    if kind == "directory":
-        path.mkdir()
-    elif kind == "non-json":
-        path.write_text("not json")
-    assert cl.sent_back_record(path) is None
-
-
-@pytest.mark.parametrize("bad", [
-    None, [], 7, {},
-    {"change_id": 7, "commit_id": "c", "zone": "z", "findings": []},
-    {"change_id": "a", "commit_id": None, "zone": "z", "findings": []},
-    {"change_id": "a", "commit_id": "c", "zone": 1, "findings": []},
-    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": {}},
-    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": ["bad"]},
-    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": [{"where": 1, "severity": 2, "what": "x"}]},
-    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": [{"where": "x", "what": "x"}]},
-    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": [{"where": "x", "severity": 2, "what": 1}]},
-])
-def test_bad_top_level_returns_none(tmp_path, bad):
-    path = tmp_path / "record.json"
-    path.write_text(json.dumps(bad))
-    assert cl.sent_back_record(path) is None
+def test_missing_record_returns_none(tmp_path):
+    assert cl.sent_back_record(tmp_path / "record.json") is None
 
 
 @pytest.mark.parametrize("earlier", [

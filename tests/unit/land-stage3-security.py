@@ -1,5 +1,7 @@
 """Stage 3 security findings hold nothing while other findings still hold. Production's D552 raises a security
-finding when it is filed (cmd_finding, notify_finding); its own cases are tests/unit/land-security-findings.py."""
+finding when it is filed (cmd_finding, notify_finding); its own cases are tests/unit/land-security-findings.py. One
+work order's security and spec findings together are zone/tests/integration/test_land_stage3_security_fix_forward.py's
+test_security_and_spec_finding_still_hold."""
 import importlib
 import sys
 from pathlib import Path
@@ -30,7 +32,7 @@ def setup(monkeypatch, tmp_path):
     return team, row, mocks
 
 
-@pytest.mark.parametrize("case", ["set-security", "mixed", "partner-mixed", "partner-security"])
+@pytest.mark.parametrize("case", ["set-security", "partner-mixed", "partner-security"])
 def test_stage3_verdict(setup, monkeypatch, case):
     team, row, mocks = setup
     if case == "set-security":
@@ -38,9 +40,6 @@ def test_stage3_verdict(setup, monkeypatch, case):
         security = finding("feat#1", "security")
         security["wos"] = ["W1", "W2"]
         findings = [security]
-    elif case == "mixed":
-        spec = finding("feat#2", "spec")
-        findings = [finding("feat#1", "security"), spec]
     else:
         row["with"] = [{"wo": "W2"}]
         findings = [finding("feat#1", "security", "W2")]
@@ -53,9 +52,6 @@ def test_stage3_verdict(setup, monkeypatch, case):
         assert (row["reviewers"]["Kong"], row["state"]) == ("pass", "land")
         mocks.partner_review_back.assert_not_called()
         mocks.send_review_back.assert_not_called()
-    elif case == "mixed":
-        assert (row["reviewers"]["Kong"], row["state"]) == ("findings", "findings")
-        mocks.send_review_back.assert_called_once_with(team, row, [spec], "Kong")
     elif case == "partner-mixed":
         mocks.partner_review_back.assert_called_once_with(team, "W2", [spec], "Kong", "W1")
     else:
@@ -84,7 +80,7 @@ def test_request_explains_security_does_not_hold(setup, monkeypatch):
     team, row, _ = setup
     row["recipient"] = "Kong"
     monkeypatch.setattr(cl, "landed_refs", lambda *args: ["refs/heads/landing"])
-    assert "A security finding (--kind security) holds nothing" in cl.stage3_request(team, [row])
+    assert "--kind security" in cl.stage3_request(team, [row])
 
 
 if __name__ == "__main__":

@@ -2,9 +2,9 @@
 """Stage 3 and rule 12 (Bob, 2026-11-17; creator #4622, D552): a security finding, whoever files it, never sends a work
 order back, never refuses its next land and is not closed by the work order landing; it goes to the orchestrator at
 once as a fix-forward for the owning zone. Other kinds hold as before. Git, findings and messages are faked; nothing
-touches a repo."""
+touches a repo. Kong's verdict and the orchestrator's REQUEST are
+zone/tests/integration/test_land_stage3_security_fix_forward.py's, through cmd_finding and cmd_reviewed."""
 import importlib
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -45,57 +45,12 @@ def test_open_holding_findings_leave_out_security_dropped_and_other_work_orders(
         assert [f["id"] for f in cl.open_holding_findings(SimpleNamespace(), "w1")] == ["f#4"]
 
 
-def verdict(findings):
-    """Kong's verdict on w1 with these findings filed during its review: (row, sent back, closed finding ids)."""
-    row = {"wo": "w1", "zone": "cli", "tip": TIP, "requested": "2026-11-17T11:00:00", "state": "pending",
-           "reviewers": {"Kong": "pending"}, "seen": {}}
-    sent, closed = [], []
-    with patch.object(cl, "all_findings", return_value=findings), \
-            patch.object(cl, "save_record", lambda path, r: None), \
-            patch.object(cl, "send_review_back", lambda team, r, found, reviewer, via=None: sent.extend(found)), \
-            patch.object(cl, "update_finding", lambda team, fid, **kw: closed.append(fid)), \
-            patch.object(cl, "release_reviewed_entry", lambda team, wo: None), \
-            patch.object(cl, "review_entry_notice", lambda team, wo: "notice"):
-        cl.stage3_verdict(SimpleNamespace(), Path("/nonexistent"), row, "Kong")
-    return row, sent, closed
-
-
-def test_a_security_finding_alone_lets_the_work_order_land_and_stays_open():
-    row, sent, closed = verdict([finding("security")])
-    assert row["state"] == "land"
-    assert row["reviewers"]["Kong"] == "pass"
-    assert sent == []
-    assert closed == []                     # open until its fix-forward lands with --fixes
-
-
-def test_a_spec_finding_still_sends_the_work_order_back():
-    row, sent, closed = verdict([finding("security"), finding("spec", fid="f#2")])
-    assert row["state"] == "findings"
-    assert [f["id"] for f in sent] == ["f#2"]
-
-
 def test_a_finding_waits_for_the_verdict_unless_it_is_a_security_finding():
     pending = {"w1": {}, "w2": {}}
     assert cl.held_for_verdict(["w1", "w2"], pending, finding("spec")) is True
     assert cl.held_for_verdict(["w1"], pending, finding("security")) is False
     assert cl.held_for_verdict(["w1", "w3"], pending, finding("spec")) is False      # w3 is not under review
     assert cl.held_for_verdict([], pending, finding("spec")) is False
-
-
-def notified(me, kind, zone="cli"):
-    sent = []
-    team = SimpleNamespace(m={}, manifest="/m/team.toml", c=lambda key, default=None: default,
-                           notify=lambda to, typ, text: sent.append((to, typ, text)))
-    a = SimpleNamespace(zone=zone, wo=["w1"], severity=2, kind=kind, where="a.py:1", what="x", belongs="")
-    cl.notify_finding(team, a, "feat#1", me)
-    return sent
-
-
-def test_kongs_security_finding_is_raised_to_the_orchestrator():
-    [(to, typ, text)] = notified("Kong", "security")
-    assert (to, typ) == ("orc", "REQUEST")
-    assert "Route to Coord-cli as a fix-forward work order" in text
-    assert "It holds nothing" in text
 
 
 if __name__ == "__main__":

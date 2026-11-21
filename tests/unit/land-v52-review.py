@@ -86,21 +86,16 @@ def started_rounds():
     ]
 
 
-def test_notify_owners_sends_perkins_no_feature_round_with_security_paths():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp)); team.cfg["security_paths"] = ["auth/*"]
-        with patch.object(cl, "out", return_value="auth/login.py\n"):
-            cl.notify_owners(team, started_rounds())
-        calls = [c.args[:2] for c in team.notify.call_args_list]
-        assert calls == [("Nagatha", "REQUEST")], f"unexpected notifications: {calls}"
-
-
-def test_notify_owners_sends_perkins_no_feature_round_without_security_paths():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        with patch.object(cl, "out", return_value="auth/login.py\n"):
-            cl.notify_owners(team, started_rounds())
-        assert [c.args[:2] for c in team.notify.call_args_list] == [("Nagatha", "REQUEST")]
+def test_notify_owners_sends_perkins_no_feature_round():
+    for paths in (["auth/*"], None):
+        with tempfile.TemporaryDirectory() as tmp:
+            team = make_team(Path(tmp))
+            if paths:
+                team.cfg["security_paths"] = paths
+            with patch.object(cl, "out", return_value="auth/login.py\n"):
+                cl.notify_owners(team, started_rounds())
+            calls = [c.args[:2] for c in team.notify.call_args_list]
+            assert calls == [("Nagatha", "REQUEST")], f"security_paths {paths}: unexpected notifications: {calls}"
 
 
 failed = 0

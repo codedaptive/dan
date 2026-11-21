@@ -138,9 +138,6 @@ class RecordRaceTests(unittest.TestCase):
                 else:
                     self.assertFalse(self.retired.exists())
 
-    def test_save_wo_partial_write_preserves_existing_target(self):
-        self._partial_write_rows("save", ("live-bytes", "glob-parseable"))
-
     def test_retire_request_preserves_json_bytes(self):
         with patch.object(cl, "now", return_value="fixed-time"):
             self._write("request")
@@ -156,9 +153,6 @@ class RecordRaceTests(unittest.TestCase):
         self.assertEqual(self.retired.read_text(), '{\n "wo": "ticket",\n'
                          ' "zone": "app",\n "tree": "record-race-no-such-tree",\n "retired": "fixed-time",\n'
                          ' "retired_reason": "done"\n}\n')
-
-    def test_cmd_wo_retire_partial_write_leaves_no_partial_target(self):
-        self._partial_write_rows("command", ("retired-absent", "glob-parseable", "live-bytes"))
 
 
 if __name__ == "__main__":

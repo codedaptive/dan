@@ -1,5 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
-"""Runner output is line-buffered before the runner begins work."""
+"""Runner output is line-buffered before the runner begins work. queue-run's is proven on a real child process by
+zone/tests/integration/test_land_v55_runner_stdout_live.py."""
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -15,7 +16,7 @@ class _Sentinel(Exception):
     pass
 
 
-@pytest.mark.parametrize("runner", ["queue", "recheck", "validate"])
+@pytest.mark.parametrize("runner", ["recheck", "validate"])
 def test_runner_line_buffers_before_work(runner):
     events = []
 

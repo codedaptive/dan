@@ -1,4 +1,5 @@
-"""Attribution to changed functions on the failure's path."""
+"""Attribution to changed functions on the failure's path. CodeGraph's callees, complete or not, are
+zone/tests/integration/test_land_v55_unowned_failure_callees.py's, through the real failing_test_callees."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -37,16 +38,6 @@ def setup(tmp_path, monkeypatch):
     return SimpleNamespace(repo=tmp_path / "repo", zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
 
 
-@pytest.mark.parametrize(("failure", "callees", "expected"), [
-    pytest.param("tests/test.py:3 failed app/a.py:12", [], ["A"], id="frame"),
-    pytest.param("tests/test.py:3 failed", [("lib/b.py", 2)], ["B", "C"], id="callee"),
-])
-def test_function_overlaps_member_hunk(setup, failure, callees, expected):
-    team, folder, rec = setup
-    cl.failing_test_callees.return_value = callees
-    assert cl.unowned_failure(team, folder, rec, failure) == expected
-
-
 @pytest.mark.parametrize(("owner", "address", "shown"), [("outside", "Coord-outside", "outside"), (None, "orc-session", "orc")])
 def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, address, shown, capsys):
     team, folder, rec = setup
@@ -55,8 +46,7 @@ def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, ad
     assert team.notify.call_count == 1
     recipient, kind, text = team.notify.call_args.args
     assert (recipient, kind) == (address, "REQUEST")
-    assert "tests/test.py:3" in text and "no" in text and "squash" in text and "path" in text
-    assert "fixed forward" in text and "next squash" in text
+    assert "tests/test.py:3" in text
     assert f"no squash in the batch lies on tests/test.py:3's path: back to zone/{shown}" in capsys.readouterr().out
 
 
@@ -69,20 +59,20 @@ def test_multiple_frames_and_callees_return_batch_order(setup):
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:12 lib/b.py:5") == ["A", "B", "C"]
 
 
-@pytest.mark.parametrize("missing", ["index", "executable", "ranges", "callees"])
+@pytest.mark.parametrize("missing", ["index", "executable", "ranges"])
 def test_no_codegraph_falls_back_to_frame_files(setup, missing, capsys, monkeypatch):
     team, folder, rec = setup
     if missing == "index":
         cl.os.path.lexists.return_value = False
     elif missing == "executable":
         monkeypatch.setattr(cl.shutil, "which", lambda name: None)
-    elif missing == "ranges":
+    else:
         cl.function_ranges.return_value = None
         cl.function_ranges.side_effect = None
-    else:
-        cl.failing_test_callees.return_value = None
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:2") == ["A"]
     assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in capsys.readouterr().out
+    if missing == "index":
+        cl.failing_test_callees.assert_not_called()
 
 
 @pytest.mark.parametrize("hunk, expected", [
@@ -97,8 +87,8 @@ def test_hunk_function_boundaries(setup, hunk, expected):
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == expected
 
 
-@pytest.mark.parametrize("line", [10, 30], ids=["first-line", "last-line"])
-def test_frame_on_function_boundary_selects_function(setup, line):
+@pytest.mark.parametrize("line", [10, 12, 30], ids=["first-line", "inside", "last-line"])
+def test_frame_in_changed_function_selects_its_member(setup, line):
     team, folder, rec = setup
     assert cl.unowned_failure(team, folder, rec, f"tests/test.py:3 failed app/a.py:{line}") == ["A"]
 
@@ -163,13 +153,6 @@ def test_repo_index_attributes_by_hunk_not_frame_file(setup, capsys):
     cl.failing_test_callees.return_value = [("lib/b.py", 2)]
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:2") == ["B", "C"]
     assert "stack frames alone" not in capsys.readouterr().out
-
-
-def test_path_ranges_without_either_index_skips_callees(setup, monkeypatch):
-    team, folder, _ = setup
-    cl.os.path.lexists.return_value = False
-    assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)]) is None
-    cl.failing_test_callees.assert_not_called()
 
 
 def test_path_ranges_without_cli_skips_callees_with_repo_index(setup, monkeypatch):

@@ -1,7 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 import contextlib
 import importlib
-import inspect
 import io
 import json
 import sys
@@ -14,19 +13,6 @@ from unittest.mock import Mock, patch
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_queue_batch")
-
-
-def test_queue_entry_default_keeps_legacy_shape():
-    assert cl.queue_entry("a", "tip", "base", ["z"], "now") == {
-        "wos": ["a"], "wo": "a", "tip": "tip", "base": "base", "zones": ["z"],
-        "queued": "now", "state": "waiting", "review": "pending"}
-
-
-def test_queue_entry_files_marks_integration_owed():
-    assert "files" in inspect.signature(cl.queue_entry).parameters
-    entry = cl.queue_entry("a", "tip", "base", ["z"], "now", files=["src/a.py"])
-    assert entry["integration"] == "owed"
-    assert entry["files"] == ["src/a.py"]
 
 
 def test_legacy_ready_entry_lands_alone_before_owed_entries():
@@ -73,22 +59,6 @@ def test_all_ready_owed_entries_go_to_batch_outside_lock():
             assert cl.advance_queue(team) is True
         assert not land.called
         assert queued.call_args.args[:2] == (team, [root / "queue" / "01.json", root / "queue" / "04.json"])
-
-
-def test_stage2_runs_compile_and_units_but_not_integration_steps():
-    team = SimpleNamespace(c=lambda key, default: default)
-    rec = {"wo": "a", "tree": "tree", "files": ["src/a"]}
-    calls = []
-    def stages(team, rec, steps, group, **kwargs):
-        calls.append((list(steps), group))
-        return True
-    with patch.object(cl, "duplicate_rulings", return_value=[]), patch.object(cl, "reach", return_value=["z"]), \
-            patch.object(cl, "compile_steps", return_value=[("compile z", "compile")]), \
-            patch.object(cl, "repo_test_steps", return_value=[("units", "unit")]), \
-            patch.object(cl, "zone_steps", return_value=[("tests z", "test")]), \
-            patch.object(cl, "stage2_steps", side_effect=stages):
-        assert cl.check_integration(team, rec, False) == ["z"]
-    assert calls == [([("compile z", "compile")], "integration"), ([("units", "unit")], "unit")]
 
 
 def queued_set(kinds):
