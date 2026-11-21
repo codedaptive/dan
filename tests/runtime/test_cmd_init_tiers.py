@@ -83,63 +83,42 @@ def args(dry=False, lanes=""):
     return SimpleNamespace(all_lanes=False, lanes=lanes, dry_run=dry)
 
 
-def test_v54_landing_avoids_tier_checkouts(setup_init):
+@pytest.mark.parametrize("mode", ["v54_landing", "nonlanding_factory", "v55", "v55_without_landing"],
+                         ids=["v54_landing", "nonlanding_factory", "v55", "v55_without_landing"])
+def test_cmd_init_tiers(setup_init, monkeypatch, mode):
     m, t, calls, paths = setup_init
+    if mode == "nonlanding_factory":
+        t.m = {}
+    if mode == "v55_without_landing":
+        t.m = {"land": {"v55": True}}
+    if mode.startswith("v55"):
+        plan = SimpleNamespace(base_checked=True, branch_line=Mock(), standing_worktree=lambda r: True)
+        monkeypatch.setattr(m, "v55_provision", lambda t: plan)
     m.cmd_init(t, args())
-    assert calls["ensure_worktree"].call_count == 0
-    assert [(c.args[2], c.args[3]) for c in calls["ensure_branch"].call_args_list] == [
-        ("integration", "main"), ("exchange", "integration")]
-
-
-def test_v54_landing_provisions_only_design(setup_init):
-    m, t, calls, paths = setup_init
-    m.cmd_init(t, args())
-    assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [paths["design"]]
-
-
-def test_v54_landing_root_links_only_beside_base(setup_init):
-    m, t, calls, _ = setup_init
-    m.cmd_init(t, args())
-    assert [c.args[0] for c in calls["link"].call_args_list] == [Path("/fake/base/shared")]
-    assert calls["mkdir"].call_args_list == [
-        ((Path("/fake/home/roles"),), {"parents": True, "exist_ok": True}),
-        ((Path("/fake/home/launch"),), {"parents": True, "exist_ok": True}),
-        ((Path("/fake/base"),), {"parents": True, "exist_ok": True}),
-    ]
-
-
-def test_nonlanding_factory_keeps_tier_checkouts_provisions_and_links(setup_init):
-    m, t, calls, paths = setup_init
-    t.m = {}
-    m.cmd_init(t, args())
-    assert [(c.args[2], c.kwargs["branch"]) for c in calls["ensure_worktree"].call_args_list] == [
-        (paths["integration"], "integration"), (paths["exchange"], "exchange")]
-    assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [
-        paths["design"], paths["integration"], paths["exchange"]]
-    assert set(c.args[0] for c in calls["link"].call_args_list) == {
-        Path("/fake/base/shared"), Path("/fake/integration/shared"), Path("/fake/exchange/shared")}
-
-
-def test_v55_keeps_design_only_and_no_tier_checkout(setup_init, monkeypatch):
-    m, t, calls, paths = setup_init
-    plan = SimpleNamespace(base_checked=True, branch_line=Mock(), standing_worktree=lambda r: True)
-    monkeypatch.setattr(m, "v55_provision", lambda t: plan)
-    m.cmd_init(t, args())
-    assert calls["ensure_worktree"].call_count == 0
-    assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [paths["design"]]
-    assert [c.args[0] for c in calls["link"].call_args_list] == [Path("/fake/base/shared")]
-
-
-def test_v55_without_landing_enabled_keeps_design_only(setup_init, monkeypatch):
-    m, t, calls, paths = setup_init
-    t.m = {"land": {"v55": True}}
-    plan = SimpleNamespace(base_checked=True, branch_line=Mock(), standing_worktree=lambda r: True)
-    monkeypatch.setattr(m, "v55_provision", lambda t: plan)
-    m.cmd_init(t, args())
-    assert all(c.args[2] not in (paths["integration"], paths["exchange"])
-               for c in calls["ensure_worktree"].call_args_list)
-    assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [paths["design"]]
-    assert [c.args[0] for c in calls["link"].call_args_list] == [Path("/fake/base/shared")]
+    if mode == "v54_landing":
+        assert calls["ensure_worktree"].call_count == 0
+        assert [(c.args[2], c.args[3]) for c in calls["ensure_branch"].call_args_list] == [
+            ("integration", "main"), ("exchange", "integration")]
+        assert calls["mkdir"].call_args_list == [
+            ((Path("/fake/home/roles"),), {"parents": True, "exist_ok": True}),
+            ((Path("/fake/home/launch"),), {"parents": True, "exist_ok": True}),
+            ((Path("/fake/base"),), {"parents": True, "exist_ok": True}),
+        ]
+    if mode == "nonlanding_factory":
+        assert [(c.args[2], c.kwargs["branch"]) for c in calls["ensure_worktree"].call_args_list] == [
+            (paths["integration"], "integration"), (paths["exchange"], "exchange")]
+        assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [
+            paths["design"], paths["integration"], paths["exchange"]]
+        assert set(c.args[0] for c in calls["link"].call_args_list) == {
+            Path("/fake/base/shared"), Path("/fake/integration/shared"), Path("/fake/exchange/shared")}
+    else:
+        assert [c.args[1] for c in calls["provision_claude"].call_args_list] == [paths["design"]]
+        assert [c.args[0] for c in calls["link"].call_args_list] == [Path("/fake/base/shared")]
+    if mode == "v55":
+        assert calls["ensure_worktree"].call_count == 0
+    if mode == "v55_without_landing":
+        assert all(c.args[2] not in (paths["integration"], paths["exchange"])
+                   for c in calls["ensure_worktree"].call_args_list)
 
 
 @pytest.mark.parametrize("landing", [False, True], ids=["factory", "landing"])

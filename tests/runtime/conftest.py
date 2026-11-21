@@ -1,5 +1,5 @@
-"""The CODETEAM_RIT_SELECTOR hook (collect only the tests it picks, picks.py's rule) and the fixtures that
-load a bin/land_v55/session module with a fake host."""
+"""The CODETEAM_RIT_SELECTOR hook and shared runtime module loaders."""
+import importlib.machinery
 import importlib.util
 import os
 from pathlib import Path
@@ -28,6 +28,27 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     items[:] = [item for item, kept in zip(items, keep) if kept]
     config.get_terminal_writer().line(
         f"CODETEAM_RIT_SELECTOR={selector}: {len(items)} selected, {len(dropped)} deselected")
+
+
+@pytest.fixture(scope="module")
+def runtime_codeteam():
+    environment = os.environ.copy()
+    dont_write_bytecode = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
+            os.environ.pop("SSH_AUTH_SOCK")
+        for name in ("CT_COMPACT_HOURS", "CT_EXIT_HOURS", "CT_SWAP_IDLE_MIN", "CT_API_RESUME_PER_RUN"):
+            os.environ.pop(name, None)
+        loader = importlib.machinery.SourceFileLoader("codeteam", str(ROOT / "bin" / "codeteam"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = dont_write_bytecode
+        os.environ.clear()
+        os.environ.update(environment)
 
 
 @pytest.fixture

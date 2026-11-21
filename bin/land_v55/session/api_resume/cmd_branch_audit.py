@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
+
+
+def cmd_branch_audit(t: Team, args):
+    """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
+    GitHub mirrors the machine (under [land] v55 as refs/backup/<branch>, see branch_leftovers),
+    and when work is idle the only branches are stable/1.0.x, develop/1.1.x, exchange,
+    integration, one lane/<lane> per lane (and, under [land] v55, one zone/<zone> per lane
+    plus zone/orc), the pins other teams check out (pin/*), and work in progress. Work in
+    progress here means a branch that a worktree has checked out, or a name matching the
+    manifest's `branch_allow` globs.
+    Lists, never deletes; exits 1 when there is anything to clean up. Under [land] v55 it also lists the
+    backups that are behind their local branch (the next push catches them up); those alone do not make it exit 1."""
+    extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind = host.branch_leftovers(t, host.load_team(t))
+    print(f"branches: {nlocal} here, {nremote} on GitHub; allowed by the rule: {nallowed} here")
+    for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
+                         ("allowed but GitHub differs (or lacks it)", unmirrored),
+                         ("backup behind, next push due", backup_behind)):
+        if items:
+            print(f"{title}: {len(items)}")
+            for b in items[:60]:
+                print(f"  {b}")
+            if len(items) > 60:
+                print(f"  ... and {len(items) - 60} more")
+    if extra_local or extra_remote or unmirrored:
+        return 1
+    print("clean: only the allowed branches; GitHub's backups catch up at the next push" if backup_behind
+          else "clean: only the allowed branches, and GitHub matches")
+    return 0

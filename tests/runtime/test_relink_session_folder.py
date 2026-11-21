@@ -1,42 +1,7 @@
-import importlib.machinery
-import importlib.util
-import os
-import sys
-from pathlib import Path
-
-import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 
-
-@pytest.fixture(scope="module")
-def codeteam():
-    environment = os.environ.copy()
-    dont_write_bytecode = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
-            os.environ.pop("SSH_AUTH_SOCK")
-        for name in (
-            "CT_COMPACT_HOURS",
-            "CT_EXIT_HOURS",
-            "CT_SWAP_IDLE_MIN",
-            "CT_API_RESUME_PER_RUN",
-        ):
-            os.environ.pop(name, None)
-        loader = importlib.machinery.SourceFileLoader("codeteam", str(ROOT / "bin" / "codeteam"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = dont_write_bytecode
-        os.environ.clear()
-        os.environ.update(environment)
-
-
-def test_relink_creates_session_folder_but_skips_other_missing_folders(codeteam, monkeypatch, tmp_path):
+def test_relink_creates_session_folder_but_skips_other_missing_folders(runtime_codeteam, monkeypatch, tmp_path):
     class FakeTeam:
         assistants = ("Nagatha", "OwnHome", "External")
 
@@ -70,13 +35,13 @@ def test_relink_creates_session_folder_but_skips_other_missing_folders(codeteam,
         calls.append((folder, memory, quiet))
         return True
 
-    monkeypatch.setattr(codeteam, "provision_claude", provision)
-    monkeypatch.setattr(codeteam, "foreign_claude", lambda path: False)
-    monkeypatch.setattr(codeteam, "lane_cwd", lambda team, name, lane: tmp_path / "lanes" / name)
-    monkeypatch.setattr(codeteam, "say_line", lambda line: None)
+    monkeypatch.setattr(runtime_codeteam, "provision_claude", provision)
+    monkeypatch.setattr(runtime_codeteam, "foreign_claude", lambda path: False)
+    monkeypatch.setattr(runtime_codeteam, "lane_cwd", lambda team, name, lane: tmp_path / "lanes" / name)
+    monkeypatch.setattr(runtime_codeteam, "say_line", lambda line: None)
     (tmp_path / "integration" / "External").mkdir(parents=True)
 
-    codeteam.relink_claude(FakeTeam(), {"lanes": {"cli": {}}})
+    runtime_codeteam.relink_claude(FakeTeam(), {"lanes": {"cli": {}}})
 
     assert (tmp_path / "integration" / "Nagatha").is_dir()
     assert calls == [(tmp_path / "integration" / "Nagatha", tmp_path / "integration" / "agent-memory", True)]

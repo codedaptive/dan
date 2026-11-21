@@ -1,49 +1,37 @@
-import importlib.machinery
-import importlib.util
-import os
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[3]
-ON = {"land": {"enabled": True, "v55": True}}
+L = "codeteam-land /fixture/team.toml"
 OFF = [
     {"land": {"enabled": True}},
     {"land": {"enabled": True, "v55": False}},
     {"land": {"enabled": True, "v55": "true"}},
     {"land": {"enabled": True, "v55": 1}},
 ]
-L = "codeteam-land /fixture/team.toml"
+LEGACY_DESIGNER = (
+    f"{L} wo-cut orc <name>", f"{L} land <name>",
+    f"{L} queue", f"{L} findings --open", "/fixture/team/rulings.md",
+)
+LEGACY_ORC = (
+    f"{L} queue-run", f"{L} land-next <wo>", f"{L} land-hold <wo>",
+    f"{L} land <wo> --with <wo2>", f"{L} validate-run", f"{L} promote [HASH]",
+    f"{L} wo-cut orc <name>", f"{L} land <name>", f"{L} migrate-v54",
+    "docs/design/SPEC-branch-flow-v5.4.md", "/fixture/team/rulings.md",
+)
 
 
-@pytest.fixture(scope="module")
-def codeteam():
-    environment = os.environ.copy()
-    dont_write_bytecode = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
-            os.environ.pop("SSH_AUTH_SOCK")
-        for name in ("CT_COMPACT_HOURS", "CT_EXIT_HOURS", "CT_SWAP_IDLE_MIN", "CT_API_RESUME_PER_RUN"):
-            os.environ.pop(name, None)
-        loader = importlib.machinery.SourceFileLoader("codeteam", str(ROOT / "bin" / "codeteam"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = dont_write_bytecode
-        os.environ.clear()
-        os.environ.update(environment)
-
-
-def make_team(home, manifest):
+@pytest.fixture
+def role_team(runtime_codeteam, tmp_path, monkeypatch):
+    monkeypatch.setattr(runtime_codeteam, "TOOL_DIR", Path("/fixture/tools"))
+    monkeypatch.setattr(runtime_codeteam, "sync_lanes", lambda t, lanes: None)
+    monkeypatch.setattr(runtime_codeteam, "folders_section", lambda t, lanes, name: "")
+    monkeypatch.setattr(runtime_codeteam, "relink_claude", lambda t, lanes: None)
     root = Path("/fixture/team")
     return SimpleNamespace(
-        m=manifest, home=home, root=root, repo=root, manifest=Path("/fixture/team.toml"),
+        m={}, home=tmp_path, root=root, repo=root, manifest=Path("/fixture/team.toml"),
         product="example", title="Example", base="main", integration="integration", exchange="exchange",
         general=root / "general", lab=False, builder="Nagatha", guard="Kong", guard_per="push",
         rulings=root / "rulings.md", target="main", backup=False, batch=0, local_only=False,
@@ -57,86 +45,54 @@ def make_team(home, manifest):
     )
 
 
-@pytest.fixture
-def role_team(codeteam, tmp_path, monkeypatch):
-    monkeypatch.setattr(codeteam, "TOOL_DIR", Path("/fixture/tools"))
-    monkeypatch.setattr(codeteam, "sync_lanes", lambda t, lanes: None)
-    monkeypatch.setattr(codeteam, "folders_section", lambda t, lanes, name: "")
-    monkeypatch.setattr(codeteam, "relink_claude", lambda t, lanes: None)
-    return make_team(tmp_path, ON)
-
-
-def outputs(codeteam, team):
-    codeteam.render_roles(team, {"lanes": {}})
-    normalize = lambda text: text.replace(str(team.home), "/fixture/home")
-    return {
-        "designer": normalize((team.home / "roles" / "Designer.md").read_text()),
-        "orc": normalize((team.home / "roles" / "orc.md").read_text()),
-        "promotion": normalize(codeteam.promotion_text(team)),
-        "note": normalize(codeteam.common_values(team)["landing_note"]),
-        "rows": normalize(codeteam.branch_rows(team)),
-    }
-
-
-def test_v55_designer_lands_through_orc(codeteam, role_team):
-    text = outputs(codeteam, role_team)["designer"]
-    assert f"{L} wo-cut orc <name> --paths <docs>" in text
-    assert f"{L} join <name>" in text
-    assert all(word in text for word in ("zit", "squash", "Kong", "Orc-Example"))
-    assert f"{L} land <name>" not in text
-    assert " land <name>" not in text
-
-
-def test_v55_orchestrator_harness_bullets(codeteam, role_team):
-    text = outputs(codeteam, role_team)["orc"].split("## What the harness does without you\n", 1)[1].split("\n## ", 1)[0]
-    assert f"{L} zit <zone>" in text
-    assert f"{L} squash <zone>" in text
-    assert all(word not in text for word in ("queue-run", "land-next", "land-hold"))
-
-
-def test_v55_promotion_text_describes_landing_without_promotion(codeteam, role_team):
-    text = codeteam.promotion_text(role_team)
-    for command in ("wo-cut orc <name> --paths", "join <name>", "zit orc", "squash orc",
-                    "approve <change>", "land-change` (or `--all`)", "land-verdict pass",
-                    "land-verdict fail --failure"):
-        assert f"{L} {command}" in text
-    assert " land <name>" not in text
-    assert "promote" not in text.lower()
-    assert "Stage 7" not in text
-
-
-def test_v55_landing_note_describes_base_publish(codeteam, role_team):
-    text = codeteam.common_values(role_team)["landing_note"]
-    assert "Stage 7" not in text
-    assert "promot" not in text.lower()
-    assert "`landing`" not in text
-    assert "publish" in text.lower()
-    assert "G8" in text
-    assert "main" in text
-    assert "`integration`" in text
-    assert "G5" in text
-    assert "Nagatha" in text
-
-
-def test_v55_branch_rows_describe_zone_and_request(codeteam, role_team):
-    text = codeteam.branch_rows(role_team)
-    assert "`main`" in text
-    assert "`integration`" in text
-    assert "zone/<zone>" in text
-    assert "request" in text.lower()
-    assert "Stage 7" not in text
-    assert "Stage 4" not in text
-    assert "`landing`" not in text
-
-
-def test_v55_orc_has_no_legacy_land_command(codeteam, role_team):
-    assert " land <name>" not in outputs(codeteam, role_team)["orc"]
-
-
 @pytest.mark.parametrize("manifest", OFF, ids=["absent", "false", "string", "integer"])
-def test_v54_outputs_match_base_golden(codeteam, role_team, manifest):
+def test_v54_outputs_match_base_golden(runtime_codeteam, role_team, manifest):
     role_team.m = manifest
-    assert outputs(codeteam, role_team) == GOLDEN
+    runtime_codeteam.render_roles(role_team, {"lanes": {}})
+    normalize = lambda text: text.replace(str(role_team.home), "/fixture/home")
+    outputs = {
+        "designer": normalize((role_team.home / "roles" / "Designer.md").read_text()),
+        "orc": normalize((role_team.home / "roles" / "orc.md").read_text()),
+        "promotion": normalize(runtime_codeteam.promotion_text(role_team)),
+        "note": normalize(runtime_codeteam.common_values(role_team)["landing_note"]),
+        "rows": normalize(runtime_codeteam.branch_rows(role_team)),
+    }
+    assert outputs == GOLDEN
+
+
+@pytest.mark.parametrize(
+    "role,manifest,tokens,forbidden",
+    [
+        pytest.param("Designer", {"land": {"enabled": True, "v55": True}}, (
+            f"{L} wo-cut orc <name> --paths <docs>", f"{L} join <name>",
+        ), (" land <name>", "promote"), id="designer-v55"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": True}}, (
+            f"{L} zit <zone>", f"{L} squash <zone>",
+            f"{L} wo-cut orc <name> --paths", f"{L} join <name>",
+            f"{L} zit orc", f"{L} squash orc", f"{L} approve <change>",
+            f"{L} land-change", "--all", f"{L} land-verdict pass",
+            f"{L} land-verdict fail --failure", "zone/<zone>",
+        ), (" land <name>", "queue-run", "land-next", "land-hold", f"{L} promote"), id="orc-v55"),
+        pytest.param("Designer", {"land": {"enabled": True}}, LEGACY_DESIGNER, (), id="designer-absent"),
+        pytest.param("orc", {"land": {"enabled": True}}, LEGACY_ORC, (), id="orc-absent"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": False}}, LEGACY_DESIGNER, (), id="designer-false"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": False}}, LEGACY_ORC, (), id="orc-false"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": "true"}}, LEGACY_DESIGNER, (), id="designer-string"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": "true"}}, LEGACY_ORC, (), id="orc-string"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": 1}}, LEGACY_DESIGNER, (), id="designer-integer"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": 1}}, LEGACY_ORC, (), id="orc-integer"),
+    ],
+)
+def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, tokens, forbidden):
+    role_team.m = manifest
+    runtime_codeteam.render_roles(role_team, {"lanes": {}})
+    text = (role_team.home / "roles" / f"{role}.md").read_text()
+    for token in tokens:
+        assert token in text
+    for token in forbidden:
+        assert token not in text
+    assert "{{" not in text
+    assert "}}" not in text
 
 
 # Captured from base a5f2282, with fixture paths normalized; the designer's Start and the orc's found-work

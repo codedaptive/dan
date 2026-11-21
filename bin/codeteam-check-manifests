@@ -14,34 +14,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-def load(name, path):
-    ld = importlib.machinery.SourceFileLoader(name, str(path))
-    sp = importlib.util.spec_from_loader(name, ld)
-    m = importlib.util.module_from_spec(sp)
-    sys.modules[name] = m
-    ld.exec_module(m)
-    return m
-
-
-def main(argv):
-    teams = Path(argv[0]) if argv else HERE.parent / "teams"
-    ct, cl = load("ct_check", HERE / "codeteam"), load("cl_check", HERE / "codeteam-land")
-    bad = []
-    for m in sorted(teams.glob("*.toml")):
-        for what, read in (("TOML", lambda: tomllib.loads(m.read_text())), ("codeteam", lambda: ct.Team(str(m))),
-                           ("codeteam-land", lambda: cl.Team(str(m), create=False))):
-            try:
-                read()
-            except SystemExit as e:
-                bad.append(f"{m.name} ({what}): {e}")
-                break
-            except Exception as e:
-                bad.append(f"{m.name} ({what}): {type(e).__name__}: {e}")
-                break
-    for line in bad:
-        print(f"FAIL {line}")
-    print(f"manifests: {len(list(teams.glob('*.toml'))) - len(bad)} load, {len(bad)} do not")
-    return 1 if bad else 0
+# The functions, one per file in land_v55/session/check_manifests/, bound here by land_v55/session/_tool_load.py;
+# main stays a global here, which the tests load this file to call. Path(__file__).resolve(): the tool is run through symlinks and
+# from PATH.
+_SESSION = HERE / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "check_manifests", "check_manifests", ("load", "main"))
 
 
 if __name__ == "__main__":

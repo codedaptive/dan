@@ -31,103 +31,38 @@ def lines():
 
 
 LOCAL = {"feature/topic": "local-sha", "main": "local-sha", "release": "local-sha", "pin/tool": "local-sha"}
-
-
-@pytest.fixture
-def team():
-    return SimpleNamespace(base="main", m={"branch_keep": ["release"]})
-
-
-def test_v55_mirror_lists_orphan_backups(module, team, lines):
-    _, extra, _ = module.v55_mirror(team, {}, {}, [], lines)
-    assert extra == ["refs/backup/feature/topic", "refs/backup/pin/tool"]
-    assert lines.calls == [("ls-remote", "origin", "refs/backup/*")]
-
-
-def test_v55_mirror_omits_local_backups(module, team, lines):
-    _, extra, _ = module.v55_mirror(team, {}, LOCAL, [], lines)
-    assert extra == []
-
-
-def test_v55_mirror_omits_backups_of_heads_names(module, team, lines):
-    _, extra, _ = module.v55_mirror(team, {}, {"feature/topic": "local"}, ["pin/*"], lines)
-    assert extra == []
-
-
-def test_v55_mirror_sorts_orphans_with_heads_leftovers(module, team, lines):
-    _, extra, _ = module.v55_mirror(team, {"zeta": "z", "alpha": "a"}, {}, [], lines)
-    assert extra == ["alpha", "refs/backup/feature/topic", "refs/backup/pin/tool", "zeta"]
-
-
-def test_v55_mirror_uses_backup_for_ordinary_branch(module, team, lines):
-    mirror, _, _ = module.v55_mirror(team, {"feature/topic": "heads-sha"}, LOCAL, [], lines)
-    assert mirror("feature/topic") == "backup-sha"
-
-
-def test_v55_mirror_heads_only_branch_is_missing_and_extra(module, team, lines):
-    mirror, extra, _ = module.v55_mirror(team, {"orphan": "heads-sha"}, LOCAL, [], lines)
-    assert mirror("orphan") is None
-    assert extra == ["orphan"]
+HEADS = {"main": "base-sha", "release": "keep-sha", "pin/tool": "allow-sha"}
+REMOTE = ("ls-remote", "origin", "refs/backup/*")
+MERGE = ("merge-base", "backup-sha", "local-sha")
 
 
 @pytest.mark.parametrize(
-    ("branch", "sha"),
-    [("main", "base-sha"), ("release", "keep-sha"), ("pin/tool", "allow-sha")],
+    "heads,local,allow,keep,branch,mirror_expected,extra_expected,behind_sha,merge_answer,behind_expected,calls_expected",
+    [
+        pytest.param({}, {}, [], ["release"], None, None, ["refs/backup/feature/topic", "refs/backup/pin/tool"], None, [], None, [REMOTE], id="lists_orphan_backups"),
+        pytest.param({}, LOCAL, [], ["release"], None, None, [], None, [], None, None, id="omits_local_backups"),
+        pytest.param({}, {"feature/topic": "local"}, ["pin/*"], ["release"], None, None, [], None, [], None, None, id="omits_backups_of_heads_names"),
+        pytest.param({"zeta": "z", "alpha": "a"}, {}, [], ["release"], None, None, ["alpha", "refs/backup/feature/topic", "refs/backup/pin/tool", "zeta"], None, [], None, None, id="sorts_orphans_with_heads_leftovers"),
+        pytest.param({"feature/topic": "heads-sha"}, LOCAL, [], ["release"], "feature/topic", "backup-sha", None, None, [], None, None, id="uses_backup_for_ordinary_branch"),
+        pytest.param({"orphan": "heads-sha"}, LOCAL, [], ["release"], "orphan", None, ["orphan"], None, [], None, None, id="heads_only_branch_is_missing_and_extra"),
+        *[pytest.param(HEADS, LOCAL, ["pin/*"], ["release"], b, sha, [], None, [], None, None, id=f"heads_names_use_heads-{b}") for b, sha in HEADS.items()],
+        pytest.param({"release": "heads-sha"}, LOCAL, [], None, "release", "wrong-keep", ["release"], None, [], None, None, id="missing_keep_defaults_empty"),
+        *[pytest.param({}, LOCAL, [], ["release"], "feature/topic", None, None, "local-sha", answer, expected, [REMOTE, MERGE], id=f"behind_merge_base-{name}") for name, answer, expected in [("ancestor", ["backup-sha"], True), ("not-ancestor", ["other-sha"], False), ("object-not-local", [], False)]],
+        pytest.param({}, LOCAL, [], ["release"], "feature/topic", None, None, "backup-sha", [], False, [REMOTE], id="behind_equal_skips_merge_base"),
+        pytest.param({}, LOCAL, [], ["release"], "missing", None, None, "local-sha", [], False, [REMOTE], id="behind_missing_backup_skips_merge_base"),
+        *[pytest.param(HEADS, LOCAL, ["pin/*"], ["release"], b, sha, None, "local-sha", ["backup-sha"], False, [REMOTE], id=f"behind_heads_names-{b}") for b, sha in HEADS.items()],
+    ],
 )
-def test_v55_mirror_heads_names_use_heads_and_are_not_extra(module, team, lines, branch, sha):
-    mirror, extra, _ = module.v55_mirror(
-        team, {"main": "base-sha", "release": "keep-sha", "pin/tool": "allow-sha"},
-        LOCAL, ["pin/*"], lines,
-    )
-    assert mirror(branch) == sha
-    assert extra == []
-
-
-def test_v55_mirror_missing_keep_defaults_empty(module, lines):
-    team = SimpleNamespace(base="main", m={})
-    mirror, extra, _ = module.v55_mirror(team, {"release": "heads-sha"}, LOCAL, [], lines)
-    assert mirror("release") == "wrong-keep"
-    assert extra == ["release"]
-
-
-@pytest.mark.parametrize(
-    ("answer", "expected"),
-    [(["backup-sha"], True), (["other-sha"], False), ([], False)],
-    ids=["ancestor", "not-ancestor", "object-not-local"],
-)
-def test_v55_behind_merge_base_result(module, team, lines, answer, expected):
-    lines.merge_base = answer
-    _, _, behind = module.v55_mirror(team, {}, LOCAL, [], lines)
-    assert behind("feature/topic", "local-sha") is expected
-    assert lines.calls == [
-        ("ls-remote", "origin", "refs/backup/*"),
-        ("merge-base", "backup-sha", "local-sha"),
-    ]
-
-
-def test_v55_behind_equal_skips_merge_base(module, team, lines):
-    _, _, behind = module.v55_mirror(team, {}, LOCAL, [], lines)
-    assert behind("feature/topic", "backup-sha") is False
-    assert lines.calls == [("ls-remote", "origin", "refs/backup/*")]
-
-
-def test_v55_behind_missing_backup_skips_merge_base(module, team, lines):
-    _, _, behind = module.v55_mirror(team, {}, LOCAL, [], lines)
-    assert behind("missing", "local-sha") is False
-    assert lines.calls == [("ls-remote", "origin", "refs/backup/*")]
-
-
-@pytest.mark.parametrize(
-    ("branch", "sha"),
-    [("main", "base-sha"), ("release", "keep-sha"), ("pin/tool", "allow-sha")],
-    ids=["base", "keep", "allow"],
-)
-def test_v55_behind_heads_names_skip_merge_base(module, team, lines, branch, sha):
-    lines.merge_base = ["backup-sha"]
-    mirror, _, behind = module.v55_mirror(
-        team, {"main": "base-sha", "release": "keep-sha", "pin/tool": "allow-sha"},
-        LOCAL, ["pin/*"], lines,
-    )
-    assert mirror(branch) == sha
-    assert behind(branch, "local-sha") is False
-    assert lines.calls == [("ls-remote", "origin", "refs/backup/*")]
+def test_v55_mirror(module, lines, heads, local, allow, keep, branch, mirror_expected, extra_expected,
+                    behind_sha, merge_answer, behind_expected, calls_expected):
+    team = SimpleNamespace(base="main", m={} if keep is None else {"branch_keep": keep})
+    lines.merge_base = merge_answer
+    mirror, extra, behind = module.v55_mirror(team, heads, local, allow, lines)
+    if branch is not None and (behind_sha is None or mirror_expected is not None):
+        assert mirror(branch) == mirror_expected
+    if extra_expected is not None:
+        assert extra == extra_expected
+    if behind_sha is not None:
+        assert behind(branch, behind_sha) is behind_expected
+    if calls_expected is not None:
+        assert lines.calls == calls_expected
