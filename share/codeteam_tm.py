@@ -18,13 +18,11 @@ team's ~230 folders would take 42 min; CoreServices' CSBackupSetItemExcluded wro
 (com.apple.metadata:com_apple_backup_excludeItem, "com.apple.backupd") on two folders in 67 ms, and `tmutil isexcluded`
 reports them excluded. So the API marks, and tmutil is the fallback where the API cannot be loaded.
 """
-# Its public names share one file because bin/codeteam-land imports it and restarts from its modules' import lines
-# (program_modules, D558), and tests/integration/tm-exclusions.py loads this file by path, so split pieces would need
-# by-path loads that restart cannot see.
 from __future__ import annotations
 
 import ctypes
 import ctypes.util
+import importlib.util
 import os
 import platform
 import subprocess
@@ -42,107 +40,18 @@ LAND_TREES = ("itest", "landing-tree", "validate")
 BATCH = 400          # paths per tmutil call, well inside the argument limit
 
 
-def build_dirs(tree: Path) -> list[Path]:
-    """The build output folders that exist in a work tree: ROOT_DIRS at its root, and .build, target and node_modules
-    beside each Package.swift, Cargo.toml and package.json git tracks there."""
-    tree = Path(tree)
-    found = {tree / d for d in ROOT_DIRS}
-    try:
-        r = subprocess.run(["git", "-C", str(tree), "ls-files", "-z", "--", *(f":(glob)**/{m}" for m in BESIDE)],
-                           capture_output=True, text=True, timeout=60)
-        names = r.stdout.split("\0") if r.returncode == 0 else []
-    except (OSError, subprocess.SubprocessError):
-        names = []
-    for name in filter(None, names):
-        p = Path(name)
-        found.add(tree / p.parent / BESIDE[p.name])
-    return sorted(p for p in found if p.is_dir() and not p.is_symlink())
-
-
-_API = None
-
-
-def _api():
-    """CoreFoundation and CoreServices through ctypes, loaded once; None where they cannot be loaded."""
-    global _API
-    if _API is None:
-        try:
-            cf = ctypes.CDLL(ctypes.util.find_library("CoreFoundation"))
-            cs = ctypes.CDLL(ctypes.util.find_library("CoreServices"))
-            cf.CFURLCreateFromFileSystemRepresentation.restype = ctypes.c_void_p
-            cf.CFURLCreateFromFileSystemRepresentation.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long,
-                                                                   ctypes.c_bool]
-            cf.CFRelease.argtypes = [ctypes.c_void_p]
-            cs.CSBackupSetItemExcluded.restype = ctypes.c_int32
-            cs.CSBackupSetItemExcluded.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_bool]
-            _API = (cf, cs)
-        except (OSError, AttributeError, TypeError):
-            _API = False
-    return _API or None
-
-
-def mark(paths: list[str]) -> list[str]:
-    """Give each folder a sticky Time Machine exclusion; returns the ones that could not be marked through the API."""
-    api = _api()
-    if api is None:
-        return paths
-    cf, cs = api
-    left = []
-    for p in paths:
-        b = os.fsencode(p)
-        url = cf.CFURLCreateFromFileSystemRepresentation(None, b, len(b), True)
-        if not url:
-            left.append(p)
-            continue
-        try:
-            if cs.CSBackupSetItemExcluded(url, True, False) != 0:
-                left.append(p)
-        finally:
-            cf.CFRelease(url)
-    return left
-
-
-def exclude(paths: Iterable[Path]) -> int:
-    """Mark each folder (sticky; `mark`, then `tmutil addexclusion` for any the API refused, a batch per call); returns
-    how many were given. Best effort: Time Machine's answer never stops the caller. Nothing to do on other systems."""
-    paths = [str(p) for p in paths]
-    if not paths or platform.system() != "Darwin":
-        return 0
-    left = mark(paths)
-    for i in range(0, len(left), BATCH):
-        try:
-            subprocess.run(["tmutil", "addexclusion", *left[i:i + BATCH]], capture_output=True, timeout=120)
-        except (OSError, subprocess.SubprocessError):
-            return len(paths) - len(left) + i
-    return len(paths)
-
-
-def team_paths(root: Path, repo: Path) -> list[Path]:
-    """What a team keeps out of Time Machine: its land trees whole, and the build output of every other worktree of
-    the repo under its root (work order, lane and lead trees). A worktree outside the root is another team's."""
-    root = Path(root).resolve()
-    land = root / "land"
-    paths = [land / d for d in LAND_TREES if (land / d).is_dir()]
-    try:
-        r = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"], capture_output=True, text=True,
-                           timeout=60)
-        lines = r.stdout.splitlines() if r.returncode == 0 else []
-    except (OSError, subprocess.SubprocessError):
-        lines = []
-    for line in lines:
-        if not line.startswith("worktree "):
-            continue
-        tree = Path(line[len("worktree "):])
-        try:
-            rp = tree.resolve()
-        except OSError:
-            continue
-        if not str(rp).startswith(str(root) + "/") or str(rp).startswith(str(land) + "/") or not rp.is_dir():
-            continue
-        paths.extend(build_dirs(tree))
-    return paths
-
-
-def exclude_team(root: Path, repo: Path) -> int:
-    """Mark every land tree and every work tree's build output of the team at root; returns how many were given."""
-    return exclude(team_paths(root, repo))
+# The functions live in sibling files, one symbol each, loaded by path so this file still loads by path with share off
+# sys.path (tests/integration/tm-exclusions.py loads it so and replaces platform and mark on it). Each piece reads this
+# module's names through `host`, a live view of this namespace, so a replacement reaches the moved code. _API, the
+# API cache, lives in its piece beside _api, the one function that writes it; the _API bound here is its value at
+# load, None. Listed in load order; the loader's own
+# names are deleted afterwards, so they are not taken for codeteam_tm's own.
+_here = Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host", _here / "codeteam_jj_load_with_host.py")
+_loader = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_loader)
+for _stem, _names in (("build_dirs", "build_dirs"), ("api", "_API _api"), ("mark", "mark"), ("exclude", "exclude"),
+                      ("team_paths", "team_paths"), ("exclude_team", "exclude_team")):
+    _piece = _loader.codeteam_jj_load_with_host(_here / f"codeteam_tm_{_stem}.py", globals())
+    globals().update({_name: getattr(_piece, _name) for _name in _names.split()})
+del importlib, _here, _spec, _loader, _stem, _names, _piece

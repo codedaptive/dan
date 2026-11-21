@@ -1,7 +1,8 @@
 """Shared, bounded launchd bootout waits and bootstrap retries."""
-# Its public names share one file because bin/codeteam-land's restart_targets names this file by path for the loops.
 
 from dataclasses import dataclass
+import importlib.util
+from pathlib import Path
 import subprocess
 import time
 
@@ -13,58 +14,17 @@ POLL_S = 0.2
 RETRY_S = 2.0
 
 
-@dataclass(frozen=True)
-class ReinstallResult:
-    installed: bool
-    reason: str | None = None
-
-
-def _launchctl(argv, run, timeout):
-    if timeout is None:
-        return run(argv, capture_output=True, text=True)
-    return run(argv, capture_output=True, text=True, timeout=timeout)
-
-
-def wait_for_bootout(target: str, *, run=None, sleep=None, polls: int = POLLS,
-                     poll_s: float = POLL_S, timeout: float | None = None) -> bool:
-    """Treat a non-zero print as unloaded; sleep only between prints."""
-    run = run or subprocess.run
-    sleep = sleep or time.sleep
-    for attempt in range(polls):
-        if _launchctl(["launchctl", "print", target], run, timeout).returncode:
-            return True
-        if attempt < polls - 1:
-            sleep(poll_s)
-    return False
-
-
-def bootstrap(domain: str, plist, *, run=None, sleep=None, retry_s: float = RETRY_S,
-              timeout: float | None = None) -> str | None:
-    """Return None on success, or the second failure's stripped stderr."""
-    run = run or subprocess.run
-    sleep = sleep or time.sleep
-    result = _launchctl(["launchctl", "bootstrap", domain, str(plist)], run, timeout)
-    if result.returncode == 0:
-        return None
-    sleep(retry_s)
-    result = _launchctl(["launchctl", "bootstrap", domain, str(plist)], run, timeout)
-    if result.returncode == 0:
-        return None
-    return (result.stderr or "").strip()
-
-
-def reinstall(label: str, plist, uid: int, *, run=None, sleep=None,
-              wait_s: float = 20.0, poll_s: float = POLL_S, retry_s: float = RETRY_S,
-              timeout: float | None = None) -> ReinstallResult:
-    """Boot out and reload a job, withholding bootstrap if no print returns non-zero."""
-    run = run or subprocess.run
-    sleep = sleep or time.sleep
-    target = f"gui/{uid}/{label}"
-    _launchctl(["launchctl", "bootout", target], run, timeout)
-    if not wait_for_bootout(target, run=run, sleep=sleep, polls=round(wait_s / poll_s),
-                            poll_s=poll_s, timeout=timeout):
-        return ReinstallResult(False, f"still loaded {wait_s:g} s after bootout; not reinstalled")
-    error = bootstrap(f"gui/{uid}", plist, run=run, sleep=sleep, retry_s=retry_s, timeout=timeout)
-    if error is not None:
-        return ReinstallResult(False, f"launchctl bootstrap failed: {error}")
-    return ReinstallResult(True)
+# The rest lives in sibling files, one symbol each, loaded by path so this file still loads by path with share off
+# sys.path. Each piece reads this module's names through `host`, a live view of this namespace, so subprocess.run and
+# time.sleep are read at call time and reinstall calls the wait_for_bootout and bootstrap bound here. Listed in load
+# order: a function annotated with ReinstallResult, or defaulting to a constant, loads after the names it uses as it is
+# made. The loader's own names are deleted afterwards, so they are not taken for codeteam_launchd's own.
+_here = Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host", _here / "codeteam_jj_load_with_host.py")
+_loader = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_loader)
+for _stem, _names in (("reinstall_result", "ReinstallResult"), ("launchctl", "_launchctl"),
+                      ("wait_for_bootout", "wait_for_bootout"), ("bootstrap", "bootstrap"), ("reinstall", "reinstall")):
+    _piece = _loader.codeteam_jj_load_with_host(_here / f"codeteam_launchd_{_stem}.py", globals())
+    globals().update({_name: getattr(_piece, _name) for _name in _names.split()})
+del importlib, Path, _here, _spec, _loader, _stem, _names, _piece
