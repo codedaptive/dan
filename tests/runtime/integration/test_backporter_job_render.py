@@ -88,12 +88,24 @@ def test_backporter_only_the_move_onto_the_stable_line_refuses(backporter_role):
         "fix-forward order (rule 12)." in section
     )
     assert (
-        "- A move or push of `develop/1.1.x` is never held for a security finding "
+        "- A move or push of `develop/1.1.x`, when it is not the stable line, is never held for a security finding "
         "(Bob, 2026-11-20, Q-develop-publish-gate (a))" in section
     )
     assert "open with Bob" not in backporter_role
     assert "only security gate" not in backporter_role
     assert "nothing else holds" not in backporter_role
+
+
+def test_backporter_on_a_main_base_never_frees_the_stable_line(codeteam, role_team):
+    role_team.base = "main"
+    codeteam.render_roles(role_team, {"lanes": {}})
+    text = (role_team.home / "roles" / "Backporter.md").read_text()
+    section = text.split("## Your job\n", 1)[1].split("\n## ", 1)[0]
+    assert (
+        "- A move or push of `main`, when it is not the stable line, is never held for a security finding" in section
+    )
+    assert "- A move or push of `main` is never held" not in section
+    assert "- Only your move onto the stable line (`main` unless your standing orders name another) refuses" in section
 
 
 def test_backporter_names_its_standing_orders(backporter_role):
