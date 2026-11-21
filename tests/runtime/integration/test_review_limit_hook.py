@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -19,11 +20,15 @@ def repo(tmp_path):
     return root.resolve()
 
 
-def invoke(cwd, event="PreToolUse", prompt="Unit: u", response=None, tool="Agent", agent="change-reviewer"):
+def invoke(cwd, event="PreToolUse", prompt="Unit: u", response=None, tool="Agent", agent="change-reviewer", env=None):
     payload = {"hook_event_name": event, "tool_name": tool, "tool_input": {"subagent_type": agent, "prompt": prompt}, "cwd": str(cwd)}
     if event == "PostToolUse":
         payload["tool_response"] = response
-    result = subprocess.run([PYTHON, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, cwd=cwd)
+    child_env = os.environ.copy()
+    for key in ("CODETEAM_SWT", "CODETEAM_ZONE", "CODETEAM_OWNS", "CODETEAM_SESSION", "CODETEAM_HOME"):
+        child_env.pop(key, None)
+    child_env.update(env or {})
+    result = subprocess.run([PYTHON, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, cwd=cwd, env=child_env)
     assert result.returncode == 0, result.stderr
     return result.stdout
 
@@ -135,11 +140,10 @@ def test_join_and_resume_at_limit_never_spend(repo):
     assert guard(repo).read_bytes() == before
 
 
-def test_security_only_fail_is_recorded_but_not_counted(repo, monkeypatch):
-    monkeypatch.setenv("CODETEAM_SESSION", "cli")
+def test_security_only_fail_is_recorded_but_not_counted(repo):
     assert invoke(repo, "PostToolUse", response=FAIL) == ""
     assert invoke(repo, "PostToolUse", response=FAIL) == ""
-    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL) == ""
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL, env={"CODETEAM_SESSION": "cli"}) == ""
     entry = json.loads(guard(repo).read_text())["reviews"][-1]
     assert entry["security"] is True
     assert entry["findings"] == [{"where": "x.py:1", "reason": "code-wrong", "kind": "security", "severity": 2, "owner": "cli", "text": "F1 x.py:1 token leak"}]
@@ -203,14 +207,50 @@ def test_later_join_brief_does_not_uncount_plain_reviews(repo):
     assert [entry["review"] for entry in json.loads(guard(repo).read_text())["reviews"]] == ["counted", "counted", "counted"]
 
 
-@pytest.mark.parametrize("owner", [None, ""])
-def test_security_finding_owner_defaults_to_question_mark(repo, monkeypatch, owner):
-    if owner is None:
-        monkeypatch.delenv("CODETEAM_SESSION", raising=False)
-    else:
-        monkeypatch.setenv("CODETEAM_SESSION", owner)
-    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL) == ""
+@pytest.mark.parametrize("env", [{}, {"CODETEAM_SESSION": ""}])
+def test_security_finding_owner_defaults_to_question_mark(repo, env):
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL, env=env) == ""
     assert json.loads(guard(repo).read_text())["reviews"][0]["findings"] == [{"where": "x.py:1", "reason": "code-wrong", "kind": "security", "severity": 2, "owner": "?", "text": "F1 x.py:1 token leak"}]
+
+
+@pytest.fixture
+def team_env(tmp_path):
+    def make_env(lanes, zone, owns):
+        team = tmp_path / "team"
+        team.mkdir(exist_ok=True)
+        (team / "team.json").write_text(json.dumps({"lanes": lanes}))
+        return {
+            "CODETEAM_SWT": str(tmp_path / "workcrews/tooling/exchange"),
+            "CODETEAM_ZONE": zone,
+            "CODETEAM_OWNS": owns,
+            "CODETEAM_SESSION": "cli",
+            "CODETEAM_HOME": str(tmp_path / "home"),
+        }
+    return make_env
+
+
+def test_security_finding_owner_uses_lane_for_zone(repo, team_env):
+    env = team_env({"tooling": {"path": "tools", "owns": []}, "cli": {"path": "."}}, "tools", "")
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL, env=env) == ""
+    assert json.loads(guard(repo).read_text())["reviews"][0]["findings"][0]["owner"] == "tooling"
+
+
+def test_security_finding_owner_disambiguates_lanes_by_owns(repo, team_env):
+    env = team_env({"cli": {"path": ".", "owns": ["bin/codeteam"]}, "zone": {"path": ".", "owns": ["zone"]}}, ".", "zone")
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL, env=env) == ""
+    assert json.loads(guard(repo).read_text())["reviews"][0]["findings"][0]["owner"] == "zone"
+
+
+def test_security_finding_owner_splits_colon_separated_owns(repo, team_env):
+    env = team_env({"cli": {"path": ".", "owns": ["bin/codeteam"]}, "zone": {"path": ".", "owns": ["zone", "docs"]}}, ".", "zone:docs")
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL, env=env) == ""
+    assert json.loads(guard(repo).read_text())["reviews"][0]["findings"][0]["owner"] == "zone"
+
+
+def test_security_finding_owner_falls_back_to_session_when_no_lane_matches(repo, team_env):
+    env = team_env({"tooling": {"path": "tools"}, "cli": {"path": "."}}, "nowhere", "")
+    assert invoke(repo, "PostToolUse", response=SECURITY_FAIL, env=env) == ""
+    assert json.loads(guard(repo).read_text())["reviews"][0]["findings"][0]["owner"] == "cli"
 
 
 def test_invalid_guard_remains_byte_identical_after_post_and_pre(repo):

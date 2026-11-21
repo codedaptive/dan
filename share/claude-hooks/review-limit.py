@@ -8,7 +8,7 @@ of a unit with three counted FAILs runs only on an unused `zone-tool grant <work
 be written, it is refused. After a foreground reviewer returns (a backgrounded one returns no
 report, so nothing is recorded), its verdict, whether it is security-only, its findings and the
 time are appended to the guard file (the one zone-tool grant writes), and the lead is told when
-that FAIL closes the unit.
+that FAIL closes the unit. A security finding's owner is the session's lane in the manifest.
 `Review: join` and `Review: resume` reviews, and FAILs with only security findings, are recorded
 but never counted, refused or charged a grant.
 
@@ -21,7 +21,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HOOKS = Path(__file__).resolve().parent
+sys.path[:0] = [str(HOOKS), str(HOOKS.parent)]  # the siblings, then share/ for lane_walls.py
 
 try:
     from review_limit_brief import review_brief
@@ -29,6 +30,7 @@ try:
     from review_limit_findings import review_findings
     from review_limit_gate import review_gate
     from review_limit_append_review import append_review
+    from review_limit_owner_lane import owner_lane
     from review_limit_response_text import response_text
     from review_limit_review_state import review_state
     from review_limit_security import security_only
@@ -81,17 +83,37 @@ def before(unit, review, paths):
             "add `Review: join` or `Review: resume` to the brief"))
 
 
+def session_lane():
+    """The session's lane by owner_lane (CODETEAM_ZONE, CODETEAM_OWNS), read through lane_walls.py
+    as zone-guard.py reads it; None outside a lane (no CODETEAM_SWT) or on any error."""
+    swt = os.environ.get("CODETEAM_SWT")
+    if not swt:
+        return None
+    # Guarded on its own: a broken lane_walls.py loses only the owner, never the review limit.
+    try:
+        from lane_walls import load_walls
+        home = os.environ.get("CODETEAM_HOME")
+        walls = load_walls(lane=os.environ.get("CODETEAM_SESSION", ""),
+                           zone=os.environ.get("CODETEAM_ZONE", ""), owns=(),
+                           team_json=Path(swt).parent.parent.parent / "team" / "team.json",
+                           codeteam_home=Path(home) if home else HOOKS.parents[1])
+        return owner_lane(walls.lanes, walls.zone, os.environ.get("CODETEAM_OWNS", "").split(":"))
+    except Exception:
+        return None
+
+
 def after(unit, review, text, paths):
     verdict = review_verdict(text)
     if verdict is None or unit is None or paths is None:
         return
     failed = verdict == "FAIL"
-    # A security finding's owner is the lane's name: CODETEAM_SESSION, as zone-guard.py reads it
-    # (CODETEAM_ZONE is the lane's path, not its name); "?" outside a lane.
-    owner = os.environ.get("CODETEAM_SESSION") or "?"
+    # A security finding's owner is the lane session_lane finds. When no lane matches, or outside
+    # a lane, it is CODETEAM_SESSION (the session's name), else "?". CODETEAM_ZONE is the lane's
+    # path, not its name, so it is never the owner itself.
+    findings = (review_findings(text, session_lane() or os.environ.get("CODETEAM_SESSION") or "?")
+                if failed else [])
     entry = {"unit": unit, "review": review, "verdict": verdict,
-             "security": failed and security_only(text),
-             "findings": review_findings(text, owner) if failed else [], "time": now()}
+             "security": failed and security_only(text), "findings": findings, "time": now()}
     if append_review(paths[1], entry) is None or review != "counted" or not failed or entry["security"]:
         return
     if gate(unit, paths) == "refuse":
