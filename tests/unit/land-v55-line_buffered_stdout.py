@@ -18,18 +18,12 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
 
 
 def test_file_stdout_becomes_line_buffered():
-    stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+    raw = io.BytesIO()
+    stdout = io.TextIOWrapper(raw, encoding="utf-8")
     assert stdout.line_buffering is False
     with patch.object(sys, "stdout", stdout):
         cl.line_buffered_stdout()
-    assert stdout.line_buffering is True
-
-
-def test_line_reaches_file_as_printed():
-    raw = io.BytesIO()
-    stdout = io.TextIOWrapper(raw, encoding="utf-8")
-    with patch.object(sys, "stdout", stdout):
-        cl.line_buffered_stdout()
+        assert stdout.line_buffering is True
         print("one line")
         assert raw.getvalue() == b"one line\n"
 

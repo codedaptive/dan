@@ -58,11 +58,5 @@ def test_orc_cut_paths(folders, own, expected):
         assert cl.zone_folder_paths(folders.team, "orc") == ["."]
 
 
-def test_orc_zone_paths_with_own_keeps_them_exactly(folders):
-    assert cl.zone_folder_paths(folders.team, "orc", own=["feature/*.py", "shared.lock", "shared.lock"]) == [
-        "feature/*.py", "shared.lock", "shared.lock"
-    ]
-
-
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

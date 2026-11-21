@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_tell_dependents", str(ROOT / "bin" / "codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
@@ -42,35 +44,20 @@ def told(zones, recorded, reached, open_zones=()):
         return lines, (asked[0] if asked else None)
 
 
-def test_the_zones_that_depend_on_the_zone_are_told_though_the_document_reached_nothing():
-    zones = {"A": ["packages/A"], "B": ["packages/B"], "C": ["packages/C"]}
-    assert told(zones, recorded=[], reached=["A", "B"]) == (["B"], ["packages/A"])
-
-
-def test_a_dependent_with_an_open_work_order_is_not_told_here():
-    zones = {"A": ["packages/A"], "B": ["packages/B"]}
-    assert told(zones, recorded=[], reached=["A", "B"], open_zones=["B"])[0] == []
-
-
-def test_the_zones_globs_are_left_out_of_what_reach_is_asked():
-    zones = {"A": ["packages/A", "tools/*.py"], "B": ["packages/B"]}
-    assert told(zones, recorded=[], reached=["A", "B"])[1] == ["packages/A"]
-
-
-def test_a_zone_that_owns_only_globs_uses_the_recorded_reach():
-    zones = {"A": ["tools/*.py"], "B": ["packages/B"], "C": ["packages/C"]}
-    assert told(zones, recorded=["A", "C"], reached=["B"]) == (["C"], None)
+@pytest.mark.parametrize("zones,recorded,reached,open_zones,part,expected", [
+    pytest.param({"A": ["packages/A"], "B": ["packages/B"], "C": ["packages/C"]}, [], ["A", "B"],
+                 (), None, (["B"], ["packages/A"]), id="dependent"),
+    pytest.param({"A": ["packages/A"], "B": ["packages/B"]}, [], ["A", "B"],
+                 ["B"], 0, [], id="open-order"),
+    pytest.param({"A": ["packages/A", "tools/*.py"], "B": ["packages/B"]}, [], ["A", "B"],
+                 (), 1, ["packages/A"], id="exclude-globs"),
+    pytest.param({"A": ["tools/*.py"], "B": ["packages/B"], "C": ["packages/C"]}, ["A", "C"], ["B"],
+                 (), None, (["C"], None), id="only-globs"),
+])
+def test_tell_dependents(zones, recorded, reached, open_zones, part, expected):
+    result = told(zones, recorded, reached, open_zones)
+    assert (result if part is None else result[part]) == expected
 
 
 if __name__ == "__main__":
-    failed = 0
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print(f"  PASS {name}")
-            except (Exception, SystemExit) as exc:
-                failed += 1
-                print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-    print(f"{failed} failed" if failed else "all passed")
-    sys.exit(1 if failed else 0)
+    sys.exit(pytest.main([__file__, "-q"]))
