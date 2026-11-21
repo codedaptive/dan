@@ -1,7 +1,7 @@
 # def_test_folders: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 # Named def_test_folders, not test_folders: zone-tool runs pytest over any folder holding a test_*.py
 # file, and would collect this file as tests.
-# Its five private helpers come first: test_folders is their only caller.
+# Its five private helpers come first: they are called only from test_folders and from each other.
 
 def _own_path(lane, d):
     """Whether folder d is a test root by being the lane's path: a glob lane's every folder, else only its own path."""

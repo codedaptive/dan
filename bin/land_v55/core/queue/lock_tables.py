@@ -1,6 +1,6 @@
 # lock_tables: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-# Two constants in one file: LOCK_INPUTS reads per manifest that LOCK_MANIFESTS names; made_stale and lock_inputs
-# read them together.
+# Two constants in one file: LOCK_INPUTS lists what a lock records from each manifest LOCK_MANIFESTS names;
+# LOCK_MANIFESTS is read by made_stale and stage2_steps, LOCK_INPUTS by lock_inputs.
 
 # A lock file and the manifest it is generated from (made_stale, D431).
 LOCK_MANIFESTS = {"Cargo.lock": "Cargo.toml", "Package.resolved": "Package.swift", "package-lock.json": "package.json",
