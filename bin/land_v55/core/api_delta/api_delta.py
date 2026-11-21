@@ -1,4 +1,4 @@
-# The API delta section of bin/codeteam-land, run in its namespace by land_v55/core (to be split in land-4).
+# api_delta: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 # ---------------------------------------------------------------- the API delta (h, done properly; Bob, 2026-11-07)
 # A work order's public API change, from its diff and CodeGraph, never from raw text alone: declarations on removed
