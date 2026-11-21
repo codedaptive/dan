@@ -10,6 +10,7 @@ Which unnamed tests a unit run would run is asked of pytest itself: a probe re-r
 --collect-only under CODETEAM_TEST_GROUP=unit and GROUP=unit, and this plugin, in probe mode, writes the nodeids it
 collected and did not skip. A probe that writes nothing fails the run loudly; selecting without it would guess.
 """
+# Kept whole: a pytest plugin; pytest finds its hooks by name on the one module it loads.
 import json
 import os
 import subprocess

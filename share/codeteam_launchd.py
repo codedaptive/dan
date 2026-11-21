@@ -1,4 +1,5 @@
 """Shared, bounded launchd bootout waits and bootstrap retries."""
+# Kept whole: bin/codeteam-land's restart_targets names this file by path for the loops.
 
 from dataclasses import dataclass
 import subprocess

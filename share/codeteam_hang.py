@@ -1,4 +1,6 @@
 """Shared, conservative hang decisions for test process trees."""
+# Kept whole past 150 lines: bin/codeteam-land restarts the build queue from the import lines of the modules it loads
+# (program_modules), and zone/tests/test_hang_rule.py loads this file by path and patches _rusage_cpu on it.
 
 from collections import defaultdict, deque
 from collections.abc import Mapping
