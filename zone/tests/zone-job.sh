@@ -480,7 +480,7 @@ case_10() {
   tk=$(ticket "$c/s.out")
   run w ztg 300 job wait "$tk" --max 0
   eq "a broken job: job wait exit 3" "$rc" 3
-  ck "BROKEN" grep -q '^BROKEN:' "$c/w.out"
+  ck "BROKEN: <reason>" grep -q '^BROKEN: .' "$c/w.out"
 }
 
 case_11() {
@@ -509,7 +509,7 @@ case_16() {
   mkbq break
   run w ztg 300 job submit --wait 0 -- true
   eq "submit --wait on a broken job: exit 3" "$rc" 3
-  ck "BROKEN" grep -q '^BROKEN:' "$c/w.out"
+  ck "BROKEN: <reason>" grep -q '^BROKEN: .' "$c/w.out"
 }
 
 case_17() {
