@@ -102,6 +102,8 @@ ROWS = [
                   + at("1970-01-01T00:00:03+00:00", "/x", 2)},
                  [{"tool": "ts", "time": 2.0, "folder": "/x", "saving": 9},
                   {"tool": "ts", "time": 3.0, "folder": "/x", "saving": 8}], id="zero_offset_z_and_plus_zero"),
+    pytest.param({"tessera": b'{"time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'},
+                 [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}], id="fractional_seconds_with_z"),
     pytest.param({"tessera": b""}, [], id="empty_file"),
     pytest.param({"tessera": None, "mortar": GOOD}, [{"tool": "mr", "time": 1.0, "folder": "/a", "saving": 8}],
                  id="unreadable_tool_file_does_not_hide_others"),

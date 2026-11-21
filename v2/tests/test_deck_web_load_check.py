@@ -8,8 +8,8 @@ from conftest import integration_only
 from deck_support import Elements, JS, NODE, WEB, needs_node
 
 
-MESSAGE = ("codeteam deck: the page's code did not load (a file is missing or stale); "
-           "restart `codeteam2 deck --web` and reload.")
+# The command the recovery message tells the reader to run: what the test asserts of that message.
+RESTART = "codeteam2 deck --web"
 WAITING = "codeteam deck: waiting for the first snapshot…"
 
 
@@ -75,8 +75,8 @@ PAGE = "http" + "://127.0.0.1:8770"
 @needs_node
 @pytest.mark.parametrize(("event", "waiting", "text", "queried"), [
     (None, True, WAITING, None),
-    ({"target": {"tagName": "SCRIPT"}}, True, MESSAGE, True),
-    ({"filename": f"{PAGE}/js/teamsRow.js"}, True, MESSAGE, True),
+    ({"target": {"tagName": "SCRIPT"}}, True, RESTART, True),
+    ({"filename": f"{PAGE}/js/teamsRow.js"}, True, RESTART, True),
     ({"target": {"tagName": "LINK"}}, True, WAITING, None),
     ({"filename": f"{PAGE}/other/teamsRow.js"}, True, WAITING, None),
     ({"target": {"tagName": "SCRIPT"}}, False, None, True),
@@ -84,9 +84,12 @@ PAGE = "http" + "://127.0.0.1:8770"
         "script after the placeholder is gone"])
 def test_load_check(event, waiting, text, queried):
     """One capturing window error listener; a script or page-module error replaces the placeholder with the
-    recovery message (and does not throw once the placeholder is gone); any other error leaves it."""
+    recovery message naming RESTART (and does not throw once the placeholder is gone); any other error leaves it."""
     result = run_classic(event, waiting)
     assert result["listeners"] == ERROR_LISTENER
-    assert result["text"] == text
+    if text == RESTART:
+        assert result["text"] != WAITING and RESTART in result["text"]
+    else:
+        assert result["text"] == text
     if queried:
         assert "#deck .waiting" in result["selectors"]

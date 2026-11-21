@@ -3,6 +3,7 @@ deck-motion "The contract between units (tags)"), draw ignoring them, and every 
 off and on. Fixtures come from deck_support; nothing here reads a file, a team or a terminal.
 """
 import copy
+import curses
 import unittest
 from unittest.mock import patch
 
@@ -272,7 +273,10 @@ class MotionTagTests(RenderCase):
                 except KeyError as e:
                     self.fail(f"draw looked up a ~ word: {e}")
                 screens.append(screen.calls)
-        self.assertEqual(screens[1], screens[0])
+            green = self.r._colour_attrs(curses)["green"]
+        # Written from the rows: "● " at column 0 in green's attribute alone, "x" at column 2 with no attribute; a `~`
+        # word adds nothing to either.
+        self.assertEqual(screens, [[(0, 0, "● ", green), (0, 2, "x", curses.A_NORMAL)]] * 2)
 
 
 class WidthTests(RenderCase):

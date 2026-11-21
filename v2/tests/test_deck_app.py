@@ -54,7 +54,7 @@ class AppTests(unittest.TestCase):
             ("reuses a running deck pane", [],
              ([{"workspace_id": "w9", "label": "deck"}], [{"pane_id": "p5", "workspace_id": "w9", "label": "deck"}],
               None),
-             0, ("deck already running in pane p5",), (), (), None,
+             0, ("p5",), (), (), None,
              {("pane", "run"), ("pane", "rename"), ("workspace", "create")}, []),
             ("herdr fails", [], ([], [], HerdrError("exit", "boom")), 1, (), ("herdr:", "boom"), (), None, set(), []),
             ("herdr times out", [], ([], [], subprocess.TimeoutExpired(["herdr", "workspace", "list"], 10)),

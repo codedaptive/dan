@@ -1,5 +1,6 @@
 """Tests for collect/_tail_window.py: a first read drops the line the window cuts and an unreadable tail is empty,
-and a transcript's tail window read through short reads matches a fresh cache."""
+and a transcript's tail window read through short reads gives the transcript's state, tools and trace. Both read real
+files, so both are in the integration group."""
 import builtins
 import io
 import json
@@ -11,6 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conftest import integration_only  # noqa: E402
 from deck_support import NOW, USER_TURN, CacheRefreshCase, append_text, write_jsonl  # noqa: E402
 from codeteam2.deck.collect._tail_window import _tail_window  # noqa: E402
 
@@ -21,6 +24,7 @@ LINES = ([json.dumps({"i": i, "pad": "x" * 40}) for i in range(6)] + ['cut here 
 
 
 class TailWindowTests(unittest.TestCase):
+    @integration_only
     def test_tail_window(self):
         """Each row: whether the file is gone after its stat, TAIL for the read, the records' ids, and the state
         (None: not checked)."""
@@ -49,7 +53,8 @@ class CacheRefreshTests(CacheRefreshCase):
     on disk and the next refresh within its cadence must show it: state.json and ps every refresh, messages and the
     session sources every 5 s. Lane a is working in herdr; its subagent s1 has been silent for 13 minutes in wt."""
 
-    def test_tail_window_matches_fresh_cache_with_short_underlying_reads(self):
+    @integration_only
+    def test_tail_window_gives_the_transcript_through_short_underlying_reads(self):
         real_open, real_pread = builtins.open, os.pread
         reads = []
         transcript = self.transcript
@@ -91,6 +96,9 @@ class CacheRefreshTests(CacheRefreshCase):
             {"type": "tool_use", "name": "Read", "input": {"file_path": "/first"}}]}}
         write_jsonl(transcript, [USER_TURN, tool])
         self.touch(transcript, NOW - 1)
+        # (state, tools, trace) after each step: a pending Read; the turn ended; rebuilt as one user turn.
+        read = [{"name": "Read", "summary": "/first"}]
+        want = [("in-turn", read, ["Read"]), ("ended", read, ["Read"]), ("in-turn", [], [])]
         for step in range(3):
             if step == 1:
                 append_text(transcript, json.dumps({"type": "system", "subtype": "turn_duration"}) + "\n")
@@ -107,8 +115,10 @@ class CacheRefreshTests(CacheRefreshCase):
                 fresh = self.row(self.refresh(NOW + 5 * step))
             finally:
                 self.cache = cache
-            with self.subTest(step=step):
-                self.assertEqual(warm, fresh)
+            for name, row in (("warm", warm), ("fresh", fresh)):
+                with self.subTest(step=step, cache=name):
+                    self.assertEqual((row["transcript_state"], row["recent"]["tools"], row["recent"]["trace"]),
+                                     want[step])
 
 
 if __name__ == "__main__":

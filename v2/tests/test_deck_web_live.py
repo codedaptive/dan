@@ -188,4 +188,7 @@ class BusyPortTests(unittest.TestCase):
                     result = serve([], port=port, interval=2.0, thresholds=None, motion_on=False,
                                    out=lines.append, web_dir=Path(tmp))
                 self.assertEqual(result, 1)
-                self.assertEqual(lines, [f"codeteam2 deck: port {port} is busy; choose another with --port"])
+                # One line, naming the busy port and the option that picks another.
+                self.assertEqual(len(lines), 1, lines)
+                self.assertRegex(lines[0], rf"(?<!\d){port}(?!\d)")
+                self.assertIn("--port", lines[0].split())

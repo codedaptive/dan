@@ -245,6 +245,15 @@ def test_narrow_builds_matches_omitted_width(width):
     assert narrow == omitted
     assert not [el for el in Elements(narrow).found if "split" in classes(el)]
     assert not [el for el in Elements(omitted).found if "split" in classes(el)]
+    # Written from BUILDS_SNAPSHOT, as the wide test's two columns hold them, now in one: the two running jobs longest
+    # first, the four queued in order, the counts, budget, waits and warm rows.
+    rows = [el["text"] for el in Elements(narrow).found if "row" in classes(el)]
+    running = [text for text in rows if text.startswith("●")]
+    assert len(running) == 2 and "long" in running[0] and "short" in running[1]
+    assert [text.split()[0] for text in rows if text.startswith("#")] == ["#1", "#2", "#3", "#4"]
+    assert any(has_token(text, "2 running") and has_token(text, "4 queued") for text in rows)
+    for fact in ("budget", "waits 24h", "warm held"):
+        assert any(fact in text for text in rows), fact
 
 
 @integration_only

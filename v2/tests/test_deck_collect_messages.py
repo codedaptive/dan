@@ -1,20 +1,95 @@
-"""Tests for collect/_messages.py: the incremental messages.db summary, checked against a fresh read of the same
-database on a new Cache (fresh_messages)."""
+"""Tests for collect/_messages.py: the incremental messages.db summary, checked against recount, a plain recount of
+the same rows written here with no cache and nothing from collect/."""
 import datetime as dt
 import gc
 import os
 import random
+import sqlite3
 import sys
 import tracemalloc
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import HOUR, MIN, NOW, CollectReaderCase, fresh_messages, iso  # noqa: E402
+from deck_support import HOUR, MIN, NOW, CollectReaderCase, iso  # noqa: E402
 from codeteam2.deck.collect._epoch import _epoch  # noqa: E402
 from codeteam2.deck.collect._messages import _messages  # noqa: E402
+from codeteam2.store import RUNTIME  # noqa: E402
+
+
+def at(text):
+    """An ISO time's epoch seconds, or None for a time that does not parse."""
+    try:
+        return dt.datetime.fromisoformat(text).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def top5(counts):
+    return [[name, n] for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]
+
+
+def recount(path, now):
+    """The summary the deck shows for messages.db, recounted from every row at once. RUNTIME commands count nowhere.
+    The day's counts take only rows inside the deck's SQL text margin: ts or delivered_at, as text, at or after
+    3 hours before the earlier of local midnight and now - 24 h. Hourly is the last 24 hours oldest first; today
+    (from local midnight) gives the senders, recipients, broadcasts (to all, any case) and deliveries; waiting
+    (queued or held, any age, in id order) gives each target's counts, its oldest waiting time and, leaving out
+    broadcasts (RULINGs or messages to all), its oldest mail. recent is the newest 200, last the newest 10."""
+    # Opened as the deck opens it: immutable with no -wal file, so the recount never adds -wal or -shm files.
+    mode = "mode=ro" if Path(f"{path}-wal").exists() else "mode=ro&immutable=1"
+    db = sqlite3.connect(f"file:{quote(str(Path(path).resolve()))}?{mode}", uri=True)
+    try:
+        rows = db.execute("SELECT id, ts, sender, kind, recipient, target, body, state, delivered_at FROM messages "
+                          "WHERE kind != ? ORDER BY id", (RUNTIME,)).fetchall()
+        max_id = db.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
+    finally:
+        db.close()
+    midnight = dt.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    since = dt.datetime.fromtimestamp(min(midnight, now - 86400) - 3 * HOUR).strftime("%Y-%m-%dT%H:%M:%S")
+    hourly, senders, recipients, by_target = [0] * 24, {}, {}, {}
+    today = {"broadcasts": 0, "delivered": 0}
+    waiting = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
+
+    def target(name):
+        return by_target.setdefault(name, {"waiting": 0, "held": 0, "delivered_today": 0, "oldest_waiting_ts": None,
+                                           "broadcasts": 0, "oldest_mail_ts": None})
+
+    for _, ts, sender, kind, recipient, name, _, state, delivered_at in rows:
+        if not (ts >= since or (delivered_at is not None and delivered_at >= since)):
+            continue
+        t = at(ts)
+        if t is not None and now - t < 86400:
+            hourly[23 - int(max(now - t, 0) // 3600)] += 1
+        if t is not None and t >= midnight:
+            senders[sender] = senders.get(sender, 0) + 1
+            recipients[recipient] = recipients.get(recipient, 0) + 1
+            today["broadcasts"] += recipient.lower() == "all"
+        if state == "delivered" and (at(delivered_at or ts) or 0) >= midnight:
+            today["delivered"] += 1
+            target(name)["delivered_today"] += 1
+    for _, ts, _, kind, recipient, name, _, state, _ in rows:
+        if state not in ("queued", "held"):
+            continue
+        entry = target(name)
+        entry["waiting"] += 1
+        entry["held"] += state == "held"
+        entry["oldest_waiting_ts"] = entry["oldest_waiting_ts"] or ts
+        broadcast = kind == "RULING" or recipient.lower() == "all"
+        entry["broadcasts"] += broadcast
+        waiting["broadcasts_waiting"] += broadcast
+        if not broadcast:
+            entry["oldest_mail_ts"] = entry["oldest_mail_ts"] or ts
+        waiting[state] += 1
+    recent = [{"id": i, "ts": ts, "sender": sender, "kind": kind, "recipient": recipient, "target": name,
+               "text": " ".join(body[:400].split())[:80]}
+              for i, ts, sender, kind, recipient, name, body, _, _ in reversed(rows)][:200]
+    return {"hourly": hourly, "last_hour": hourly[23], "top_senders": top5(senders), "top_recipients": top5(recipients),
+            "broadcasts_today": today["broadcasts"], **waiting, "delivered_today": today["delivered"],
+            "last": [dict(r) for r in recent[:10]], "recent": recent, "by_target": by_target, "max_id": max_id}
 
 
 class CollectTests(CollectReaderCase):
@@ -38,21 +113,21 @@ class CollectTests(CollectReaderCase):
         since = dt.datetime.fromtimestamp(min(midnight, ctx.now - 86400) - 3 * HOUR).strftime("%Y-%m-%dT%H:%M:%S")
         self.assertLess(offset_text, since)
         result = _messages(ctx, path)
-        self.assertEqual(result, fresh_messages(path, ctx.now))
+        self.assertEqual(result, recount(path, ctx.now))
         self.assertEqual((result["held"], result["queued"], sum(result["hourly"])), (1, 1, 0))
         store.db.execute("UPDATE messages SET state='dropped' WHERE id=?", (old,))
         ctx.now += MIN
         result = _messages(ctx, path)
-        self.assertEqual(result, fresh_messages(path, ctx.now))
+        self.assertEqual(result, recount(path, ctx.now))
         self.assertNotIn("old", result["by_target"])
 
         returning = store.add("general", "sender", "REQUEST", "person", "returning", "clock rewind")
         store.db.execute("UPDATE messages SET ts=?, delivered_at=?, state='delivered' WHERE id=?",
                          (iso(midnight - 25 * HOUR), iso(midnight - 25 * HOUR), returning))
-        self.assertEqual(_messages(ctx, path), fresh_messages(path, ctx.now))
+        self.assertEqual(_messages(ctx, path), recount(path, ctx.now))
         ctx.now = midnight - 2 * HOUR
         result = _messages(ctx, path)
-        self.assertEqual(result, fresh_messages(path, ctx.now))
+        self.assertEqual(result, recount(path, ctx.now))
         self.assertGreaterEqual(sum(result["hourly"]), 1)
 
         ctx.now = NOW - 10 * HOUR
@@ -90,7 +165,7 @@ class CollectTests(CollectReaderCase):
                 else:
                     store.db.execute("UPDATE messages SET state='delivered', delivered_at=NULL, ts=? WHERE id=?",
                                      (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
-            self.assertEqual(_messages(ctx, path), fresh_messages(path, ctx.now), f"step {step}")
+            self.assertEqual(_messages(ctx, path), recount(path, ctx.now), f"step {step}")
 
         store.db.close()
         for step, count in (("replaced", 8), ("rows vanished", 1)):
@@ -101,7 +176,7 @@ class CollectTests(CollectReaderCase):
             other.db.close()
             os.replace(replacement, path)
             ctx.now += MIN
-            self.assertEqual(_messages(ctx, path), fresh_messages(path, ctx.now), step)
+            self.assertEqual(_messages(ctx, path), recount(path, ctx.now), step)
 
     def test_incremental_messages_cache_memory(self):
         """Old delivered rows are not retained, and rows inside the window are held compactly."""
@@ -120,12 +195,12 @@ class CollectTests(CollectReaderCase):
             store.db.close()
             ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
 
-            # Separate tracing runs count the same returned summary in each; subtracting the fresh read's retained
+            # Separate tracing runs count the same returned summary in each; subtracting the recount's retained
             # allocations isolates the cache overhead, including rows held beyond the newest 200.
             gc.collect()
             tracemalloc.start()
             try:
-                expected = fresh_messages(path, NOW)
+                expected = recount(path, NOW)
                 gc.collect()
                 baseline = tracemalloc.get_traced_memory()[0]
             finally:
@@ -160,7 +235,7 @@ class CollectTests(CollectReaderCase):
         with patch("codeteam2.deck.collect._mail_summary._epoch", wraps=_epoch) as parse:
             result = _messages(ctx, path)
         self.assertLessEqual(parse.call_count, 20)
-        self.assertEqual(result, fresh_messages(path, ctx.now))
+        self.assertEqual(result, recount(path, ctx.now))
 
     def test_incremental_messages_reuse_same_object_without_opening_unchanged_db(self):
         path, _, _ = self._mail()

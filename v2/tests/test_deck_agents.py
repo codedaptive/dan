@@ -42,7 +42,8 @@ class RenderAgentsTests(RenderCase):
         self.assertWord(colour_of(rows[running], "·", LEFT_120 + 1), "faint", "track")
 
     def test_a_stalled_agent_and_the_other_badges(self):
-        cases = (("stalled", "stalled", "salmon"), ("waiting_on_finished_child", "waits on finished child", "salmon"),
+        # The badge's token: the flag's word, or "child" for waiting_on_finished_child.
+        cases = (("stalled", "stalled", "salmon"), ("waiting_on_finished_child", "child", "salmon"),
                  ("orphan", "orphan", "amber"))
         for flag, badge, colour in cases:
             with self.subTest(flag):
@@ -82,7 +83,10 @@ class RenderAgentsTests(RenderCase):
     def test_every_lane_starts_at_one_column_with_or_without_badges(self):
         rows, right = self.right(snap=self.badged(), cursor=1)
         starts = {needle: self.lane_columns(right, needle)[0] for needle in ("1: basel", "2: port", "3: badge")}
-        self.assertIn("waits on finished child", right[self.one(right, "3: badge")])
+        badged = self.one(right, "3: badge")
+        self.assertIn("child", right[badged])
+        self.assertWord(colour_of(rows[badged], "child", LEFT_120 + 1 + right[badged].index("3: badge")), "salmon",
+                        "finished child")
         self.assertEqual(len(set(starts.values())), 1, f"{starts}\n" + "\n".join(right))
 
     def test_equal_times_map_to_the_same_lane_columns(self):

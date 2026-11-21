@@ -1022,11 +1022,25 @@ def fresh_messages(path, now):
     return _messages(SimpleNamespace(now=now, cache=Cache()), path)
 
 
-def fresh_tail(path):
-    """The whole records in a jsonl file's last TAIL bytes, read as a refresh first reads a transcript (a new
-    window)."""
-    from codeteam2.deck.collect._tail_window import _tail_window
-    return _tail_window(path, os.stat(path))["records"]
+def last_records(path):
+    """The JSON object records of the whole lines in the file's last TAIL bytes, read plainly from the whole file: the
+    line the window cuts is dropped (kept when the byte before the window ends a line), an unfinished last line is
+    left out, and a line that is not a JSON object is skipped."""
+    from codeteam2.deck.collect._read_new import TAIL
+    data = Path(path).read_bytes()
+    window = data[-TAIL:]
+    if len(data) > TAIL and data[-TAIL - 1:-TAIL] != b"\n":
+        window = window[window.find(b"\n") + 1:] if b"\n" in window else b""
+    records = []
+    for line in window[:window.rfind(b"\n") + 1].split(b"\n")[:-1]:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
 
 class CollectReaderCase(unittest.TestCase):
     """A tempdir root (self.root) and the collect package (self.c) for a reader's tests; _mail seeds a messages.db."""

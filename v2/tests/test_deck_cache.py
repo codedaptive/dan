@@ -1,5 +1,6 @@
 """Tests for collect/cache.py: several collect() calls over one Cache, each source changed on disk between them.
-CacheRefreshCase (deck_support) holds the fixture team and the refresh helpers.
+CacheRefreshCase (deck_support) holds the fixture team and the refresh helpers. Each expected value is a literal or
+comes from a plain read of the files (last_records, the scheduler's transcript_state), never from a second refresh.
 """
 import copy
 import importlib
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from deck_support import (BOUNDARY, MIN, NOW, USER_TURN, CacheRefreshCase, append_text, clear_queue_env,  # noqa: E402
-                          fresh_tail, iso, metrics_row, write_jsonl)
+                          iso, last_records, metrics_row, write_jsonl)
 from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
 from codeteam2.deck.collect.cache import RECENT_END_S  # noqa: E402
 from codeteam2.deck.collect.recent_tools import recent_tools  # noqa: E402
@@ -81,7 +82,7 @@ class CacheRefreshTests(CacheRefreshCase):
                 fresh = values(self.refresh(at))
             finally:
                 self.cache = cache
-            records = fresh_tail(agent_path)
+            records = last_records(agent_path)
             turns = [r for r in records if r.get("type") in ("user", "assistant")]
             last = turns[-1] if turns else {}
             content = (last.get("message") or {}).get("content") or []
@@ -92,16 +93,16 @@ class CacheRefreshTests(CacheRefreshCase):
             tokens = None if usage is None else sum(usage.get(k) or 0 for k in
                 ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
             oracle = (transcript_state(self.transcript, tail=TAIL)[0],
-                      recent_tools(fresh_tail(self.transcript)), [(state, tokens)])
-            self.assertEqual(warm, fresh)
+                      recent_tools(last_records(self.transcript)), [(state, tokens)])
             self.assertEqual(warm, oracle)
+            self.assertEqual(fresh, oracle)
 
         check(NOW)
         user = {"type": "user", "cwd": str(self.wt), "message": {"content": "café"}}
         partial = json.dumps({"type": "system", "subtype": "turn_duration"})
         appends = [json.dumps(tool) + "\n", json.dumps(user, ensure_ascii=False) + "\n",
                    json.dumps({"type": "system", "subtype": "turn_duration"}) + "\n",
-                   json.dumps(BOUNDARY) + "\n", json.dumps({"type": "user", "message": {"content": "a b"}},
+                   json.dumps(BOUNDARY) + "\n", json.dumps({"type": "user", "message": {"content": "a b"}},
                    ensure_ascii=False) + "\n", "not json\n", partial, "\n",
                    json.dumps({"type": "user", "message": {"content": "z" * (TAIL + 1)}}) + "\n"]
         for i, text in enumerate(appends, 1):
@@ -176,19 +177,21 @@ class CacheRefreshTests(CacheRefreshCase):
         for path in (self.transcript, agent_path):
             append_text(path, json.dumps(turn) + "\n")
             self.touch(path, NOW + 1)
-        warm = self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n")
+        warm = self.row(self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n"))
         self.cache = self.c.Cache()
-        fresh = self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n")
-        warm["took_s"] = fresh["took_s"] = 0
-        self.assertEqual(warm, fresh)
+        fresh = self.row(self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n"))
+        # The appended turn is a pending Read of /new, and the agent's only usage is its 4 input tokens.
+        for name, row in (("warm", warm), ("fresh", fresh)):
+            with self.subTest(name):
+                self.assertEqual((row["transcript_state"], row["recent"]["tools"],
+                                  [(a["last_state"], a["tokens"]) for a in row["agents"]], row["mail"]["waiting"]),
+                                 ("in-turn", [{"name": "Read", "summary": "/new"}], [("in-turn", 4)], 1))
 
     def test_an_unchanged_refresh_two_seconds_later_gives_the_same_values(self):
         first = self.row(self.refresh(NOW))
         second = self.row(self.refresh(NOW + 2))
         for row in (first, second):
-            self.assertEqual(row["transcript_state"], "in-turn")
-            self.assertEqual([a["last_state"] for a in row["agents"]], ["in-turn"])
-        self.assertEqual(self.summary(first), self.summary(second))
+            self.assertEqual(self.summary(row), self.quiet())
 
     def test_a_subagent_rewritten_as_finished_shows_as_finished_by_plus_5(self):
         self.assertFalse(self.subagent(self.refresh(NOW))["finished"])
@@ -265,8 +268,18 @@ class CacheRefreshTests(CacheRefreshCase):
         self.assertNotIn(ghost_meta, dict.keys(self.cache.metas))
         self.assertIn(("session", "tessa", "a", "sid-a"), dict.keys(self.cache.runs))
         self.assertIn(str(self.subs / "agent-s1.meta.json"), dict.keys(self.cache.metas))
-        self.assertEqual(second["transcript_state"], "in-turn")
-        self.assertEqual(self.summary(second), self.summary(first))
+        for row in (first, second):
+            self.assertEqual(self.summary(row), self.quiet())
+
+    def quiet(self):
+        """The fixture's summary while nothing changes: lane a working since NOW - 600, its transcript one user turn
+        (in turn, no tools), no mail, and s1 in turn with no usage, last written 13 minutes before NOW."""
+        return {"transcript_state": "in-turn", "transcript_mtime": self.transcript.stat().st_mtime,
+                "herdr": {"status": "working", "since": NOW - 600},
+                "mail": {"waiting": 0, "held": 0, "delivered_today": 0, "oldest_waiting_s": None, "broadcasts": 0,
+                         "oldest_mail_s": None},
+                "recent": {"tools": [], "trace": [], "messages": []},
+                "agents": [("s1", False, "in-turn", NOW - 13 * MIN, None)]}
 
 
 if __name__ == "__main__":

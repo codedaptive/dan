@@ -198,6 +198,8 @@ class RenderDiskEveryTeamTests(RenderCase):
                 self.assertEqual([cells(row)[:66] for row in rows[:end]],
                                  [cells(row)[:66] for row in bare_rows[:end]])
                 shown[height] = len(disk_blocks(box_bodies(texts, "DISK")))
+                # The bare screen is the other input, not a second run of the first: its DISK has no worktree rows.
+                self.assertEqual(disk_blocks(box_bodies([row_text(row) for row in bare_rows], "DISK")), {})
         # Not vacuous: the worktree screens differ from the bare ones in DISK, all 40 worktrees at the tallest
         # heights and fewer, then none, as the room shrinks.
         self.assertEqual(shown[200], 40, shown)

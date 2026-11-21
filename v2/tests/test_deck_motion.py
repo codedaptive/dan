@@ -284,14 +284,32 @@ class MotionTests(unittest.TestCase):
                     screen[(y, x + i)] = (ch, words(colour))
             return {(y, x + i) for y, x, text, _ in drawn for i in range(len(text))}, before
 
+        # The expected screen, written from the rows by hand: their still text and colours, the sweep's and the flow's
+        # head (sky bold) on cell tick % (cells + 2) of their run, dark for the two ticks after the last cell (as
+        # test_sweep_and_flow_heads_move_one_cell_a_frame_and_wrap), and the pulsing glyph in one of the three shades.
+        still = grid([[("ab ", None), ("●", "green"), (" ", None), ("████", "teal"), (" end", "dim")],
+                      [("agent ", None), ("━━━━━━", "blue"), (" ok", None)]])
+        shades = {frozenset({shade}) for shade in PULSE_SHADES}
+
+        def expected(tick):
+            want = dict(still)
+            for y, x0, n, ch in ((0, 5, 4, "█"), (1, 6, 6, "━")):
+                if tick % (n + 2) < n:
+                    want[(y, x0 + tick % (n + 2))] = (ch, frozenset({"sky", "bold"}))
+            self.assertIn(screen[(0, 3)][1], shades)
+            want[(0, 3)] = ("●", screen[(0, 3)][1])
+            return want
+
         draw(t0 + 0.1 / fps)
         self.assertEqual(self.m.frame_cells(cells, t0 + 0.1 / fps, state), [])
         for k in range(1, 3 * fps):
             t = t0 + (k + 0.1) / fps
             drawn, before = draw(t)
-            want = grid(self.m.frame(rows, t, self.m.State()))
+            want = expected(round(t0 * fps) + k)
             self.assertEqual(screen, want, f"frame {k}")
             self.assertEqual(drawn, changed(before, want), f"frame {k}")
+            # The incremental draw also matches a full draw from a fresh state (frame() recomputes every cell).
+            self.assertEqual(screen, grid(self.m.frame(rows, t, self.m.State())), f"frame {k}")
 
 
 if __name__ == "__main__":

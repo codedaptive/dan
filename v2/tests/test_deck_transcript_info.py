@@ -1,5 +1,6 @@
-"""Tests for collect/_transcript_info.py: the warm transcript window's trace, turns and turns left match a fresh read
-of the tail (fresh_tail) through appends, compaction, truncation and replacement."""
+"""Tests for collect/_transcript_info.py: the warm transcript window's trace, turns and turns left match the same
+deciders over a plain read of the file's tail (last_records) through appends, compaction, truncation and
+replacement."""
 import json
 import os
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import deck_support  # noqa: E402
-from deck_support import (BOUNDARY, assistant, fresh_tail, outputs, tool_result, user,  # noqa: E402
+from deck_support import (BOUNDARY, assistant, last_records, outputs, tool_result, user,  # noqa: E402
                           user_blocks, write_jsonl)
 from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
 from codeteam2.deck.collect._transcript_info import _transcript_info  # noqa: E402
@@ -27,7 +28,7 @@ class IncrementalTurnWindowTests(unittest.TestCase):
             cache = collect.Cache()
 
             def check(step):
-                records = fresh_tail(path)
+                records = last_records(path)
                 expected_turns = turn_stats(records)
                 info = _transcript_info(str(path), cache)
                 with self.subTest(step=step, field="trace"):
