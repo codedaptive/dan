@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_tm.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_tm's behalf
 
 # The cache lives here, beside the one function that writes it: `global` in a loaded piece names this module, and
-# host is a read-only view, so codeteam_tm's own _API stays the None it was bound to at load.
+# host is a read-only view, so codeteam_tm binds no _API of its own.
 _API = None
 
 
