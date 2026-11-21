@@ -6,17 +6,10 @@ codeteam2.store), getattr and importlib.import_module with computed names, and m
 folders other than share/, v2/ (codeteam2) and bin/ (land_v55).
 """
 import ast
-from pathlib import PurePosixPath
 
 from interface.module_file import module_file
 from interface.module_name import module_name
-
-
-def _start(rel: str, level: int) -> str:
-    folder = PurePosixPath(rel).parent
-    for _ in range(level - 1):
-        folder = folder.parent
-    return folder.as_posix()
+from interface.package_start import package_start
 
 
 def _found(hit: tuple[str, int] | None, parts: list[str], bare: bool) -> tuple[str, str] | None:
@@ -43,7 +36,7 @@ def import_items(rel: str, tree: ast.Module, tracked: set[str]) -> set[tuple[str
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             base = node.module.split(".") if node.module else []
-            start = _start(rel, node.level) if node.level else None
+            start = package_start(rel, node.level) if node.level else None
             for alias in node.names:
                 parts = [*base, alias.name]
                 if alias.name != "*" and (start is not None or base):
