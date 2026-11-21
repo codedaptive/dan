@@ -1,0 +1,204 @@
+"""zone-tool test: run a test command under the hang watch and keep its record (cmd_test)."""
+# Named apart from its symbol: a test_*.py or *_test.py file is collected by pytest and read as a test by scripts/interface/is_test_file.py.
+# Over 150 lines: one run's whole life (lock, record hit, run under the hang watch, record); the nested
+# pump and run_result share the process, the pump thread and the log.
+import fcntl
+import json
+import os
+import re as _re
+import subprocess
+import sys
+import time
+
+import codeteam_hang
+from codeteam_build_clock import BuildClock
+from codeteam_kinds_mode import kinds_mode
+from lane_count_lines import lane_count_lines
+from lane_failing_files import lane_failing_files
+from lane_ran_no_tests import lane_ran_no_tests
+
+from zone_tool._test_options import _test_options
+from zone_tool.answer_from_record import answer_from_record
+from zone_tool.append_commit_record import append_commit_record
+from zone_tool.commit_state import commit_state
+from zone_tool.git_dir import git_dir
+from zone_tool.hang_wait import hang_wait
+from zone_tool.kill_tree import kill_tree
+from zone_tool.now import now
+from zone_tool.record_hit import record_hit
+from zone_tool.record_path import record_path
+from zone_tool.run_group import test_group
+from zone_tool.top import top
+from zone_tool.wait_for_lock import wait_for_lock
+
+
+# A disk-full run says nothing about the code, so it must not become a cached FAIL.
+OUT_OF_SPACE = ("no space left on device", "database or disk is full", "out of space")
+# Matched case-insensitively on the line itself: lowercasing can change a line's length ('İ' becomes two code
+# points), so offsets found in a lowercased copy would not fit the original.
+OUT_OF_SPACE_RE = _re.compile("|".join(map(_re.escape, OUT_OF_SPACE)), _re.I)
+# Likewise a run whose package graph never resolved: no test ran (moot #3858, 2026-11-11: two xcodebuilds racing on one
+# SourcePackages tree left a cached FAIL that refused the retry).
+PACKAGE_FAULT_RE = _re.compile(_re.escape("could not resolve package dependencies"), _re.I)
+# And xcodebuild's refusal when another build holds the same build database: nothing was built or tested (moot #3870,
+# 2026-11-11: nine recheck builds fell back to running at once in land/itest and one was cached as FAIL).
+BUILD_DB_RE = _re.compile(_re.escape("two concurrent builds running in the same filesystem location"), _re.I)
+FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE), ("build database in use", BUILD_DB_RE))
+
+
+def cmd_test(args):
+    """zone-tool test [--cached] [--single] [--timeout SECONDS] [--key TEXT] [--salt TEXT] [--scope DIR] -- <test command>
+
+    --key      record this run under its own name (a package, a filter) instead of
+               the zone suite's record; `make zone-test-one` uses it.
+    --salt     what else the test set depends on besides the code (a lane's CODETEAM_OWNS,
+               in a repo with no Makefile); kept in the record, and a record answers
+               --cached or --single only when its salt is this one too. The code hash
+               stays the code's alone, so test-status and covered need no salt.
+
+    --cached   a record for exactly this code (or, with --scope, for the same scope with nothing
+               in it changed), the same salt, the same test command and the same kinds mode answers
+               without running (2026-10-22: 63% of suite runs repeated an unchanged tree within the
+               hour; D386: a changed command runs). With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after
+               strip) the record says "kinds": "by-name" and answers only runs with it; without it the
+               record has no "kinds" and answers only runs without it. A run with it on is recorded
+               by-name whatever its command, including landing's direct runs of a repo test folder,
+               where the folder already names the kind.
+    --single   one run at a time per worktree and key; a second caller waits for the first,
+               then is answered only by a matching PASS or FAIL record with the same salt and command (a FAIL of a DIR
+               answers as record_hit says).
+    --timeout  accepted as --timeout SECONDS or --timeout=SECONDS and ignored; no effect since v5.2.
+               CODETEAM_HANG_WINDOW (default 600 s) and CODETEAM_HANG_CPU_PCT (default 1) govern
+               HUNG: no output and tree CPU below the threshold over a whole window. There is
+               no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE, package-resolution or build-database phrase is BROKEN unless
+               it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
+               Any other run is FAIL when it exits nonzero, else NO TESTS when its whole output says no test
+               ran (lane_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
+               --single, so it runs again.
+    --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
+               not until anything in the worktree changes; `make zone-test-one` passes its DIR.
+               A hit through the scope alone restamps the record with the current whole-tree
+               hash, and still needs the same salt.
+    With no options: run, record, return the exit code."""
+    import signal
+    opts, cmd = _test_options(args)
+    if not cmd:
+        sys.exit("usage: zone-tool test [--cached] [--single] [--timeout SECONDS] [--key TEXT] [--salt TEXT] [--scope DIR] -- <test command>")
+    cached, single = opts["--cached"], opts["--single"]
+    key, salt, scope_arg = " ".join(opts["--key"].split()), opts["--salt"], opts["--scope"]
+    root = top()
+    lock = None
+    if single:
+        lock = open(git_dir(root) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock"), "a")
+        def try_lock() -> bool:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                return False
+        # Waiting is not testing: schedule output eight times per runner backstop window.
+        every = codeteam_hang.settings(os.environ)[0] / 4
+        wait_for_lock(try_lock, time.monotonic, time.sleep, lambda line: print(line, flush=True),
+                      every, min(1.0, every))
+    hit, _, before, scope, sbefore = record_hit(root, key, salt, scope_arg, " ".join(cmd))
+    if (cached or single) and hit:
+        return answer_from_record(root, key, hit, before)
+    commit, clean = commit_state(root)
+    group = test_group()
+    start = now()
+    # CPU seconds of the run (all its child processes) and the machine's load when it started, so test time can be
+    # compared fairly whatever else the machine is doing (Bob, 2026-10-29). CPU time barely moves with load; wall does.
+    import resource
+    ru0 = resource.getrusage(resource.RUSAGE_CHILDREN); load0 = os.getloadavg()[0]
+    # 2026-10-29 (Bob: evidence is a tool, not ceremony): keep the run's output with its record, so a reviewer can
+    # read the assertion failures of a red run (or the counts of a green one) without anyone saving logs by hand.
+    import collections, threading
+    log_path = record_path(root, key).with_suffix(".log")
+    tail = collections.deque(maxlen=80)
+    window, cpu_pct = codeteam_hang.settings(os.environ)
+    watch = codeteam_hang.HangWatch(window, cpu_pct, time.monotonic())
+    poll = min(10, max(0.05, window / 20))
+    # A build is not test run time (R-26, D585): the clock reads build seconds from the output, timed from just
+    # before the command starts, and the record keeps them as build_seconds (0.0 for a run that builds nothing).
+    clock = BuildClock()
+    t0 = time.monotonic()
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
+    logf = open(log_path, "w")
+    out_of_space = None
+    def pump():
+        nonlocal out_of_space
+        for line in proc.stdout:
+            seen = time.monotonic()
+            watch.output(seen)
+            clock.line(seen - t0, line)
+            if out_of_space is None:
+                stripped = line.strip()
+                for label, pattern in FAULTS:
+                    m = pattern.search(stripped)
+                    if m:
+                        # Shift the capped excerpt to keep the phrase, not just the line's prefix.
+                        lo = max(0, min(m.start(), len(stripped) - 200))
+                        out_of_space = (label, stripped[lo:lo + 200])
+                        break
+            sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
+    pumper = threading.Thread(target=pump, daemon=True); pumper.start()
+    def run_result():
+        try:
+            rc, reason = hang_wait(proc, watch, time.monotonic,
+                                   lambda: codeteam_hang.tree_cpu(proc.pid), poll)
+            if reason is not None:
+                kill_tree(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    kill_tree(proc.pid, signal.SIGKILL)
+                    proc.wait()
+                rc = 124
+                print(f"zone-test: HUNG: {reason}; stopped the run and every process under it",
+                      file=sys.stderr, flush=True)
+        except KeyboardInterrupt:
+            kill_tree(proc.pid, signal.SIGTERM)
+            raise
+        pumper.join(timeout=10); logf.close()
+        if reason is not None:
+            return rc, "HUNG", reason
+        if rc != 0 and out_of_space is not None:
+            label, excerpt = out_of_space
+            print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
+            return rc, "BROKEN", f"{label}: {excerpt}"
+        if rc != 0:
+            return rc, "FAIL", None
+        # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
+        return rc, "NO TESTS" if lane_ran_no_tests(log_path.read_text(errors="replace").splitlines()) else "PASS", None
+
+    rc, result, reason = run_result()
+    ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+    record = {
+        "cpu_seconds": round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
+        "load_at_start": round(load0, 1),
+        "cpu_count": os.cpu_count(),
+        "log": log_path.name,
+        "tail": list(tail)[-40:],
+        "counts": lane_count_lines(list(tail)),
+        # The whole log, not the tail: vitest's failing lines can sit far above its summary.
+        "failing_files": lane_failing_files(log_path.read_text(errors="replace")) if result == "FAIL" else [],
+        "hash": before,
+        "commit": commit,
+        "clean": clean,
+        "group": group,
+        "scope": scope,
+        "scope_hash": sbefore,
+        "key": key,
+        "salt": salt,
+        "command": " ".join(cmd),
+        "result": result,
+        "reason": reason,
+        "exit": rc,
+        "time": start.isoformat(timespec="seconds"),
+        "seconds": round((now() - start).total_seconds()),
+    } | clock.record(time.monotonic() - t0)
+    if kinds := kinds_mode(os.environ):
+        record["kinds"] = kinds
+    record_path(root, key).write_text(json.dumps(record, indent=1) + "\n")
+    append_commit_record(root, key, record)
+    return rc

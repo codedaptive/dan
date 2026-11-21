@@ -1,0 +1,35 @@
+"""The code as it stands: HEAD's tree with every staged and unstaged change, and the untracked files."""
+import os
+import subprocess
+from pathlib import Path
+
+from zone_tool.constants import LEDGER, LEDGER_CLOSED, RECORD, REVIEW_MARK
+from zone_tool.git import git
+
+
+def snapshot(root):
+    """The code as it stands: the tree that HEAD plus every staged and unstaged change makes, and the
+    untracked files (it is the content, not the commit: 2026-10-23)."""
+    import tempfile, shutil
+    ignore = os.environ.get("ZONE_HASH_IGNORE", "Package.resolved").split()
+    globs = [f":(glob)**/{g}" for g in ignore]
+    idx = Path(git("rev-parse", "--git-path", "index", cwd=root).strip())
+    if not idx.is_absolute():
+        idx = root / idx
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td) / "index"
+        if idx.exists():
+            shutil.copy2(idx, tmp)          # keeps the stat cache: only changed files are hashed
+        env = dict(os.environ, GIT_INDEX_FILE=str(tmp))
+        run = lambda *a: subprocess.run(["git", *a], cwd=root, env=env, capture_output=True, text=True)
+        run("add", "-u", "--", ".")
+        if globs:
+            run("reset", "-q", "HEAD", "--", *globs)   # a build's lockfile churn is not a code change
+        tree = run("write-tree")
+        if tree.returncode != 0:
+            raise SystemExit(f"zone-tool: git write-tree failed: {tree.stderr.strip()}")
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
+    # LEDGER_CLOSED too: a repo that tracks it or does not exclude it must not churn the hash on close.
+    skip = {RECORD, LEDGER, LEDGER_CLOSED, REVIEW_MARK, *ignore}
+    untracked = sorted(u for u in untracked if u and Path(u).name not in skip and not Path(u).name.startswith(".test-record"))
+    return tree.stdout.strip(), untracked
