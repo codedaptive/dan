@@ -21,7 +21,7 @@ lane_model = "claude-opus-5-5"   # roster blended 2026-11-03: zone-coordinator o
 lane_effort = "medium"
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
-max_awake_lanes = 4
+max_awake_lanes = 8   # raised for the conversion's eight lanes (Bob #7653, plan section 2)
 backup = true
 guard = "Kong"
 guard_per = "feature"
@@ -31,79 +31,539 @@ gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/pyt
 # Paths the guard and push-up refuse to every lane; the orchestrator and the assistants may change them (Bob, Q-6, 2026-11-02; S-8).
 # Bob, 2026-11-12 (V55-13, creator #887): tests/integration is Nagatha's (integration tests are hers) and
 # tests/validation the orchestrator's (validation is the repo orchestrator's). The guard walls only lanes, so this
-# list is what keeps cli and zone out of both; Nagatha and the orchestrator pass through it.
-# Bob, 2026-11-14 (V55-23, creator #2800): an integration test of the landing tool alone is zone's, in
-# zone/tests/integration; one that crosses into cli or v2 stays in tests/integration, Nagatha's.
-orchestrator_owns = ["teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation"]
+# list is what keeps the lanes out of both; Nagatha and the orchestrator pass through it.
+# Bob, 2026-11-14 (V55-23, creator #2800): an integration test of the landing tool alone is land's, in
+# zone/tests/integration; one that crosses into another lane stays in tests/integration, Nagatha's.
+# The orchestrator also owns what no lane does: teams/ (the live manifests; changed only with Bob's go-ahead),
+# mcp.json, windows.toml, docs, scripts and the root files and folders (README.md, MANUAL-zones.md, .gitignore,
+# scratchpad, saved, reports), and tests/unit/test_gates_integration.py, which tests tests/validation/gates_integration.py.
+orchestrator_owns = ["teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation", "docs", "scripts", "README.md", "MANUAL-zones.md", ".gitignore", "scratchpad", "saved", "reports", "tests/unit/test_gates_integration.py"]
 
-# Codeteam side. The orchestrator owns what no lane does: teams/ (the live manifests; changed only with Bob's
-# go-ahead), mcp.json, windows.toml and the root files.
-[[lanes]]
-name = "v2"
-path = "v2"
-role = "zone"
-job = "v2: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup), its plugin, its tests, smoke runs and tools; v2/DECISIONS.md and v2/RESULTS.md."
-# deps (D422): with them declared, a lane is reached only by a change to its own paths or to the lanes it names.
-# v2 runs bin/codeteam (team.py) and reads the pipeline's share/ and records (herdr.py, patrol.py, deck/collect.py).
-deps = ["cli", "zone"]
+# The conversion cut (Bob #7653; plan ~/dev_docs/forge-design/24-PLAN-codeteam-jj-conversion-2026-11-20.md,
+# section 2): eight lanes by job, each with path "." and owning named paths. Each test belongs to the lane whose
+# code it drives most (the test audit's drives column). deps (D422) name the lanes whose code this lane's code
+# imports or runs, so a change reaches only the lanes it touches.
 
-# The lane cut (R-33 item 3, R-34; creator #1415 and #2160, Bob's go): lanes by job, each owning named paths, with
-# deps, so a change reaches only the lanes it touches. Draft: design/Designer-CodeteamJJ/ledger/reports/lane-cut-1415.md.
-# The names cli and zone are kept (the draft's §4 choice) so open work orders, coordinators and workcrews keep theirs:
-# cli is the draft's "runtime" lane and zone its "pipeline" lane.
+# bin/land_v55 minus its session/ package (runtime's): a walled folder cannot hold another lane's folder, and
+# fnmatch's * crosses "/", so the three globs name every top-level entry whose name does not begin "ses".
 [[lanes]]
-name = "cli"
+name = "land"
 path = "."
-# share/claude-hooks is cli's whole since R-42 moved lane_walls.py and lane_own_owns.py to share/ (zone's).
-# share/codeteam_tmux_terminal_start.py is bin/codeteam's helper. bin/land_v55/session is bin/codeteam's
-# (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two, 35ca384 and fc7994b, change only its
-# __init__.py docstring), so it is cli's, not the pipeline's.
-owns = ["bin/codeteam", "bin/land_v55/session", "bin/codeteam-type-all", "bin/codeteam-rt", "bin/codeteam-statusline", "bin/watch-agent",
-        "bin/codeteam-question", "bin/codeteam-continue", "bin/codeteam-check-team", "bin/codeteam-own",
-        "roles",
-        "share/claude-hooks", "share/codeteam_tmux_terminal_start.py",
-        "share/mcp-codegraph.json", "share/com.bob.ssh-agent-link.plist",
-        "share/codeteam_cli_*.py",   # bin/codeteam's split-out modules (small-files rule; cli #7421)
-        "tests/run.sh", "tests/runtime",
-        "README.md"]
-# bin/codeteam names codeteam-land in the role texts; zone-guard.py imports share/lane_walls.py and lane_own_owns.py.
-deps = ["zone"]
+role = "zone"
+owns = [
+        "bin/codeteam-land",
+        "bin/land_v55/[!s]*",
+        "bin/land_v55/s[!e]*",
+        "bin/land_v55/se[!s]*",
+        "tests/unit/land-build-restore.py",
+        "tests/unit/land-carried-orders.py",
+        "tests/unit/land-changelog-mover.py",
+        "tests/unit/land-check-remote-env.py",
+        "tests/unit/land-clean-idle-not-git.py",
+        "tests/unit/land-comment-only.py",
+        "tests/unit/land-doc-fix-code-read.py",
+        "tests/unit/land-dropped-findings.py",
+        "tests/unit/land-env.py",
+        "tests/unit/land-failing-tests.py",
+        "tests/unit/land-file-refs.py",
+        "tests/unit/land-fixes-d.py",
+        "tests/unit/land-host-reserve.py",
+        "tests/unit/land-kinds-stage2.py",
+        "tests/unit/land-lab-unit.py",
+        "tests/unit/land-lock-closes.py",
+        "tests/unit/land-merge-docs.py",
+        "tests/unit/land-prepare.py",
+        "tests/unit/land-queue-batch.py",
+        "tests/unit/land-queued.py",
+        "tests/unit/land-reach-base.py",
+        "tests/unit/land-recheck-batch.py",
+        "tests/unit/land-record-atomic.py",
+        "tests/unit/land-removal-*",
+        "tests/unit/land-security-findings.py",
+        "tests/unit/land-set-*",
+        "tests/unit/land-slow-new.py",
+        "tests/unit/land-slow-tests-request.py",
+        "tests/unit/land-slow-tests.py",
+        "tests/unit/land-stage2-*",
+        "tests/unit/land-stage3-*",
+        "tests/unit/land-tag-wo-replace.py",
+        "tests/unit/land-tell-dependents.py",
+        "tests/unit/land-test-move.py",
+        "tests/unit/land-v52-*",
+        "tests/unit/land-v54-*",
+        "tests/unit/land-v54.py",
+        "tests/unit/land-v55-*",
+        "tests/unit/land-wall-lockfiles.py",
+        "tests/unit/land-warm-clone.py",
+        "tests/unit/land-wo-hold.py",
+        "tests/unit/land-zone-plan.py",
+        "tests/unit/test_codeteam_step_run_build.py",
+        "tests/unit/test_land_repo_tests.py",
+        "zone/tests/integration/land-alpha.py",
+        "zone/tests/integration/land-path.py",
+        "zone/tests/integration/land-recheck-in-tree.py",
+        "zone/tests/integration/land-v52-validate.py",
+        "zone/tests/integration/land-v54-guard.py",
+        "zone/tests/integration/land-check-bytecode.py",
+        "zone/tests/integration/land-contracts.py",
+        "zone/tests/integration/land-fixes.py",
+        "zone/tests/integration/land-floor-clean-keep.py",
+        "zone/tests/integration/land-itest-readd.py",
+        "zone/tests/integration/land-lab.py",
+        "zone/tests/integration/land-migrate-reland.py",
+        "zone/tests/integration/land-moved-tip.py",
+        "zone/tests/integration/land-no-sha-messages.py",
+        "zone/tests/integration/land-own-base.py",
+        "zone/tests/integration/land-team-skills-tracked.py",
+        "zone/tests/integration/land-test-roots.py",
+        "zone/tests/integration/land-unblock.py",
+        "zone/tests/integration/land-union-logs.py",
+        "zone/tests/integration/land-v52-sets-queued.py",
+        "zone/tests/integration/land-v54-docs-stamp.py",
+        "zone/tests/integration/land-v54.py",
+        "zone/tests/integration/land-v55-*",
+        "zone/tests/integration/land-wo-cut-stale.py",
+        "zone/tests/integration/test_kinds_zit_validation.py",
+        "zone/tests/integration/test_land_guard_walls.py",
+        "zone/tests/integration/test_land_local_check_no_machine_lock.py",
+        "zone/tests/integration/test_land_stage3_security_fix_forward.py",
+        "zone/tests/integration/test_land_v55_advance_queue_retry_gates.py",
+        "zone/tests/integration/test_land_v55_batch.py",
+        "zone/tests/integration/test_land_v55_change_layer_changes.py",
+        "zone/tests/integration/test_land_v55_cmd_findings_count.py",
+        "zone/tests/integration/test_land_v55_findings_*",
+        "zone/tests/integration/test_land_v55_fix_folder_real.py",
+        "zone/tests/integration/test_land_v55_folder_*",
+        "zone/tests/integration/test_land_v55_function_ranges_index.py",
+        "zone/tests/integration/test_land_v55_g7_*",
+        "zone/tests/integration/test_land_v55_index_root_fs.py",
+        "zone/tests/integration/test_land_v55_kong_fix_real.py",
+        "zone/tests/integration/test_land_v55_move_zones_onto_record.py",
+        "zone/tests/integration/test_land_v55_publish_tells_dependents.py",
+        "zone/tests/integration/test_land_v55_retry_zone_moves_record.py",
+        "zone/tests/integration/test_land_v55_runner_stdout_live.py",
+        "zone/tests/integration/test_land_v55_send_back_history.py",
+        "zone/tests/integration/test_land_v55_sent_*",
+        "zone/tests/integration/test_land_v55_slow_*",
+        "zone/tests/integration/test_land_v55_tm_check_run.py",
+        "zone/tests/integration/test_land_v55_tool_*",
+        "zone/tests/integration/test_land_v55_unowned_failure_callees.py",
+        "zone/tests/integration/test_land_v55_withdraw_divergent_real.py",
+        "zone/tests/integration/test_land_v55_zit_passes_vitest.py",
+        "zone/tests/integration/test_land_v55_zone_move_retry_real.py",
+        "zone/tests/integration/test_lane_cleanup_landing_real.py",
+        "zone/tests/integration/test_promote_restarts.py"
+        ]
+deps = ["shared", "buildq", "runtime", "zonetool"]
+job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
+
+# bin/land_v55/session is bin/codeteam's (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two,
+# 35ca384 and fc7994b, change only its __init__.py docstring), so it is runtime's, not land's.
 # R-34 item 1 (Bob, 2026-11-13, V55-15 (a)): tests/run.sh is this lane's suite, not a [land] gate. It runs in the
 # integration group (Stage 2's concurrent batch, rechecks, validation), never in the unit step; tests/runtime runs in
 # every group as before. Job env carries CODETEAM_TEST_GROUP and CODETEAM_HOME (team_env); cwd is the tree.
-test = '"$CODETEAM_HOME/bin/zone-tool" test-one tests/runtime && if [ "$CODETEAM_TEST_GROUP" != unit ]; then bash tests/run.sh; fi'
-job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps), the role templates in roles/, the session hooks in share/claude-hooks, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all), and their tests: tests/run.sh is this lane's suite (R-34)."
+[[lanes]]
+name = "runtime"
+path = "."
+role = "zone"
+owns = [
+        "bin/codeteam",
+        "bin/land_v55/session",
+        "bin/codeteam-type-all",
+        "bin/codeteam-rt",
+        "bin/codeteam-statusline",
+        "bin/watch-agent",
+        "bin/codeteam-question",
+        "bin/codeteam-continue",
+        "bin/codeteam-check-team",
+        "bin/codeteam-own",
+        "bin/codeteam-check-manifests",
+        "bin/codeteam-seed-index",
+        "roles",
+        "share/mcp-codegraph.json",
+        "share/com.bob.ssh-agent-link.plist",
+        "tests/unit/cron-run-elsewhere.py",
+        "tests/unit/land-check-team.py",
+        "tests/unit/sweep-land-tmp.py",
+        "tests/runtime/case_picked.sh",
+        "tests/runtime/cases_start.sh",
+        "tests/runtime/check_names.py",
+        "tests/runtime/claude-fake",
+        "tests/runtime/conftest.py",
+        "tests/runtime/integration/test_backporter_refusal_render.py",
+        "tests/runtime/integration/test_kong_v55_doc_fix_render.py",
+        "tests/runtime/integration/test_local_leftovers_repo_folder.py",
+        "tests/runtime/integration/test_picks_a_case_chain.py",
+        "tests/runtime/integration/test_plan_split_roles_render.py",
+        "tests/runtime/integration/test_preflight_lookup_cli_codegraph_dir.py",
+        "tests/runtime/integration/test_promote_body.py",
+        "tests/runtime/integration/test_push_up_squash_body.py",
+        "tests/runtime/integration/test_run_*",
+        "tests/runtime/integration/test_seed_index_enabled_manifests.py",
+        "tests/runtime/integration/test_unowned_packages.py",
+        "tests/runtime/integration/test_v55_*",
+        "tests/runtime/integration/test_zone_v55_render.py",
+        "tests/runtime/launch-fake",
+        "tests/runtime/name_of.py",
+        "tests/runtime/picks.py",
+        "tests/runtime/picks_a_case.py",
+        "tests/runtime/r2_recipients.py",
+        "tests/runtime/run-*",
+        "tests/runtime/shell_words.py",
+        "tests/runtime/test_branch_*",
+        "tests/runtime/test_check_names.py",
+        "tests/runtime/test_cmd_init_tiers.py",
+        "tests/runtime/test_codegraph_run.py",
+        "tests/runtime/test_delete_github_copies.py",
+        "tests/runtime/test_designer_landing.py",
+        "tests/runtime/test_init_*",
+        "tests/runtime/test_jj_base_problem.py",
+        "tests/runtime/test_kept_branches.py",
+        "tests/runtime/test_lab_branch_rows.py",
+        "tests/runtime/test_land_module.py",
+        "tests/runtime/test_landing_*",
+        "tests/runtime/test_lane_*",
+        "tests/runtime/test_lead_paths_wo.py",
+        "tests/runtime/test_local_leftovers.py",
+        "tests/runtime/test_manifests_load.py",
+        "tests/runtime/test_package_checks.py",
+        "tests/runtime/test_patrol_*",
+        "tests/runtime/test_picks.py",
+        "tests/runtime/test_picks_a_case.py",
+        "tests/runtime/test_plan_*",
+        "tests/runtime/test_preflight_*",
+        "tests/runtime/test_record_*",
+        "tests/runtime/test_refresh_live_cwds.py",
+        "tests/runtime/test_refuse_*",
+        "tests/runtime/test_relink_session_folder.py",
+        "tests/runtime/test_remote_backup_warning.py",
+        "tests/runtime/test_seed_*",
+        "tests/runtime/test_shell_words.py",
+        "tests/runtime/test_status_summary.py",
+        "tests/runtime/test_sweep_backups.py",
+        "tests/runtime/test_teardown_backup_warning.py",
+        "tests/runtime/test_tmux_add.py",
+        "tests/runtime/test_v1_backup.py",
+        "tests/runtime/test_v55_*",
+        "tests/runtime/test_walls_refusals.py",
+        "tests/runtime/test_watch_agent_default_max.py",
+        "tests/runtime/tests/integration",
+        "tests/runtime/tests/unit",
+        "zone/tests/rt-no-wake.sh",
+        "zone/tests/statusline.sh",
+        "tests/run.sh"
+        ]
+deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
+# The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
+test = '"`printenv CODETEAM_HOME`/bin/zone-tool" test-one tests/runtime && if [ "`printenv CODETEAM_TEST_GROUP`" != unit ]; then bash tests/run.sh; fi'
+job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps) with its land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index), and their tests: tests/run.sh is this lane's suite (R-34)."
 
 [[lanes]]
-name = "zone"
+name = "zonetool"
 path = "."
-# v5.5's landing and every jj seat command move here from cli with the cut (V55-5's bin/codeteam-land and bin/land_v55);
-# their landing-only integration tests are zone's, in zone/tests/integration (V55-23); those crossing into cli or v2
-# stay Nagatha's in tests/integration (V55-13).
-# bin/land_v55 minus its session/ package (cli's): a walled folder cannot hold another lane's folder, and fnmatch's *
-# crosses "/", so the three globs name every top-level entry whose name does not begin "ses".
-owns = ["bin/codeteam-land", "bin/land_v55/[!s]*", "bin/land_v55/s[!e]*", "bin/land_v55/se[!s]*",
-        "bin/codeteam-check-manifests", "bin/py-syntax-check",
-        "bin/codeteam-seed-index",
-        "bin/zone-tool", "zone",
-        "bin/codeteam-buildq", "bin/codeteam-slot", "bin/codeteam-throttle", "bin/swift", "bin/cargo", "bin/xcodebuild",
-        "bin/swift-test-xcode", "bin/sccache-wt", "share/codeteam-buildq.plist",
-        "bin/codeteam-watchdog", "share/codeteam_launchd.py",
-        "share/codeteam_jj.py", "share/codeteam_jj_*.py", "share/jj-wrapper", "share/jj_env.py", "share/jj_wrapper_main.py",
-        "share/team_jj_config.py",
-        "share/codeteam_tm.py", "share/codeteam_hang.py", "share/lane_*.py",
-        "share/codeteam_dir_paths.py", "share/codeteam_child_command.py", "share/codeteam_run_planned.py",
-        "share/codeteam_batch_landed.py", "share/codeteam_land_one.py",
-        "share/codeteam_reaching_tests.py", "share/codeteam_doc_fix_refusal.py",
-        "share/codeteam_queue_batch.py", "share/codeteam_batch_verdict.py",
-        "share/codeteam_batch_*.py", "share/codeteam_carried_*.py", "share/codeteam_recheck_*.py",
-        "share/codeteam_unlanded_commits.py",
-        "tests/unit/lane-own-owns.py", "tests/unit/land-*.py", "tests/unit/test_*.py", "tests/unit/watchdog-*.py", "tests/unit/sweep-land-tmp.py",
-        "docs", "MANUAL-zones.md"]
-deps = []
-job = "Pipeline: codeteam-land and bin/land_v55 (v5.4 and v5.5 landing and every jj seat command), zone-tool and zone.mk (test runs and their records), the build queue (codeteam-buildq, codeteam-slot, the swift, cargo and xcodebuild wrappers, sccache-wt, the throttle), the watchdog, the jj library and wrapper, the walls rule shared with the guard, and their tests; the branch-flow docs."
+role = "zone"
+owns = [
+        "bin/zone-tool",
+        "bin/py-syntax-check",
+        "zone/zone*",
+        "zone/docs/[!b]*",
+        "tests/unit/test_zone_*",
+        "zone/tests/integration/land-fixes-c.py",
+        "zone/tests/integration/test_commit_*",
+        "zone/tests/integration/test_land_v55_zit_vitest.py",
+        "zone/tests/integration/test_zone_*",
+        "zone/tests/integration/zone-*",
+        "zone/tests/test_buildq_launch.py",
+        "zone/tests/test_drop_tree_class.py",
+        "zone/tests/test_single_wait.py",
+        "zone/tests/test_zone_tool_*",
+        "zone/tests/wait-defaults.sh",
+        "zone/tests/zone-check-dir-scope.sh",
+        "zone/tests/zone-job-mk.sh",
+        "zone/tests/zone-job.sh",
+        "zone/tests/zone-mk.sh",
+        "zone/tests/zone-test-*",
+        "zone/tests/zone-tool-*"
+        ]
+deps = ["shared", "runtime", "buildq", "land", "hooks"]
+job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
 
-# Model side.
+[[lanes]]
+name = "buildq"
+path = "."
+role = "zone"
+owns = [
+        "bin/codeteam-buildq",
+        "bin/codeteam-slot",
+        "bin/codeteam-throttle",
+        "bin/swift",
+        "bin/swift-test-xcode",
+        "bin/cargo",
+        "bin/xcodebuild",
+        "bin/sccache-wt",
+        "bin/codeteam-watchdog",
+        "bin/buildq",
+        "share/codeteam-buildq.plist",
+        "zone/docs/build-queue.md",
+        "tests/unit/watchdog-*",
+        "zone/tests/buildq-*",
+        "zone/tests/fake-launchctl",
+        "zone/tests/integration/disk-and-gate.py",
+        "zone/tests/integration/queue-sweeper.py",
+        "zone/tests/integration/slot-same-build.py",
+        "zone/tests/slot-*",
+        "zone/tests/test_buildq_hang.py",
+        "zone/tests/test_buildq_idle_exit.py",
+        "zone/tests/test_buildq_settled_env.py",
+        "zone/tests/test_buildq_team_slot.py",
+        "zone/tests/test_flow_two.py"
+        ]
+deps = ["shared", "runtime", "land", "zonetool"]
+job = "Build queue: codeteam-buildq and codeteam-slot, the throttle, the swift, cargo and xcodebuild wrappers, swift-test-xcode, sccache-wt, codeteam-watchdog and the queue's launchd job, and their tests."
+
+[[lanes]]
+name = "loop"
+path = "."
+role = "zone"
+owns = [
+        "v2/[!ct]*",
+        "v2/teams",
+        "v2/tools",
+        "v2/codeteam2/[!d]*",
+        "v2/tests/conftest.py",
+        "v2/tests/integration/test_jj_loop_real.py",
+        "v2/tests/integration/test_launch_task_list.py",
+        "v2/tests/integration/test_loop.py",
+        "v2/tests/integration/test_patrol_queue_refusals_findings.py",
+        "v2/tests/integration/test_status_*",
+        "v2/tests/integration/test_statuscount.py",
+        "v2/tests/integration/test_switch_on.py",
+        "v2/tests/integration/test_wake_run_launch.py",
+        "v2/tests/test_agent_check_action.py",
+        "v2/tests/test_allowed_agents.py",
+        "v2/tests/test_backup_*",
+        "v2/tests/test_bounce_waits.py",
+        "v2/tests/test_check_agents.py",
+        "v2/tests/test_clear_wake.py",
+        "v2/tests/test_cmd_*",
+        "v2/tests/test_confirm_exit_sleep.py",
+        "v2/tests/test_disk_watch.py",
+        "v2/tests/test_exit_dialog_seen.py",
+        "v2/tests/test_for_creator.py",
+        "v2/tests/test_herdr.py",
+        "v2/tests/test_initial_agents.py",
+        "v2/tests/test_lane_lines.py",
+        "v2/tests/test_launch_agent.py",
+        "v2/tests/test_milestones_list_id.py",
+        "v2/tests/test_open_work_order_leads.py",
+        "v2/tests/test_other_team.py",
+        "v2/tests/test_own_*",
+        "v2/tests/test_patrol_*",
+        "v2/tests/test_queue_refusals.py",
+        "v2/tests/test_refresh.py",
+        "v2/tests/test_resume_cancelled.py",
+        "v2/tests/test_say.py",
+        "v2/tests/test_say_unknown.py",
+        "v2/tests/test_session_agent_file.py",
+        "v2/tests/test_sleep.py",
+        "v2/tests/test_squash_held.py",
+        "v2/tests/test_staff_*",
+        "v2/tests/test_stalled.py",
+        "v2/tests/test_stalled_waits.py",
+        "v2/tests/test_start_*",
+        "v2/tests/test_starving_lane.py",
+        "v2/tests/test_status_*",
+        "v2/tests/test_task_*",
+        "v2/tests/test_team_idle.py",
+        "v2/tests/test_tick_stagger.py",
+        "v2/tests/test_turn_since_start.py",
+        "v2/tests/test_up_start.py",
+        "v2/tests/test_v2.py",
+        "v2/tests/test_waiting_reviews.py",
+        "v2/tests/test_wake_run.py",
+        "v2/tests/test_work_order_records.py",
+        # the split's per-module test files (Coord-loop #7790)
+        "v2/tests/test_scheduler_*",
+        "v2/tests/test_herdr_*",
+        "v2/tests/test_screen_*",
+        "v2/tests/test_store_*",
+        "v2/tests/test_transport_*",
+        "v2/tests/test_plugin_*",
+        "v2/tests/test_team_[!m]*",
+        "v2/tests/test_team_merge_*"
+        ]
+deps = ["deck", "runtime", "land", "buildq", "zonetool", "hooks", "shared"]
+job = "Loop: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup) except its deck, its plugin, smoke runs, tools and team files, and their tests; v2/DECISIONS.md and v2/RESULTS.md."
+
+[[lanes]]
+name = "deck"
+path = "."
+role = "zone"
+owns = [
+        "v2/codeteam2/deck",
+        "v2/tests/deck_*",
+        "v2/tests/integration/test_deck_*",
+        "v2/tests/integration/test_milestones_panel_web.py",
+        "v2/tests/integration/test_savings_*",
+        "v2/tests/test_build_shown.py",
+        "v2/tests/test_busiest_teams.py",
+        "v2/tests/test_class_chips.py",
+        "v2/tests/test_deck.py",
+        "v2/tests/test_deck_*",
+        "v2/tests/test_job_strip.py",
+        "v2/tests/test_live_fields.py",
+        "v2/tests/test_milestones_panel_rows.py",
+        "v2/tests/test_read_*",
+        "v2/tests/test_render_*",
+        "v2/tests/test_runner_teams.py",
+        "v2/tests/test_savings_*",
+        "v2/tests/test_team_milestones.py",
+        "v2/tests/test_teams_chips.py"
+        ]
+deps = ["loop", "runtime", "buildq"]
+job = "Deck: v2/codeteam2/deck, the loop's status deck (collect, panels, web view), and its tests and goldens."
+
+[[lanes]]
+name = "hooks"
+path = "."
+role = "zone"
+owns = [
+        "share/claude-hooks",
+        "tests/unit/test_code_package_folder.py",
+        "tests/unit/test_command_words.py",
+        "tests/unit/test_git_folder.py",
+        "tests/unit/test_orc_*",
+        "tests/unit/test_part_folders.py",
+        "tests/unit/test_provenance.py",
+        "tests/unit/test_redirects.py",
+        "tests/unit/test_segments.py",
+        "tests/unit/test_shell_*",
+        "tests/runtime/integration/test_orc_*",
+        "tests/runtime/integration/test_zone_guard_*",
+        "tests/runtime/test_orc_pathspec.py",
+        "tests/runtime/test_provenance_backporter.py",
+        "tests/runtime/test_zone_*",
+        "tests/runtime/tests/codegraph-first.sh",
+        "tests/runtime/tests/zone-guard.sh",
+        "zone/tests/integration/test_orc_package_refusal.py",
+        "zone/tests/test_agent_effort_guard.py",
+        "zone/tests/test_zone_guard_*",
+        "zone/tests/validation/test_agent_effort_guard_hook.py",
+        "zone/tests/warm-lock-record.sh",
+        "zone/tests/zone-guard-*"
+        ]
+deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
+job = "Hooks: share/claude-hooks, the session hooks (zone-guard, harness-guard, codegraph-first, agent-effort and the rest), and their tests."
+
+[[lanes]]
+name = "shared"
+path = "."
+role = "zone"
+owns = [
+        "share/codeteam_*.py",
+        "share/lane_*.py",
+        "share/jj_*.py",
+        "share/jj-wrapper",
+        "share/team_jj_config.py",
+        "tests/unit/detached-wo-branches.py",
+        "tests/unit/host-reservation.py",
+        "tests/unit/kinds-switch.py",
+        "tests/unit/land-diff-plus-lines.py",
+        "tests/unit/land-merged-base.py",
+        "tests/unit/land-ran-seconds.py",
+        "tests/unit/land-recheck-logs.py",
+        "tests/unit/land-slow-drop.py",
+        "tests/unit/lane-own-owns.py",
+        "tests/unit/lock-reach.py",
+        "tests/unit/newest-write.py",
+        "tests/unit/order-trees.py",
+        "tests/unit/owning-zone.py",
+        "tests/unit/reached-*",
+        "tests/unit/refresh-lanes.py",
+        "tests/unit/rit-*",
+        "tests/unit/runner-down-note.py",
+        "tests/unit/slow-repeat.py",
+        "tests/unit/stale-*",
+        "tests/unit/test-file.py",
+        "tests/unit/test_codeteam_add_recheck_commit.py",
+        "tests/unit/test_codeteam_batch_*",
+        "tests/unit/test_codeteam_build_*",
+        "tests/unit/test_codeteam_callees_incomplete_clause.py",
+        "tests/unit/test_codeteam_carried_*",
+        "tests/unit/test_codeteam_checkout_notice.py",
+        "tests/unit/test_codeteam_child_command.py",
+        "tests/unit/test_codeteam_class_pick.py",
+        "tests/unit/test_codeteam_clean_settled_env.py",
+        "tests/unit/test_codeteam_codegraph_complete.py",
+        "tests/unit/test_codeteam_declared_seed.py",
+        "tests/unit/test_codeteam_diff_ranges.py",
+        "tests/unit/test_codeteam_dir_paths.py",
+        "tests/unit/test_codeteam_doc_*",
+        "tests/unit/test_codeteam_documents_only.py",
+        "tests/unit/test_codeteam_entry_priority.py",
+        "tests/unit/test_codeteam_failing_*",
+        "tests/unit/test_codeteam_failure_*",
+        "tests/unit/test_codeteam_file_test_rows.py",
+        "tests/unit/test_codeteam_finding_holds.py",
+        "tests/unit/test_codeteam_folder_kind.py",
+        "tests/unit/test_codeteam_integration_send_back.py",
+        "tests/unit/test_codeteam_interface_blast.py",
+        "tests/unit/test_codeteam_itest_lock.py",
+        "tests/unit/test_codeteam_jj_widen_request.py",
+        "tests/unit/test_codeteam_job_team.py",
+        "tests/unit/test_codeteam_json_paths.py",
+        "tests/unit/test_codeteam_keep_stage2_records.py",
+        "tests/unit/test_codeteam_kinds_*",
+        "tests/unit/test_codeteam_land_one.py",
+        "tests/unit/test_codeteam_merged_landing.py",
+        "tests/unit/test_codeteam_move_doc_fix_tip.py",
+        "tests/unit/test_codeteam_open_test_findings.py",
+        "tests/unit/test_codeteam_owe_test_moves.py",
+        "tests/unit/test_codeteam_own_plus.py",
+        "tests/unit/test_codeteam_pool_admits.py",
+        "tests/unit/test_codeteam_program_modules.py",
+        "tests/unit/test_codeteam_queue_batch.py",
+        "tests/unit/test_codeteam_reaching_tests.py",
+        "tests/unit/test_codeteam_ready_batch.py",
+        "tests/unit/test_codeteam_recheck_*",
+        "tests/unit/test_codeteam_record_paths.py",
+        "tests/unit/test_codeteam_run_*",
+        "tests/unit/test_codeteam_runner_jobs.py",
+        "tests/unit/test_codeteam_seed_zones.py",
+        "tests/unit/test_codeteam_serial_results.py",
+        "tests/unit/test_codeteam_settled_env.py",
+        "tests/unit/test_codeteam_shell_*",
+        "tests/unit/test_codeteam_startable.py",
+        "tests/unit/test_codeteam_step_timing.py",
+        "tests/unit/test_codeteam_step_zone.py",
+        "tests/unit/test_codeteam_team_*",
+        "tests/unit/test_codeteam_term_handlers.py",
+        "tests/unit/test_codeteam_test_*",
+        "tests/unit/test_codeteam_tmux_terminal_start.py",
+        "tests/unit/test_codeteam_validation_log.py",
+        "tests/unit/test_codeteam_vitest_failures.py",
+        "tests/unit/test_codeteam_walls_owns.py",
+        "tests/unit/test_codeteam_warm_itest.py",
+        "tests/unit/test_codeteam_zone_steps.py",
+        "tests/unit/test_lane_*",
+        "tests/unit/test_loose_owned_tests.py",
+        "tests/unit/unit-record-refusal.py",
+        "zone/tests/integration/test_codeteam_*",
+        "zone/tests/integration/test_jj_*",
+        "zone/tests/integration/test_lane_branch_head.py",
+        "zone/tests/integration/test_lane_hold_moved.py",
+        "zone/tests/integration/test_team_jj_config.py",
+        "zone/tests/lane-walls.sh",
+        "zone/tests/test_codeteam_*",
+        "zone/tests/test_hang_rule.py",
+        "zone/tests/test_jj_*",
+        "zone/tests/test_launchd.py",
+        "zone/tests/validation/test_codeteam_jj_real.py"
+        ]
+deps = ["land", "buildq", "zonetool", "runtime"]
+job = "Shared: the share/ modules outside the hooks (the walls rule lane_walls, the jj library and wrapper, and the codeteam_* and lane_* helpers the landing tool, zone-tool and the build queue import), and their tests."
+
+# Assistants.
 [[assistants]]
 name = "Nagatha"
 agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has a Nagatha; she writes the integration tests
@@ -158,13 +618,13 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
-# tests/run.sh left the gates for the cli lane's own test (R-34 item 1, Bob 2026-11-13, replacing creator #357's
-# placement): it runs beside the other suites, and only when cli or what it depends on changes.
+# tests/run.sh left the gates for the runtime lane's own test (R-34 item 1, Bob 2026-11-13, replacing creator #357's
+# placement): it runs beside the other suites, and only when runtime or what it depends on changes.
 gates = "bin/codeteam-check-manifests"
 # S-66 mode (a) (creator #3436; M-codeteam-jj-rit-selector): a reached zone with no changed file runs only its rit_ tests.
-# cli's tests/run.sh and tests/runtime honour it from v55-run-sh-rit-selector (cli #3900); same value as tessera (D523).
+# runtime's tests/run.sh and tests/runtime honour it from v55-run-sh-rit-selector (cli #3900); same value as tessera (D523).
 rit_selector = "rit_"
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
-"bin/codeteam" = ["zone", "v2"]
+"bin/codeteam" = ["land", "loop", "deck"]

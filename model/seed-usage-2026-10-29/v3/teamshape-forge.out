@@ -1,8 +1,0 @@
-team-forge, 2026-10-01T00:00 to 2026-10-24T00:18 (552.3 h)
-
-Standing sessions: calls | $ | wakes (new user turns) | calls/wake | $/wake | cold wakes (gap>=5m) | $ lost on cold wakes | model
-Designer-Forge             calls    14 | $   1.55 | wakes    2 |   7.0 | $ 0.78 | cold    0 | $  0.00 | opus
-standing total $1.55 ($0.00/h)
-
-Subagent types: runs | calls | $
-subagent total $0.00 ($0.00/h)
