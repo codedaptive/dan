@@ -29,7 +29,11 @@ def no_process(monkeypatch):
 
 @pytest.mark.parametrize("before,kwargs,expected", [
     pytest.param(None, {"auto_track": ["zone/**", "share/*.py"]},
-                 {"snapshot": {"auto-update-stale": True, "auto-track": 'glob:"zone/**" | glob:"share/*.py"'}},
+                 {"user": {"name": "Alice", "email": "alice@example.invalid"},
+                  "snapshot": {"auto-update-stale": True, "auto-track": 'glob:"zone/**" | glob:"share/*.py"'},
+                  "ui": {"editor": "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"},
+                  "revset-aliases": {"immutable_heads()": 'present(trunk()) | tags() | bookmarks(exact:"main") | remote_bookmarks(exact:"main")'},
+                  "merge-tools": {"union": {"program": "sh", "merge-args": ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"], "merge-tool-edits-conflict-markers": False}}},
                  id="auto-track"),
     pytest.param(None, {"user_name": 'Bo "B" \\x', "auto_track": ['a"b', "it's/**", r"c\d"]},
                  {"user": {"name": 'Bo "B" \\x', "email": "alice@example.invalid"},
@@ -43,6 +47,7 @@ def test_write_config_writes_toml(tmp_path, before, kwargs, expected):
     if before is not None:
         assert jj.write_config(path, **{**BASE, **before}) is True
     assert jj.write_config(path, **{**BASE, **kwargs}) is True
+    assert path.read_text() == jj.config_text(**{**BASE, **kwargs})
     parsed = tomllib.loads(path.read_text())
     assert {key: parsed[key] for key in expected} == expected
 

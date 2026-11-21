@@ -14,16 +14,20 @@ def complete_answer(targets=None, callees=None):
         "callees": callees, "total": len(callees), "limit": 10000, "truncated": False}
 
 
-def test_targets_and_callees_are_relative_deduplicated_and_in_tree(tmp_path):
+@pytest.mark.parametrize("targets, callees, frames", [
+    (["src/a.py"], ["{tree}/src/b.py", "src/a.py", "/usr/lib/external.py", "../outside.py"],
+     [["src/a.py", None], ["src/b.py", None]]),
+    (["src/missing.py"], [], []),
+], ids=["relative-deduplicated-in-tree", "missing-target-inside-tree-dropped"])
+def test_targets_and_callees_are_relative_deduplicated_and_in_tree(tmp_path, targets, callees, frames):
     (tmp_path / ".codegraph").mkdir()
     (tmp_path / "src").mkdir()
     (tmp_path / "src/a.py").touch()
     (tmp_path / "src/b.py").touch()
     run = Mock(return_value=json.dumps(complete_answer(
-        [{"filePath": "src/a.py"}], [{"filePath": str(tmp_path / "src/b.py")},
-        {"filePath": "src/a.py"}, {"filePath": "/usr/lib/external.py"}, {"filePath": "../outside.py"}])))
-    assert failing_test_callees(tmp_path, ["tests/test_a.py::Suite.test_one()"], run) == (
-        [["src/a.py", None], ["src/b.py", None]], [])
+        [{"filePath": path} for path in targets],
+        [{"filePath": path.replace("{tree}", str(tmp_path))} for path in callees])))
+    assert failing_test_callees(tmp_path, ["tests/test_a.py::Suite.test_one()"], run) == (frames, [])
     run.assert_called_once_with(["codegraph", "callees", "test_one", "-p", str(tmp_path), "-j", "-l", "10000"])
 
 

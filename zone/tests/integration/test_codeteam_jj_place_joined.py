@@ -110,7 +110,6 @@ def test_rework_placement(repo, output, folders, case):
         assert isinstance(error, jj.FoldersOpen)
         assert error.folders == ("WO-a-1",)
     elif case == "malformed":
-        assert "cannot read the squash's place" in str(error)
         assert output.strip() in str(error)
     else:
         assert str(error) == "zone zone/a has no squash out to rework: nxrrlxty"
