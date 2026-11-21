@@ -1,5 +1,6 @@
 """zone-tool test: run a test command under the hang watch and keep its record (cmd_test)."""
-# Named apart from its symbol: a test_*.py or *_test.py file is collected by pytest and read as a test by scripts/interface/is_test_file.py.
+# Named apart from its symbol: a test_*.py or *_test.py file is collected by pytest and read as a test by
+# scripts/interface/is_test_file.py.
 # Over 150 lines: one run's whole life (lock, record hit, run under the hang watch, record); the nested
 # pump and run_result share the process, the pump thread and the log.
 import fcntl

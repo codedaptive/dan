@@ -1,5 +1,6 @@
 """The D281 group a run proves (test_group)."""
-# Named apart from its symbol: a test_*.py or *_test.py file is collected by pytest and read as a test by scripts/interface/is_test_file.py.
+# Named apart from its symbol: a test_*.py or *_test.py file is collected by pytest and read as a test by
+# scripts/interface/is_test_file.py.
 import os
 
 
