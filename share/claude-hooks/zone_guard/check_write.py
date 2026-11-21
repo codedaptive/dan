@@ -1,0 +1,22 @@
+import os
+
+from orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
+from zone_guard.config import CT_HOME, ORC_ZONE
+from zone_guard.deny import deny
+from zone_guard.manifest import manifest
+from zone_guard.refuses_write import refuses_write
+from zone_guard.resolve import resolve
+
+
+def check_write(path, cwd, how):
+    if not path or path.startswith("-") or "$" in path or path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
+        return
+    if cwd is None and not os.path.isabs(os.path.expanduser(path)):
+        return   # after `cd $VAR` the folder is unknown
+    p = resolve(path, cwd)
+    if ORC_ZONE:   # D587: refused only in or on a code package folder, with the lane that should own it
+        why = orc_package_refusal(p, manifest(), str(CT_HOME))
+        if why:
+            deny(f"{how} `{p}`: {why}")
+    elif refuses_write(p):
+        deny(f"{how} `{p}`")

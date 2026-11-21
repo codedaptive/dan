@@ -1,0 +1,59 @@
+import os
+
+from zone_guard_absorb import absorb_refusal                     # jj absorb in a v5.5 request folder (S-21)
+from zone_guard.config import JJ_ROUTE, LANE, TEAM_ROOT
+from zone_guard.denied import Denied
+from zone_guard.deny import deny
+from zone_guard.lane_copy import lane_copy
+from zone_guard.protected import protected
+from zone_guard.resolve import resolve
+
+# jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
+JJ_VALUE_OPTIONS = {"-R", "--repository", "--at-operation", "--at-op", "--color", "--config", "--config-file"}
+JJ_JUDGED = {"diff", "log", "status", "st", "commit", "ci", "absorb", "resolve"}
+
+
+def jj_words(args):
+    """(subcommand, the last -R/--repository value or None). jj takes global options after
+    the subcommand too, so -R is looked for in every word."""
+    sub, repo, i = "", None, 0
+    while i < len(args):
+        a = args[i]
+        if a in JJ_VALUE_OPTIONS:
+            if a in ("-R", "--repository") and i + 1 < len(args):
+                repo = args[i + 1]
+            i += 2; continue
+        if a.startswith("-R") and len(a) > 2:
+            repo = a[2:].removeprefix("=")   # jj reads -R=<path> as <path>
+        elif a.startswith("--repository="):
+            repo = a.split("=", 1)[1]
+        elif not sub and not a.startswith("-"):
+            sub = a
+        i += 1
+    return sub, repo
+
+
+def check_jj(args, cwd):
+    """Refuse the lead's jj commands (diff, log, status/st, commit/ci, absorb, resolve) in a
+    folder that is not one of the lane's own. Only these are judged: the v5.5 agent files give
+    the lead these, and the seat-reserved ones (bookmark, workspace, rebase, git, squash, ...)
+    run through the seat's commands and are not checked. The folder is the -R value resolved
+    against cwd, else cwd; when it cannot be known (a variable or backtick in -R, or no cwd
+    for a relative or missing -R) the command passes. Past that refusal, jj absorb in a v5.5
+    request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
+    (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
+    without them is not judged on it."""
+    sub, repo = jj_words(args)
+    if sub not in JJ_JUDGED:
+        return
+    if repo is not None and ("$" in repo or "`" in repo):
+        return
+    if cwd is None and (repo is None or not os.path.isabs(os.path.expanduser(repo))):
+        return
+    where = resolve(cwd if repo is None else repo, cwd)
+    if protected(where) and not lane_copy(where):
+        deny(f"jj {sub} in `{where}` (not one of this lane's folders)")
+    if sub == "absorb" and TEAM_ROOT and LANE:
+        refusal = absorb_refusal(args, where, str(TEAM_ROOT), LANE, JJ_VALUE_OPTIONS)
+        if refusal:
+            raise Denied(JJ_ROUTE + refusal)

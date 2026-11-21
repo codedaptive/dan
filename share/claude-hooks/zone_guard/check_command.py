@@ -1,0 +1,105 @@
+import os
+import re
+import shlex
+
+from zone_guard.active import active
+from zone_guard.check_build_tool import check_build_tool
+from zone_guard.check_dir_helper import check_dir_helper
+from zone_guard.check_git import check_git
+from zone_guard.check_jj import check_jj
+from zone_guard.check_make import check_make
+from zone_guard.check_moot_test import check_moot_test
+from zone_guard.check_sed_perl import check_sed_perl
+from zone_guard.check_test_route import check_test_route
+from zone_guard.check_write import check_write
+from zone_guard.config import DIR_HELPERS, HOME, ORC_ZONE, SWT
+from zone_guard.holds_zone import holds_zone
+from zone_guard.log import log
+from zone_guard.orc_only import orc_only
+from zone_guard.path_args import path_args
+from zone_guard.resolve import resolve
+from zone_guard.segments import segments
+from zone_guard.split_redirects import split_redirects
+from zone_guard.strip_prefix import strip_prefix
+from zone_guard.tokens import tokens
+from zone_guard.walls import walls
+
+
+def check_segment(seg, cwd):
+    words, redirs = split_redirects(seg)
+    for r in redirs:
+        check_write(r, cwd, "writing")
+    envs, words = strip_prefix(words)
+    if " split" in envs:   # env -S 'cmd args' [more args]: check the command it runs
+        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd)
+        return cwd
+    if not words:
+        return cwd
+    if " cwd" in envs:     # env -C DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
+        here = None if "$" in envs[" cwd"] else resolve(envs[" cwd"], cwd or SWT)
+        check_segment(words, here)
+        return cwd
+    cmd = os.path.basename(words[0])
+    args = words[1:]
+    if cmd in ("cd", "pushd"):
+        tgt = next((a for a in args if not a.startswith("-")), str(HOME))
+        if "$" in tgt or "`" in tgt or (cwd is None and not os.path.isabs(tgt)):
+            return None
+        return resolve(tgt, cwd)
+    if cmd in ("bash", "sh", "zsh"):
+        for j, a in enumerate(args):
+            if re.fullmatch(r"-[a-z]*c[a-z]*", a) and j + 1 < len(args):
+                check_command(args[j + 1], cwd)
+                break
+        return cwd
+    if active():
+        check_test_route(words)
+    if cmd == "eval":
+        check_command(" ".join(args), cwd)
+    elif (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
+                                                  or words[0].endswith("/moot-test") or cmd.startswith("python")):
+        pass        # the orchestrator and a whole-repo lane run and build anything; only their writes are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
+    elif cmd in ("make", "gmake"):
+        check_make(args, cwd, envs)
+    elif cmd in ("cargo", "swift", "xcodebuild"):
+        check_build_tool(words, cwd)
+    elif cmd == "moot-test" or words[0].endswith("/moot-test"):
+        check_moot_test(words, cwd)
+    elif cmd in DIR_HELPERS or (cmd.startswith("python") and any(os.path.basename(a) in DIR_HELPERS for a in args)):
+        check_dir_helper(words, cwd)
+    elif cmd == "tee":
+        for a in path_args(args):
+            check_write(a, cwd, "writing")
+    elif cmd in ("sed", "gsed", "perl"):
+        check_sed_perl(cmd, args, cwd)
+    elif cmd in ("cp", "mv", "rsync", "install", "ln", "ditto"):
+        pa = path_args(args)
+        if pa:
+            dest = pa[-1]
+            dp = resolve(dest, cwd) if (cwd or os.path.isabs(dest)) and "$" not in dest else None
+            if dp and os.path.isdir(dp) and holds_zone(dp) and len(pa) > 1:
+                for src in pa[:-1]:      # into a folder: judge each file where it lands
+                    check_write(os.path.join(dp, os.path.basename(src)), cwd, f"{cmd} into")
+            else:
+                check_write(dest, cwd, f"{cmd} into")
+        if cmd == "mv":
+            for a in pa[:-1]:
+                check_write(a, cwd, "mv from")
+    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
+        for a in path_args(args):
+            check_write(a, cwd, cmd)
+    elif cmd == "git":
+        check_git(args, cwd, envs)
+    elif cmd == "jj" and (active() or walls()):
+        check_jj(args, cwd)
+    return cwd
+
+
+def check_command(cmd, cwd):
+    try:
+        toks = tokens(cmd)
+    except ValueError:
+        log("parse_fail_open", cmd[:200].replace("\n", " "))
+        return
+    for seg in segments(toks):
+        cwd = check_segment(seg, cwd)

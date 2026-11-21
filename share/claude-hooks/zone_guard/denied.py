@@ -1,0 +1,2 @@
+class Denied(Exception):
+    pass
