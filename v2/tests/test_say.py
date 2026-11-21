@@ -113,16 +113,13 @@ class SayTest(unittest.TestCase):
         self.assertEqual(store.rows, [("Orc-Codeteam-jj", "orc", "hello")])
 
 
-OTHER_ORC = SimpleNamespace(key="orc", display="Orc-Temperare")
-MISMATCH = "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello"
-
-
 @pytest.mark.parametrize(
     "session,manifest,sender,to,rows,logged,expect",
     [
         pytest.param("kong", None, "Kong", "Orc-Codeteam", [("Orc-Codeteam", "orc", "hello")],
                      [("NOTE", "Orc-Codeteam", "hello")], None, id="match-sends"),
-        pytest.param("kong", None, "Orc-Codeteam", "Kong", [], [], MISMATCH, id="mismatch-refused"),
+        pytest.param("kong", None, "Orc-Codeteam", "Kong", [], [], "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello",
+                     id="mismatch-refused"),
         pytest.param(None, None, "Orc-Codeteam", "Kong", [("Kong", "kong", "hello")],
                      [("NOTE", "Kong", "hello")], None, id="unset-sends"),
         # Tools (zone-guard, codeteam-land, nudge) post as codeteam from inside sessions.
@@ -138,7 +135,8 @@ MISMATCH = "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kon
 )
 def test_say_sender_is_session(session, manifest, sender, to, rows, logged, expect):
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-    own = SimpleNamespace(session={"orc": OTHER_ORC, "Orc-Temperare": OTHER_ORC}.get)
+    orc = SimpleNamespace(key="orc", display="Orc-Temperare")
+    own = SimpleNamespace(session={"orc": orc, "Orc-Temperare": orc}.get)
     with say_env(session, manifest), \
             (patch("codeteam2.sender_refusal.Team", lambda m: own) if manifest else nullcontext()), \
             (pytest.raises(SystemExit) if expect else nullcontext()) as exc:

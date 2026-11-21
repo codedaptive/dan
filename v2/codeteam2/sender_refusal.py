@@ -11,22 +11,18 @@ from .team import Team
 
 
 def _own_team(team, environ):
-    """The team the session belongs to: the say's own when CODETEAM_MANIFEST is unset or names it; None when the
-    session's manifest cannot be read."""
+    """The team the session belongs to: the say's own when CODETEAM_MANIFEST is unset or is the same file."""
     manifest = environ.get("CODETEAM_MANIFEST")
-    if not manifest or Path(manifest).name == Path(team.manifest).name:
+    if not manifest or Path(manifest).expanduser().resolve() == Path(team.manifest).resolve():
         return team
-    try:
-        return Team(manifest)
-    except OSError:
-        return None
+    return Team(manifest)
 
 
 def sender_refusal(team, a, kind: str, text: str, environ) -> str | None:
     """None when the say may go ahead; else why it is refused, with the command to send it as this session."""
     key = environ.get("CODETEAM_SESSION")
     own = _own_team(team, environ) if key else None
-    me = own.session(key) if own else None
+    me = own.session(key) if own is not None else None
     if me is None or a.sender.lower() == "codeteam":
         return None
     named = own.session(a.sender)
