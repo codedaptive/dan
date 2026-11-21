@@ -1,0 +1,126 @@
+# main: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
+
+# ---------------------------------------------------------------- main
+
+def main(argv):
+    import argparse
+    ap = argparse.ArgumentParser(prog="codeteam-land")
+    ap.add_argument("manifest")
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
+    p.add_argument("--staff-as-orc", action="store_true")
+    p.add_argument("--paths", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
+    p = sp.add_parser("wo-pull"); p.add_argument("wo")
+    p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
+    p.add_argument("--feature")
+    p.add_argument("--fixes", action="append", metavar="ID",
+                   help="an open finding or slow-tests follow-up the landing closes; repeated, the whole list, "
+                        "replacing an earlier land's (omitted: the list is kept)")
+    p.add_argument("--doc-level", dest="doc_level", choices=LEVELS, help="the version level of the documents it changes")
+    p.add_argument("--doc", help="with --doc-level: that document only (a repo path)")
+    p.add_argument("--untested", action="store_true")
+    sp.add_parser("queue")
+    p = sp.add_parser("queue-run"); p.add_argument("--once", action="store_true")
+    p = sp.add_parser("recheck-run"); p.add_argument("--once", action="store_true")
+    p = sp.add_parser("validate-run"); p.add_argument("--once", action="store_true")
+    p = sp.add_parser("land-one"); p.add_argument("wo")
+    p = sp.add_parser("land-hold"); p.add_argument("wo")
+    p = sp.add_parser("land-next"); p.add_argument("wo")
+    p = sp.add_parser("wo-tag"); p.add_argument("wo"); p.add_argument("--feature"); p.add_argument("--fixes", action="append")
+    p = sp.add_parser("feature-done"); p.add_argument("feature")
+    p = sp.add_parser("finding"); p.add_argument("feature", metavar="feature|change")
+    p.add_argument("--wo", action="append")
+    p.add_argument("--zone"); p.add_argument("--where"); p.add_argument("--severity", type=int, choices=(1, 2, 3))
+    p.add_argument("--kind", choices=FINDING_KINDS); p.add_argument("--what"); p.add_argument("--belongs", default="")
+    p.add_argument("--same-as", dest="same_as")
+    p = sp.add_parser("findings"); p.add_argument("feature", nargs="?", metavar="feature|change")
+    p.add_argument("--open", action="store_true")
+    p.add_argument("--zone")
+    p.add_argument("--json", action="store_true")
+    p = sp.add_parser("findings-count"); p.add_argument("--zone"); p.add_argument("--until")
+    p.add_argument("--json", action="store_true")
+    p = sp.add_parser("tool-check"); p.add_argument("paths", nargs="*")
+    p.add_argument("--wo", help="the work order or change the findings are recorded under")
+    p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
+    p = sp.add_parser("reviewed"); p.add_argument("feature")
+    p = sp.add_parser("doc-fix"); p.add_argument("wo"); p.add_argument("-m", "--message", required=True)
+    p = sp.add_parser("first-time"); p.add_argument("--days", type=float); p.add_argument("--json", action="store_true")
+    p.add_argument("--since")
+    p = sp.add_parser("layers"); p.add_argument("--ref"); p.add_argument("--json", action="store_true")
+    p.add_argument("--feature", help="only the violations the feature's latest round introduced")
+    p.add_argument("--change", help="[land] v55: only the violations the published change introduced")
+    p = sp.add_parser("land-cancel"); p.add_argument("wo"); p.add_argument("--reason", default=None)
+    p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
+    p.add_argument("--reason", default=None)
+    p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
+    p = sp.add_parser("folder-widen"); p.add_argument("wo"); p.add_argument("--tree", required=True)
+    sp.add_parser("jj-config")
+    p = sp.add_parser("join"); p.add_argument("wo")
+    p = sp.add_parser("zit"); p.add_argument("zone")
+    p = sp.add_parser("squash"); p.add_argument("zone")
+    p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding or slow-tests follow-up this squash fixes")
+    p.add_argument("-m", "--message", dest="message", default=None,
+                   help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
+                        "description (omitted: kept)")
+    p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
+    p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
+    p = sp.add_parser("fix-folder"); p.add_argument("change")
+    p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
+    p.add_argument("--with-fix", metavar="FIX", default=None,
+                   help="the fix change on top of the reviewed squash, recorded before it is folded")
+    p = sp.add_parser("send-back"); p.add_argument("change"); p.add_argument("commit")
+    p.add_argument("--finding", action="append", nargs=3, required=True, metavar=("WHERE", "SEVERITY", "WHAT"),
+                   help="one finding: WHERE as <path>:<line>[-<line>], SEVERITY 1, 2 or 3, WHAT the problem. Not "
+                        "for a security finding: under rule 12 it is filed after publish with "
+                        "`finding <change> --kind security` and holds nothing")
+    p = sp.add_parser("would-merge"); p.add_argument("change")
+    p = sp.add_parser("land-change"); p.add_argument("change", nargs="?")
+    p.add_argument("--all", action="store_true", help="land every approved squash as one batch")
+    p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
+    p.add_argument("verdict", choices=("pass", "fail"))
+    p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>")
+    p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
+    p.add_argument("--release", action="store_true")
+    p = sp.add_parser("revert"); p.add_argument("wo")
+    sp.add_parser("install-hook")
+    sp.add_parser("accept-positions")
+    p = sp.add_parser("keep-sync"); p.add_argument("branch")
+    sp.add_parser("alpha-install")
+    p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
+    p.add_argument("--reason", required=True)
+    p = sp.add_parser("host-release"); p.add_argument("host")
+    p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
+    p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
+    p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
+    sp.add_parser("validate-suite")
+    sp.add_parser("migrate-v54")
+    p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
+                                                                   "retire"))
+    p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
+    p.add_argument("--force-unchecked", action="store_true")
+    p.add_argument("--known-failing", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
+    p.add_argument("--reason", default=None)
+    a = ap.parse_args(argv)
+    # migrate plan and findings-count only read, and folder-widen (which zone-tool runs before each check and test
+    # submit) is a no-op off a v5.5 request folder, so they make no land/ folders.
+    team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan")
+                                        or a.cmd in ("findings-count", "folder-widen")))
+    {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
+     "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
+     "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
+     "tool-check": cmd_tool_check,
+     "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
+     "doc-fix": cmd_doc_fix,
+     "first-time": cmd_first_time, "layers": cmd_layers,
+     "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
+     "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
+     "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
+     "fix-folder": cmd_fix_folder,
+     "send-back": cmd_send_back,
+     "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
+     "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+     "keep-sync": cmd_keep_sync,
+     "alpha-install": cmd_alpha_install,
+     "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
+     "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
+     "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
