@@ -15,7 +15,7 @@
 #     file is written, and the tool runs under the job's ticket.
 #  6. A gate-held run job keeps env while running (Q-18); once done its env is emptied (D560).
 # Cases 1-6 run only in the validation group (R-29, R-33 item 1): each waits on the real runner, and case 3 on case
-# 2's PASS record; a unit run prints six skips.
+# 2's PASS record; an integration run prints six skips, a unit run one.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0. Setup: buildq-lib.
 # Rule 11: every check here starts real processes (a runner, a fake runner or a stub tool), so none is a unit test.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = unit ]; then echo "skip $0: integration and validation groups only; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=$0"; exit 0; fi
