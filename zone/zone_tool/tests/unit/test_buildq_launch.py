@@ -115,6 +115,8 @@ def test_other_launch_failure_is_not_reported_as_missing_job(client, launch, mon
     reason = client.start_runner(tmp_path / "queue")
 
     assert "exited 1" in reason
+    assert "Operation not permitted" in reason
+    assert "launchctl bootstrap" not in reason
 
 
 def test_launch_oserror_is_reported(client, launch, monkeypatch, tmp_path):
