@@ -149,169 +149,73 @@ def test_refused_by_own_lane_never_names_orc(setup_team):
     assert "lane orc" not in reason
 
 
-@pytest.mark.parametrize("path", ["README", "Cargo.toml", "docs/x.md", "scripts/a.sh"])
-def test_root_files_docs_and_scripts_are_allowed(setup_team, path):
-    t = setup_team
-    assert t.refuse(t.repo / path, t.manifest, t.home) is None
-
-
-def test_outside_team_and_repo_is_allowed(setup_team, tmp_path):
-    t = setup_team
-    pkg = t.package(tmp_path, "outside/crates/cli")
-    (tmp_path / "outside/.git").mkdir()
-    assert t.refuse(pkg / "src/x.rs", t.manifest, t.home) is None
-
-
-@pytest.mark.parametrize("package_marker, path, expected", [
-    ("packages/widget", "packages/widget/src/lib.rs", ("packages/widget", "Widget")),
-    ("", "Cargo.toml", None),
+# Each row: the files made under tmp_path (a name ending in "/" is a folder), the path judged
+# (under tmp_path), and the tokens its refusal holds, or None when the path is allowed.
+@pytest.mark.parametrize("made,target,expected", [
+    pytest.param([], "repo/README", None, id="root_file"),
+    pytest.param([], "repo/Cargo.toml", None, id="root_cargo_toml"),
+    pytest.param([], "repo/docs/x.md", None, id="docs"),
+    pytest.param([], "repo/scripts/a.sh", None, id="scripts"),
+    pytest.param(["outside/.git/", "outside/crates/cli/Cargo.toml"], "outside/crates/cli/src/x.rs", None,
+                 id="outside_team_and_repo"),
+    pytest.param(["team-product/wo/orc/change/Cargo.toml"], "team-product/wo/orc/change/Cargo.toml", None,
+                 id="work_order_root_marker"),
+    pytest.param(["team-product/wo/orc/x/.jj/", "team-product/wo/orc/x/crates/cli/Cargo.toml"],
+                 "team-product/wo/orc/x/crates/cli/src/main.rs", ("`crates/cli`", "lane cli"),
+                 id="jj_workspace_under_team_root"),
+    pytest.param(["repo/crates/cli/Cargo.toml"], "repo/crates/cli/new/not-yet.rs", ("`crates/cli`", "lane cli"),
+                 id="new_file_in_package"),
+    pytest.param(["team-product/scratch/crates/cli/Cargo.toml"], "team-product/scratch/crates/cli/src/x.rs",
+                 ("crates/cli", "has no lane"), id="file_without_repository_marker"),
+    pytest.param(["team-product/scratch/crates/cli/Cargo.toml"], "team-product/scratch",
+                 ("crates/cli", "has no lane"), id="directory_without_repository_marker_holding_package"),
+    pytest.param(["team-product/wo/orc/x/.jj/", "team-product/wo/orc/x/crates/cli/Cargo.toml"], "team-product/wo",
+                 ("`crates/cli`", "lane cli"), id="directory_above_jj_workspace"),
+    pytest.param(["team-product/wo/orc/y/.jj/", "team-product/wo/orc/y/Cargo.toml"], "team-product/wo", None,
+                 id="workspace_root_marker_is_not_a_package"),
+    pytest.param(["team-product/scratch/crates/cli/Cargo.toml"], "", None, id="parent_of_team_and_repo"),
+    pytest.param(["repo/crates/target/Cargo.toml"], "repo/crates", ("`crates/target`",),
+                 id="skipped_directory_with_marker_itself"),
+    pytest.param(["repo/crates/target/sub/Cargo.toml"], "repo/crates", None,
+                 id="deeper_package_beneath_skipped_directory"),
+    pytest.param(["repo/crates/gitio/Cargo.toml", "repo/crates/cli/Cargo.toml"], "repo/crates",
+                 ("`crates/cli`", "lane cli"), id="directory_containing_packages_in_sorted_order"),
+    pytest.param(["repo/crates/cli/Cargo.toml"], "repo", ("`crates/cli`", "lane cli"),
+                 id="repository_root_containing_package"),
+    pytest.param(["repo/crates/cli/Cargo.toml"], "repo/crates/*", ("`crates/cli`", "lane cli"),
+                 id="glob_matching_package"),
+    pytest.param(["repo/crates/cli/Cargo.toml", "repo/crates/cli/src/main.rs"], "repo/crates/*/src/main.rs",
+                 ("`crates/cli`", "lane cli"), id="glob_in_nonfinal_component"),
+    pytest.param(["repo/crates/cli/Cargo.toml", "repo/crates/cli/src/"], "repo/crates/cli/src/*.zz",
+                 ("`crates/cli`", "lane cli"), id="unmatched_glob_judged_as_literal_path"),
+    pytest.param(["repo/docs/"], "repo/docs", None, id="directory_without_package"),
 ])
-def test_work_order_tree_without_git_marker(setup_team, package_marker, path, expected):
+def test_orc_package_refusal(setup_team, tmp_path, made, target, expected):
     t = setup_team
-    top = t.team / "wo/orc/change"
-    top.mkdir(parents=True)
-    if package_marker:
-        t.package(top, package_marker)
-        t.state.lanes["Widget"] = {"path": "packages/widget"}
-        t.state.owners["packages/widget"] = "Widget"
-        t.state.owners["packages/widget/src/lib.rs"] = "Widget"
-    else:
-        (top / "Cargo.toml").touch()
-    reason = t.refuse(top / path, t.manifest, t.home)
+    for name in made:
+        path = tmp_path / name
+        if name.endswith("/"):
+            path.mkdir(parents=True, exist_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+    reason = t.refuse(tmp_path / target, t.manifest, t.home)
     if expected is None:
         assert reason is None
     else:
-        assert all(token in reason for token in expected)
+        assert all(token in reason for token in expected), reason
 
 
-def test_jj_workspace_under_team_root(setup_team):
+def test_work_order_tree_without_git_marker(setup_team):
     t = setup_team
-    workspace = t.team / "wo/orc/x"
-    (workspace / ".jj").mkdir(parents=True)
-    pkg = t.package(workspace, "crates/cli")
-    reason = t.refuse(pkg / "src/main.rs", t.manifest, t.home)
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_new_file_in_package_is_refused(setup_team):
-    t = setup_team
-    pkg = t.package(t.repo, "crates/cli")
-    reason = t.refuse(pkg / "new/not-yet.rs", t.manifest, t.home)
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_file_without_repository_marker_is_refused(setup_team):
-    t = setup_team
-    pkg = t.package(t.team, "scratch/crates/cli")
-    reason = t.refuse(pkg / "src/x.rs", t.manifest, t.home)
-    assert reason is not None
-    assert "crates/cli" in reason
-    assert "has no lane" in reason
-
-
-def test_directory_without_repository_marker_holding_package_is_refused(setup_team):
-    t = setup_team
-    t.package(t.team, "scratch/crates/cli")
-    reason = t.refuse(t.team / "scratch", t.manifest, t.home)
-    assert reason is not None
-    assert "crates/cli" in reason
-    assert "has no lane" in reason
-
-
-def test_directory_above_jj_workspace_uses_workspace_relative_owner(setup_team):
-    t = setup_team
-    workspace = t.team / "wo/orc/x"
-    (workspace / ".jj").mkdir(parents=True)
-    t.package(workspace, "crates/cli")
-    reason = t.refuse(t.team / "wo", t.manifest, t.home)
-    assert reason is not None
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_workspace_root_marker_is_not_a_package_when_searching_parent(setup_team):
-    t = setup_team
-    workspace = t.team / "wo/orc/y"
-    (workspace / ".jj").mkdir(parents=True)
-    (workspace / "Cargo.toml").touch()
-    assert t.refuse(t.team / "wo", t.manifest, t.home) is None
-
-
-def test_parent_of_team_and_repo_is_allowed(setup_team):
-    t = setup_team
-    t.package(t.team, "scratch/crates/cli")
-    assert t.refuse(t.team.parent, t.manifest, t.home) is None
-
-
-def test_skipped_directory_with_marker_itself_is_refused(setup_team):
-    t = setup_team
-    t.package(t.repo, "crates/target")
-    reason = t.refuse(t.repo / "crates", t.manifest, t.home)
-    assert reason is not None
-    assert "`crates/target`" in reason
-
-
-def test_deeper_package_beneath_skipped_directory_is_not_searched(setup_team):
-    t = setup_team
-    t.package(t.repo, "crates/target/sub")
-    assert t.refuse(t.repo / "crates", t.manifest, t.home) is None
-
-
-def test_directory_containing_package_is_refused_in_sorted_order(setup_team):
-    t = setup_team
-    t.package(t.repo, "crates/gitio")
-    t.package(t.repo, "crates/cli")
-    reason = t.refuse(t.repo / "crates", t.manifest, t.home)
-    assert reason is not None
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_repository_root_containing_package_is_refused(setup_team):
-    t = setup_team
-    t.package(t.repo, "crates/cli")
-    reason = t.refuse(t.repo, t.manifest, t.home)
-    assert reason is not None
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_glob_matching_package_is_refused(setup_team):
-    t = setup_team
-    t.package(t.repo, "crates/cli")
-    reason = t.refuse(t.repo / "crates/*", t.manifest, t.home)
-    assert reason is not None
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_glob_in_nonfinal_component_is_refused(setup_team):
-    t = setup_team
-    pkg = t.package(t.repo, "crates/cli")
-    (pkg / "src").mkdir()
-    (pkg / "src/main.rs").touch()
-    reason = t.refuse(t.repo / "crates/*/src/main.rs", t.manifest, t.home)
-    assert reason is not None
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_unmatched_glob_is_judged_as_literal_path(setup_team):
-    t = setup_team
-    pkg = t.package(t.repo, "crates/cli")
-    (pkg / "src").mkdir()
-    reason = t.refuse(t.repo / "crates/cli/src/*.zz", t.manifest, t.home)
-    assert reason is not None
-    assert "`crates/cli`" in reason
-    assert "cli" in reason.replace("`crates/cli`", "")
-
-
-def test_directory_without_package_is_allowed(setup_team):
-    t = setup_team
-    (t.repo / "docs").mkdir()
-    assert t.refuse(t.repo / "docs", t.manifest, t.home) is None
+    top = t.team / "wo/orc/change"
+    t.package(top, "packages/widget")
+    t.state.lanes["Widget"] = {"path": "packages/widget"}
+    t.state.owners["packages/widget"] = "Widget"
+    t.state.owners["packages/widget/src/lib.rs"] = "Widget"
+    reason = t.refuse(top / "packages/widget/src/lib.rs", t.manifest, t.home)
+    assert "packages/widget" in reason
+    assert "Widget" in reason
 
 
 @pytest.mark.parametrize("manifest_state", ["missing", "bad_toml"])

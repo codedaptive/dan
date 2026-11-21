@@ -20,6 +20,10 @@ def team(tmp_path):
     (repo / "crates/cli/Cargo.toml").touch()
     (repo / "docs").mkdir()
     (repo / ".git").mkdir()
+    # A second work order tree holding the same package, for the order of the tops git acts on.
+    (root / "wo/orc/other/crates/cli").mkdir(parents=True)
+    (root / "wo/orc/other/crates/cli/Cargo.toml").touch()
+    (root / "wo/orc/other/.git").mkdir()
     (root / "team").mkdir()
     (root / "team/team.json").write_text(json.dumps({"lanes": {"cli": {"path": "crates/cli"}}}))
     manifest = root / "team.toml"
@@ -29,6 +33,21 @@ def team(tmp_path):
     env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_SESSION": "orc", "CODETEAM_MANIFEST": str(manifest)})
     return repo, env
+
+
+def _pretool(team, tmp_path, command, subdir):
+    """The hook's run on command from the row's folder: the repo (False), its docs (True), tmp_path
+    ("outside") or the named folder under the repo; {repo}, {tmp} and {other} name the trees."""
+    repo, env = team
+    cwd = tmp_path if subdir == "outside" else repo / subdir if isinstance(subdir, str) \
+        else repo / "docs" if subdir else repo
+    text = command.format(repo=repo, tmp=tmp_path, other=repo.parent / "other")
+    payload = {"tool_name": "Bash", "tool_input": {"command": text}, "cwd": str(cwd)}
+    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
+                            text=True, capture_output=True, env=env, check=False)
+    log = Path(env["HOME"]) / ".claude/audit/hook-events.log"
+    assert not log.exists() or "error_fail_open" not in log.read_text()
+    return result
 
 
 @pytest.mark.parametrize("command,subdir,existing,exit_code", [
@@ -41,6 +60,15 @@ def team(tmp_path):
     ('git rm -r ":(top)"', True, False, 2),
     ('git rm ":/crates/cli/src/main.rs"', True, False, 2),
     ('git rm "*" ":!crates/cli"', True, False, 0),
+    ("git rm crates/cli/src/main.rs -- docs/x.md", False, False, 0),
+    ('git rm -f --cached ":(top)docs/x.md"', "crates/cli", False, 0),
+    ('git rm -- -A ":(top)docs/x.md"', "crates/cli", False, 0),
+    ('git rm "crates/cli/$X"', False, False, 0),
+    ('git rm "$X/main.rs"', "crates/cli", False, 0),
+    ('git -C "$D" rm crates/cli/src/main.rs', False, False, 0),
+    ("git commit crates/cli/src/main.rs", False, False, 0),
+    ("git merge crates/cli", False, False, 0),
+    ("git push origin crates/cli", False, False, 0),
     ("git restore crates/cli/src/main.rs", False, False, 2),
     ("git checkout -- crates/cli/src/main.rs", False, False, 2),
     ("git checkout HEAD -- crates/cli/src/main.rs", False, False, 2),
@@ -49,7 +77,9 @@ def team(tmp_path):
     ("git stash apply", False, False, 2),
     ('git restore -- ":(top)crates/cli/src/main.rs"', True, False, 2),
     ("git checkout crates/cli/src/main.rs", False, True, 2),
-    ('git -C "{repo}" clean -fdx', "outside", False, 2),
+    ('git -C "{repo}" clean -fd', "outside", False, 2),
+    ('git -C "$D" clean -fd', False, False, 0),
+    ('git -C "{tmp}" clean -fd', False, False, 0),
     ("git checkout main", False, False, 0),
     ("git restore docs/x.md", False, False, 0),
     ("git restore crates/cli/src/main.rs -- docs/x.md", False, False, 2),
@@ -67,6 +97,7 @@ def team(tmp_path):
     ("git stash push -m note crates/cli/src/main.rs", False, False, 2),
     ("git stash -m x pop", False, False, 2),
     ("git stash branch tmp", False, False, 2),
+    ("git stash store", False, False, 0),
     ('git stash push -- ":(top)crates/cli/src/main.rs"', True, False, 2),
     ("git stash push -- docs/x.md", False, False, 0),
     ("git stash push docs/x.md", False, False, 0),
@@ -83,18 +114,40 @@ def team(tmp_path):
     ("git restore --pathspec-from-file=list.txt", True, False, 2),
 ])
 def test_pretool_orc_git(team, tmp_path, command, subdir, existing, exit_code):
-    repo, env = team
+    repo, _ = team
     if existing:
         (repo / "crates/cli/src/main.rs").write_text("existing file\n")
-    cwd = tmp_path if subdir == "outside" else repo / "docs" if subdir else repo
-    payload = {"tool_name": "Bash", "tool_input": {"command": command.format(repo=repo)}, "cwd": str(cwd)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = _pretool(team, tmp_path, command, subdir)
     assert result.returncode == exit_code
     if exit_code:
         assert "crates/cli" in result.stderr
         assert "lane cli" in result.stderr
     else:
         assert result.stderr == ""
-    log = Path(env["HOME"]) / ".claude/audit/hook-events.log"
-    assert not log.exists() or "error_fail_open" not in log.read_text()
+
+
+# The refusal names what it judged: `on` the pathspec as written, or `in` the repository top.
+@pytest.mark.parametrize("command,subdir,token", [
+    ("git rm docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False, "git rm on `crates/cli/src/main.rs`"),
+    ("git mv docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False, "git mv on `crates/cli/src/main.rs`"),
+    ("git rm docs/x.md -- crates/cli/src/main.rs", False, "git rm on `crates/cli/src/main.rs`"),
+    ("git rm --pathspec-from-file=list.txt crates/cli/src/main.rs", False, "git rm in `{repo}`"),
+    ('git rm ":(top)crates/cli/src/main.rs"', True, "git rm on `:(top)crates/cli/src/main.rs`"),
+    ('git -C "$D" rm "{repo}/crates/cli/src/main.rs"', False, "git rm on `{repo}/crates/cli/src/main.rs`"),
+    ("git stash push docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False,
+     "git stash on `crates/cli/src/main.rs`"),
+    ("git stash push --pathspec-from-file=list.txt docs/x.md", False, "git stash in `{repo}`"),
+    ("git stash save", False, "git stash in `{repo}`"),
+    ("git restore --pathspec-from-file=list.txt docs/x.md", False, "git restore in `{repo}`"),
+    ("git checkout --pathspec-from-file=list.txt docs/x.md", False, "git checkout in `{repo}`"),
+    ("git checkout --pathspec-from-file=list.txt docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False,
+     "git checkout on `crates/cli/src/main.rs`"),
+    ('git -C "{tmp}" --work-tree="{repo}" clean -fd', False, "git clean in `{repo}`"),
+    ('git --work-tree="{other}" clean -fd', False, "git clean in `{repo}`"),
+    ('git -C "{other}" --work-tree="{repo}" clean -fd', False, "git clean in `{other}`"),
+])
+def test_pretool_orc_git_reason(team, tmp_path, command, subdir, token):
+    repo, _ = team
+    result = _pretool(team, tmp_path, command, subdir)
+    assert result.returncode == 2
+    assert token.format(repo=repo, tmp=tmp_path, other=repo.parent / "other") in result.stderr
