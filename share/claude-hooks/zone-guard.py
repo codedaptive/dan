@@ -13,7 +13,7 @@ refused with the lane that should own it (orc_package_refusal.py, orc_git_refusa
 bare `git stash` in a tree holding a package is refused; its git merge, its other git
 commands, jj, make, test and build commands are not checked, and the manifest's
 orchestrator_owns is never read for it. The check refuses what it recognises; its accepted
-limits (the fail-open forms in zone_guard/check_git.py, interpreter writes, git aliases, exclude pathspecs, git
+limits (`cd $VAR`, xargs, find -exec and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
