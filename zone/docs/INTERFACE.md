@@ -967,7 +967,7 @@ so a reader can see an empty file or the previous holder's record for a moment; 
 means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
-Tests: `zone/zone_tool/tests/unit/test_buildq_launch.py` (kickstart, queue guard, override and errors), `zone/tests/test_buildq_team_slot.py`
+Tests: `zone/zone_tool/tests/unit/test_buildq_launch.py` (kickstart, queue guard, override and errors), `bin/buildq/runner/tests/test_buildq_team_slot.py`
 (the team guarantee and the heartbeat's `teams`), `zone/zone_tool/tests/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
 `tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
