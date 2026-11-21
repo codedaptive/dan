@@ -1,13 +1,16 @@
 """The provenance hook's pure command decisions (D549 and D557)."""
-import importlib.util
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("provenance", ROOT / "share" / "claude-hooks" / "provenance.py")
-provenance = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(provenance)
+sys.path.insert(0, str(ROOT / "share" / "claude-hooks"))
+from provenance_hook.add_trailers import add_trailers
+from provenance_hook.commit_dir import commit_dir
+from provenance_hook.is_commit import is_commit
+provenance = SimpleNamespace(add_trailers=add_trailers, commit_dir=commit_dir, is_commit=is_commit)
 
 ADD = " --trailer 'Agent: lead'"
 HEREDOC = "cat > f.py <<'EOF'\nx = 1    # a write from inside the harness (git commit)\nEOF\n"
