@@ -10,8 +10,6 @@
 # before job assertions; the EXIT trap prints a check summary on stderr.
 # The checks are CHECKS below, numbered 1-8, 10-14 and 19-25; each label says the input and the outcome.
 # Time Machine is never touched: a stub tmutil (first on PATH) stands in for it.
-# Rule 11: every check here starts real processes (a runner, a fake runner or a stub tool), so none is a unit test.
-if [ "${CODETEAM_TEST_GROUP:-unit}" = unit ]; then echo "skip $0: integration and validation groups only; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=$0"; exit 0; fi
 . "$(dirname "$0")/buildq-lib"
 suite=buildq-restart
 runner="$here/bin/codeteam-buildq"

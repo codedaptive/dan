@@ -22,8 +22,6 @@
 # Checks 5 to 9 run with no runner (CODETEAM_BUILDQ=/nonexistent): 5 to 7 guard that a call which needs no turn
 # (ungated, or already holding one) writes no job, since an unexpected submission falls back at once but leaves a job
 # file; in 8 and 9 the build falls back at once, and only Q's creation is under test.
-# Rule 11: every check here starts real processes (a runner, a fake runner or a stub tool), so none is a unit test.
-if [ "${CODETEAM_TEST_GROUP:-unit}" = unit ]; then echo "skip $0: integration and validation groups only; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=$0"; exit 0; fi
 . "$(dirname "$0")/buildq-lib"
 slot="$here/bin/codeteam-slot"
 path="$tmp/stub:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
