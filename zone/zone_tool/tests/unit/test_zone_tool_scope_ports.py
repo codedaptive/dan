@@ -1,4 +1,4 @@
-"""ZUT for bin/zone-tool scope_dirs (D509, Orc-Moot #4458): a two-port kit's unused Rust port stays out of a
+"""ZUT for zone_tool/scope_dirs.py scope_dirs (D509, Orc-Moot #4458): a two-port kit's unused Rust port stays out of a
 dependent's scope at the landing's depth too.
 
 D491 gives a kit the scope `<kit>!rust` when no Swift source or test of it names rust/, so that a change in its Rust

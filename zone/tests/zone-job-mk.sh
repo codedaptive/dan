@@ -213,9 +213,9 @@ mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" \
   && git -C "$tmp/template" add -A \
   && git -C "$tmp/template" -c user.email=t@t -c user.name=t commit -qm init
 launch 04 case_04
-while IFS='|' read -r n command wait result; do
+while IFS='|' read -r n command wait result <&3; do
   launch "$n" run_case "$command" "$wait" "$result"
-done <<'ROWS'
+done 3<<'ROWS'
 01|true|0|PASS
 05|false|0|FAIL
 06|true|default|PASS

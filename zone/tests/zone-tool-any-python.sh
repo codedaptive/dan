@@ -74,7 +74,7 @@ zt() {  # $1 CODETEAM_OWNS: `zone-tool test-one .` run by its shebang under PATH
 has()  { grep -qF -- "$1" <<<"$out"; }
 last() { tail -2 <<<"$out" | tr '\n' '|'; }
 
-while IFS='|' read -r owns status pkg shpkg badtest label; do
+while IFS='|' read -r owns status pkg shpkg badtest label <&3; do
   zt "$owns"
   if [ "$status" = 0 ]; then
     [ "$rc" -eq 0 ] || add_why "exit $rc, want 0: $(last)"
@@ -87,7 +87,7 @@ while IFS='|' read -r owns status pkg shpkg badtest label; do
   [ "$badtest" = yes ] && ! has test_bad && add_why "output does not name test_bad: $(last)"
   [ "$badtest" = no ] && has test_bad && add_why "bad's test ran (test_bad is in the output)"
   finish "$label"
-done <<'CASES'
+done 3<<'CASES'
 pkg:sh*|0|yes|yes|no|2 CODETEAM_OWNS=pkg:sh*: exit 0, no Traceback, pkg and shpkg run, bad does not
 pkg:ba*|nz|-|-|yes|3 CODETEAM_OWNS=pkg:ba*: non-zero exit, no Traceback, output names test_bad
 pkg:nomatch*|0|-|-|-|4 CODETEAM_OWNS=pkg:nomatch*: exit 0, no Traceback (a glob that matches nothing is not an error)

@@ -68,9 +68,14 @@ def test_clean_pass_commit_record(repo):
     assert next(path.glob(".test-record-*.json")).name in answer.stdout
 
 
-def test_tracked_change_is_not_clean(repo):
+@pytest.mark.parametrize("filename,contents", [
+    pytest.param("tracked.txt", "modified\n", id="test_tracked_change_is_not_clean"),
+    pytest.param("Package.resolved", "new\n", id="test_untracked_hash_ignore_file_is_not_clean"),
+    pytest.param("untracked.txt", "new\n", id="test_untracked_file_is_not_clean"),
+])
+def test_change_is_not_clean(repo, filename, contents):
     path, _, tool = repo
-    (path / "tracked.txt").write_text("modified\n")
+    (path / filename).write_text(contents)
     assert run_test(tool).returncode == 0
     answer = tool("commit-record", "HEAD")
     assert answer.returncode == 2, answer.stderr
@@ -86,24 +91,6 @@ def test_tracked_hash_ignore_change_is_not_clean(repo, staged):
     (path / "Package.resolved").write_text("modified\n")
     if staged:
         git("add", "Package.resolved")
-    assert run_test(tool).returncode == 0
-    answer = tool("commit-record", "HEAD")
-    assert answer.returncode == 2, answer.stderr
-    assert answer.stdout.startswith("none:")
-
-
-def test_untracked_hash_ignore_file_is_not_clean(repo):
-    path, _, tool = repo
-    (path / "Package.resolved").write_text("new\n")
-    assert run_test(tool).returncode == 0
-    answer = tool("commit-record", "HEAD")
-    assert answer.returncode == 2, answer.stderr
-    assert answer.stdout.startswith("none:")
-
-
-def test_untracked_file_is_not_clean(repo):
-    path, _, tool = repo
-    (path / "untracked.txt").write_text("new\n")
     assert run_test(tool).returncode == 0
     answer = tool("commit-record", "HEAD")
     assert answer.returncode == 2, answer.stderr

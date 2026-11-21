@@ -759,9 +759,9 @@ case_35() {
 }
 
 case_36() {
-  while IFS='|' read -r label ZX arg expected; do
+  while IFS='|' read -r label ZX arg expected <&3; do
     eq "$label" "$(wsec "$arg")" "$expected"
-  done <<'ROWS'
+  done 3<<'ROWS'
 no shell limit known: 100||auto|100.0
 30 minutes less 60 s|BASH_DEFAULT_TIMEOUT_MS=1800000|auto|1740.0
 200 s less 60 s|BASH_DEFAULT_TIMEOUT_MS=200000|auto|140.0
@@ -780,16 +780,16 @@ for n in $NUMS; do
   case "$n" in 13|14|15|20|21) continue ;; esac
   launch "$n" "case_$n"
 done
-while IFS='|' read -r n code; do
+while IFS='|' read -r n code <&3; do
   launch "$n" submit_fail "$code"
-done <<'ROWS'
+done 3<<'ROWS'
 13|1
 14|3
 15|4
 ROWS
-while IFS='|' read -r n mode code output label; do
+while IFS='|' read -r n mode code output label <&3; do
   launch "$n" fallback_case "$mode" "$code" "$output" "$label"
-done <<'ROWS'
+done 3<<'ROWS'
 20|absent|5|fb-here|no runner
 21|stale|7|stale-here|stale runner
 ROWS

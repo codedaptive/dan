@@ -25,23 +25,24 @@ def plan(zt, repo, rel, owned, group="unit"):
     return zt._test_one_plan(repo / rel, rel, owned, group)
 
 
-def test_an_owned_unit_script_runs_as_a_script_in_the_unit_group(zt, repo):
-    assert plan(zt, repo, "tests/unit/land-a.py", True) == ([("script", "tests/unit/land-a.py")], [])
+@pytest.mark.parametrize("rel,owned,expected", [
+    pytest.param("tests/unit/land-a.py", True, ([("script", "tests/unit/land-a.py")], []),
+                 id="test_an_owned_unit_script_runs_as_a_script_in_the_unit_group"),
+    pytest.param("tests/integration/land-flow.py", False, ([("script", "tests/integration/land-flow.py")], []),
+                 id="test_a_script_given_as_dir_runs_whatever_the_group"),
+    pytest.param("tests/name_of.py", True, ([], []),
+                 id="test_an_owned_helper_outside_the_repo_test_folders_still_does_not_run"),
+    pytest.param("./tests/unit/land-a.py", True, ([("script", "./tests/unit/land-a.py")], []),
+                 id="test_a_dot_slash_spelling_is_the_same_folder"),
+])
+def test_script_plan(zt, repo, rel, owned, expected):
+    assert plan(zt, repo, rel, owned) == expected
 
 
 def test_an_owned_integration_script_is_skipped_in_the_unit_group_and_runs_in_its_own(zt, repo):
     rel = "tests/integration/land-flow.py"
     assert plan(zt, repo, rel, True) == ([], [(rel, "integration")])
     assert plan(zt, repo, rel, True, "integration") == ([("script", rel)], [])
-
-
-def test_a_script_given_as_dir_runs_whatever_the_group(zt, repo):
-    rel = "tests/integration/land-flow.py"
-    assert plan(zt, repo, rel, False) == ([("script", rel)], [])
-
-
-def test_an_owned_helper_outside_the_repo_test_folders_still_does_not_run(zt, repo):
-    assert plan(zt, repo, "tests/name_of.py", True) == ([], [])
 
 
 def test_owned_pytest_files_and_conftest_keep_their_rules(zt, repo):
@@ -67,10 +68,6 @@ def test_a_folder_holding_the_repo_test_folders_reaches_their_scripts_and_keeps_
                     ("sh", "tests/unit/c.sh")]
     assert ("tests/run.sh", "run.sh") in skipped
     assert ("tests/integration/land-flow.py", "integration") in skipped
-
-
-def test_a_dot_slash_spelling_is_the_same_folder(zt, repo):
-    assert plan(zt, repo, "./tests/unit/land-a.py", True) == ([("script", "./tests/unit/land-a.py")], [])
 
 
 def test_a_validation_script_given_as_dir_runs_as_a_script_not_under_pytest(zt, repo):

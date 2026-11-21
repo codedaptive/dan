@@ -129,11 +129,11 @@ expect() {  # $1 label, $2 want exit (0|nz), $3 record key or - , $4 want record
   if [ -z "$why" ]; then ok "$label"; else bad "$label" "$why; output tail: $(tail -3 <<<"$out" | tr '\n' '|')"; fi
 }
 
-while IFS='|' read -r dir label status key result text; do
+while IFS='|' read -r dir label status key result text <&3; do
   zmake zone-test-one "DIR=$dir"
   [ "$text" = - ] && text=""
   expect "$label" "$status" "$key" "$result" "$text"
-done <<'CASES'
+done 3<<'CASES'
 pkg|1 DIR=pkg passing pytest: PASS record|0|one pkg owns=|PASS|-
 shpkg|2 DIR=shpkg passing shell test: PASS record|0|one shpkg owns=|PASS|-
 bad|3 DIR=bad failing pytest: FAIL record naming test_bad|nz|one bad owns=|FAIL|test_bad
