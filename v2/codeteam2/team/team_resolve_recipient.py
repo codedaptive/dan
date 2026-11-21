@@ -1,4 +1,4 @@
-"""Team.resolve_recipient, bound in the class body in team.py."""
+"""Team.resolve_recipient, bound in the class body in team/team.py."""
 
 
 def resolve_recipient(self, to, channel):

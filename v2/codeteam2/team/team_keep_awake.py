@@ -1,4 +1,4 @@
-"""Team.keep_awake, bound in the class body in team.py."""
+"""Team.keep_awake, bound in the class body in team/team.py."""
 
 
 def keep_awake(self):

@@ -1,4 +1,4 @@
-"""Team.sessions, bound in the class body in team.py."""
+"""Team.sessions, bound in the class body in team/team.py."""
 from pathlib import Path
 
 from .agent_name import agent_name

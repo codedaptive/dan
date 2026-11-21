@@ -1,4 +1,4 @@
-"""Team.approve_dirs, bound in the class body in team.py."""
+"""Team.approve_dirs, bound in the class body in team/team.py."""
 import json
 import os
 from pathlib import Path

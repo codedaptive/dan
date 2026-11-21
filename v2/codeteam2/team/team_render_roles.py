@@ -1,4 +1,4 @@
-"""Team.render_roles, bound in the class body in team.py."""
+"""Team.render_roles, bound in the class body in team/team.py."""
 from .load_v1 import v1
 
 

@@ -1,4 +1,4 @@
-"""Team.session, bound in the class body in team.py."""
+"""Team.session, bound in the class body in team/team.py."""
 
 
 def session(self, name):

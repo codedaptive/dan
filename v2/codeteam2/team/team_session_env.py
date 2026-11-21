@@ -1,4 +1,4 @@
-"""Team.session_env, bound in the class body in team.py."""
+"""Team.session_env, bound in the class body in team/team.py."""
 
 
 def session_env(self, key):

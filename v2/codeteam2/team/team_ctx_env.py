@@ -1,4 +1,4 @@
-"""Team.ctx_env, bound in the class body in team.py."""
+"""Team.ctx_env, bound in the class body in team/team.py."""
 from .load_v1 import v1
 
 

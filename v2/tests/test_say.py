@@ -102,7 +102,8 @@ class SayTest(unittest.TestCase):
         # D496: from the orchestrator, a name no session has fell back to the orchestrator itself and was dropped.
         with self.assertRaises(SystemExit) as refused:
             say("Orc-Codeteam-jj", kind="DONE", text="#4387 is live")
-        self.assertIn("Orc-Codeteam-jj", str(refused.exception.code))
+        self.assertIn("no session named Orc-Codeteam-jj", str(refused.exception.code))
+        self.assertIn("nothing was sent", str(refused.exception.code))
 
     def test_a_refused_name_in_a_list_stops_the_whole_message(self):
         team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))

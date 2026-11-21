@@ -1,4 +1,4 @@
-"""Store.get, bound in the class body in store.py."""
+"""Store.get, bound in the class body in store/store.py."""
 
 
 def get(self, mid):

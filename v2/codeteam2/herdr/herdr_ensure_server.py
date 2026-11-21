@@ -1,4 +1,4 @@
-"""Herdr.server_running and Herdr.ensure_server, bound in Herdr's class body (herdr.py)."""
+"""Herdr.server_running and Herdr.ensure_server, bound in Herdr's class body (herdr/herdr.py)."""
 import fcntl
 import os
 import plistlib

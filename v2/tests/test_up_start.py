@@ -149,31 +149,34 @@ def test_up_start_immediate(state, resume, start_result, expected_result, starts
         assert rt.loads == 0
 
 
-@pytest.mark.parametrize("views, result, starts, observations, check_wait, check_present", [
+@pytest.mark.parametrize("views, result, starts, observations, wait_logs, present_token, absent_token", [
     pytest.param([IDLE_A, TURNED_A], [True, True], [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)],
-                 None, True, False, id="wait-first-turn"),
+                 None, ["start Coord-b waits: a started 0s ago and has not shown its first turn"], None, None,
+                 id="wait-first-turn"),
     pytest.param([{**IDLE_A, "b": ("absent", None, None)}, {**TURNED_A, "b": ("idle", None, 1, 0, "t2")}],
-                 [True, False], [("a", False, 1000.0, 0)], 2, False, True, id="already-present"),
+                 [True, False], [("a", False, 1000.0, 0)], 2, None, "already running", None, id="already-present"),
     pytest.param([{**TURNED_A, "b": ("absent", None, None)}], [True, True],
-                 [("a", False, 1000.0, 0), ("b", False, 1001.0, 1)], 1, False, False, id="absent"),
+                 [("a", False, 1000.0, 0), ("b", False, 1001.0, 1)], 1, None, None, None, id="absent"),
     pytest.param([IDLE_A, TURNED_A], [True, True], [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)],
-                 2, False, False, id="omitted"),
+                 2, None, None, "already running", id="omitted"),
 ])
-def test_up_start_after_observation(views, result, starts, observations, check_wait, check_present):
+def test_up_start_after_observation(views, result, starts, observations, wait_logs, present_token, absent_token):
     clock = Clock()
     rt = FakeRuntime(clock, views=views)
     assert up(rt, clock, {}, ["a", "b"]) == result
     assert rt.starts == starts
     if observations is not None:
         assert rt.observes == observations
-    if check_wait:
+    if wait_logs is not None:
         assert clock.sleeps == [1, 1]
-        assert len(rt.logs) == 1
-        assert rt.logs[0].split()[1:6:2] == ["Coord-b", "a", "0s"]
-    if check_present:
+        assert rt.logs == wait_logs
+    if present_token is not None:
         assert len(rt.logs) == 2
         assert "Coord-b" in rt.logs[1]
+        assert present_token in rt.logs[1]
         assert "idle" in rt.logs[1]
+    if absent_token is not None:
+        assert not any(absent_token in line for line in rt.logs)
 
 
 @pytest.mark.parametrize("view, check_sleep", [

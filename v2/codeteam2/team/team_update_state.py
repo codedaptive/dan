@@ -1,4 +1,4 @@
-"""Team.update_state, bound in the class body in team.py."""
+"""Team.update_state, bound in the class body in team/team.py."""
 
 
 def update_state(self, key: str, fields: dict) -> None:

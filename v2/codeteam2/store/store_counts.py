@@ -1,4 +1,4 @@
-"""Store.counts, bound in the class body in store.py."""
+"""Store.counts, bound in the class body in store/store.py."""
 
 
 def counts(self):

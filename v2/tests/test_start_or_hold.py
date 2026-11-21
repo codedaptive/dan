@@ -35,8 +35,9 @@ def session(key):
     pytest.param({"resume": True}, True, {"b": {"sid": "s-old"}}, None, [("b", True)], None, id="team-resume"),
     pytest.param({}, False, {}, False, [("b", False)], None, id="refused"),
     pytest.param({}, True, {"a": {"starting_at": NOW - 12, "first_turn_seen": False}}, False, [],
-                 "12s", id="held"),
-    pytest.param({}, True, {"a": {"starting_at": NOW + 3}}, False, None, "0s", id="same-tick"),
+                 ["start Coord-b held: a started 12s ago and has not shown its first turn"], id="held"),
+    pytest.param({}, True, {"a": {"starting_at": NOW + 3}}, False, None,
+                 ["start Coord-b held: a started 0s ago and has not shown its first turn"], id="same-tick"),
 ])
 def test_start_or_hold(cfg, result, st, expected_result, starts, logs):
     rt = FakeRuntime(cfg=cfg, result=result)
@@ -46,8 +47,4 @@ def test_start_or_hold(cfg, result, st, expected_result, starts, logs):
     if starts is not None:
         assert rt.starts == starts
     if logs is not None:
-        assert len(rt.logs) == 1
-        words = rt.logs[0].split()
-        assert words[1] == "Coord-b"
-        assert words[3] == "a"
-        assert words[5] == logs
+        assert rt.logs == logs

@@ -1,4 +1,4 @@
-"""Team.rewrite_role, bound in the class body in team.py."""
+"""Team.rewrite_role, bound in the class body in team/team.py."""
 
 
 @classmethod

@@ -1,4 +1,4 @@
-"""Store.pending, bound in the class body in store.py."""
+"""Store.pending, bound in the class body in store/store.py."""
 
 
 def pending(self, target=None, held=False):

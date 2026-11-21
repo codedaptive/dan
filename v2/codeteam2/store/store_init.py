@@ -1,4 +1,4 @@
-"""Store.__init__, bound in the class body in store.py."""
+"""Store.__init__, bound in the class body in store/store.py."""
 import sqlite3
 from pathlib import Path
 

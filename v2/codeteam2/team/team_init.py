@@ -1,4 +1,4 @@
-"""Team.__init__, bound in the class body in team.py."""
+"""Team.__init__, bound in the class body in team/team.py."""
 from pathlib import Path
 
 from .constants import CODETEAM2

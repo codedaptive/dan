@@ -1,4 +1,4 @@
-"""Herdr.run, bound in Herdr's class body (herdr.py)."""
+"""Herdr.run, bound in Herdr's class body (herdr/herdr.py)."""
 import json
 import subprocess
 import time

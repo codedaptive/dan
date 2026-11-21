@@ -33,14 +33,16 @@ def confirm(reason):
     return herdr.keys, st["a"], logs
 
 
-@pytest.mark.parametrize("reason, expected_keys, check_hold", [
-    pytest.param("sleep", ["esc"], True, id="sleep"),
-    pytest.param("agents", ["esc"], True, id="agents"),
-    pytest.param("asked", ["enter"], False, id="asked"),
+@pytest.mark.parametrize("reason, expected_keys, check_hold, expected_logs", [
+    pytest.param("sleep", ["esc"], True,
+                 ["exit Coord-a cancelled: background work is running; left alone for 10 min"], id="sleep"),
+    pytest.param("agents", ["esc"], True,
+                 ["exit Coord-a cancelled: background work is running; left alone for 10 min"], id="agents"),
+    pytest.param("asked", ["enter"], False, ["confirm exit Coord-a: background work stopped"], id="asked"),
 ])
-def test_confirm_exit(reason, expected_keys, check_hold):
+def test_confirm_exit(reason, expected_keys, check_hold, expected_logs):
     keys, rec, logs = confirm(reason)
-    assert "Coord-a" in logs[0]
+    assert logs == expected_logs
     assert keys == expected_keys
     if check_hold:
         assert rec["stopping_at"] is None

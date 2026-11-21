@@ -1,4 +1,4 @@
-"""Store.drop, bound in the class body in store.py."""
+"""Store.drop, bound in the class body in store/store.py."""
 
 
 def drop(self, mids, note, awaiting=()):

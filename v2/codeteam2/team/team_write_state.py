@@ -1,4 +1,4 @@
-"""Team._write_state, bound in the class body in team.py."""
+"""Team._write_state, bound in the class body in team/team.py."""
 import json
 import os
 

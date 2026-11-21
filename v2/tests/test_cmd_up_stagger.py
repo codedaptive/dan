@@ -122,19 +122,20 @@ def up(views, state=None, resume=False):
     return rt, clock
 
 
-@pytest.mark.parametrize("views, state, resume, starts, resumes, sleeps", [
+@pytest.mark.parametrize("views, state, resume, starts, resumes, sleeps, wait_log", [
     pytest.param([ABSENT, A_NO_TURN, A_TURNED], None, False,
-                 [("a", False, 1000.0, 1), ("b", False, 1002.0, 3)], None, [1, 1], id="first-turn"),
+                 [("a", False, 1000.0, 1), ("b", False, 1002.0, 3)], None, [1, 1],
+                 "start Coord-b waits: a started 0s ago and has not shown its first turn", id="first-turn"),
     pytest.param([ABSENT, A_TURNED], {"a": {"sid": "s-a", "agents_resume": True}, "b": {"sid": "s-b"}},
-                 False, None, [("a", True), ("b", False)], None, id="agents-resume"),
+                 False, None, [("a", True), ("b", False)], None, None, id="agents-resume"),
     pytest.param([ABSENT, A_TURNED], {"a": {"sid": "s-a"}}, True,
-                 None, [("a", True), ("b", False)], None, id="resume-flag"),
+                 None, [("a", True), ("b", False)], None, None, id="resume-flag"),
 ])
-def test_cmd_up_stagger(views, state, resume, starts, resumes, sleeps):
+def test_cmd_up_stagger(views, state, resume, starts, resumes, sleeps, wait_log):
     rt, clock = up(views, state=state, resume=resume)
     if starts is not None:
         assert rt.starts == starts
-        assert any(line.split()[1:6:2] == ["Coord-b", "a", "0s"] for line in rt.logs)
+        assert wait_log in rt.logs
     if resumes is not None:
         assert [(k, r) for k, r, _, _ in rt.starts] == resumes
     if sleeps is not None:

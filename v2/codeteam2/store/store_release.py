@@ -1,4 +1,4 @@
-"""Store.release, bound in the class body in store.py."""
+"""Store.release, bound in the class body in store/store.py."""
 
 
 def release(self, target, note):

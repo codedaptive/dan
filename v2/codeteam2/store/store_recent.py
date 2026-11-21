@@ -1,4 +1,4 @@
-"""Store.recent, bound in the class body in store.py."""
+"""Store.recent, bound in the class body in store/store.py."""
 from .constants import RUNTIME
 
 

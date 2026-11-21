@@ -1,4 +1,4 @@
-"""Team.held, bound in the class body in team.py."""
+"""Team.held, bound in the class body in team/team.py."""
 
 
 def held(self, key):

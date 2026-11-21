@@ -1,4 +1,4 @@
-"""Team.load_state, bound in the class body in team.py."""
+"""Team.load_state, bound in the class body in team/team.py."""
 
 
 def load_state(self) -> dict:

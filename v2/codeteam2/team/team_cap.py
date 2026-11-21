@@ -1,4 +1,4 @@
-"""Team.cap, bound in the class body in team.py."""
+"""Team.cap, bound in the class body in team/team.py."""
 import os
 
 

@@ -1,4 +1,4 @@
-"""Team.save_state, bound in the class body in team.py."""
+"""Team.save_state, bound in the class body in team/team.py."""
 from .merge_starts import merge_starts
 
 

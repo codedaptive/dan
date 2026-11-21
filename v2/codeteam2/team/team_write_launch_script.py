@@ -1,4 +1,4 @@
-"""Team.write_launch_script, bound in the class body in team.py."""
+"""Team.write_launch_script, bound in the class body in team/team.py."""
 import json
 import os
 import shlex

@@ -287,3 +287,37 @@ def _jsonl(path, rows, mode="w"):
 # A long typed prompt as Claude Code 2.1.307 records it: wrapped in a pasted_content tag.
 WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, oldest first:\n\n'
                   '#1 REQUEST from Orc to Coord-a:\nfirst\n\n#2 NOTE from Kong to Coord-a:\nsecond\n</pasted_content>')
+
+
+# The loop's rules (scheduler.plan) on the three sessions most plan tests use, and what its actions did.
+from codeteam2.scheduler import plan  # noqa: E402
+from codeteam2.team import Team  # noqa: E402
+
+NOW = 1_000_000.0
+S = [("orc", "staff"), ("a", "lane"), ("b", "lane")]
+
+
+def P(**kw):
+    # gather_s=0 unless a test is about gathering: these tests are about the other rules.
+    base = dict(sessions=S, status={}, pending={}, st={}, now=NOW, cap=16, swap_idle_min=20, blocked_alert_min=2,
+                gather_s=0)
+    base.update(kw)
+    return plan(**base)
+
+
+def delivered(acts, key):
+    return [a[2] for a in acts if a[0] == "deliver" and a[1] == key]
+
+
+class DiskTeam(Team, FakeTeam):
+    """Real state-file operations, with session and launch setup kept in memory."""
+
+    __init__ = FakeTeam.__init__
+    sessions = FakeTeam.sessions
+    session = FakeTeam.session
+    held = FakeTeam.held
+    write_launch_script = FakeTeam.write_launch_script
+    cap = 16
+
+    def keep_awake(self):
+        return set()

@@ -1,4 +1,4 @@
-"""Team.mirror_to_channel_log, bound in the class body in team.py."""
+"""Team.mirror_to_channel_log, bound in the class body in team/team.py."""
 import datetime as dt
 
 

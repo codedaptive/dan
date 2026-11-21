@@ -1,4 +1,4 @@
-"""Store.settle_held, bound in the class body in store.py."""
+"""Store.settle_held, bound in the class body in store/store.py."""
 from collections.abc import Iterable
 
 from .now import now

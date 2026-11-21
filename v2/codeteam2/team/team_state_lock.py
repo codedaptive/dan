@@ -1,4 +1,4 @@
-"""Team.state_lock, bound in the class body in team.py."""
+"""Team.state_lock, bound in the class body in team/team.py."""
 from collections.abc import Iterator
 from contextlib import contextmanager
 import fcntl

@@ -1,4 +1,4 @@
-"""Store.mark, bound in the class body in store.py."""
+"""Store.mark, bound in the class body in store/store.py."""
 from .now import now
 
 

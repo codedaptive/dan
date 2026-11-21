@@ -1,4 +1,4 @@
-"""Team.halted, bound in the class body in team.py."""
+"""Team.halted, bound in the class body in team/team.py."""
 
 
 def halted(self):

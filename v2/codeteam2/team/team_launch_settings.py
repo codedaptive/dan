@@ -1,4 +1,4 @@
-"""Team.launch_settings, bound in the class body in team.py."""
+"""Team.launch_settings, bound in the class body in team/team.py."""
 import os
 
 from .constants import CT_HOME
