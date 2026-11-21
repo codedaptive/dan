@@ -26,7 +26,7 @@ NON_MOOT="$(notice "$T/team-x")"
 row() {   # $1 = 0 when the check passed, $2 = the row's name
   if [ "$1" = 0 ]; then PASS=$((PASS+1)); echo "  PASS $2"; else FAIL=$((FAIL+1)); echo "  FAIL $2"; fi
 }
-if printf '%s' "$NON_MOOT" | grep -qF -- 'docs/reference' && printf '%s' "$NON_MOOT" | grep -qF -- 'docs/internal/reference' && printf '%s' "$NON_MOOT" | grep -qF -- 'docs/_public'; then r=0; else r=1; fi
+if printf '%s' "$NON_MOOT" | grep -qF -- '`docs/reference`' && printf '%s' "$NON_MOOT" | grep -qF -- '`docs/internal/reference`' && printf '%s' "$NON_MOOT" | grep -qF -- '`docs/_public`'; then r=0; else r=1; fi
 row $r "zoned non-MOOT: the subagent notice names the SPEC and INTERFACE exception in docs/reference or docs/internal/reference"
 echo "== zone-guard-doc-exception: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

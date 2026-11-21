@@ -120,7 +120,11 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
             "subagent_type": "bakeoff-worker", "description": "A task description",
             "prompt": "Do the task", **updated,
         })
-        assert logged_effort in json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+        reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+        started = "model 'fable'" if logged_model == "fable" else "no model given"
+        assert f"bakeoff-worker started with {started};" in reason
+        assert f"the effort '{logged_effort}' was dropped" in reason
+        assert "may set only medium, high or xhigh" in reason
     assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, logged_model, logged_effort, action)
 
 

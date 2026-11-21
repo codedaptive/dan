@@ -31,7 +31,7 @@ def case(tmp_path):
 @pytest.mark.parametrize("args,refused,token", [
     (["absorb"], True, "jj absorb --into 'zone/zone..@'"),
     (["absorb", "src", "glob:*.py"], True, ""),
-    *[(["absorb", "--into", revset], True, revset) for revset in [
+    *[(["absorb", "--into", revset], True, f"--into `{revset}`") for revset in [
         "zone/zone-..@", "::@", "@-", "all()", "mutable()", "@", "zone/zone..",
         "zone/other..@", "zone/zone .. @",
     ]],
@@ -71,7 +71,7 @@ def test_absorb_refusal(absorb, case, args, refused, token):
         if token:
             assert token in result
         if args == ["absorb"]:
-            assert str(folder) in result
+            assert f"`{folder}`" in result
     else:
         assert result is None
 
@@ -90,7 +90,7 @@ def test_subfolder_is_judged_by_request_root(absorb, case):
     subfolder.mkdir()
     result = absorb(["absorb"], str(subfolder), str(team), "zone", VALUE_OPTIONS)
     assert result is not None
-    assert str(folder) in result
+    assert f"`{folder}`" in result
 
 
 def test_git_only_request_is_not_judged(absorb, case):

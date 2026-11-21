@@ -52,13 +52,13 @@ EMPTY="$(brief "$T/team-y")"
 row() {   # $1 = 0 when the check passed, $2 = the row's name
   if [ "$1" = 0 ]; then PASS=$((PASS+1)); echo "  PASS $2"; else FAIL=$((FAIL+1)); echo "  FAIL $2"; fi
 }
-if printf '%s\n' "$FULL" | grep -qE -- 'docs/reference/WIDGET_SPEC[.]md.*docs/internal/reference/WIDGET_INTERFACE[.]md'; then r=0; else r=1; fi
+if printf '%s\n' "$FULL" | grep -qE -- '`docs/reference/WIDGET_SPEC[.]md`.*`docs/internal/reference/WIDGET_INTERFACE[.]md`'; then r=0; else r=1; fi
 row $r "zone brief: SPEC and INTERFACE paths are named in order"
 if printf '%s' "$FULL" | grep -qF -- "GADGET_INTERFACE"; then r=1; else r=0; fi
 row $r "zone brief: another lane's GADGET_INTERFACE.md is not named"
 if printf '%s' "$FULL" | grep -qF -- "docs/_public/reference" || printf '%s' "$EMPTY" | grep -qF -- "docs/_public/reference"; then r=1; else r=0; fi
 row $r "zone brief: docs/_public/reference is never named (full and empty-internal briefs)"
-if printf '%s\n' "$EMPTY" | grep -qF -- 'docs/reference/WIDGET_SPEC.md' && ! printf '%s\n' "$EMPTY" | grep -qF -- 'docs/internal/reference/WIDGET_INTERFACE.md'; then r=0; else r=1; fi
+if printf '%s\n' "$EMPTY" | grep -qF -- '`docs/reference/WIDGET_SPEC.md`' && ! printf '%s\n' "$EMPTY" | grep -qF -- 'docs/internal/reference/WIDGET_INTERFACE.md'; then r=0; else r=1; fi
 row $r "empty docs/internal/reference: only the SPEC path is named"
 if [ -n "$FULL" ] && [ -n "$EMPTY" ] \
   && printf '%s' "$FULL" | grep -qF -- '## Your zone: `packages/Widget`' \

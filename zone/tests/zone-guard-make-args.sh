@@ -26,15 +26,17 @@ expect() {
   if [ "$got" -eq "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"
   else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi
 }
-# Check the actionable command, option or path in the refusal.
+# Check the actionable command, option or path in the refusal ($4), and the hint ($6) when given.
 expect_msg() {
   run "$2" "$3"
-  if [ "$got" -eq "$1" ] && grep -Fq -- "$4" "$T/stderr"; then
+  if [ "$got" -eq "$1" ] && grep -Fq -- "$4" "$T/stderr" && { [ -z "$6" ] || grep -Fq -- "$6" "$T/stderr"; }; then
     PASS=$((PASS+1)); echo "  PASS $5"
   else
-    FAIL=$((FAIL+1)); echo "  FAIL $5 (exit $got, wanted $1; missing: $4)"
+    FAIL=$((FAIL+1)); echo "  FAIL $5 (exit $got, wanted $1; missing: $4 ${6:+or $6})"
   fi
 }
+# The commands a lane may run instead of a whole-product target.
+HINT='lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm, test-one DIR=<zone>)'
 expect 0 'make -C packages/kits/AKit build' '' '-C separate own Makefile'
 expect 0 'make -Cpackages/kits/AKit build' '' '-C attached own Makefile'
 expect 0 'make --directory packages/kits/AKit build' '' '--directory separate own Makefile'
@@ -66,7 +68,7 @@ expect 0 'make build -n' '' '-n after target is print-only'
 expect 0 'make -q build' '' '-q is print-only'
 expect 2 'make -p ZONE_TEST=x build' '' '-p locked variable refused'
 expect 2 'make --print-data-base ZONE_TEST=x build' '' '--print-data-base locked variable refused'
-expect_msg 2 'make -p build' '' 'make target `build`' '-p whole-product target refused'
+expect_msg 2 'make -p build' '' 'make target `build`' '-p whole-product target refused' "$HINT"
 expect 0 'make -p build' "$W/packages/kits/AKit" '-p cwd in zone allowed'
 expect 2 'make -f -n build' '' '-f consumes -n before print-only check'
 expect 2 'make zone-test-one ZONE_TEST=x' '' 'ZONE_TEST assignment refused'
@@ -79,13 +81,13 @@ expect 0 'make zone-test-one ZONE=packages/kits/AKit/' '' 'own ZONE trailing sla
 expect 0 "make build DIR='\$X'" '' 'variable DIR bypasses target check today'
 expect 2 "make build DIR='\$X' ZONE_TOOL=x" '' 'locked variable checked before variable DIR'
 expect 2 "make -C $T/non-lane build DIR='\$X'" '' 'lane copy checked before variable DIR'
-expect_msg 2 "make -C $T/non-lane build" '' "$(cd "$T/non-lane" && pwd -P)" 'non-lane directory refusal text'
-expect_msg 2 'make zone-test-one ZONE_TOOL=x' '' 'ZONE_TOOL=' 'ZONE_TOOL refusal text'
-expect_msg 2 'make zone-test-one ZONE_TEST=x' '' 'ZONE_TEST=' 'ZONE_TEST refusal text'
+expect_msg 2 "make -C $T/non-lane build" '' "make in \`$(cd "$T/non-lane" && pwd -P)\` (not one of this lane's worktrees)" 'non-lane directory refusal text'
+expect_msg 2 'make zone-test-one ZONE_TOOL=x' '' 'make with ZONE_TOOL= (it would' 'ZONE_TOOL refusal text'
+expect_msg 2 'make zone-test-one ZONE_TEST=x' '' 'make with ZONE_TEST= (it would' 'ZONE_TEST refusal text'
 expect_msg 2 'make zone-test-one ZONE=packages/kits/BKit' '' 'make ZONE=packages/kits/BKit' 'ZONE refusal text'
 expect_msg 2 'make zone-test-one DIR=packages/kits/BKit' '' 'make DIR=packages/kits/BKit' 'relative DIR refusal text'
 expect_msg 2 "make zone-test-one DIR=$T/non-lane" '' "make DIR=$T/non-lane" 'absolute DIR refusal text'
-expect_msg 2 'make build' '' 'make target `build`' 'whole-product target refusal text'
+expect_msg 2 'make build' '' 'make target `build`' 'whole-product target refusal text' "$HINT"
 expect 0 'make zone-test-one DIR=tests.test_a' '' 'owned dotted module allowed'
 expect 0 'make zone-test-one DIR=tests.test_a.Case.test_y' '' 'owned dotted module with test suffix allowed'
 expect 0 'make zone-test-one DIR=tests.test_a,tests.test_a' '' 'owned dotted module list allowed'

@@ -39,8 +39,8 @@ def test_pretool_orc_owns(tmp_path, path, exit_code):
                             text=True, capture_output=True, env=env, check=False)
     assert result.returncode == exit_code
     if exit_code:
-        assert "crates/cli" in result.stderr
-        assert "lane cli" in result.stderr
+        assert "`crates/cli` is a code package folder" in result.stderr
+        assert "lane cli's" in result.stderr
     else:
         assert result.stderr == ""
     log = home / ".claude/audit/hook-events.log"
