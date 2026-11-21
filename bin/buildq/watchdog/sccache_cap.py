@@ -1,15 +1,9 @@
-import re
 import tomllib
 from pathlib import Path
 
 from buildq.watchdog.constants import SCCACHE_CONFIG
 from buildq.watchdog.manifests import manifests
-
-
-def size_bytes(text):
-    """An sccache size ("80G", "512M", "1T" or plain bytes) in bytes; sccache's K, M, G and T are binary."""
-    m = re.fullmatch(r"\s*(\d+)\s*([KMGT]?)\s*", str(text or ""))
-    return int(m[1]) * 1024 ** " KMGT".index(m[2] or " ") if m else None
+from buildq.watchdog.size_bytes import size_bytes
 
 
 def sccache_cap(teams=None, devlop=None, config=None):

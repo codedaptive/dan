@@ -39,7 +39,7 @@ ROWS = {
              said=["v1.9, v1.10, v1.53"])),
     "one-generation-alone-is-the-newest-and-stays": (dict(folders=["v1.54"]), dict(left=["v1.54"])),
     "sccache-loses-its-oldest-files-down-to-its-cap": (
-        dict(cap=250), dict(lines=1, sccache=["entry3", "entry4"], said=[])),
+        dict(cap=250), dict(lines=1, sccache=["entry3", "entry4"], said=["removed sccache's 3 oldest files"])),
     "sccache-within-its-cap-is-left-alone": (dict(cap=500), dict()),
 }
 

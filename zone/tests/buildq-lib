@@ -2,6 +2,8 @@
 # suffix, so zone-tool never runs it as a test. It sets here, py, tmp (a fresh scratch folder) and fail, keeps GROUP
 # and CODETEAM_TEST_GROUP out of the children's environment, and defines the helpers below. Each suite sets path (its
 # stub PATH), its EXIT trap, and reads the test group itself: zone-tool takes a script's group from its own text.
+# Over 150 lines on purpose: it is the folder's one shared setup (small-files rule 4), and its parts are helpers the
+# suites source together; split across files, every suite would source them all anyway.
 set -u
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 # export -n keeps the outer values available to the suite without exporting them.

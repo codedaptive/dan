@@ -52,16 +52,16 @@ class WatchdogInstallTests(unittest.TestCase):
                                           wait_s=3.0, poll_s=0.5, retry_s=1.5)
 
     def test_install(self):
-        # Each row: launchctl's answers, then whether install exits nonzero, the tokens printed, and the launchctl
-        # steps in order (a run of polls counted as one print).
+        # Each row: launchctl's answers, then whether install exits nonzero, the tokens printed, the launchctl
+        # steps in order (a run of polls counted as one print), and the sleeps taken (None: not checked).
         rows = {"unloaded-then-bootstrapped-prints-the-label": (
-                    dict(prints=[113]), False, [f"installed {LABEL}"], ["bootout", "print", "bootstrap"]),
+                    dict(prints=[113]), False, [f"installed {LABEL}"], ["bootout", "print", "bootstrap"], []),
                 "bootstrap-fails-twice-exits-nonzero-with-launchctls-error": (
                     dict(bootstraps=[(5, ERROR), (5, ERROR)]), True, [LABEL, ERROR],
-                    ["bootout", "print", "bootstrap", "bootstrap"]),
+                    ["bootout", "print", "bootstrap", "bootstrap"], None),
                 "still-loaded-exits-nonzero-without-bootstrap": (
-                    dict(default_print=0), True, [LABEL], ["bootout", "print"])}
-        for name, (answers, fails, printed, steps) in rows.items():
+                    dict(default_print=0), True, [LABEL, "still loaded"], ["bootout", "print"], None)}
+        for name, (answers, fails, printed, steps, sleeps) in rows.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
                 fake, output, home = SETUP["FakeLaunchctl"](**answers), io.StringIO(), Path(tmp)
                 (home / "Library" / "LaunchAgents").mkdir(parents=True)
@@ -81,6 +81,8 @@ class WatchdogInstallTests(unittest.TestCase):
                 names = [argv[1] for argv, _ in fake.calls]
                 self.assertEqual([n for i, n in enumerate(names) if not (n == "print" and names[i - 1] == "print")],
                                  steps)
+                if sleeps is not None:
+                    self.assertEqual(fake.sleeps, sleeps)
                 self.assertTrue((home / "Library" / "LaunchAgents" / f"{LABEL}.plist").is_file())
 
 

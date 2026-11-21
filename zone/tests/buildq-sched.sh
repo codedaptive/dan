@@ -1,4 +1,6 @@
 #!/bin/bash
+# Over 300 lines on purpose: the 22 scenarios run side by side and one checker reads all their snapshots, so the whole
+# drive takes one scenario's time; split into two files, they would run as two drives, one after the other.
 # Validation group (a full drive: R-29, R-33 item 1): 22 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
@@ -186,7 +188,7 @@ CHECKS = [
     (5, "the child sees CODETEAM_SLOT_HELD=1, CODETEAM_BUILDQ_TICKET and the submitter's environment",
      lambda: need((marker().get("held"), marker().get("ticket"), marker().get("foo")) == ("1", "T1", "bar"),
                   "child saw %r" % marker())),
-    (6, "the child of a dev job runs at nice 10 (land 0, full 2, pre/post 5, dev 10)", lambda: need(marker().get("nice") == "10", "marker %r" % marker())),
+    (6, "the child of a dev job runs at nice 10", lambda: need(marker().get("nice") == "10", "marker %r" % marker())),
     (7, "the child's pid is the job's pid",
      lambda: need(marker().get("pid") == str(T1().get("pid")), "child %r, job pid %r" % (marker(), T1().get("pid")))),
     (8, "the child's working directory is the job's worktree",

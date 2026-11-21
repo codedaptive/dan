@@ -88,13 +88,16 @@ def test_start_jobs(setup_runner, jobs, swap, expected):
     queued = [j["ticket"] for j in jobs if j["state"] == "queued"]
     runner, cfg, guard, starts = setup_runner(jobs, swap)
     runner.start_jobs(cfg, guard)
-    assert [(s["ticket"], s.get("guarantee")) for s in starts] == expected
+    # A start with no guarantee writes no `guarantee` key at all (absent, not null), in the start and in the file.
+    absent = object()
+    want = [(ticket, absent if guarantee is None else guarantee) for ticket, guarantee in expected]
+    assert [(s["ticket"], s.get("guarantee", absent)) for s in starts] == want
     assert all(s["state"] == "running" for s in starts)
-    started = dict(expected)
+    started = dict(want)
     for ticket in queued:
         assert runner.jobs[ticket]["state"] == ("running" if ticket in started else "queued"), ticket
     for ticket, guarantee in started.items():
-        assert json.loads((runner.q / f"{ticket}.json").read_text()).get("guarantee") == guarantee, ticket
+        assert json.loads((runner.q / f"{ticket}.json").read_text()).get("guarantee", absent) == guarantee, ticket
 
 
 def test_heartbeat_contains_literal_team_counts_and_existing_fields(setup_runner):

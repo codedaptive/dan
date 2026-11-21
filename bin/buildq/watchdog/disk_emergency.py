@@ -1,66 +1,16 @@
-import os
 import shlex
 import subprocess
 import time
 from pathlib import Path
 
-from buildq.repo_root import ROOT
-from buildq.watchdog.constants import (COMPILE_CACHE, EMERGENCY_GB, GENERATION, SCCACHE_DIR,
-                                      SNAPSHOT_DATE, TEAMS)
+from buildq.watchdog.constants import COMPILE_CACHE, EMERGENCY_GB
 from buildq.watchdog.free_gb import free_gb
 from buildq.watchdog.notify import notify
+from buildq.watchdog.old_generations import old_generations
 from buildq.watchdog.sccache_cap import sccache_cap
-
-
-def snapshot_dates(run=subprocess.run):
-    """The dates of Time Machine's local snapshots (tmutil listlocalsnapshotdates), oldest first."""
-    r = run(["tmutil", "listlocalsnapshotdates", "/"], capture_output=True, text=True)
-    return sorted(x.strip() for x in (r.stdout or "").splitlines() if SNAPSHOT_DATE.fullmatch(x.strip()))
-
-
-def old_generations(cache=None):
-    """The compile cache's generation folders (v<major>.<minor>) other than the newest by version. Files (its lock,
-    v1.validation) and folders by any other name are never returned."""
-    root = Path(cache or COMPILE_CACHE)
-    found = []
-    for p in root.iterdir() if root.is_dir() else ():
-        m = GENERATION.fullmatch(p.name)
-        if m and p.is_dir() and not p.is_symlink():
-            found.append(((int(m[1]), int(m[2])), p))
-    return [p for _, p in sorted(found)[:-1]]
-
-
-def trim_sccache(cap, cache=None):
-    """Removes sccache's files, oldest modification first, until its folder holds no more than cap bytes. Returns
-    (files removed, bytes freed)."""
-    files, total = [], 0
-    for folder, _, names in os.walk(cache or SCCACHE_DIR):
-        for name in names:
-            path = os.path.join(folder, name)
-            try:
-                st = os.lstat(path)
-            except OSError:
-                continue
-            files.append((st.st_mtime, st.st_size, path))
-            total += st.st_size
-    removed = freed = 0
-    for _, size, path in sorted(files):
-        if total - freed <= cap:
-            break
-        try:
-            os.unlink(path)
-        except OSError:
-            continue
-        removed += 1
-        freed += size
-    return removed, freed
-
-
-def tell_bob(text):
-    """One line to Bob on codeteam's General: kept in its log and shown as a herdr notice, costing no session a turn
-    (codeteam2 say to the user)."""
-    subprocess.run([str(ROOT / "v2" / "bin" / "codeteam2"), "say", str(TEAMS / "codeteam.toml"), "general",
-                    "Orc-Codeteam", "NOTE", "Bob", text], capture_output=True, text=True, timeout=60)
+from buildq.watchdog.snapshot_dates import snapshot_dates
+from buildq.watchdog.tell_bob import tell_bob
+from buildq.watchdog.trim_sccache import trim_sccache
 
 
 def disk_emergency(free=None, run=subprocess.run, cache=None, sccache=None, cap=None, trash=None,
