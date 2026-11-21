@@ -17,9 +17,8 @@ validate-suite runs this file under CODETEAM_TEST_GROUP=validation; each step he
   folder (a .py not named as a pytest file with python3, a .sh with bash; D501) (ZONE_FOLDERS).
 A failing step does not stop the rest, so one run reports every failure. Before running, it checks that every file
 that gates on group integration (gates_integration.py: a .py whose code, outside string literals holding the whole
-gate, compares the group with "integration"; a .sh reading ${CODETEAM_TEST_GROUP:-...}) is a file the steps run (or
-under NOT_THIS_TEAMS), so integration tests in a new place cannot drop out of
-the rerun unseen.
+gate, compares the group with "integration"; a .sh reading ${CODETEAM_TEST_GROUP:-...}) is a file the steps run, so
+integration tests in a new place cannot drop out of the rerun unseen.
 """
 from __future__ import annotations
 
@@ -35,12 +34,9 @@ from gates_integration import gates_integration  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO_FOLDER = "tests/integration"
-# The zone folders Stage 2 tests for this team's zones (its "tests <zone> (<folder>)" steps): cli's tests/runtime,
-# v2's v2 and zone's zone.
+# The folders Stage 2 tests for this team's lanes (its "tests <zone> (<folder>)" steps): tests/runtime (runtime and
+# hooks), v2 (loop and deck) and zone (zonetool, land, buildq, shared and hooks).
 ZONE_FOLDERS = ("tests/runtime", "v2", "zone")
-# Integration tests in folders no lane of this team owns and Stage 2 never runs (model/: no lane in
-# teams/codeteam-jj.toml).
-NOT_THIS_TEAMS = ("model/",)
 SKIP_DIRS = {".git", ".jj", ".codegraph", "__pycache__", "node_modules", ".pytest_cache"}
 
 
@@ -137,8 +133,7 @@ def uncovered(files: list[str], steps: list[tuple[str, list[str]]]) -> list[str]
             and any(f.startswith(r) for r in pytest_roots)
     return [f for f in files
             if f not in scripts
-            and not pytest_takes(f)
-            and not f.startswith(NOT_THIS_TEAMS)]
+            and not pytest_takes(f)]
 
 
 def main() -> int:
@@ -149,7 +144,7 @@ def main() -> int:
     missing = uncovered(gated_files(), steps)
     if missing:
         print("FAIL integration-rerun: integration-group tests outside every folder this rerun runs (add the folder "
-              "to ZONE_FOLDERS, or the path to NOT_THIS_TEAMS with the reason):")
+              "to ZONE_FOLDERS):")
         print("\n".join(f"  {f}" for f in missing))
         return 1
     env = dict(os.environ, CODETEAM_TEST_GROUP="integration", GROUP="integration")
