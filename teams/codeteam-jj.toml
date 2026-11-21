@@ -299,6 +299,7 @@ owns = [
         "bin/xcodebuild",
         "bin/sccache-wt",
         "bin/codeteam-watchdog",
+        "bin/buildq",
         "share/codeteam-buildq.plist",
         "zone/docs/build-queue.md",
         "tests/unit/watchdog-*",
