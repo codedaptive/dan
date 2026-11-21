@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-guard-queue-")) / "queue")
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("cl_v54_guard", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)
