@@ -113,5 +113,6 @@ test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-o
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # The root build files every zone and request folder needs, as temperare's: the workspace Cargo.toml, its Cargo.lock,
 # the Makefile and scripts/; crates whole, so cargo never rewrites Cargo.lock for a partial workspace; temperare.toml
-# and the rules/ it names so tool-check's tm finds its rules in every folder.
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules"]
+# and the rules/ it names so tool-check's tm finds its rules in every folder; tensile.toml, validation/ and
+# .gitattributes, the files Tensile's own checks read (Bob #7423).
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules", "tensile.toml", "validation", ".gitattributes"]
