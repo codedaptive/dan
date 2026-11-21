@@ -2,7 +2,7 @@
 
 R-26 counts only the tests' run (Bob's ruling Q-r26-build (b), creator #4838: "zone-tool times the build apart, and
 R-26 counts only the tests' run"). zone-tool prints each queue job's build time inside its run line, just before that
-job's summary (print_done): `zone-tool: queued Q s, ran R s (job T, build B s)`. The sum of those B is the step's
+job's summary (print_done, zone/zone_tool/print_done.py): `zone-tool: queued Q s, ran R s (job T, build B s)`. The sum of those B is the step's
 build, which the landing takes out of the step's run.
 """
 import re

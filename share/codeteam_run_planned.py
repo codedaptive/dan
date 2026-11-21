@@ -1,4 +1,4 @@
-"""run_planned: zone-tool test-one runs its planned tests from the repo root and reports them (D526).
+"""run_planned: zone-tool test-one (zone/zone_tool/cmd_test_one.py) runs its planned tests from the repo root and reports them (D526).
 
 Planned pytest files (a "py" path ending in ".py") run as one pytest process per folder's files: each folder's files
 form one leg, placed where that folder's first file was planned, files in planned order. Same-named planned files
