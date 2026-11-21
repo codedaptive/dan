@@ -1,56 +1,68 @@
+"""Failed-run guards exercised through zone-tool job submit."""
+import hashlib
 import json
+import os
+import shlex
 
 import pytest
 
-from zone_tool.guard_run import guard_run
-from zone_tool.record_path import record_path
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="integration group only",
+)
 
 
-@pytest.fixture
-def repo(tmp_path, monkeypatch, patch_zt):
-    for name in ("CODETEAM_LANDING", "CODETEAM_BUILDQ_TICKET", "ZONE_CHECK_CMD", "ZONE_WHOLE_BUDGET",
-                 "CODETEAM_TEST_GROUP", "GROUP"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("ZONE_CHECK", "0")
-    patch_zt("git_dir", lambda root: tmp_path)
-    (tmp_path / "pk/A").mkdir(parents=True)
-    return tmp_path
+@pytest.mark.parametrize("case,allowed", [
+    pytest.param("absolute-tail", True, id="absolute-tail-relative-pass"),
+    pytest.param("absolute-pass", True, id="relative-tail-absolute-pass"),
+    pytest.param("dot-pass", True, id="relative-tail-dot-pass"),
+    pytest.param("deleted", True, id="deleted-failure"),
+    pytest.param("existing", False, id="existing-failure"),
+    pytest.param("unnamed", False, id="unnamed-failure"),
+])
+def test_submit_whole_after_failure(cli_repo, case, allowed):
+    repo, env, tool, _ = cli_repo
+    env["ZONE_CHECK"] = "0"
+    env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
+    failure = repo / "pk/A/test_a.py"
+    if case == "deleted":
+        failure.unlink()
+    key = "one pk/A group=unit" if case == "absolute-tail" else "one pk/A"
+    tail = "boom" if case == "unnamed" else f"FAIL {failure if case == 'absolute-tail' else 'pk/A/test_a.py'} (exit 1)"
+
+    def save(record_key, result, time, lines):
+        path = repo / (".test-record-" + hashlib.sha256(record_key.encode()).hexdigest()[:12] + ".json")
+        path.write_text(json.dumps({"key": record_key, "result": result, "time": time, "tail": lines}))
+
+    save(key, "FAIL", "2026-11-06T10:00:00+00:00", [tail])
+    if case in ("absolute-tail", "absolute-pass", "dot-pass"):
+        narrow = str(failure) if case == "absolute-pass" else "./pk/A/test_a.py" if case == "dot-pass" else "pk/A/test_a.py"
+        pass_key = f"one {narrow}" + (" group=unit" if case == "absolute-tail" else "")
+        save(pass_key, "PASS", "2026-11-06T10:05:00+00:00", [])
+    result = tool("job", "submit", "--key", key, "--", "sh", "-c", "echo command-ran")
+    assert result.returncode == (0 if allowed else 5), result.stdout + result.stderr
+    assert ("REFUSED" in result.stdout) != allowed
+    assert ("command-ran" in result.stdout.splitlines()) == allowed
 
 
-def write_record(root, key, result, time, tail):
-    record_path(root, key).write_text(json.dumps({
-        "key": key, "result": result, "time": time, "tail": tail,
-    }))
-
-
-def test_absolute_tail_is_unlocked_by_relative_file_pass(repo):
-    (repo / "pk/A/test_a.py").write_text("test")
-    write_record(repo, "one pk/A group=unit", "FAIL", "2026-11-06T10:00:00+00:00",
-                 [f"FAIL {repo}/pk/A/test_a.py (exit 1)"])
-    write_record(repo, "one pk/A/test_a.py group=unit", "PASS", "2026-11-06T10:05:00+00:00", [])
-    assert guard_run(repo, "one pk/A group=unit", "hash", False) is None
-
-
-@pytest.mark.parametrize("form", ["absolute", "dot"])
-def test_relative_tail_is_unlocked_by_equivalent_file_pass(repo, form):
-    (repo / "pk/A/test_a.py").write_text("test")
-    narrow = str(repo / "pk/A/test_a.py") if form == "absolute" else "./pk/A/test_a.py"
-    write_record(repo, "one pk/A", "FAIL", "2026-11-06T10:00:00+00:00", ["FAIL pk/A/test_a.py (exit 1)"])
-    write_record(repo, f"one {narrow}", "PASS", "2026-11-06T10:05:00+00:00", [])
-    assert guard_run(repo, "one pk/A", "hash", False) is None
-
-
-def test_deleted_failure_allows_whole_rerun(repo):
-    write_record(repo, "one pk/A", "FAIL", "2026-11-06T10:00:00+00:00", ["FAIL pk/A/test_a.py (exit 1)"])
-    assert guard_run(repo, "one pk/A", "hash", False) is None
-
-
-def test_existing_failure_without_pass_is_refused(repo):
-    (repo / "pk/A/test_a.py").write_text("test")
-    write_record(repo, "one pk/A", "FAIL", "2026-11-06T10:00:00+00:00", ["FAIL pk/A/test_a.py (exit 1)"])
-    assert "REFUSED" in (guard_run(repo, "one pk/A", "hash", False) or "")
-
-
-def test_no_named_failure_without_pass_is_refused(repo):
-    write_record(repo, "one pk/A", "FAIL", "2026-11-06T10:00:00+00:00", ["boom"])
-    assert "REFUSED" in (guard_run(repo, "one pk/A", "hash", False) or "")
+@pytest.mark.parametrize("zone,key,expected", [
+    pytest.param("Packages/VaultKit/", "", "Packages/VaultKit", id="zone-empty-key"),
+    pytest.param("Packages/VaultKit/", "suite test-test-times", "Packages/VaultKit", id="zone-suite-key"),
+    pytest.param(".", "", ".", id="root-empty-key"),
+    pytest.param(".", "suite test-test-times", ".", id="root-suite-key"),
+    pytest.param("", "", ".", id="unset-empty-key"),
+    pytest.param("", "suite test-test-times", ".", id="unset-suite-key"),
+    pytest.param("Packages/VaultKit", "one Packages/VaultKit/Tests/Integration group=integration",
+                 "Packages/VaultKit/Tests/Integration", id="key-dir"),
+])
+def test_submit_check_dir(cli_repo, tmp_path, zone, key, expected):
+    _, env, tool, _ = cli_repo
+    log = tmp_path / "dir.log"
+    env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
+    env["ZONE_CHECK_CMD"] = f"printf '%s\\n' \"$DIR\" > {shlex.quote(str(log))}; :"
+    if zone:
+        env["CODETEAM_ZONE"] = zone
+    result = tool("job", "submit", "--key", key, "--", "true")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "REFUSED" not in result.stdout
+    assert log.read_text().strip() == expected

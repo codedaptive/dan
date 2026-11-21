@@ -1,6 +1,8 @@
 """Setup shared by zone-tool's tests: the repo root, the path-loaded bin/zone-tool, and patching its globals."""
 import importlib.machinery
 import importlib.util
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -42,3 +44,34 @@ def patch_zt(zt, monkeypatch):
         for module in modules:
             monkeypatch.setattr(module, name, value)
     return patch
+
+
+@pytest.fixture
+def cli_repo(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "pk/A").mkdir(parents=True)
+    (repo / "pk/B").mkdir()
+    (repo / "pk/A/test_a.py").write_text("test\n")
+    (repo / "pk/A/Package.swift").write_text("// package\n")
+    (repo / "pk/B/test_b.py").write_text("test\n")
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("CODETEAM_", "HERDR_", "GIT_", "ZONE_"))
+           and k not in ("GROUP", "MAKEFLAGS", "MAKEFILES", "DIR")}
+    env.update(HOME=str(tmp_path), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_QUEUE_DIR=str(tmp_path / "queue"), CODETEAM_BUILDQ="/nonexistent")
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True, timeout=300)
+
+    for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
+        git(*args)
+
+    def tool(*args, group=None):
+        run_env = dict(env)
+        if group is not None:
+            run_env["GROUP"] = group
+        return subprocess.run([str(ROOT / "bin/zone-tool"), *args], cwd=repo, env=run_env,
+                              text=True, capture_output=True, timeout=300)
+
+    return repo, env, tool, git

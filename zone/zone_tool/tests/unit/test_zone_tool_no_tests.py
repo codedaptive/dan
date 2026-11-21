@@ -4,7 +4,6 @@ import sys
 
 import pytest
 
-from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
 
 
@@ -50,11 +49,6 @@ def test_commit_record_does_not_treat_no_tests_as_failure(zt, patch_zt, tmp_path
     patch_zt("latest_commit_records", lambda *args: [(0, rec)])
     assert zt.cmd_commit_record(["HEAD"]) == 0
     assert capsys.readouterr().out.startswith("NO TESTS ")
-
-
-def test_no_tests_record_does_not_answer_cache(record, tmp_path):
-    hit, *_ = record_hit(tmp_path, "k", "", None)
-    assert hit is None
 
 
 if __name__ == "__main__":

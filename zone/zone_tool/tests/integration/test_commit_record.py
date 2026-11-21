@@ -57,8 +57,14 @@ def run_test(tool, key="k", result=0, cached=False, group=None):
     return tool("test", *flags, "--key", key, "--", "sh", "-c", f"exit {result}", group=group)
 
 
-def test_clean_pass_commit_record(repo):
+@pytest.mark.parametrize("skipped", [False, True], ids=["clean", "untracked-evidence-files"])
+def test_clean_pass_commit_record(repo, skipped):
     path, git, tool = repo
+    if skipped:
+        for name in (".test-record.json", ".test-record-extra.log", ".ledger.md", ".ledger-closed", ".comment-review"):
+            (path / name).write_text("ignored\n")
+        (path / ".codegraph").mkdir()
+        (path / ".codegraph" / ".gitignore").write_text("*\n")
     assert run_test(tool).returncode == 0
     answer = tool("commit-record", "HEAD")
     assert answer.returncode == 0, answer.stderr
@@ -72,10 +78,20 @@ def test_clean_pass_commit_record(repo):
     pytest.param("tracked.txt", "modified\n", id="test_tracked_change_is_not_clean"),
     pytest.param("Package.resolved", "new\n", id="test_untracked_hash_ignore_file_is_not_clean"),
     pytest.param("untracked.txt", "new\n", id="test_untracked_file_is_not_clean"),
+    pytest.param("docs/b.txt", None, id="tracked-deletion-with-untracked-cargo"),
 ])
 def test_change_is_not_clean(repo, filename, contents):
-    path, _, tool = repo
-    (path / filename).write_text(contents)
+    path, git, tool = repo
+    if contents is None:
+        (path / "docs").mkdir()
+        (path / filename).write_text("tracked\n")
+        git("add", filename)
+        git("commit", "-qm", "track docs")
+        (path / filename).unlink()
+        (path / "cargo-target/debug").mkdir(parents=True)
+        (path / "cargo-target/debug/out").write_text("output\n")
+    else:
+        (path / filename).write_text(contents)
     assert run_test(tool).returncode == 0
     answer = tool("commit-record", "HEAD")
     assert answer.returncode == 2, answer.stderr
