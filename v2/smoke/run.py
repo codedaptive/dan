@@ -24,7 +24,8 @@ from pathlib import Path
 V2 = Path(__file__).resolve().parent.parent
 CT = V2.parent
 SANDBOX = Path.home() / "devlop" / "sandbox"
-ENV = dict(os.environ, PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", ""))
+ENV = dict({k: v for k, v in os.environ.items() if k != "CODETEAM_SESSION"},
+           PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", ""))
 
 FILES = {
     "README.md": "# smoke project\n\nA made-up repo for codeteam v2 smoke runs. Zones: zones/alpha, zones/beta.\n",
