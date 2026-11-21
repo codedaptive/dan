@@ -1,4 +1,4 @@
-"""The repository top (.git or .jj) for git commands. Integration: every case makes real .git and .jj folders.
+"""The repository top (.git or .jj) for git commands. Integration: the cases read and write real folders on disk.
 Skipped unless CODETEAM_TEST_GROUP=integration."""
 import os
 import sys
