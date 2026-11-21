@@ -1,4 +1,7 @@
-"""Tests for launching the herdr server without contacting launchd or herdr."""
+"""Tests for launching the herdr server without contacting launchd or herdr.
+
+Over 300 lines: TestHerdrLaunchd's fake launchctl setup is shared by its own tests and by test_ensure_server_launch,
+so they stay in one file."""
 import fcntl
 import os
 import plistlib
