@@ -1,43 +1,47 @@
 """Runtime: a team's sessions in herdr, and the loop that runs them. Each method lives in its runtime_<method>.py
 file and is bound here, so Runtime.<method>, patch.object(Runtime, ...) and subclasses see one class."""
-from . import (runtime_alert, runtime_backup, runtime_backup_branches, runtime_check_api_error,
-               runtime_close_exited_pane, runtime_deliver, runtime_disk_watch, runtime_ingest_v1_inboxes, runtime_init,
-               runtime_layout, runtime_observe, runtime_patrol, runtime_put_back_startup_mail, runtime_redeliver,
-               runtime_refresh_idle, runtime_reload, runtime_run, runtime_screen_hold, runtime_show_in_herdr,
-               runtime_start, runtime_stop, runtime_tick, runtime_transcript)
+from . import (runtime_alert, runtime_backup, runtime_backup_branches, runtime_between_turns, runtime_check_api_error,
+               runtime_close_exited_pane, runtime_confirm_exit, runtime_deliver, runtime_disk_watch,
+               runtime_ensure_daemon_pane, runtime_ensure_lane_rendered, runtime_ensure_pane,
+               runtime_ingest_v1_inboxes, runtime_init, runtime_loop_alive, runtime_manifest_mtime,
+               runtime_message_text, runtime_observe, runtime_panes_by_label, runtime_patrol, runtime_prompt_ran,
+               runtime_put_back_startup_mail, runtime_redeliver, runtime_refresh_idle, runtime_reload, runtime_run,
+               runtime_screen, runtime_screen_hold, runtime_show_in_herdr, runtime_start, runtime_starve,
+               runtime_stop, runtime_tab_id, runtime_tab_of, runtime_tick, runtime_transcript, runtime_waits,
+               runtime_workspace)
 
 
 class Runtime:
     __init__ = runtime_init.__init__
 
     # layout
-    workspace = runtime_layout.workspace
-    tab_of = runtime_layout.tab_of
-    tab_id = runtime_layout.tab_id
-    panes_by_label = runtime_layout.panes_by_label
-    ensure_pane = runtime_layout.ensure_pane
-    ensure_daemon_pane = runtime_layout.ensure_daemon_pane
+    workspace = runtime_workspace.workspace
+    tab_of = runtime_tab_of.tab_of
+    tab_id = runtime_tab_id.tab_id
+    panes_by_label = runtime_panes_by_label.panes_by_label
+    ensure_pane = runtime_ensure_pane.ensure_pane
+    ensure_daemon_pane = runtime_ensure_daemon_pane.ensure_daemon_pane
 
     # state
     _read_observation = runtime_observe._read_observation
     observe = runtime_observe.observe
-    _waits = runtime_observe._waits
+    _waits = runtime_waits._waits
 
     # actions
-    ensure_lane_rendered = runtime_start.ensure_lane_rendered
+    ensure_lane_rendered = runtime_ensure_lane_rendered.ensure_lane_rendered
     start = runtime_start.start
-    screen = runtime_screen_hold.screen
+    screen = runtime_screen.screen
     screen_hold = runtime_screen_hold.screen_hold
     stop = runtime_stop.stop
-    confirm_exit = runtime_stop.confirm_exit
+    confirm_exit = runtime_confirm_exit.confirm_exit
     transcript = runtime_transcript.transcript
-    between_turns = runtime_transcript.between_turns
-    prompt_ran = runtime_transcript.prompt_ran
+    between_turns = runtime_between_turns.between_turns
+    prompt_ran = runtime_prompt_ran.prompt_ran
     refresh_idle = runtime_refresh_idle.refresh_idle
-    message_text = runtime_deliver.message_text
+    message_text = runtime_message_text.message_text
     deliver = runtime_deliver.deliver
     redeliver = runtime_redeliver.redeliver
-    starve = runtime_alert.starve
+    starve = runtime_starve.starve
     alert = runtime_alert.alert
     ingest_v1_inboxes = runtime_ingest_v1_inboxes.ingest_v1_inboxes
 
@@ -53,7 +57,7 @@ class Runtime:
     patrol = runtime_patrol.patrol
     disk_watch = runtime_disk_watch.disk_watch
     show_in_herdr = runtime_show_in_herdr.show_in_herdr
-    manifest_mtime = runtime_reload.manifest_mtime
+    manifest_mtime = runtime_manifest_mtime.manifest_mtime
     reload = runtime_reload.reload
-    loop_alive = runtime_run.loop_alive
+    loop_alive = runtime_loop_alive.loop_alive
     run = runtime_run.run

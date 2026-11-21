@@ -40,7 +40,6 @@ from .cmd_tail import cmd_tail  # noqa: F401
 from .cmd_unhalt import cmd_unhalt  # noqa: F401
 from .cmd_up import cmd_up  # noqa: F401
 from .cmd_watch import cmd_watch  # noqa: F401
-from .constants import CREATOR_INBOX  # noqa: F401
 from .for_creator import for_creator  # noqa: F401
 from .forward import forward  # noqa: F401
 from .logger import LOG_MAX, logger  # noqa: F401

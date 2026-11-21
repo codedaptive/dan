@@ -41,19 +41,18 @@ facts instead of guesses:
 - v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 
-Each public function lives in its own file of this package; Runtime's methods are in runtime_<method>.py files, and a
-few related ones share a runtime_<topic>.py (runtime_layout.py). Constants live in constants.py or in the file of the code that uses them. All are
+Each public function lives in its own file of this package; each of Runtime's methods is in its runtime_<method>.py
+file. Constants live in constants.py or in the file of the code that uses them. All are
 re-exported here. Runtime is imported first: the function imports below then bind ts, plan, bundle, real, last_mids and
 the transcript readers to the functions, over the same-named submodules.
 """
 from .runtime import Runtime
-from .runtime_layout import LEAD_TAB, STAFF_TAB
 from .runtime_refresh_idle import REFRESH_COMMANDS
 from .runtime_run import REACT_MAX, REACT_S
-from .runtime_stop import BG_HOLD_S
+from .runtime_confirm_exit import BG_HOLD_S
 from .runtime_tick import PANE_CLOSE_DELAY_S
-from .constants import (BUNDLE_MAX, COMPACT_GRACE_S, GATHER_S, PASTED_OPEN, READY, READY_STABLE_S, START_GRACE_S,
-                        STOP_GRACE_S, TURN_GRACE_S, WARM_S)
+from .constants import (BUNDLE_MAX, COMPACT_GRACE_S, GATHER_S, LEAD_TAB, PASTED_OPEN, READY, READY_STABLE_S, STAFF_TAB,
+                        START_GRACE_S, STOP_GRACE_S, TURN_GRACE_S, WARM_S)
 from .ts import ts
 from .record_state import LOCAL_COMMAND, _record_state
 from .tail_lines import _tail_lines

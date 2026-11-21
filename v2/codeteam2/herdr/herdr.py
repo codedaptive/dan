@@ -1,8 +1,9 @@
-"""Herdr: one herdr session's client. run is in herdr_run.py; server_running and ensure_server in
-herdr_ensure_server.py, bound here so Herdr.run and patch.object(Herdr, ...) behave as on any method."""
+"""Herdr: one herdr session's client. run is in herdr_run.py, server_running in herdr_server_running.py
+and ensure_server in herdr_ensure_server.py, bound here so Herdr.run and patch.object(Herdr, ...) behave as on
+any method."""
 import os
 
-from . import herdr_ensure_server, herdr_run
+from . import herdr_ensure_server, herdr_run, herdr_server_running
 from .herdr_error import HerdrError
 
 
@@ -21,7 +22,7 @@ class Herdr:
     run = herdr_run.run
 
     # ------------------------------------------------------------------ server
-    server_running = herdr_ensure_server.server_running
+    server_running = herdr_server_running.server_running
     ensure_server = herdr_ensure_server.ensure_server
 
     # ------------------------------------------------------------------ layout

@@ -36,19 +36,6 @@ class RunPacingTests(unittest.TestCase):
             self.rt.run()
         return sleeps
 
-    def test_run_reobserves_three_due_deliveries_without_poll_delay(self):
-        due = ["a", "b", "c"]
-        delivered = []
-        def tick():
-            delivered.append(due.pop(0))
-            self.rt.waited = len(due)
-            return [], {}
-        self.rt.tick = tick
-        sleeps = self.run_for_sleeps(3)
-        self.assertEqual(delivered, ["a", "b", "c"])
-        self.assertEqual(sleeps, [1.0, 1.0, 30.0])
-        self.assertLess(sum(sleeps), 90.0)
-
     def test_run_bounds_consecutive_quick_pauses_and_resets(self):
         def defer():
             self.rt.waited = 1

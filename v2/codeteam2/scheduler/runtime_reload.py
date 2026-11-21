@@ -1,12 +1,4 @@
 """Runtime.reload: the manifest read again when it changes."""
-import os
-
-
-def manifest_mtime(self):
-    try:
-        return os.path.getmtime(self.team.manifest)
-    except (OSError, AttributeError, TypeError):
-        return None
 
 
 def reload(self):

@@ -13,17 +13,6 @@ REACT_MAX = 10               # a failing acting call also stamps Herdr.last_acti
                              # otherwise re-tick indefinitely; after this many quick pauses, sleep poll_s once
 
 
-def loop_alive(self):
-    """True when a loop holds this team's lock (the heartbeat alone misleads right after a restart)."""
-    try:
-        with open(self.team.dir / "run.lock", "a") as f:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(f, fcntl.LOCK_UN)
-            return False
-    except BlockingIOError:
-        return True
-
-
 def run(self, once=False):
     lock = open(self.team.dir / "run.lock", "w")
     try:

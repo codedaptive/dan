@@ -12,7 +12,6 @@ import time  # noqa: F401
 from pathlib import Path  # noqa: F401
 
 from .constants import HERDR_BIN  # noqa: F401
-from .herdr_ensure_server import LAUNCHD_DIR  # noqa: F401
 from .herdr_error import HerdrError  # noqa: F401
 from .launchd_label import launchd_label  # noqa: F401
 from .herdr import Herdr  # noqa: F401

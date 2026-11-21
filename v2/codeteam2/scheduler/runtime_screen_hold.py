@@ -7,14 +7,6 @@ from ..herdr import HerdrError
 from ..team import Session
 
 
-def screen(self, s: Session):
-    """The session's visible screen with its colours, or None if herdr can't read it."""
-    try:
-        return self.herdr.agent_screen(s.agent)
-    except (HerdrError, AttributeError):
-        return None
-
-
 def screen_hold(self, s: Session, st, esc_ok=False):
     """Why nothing may be typed into the session now, from one read of its screen, or None:
     "agent view" while its pane shows a subagent's view (a prompt would reach that agent, not the session:

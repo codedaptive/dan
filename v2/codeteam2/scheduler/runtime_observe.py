@@ -1,4 +1,4 @@
-"""Runtime.observe: one read of the team's agents in herdr, and whether an action must wait for a fresh one."""
+"""Runtime.observe: one read of the team's agents in herdr."""
 import time
 
 from ..herdr import HerdrError
@@ -47,10 +47,3 @@ def observe(self, ws):
         self.obs_at = time.monotonic()
         out, _ = self._read_observation(ws)
     return out
-
-
-def _waits(self):
-    # True when this client acted at or after its last observation: the next acting step waits for a fresh one.
-    # Both stamps are monotonic so a wall-clock step cannot put an action before its observation.
-    la = getattr(self.herdr, "last_action", None)
-    return la is not None and la >= self.obs_at

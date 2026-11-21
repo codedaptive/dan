@@ -17,6 +17,8 @@ WARM_S = 240                 # a session whose turn ended this recently is promp
                              # cache is still warm, so a wake is cheap and waiting only adds delay
 BUNDLE_MAX = 10              # messages in one prompt at most
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
+LEAD_TAB = "orc"             # the orchestrator and designers' tab
+STAFF_TAB = "staff"          # the other standing sessions and the loop
 
 
 PASTED_OPEN = re.compile(r"<pasted_content\b[^>]*>\s*")

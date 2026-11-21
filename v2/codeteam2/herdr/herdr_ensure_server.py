@@ -1,4 +1,4 @@
-"""Herdr.server_running and Herdr.ensure_server, bound in Herdr's class body (herdr/herdr.py)."""
+"""Herdr.ensure_server, bound in Herdr's class body (herdr/herdr.py)."""
 import fcntl
 import os
 import plistlib
@@ -20,12 +20,6 @@ from .launchd_label import launchd_label
 
 # Outside LaunchAgents so these plists are not automatically loaded at login.
 LAUNCHD_DIR = Path.home() / ".local/state/codeteam2/launchd"
-
-
-def server_running(self):
-    r = subprocess.run([HERDR_BIN, "status", "server"], capture_output=True, text=True,
-                       env=self._env(), timeout=15)
-    return "status: running" in r.stdout
 
 
 def ensure_server(self, logfile: str | None = None) -> bool:
