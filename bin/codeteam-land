@@ -217,7 +217,7 @@ from lane_hold_moved import lane_hold_moved
 from lane_hold_moved_owed import lane_hold_moved_owed
 from lane_entry_refused import lane_entry_refused
 from lane_review_features import lane_review_features
-# after_promote (core/validation) imports this inside its body; the line here is what restart_targets reads.
+# refresh_team_lanes (core/validation) imports this inside its body; the line here is what restart_targets reads.
 import codeteam_refresh_lanes  # noqa: F401
 
 _core_spec = importlib.util.spec_from_file_location("land_v55_core", HERE / "land_v55" / "core" / "__init__.py")
