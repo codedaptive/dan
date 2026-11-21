@@ -1,7 +1,8 @@
 """The browser build panel's per-team runner counts."""
 import unittest
 
-from test_deck_web_page import Elements, call_js, classes, integration_only, needs_node
+from conftest import integration_only
+from deck_support import Elements, call_js, classes, needs_node
 
 
 @integration_only
@@ -20,25 +21,19 @@ class TeamslotWebTests(unittest.TestCase):
         self.assertEqual(texts[runner_index + 1],
                          "teams moot 8 run 3 wait alpha 1 run 2 wait zeta 1 run 2 wait tessera 1 run 0 wait")
 
-    def test_teamslot_web_omits_row_without_teams(self):
-        markup = call_js("builds.js", "builds", {"queue": {"runner": {"state": "live"}}}, False, 600)
-        text = Elements(markup).found[-1]["text"]
-        self.assertIn("budget", text)
-        self.assertNotIn("teams", text)
-
-    def test_teamslot_web_omits_row_for_empty_teams(self):
-        markup = call_js("builds.js", "builds", {"queue": {"runner": {"state": "live", "teams": {}}}}, False, 600)
-        text = Elements(markup).found[-1]["text"]
-        self.assertIn("budget", text)
-        self.assertNotIn("teams", text)
-
-    def test_teamslot_web_omits_row_for_nonlive_runner(self):
-        for state in ("stale", "none", "?"):
-            with self.subTest(state=state):
-                runner = {"state": state, "teams": {"moot": {"running": 8, "waiting": 3}}}
-                builds = {"queue": {"runner": runner}, "warms": [{"state": "held"}]}
-                markup = call_js("builds.js", "builds", builds, False, 600)
-                text = Elements(markup).found[-1]["text"]
-                self.assertIn("no live runner", text)
-                self.assertNotIn("teams", text)
-                self.assertNotIn("moot", text)
+    def test_teamslot_web_row_needs_a_live_runner_with_teams(self):
+        moot = {"moot": {"running": 8, "waiting": 3}}
+        # (case, builds, words the panel's last element shows, words it lacks)
+        rows = [
+            ("a live runner without teams", {"queue": {"runner": {"state": "live"}}}, ("budget",), ("teams",)),
+            ("a live runner with no teams", {"queue": {"runner": {"state": "live", "teams": {}}}}, ("budget",),
+             ("teams",)),
+        ] + [(f"a {state} runner", {"queue": {"runner": {"state": state, "teams": moot}}, "warms": [{"state": "held"}]},
+              ("no live runner",), ("teams", "moot")) for state in ("stale", "none", "?")]
+        for case, builds, shows, lacks in rows:
+            with self.subTest(case):
+                text = Elements(call_js("builds.js", "builds", builds, False, 600)).found[-1]["text"]
+                for word in shows:
+                    self.assertIn(word, text)
+                for word in lacks:
+                    self.assertNotIn(word, text)

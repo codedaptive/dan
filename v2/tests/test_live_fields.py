@@ -14,22 +14,26 @@ def finite(x):
 
 
 class LiveFieldsTests(unittest.TestCase):
-    def test_finite_numbers_and_bool_holds_are_kept(self):
-        self.assertEqual(live_fields({"used": 3, "budget": 8, "hold": True}, ("used", "budget"), ("hold",), finite),
-                         {"used": 3, "budget": 8, "hold": True})
-
-    def test_any_other_value_is_none(self):
-        self.assertEqual(live_fields({"used": float("nan"), "hold": 1}, ("used", "budget"), ("hold",), finite),
-                         {"used": None, "budget": None, "hold": None})
-
-    def test_a_teams_object_gives_its_valid_entries(self):
-        data = {"teams": {"moot": {"running": 2, "waiting": 1}, "bad": {"running": -1, "waiting": 0}}}
-        self.assertEqual(live_fields(data, (), (), finite), {"teams": {"moot": {"running": 2, "waiting": 1}}})
-
-    def test_no_teams_key_when_teams_is_not_an_object(self):
-        for data in ({}, {"teams": None}, {"teams": [1]}):
-            with self.subTest(data=data):
-                self.assertEqual(live_fields(data, ("used",), (), finite), {"used": None})
+    def test_live_fields(self):
+        """(data, numbers, holds, what live_fields gives)."""
+        rows = [
+            ("finite numbers and bool holds are kept", {"used": 3, "budget": 8, "hold": True}, ("used", "budget"),
+             ("hold",), {"used": 3, "budget": 8, "hold": True}),
+            ("any other value is None", {"used": float("nan"), "hold": 1}, ("used", "budget"), ("hold",),
+             {"used": None, "budget": None, "hold": None}),
+            ("a teams object gives its valid entries",
+             {"teams": {"moot": {"running": 2, "waiting": 1}, "bad": {"running": -1, "waiting": 0}}}, (), (),
+             {"teams": {"moot": {"running": 2, "waiting": 1}}}),
+            *((f"no teams key when teams is {data}", data, ("used",), (), {"used": None})
+              for data in ({}, {"teams": None}, {"teams": [1]})),
+        ]
+        for name, data, numbers, holds, want in rows:
+            with self.subTest(name):
+                got = live_fields(data, numbers, holds, finite)
+                self.assertEqual(got, want)
+                for key, value in want.items():
+                    if value is None or isinstance(value, bool):
+                        self.assertIs(got[key], value, key)
 
 
 if __name__ == "__main__":

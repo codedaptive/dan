@@ -11,21 +11,20 @@ JOB = {"team": "moot"}
 
 
 class BuildShownTests(unittest.TestCase):
-    def test_nothing_at_all_shows_nothing(self):
-        self.assertFalse(build_shown([], [], [], {}, []))
-
-    def test_a_runner_that_is_not_live_shows_nothing_on_its_own(self):
-        for state in ("stale", "none", "?"):
-            with self.subTest(state=state):
-                self.assertFalse(build_shown([], [], [], {"state": state}, []))
-
-    def test_each_reason_alone_shows_the_box(self):
-        cases = {"running": ([JOB], [], [], {}, []), "queued": ([], [JOB], [], {}, []),
-                 "waits": ([], [], [[("waits", "dim")]], {}, []), "live": ([], [], [], {"state": "live"}, []),
-                 "warms": ([], [], [], {}, [{"state": "running"}])}
-        for reason, args in cases.items():
-            with self.subTest(reason=reason):
-                self.assertIs(build_shown(*args), True)
+    def test_the_box_shows_for_any_one_reason(self):
+        # (case, running, queued, waits, runner, warms, shown)
+        cases = (("nothing at all", [], [], [], {}, [], False),
+                 *((f"a {state} runner alone", [], [], [], {"state": state}, [], False)
+                   for state in ("stale", "none", "?")),
+                 ("running", [JOB], [], [], {}, [], True), ("queued", [], [JOB], [], {}, [], True),
+                 ("waits", [], [], [[("waits", "dim")]], {}, [], True), ("live", [], [], [], {"state": "live"}, [], True),
+                 ("warms", [], [], [], {}, [{"state": "running"}], True))
+        for name, *args, shown in cases:
+            with self.subTest(name):
+                if shown:
+                    self.assertIs(build_shown(*args), True)
+                else:
+                    self.assertFalse(build_shown(*args))
 
 
 if __name__ == "__main__":

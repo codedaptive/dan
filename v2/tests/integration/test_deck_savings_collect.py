@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_deck import ReadOnlyHerdr, silent_lane_fixture, write_manifest
+from deck_support import ReadOnlyHerdr, silent_lane_fixture, write_manifest
 from codeteam2.deck import collect
 
 pytestmark = pytest.mark.skipif(

@@ -8,71 +8,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.milestones_panel_rows import milestones_panel_rows
 
 
-def test_no_teams_gives_no_rows():
-    assert milestones_panel_rows([], 30) == []
+def task(status, subject="Ship deck", task_id="1"):
+    return {"id": task_id, "subject": subject, "status": status}
 
 
-def test_teams_without_the_key_or_with_empty_lists_give_no_rows():
-    teams = [{"name": "alpha"}, {"name": "beta", "milestones": []}, {"name": "gamma", "milestones": None}]
-    assert milestones_panel_rows(teams, 30) == []
+def one_team(*tasks, name="alpha"):
+    return [{"name": name, "milestones": list(tasks)}]
 
 
-def test_two_teams_in_given_order_each_get_a_header_then_their_tasks():
-    teams = [
-        {"name": "beta", "milestones": [
-            {"id": "3", "subject": "First", "status": "pending"},
-            {"id": "1", "subject": "Second", "status": "completed"},
-            {"id": "2", "subject": "Third", "status": "in_progress"},
-        ]},
-        {"name": "skip"},
-        {"name": "alpha", "milestones": [{"id": "1", "subject": "Only", "status": "completed"}]},
-    ]
-    assert milestones_panel_rows(teams, 30) == [
-        [("beta", "bold"), ("  1/3 done", "dim")],
-        [("○ ", "dim"), ("First", None)],
-        [("✓ ", "green"), ("Second", None)],
-        [("◐ ", "amber"), ("Third", None)],
-        [("alpha", "bold"), ("  1/1 done", "dim")],
-        [("✓ ", "green"), ("Only", None)],
-    ]
+# (case, teams, width, which rows: None for all or the index of one, the rows or row)
+CASES = [
+    ("no teams", [], 30, None, []),
+    ("no key, an empty list or None", [{"name": "alpha"}, {"name": "beta", "milestones": []},
+                                       {"name": "gamma", "milestones": None}], 30, None, []),
+    ("two teams in the given order, each a header then its tasks",
+     [{"name": "beta", "milestones": [task("pending", "First", "3"), task("completed", "Second", "1"),
+                                      task("in_progress", "Third", "2")]},
+      {"name": "skip"},
+      {"name": "alpha", "milestones": [task("completed", "Only")]}], 30, None,
+     [[("beta", "bold"), ("  1/3 done", "dim")],
+      [("○ ", "dim"), ("First", None)],
+      [("✓ ", "green"), ("Second", None)],
+      [("◐ ", "amber"), ("Third", None)],
+      [("alpha", "bold"), ("  1/1 done", "dim")],
+      [("✓ ", "green"), ("Only", None)]]),
+    ("a team without a name", [{"milestones": [task("pending", "Ship")]}], 30, 0,
+     [("?", "bold"), ("  0/1 done", "dim")]),
+    ("done counts only completed tasks",
+     one_team(*(task(status, subject, str(n)) for n, (status, subject) in enumerate(
+         (("completed", "a"), ("in_progress", "b"), ("pending", "c"), ("deleted", "d"), ("completed", "e")), 1))),
+     30, 0, [("alpha", "bold"), ("  2/5 done", "dim")]),
+    *((f"glyph for {status}", one_team(task(status)), 30, 1, [mark, ("Ship deck", None)])
+      for status, mark in (("completed", ("✓ ", "green")), ("in_progress", ("◐ ", "amber")),
+                           ("pending", ("○ ", "dim")), ("?", ("? ", "amber")), ("unexpected", ("? ", "amber")))),
+    ("a subject cut to the width with a closing ellipsis", one_team(task("completed", "Ship the deck panel")), 10, 1,
+     [("✓ ", "green"), ("Ship th…", None)]),
+    ("a subject that exactly fits", one_team(task("pending", "Shipdeck")), 10, 1, [("○ ", "dim"), ("Shipdeck", None)]),
+]
 
 
-def test_a_team_without_a_name_shows_a_question_mark():
-    teams = [{"milestones": [{"id": "1", "subject": "Ship", "status": "pending"}]}]
-    assert milestones_panel_rows(teams, 30)[0] == [("?", "bold"), ("  0/1 done", "dim")]
-
-
-def test_done_counts_only_completed_tasks():
-    teams = [{"name": "alpha", "milestones": [
-        {"id": "1", "subject": "a", "status": "completed"},
-        {"id": "2", "subject": "b", "status": "in_progress"},
-        {"id": "3", "subject": "c", "status": "pending"},
-        {"id": "4", "subject": "d", "status": "deleted"},
-        {"id": "5", "subject": "e", "status": "completed"},
-    ]}]
-    assert milestones_panel_rows(teams, 30)[0] == [("alpha", "bold"), ("  2/5 done", "dim")]
-
-
-@pytest.mark.parametrize(
-    ("status", "mark"),
-    [
-        ("completed", ("✓ ", "green")),
-        ("in_progress", ("◐ ", "amber")),
-        ("pending", ("○ ", "dim")),
-        ("?", ("? ", "amber")),
-        ("unexpected", ("? ", "amber")),
-    ],
-)
-def test_glyph_and_colour_per_status(status, mark):
-    teams = [{"name": "alpha", "milestones": [{"id": "1", "subject": "Ship deck", "status": status}]}]
-    assert milestones_panel_rows(teams, 30)[1] == [mark, ("Ship deck", None)]
-
-
-def test_subject_is_cut_to_width_with_a_closing_ellipsis():
-    teams = [{"name": "alpha", "milestones": [{"id": "1", "subject": "Ship the deck panel", "status": "completed"}]}]
-    assert milestones_panel_rows(teams, 10)[1] == [("✓ ", "green"), ("Ship th…", None)]
-
-
-def test_subject_that_exactly_fits_is_not_cut():
-    teams = [{"name": "alpha", "milestones": [{"id": "1", "subject": "Shipdeck", "status": "pending"}]}]
-    assert milestones_panel_rows(teams, 10)[1] == [("○ ", "dim"), ("Shipdeck", None)]
+@pytest.mark.parametrize(("teams", "width", "index", "expected"), [case[1:] for case in CASES],
+                         ids=[case[0] for case in CASES])
+def test_milestones_panel_rows(teams, width, index, expected):
+    rows = milestones_panel_rows(teams, width)
+    assert (rows if index is None else rows[index]) == expected

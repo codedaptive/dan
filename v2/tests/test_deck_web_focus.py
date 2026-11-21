@@ -1,7 +1,8 @@
 """Focus box detail layout at wide and narrow column widths."""
 import pytest
 
-from test_deck_web_page import Elements, call_js, classes, integration_only, needs_node
+from conftest import integration_only
+from deck_support import Elements, call_js, classes, needs_node
 
 
 SESSION = {
@@ -61,88 +62,61 @@ def detail_texts(elements, parent):
     return [row["text"] for row in rows]
 
 
-@integration_only
-@needs_node
-def test_wide_collapsed_splits_eight_left_and_balanced_recent_rows():
-    elements = render()
-    split, left, right = split_parts(elements)
-    assert split["attrs"]["data-rows"] == "8"
-    rows = matching(elements, "row", left)
-    assert len(rows) == 8
-    assert [row["text"].split()[0] for row in rows] == [
-        "effort", "ctx", "$1.25", "cache", "tools", "turns", "mail", "flags"]
-    assert detail_texts(elements, right) == [
-        "tool Search epsilon query", "tool Edit delta file", "tool Bash gamma command", "tool Write beta file",
-        "msg ← ? A NOTE first message", "msg → ? B REQUEST second message",
-        "msg ← ? C DONE third message", "msg → ? D NOTE fourth message"]
-    assert "alpha file" not in right["text"]
-    assert "fifth message" not in right["text"]
+NEWEST_TOOLS = ["tool Search epsilon query", "tool Edit delta file", "tool Bash gamma command",
+                "tool Write beta file", "tool Read alpha file"]
+HEADS = ["effort", "ctx", "$1.25", "cache", "tools", "turns", "mail", "flags"]
+
+
+def recent(tools, messages):
+    """SESSION with only its first tools and messages."""
+    return {**SESSION, "recent": {"tools": SESSION["recent"]["tools"][:tools],
+                                  "messages": SESSION["recent"]["messages"][:messages]}}
 
 
 @integration_only
 @needs_node
-@pytest.mark.parametrize(("tools", "messages", "expected"), [
-    (2, 5, ["tool Write beta file", "tool Read alpha file", "msg ← ? A NOTE first message",
-            "msg → ? B REQUEST second message", "msg ← ? C DONE third message",
-            "msg → ? D NOTE fourth message", "msg ← ? E NOTE fifth message"]),
-    (5, 1, ["tool Search epsilon query", "tool Edit delta file", "tool Bash gamma command",
-            "tool Write beta file", "tool Read alpha file", "msg ← ? A NOTE first message"]),
-])
-def test_wide_collapsed_reassigns_unused_detail_budget(tools, messages, expected):
-    session = {**SESSION, "recent": {"tools": SESSION["recent"]["tools"][:tools],
-                                     "messages": SESSION["recent"]["messages"][:messages]}}
-    elements = render(session)
-    split, _, right = split_parts(elements)
-    assert split["attrs"]["data-rows"] == "8"
-    assert detail_texts(elements, right) == expected
+@pytest.mark.parametrize(("session", "expanded", "data_rows", "right", "left_heads", "right_lacks"), [
+    (SESSION, False, "8", NEWEST_TOOLS[:4] + MESSAGES[:4], HEADS, ("alpha file", "fifth message")),
+    (recent(2, 5), False, "8", ["tool Write beta file", "tool Read alpha file"] + MESSAGES, None, ()),
+    (recent(5, 1), False, "8", NEWEST_TOOLS + MESSAGES[:1], None, ()),
+    (SESSION, True, "10", NEWEST_TOOLS + MESSAGES, None, ()),
+    ({"name": "Empty"}, False, "8", ["nothing recent"], None, ()),
+], ids=["collapsed, balanced", "collapsed, 2 tools", "collapsed, 1 message", "expanded", "nothing recent"])
+def test_wide(session, expanded, data_rows, right, left_heads, right_lacks):
+    """At 1000 px the focus box splits: its rows on the left, the recent tools and messages on the right; a collapsed
+    box gives one kind's unused rows to the other."""
+    elements = render(session, expanded=expanded)
+    split, left, right_part = split_parts(elements)
+    assert split["attrs"]["data-rows"] == data_rows
+    assert detail_texts(elements, right_part) == right
+    if left_heads:
+        assert [row["text"].split()[0] for row in matching(elements, "row", left)] == left_heads
+    for text in right_lacks:
+        assert text not in right_part["text"]
 
 
 @integration_only
 @needs_node
-def test_wide_expanded_shows_all_recent_and_taller_row_count():
-    elements = render(expanded=True)
-    split, _, right = split_parts(elements)
-    assert split["attrs"]["data-rows"] == "10"
-    assert detail_texts(elements, right) == [
-        "tool Search epsilon query", "tool Edit delta file", "tool Bash gamma command",
-        "tool Write beta file", "tool Read alpha file",
-        "msg ← ? A NOTE first message", "msg → ? B REQUEST second message",
-        "msg ← ? C DONE third message", "msg → ? D NOTE fourth message",
-        "msg ← ? E NOTE fifth message"]
-
-
-@integration_only
-@needs_node
-def test_wide_without_recent_shows_placeholder():
-    elements = render({"name": "Empty"})
-    split, _, right = split_parts(elements)
-    assert split["attrs"]["data-rows"] == "8"
-    assert detail_texts(elements, right) == ["nothing recent"]
-
-
-@integration_only
-@needs_node
-@pytest.mark.parametrize("width", [500, OMITTED, None, 0], ids=["500", "omitted", "null", "zero"])
-def test_narrow_collapsed_has_no_split_or_details(width):
-    elements = render(width=width)
-    assert matching(elements, "split") == []
-    assert matching(elements, "detail") == []
-    assert [row["text"].split()[0] for row in matching(elements, "row")] == [
-        "effort", "ctx", "$1.25", "cache", "tools", "turns", "mail", "flags"]
-
-
-@integration_only
-@needs_node
-@pytest.mark.parametrize("width", [500, OMITTED], ids=["500", "omitted"])
-def test_narrow_expanded_preserves_detail_and_flags_order(width):
-    elements = render(expanded=True, width=width)
+@pytest.mark.parametrize(("width", "expanded", "heads", "details"), [
+    (500, False, HEADS, []),
+    (OMITTED, False, HEADS, []),
+    (None, False, HEADS, []),
+    (0, False, HEADS, []),
+    (500, True, HEADS[:-1] + ["tool"] * 5 + ["msg"] * 5 + ["flags"], TOOLS + MESSAGES),
+    (OMITTED, True, HEADS[:-1] + ["tool"] * 5 + ["msg"] * 5 + ["flags"], TOOLS + MESSAGES),
+], ids=["500", "omitted", "null", "zero", "500 expanded", "omitted expanded"])
+def test_narrow(width, expanded, heads, details):
+    """Narrow, or with no width, one column: collapsed shows no detail; expanded puts the tools then the messages
+    before the flags row."""
+    elements = render(expanded=expanded, width=width)
     assert matching(elements, "split") == []
     rows = matching(elements, "row")
-    assert [row["text"].split()[0] for row in rows] == [
-        "effort", "ctx", "$1.25", "cache", "tools", "turns", "mail",
-        "tool", "tool", "tool", "tool", "tool", "msg", "msg", "msg", "msg", "msg", "flags"]
-    assert [row["text"] for row in rows[7:-1]] == TOOLS + MESSAGES
-    assert all("detail" in classes(row) for row in rows[7:-1])
+    assert [row["text"].split()[0] for row in rows] == heads
+    if details:
+        assert [row["text"] for row in rows[7:-1]] == details
+        assert all("detail" in classes(row) for row in rows[7:-1])
+    else:
+        assert matching(elements, "detail") == []
 
 
 @integration_only

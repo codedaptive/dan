@@ -5,22 +5,15 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from codeteam2.deck import collect
+from deck_support import ReadOnlyHerdr  # noqa: E402
+from codeteam2.deck import collect  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
-
-
-class ReadOnlyHerdr:
-    def run(self, *args, timeout=None):
-        if args[:2] == ("agent", "list"):
-            return {"agents": []}
-        if args[:2] == ("pane", "list"):
-            return {"panes": []}
-        raise AssertionError(f"unexpected herdr call: {args}")
 
 
 def collect_team(root, enabled, create_tasks):
@@ -47,7 +40,7 @@ def collect_team(root, enabled, create_tasks):
     for folder in ("projects", "metrics", "queue"):
         (root / folder).mkdir()
     snapshot = collect.collect(
-        teams_dir=teams, now=1_700_000_000, herdr=ReadOnlyHerdr(), ps_text="",
+        teams_dir=teams, now=1_700_000_000, herdr=ReadOnlyHerdr(agents=[], panes=[]), ps_text="",
         queue_dir=root / "queue", metrics_dir=root / "metrics", projects_dir=root / "projects",
         tasks_dir=tasks, state_dir=root / "state",
     )
@@ -56,19 +49,14 @@ def collect_team(root, enabled, create_tasks):
     return snapshot["teams"][0]
 
 
-def test_integration_deck_collect_includes_enabled_milestones(tmp_path):
-    team = collect_team(tmp_path, enabled=True, create_tasks=True)
-    assert team["milestones"] == [
-        {"id": "2", "subject": "Plan", "status": "completed"},
-        {"id": "10", "subject": "Ship", "status": "pending"},
-    ]
-
-
-def test_integration_deck_collect_omits_disabled_milestones(tmp_path):
-    team = collect_team(tmp_path, enabled=False, create_tasks=True)
-    assert "milestones" not in team
-
-
-def test_integration_deck_collect_omits_missing_milestones(tmp_path):
-    team = collect_team(tmp_path, enabled=True, create_tasks=False)
-    assert "milestones" not in team
+@pytest.mark.parametrize(("enabled", "create_tasks", "want"), [
+    pytest.param(True, True, [{"id": "2", "subject": "Plan", "status": "completed"},
+                              {"id": "10", "subject": "Ship", "status": "pending"}], id="enabled"),
+    pytest.param(False, True, None, id="disabled_is_omitted"),
+    pytest.param(True, False, None, id="missing_is_omitted"),
+])
+def test_integration_deck_collect_milestones(tmp_path, enabled, create_tasks, want):
+    """want None: the team row has no milestones key."""
+    team = collect_team(tmp_path, enabled=enabled, create_tasks=create_tasks)
+    assert team.get("milestones") == want
+    assert ("milestones" in team) == (want is not None)

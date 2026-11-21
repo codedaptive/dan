@@ -17,24 +17,19 @@ def dicts(items):
 
 
 class ClassChipsTests(unittest.TestCase):
-    def test_running_over_ceiling(self):
-        self.assertEqual(class_chips([{"class": "dev", "running": [{}, {}], "ceiling": 4}], number, dicts),
-                         [[("dev", "teal bold"), (" 2/4", "dim")]])
-
-    def test_a_ceiling_of_zero_is_infinity(self):
-        self.assertEqual(class_chips([{"class": "full", "running": [], "ceiling": 0}], number, dicts),
-                         [[("full", "teal bold"), (" 0/∞", "dim")]])
-
-    def test_running_counts_only_what_dicts_keeps(self):
-        self.assertEqual(class_chips([{"class": "pre", "running": [{}, "x", 3], "ceiling": 2}], number, dicts),
-                         [[("pre", "teal bold"), (" 1/2", "dim")]])
-
-    def test_a_class_with_no_name_or_ceiling(self):
-        self.assertEqual(class_chips([{}], number, dicts), [[("?", "teal bold"), (" 0/?", "dim")]])
-
-    def test_one_chip_per_class_in_order(self):
-        chips = class_chips([{"class": "full", "ceiling": 0}, {"class": "dev", "ceiling": 3}], number, dicts)
-        self.assertEqual([chip[0][0] for chip in chips], ["full", "dev"])
+    def test_one_chip_per_class_running_over_ceiling(self):
+        cases = (("running over ceiling", [{"class": "dev", "running": [{}, {}], "ceiling": 4}],
+                  [[("dev", "teal bold"), (" 2/4", "dim")]]),
+                 ("a ceiling of zero is infinity", [{"class": "full", "running": [], "ceiling": 0}],
+                  [[("full", "teal bold"), (" 0/∞", "dim")]]),
+                 ("running counts only what dicts keeps", [{"class": "pre", "running": [{}, "x", 3], "ceiling": 2}],
+                  [[("pre", "teal bold"), (" 1/2", "dim")]]),
+                 ("no name or ceiling", [{}], [[("?", "teal bold"), (" 0/?", "dim")]]),
+                 ("in order", [{"class": "full", "ceiling": 0}, {"class": "dev", "ceiling": 3}],
+                  [[("full", "teal bold"), (" 0/∞", "dim")], [("dev", "teal bold"), (" 0/3", "dim")]]))
+        for name, classes, chips in cases:
+            with self.subTest(name):
+                self.assertEqual(class_chips(classes, number, dicts), chips)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_deck_web_page import BASE_UI, JS, NODE, Elements, call_js, classes, integration_only, needs_node, snapshot
+from conftest import integration_only
+from deck_support import BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, snapshot
 
 
 DAYS = [
@@ -29,16 +30,37 @@ def panel(markup, name):
 @integration_only
 @needs_node
 class SavingsPanelWebTests(unittest.TestCase):
-    def test_undefined_is_empty(self):
-        self.assertEqual(call_js("savingsPanel.js", "savingsPanel"), "")
+    def test_savings_panel(self):
+        def day(*teams):
+            return [{"day": "2026-11-20", "teams": list(teams)}]
 
-    def test_empty_array_is_empty(self):
-        self.assertEqual(call_js("savingsPanel.js", "savingsPanel", []), "")
-
-    def test_non_array_is_empty(self):
-        for value in (None, {}, "days", 42):
-            with self.subTest(value=value):
-                self.assertEqual(call_js("savingsPanel.js", "savingsPanel", value), "")
+        # (case, savingsPanel's arguments, its row texts or "" for no panel)
+        rows = [
+            ("undefined", (), ""),
+            ("an empty array", ([],), ""),
+            ("null", (None,), ""),
+            ("an object", ({},), ""),
+            ("a string", ("days",), ""),
+            ("a number", (42,), ""),
+            ("day and team rows in order, missing tools as -", (DAYS,),
+             ["2026-11-20", "alpha 1.2k ts 1.2k tm - mr -", "beta -5.3k ts - tm -5.3k mr 800", "2026-11-19"]),
+            ("ties round half up", (day({"team": "alpha", "total": 1250, "tools": {"ts": 12.5, "tm": 1250,
+                                                                                  "mr": 12.5}}),),
+             ["2026-11-20", "alpha 1.3k ts 13 tm 1.3k mr 13"]),
+            ("other object keys are not tools",
+             (day({"team": "alpha", "total": 0, "tools": {"constructor": 100, "__proto__": 200}}),),
+             ["2026-11-20", "alpha 0 ts - tm - mr -"]),
+            ("a long name and a missing one",
+             (day({"team": "abcdefghijklmnop", "total": 0, "tools": {}}, {"total": 0, "tools": {}}),),
+             ["2026-11-20", "abcdefghijk… 0 ts - tm - mr -", "? 0 ts - tm - mr -"]),
+        ]
+        for case, args, expected in rows:
+            with self.subTest(case):
+                markup = call_js("savingsPanel.js", "savingsPanel", *args)
+                if expected == "":
+                    self.assertEqual(markup, "")
+                else:
+                    self.assertEqual([row["text"] for row in rows_of(markup)], expected)
 
     def test_box_identity_and_title(self):
         markup = call_js("savingsPanel.js", "savingsPanel", DAYS)
@@ -47,15 +69,6 @@ class SavingsPanelWebTests(unittest.TestCase):
         title = next(el for el in Elements(box["markup"]).found if "title" in classes(el))
         self.assertEqual(title["text"], "tokens saved (upper bound)")
 
-    def test_day_and_team_rows_in_order_with_missing_tools(self):
-        markup = call_js("savingsPanel.js", "savingsPanel", DAYS)
-        self.assertEqual([row["text"] for row in rows_of(markup)], [
-            "2026-11-20",
-            "alpha 1.2k ts 1.2k tm - mr -",
-            "beta -5.3k ts - tm -5.3k mr 800",
-            "2026-11-19",
-        ])
-
     def test_total_colours_follow_sign(self):
         markup = call_js("savingsPanel.js", "savingsPanel", DAYS)
         rows = rows_of(markup)
@@ -63,15 +76,6 @@ class SavingsPanelWebTests(unittest.TestCase):
             with self.subTest(total=text):
                 self.assertTrue(any(el["text"] == text and colour in classes(el)
                                     for el in Elements(row["markup"]).found), row["markup"])
-
-    def test_rounding_ties_are_half_up(self):
-        days = [{"day": "2026-11-20", "teams": [
-            {"team": "alpha", "total": 1250, "tools": {"ts": 12.5, "tm": 1250, "mr": 12.5}},
-        ]}]
-        markup = call_js("savingsPanel.js", "savingsPanel", days)
-        self.assertEqual([row["text"] for row in rows_of(markup)], [
-            "2026-11-20", "alpha 1.3k ts 13 tm 1.3k mr 13",
-        ])
 
     def test_team_names_are_escaped(self):
         days = [{"day": "2026-11-20", "teams": [{"team": "<i>a</i>", "total": 0, "tools": {}}]}]
@@ -82,15 +86,6 @@ class SavingsPanelWebTests(unittest.TestCase):
         self.assertNotIn("<i>a</i>", markup)
         self.assertFalse(any(el["tag"] == "i" for el in Elements(markup).found))
 
-    def test_other_object_keys_are_not_tools(self):
-        days = [{"day": "2026-11-20", "teams": [
-            {"team": "alpha", "total": 0, "tools": {"constructor": 100, "__proto__": 200}},
-        ]}]
-        markup = call_js("savingsPanel.js", "savingsPanel", days)
-        self.assertEqual([row["text"] for row in rows_of(markup)], [
-            "2026-11-20", "alpha 0 ts - tm - mr -",
-        ])
-
     def test_inherited_tool_values_are_absent(self):
         script = (f'import {{ savingsPanel }} from {json.dumps((JS / "savingsPanel.js").as_uri())};\n'
                   'const tools = Object.create({ts: 1200, tm: 800, mr: 300});\n'
@@ -100,16 +95,6 @@ class SavingsPanelWebTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([row["text"] for row in rows_of(json.loads(done.stdout))], [
             "2026-11-20", "alpha 0 ts - tm - mr -",
-        ])
-
-    def test_long_and_missing_names(self):
-        days = [{"day": "2026-11-20", "teams": [
-            {"team": "abcdefghijklmnop", "total": 0, "tools": {}},
-            {"total": 0, "tools": {}},
-        ]}]
-        markup = call_js("savingsPanel.js", "savingsPanel", days)
-        self.assertEqual([row["text"] for row in rows_of(markup)], [
-            "2026-11-20", "abcdefghijk… 0 ts - tm - mr -", "? 0 ts - tm - mr -",
         ])
 
 
