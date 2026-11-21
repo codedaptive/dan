@@ -46,7 +46,7 @@ def extract(repo: Path, manifest: dict, files: list[str], teams_root: Path,
             result[lane]["Environment variables"] |= env_items(tree, shell)
         if tree is None:
             continue
-        for target, item in import_items(rel, tree, tracked) | path_load_items(rel, tree, tracked, exported):
+        for target, item in import_items(rel, tree, tracked) | path_load_items(tree, exported.get(rel, {})):
             owner = owner_of(target, lanes)
             if owner is not None and owner != lane:
                 result[owner]["Imported by other lanes"].add(item)

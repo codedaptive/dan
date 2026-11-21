@@ -6,22 +6,18 @@ of them. A name bound (at module or function level) to such a helper's result, t
 file assigns (any scope, all their assignments) and, for a helper, the loads inside it: the longest tracked path
 whose parts appear in a row among those strings, either whole (bin/codeteam from "bin", "codeteam") or below the
 loading file's folder (HERE / "codeteam" in bin/). Not seen: a path held in an attribute or built from computed
-strings, and a helper defined in another file (imported_loads follows a loaded name another file imports).
+strings. A helper defined in another file of the same outermost package (foreign, from package_helpers) counts
+too; its file is also looked for below each folder above the loading file, since the namespace it runs in may be
+an entry's further up (bin/codeteam-land's HERE for bin/land_v55/core/). imported_loads follows a loaded name another
+file imports.
 """
 import ast
 from collections import defaultdict
 from pathlib import PurePosixPath
 
-LOADS = {"spec_from_file_location", "SourceFileLoader"}
+from interface.load_helpers import LOADS, callee as _callee, load_helpers
+
 MODULES = {"module_from_spec", "load_module"}
-
-
-def _callee(node: ast.AST) -> str | None:
-    if not isinstance(node, ast.Call):
-        return None
-    if isinstance(node.func, ast.Attribute):
-        return node.func.attr
-    return node.func.id if isinstance(node.func, ast.Name) else None
 
 
 def _bind(target: ast.AST, value: ast.AST, values: dict) -> None:
@@ -67,26 +63,33 @@ def _loaded(rel: str, strings: list[str], tracked: set[str]) -> str | None:
     return min(hits)[1] if hits else None
 
 
-def loaded_modules(rel: str, tree: ast.Module, tracked: set[str]) -> dict[str, str]:
-    """{name: loaded file} for the file at repo path rel."""
+def _foreign_loaded(rel: str, strings: list[str], tracked: set[str]) -> str | None:
+    for folder in PurePosixPath(rel).parents:
+        if (file := _loaded(f"{folder}/x" if str(folder) != "." else "x", strings, tracked)) is not None:
+            return file
+    return None
+
+
+def loaded_modules(rel: str, tree: ast.Module, tracked: set[str],
+                   foreign: dict[str, ast.AST] | None = None) -> dict[str, str]:
+    """{name: loaded file} for the file at repo path rel; foreign: helpers other files define for it."""
     values: dict[str, list[ast.AST]] = defaultdict(list)
-    helpers = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
             for target in node.targets:
                 _bind(target, node.value, values)
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
             _bind(node.target, node.value, values)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if any(_callee(inner) in LOADS for inner in ast.walk(node)):
-                helpers[node.name] = node
+    own = load_helpers(tree)
+    helpers = {**{name: node for name, node in (foreign or {}).items() if name not in values}, **own}
     modules = {}
     for name, bound in values.items():
         for value in bound:
             if _callee(value) in MODULES or _callee(value) in helpers:
                 strings: list[str] = []
                 _strings(value, values, helpers, set(), strings)
-                file = _loaded(rel, strings, tracked)
+                outside = _callee(value) in helpers and _callee(value) not in own
+                file = (_foreign_loaded if outside else _loaded)(rel, strings, tracked)
                 if file is not None:
                     modules[name] = file
     return modules
