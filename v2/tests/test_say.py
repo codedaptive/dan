@@ -52,12 +52,10 @@ class FakeTeam:
         self.logged.append((kind, to, text))
 
 
-def say_env(session=None, manifest=None):
+def say_env(session=None):
     env = {k: v for k, v in os.environ.items() if k not in ("CODETEAM_SESSION", "CODETEAM_MANIFEST")}
     if session is not None:
         env["CODETEAM_SESSION"] = session
-    if manifest is not None:
-        env["CODETEAM_MANIFEST"] = manifest
     return patch.dict(os.environ, env, clear=True)
 
 
@@ -114,23 +112,21 @@ class SayTest(unittest.TestCase):
 
 
 @pytest.mark.parametrize(
-    "session,manifest,sender,to,rows,logged,refused",
+    "session,sender,to,rows,logged,refused",
     [
-        pytest.param("kong", None, "Kong", "Orc-Codeteam", [("Orc-Codeteam", "orc", "hello")],
+        pytest.param("kong", "Kong", "Orc-Codeteam", [("Orc-Codeteam", "orc", "hello")],
                      [("NOTE", "Orc-Codeteam", "hello")], False, id="match-sends"),
-        pytest.param("kong", None, "Orc-Codeteam", "Kong", [], [], True, id="mismatch-refused"),
-        pytest.param(None, None, "Orc-Codeteam", "Kong", [("Kong", "kong", "hello")],
+        pytest.param("kong", "Orc-Codeteam", "Kong", [], [], True, id="mismatch-refused"),
+        pytest.param(None, "Orc-Codeteam", "Kong", [("Kong", "kong", "hello")],
                      [("NOTE", "Kong", "hello")], False, id="unset-sends"),
-        # Tools post as codeteam from inside sessions; a say on another team's manifest is a forward.
-        pytest.param("kong", None, "codeteam", "Kong", [("Kong", "kong", "hello")],
+        # Tools (zone-guard, codeteam-land, nudge) post as codeteam from inside sessions.
+        pytest.param("kong", "codeteam", "Kong", [("Kong", "kong", "hello")],
                      [("NOTE", "Kong", "hello")], False, id="codeteam-sends"),
-        pytest.param("kong", "/x/teams/temperare.toml", "Orc-Codeteam", "Kong", [("Kong", "kong", "hello")],
-                     [("NOTE", "Kong", "hello")], False, id="other-team-manifest-sends"),
     ],
 )
-def test_say_sender_is_session(session, manifest, sender, to, rows, logged, refused):
+def test_say_sender_is_session(session, sender, to, rows, logged, refused):
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-    with say_env(session, manifest), (pytest.raises(SystemExit) if refused else nullcontext()) as exc:
+    with say_env(session), (pytest.raises(SystemExit) if refused else nullcontext()) as exc:
         cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender=sender, to=to))
     if refused:
         assert exc.value.code not in (None, 0)

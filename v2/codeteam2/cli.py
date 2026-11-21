@@ -4,7 +4,8 @@
     codeteam2 run <manifest> [--once]       the loop (normally in the workspace's daemon pane)
     codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text...>
                                             send a message (v1's signature, so role files keep working);
-                                            in a session (CODETEAM_SESSION) <sender> must be that session
+                                            in a session (CODETEAM_SESSION) <sender> must be that
+                                            session, or codeteam (the tools)
     codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
     codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
                                             push-up of that feature sends the lane a NOTE
@@ -31,7 +32,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .herdr import HerdrError
-from .say_sender import sender_refusal
+from .sender_refusal import sender_refusal
 from .say_unknown import unknown_names
 from .scheduler import READY, Runtime, last_mids
 from .start_resumes import start_resumes
@@ -183,8 +184,10 @@ def other_team(team, name, kind):
 def forward(team, rt, a, kind, name, manifest, text):
     """Hand the message to the other team's own store (its orchestrator), and record it here as forwarded."""
     import subprocess
+    # The other team's say must not judge this team's sender against this session.
     r = subprocess.run([str(CODETEAM2), "say", str(manifest), "general", a.sender, kind, "orc",
-                        f"[from team {team.product}] {text}"], capture_output=True, text=True, timeout=120)
+                        f"[from team {team.product}] {text}"], capture_output=True, text=True, timeout=120,
+                       env={k: v for k, v in os.environ.items() if k != "CODETEAM_SESSION"})
     mid = rt.store.add(a.channel, a.sender, kind, name, "codeteam", text)
     rt.store.mark(mid, "delivered", f"forwarded to {manifest.stem}" if r.returncode == 0 else
                   f"forward to {manifest.stem} failed: {(r.stderr or r.stdout).strip()[:200]}")

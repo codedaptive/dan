@@ -54,7 +54,8 @@ $V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and
                                          # 30 s (START_STAGGER_S) at most
 $V2/bin/codeteam2 status <manifest>      # every session's real state and its mail
 $V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk to the team
-                                         # (in a session FROM must be that session; Bob's shell has no CODETEAM_SESSION)
+                                         # (in a session FROM must be that session, or codeteam;
+                                         #  Bob's shell has no CODETEAM_SESSION)
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
 $V2/bin/codeteam2 deck [teams...] [--json|--pane|--web [--port N]] [--no-motion]   # read-only live dashboard of every team
 herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running);
