@@ -1218,7 +1218,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   and the publish goes on.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
 - **The validation finding's owner** (`validation_zone`, bin/codeteam-land): after its fixed rules (a name that is a
-  zone, `tests <zone> (<dir>)` (a row of older runs), the suite -> `orc`), an optional `[land] test_owners` names a repo-relative JSON file
+  zone, `tests <zone> (<dir>)` -> that zone, the suite and the repo folder steps
+  `validation tests (<folder>)` and `integration tests (<folder>)` -> `orc`), an optional `[land] test_owners` names a repo-relative JSON file
   of shape `{"lanes": {"<zone>": ["<test name>", ...]}}` (aimodel: `tests/lanes.json`); when it is set and a zone of
   the team lists the failing test's name exactly, that zone owns the finding (two or more such zones: `orc`), before
   the path lookup. A missing, unreadable or malformed file is one stderr line and the path lookup decides. The path
@@ -1455,8 +1456,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   steps with `team_env(team, "integration")`, and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`): the repo's `tests/integration` in group integration and `tests/validation` in group
-  validation, each one `zone-tool test` step (`folder_at_once`) that starts every top-level script of the folder at
-  once. zit reads the team manifest's `[env]`, so with its
+  validation, each one `zone-tool test` step (`folder_at_once`) that runs every top-level script of the folder as its own process,
+  at most `os.cpu_count()` at a time. zit reads the team manifest's `[env]`, so with its
   `CODETEAM_KINDS_BY_NAME=1` (the D494 runner, D495's per-team switch, off by default) zone-tool's test-one
   runs only the tests named integration (zit) in each zone root, and an unnamed test is a ZUT
   and does not run; with the switch off each zone root's whole folder runs in that group. zit has no

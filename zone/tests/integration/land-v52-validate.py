@@ -152,7 +152,7 @@ def test_validate_suite_runs_repo_folders_at_once():
                 assert "PASS integration tests (tests/integration)" in text, text
                 if case == "failure":
                     assert "FAIL validation tests (tests/validation)" in text, text
-                    assert "bad.sh" in text, text
+                    assert "failed: tests/validation/bad.sh (exit 1)" in text, text
                     assert (tree / "other-marker").exists()
                 elif case != "missing-folder":
                     assert "PASS validation tests (tests/validation)" in text, text
@@ -160,6 +160,10 @@ def test_validate_suite_runs_repo_folders_at_once():
                     assert "validation tests (tests/validation)" not in text, text
                 assert not (tree / "zone-marker").exists()
                 assert not (tree / "lane-marker").exists()
+                if case == "integration-environment":
+                    records = [json.loads(path.read_text()) for path in tree.glob(".test-record-*.json")]
+                    assert [record["group"] for record in records
+                            if record["key"] == "validate tests/integration test-group=integration"] == ["integration"]
                 if case == "rendezvous":
                     assert all((tree / f"{name}-marker").exists() for name in ("one", "two", "three"))
         except Exception as exc:

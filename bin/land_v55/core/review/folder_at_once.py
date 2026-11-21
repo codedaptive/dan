@@ -29,7 +29,7 @@ sys.exit(1 if failed else 0)
 
 def folder_at_once(tree: str | Path, folder: str, group: str) -> list[tuple[str, str]]:
     """One step running the folder's top-level .py and .sh scripts (not conftest.py or __init__.py), each as its own
-    process at once, with CODETEAM_TEST_GROUP and GROUP set to group; none, no step (SPEC-tatertot-stage6 6.3)."""
+    process, at most os.cpu_count() at a time, with CODETEAM_TEST_GROUP and GROUP set to group; none, no step (SPEC-tatertot-stage6 6.3)."""
     path = Path(tree) / folder
     if not path.is_dir():
         return []
@@ -45,10 +45,11 @@ def folder_at_once(tree: str | Path, folder: str, group: str) -> list[tuple[str,
         return ["python3" if name.endswith(".py") else "sh", script]
 
     runs = json.dumps([[str(Path(folder) / name), argv(name)] for name in names])
-    command = (f"export CODETEAM_TEST_GROUP={shlex.quote(group)} GROUP={shlex.quote(group)}; "
-               f"python3 -c {shlex.quote(_RUN_ALL)} {os.cpu_count() or 1} {shlex.quote(runs)}")
+    command = f"python3 -c {shlex.quote(_RUN_ALL)} {os.cpu_count() or 1} {shlex.quote(runs)}"
     # zone-tool test runs it in place, outside the build queue, under the shared hang rule: its `zone-test: HUNG`
-    # line and exit 124 are what step_outcome reads as HUNG.
+    # line and exit 124 are what step_outcome reads as HUNG. The group is set on zone-tool itself, so its record
+    # names the group, and the scripts inherit it.
     return [(f"{group} tests ({folder})",
+             f"CODETEAM_TEST_GROUP={shlex.quote(group)} GROUP={shlex.quote(group)} "
              f"{shlex.quote(str(HERE / 'zone-tool'))} test --key {shlex.quote(f'validate {folder} test-group={group}')}"
              f" -- sh -c {shlex.quote(command)}")]
