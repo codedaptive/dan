@@ -9,13 +9,7 @@ def cmd_folder_remove(team, a):
     queued, and for a missing folder or one with changes unless --force."""
     if not team.v55:
         host.die("folder-remove needs [land] v55")
-    retired = team.wo_file(a.wo).with_suffix(".retired.json")
-    from_retired = not team.wo_file(a.wo).exists() and retired.exists()
-    rec = host.json.loads(retired.read_text()) if from_retired else team.wo(a.wo)
-    if "workspace" not in rec:
-        host.die(f"{a.wo} is not a request folder: wo-retire removes it")
-    if "removed_by" in rec and from_retired:
-        host.die(f"{a.wo} was already removed by {rec['removed_by']}")
+    rec, retired = host.retired_folder_record(team, a.wo)
     if host.entry_path(team, a.wo):
         host.die(f"{a.wo} is queued: land-cancel it first")
     tree = host.Path(rec["tree"])
@@ -31,7 +25,7 @@ def cmd_folder_remove(team, a):
         host.codeteam_jj.remove_folder(team.repo, rec["workspace"], config=cfg)
     except host.codeteam_jj.JjError as e:
         host.die(f"folder-remove {a.wo}: {e}", 1)
-    if not from_retired:
+    if retired is None:
         host.retire_request(team, rec, "folder-remove")
         return
     # retire_request writes nothing when only a retired record exists, so the removal is recorded here; the

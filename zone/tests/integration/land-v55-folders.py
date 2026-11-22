@@ -267,6 +267,7 @@ def test_folder_remove_calls_jj_from_repo_and_retires_record(state):
         rec = json.loads((team.dir / "wo" / "w.retired.json").read_text())
         assert rec["retired"] and rec["removed_by"] == "folder-remove"
         if state == "switch-retired":
+            assert rec["retired"] == "2026-11-22 12:00"
             assert rec["retired_reason"] == ("open at the v5.5 switch (2026-11-22 12:00); "
                                              "its tree is kept and its work is redone in a v5.5 zone folder")
         assert not team.wo_file("w").exists()
