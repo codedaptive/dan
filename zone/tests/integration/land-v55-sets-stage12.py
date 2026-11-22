@@ -1,35 +1,14 @@
 """Landing-set naming and request stages through real jj and the land CLI."""
 import importlib
 import json
-from pathlib import Path
-import sys
 
 import pytest
 
-setup = importlib.import_module("land-v55-setup")
-_root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(_root / "tests/integration"))
-_helpers = setup.load_entry("sets_stage12_sandbox", _root / "tests/integration/test_land_v55_real.py", run=None)
-repository_seed = _helpers.repository_seed
-sandbox = _helpers.sandbox
-pytestmark = _helpers.pytestmark
-
-
-@pytest.fixture
-def set_with_lib_change(sandbox):
-    box = sandbox
-    box.cut("bootstrap")
-    box.land("folder-remove", "bootstrap")
-    box.land("wo-cut", "lib", "lib-change")
-    lib_tree = box.team / "wo/lib/lib-change"
-    (lib_tree / "lib/l.txt").write_text("updated library\n")
-    box.jj("commit", "-m", "library change", cwd=lib_tree)
-    box.land("join", "lib-change")
-    app = box.commit_id("zone/app")
-    lib = box.commit_id("zone/lib")
-    assert app != lib
-    box.land("set", "S", "lib:wl", "app:wa")
-    return box, app, lib
+sets_setup = importlib.import_module("land-v55-sets-setup")
+repository_seed = sets_setup.repository_seed
+sandbox = sets_setup.sandbox
+pytestmark = sets_setup.pytestmark
+set_with_lib_change = sets_setup.set_with_lib_change
 
 
 def test_set_records_members_in_order_and_ends(sandbox):
@@ -79,6 +58,25 @@ def test_join_rebases_only_request_and_restores_partner_merge(set_with_lib_chang
     record = box.record("wa")
     assert record["joined"]
     assert record["merge_parents"] == [new_app, lib]
+
+
+@pytest.mark.parametrize(
+    "staged_content",
+    [
+        pytest.param("later staged change\n", id="new-content"),
+        pytest.param("app seed\n", id="restored-to-seed"),
+    ],
+)
+def test_join_refuses_staged_own_edit_in_set_member(set_with_lib_change, staged_content):
+    box, app, _ = set_with_lib_change
+    tree = box.cut("wa")
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    (tree / "app/a.txt").write_text(staged_content)
+    box.git("add", "app/a.txt", cwd=tree)
+    result = box.land("join", "wa", expected=5)
+    assert "uncommitted changes" in result.stderr
+    assert box.commit_id("zone/app") == app
 
 
 if __name__ == "__main__":
