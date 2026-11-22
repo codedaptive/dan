@@ -35,7 +35,7 @@ def change_finding(team: Team, a) -> None:
     if a.kind == "security":
         host.security_fix_forward(team, finding, about, f"{m} squash {a.zone} --fixes {fid}")
     elif a.kind == "comment" and not host.spec_doc(a.where):
-        host.docs_fix_forward(team, a, fid, me, about, f"{m} squash {a.zone} --fixes <id> for each id in that record")
+        host.docs_fix_forward(team, a, fid, me, about, f"{m} land <wo> --fixes <id> for each id in that record")
     elif a.severity == 3 and a.kind != "comment" and not host.spec_doc(a.where):
         host.daily_fix_forward(team, a, fid, me, about, "A request for a lead; it goes up in one squash: "
                                f"{m} squash {a.zone} --fixes <id> for each id in that record")

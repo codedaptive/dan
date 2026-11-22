@@ -106,6 +106,7 @@ def test_comment_finding_joins_docs_order(team_factory, backlog, features, zone,
         assert not record.exists()
     else:
         assert str(record) in text
+        assert "land <wo> --fixes <id> for each id in that record" in text
         assert json.loads(record.read_text())["fixes"] == fixes
         if not backlog:
             assert not list((team.dir / "fix-forward").glob("app-*.json"))
