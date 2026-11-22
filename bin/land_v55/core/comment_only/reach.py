@@ -13,8 +13,8 @@ def reach(team, tree, files, base: str | None = None):
     whose scope covers its folder (D491).
     A file in no zone's scope reaches no zone (D486, D615, unscoped_reach), except a Cargo.lock: it reaches the zones
     holding the crates it changes since `base`, and every zone when that is not known. A contract file
-    ([land.contracts]) reaches its consumers as well, test file or not. [land] reach = "chain" follows every package
-    through the dependency chain."""
+    ([land.contracts]) reaches its consumers whatever else it reaches, test file or not. [land] reach = "chain" follows
+    every package through the dependency chain."""
     zt = zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1
