@@ -14,10 +14,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SECURITY = '{"rule":"secret2_x","kind":"security","severity":"error","path":"app/a.py","line":3,"what":"leak"}'
 QUALITY = '{"rule":"style","kind":"quality","severity":"error","path":"cli/b.py","line":8,"what":"bad"}'
 WARNING = '{"severity":"warning"}'
+# codeteam-land's namespace, loaded once for the file: the owner lookups (fix_forward_owner and what it calls) run
+# for real; each test replaces the findings store, lock, clock and sink on it.
+HOST = importlib.import_module("land-v55-setup").load_entry(
+    "cl_record_tool_findings", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture
-def recorder(tmp_path):
+def recorder(tmp_path, monkeypatch):
     store = {}
     events = []
     locked = [False]
@@ -51,13 +55,10 @@ def recorder(tmp_path):
         assert not locked[0] and events[-1] == "exit"
 
     sink = Mock(side_effect=send)
-    host = importlib.import_module("land-v55-setup").load_entry(
-        "cl_record_tool_findings", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
-    host.FindingsLock = Lock
-    host.load_findings = load
-    host.save_findings = save
-    host.now = lambda: "2026-11-17T10:00:00Z"
-    host.security_fix_forward = sink
+    host = HOST
+    for name, value in {"FindingsLock": Lock, "load_findings": load, "save_findings": save,
+                        "now": lambda: "2026-11-17T10:00:00Z", "security_fix_forward": sink}.items():
+        monkeypatch.setattr(host, name, value)
     append_spec = importlib.util.spec_from_file_location("append_findings_unit", ROOT / "bin/land_v55/append_findings.py")
     append_module = importlib.util.module_from_spec(append_spec)
     append_module.host = host
