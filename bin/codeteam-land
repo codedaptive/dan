@@ -228,6 +228,7 @@ from codeteam_doc_fix_reviewer import doc_fix_reviewer
 from codeteam_doc_fix_refusal import doc_fix_refusal
 from codeteam_move_doc_fix_tip import move_doc_fix_tip
 from codeteam_doc_fix_message import doc_fix_message
+from codeteam_pid_alive import pid_alive
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
 from lane_branch_head import lane_branch_head

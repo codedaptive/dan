@@ -1,9 +1,2 @@
-# stage_alive: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-def stage_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+# stage_alive: the stage records' liveness check is share's pid_alive (codeteam_pid_alive), under its land name.
+stage_alive = pid_alive
