@@ -216,15 +216,16 @@ kong = "Kong"
 # delta; f, g off.
 gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # Bob, 2026-11-08: b, c, d back (shared-file leaks, public docs in step, raw SQLite opens; ~1 min); a, e, h are the docs pass and the API delta, f and g stay off (the API-change report replaces them)
 # Branch flow v5.5 (Bob, 2026-11-22, creator #8493, #8553). root_files go into every zone and request folder:
-# - packages and apps whole: the root Cargo.toml lists every crate under them as a workspace member (cargo refuses a
-#   workspace with a member missing), and each Package.swift's .package(path:) points into packages/libs, packages/kits,
-#   packages/apple and apps/mootx01;
+# - packages and apps whole: the root Cargo.toml lists every crate under them as a workspace member, except
+#   SQLCipher/rust, which joins as a path dependency of PersistenceKit (cargo refuses a workspace with a member
+#   missing), and each Package.swift's .package(path:) points into packages/libs, packages/kits, packages/apple and
+#   apps/mootx01;
 # - docs/validation: apps/moot-math-speedtest's Package.swift and rust-bench path into it, and kit tests read its vectors;
-# - docs/reference and docs/engineering, distribution, tools/encoder-models: data the zones' tests read ([land.contracts]);
+# - docs/reference (its vectors), distribution, tools/encoder-models: data the zones' tests read ([land.contracts]);
 # - never docs/start-here or docs/_public, which hold the LFS audio and video (.gitattributes: *.m4a, *.mp4).
 v55 = true
 root_files = ["Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
-              "tools/encoder-models", "docs/reference", "docs/validation", "docs/engineering"]
+              "tools/encoder-models", "docs/reference", "docs/validation"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-moot/design/Designer-Moot/ledger/reports/contracts-moot.md (#1966); D257.
 [land.contracts]
