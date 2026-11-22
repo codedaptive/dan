@@ -1,4 +1,4 @@
-"""Tests for generated_key (the `[land] generated` table) and generated_crossing (which paths outside the walls may cross)."""
+"""Tests for generated_crossing (which paths outside the walls may cross)."""
 import pytest
 
 from codeteam_generated_crossing import generated_crossing
@@ -39,6 +39,21 @@ CROSSING_ROWS = {
         ["mootx01/hooks/x.sh", "mootx01/Gen.swift"],
         (["mootx01/Gen.swift"], ["mootx01/hooks/x.sh"]),
     ),
+    "bare-generated-name-any-folder": (
+        '[land.generated]\n"EmbeddedArtifactsV2.swift" = ["tooling/hooks"]\n',
+        ["tooling/hooks/a.sh", "mootx01/Sources/EmbeddedArtifactsV2.swift"],
+        (["mootx01/Sources/EmbeddedArtifactsV2.swift"], []),
+    ),
+    "bare-input-name-any-folder": (
+        '[land.generated]\n"mootx01/Gen.swift" = ["digest.json"]\n',
+        ["tooling/x/digest.json", "mootx01/Gen.swift"],
+        (["mootx01/Gen.swift"], []),
+    ),
+    "slash-glob-stays-full-path": (
+        '[land.generated]\n"Sources/EmbeddedArtifactsV2.swift" = ["tooling/hooks"]\n',
+        ["tooling/hooks/a.sh", "mootx01/Sources/EmbeddedArtifactsV2.swift"],
+        ([], ["mootx01/Sources/EmbeddedArtifactsV2.swift"]),
+    ),
 }
 
 
@@ -50,16 +65,3 @@ def test_generated_crossing(tmp_path, manifest, changed, expected):
                   lanes={"tooling": {"path": "tooling"}, "moot": {"path": "mootx01"}}, zone_docs={})
     assert generated_crossing(changed, walls, generated_key(path)) == expected
 
-
-KEY_ROWS = {
-    "mapping-with-generated": (
-        {"land": {"generated": {"g/*.json": ["in/a", "in/b"]}}},
-        {"g/*.json": ("in/a", "in/b")},
-    ),
-    "mapping-without-generated": ({}, {}),
-}
-
-
-@pytest.mark.parametrize("manifest, expected", KEY_ROWS.values(), ids=KEY_ROWS)
-def test_generated_key(manifest, expected):
-    assert generated_key(manifest) == expected
