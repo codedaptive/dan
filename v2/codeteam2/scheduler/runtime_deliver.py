@@ -14,7 +14,7 @@ def deliver(self, s: Session, mids, st):
         return
     if self.screen_hold(s, st, esc_ok=True, leave_view=True):
         # Someone types into it, or it shows a subagent's view (screen_hold sends the next key of the walk back
-        # to main): the mail stays queued and is tried next tick.
+        # to main when its agent list shows main): the mail stays queued and is tried next tick.
         return
     try:
         self.transport.deliver(s.agent, self.message_text(s, msgs))

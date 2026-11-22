@@ -22,6 +22,7 @@ from .plain import plain  # noqa: F401
 from .typed_text import typed_text  # noqa: F401
 from .task_list_focused import task_list_focused  # noqa: F401
 from .draft import draft  # noqa: F401
-from .agent_view import AGENT_ROW, VIEW_PLACEHOLDER, agent_view  # noqa: F401
+from ._agent_rows import AGENT_ROW  # noqa: F401
+from .agent_view import VIEW_PLACEHOLDER, agent_view  # noqa: F401
 from .view_key import view_key  # noqa: F401
 from .api_error import API_ERROR, api_error  # noqa: F401

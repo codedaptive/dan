@@ -280,10 +280,11 @@ SCREEN_MAIN_VIEW = (
 
 
 class AgentListPane:
-    """A pane showing request-lead's view (SCREEN_SUBAGENT_VIEW) that answers herdr keys as Claude Code's agent
-    list does. "down" from the input box moves the keyboard into the list on the shown row; "up" and "down" in
-    the list move the `❯ ` marker a row; "enter" on `main` shows main's view (SCREEN_MAIN_VIEW) with the keyboard
-    left in the list on `main`; "esc" gives the keyboard back to the box. `main` is the list's top row."""
+    """A pane showing request-lead's view (SCREEN_SUBAGENT_VIEW) that answers herdr keys the way Claude Code's
+    agent list appears to, as read from the captured fixtures; not checked against a live session. "down" from
+    the input box moves the keyboard into the list on the shown row; "up" and "down" in the list move the `❯ `
+    marker a row; "enter" on `main` shows main's view (SCREEN_MAIN_VIEW) with the keyboard left in the list on
+    `main`; "esc" gives the keyboard back to the box. `main` is the list's top row."""
 
     ROWS = {SCREEN_SUBAGENT_VIEW: ("  ◯ main", "  ⏺ request-lead", "  └ ◯ change-reviewer"),
             SCREEN_MAIN_VIEW: ("  ⏺ main",)}
