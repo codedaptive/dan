@@ -7,7 +7,8 @@ def cmd_zit(team, a):
     """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
     join moves the zone meanwhile (SPEC v5.5 §6, §5.4). The folder is first widened to the zone's paths, its deps' and
     root_files, so a folder made under an older manifest builds. A zone in a landing set runs them on the merge with
-    its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4). On a pass remove the zone's joined request
+    its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded for the set unless the
+    set has ended meanwhile (_record_g4). On a pass remove the zone's joined request
     folders. Exit 0 pass, 3 fail."""
     host.require_v55("zit", team)
     folder = host.existing_zone_folder(team, "zit", a.zone)
@@ -33,7 +34,7 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
     zone's and each partner's newest commit, and run the ZITs there. Afterwards, pass or fail, the folder goes back on
     the zone alone and loses the paths this widen added (paths the zone's own folder already had stay), so the next
     request's join and the zone's squash see the zone folder as before. On a pass the commits the run used go in the
-    set's "g4" record (_record_g4), which squash checks the partners against."""
+    set's "g4" record (_record_g4), which squash checks the zone and the partners against."""
     partners = zone_set["partners"]
     added = host.codeteam_jj.widen_folder(
         folder, [path for partner in partners for path in host.zone_folder_paths(team, partner)], config=cfg)
@@ -58,9 +59,13 @@ def _record_g4(team: Team, name: str, zone: str, commits: dict) -> None:
     """Write the zone's G4 pass into set name's "g4": the zone's commit, each partner's, and the time. The sets file
     is read again here, not taken from before the run, which narrows the window in which a partner's G4 written
     meanwhile is lost; no lock covers the read-modify-write, so two partner zits writing at once can still lose one
-    pass. A lost pass is safe: squash then refuses for want of it and asks for zit again."""
+    pass. A lost pass is safe: squash then refuses for want of it and asks for zit again. A set ended or renamed
+    during the run gets nothing: the pass is for a set that no longer exists, and the line says so."""
     path = team.dir / host.SETS_FILE
     sets = host.json.loads(path.read_text())
+    if name not in sets:
+        print(f"zit {zone}: set {name} is gone; the pass is not recorded")
+        return
     sets[name]["g4"][zone] = {"zone": commits[zone],
                               "partners": {partner: commit for partner, commit in commits.items() if partner != zone},
                               "time": host.now()}

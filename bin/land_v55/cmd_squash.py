@@ -10,8 +10,8 @@ def cmd_squash(team, a):
     the wait line (stderr) names them; run squash again once they have joined and zit has passed. Exit 1 when the
     squash out is divergent, or not on base yet with no request folder open on it (exit 3, the wait line, when one
     is); nothing moves on these (rework's refusals; the message says what to do). Exit 3, with nothing made, for a
-    landing set member whose partner zones are not at the commits its last G4 pass ran with, or that has no G4 pass
-    on record (_require_g4, SPEC v5.5 §17 step 4).
+    landing set member whose partner zones are not at the commits its last G4 pass ran with, whose own zone has moved
+    onto a new origin since that pass, or that has no G4 pass on record (_require_g4, SPEC v5.5 §17 step 4).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
     them."""
@@ -54,16 +54,21 @@ def cmd_squash(team, a):
 
 def _require_g4(team: Team, zone: str, folder: Path, cfg: Path) -> None:
     """For a landing set member, die (exit 3) unless each partner zone's newest commit is the one the zone's last G4
-    pass ran with: the members land together, so the squash must hold work that passed its ZITs beside the partners'
-    work as it now stands. A zone in no set passes."""
+    pass ran with, and the zone's own commit from that pass is still an ancestor of zone/<zone>: the members land
+    together, so the squash must hold work that passed its ZITs beside the partners' work as it now stands, on the
+    origin it now stands on (a zone moved onto a new origin since, SPEC v5.5 §6 step 5, runs them again). A zone in no
+    set passes."""
     zone_set = host.zone_set(team, zone)
     if not zone_set:
         return
+    g4 = zone_set["g4"].get(zone, {})
     current = {partner: host.codeteam_jj._log(folder, f"zone/{partner}", "commit_id", cfg, None)
                for partner in zone_set["partners"]}
-    if zone_set["g4"].get(zone, {}).get("partners") != current:
+    if g4.get("partners") != current:
         host.die(f"squash {zone}: a partner zone moved since G4; run zit again (zit {zone}); a member with no G4 "
                  "pass on record waits the same way", host.GATE)
+    if not host.codeteam_jj._log(folder, f"{g4['zone']} & ::zone/{zone}", "commit_id", cfg, None).strip():
+        host.die(f"squash {zone}: zone/{zone} moved onto a new origin since G4; run zit again (zit {zone})", host.GATE)
 
 
 def _open_fixes(team: Team, a) -> list[str]:

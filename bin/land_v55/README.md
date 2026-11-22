@@ -60,11 +60,13 @@ the batch goes to the members whose changed lines lie on the failing test's path
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward in
 the zone that owns the failing test; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
-holds a change's squash is zone_for_squash's, which land-change, the batch landing, send-back and fix-folder share;
+holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
+(a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
 land-change also holds the zone's ZIT lock while it lands.
 
 Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved and queues it whole in set order
-at its latest approval's place; land_batch marks members "v55_set" and, on a member's conflict or skip, resets
+at its latest approval's place, each member with its zone, so a member withdrawn after queueing still holds its set
+(member_set); land_batch marks members "v55_set" and, on a member's conflict or skip, resets
 integration to before the set's first member and drops the set from the waiting record; failing_members and fail_batch
 send a G7-failed member's set partners back with it; land-change CHANGE refuses a set member (exit 2); zit runs a set
 member's ZITs on the merge with its partners and records their commits, and squash waits for a zit pass at the

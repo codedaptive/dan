@@ -48,7 +48,7 @@ def cmd_land_change(team, a):
             if len(queue) > 1:
                 _land_queue(team, queue, cfg)
                 return
-            change = queue[0]
+            change = next(iter(queue))
         _land_one(team, change, cfg)
 
 
@@ -60,12 +60,13 @@ def _refuse_waiting(what: str, rec: dict) -> None:
     host.die(f"{what}: {' '.join(ids)} are landed and wait for one verdict: land-verdict pass|fail")
 
 
-def _land_queue(team: Team, queue: list[str], cfg: Path) -> None:
-    """Land the batch and leave it waiting (or published, when every member is comment-only); exit 2 or 3 when
-    nothing landed."""
+def _land_queue(team: Team, queue: dict[str, str], cfg: Path) -> None:
+    """Land the batch ({change_id: zone}, batch_queue's) and leave it waiting (or published, when every member is
+    comment-only); exit 2 or 3 when nothing landed. land_batch takes each member's zone from the queue, so a member
+    withdrawn since it was queued still holds its set."""
     conflicted = []
     with host.jj_failures("land-change"):
-        folder, rec = host.land_batch(team, queue, cfg, conflicted)
+        folder, rec = host.land_batch(team, list(queue), cfg, conflicted, queue)
     if rec is None:
         host.sys.exit(host.CONFLICT if conflicted else host.GATE)
     host.wait_for_verdict(team, rec.get("change_id"), rec, folder, cfg, "land-change")

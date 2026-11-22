@@ -56,7 +56,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              findings on CHANGE at COMMIT back to its zone and remove its approval;
                                              not for a security finding: under rule 12 it is filed after publish
                                              with `finding <change> --kind security` and holds nothing
-  codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
+  codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts;
+                                             a landing set member's squash is tried with its partners' squashes
   codeteam-land MANIFEST land-change [CHANGE] [--all]   [land] v55: land the approved CHANGE on integration and list
                                              what it changes; a comment-only squash is then published at once, with no
                                              verdict (exit 2: conflicted, back to its zone; 3: changed since approved

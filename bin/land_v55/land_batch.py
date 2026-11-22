@@ -3,8 +3,8 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def land_batch(team: Team, change_ids: list[str], cfg: Path,
-               conflicted: list[str] | None = None) -> tuple[Path | None, dict | None]:
+def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[str] | None = None,
+               zones: dict[str, str] | None = None) -> tuple[Path | None, dict | None]:
     """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, each under its
     zone's ZIT lock (land_under_zit_lock). A member refused there (its zone's ZIT lock held, its approval changed, no
     longer its zone's squash out: a host.die) is skipped and waits for the next batch; a conflicted one goes back to
@@ -15,11 +15,13 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path,
     "changed", "time"}), its "changed" the members' own files in member order, each once. So a waiting record always
     has a change list, even when the one below fails.
 
-    A member whose zone is in a landing set (zone_set, §17) carries "v55_set": the set's name. When a set member is
-    skipped or conflicts, the set's members landed so far come off integration (reset_integration onto each one's
-    predecessor, newest first, ending where integration was recorded before the set's first member) and out of the
-    waiting record (LANDING_FILE rewritten, or removed when no member remains), and its members later in the order do
-    not land. Skipped: the set waits whole for the next batch, and nobody is told. Conflicted: each other member goes
+    A member whose zone is in a landing set (zone_set, §17) carries "v55_set": the set's name. Each member's zone and
+    set come from member_set: from `zones` ({change_id: zone}, the queue) when given, so a member withdrawn after
+    queueing is still known as its set's member; else from the zone whose squash out it is now, and a member no zone's
+    squash out holds is skipped alone. When a set member is skipped or conflicts, the set's members landed so far come
+    off integration (reset_integration onto each one's predecessor, newest first, ending where integration was
+    recorded before the set's first member) and out of the waiting record (LANDING_FILE rewritten, or removed when no
+    member remains), and its members later in the order do not land. Skipped: the set waits whole for the next batch, and nobody is told. Conflicted: each other member goes
     back to its zone's coordinator, told it comes back with its set. The rest of the batch goes on.
 
     After the last member the change list over base..its position is printed once (landing_list, §8 step 2) and is
@@ -29,10 +31,10 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path,
     origins: dict[str, str | None] = {}
     gone: dict[str, tuple[str, str]] = {}
     for change_id in change_ids:
-        zone = _zone(team, change_id, cfg)
+        zone, name = host.member_set(team, change_id, zones, cfg)
         if zone is None:
+            print(f"skipped {change_id}: it waits for the next batch")
             continue
-        name = _set_name(team, zone)
         if name in gone:
             _left_out(team, name, gone[name], change_id, zone)
             continue
@@ -53,21 +55,6 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path,
     if rec is None:
         return None, None
     return folder, _record(base, members, rec["time"], host.landing_list(team, folder, base, members[-1]["position"]))
-
-
-def _zone(team: Team, change_id: str, cfg: Path) -> str | None:
-    """The zone whose squash out the change is, or None (printed as skipped) when no zone's is."""
-    try:
-        return host.zone_for_squash(team, change_id, cfg, f"land-change {change_id}")
-    except SystemExit:
-        print(f"skipped {change_id}: it waits for the next batch")
-        return None
-
-
-def _set_name(team: Team, zone: str) -> str | None:
-    """The name of the landing set holding the zone, or None."""
-    held = host.zone_set(team, zone)
-    return None if held is None else held["name"]
 
 
 def _origin(team: Team, name: str | None, members: list[dict]) -> str | None:
