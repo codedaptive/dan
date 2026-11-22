@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import quote
 
-from deck_support import HOUR, MIN, NOW, CollectReaderCase, iso
+from deck_support import HOUR, MIN, NOW, CollectReaderCase, fresh_messages, iso
 from codeteam2.deck.collect._epoch import _epoch
 from codeteam2.deck.collect._messages import _messages
 from codeteam2.store import RUNTIME
@@ -35,7 +35,7 @@ def read_rows(path):
     mode = "mode=ro" if Path(f"{path}-wal").exists() else "mode=ro&immutable=1"
     db = sqlite3.connect(f"file:{quote(str(Path(path).resolve()))}?{mode}", uri=True)
     try:
-        rows = db.execute("SELECT id, ts, sender, kind, recipient, target, body, state, delivered_at FROM messages "
+        rows = db.execute("SELECT id, ts, sender, kind, recipient, target, body, state, delivered_at, ride FROM messages "
                           "WHERE kind != ? ORDER BY id", (RUNTIME,)).fetchall()
         return rows, db.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
     finally:
@@ -53,7 +53,7 @@ def in_margin(ts, delivered_at, since):
 
 
 def count_window_row(counts, row, now, midnight):
-    _, ts, sender, _, recipient, name, _, state, delivered_at = row
+    _, ts, sender, _, recipient, name, _, state, delivered_at, _ = row
     t = at(ts)
     if t is not None and now - t < 86400:
         counts["hourly"][23 - int(max(now - t, 0) // 3600)] += 1
@@ -80,11 +80,11 @@ def window_counts(rows, now):
 
 
 def waiting_counts(rows, by_target):
-    """Queued and held mail of any age, in id order: the totals, and per target its counts, its oldest waiting time
-    and, leaving out broadcasts (RULINGs or messages to all), its oldest mail."""
+    """Queued and held non-ride mail of any age, in id order: the totals, and per target its counts, its oldest
+    waiting time and, leaving out broadcasts (RULINGs or messages to all), its oldest mail."""
     totals = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
-    for _, ts, _, kind, recipient, name, _, state, _ in rows:
-        if state not in ("queued", "held"):
+    for _, ts, _, kind, recipient, name, _, state, _, ride in rows:
+        if ride or state not in ("queued", "held"):
             continue
         entry = target_entry(by_target, name)
         entry["waiting"] += 1
@@ -103,7 +103,7 @@ def recent_list(rows):
     """The newest 200 messages, newest first, each text the body's first 400 characters on one line cut to 80."""
     return [{"id": i, "ts": ts, "sender": sender, "kind": kind, "recipient": recipient, "target": name,
              "text": " ".join(body[:400].split())[:80]}
-            for i, ts, sender, kind, recipient, name, body, _, _ in reversed(rows)][:200]
+            for i, ts, sender, kind, recipient, name, body, _, _, _ in reversed(rows)][:200]
 
 
 def recount(path, now):
@@ -167,7 +167,7 @@ class CollectTests(CollectReaderCase):
                 kind = ("RUNTIME", "RULING", "REQUEST", "NOTE")[step % 8 // 2]
                 mid = store.add("general", rng.choice(("alpha", "beta", "gamma")), kind,
                                 rng.choice(("all", "ALL", "All", "person")),
-                                rng.choice(("a", "b", "c")), f"message {step}\n  body")
+                                rng.choice(("a", "b", "c")), f"message {step}\n  body", ride=step % 6 == 2)
                 ids.append(mid)
                 timestamp = ctx.now + rng.choice((-30 * HOUR, -27 * HOUR, -24 * HOUR, -HOUR, 0, HOUR))
                 if step == 2:
@@ -193,7 +193,9 @@ class CollectTests(CollectReaderCase):
                 else:
                     store.db.execute("UPDATE messages SET state='delivered', delivered_at=NULL, ts=? WHERE id=?",
                                      (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
-            self.assertEqual(_messages(ctx, path), recount(path, ctx.now), f"step {step}")
+            expected = recount(path, ctx.now)
+            self.assertEqual(_messages(ctx, path), expected, f"warm step {step}")
+            self.assertEqual(fresh_messages(path, ctx.now), expected, f"fresh step {step}")
 
         store.db.close()
         for step, count in (("replaced", 8), ("rows vanished", 1)):

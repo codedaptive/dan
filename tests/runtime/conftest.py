@@ -1,8 +1,11 @@
-"""The CODETEAM_RIT_SELECTOR hook and shared runtime module loaders."""
+"""The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, and the selector run fixtures."""
+import ast
 import importlib.machinery
 import importlib.util
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tomllib
 from types import SimpleNamespace
@@ -76,3 +79,71 @@ def preflight_lookup_cli_module(load_session_module, monkeypatch, tmp_path):
         codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
         seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
     ))
+
+
+@pytest.fixture(scope="session")
+def selector_env():
+    """Build the environment for a tests/run.sh child that runs under `selector` alone: the caller's own selector
+    and test group are dropped so they cannot narrow the child's run."""
+    def build(selector, extra_env=None):
+        env = os.environ.copy()
+        env.pop("CODETEAM_RIT_SELECTOR", None)
+        env.pop("CODETEAM_TEST_GROUP", None)
+        env.update(extra_env or {})
+        env["CODETEAM_RIT_SELECTOR"] = selector
+        return env
+    return build
+
+
+@pytest.fixture(scope="module")
+def shared_run_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("shared-selector")
+
+
+@pytest.fixture(scope="module")
+def shared_run_env(shared_run_dir):
+    """Return make_env(log_dir): the env entries that make every Python a run.sh child starts with site enabled (not
+    -I or -S) append its sys.orig_argv to log_dir/python-starts.log, so a test can see which case bodies started."""
+    # site imports usercustomize from sys.path, so putting shared_run_dir first on PYTHONPATH loads this one.
+    (shared_run_dir / "usercustomize.py").write_text('''import os
+import sys
+with open(os.environ["CASE_PY_LOG"], "a") as log:
+    log.write(repr(sys.orig_argv) + "\\n")
+''')
+    def make_env(log_dir):
+        pythonpath = str(shared_run_dir)
+        if os.environ.get("PYTHONPATH"):
+            pythonpath += os.pathsep + os.environ["PYTHONPATH"]
+        return {"PYTHONPATH": pythonpath, "CASE_PY_LOG": str(log_dir / "python-starts.log")}
+    return make_env
+
+
+@pytest.fixture(scope="session")
+def run_with_selector(selector_env):
+    def run(selector, extra_env=None):
+        return subprocess.run(["bash", str(ROOT / "tests" / "run.sh")], env=selector_env(selector, extra_env),
+                              capture_output=True, text=True, timeout=1800)
+    return run
+
+
+@pytest.fixture(scope="module")
+def shared_run(request, run_with_selector, shared_run_dir, shared_run_env):
+    child = subprocess.Popen(["true"])
+    child.wait()
+    with pytest.raises(ProcessLookupError):
+        os.kill(child.pid, 0)
+    scratchpad = ROOT / "scratchpad"
+    scratchpad.mkdir(exist_ok=True)
+    dead_dirs = [scratchpad / f"{prefix}-{child.pid}" for prefix in ("tests", "fake-zone")]
+    created = []
+    try:
+        for path in dead_dirs:
+            path.mkdir()
+            created.append(path)
+        result = run_with_selector(request.module.SELECTOR, shared_run_env(shared_run_dir))
+        starts = [ast.literal_eval(line) for line in (shared_run_dir / "python-starts.log").read_text().splitlines()]
+        yield result, starts, dead_dirs
+    finally:
+        for path in created:
+            if path.exists():
+                shutil.rmtree(path)
