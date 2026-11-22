@@ -1,8 +1,8 @@
 """lane_tail_paths: every word of a failing run's last lines, each in lane_rel_path's spelling.
 
-zone-tool's whole-run guard asks whether a narrower DIR that passed is one the failing run named; comparing whole
-words, not substrings, keeps 'zone' from matching 'bin/zone-tool', and lane_rel_path makes absolute and "./" forms
-match.
+zone-tool's whole-run guard asks which existing paths under a DIR the failing run named (whole_rerun_clears) and
+whether a narrower DIR that passed is one of them (lane_whole_unlocked); comparing whole words, not substrings, keeps
+'zone' from matching 'bin/zone-tool', and lane_rel_path makes absolute and "./" forms match.
 """
 import re
 from pathlib import Path
