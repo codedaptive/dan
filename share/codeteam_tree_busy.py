@@ -2,9 +2,10 @@
 
 One run per worktree and port. A locked xcodebuild database (2026-11-04: GeniusLocusKit's 16 Swift groups started
 together in one worktree) is why builds take turns per worktree and port. A job with no port counts as its own port,
-None: a codeteam job has no Cargo.toml or Package.swift, so job_port gives it no port and, if
-None never matched, two tests/validation jobs would run side by side in one tree (validation#26). Imports only the
-standard library, as the other share/ modules zone_tool imports do (it has only share/ on sys.path).
+None: a job the caller's port function gives no port (a codeteam zone test, a slot job) counts as port None, and if
+None never matched, two such jobs would run side by side in one tree (validation#26). Which port a job has is the
+caller's decision (the build queue's job_port lives in bin/buildq, which zone_tool cannot import), so each caller
+passes its own. Imports only the standard library, so zone_tool can load it with share/ on sys.path.
 """
 from collections.abc import Callable
 

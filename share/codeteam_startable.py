@@ -14,7 +14,8 @@ from codeteam_tree_busy import tree_busy
 
 def startable(job: dict, jobs: list[dict], hold: Callable[[str], str | None],
               warm: Callable[[object], bool], port: Callable[[dict], str | None]) -> bool:
-    """True when job may start: jobs the queue's jobs, hold the swap guard's reason for holding a class (None when it
-    does not), warm whether a warm lock is held, port a job's port or None."""
+    """True when job may start: jobs the queue's whole job list (its running jobs hold
+    their worktree and port), hold the swap guard's reason for holding a class (None when it does not),
+    warm whether a warm lock is held, port a job's port or None."""
     return (hold(job["class"]) is None and job.get("cost") is not None and not warm(job.get("warm_lock"))
             and not tree_busy(jobs, job, port))

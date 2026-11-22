@@ -9,10 +9,12 @@ from codeteam_tree_busy import tree_busy
      {"worktree": "/wt/a", "port": "rust"}, True),
     ([{"state": "running", "worktree": "/wt/a", "port": "swift"}],
      {"worktree": "/wt/a", "port": "rust"}, False),
+    ([{"state": "running", "worktree": "/wt/b", "port": "rust"}],
+     {"worktree": "/wt/a", "port": "rust"}, False),
     ([{"state": "running", "worktree": "/wt/a"}], {"worktree": "/wt/a"}, True),
     ([{"state": "running", "worktree": "/wt/b"}], {"worktree": "/wt/a"}, False),
     ([{"state": "queued", "worktree": "/wt/a"}], {"worktree": "/wt/a"}, False),
-], ids=["ported-same-tree-port", "ported-other-port", "portless-same-tree",
+], ids=["ported-same-tree-port", "ported-other-port", "ported-other-tree", "portless-same-tree",
         "portless-other-tree", "queued-same-tree"])
 def test_tree_busy(jobs, job, expected):
     assert tree_busy(jobs, job, lambda item: item.get("port")) is expected
