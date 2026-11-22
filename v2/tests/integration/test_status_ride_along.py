@@ -13,8 +13,13 @@ from codeteam2.team import Team
 pytestmark = integration_module
 
 
-@pytest.mark.parametrize("command", ["watch", "status"])
-def test_ride_alone_is_not_waiting(tmp_path, monkeypatch, capsys, command):
+@pytest.mark.parametrize("command,real_mail,expected", [
+    ("watch", False, "nothing waiting for Coord-a"),
+    ("status", False, "0"),
+    ("watch", True, "1 message(s) waiting for Coord-a"),
+    ("status", True, "1"),
+], ids=["watch-ride-only", "status-ride-only", "watch-with-mail", "status-with-mail"])
+def test_ride_along_waiting(tmp_path, monkeypatch, capsys, command, real_mail, expected):
     manifest = tmp_path / "team.toml"
     manifest.write_text(
         f'product = "fake"\nrepo = {json.dumps(str(tmp_path))}\nbase = "main"\n'
@@ -24,7 +29,9 @@ def test_ride_alone_is_not_waiting(tmp_path, monkeypatch, capsys, command):
     team.t.team_file.write_text(json.dumps({"lanes": {"a": {"workdir": str(tmp_path)}}}))
     team.update_state("a", {"state_since": time.time()})
     store = Store(team.dir / "messages.db", team.dir / "messages.log")
-    store.add("general", "codeteam", "REQUEST", "Coord-a", "a", "PATROL", ride=True)
+    ride_id = store.add("general", "codeteam", "REQUEST", "Coord-a", "a", "PATROL", ride=True)
+    if real_mail:
+        store.add("general", "Orc", "NOTE", "Coord-a", "a", "hello")
     store.db.close()
     monkeypatch.setattr("codeteam2.scheduler.runtime_init.Herdr", lambda _: FakeHerdr({}))
 
@@ -34,7 +41,9 @@ def test_ride_alone_is_not_waiting(tmp_path, monkeypatch, capsys, command):
     main(args)
     output = capsys.readouterr().out
     if command == "watch":
-        assert "nothing waiting for Coord-a" in output
+        assert expected in output
+        if real_mail:
+            assert f"#{ride_id} rides along with the next message" in output
     else:
         row = next(line.split() for line in output.splitlines() if line.split()[:1] == ["Coord-a"])
-        assert row[3] == "0"
+        assert row[3] == expected
