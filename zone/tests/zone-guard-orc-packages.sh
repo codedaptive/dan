@@ -5,7 +5,7 @@
 # lane, even where the manifest's orchestrator_owns lists the path. Refused: an edit, shell writes,
 # git rm, mv, restore, checkout, stash push, clean and reset --hard. Allowed: root files (a
 # root Cargo.toml too), docs, manifests, git add, commit, restore --staged, make and cargo;
-# a lane session and a staff session are unaffected.
+# a lane session and a staff session are unaffected by these write refusals.
 # The throwaway team (team-x: a repo with packages/widget under lane Widget and tools/stray under
 # no lane, a copy as the lane's worktree, a team.json, and two manifests, one with
 # orchestrator_owns) lives in scratchpad/zone-guard-orc-packages-$$ under a fake HOME, so nothing
