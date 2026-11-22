@@ -3,7 +3,7 @@ import shlex
 from zone_guard.strip_prefix import strip_prefix
 
 # Prefixes strip_prefix leaves in place: builtin and xargs run the next word as the command, and a lone -i is the
-# flag of a wrapper this hook has always looked past.
+# flag of a wrapper this hook looks past.
 _MORE = ("builtin", "xargs", "-i")
 
 
