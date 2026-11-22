@@ -5,12 +5,14 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def change_finding(team: Team, a) -> None:
     """finding under [land] v55: a finding on a published change (a.feature, its ID or a unique prefix), filed as
-    <change ID>#<n> in findings/<change ID>.json; stdout is its id. A severity 3 code finding (kind neither security
-    nor comment) joins the zone's fix-forward for the day (daily_fix_forward): the one that starts it sends one
-    REQUEST to the zone's coordinator naming the record, to go up in one squash with --fixes for each id in it, and a
-    later one is added to the record with no message. Any finding on a .md under docs/design/ or rules/ (spec_doc),
-    and every other finding, sends one REQUEST to the zone's coordinator to fix it forward in the zone's next squash
-    (squash --fixes, closed when that squash publishes). A finding of kind security is raised with
+    <change ID>#<n> in findings/<change ID>.json; stdout is its id. A comment finding joins the zone's docs-only work
+    order (docs_fix_forward, record fix-forward/docs-<zone>.json): the one that starts it sends one REQUEST to the
+    guard, who cuts and lands that order, and a later one is added to the record with no message. A severity 3 code
+    finding (kind neither security nor comment) joins the zone's fix-forward for the day (daily_fix_forward): the one
+    that starts it sends one REQUEST to the zone's coordinator naming the record, to go up in one squash with --fixes
+    for each id in it, and a later one is added to the record with no message. Any finding on a .md under docs/design/
+    or rules/ (spec_doc), and every other finding, sends one REQUEST to the zone's coordinator to fix it forward in the
+    zone's next squash (squash --fixes, closed when that squash publishes). A finding of kind security is raised with
     security_fix_forward instead, which also tells the orchestrator when it is not the coordinator; it holds nothing
     (rule 12). --same-as adds the filer to a finding already filed on the change instead."""
     me = host.os.environ.get("CODETEAM_SESSION") or host.die("set CODETEAM_SESSION to your session name")
@@ -32,6 +34,8 @@ def change_finding(team: Team, a) -> None:
     about = f"change {change} at {row['commit'][:12]}"
     if a.kind == "security":
         host.security_fix_forward(team, finding, about, f"{m} squash {a.zone} --fixes {fid}")
+    elif a.kind == "comment" and not host.spec_doc(a.where):
+        host.docs_fix_forward(team, a, fid, me, about, f"{m} land <wo> --fixes <id> for each id in that record")
     elif a.severity == 3 and a.kind != "comment" and not host.spec_doc(a.where):
         host.daily_fix_forward(team, a, fid, me, about, "A request for a lead; it goes up in one squash: "
                                f"{m} squash {a.zone} --fixes <id> for each id in that record")
