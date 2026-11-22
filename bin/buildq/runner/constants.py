@@ -1,4 +1,5 @@
-"""The runner's constants: classes and their shares, budget, nice, hang kill delay, the answered-from-record line."""
+"""The runner's constants: classes and their shares, budget, quick lane, nice, hang kill delay, the answered-from-record
+line."""
 import re
 
 # "land": the landing gate's tests (codeteam-land, spec v5 §4): offered a start before every other class, with a
@@ -7,6 +8,11 @@ import re
 CLASSES = ("land", "full", "post", "pre", "dev")  # start order: a class earlier here is offered a start first
 SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}   # (guaranteed, ceiling); 0 = none
 DEFAULT_BUDGET = 6
+# The quick lane (D618, Bob 2026-11-22): jobs that take seconds start beside the budget, up to QUICK_MAX at once, so a
+# cargo build of seconds does not wait behind builds of minutes. A run job is quick when its median wall time is under
+# QUICK_WALL_S seconds.
+QUICK_MAX = 4
+QUICK_WALL_S = 60
 # Scheduling priority by class (nice): the gate first, leads' own builds last (2026-11-09).
 CLASS_NICE = {"land": 0, "full": 2, "post": 5, "pre": 5, "dev": 10}
 # A hung run job gets SIGKILL this many seconds after TERM, on a later decision; the runner never sleeps for it.

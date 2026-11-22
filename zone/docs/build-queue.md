@@ -18,7 +18,8 @@ execs its tool.
 The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file.
 
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
-  5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job).
+  5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the
+  quick lane are not counted against it.
 - **Team guarantee** (decision 555 in v2/DECISIONS.md): ahead of the classes, a team with a startable job waiting and
   no job running (any class, run or slot) starts one job: the first class in start order with a startable job of that
   team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
@@ -30,7 +31,13 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
   team with nothing waiting. A job's team is its `team` field, or else the first `team-` folder of its worktree; a job
   with neither is in the shared pool only. Such a start writes
   `guarantee: "team"` into the job file with its `running` mark.
-- **Classes**, in start order after the team guarantee (the shared pool): `land` (guaranteed 2, no ceiling), `full` (1, 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job
+- **Quick lane** (decision 618, Bob 2026-11-22): after the team guarantee, while fewer than 4 (`QUICK_MAX`) jobs started
+  by it are running, the oldest submitted queued job that takes seconds starts, outside the budget, the ceilings and the
+  reservation. A job is quick when it is a cargo slot build (slot jobs keep no history), or a run job with at least 3
+  recorded runs whose median wall time is under 60 s (`QUICK_WALL_S`). It obeys the same holds as the team guarantee.
+  Such a start writes `guarantee: "quick"` into the job file with its `running` mark, and the shared pool does not
+  count it among the running jobs.
+- **Classes**, in start order after the team guarantee and the quick lane (the shared pool): `land` (guaranteed 2, no ceiling), `full` (1, 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job
   may start when its class is under its guaranteed share, or when the budget has room for its cost plus what the other
   classes' waiting jobs reserve, and its class is under its ceiling. Inside a class the next job is the oldest of the team
   whose last start in that class is least recent (round-robin by team).

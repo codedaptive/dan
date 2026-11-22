@@ -12,9 +12,10 @@ import codeteam_startable
 import codeteam_team_slot
 
 from buildq.runner.config import Config
-from buildq.runner.constants import CLASS_NICE, CLASSES
+from buildq.runner.constants import CLASS_NICE, CLASSES, QUICK_MAX
 from buildq.runner.guard import Guard
 from buildq.runner.hkey import hkey
+from buildq.runner.is_quick import is_quick
 from buildq.runner.load_config import load_config
 from buildq.runner.median import median
 from buildq.runner.record_mtime import record_mtime
@@ -57,14 +58,21 @@ class RunnerStart:
     def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
         """The job to start next and the guarantee it starts under. The team guarantee comes first, ahead of the
         shared pool (Bob 2026-11-17, D555): a team with a startable job waiting and nothing running starts its job
-        ("team"), over the budget, the ceilings and the reservation if need be. Otherwise the shared pool picks among
-        the class heads (None). Both obey the same holds (share/codeteam_startable.py)."""
+        ("team"), over the budget, the ceilings and the reservation if need be. Then the quick lane (Bob 2026-11-22,
+        D618): while fewer than QUICK_MAX quick jobs run, the oldest queued job that takes seconds (is_quick) starts
+        ("quick") outside the budget. Otherwise the shared pool picks among the class heads (None), counting no quick
+        job. All obey the same holds (share/codeteam_startable.py)."""
         jobs = list(self.jobs.values())
         running = [j for j in jobs if j.get("state") == "running"]
         ok = lambda j: codeteam_startable.startable(j, jobs, guard.hold, warm_held, job_port)  # noqa: E731
         if (job := codeteam_team_slot.team_slot(jobs, CLASSES, ok)) is not None:
             return job, "team"
-        job = codeteam_class_pick.class_pick({cls: self.head(cls, jobs, ok) for cls in CLASSES}, running, cfg)
+        if sum(1 for j in running if j.get("guarantee") == "quick") < QUICK_MAX:
+            quick = [j for j in jobs if j.get("state") == "queued" and ok(j) and is_quick(j, self.history)]
+            if quick:
+                return min(quick, key=lambda j: j.get("submitted") or 0), "quick"
+        pool = [j for j in running if j.get("guarantee") != "quick"]
+        job = codeteam_class_pick.class_pick({cls: self.head(cls, jobs, ok) for cls in CLASSES}, pool, cfg)
         return None if job is None else (job, None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:
@@ -73,9 +81,9 @@ class RunnerStart:
 
     def start(self, job: dict, guarantee: str | None = None) -> None:
         """Marks a queued job running (its job file keeps its env while it runs), and for a run job starts
-        `zone-tool test` with that env. A job started by a guarantee that is not its class's ("team") carries it as
-        `guarantee`, written with the mark, so a reader of the file can tell why it started; other starts write no such
-        key."""
+        `zone-tool test` with that env. A job started by a guarantee that is not its class's ("team" or "quick")
+        carries it as `guarantee`, written with the mark, so a reader of the file can tell why it started; other starts
+        write no such key."""
         ticket, now = job["ticket"], time.time()
         marked = {"state": "running", "started": now, "position": None, "hold": None}
         if guarantee:
