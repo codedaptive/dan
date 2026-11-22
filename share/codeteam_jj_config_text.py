@@ -19,7 +19,7 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     The base bookmark is the one bookmark, besides trunk and tags, made an immutable head, whether it is a local
     bookmark or is on a git remote (jj excludes its @git copy by default). An empty base_bookmark raises ValueError.
 
-    [snapshot] auto-track always leaves zone-tool's .test-record* files untracked, with or without auto_track.
+    [snapshot] auto-track never starts tracking zone-tool's .test-record* files, with or without auto_track; one jj already tracks stays tracked.
 
     The [ui] editor line makes describe or commit without -m fail with a codeteam message instead of opening an editor.
     """
