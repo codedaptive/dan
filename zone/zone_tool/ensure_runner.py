@@ -9,8 +9,8 @@ from zone_tool.start_runner import start_runner
 
 def ensure_runner(q, deadline=None):
     """Start the runner when nobody holds its lock, then wait for one that holds the lock and has beaten within
-    CODETEAM_BUILDQ_STALE seconds, up to CODETEAM_BUILDQ_START_WAIT or the caller's deadline (epoch seconds),
-    whichever comes first; None as the deadline sets no cap. None when one is up, else why not."""
+    CODETEAM_BUILDQ_STALE seconds, up to CODETEAM_BUILDQ_START_WAIT or, when the caller gives one, its deadline
+    (epoch seconds), whichever comes first. None when one is up, else why not."""
     if not runner_held(q) and (why := start_runner(q)):
         return why
     stale = env_seconds("CODETEAM_BUILDQ_STALE", 60)
