@@ -71,8 +71,8 @@ def _queue_class(cls, jobs, config, alive_pids, now):
 
 
 def read_queue(queue_dir, config_path, alive_pids, now):
-    """One build queue for the snapshot: the count of unreadable job files, the runner's state (read_runner, from
-    queue-runner.json beside the queue folder) and its classes, each with its guaranteed and ceiling counts, its
+    """One build queue for the snapshot: the count of *.json files that are not jobs, the runner's state
+    (read_runner, from queue-runner.json beside the queue folder) and its classes, each with its guaranteed and ceiling counts, its
     running and queued jobs, how many queued jobs are held for each reason, wait statistics and broken count. None
     when queue_dir is missing, cannot be listed or holds no readable job of any state, so the deck shows no row for
     it. A running job whose pid is not in alive_pids is flagged (pid_alive), never acted on. Queued jobs are in the
