@@ -2,6 +2,8 @@
 
 import pytest
 
+from codeteam_job_port import job_port
+
 
 TREE = {"kits/K": "Package.swift", "kits/K/rust": "Cargo.toml", "crates/c": "Cargo.toml",
         "crates/c/tests/sync": None, "v2": None, "zone/tests": None}
@@ -13,8 +15,8 @@ def make(root, directory, manifest=None):
         (root / directory / manifest).write_text("")
 
 
-def port(buildq, root, directory):
-    return buildq.job_port({"key": f"one {directory} owns=", "worktree": str(root)})
+def port(root, directory):
+    return job_port({"key": f"one {directory} owns=", "worktree": str(root)})
 
 
 PORT_ROWS = {
@@ -23,16 +25,18 @@ PORT_ROWS = {
     "crate-is-rust": ("crates/c", "rust"),
     "folder-inside-crate-is-rust": ("crates/c/tests/sync", "rust"),
     "python-folder-is-its-folder": ("v2", "v2"),
+    "dot-slash-folder-is-its-folder": ("./v2", "v2"),
+    "trailing-slash-folder-is-its-folder": ("v2/", "v2"),
     "shell-test-folder-is-its-folder": ("zone/tests", "zone/tests"),
     "missing-folder-keeps-old-answer": ("gone", "swift"),
 }
 
 
 @pytest.mark.parametrize("directory, expected", PORT_ROWS.values(), ids=PORT_ROWS)
-def test_job_port(buildq, tmp_path, directory, expected):
+def test_job_port(tmp_path, directory, expected):
     for folder, manifest in TREE.items():
         make(tmp_path, folder, manifest)
-    assert port(buildq, tmp_path, directory) == expected
+    assert port(tmp_path, directory) == expected
 
 
 @pytest.mark.parametrize("job, expected", [
@@ -41,12 +45,12 @@ def test_job_port(buildq, tmp_path, directory, expected):
     pytest.param({}, "*", id="missing-key-is-whole-tree"),
     pytest.param({"key": "slot cargo"}, "slot cargo", id="slot-is-its-key"),
 ])
-def test_non_zone_job_port(buildq, tmp_path, job, expected):
-    assert buildq.job_port({"worktree": str(tmp_path), **job}) == expected
+def test_non_zone_job_port(tmp_path, job, expected):
+    assert job_port({"worktree": str(tmp_path), **job}) == expected
 
 
 # Each row: the folder "new" before (None: missing; "": a plain folder; else the manifest in it), the port then,
-# the manifest written after, and the port asked again: a cached answer does not outlive the folder changing.
+# the manifest written after, and the port asked again: a missing or plain folder is not cached, so a manifest written later changes its port.
 CHANGE_ROWS = {
     "missing-folder-then-rust-crate": (None, "swift", "Cargo.toml", "rust"),
     "missing-folder-then-plain-folder": (None, "swift", "", "new"),
@@ -55,9 +59,9 @@ CHANGE_ROWS = {
 
 
 @pytest.mark.parametrize("before, first, after, second", CHANGE_ROWS.values(), ids=CHANGE_ROWS)
-def test_job_port_after_the_folder_changes(buildq, tmp_path, before, first, after, second):
+def test_job_port_after_the_folder_changes(tmp_path, before, first, after, second):
     if before is not None:
         make(tmp_path, "new", before)
-    assert port(buildq, tmp_path, "new") == first
+    assert port(tmp_path, "new") == first
     make(tmp_path, "new", after)
-    assert port(buildq, tmp_path, "new") == second
+    assert port(tmp_path, "new") == second
