@@ -833,7 +833,11 @@ What each client does with a hung or missing runner:
 
 - `codeteam-slot`: runs the build itself on any exception on the queue path, with no runner (none alive within
   `CODETEAM_BUILDQ_START_WAIT`), or with a stale beat while its job is still queued.
-- `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued.
+- `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued. While a live running job
+  holds the worktree and port, it does not run the test: it prints `WAITING: the runner is not responding and a job is
+  running in this worktree; waiting for it before running here` once and retries every tick, up to `--wait` (0: no limit;
+  at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints the ticket and
+  the job stays queued.
 - `zone-tool job wait`: never runs the test; it starts a runner that is gone, and on a stale beat prints
   `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 
@@ -884,7 +888,7 @@ decision is seen at the next (one tick later).
   a jj request folder is first widened (`jj_widen_request`, below). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
-  the test itself, after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
+  the test itself (once no live running job holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
   `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,
