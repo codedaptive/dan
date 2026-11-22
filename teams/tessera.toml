@@ -113,7 +113,9 @@ job = "Server: one MCP server per computer (rebuilt from AriaMcpKit to the chart
 [[lanes]]
 name = "tools"
 path = "."
-owns = ["crates/search", "crates/graph", "crates/tool-support", "crates/tool-explore", "crates/tool-grep", "crates/tool-node", "crates/tool-nav", "crates/tool-status", "crates/tool-blast", "crates/tool-orphans", "crates/tool-suspects", "crates/tessera/tests/tools", "crates/tessera/tests/validation/tools"]
+# crates/search: lent to store for the Kit pin one-off (Bob, Q-kit-pin-search (2), #9366); the guard refuses a path
+# two lanes own, so it is out of this list until the pin is published, then comes back here.
+owns = ["crates/graph", "crates/tool-support", "crates/tool-explore", "crates/tool-grep", "crates/tool-node", "crates/tool-nav", "crates/tool-status", "crates/tool-blast", "crates/tool-orphans", "crates/tool-suspects", "crates/tessera/tests/tools", "crates/tessera/tests/validation/tools"]
 job = "Tools: every tool's logic and output text: explore, node, search, callers, callees, impact, files, status, grep, blast, orphans, suspects, --fresh. Search uses CorpusKit. Ports src/graph, src/search, src/context and our query additions."
 
 [[lanes]]
