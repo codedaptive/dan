@@ -78,13 +78,13 @@ def builds_runner_cases():
         case("every runner number unknown", line="budget",
              builds=panel(live(used=None, budget=None, swap=None, swap_max=None)), has=("?/?", "swap ?"),
              absent=("nan",)),
-        case("restored stale runner", line="no live runner", builds=panel({**queued, "runner": stale["runner"]}),
+        case("stale runner", line="no live runner", builds=panel({**queued, "runner": stale["runner"]}),
              has=("no live runner (last beat 2m ago)",), colours=(("no live runner", "amber"),)),
-        case("restored stale runner, no numbers", builds=panel({**queued, "runner": stale["runner"]}),
+        case("stale runner, no numbers", builds=panel({**queued, "runner": stale["runner"]}),
              has=("no live runner",), absent=("budget",)),
-        *(case(f"restored {state} runner", line="no live runner", absent=("last beat",), colours=(("no live runner", "amber"),),
+        *(case(f"{state} runner", line="no live runner", absent=("last beat",), colours=(("no live runner", "amber"),),
                builds=panel({**queued, "runner": render_runner(state=state)})) for state in ("none", "?")),
-        *(case(f"restored no teams row for a {state} active queue runner", has=("no live runner",), absent=("teams", "moot"),
+        *(case(f"no teams row for a {state} runner with a queued job", has=("no live runner",), absent=("teams", "moot"),
                builds=panel({**queued, "runner": render_runner(state=state, teams={"moot": {"running": 8, "waiting": 3}})}))
           for state in ("stale", "none", "?")),
         case("stale runner with only a warm", builds=panel(stale, [WARM]),
@@ -177,14 +177,6 @@ def test_build_rows_multiple_queues(motion):
     assert beta < next(i for i, text in enumerate(texts) if "beta-wait" in text)
 
 
-@pytest.mark.parametrize("row", [row for row in builds_runner_cases() if row["name"].startswith("restored ")],
-                         ids=lambda row: row["name"])
-def test_restored_runner_cases(row):
-    check = RenderCase()
-    check.setUp()
-    check.check_case(row)
-
-
 class BuildsPanelTests(RenderCase):
     """The BUILDS box. _build_rows with no width bound gives the body rows (no border), before render fits them to
     the box and drops what does not fit, so its rows are checked whole here; the title and its right side come from render()
@@ -195,8 +187,7 @@ class BuildsPanelTests(RenderCase):
         self.queue = render_queue()
 
     def test_each_builds_row_shows_its_facts_and_colours(self):
-        self.check_cases([row for row in builds_runner_cases() if not row["name"].startswith("restored ")]
-                         + builds_job_cases() + builds_shown_cases())
+        self.check_cases(builds_runner_cases() + builds_job_cases() + builds_shown_cases())
 
     def test_strip_is_running_then_queued_without_broken(self):
         strip = _build_rows(panel(self.queue), math.inf)[0]
