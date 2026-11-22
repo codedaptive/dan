@@ -24,9 +24,9 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
   team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
   each starts in the same decision. It may take the budget over its figure, and the ceilings and reservation do not
   apply to it; it obeys the same holds as a class's next job (priced, not warm-held, not held by swap, and no running
-  job in its worktree with the same port: the port is rust or swift for a zone test in a Cargo or Swift package, the
-  folder for any other zone test, the slot key for a slot job, and `*` (the whole tree, matching every port) for any
-  other job). Nothing is kept for a team with nothing waiting. A job's team is its `team` field, or else the first
+  job in its worktree with the same port: the port is rust or swift for a zone test in a Cargo or Swift package
+  (rust for a folder with `/rust`, swift for a missing worktree or folder), the folder for any other zone test, the
+  slot key for a slot job, and `*` (the whole tree, matching every port) for any other job). Nothing is kept for a team with nothing waiting. A job's team is its `team` field, or else the first
   `team-` folder of its worktree; a job with neither is in the shared pool only. Such a start writes
   `guarantee: "team"` into the job file with its `running` mark.
 - **Classes**, in start order after the team guarantee (the shared pool): `land` (guaranteed 2, no ceiling), `full` (1, 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job

@@ -28,7 +28,8 @@ def job_port(j: dict) -> str:
 
 
 def _package_port(wt: str, d: str) -> str:
-    """The port of the first package at or above DIR inside the worktree, cached; DIR when it is in no package."""
+    """The port of the first package at or above DIR inside the worktree, cached when found; swift when DIR is
+    missing; DIR when it is in no package."""
     root = Path(wt)
     p = root / d
     if not p.exists():
