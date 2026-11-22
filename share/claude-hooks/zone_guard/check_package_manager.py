@@ -127,7 +127,7 @@ def check_package_manager(words, cwd, envs):
     folders above hold a workspace file outside them (outside_workspace_file): an install there would reach outside
     them. `corepack enable` is refused unless its --install-directory is inside them. envs is the VAR=value
     environment the command gets on its line: its own prefix (strip_prefix) over that of a segment that runs it
-    (bash -c, eval, env -C, env -S); its npm_config_global and npm_config_location count, and the project root found
+    (bash -c, eval, env -C, env -S, sudo); its npm_config_global and npm_config_location count, and the project root found
     from its npm_config_prefix is judged beside the one found from the start folder: either refusing refuses."""
     manager = os.path.basename(words[0])
     sub, values, flags, early = package_words(words)

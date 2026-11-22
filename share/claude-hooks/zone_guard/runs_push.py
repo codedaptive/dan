@@ -41,7 +41,7 @@ def runs_push(cmd):
         while words and words[0] in _SHELL_KEYWORDS:
             words = words[1:]
         envs, words = strip_prefix(words)
-        lines = (envs.get(" split"), envs.get(" shell"))   # env -S's line; sudo -s/-i's escaped and raw lines
+        lines = (envs.get(" split"), envs.get(" shell"))   # env -S's line; sudo/doas -s and sudo -i's escaped and raw lines
         if any(runs_push(" ".join([line, *map(shlex.quote, words)])) for line in lines if line is not None):
             return True
         if not words:
