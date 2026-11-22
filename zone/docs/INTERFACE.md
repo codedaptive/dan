@@ -213,6 +213,15 @@ importing it runs no command.
   non-blocking flock on the same file; it never waits) and reports a zone whose lock is held as `"later"`. Empty `zone` raises `ValueError("a zone name is required")`; `repo/.jj` not a
   folder raises `JjError("no jj repository at <repo>")`. `lock` replaces the flock as in the add functions. Runs no
   jj command.
+- `zit_try_lock(repo, zone, *, lock=None)`: a context manager holding the zone's ZIT lock (the same
+  `<repo>/.jj/codeteam-zit-<zone>.lock` file as `zit_lock`, the zone percent-encoded as there) only if it is free.
+  With the default lock it never waits (a non-blocking `LOCK_EX | LOCK_NB` flock); when another holder has the lock it
+  raises `JjError` naming the zone ("the ZIT lock of zone <zone> is held by another holder"). As `zit_lock`, empty
+  `zone` raises `ValueError("a zone name is required")` and `repo/.jj` not a folder raises
+  `JjError("no jj repository at <repo>")`, both before any lock is taken. `lock`, when given, replaces the
+  non-blocking flock: a callable taking the lock file's path and returning a context manager that yields True when the
+  lock is taken and False when another holder has it, as the default does. Runs no jj command. Defined in
+  share/codeteam_jj_zit_try_lock.py, loaded by codeteam_jj like `fix_diff`.
 - `JoinResult(status, conflicts)`, `Squash(change_id, commit_id, conflicted)`, `MergeCheck(clean, paths)`: frozen
   dataclasses. `JoinResult.status` is `"joined"`, `"moved"` or `"conflicted"`; `conflicts` maps each conflicted
   commit's ID to a tuple of its conflicted paths, in jj's log order.
