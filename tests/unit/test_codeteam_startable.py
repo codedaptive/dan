@@ -1,20 +1,32 @@
 import pytest
 
 from codeteam_startable import startable
+from codeteam_tree_busy import tree_busy
 
 
-@pytest.mark.parametrize("extra, busy, holds, warm, expected", [
-    ({"port": "rust"}, set(), {}, set(), True),
-    ({}, set(), {"dev": "swap"}, set(), False),
-    ({"class": "full"}, set(), {"dev": "swap"}, set(), True),
-    ({"cost": None}, set(), {}, set(), False),
-    ({"cost": 0}, set(), {}, set(), True),
-    ({"warm_lock": "/wt/a/.warm"}, set(), {}, {"/wt/a/.warm"}, False),
-    ({"port": "rust"}, {("/wt/a", "rust")}, {}, set(), False),
-    ({"port": "rust"}, {("/wt/a", "swift"), ("/wt/b", "rust")}, {}, set(), True),
-    ({}, {("/wt/a", None)}, {}, set(), True),
-], ids=["free", "class-held", "other-class", "unpriced", "zero-cost", "warm-lock",
-        "same-worktree-port", "other-worktree-port", "no-port"])
-def test_startable(extra, busy, holds, warm, expected):
+@pytest.mark.parametrize("jobs, job, expected", [
+    ([{"state": "running", "worktree": "/wt/a", "port": "rust"}],
+     {"worktree": "/wt/a", "port": "rust"}, True),
+    ([{"state": "running", "worktree": "/wt/a", "port": "swift"}],
+     {"worktree": "/wt/a", "port": "rust"}, False),
+    ([{"state": "running", "worktree": "/wt/a"}], {"worktree": "/wt/a"}, True),
+    ([{"state": "running", "worktree": "/wt/b"}], {"worktree": "/wt/a"}, False),
+    ([{"state": "queued", "worktree": "/wt/a"}], {"worktree": "/wt/a"}, False),
+], ids=["ported-same-tree-port", "ported-other-port", "portless-same-tree",
+        "portless-other-tree", "queued-same-tree"])
+def test_tree_busy(jobs, job, expected):
+    assert tree_busy(jobs, job, lambda item: item.get("port")) is expected
+
+
+@pytest.mark.parametrize("extra, jobs, holds, warm, expected", [
+    ({"port": "rust"}, [], {}, set(), True),
+    ({}, [], {"dev": "swap"}, set(), False),
+    ({"class": "full"}, [], {"dev": "swap"}, set(), True),
+    ({"cost": None}, [], {}, set(), False),
+    ({"cost": 0}, [], {}, set(), True),
+    ({"warm_lock": "/wt/a/.warm"}, [], {}, {"/wt/a/.warm"}, False),
+    ({}, [{"state": "running", "worktree": "/wt/a"}], {}, set(), False),
+], ids=["free", "class-held", "other-class", "unpriced", "zero-cost", "warm-lock", "tree-busy"])
+def test_startable(extra, jobs, holds, warm, expected):
     job = {"class": "dev", "cost": 1, "worktree": "/wt/a", **extra}
-    assert startable(job, busy, holds.get, lambda lock: lock in warm, lambda item: item.get("port")) is expected
+    assert startable(job, jobs, holds.get, lambda lock: lock in warm, lambda item: item.get("port")) is expected

@@ -3,16 +3,18 @@ obey (Bob's ruling 2026-11-17, creator #4639; D555).
 
 A job starts only when the swap guard does not hold its class, it has a cost (a job submitted since this decision
 priced the queue waits for the next one), its worktree is not still being warmed, and no running job holds its
-worktree and port. One build at a time per worktree and port (2026-11-04: GeniusLocusKit submitted 16 Swift groups at
-once, they started together in one worktree, and xcodebuild failed on its locked build database): a queued job waits
-while a job for the same worktree and port runs; jobs in other worktrees or the other port go ahead.
+worktree and port. One run at a time per worktree and port (codeteam_tree_busy says why), a job with no port counted
+as its own port: a queued job waits while a job for the same worktree and port runs, so a port-less job waits while a
+port-less job runs in its tree; jobs in other worktrees or on another port go ahead.
 """
 from collections.abc import Callable
 
+from codeteam_tree_busy import tree_busy
 
-def startable(job: dict, busy: set[tuple], hold: Callable[[str], str | None],
+
+def startable(job: dict, jobs: list[dict], hold: Callable[[str], str | None],
               warm: Callable[[object], bool], port: Callable[[dict], str | None]) -> bool:
-    """True when job may start: busy is the (worktree, port) of every running job with a port, hold the swap guard's
-    reason for holding a class (None when it does not), warm whether a warm lock is held, port a job's port or None."""
+    """True when job may start: jobs the queue's jobs, hold the swap guard's reason for holding a class (None when it
+    does not), warm whether a warm lock is held, port a job's port or None."""
     return (hold(job["class"]) is None and job.get("cost") is not None and not warm(job.get("warm_lock"))
-            and (not port(job) or (job.get("worktree"), port(job)) not in busy))
+            and not tree_busy(jobs, job, port))
