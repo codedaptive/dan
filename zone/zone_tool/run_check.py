@@ -48,7 +48,8 @@ def run_check(root, d, tree_hash, g):
     """(ok, tail, shown) for DIR's check; reuse the latest clean result for the same tree, scope and command.
 
     ZONE_CHECK_CMD receives DIR's paths as arguments; unmatched root owns is clean without
-    running it. The make fallback receives DIR through its environment. ok None means no gate.
+    running it. The command's environment carries DIR, and GROUP: the caller's, else this run's group.
+    ok None means no gate.
     """
     command = _check_command(root, d)
     if command is None:
@@ -57,9 +58,9 @@ def run_check(root, d, tree_hash, g):
     scope = "." if (root / (d or ".")).resolve() == root.resolve() else d.rstrip("/")
     if scope == ".":
         scope += " owns=" + os.environ.get("CODETEAM_OWNS", "")
-    # The check runs with the caller's GROUP, which can declare more targets (moot's Package.swift declares its
-    # integration and validation test targets only for their GROUP): a clean check of one group never answers for
-    # another (Orc-Moot #3982).
+    # The check runs with the caller's GROUP, else this run's group; a GROUP can declare more targets (moot's
+    # Package.swift declares its integration and validation test targets only for their GROUP): a clean check of one
+    # group never answers for another (Orc-Moot #3982).
     if test_group() != "unit":
         scope += " group=" + test_group()
     # One result per scope for this tree (D354): a lane that moves between DIRs, or between a DIR and its zone, does
@@ -71,7 +72,11 @@ def run_check(root, d, tree_hash, g):
         return True, [], shown
     if cmd:
         print(f"zone-test: type-check first: {shown}", flush=True)
-        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, env=dict(os.environ, DIR=d or "."))
+        # The check builds only the group this run proves (D617): with GROUP unset, moot's make check built every
+        # test group (unit, integration, validation) before a unit run, three Xcode builds where one was needed.
+        env = dict(os.environ, DIR=d or ".")
+        env.setdefault("GROUP", test_group())
+        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, env=env)
         ok = r.returncode == 0
         tail = (r.stdout + r.stderr).strip().splitlines()[-40:]
     else:

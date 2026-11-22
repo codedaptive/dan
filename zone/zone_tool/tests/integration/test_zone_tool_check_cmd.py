@@ -24,7 +24,7 @@ def test_check_cache(cli_repo, tmp_path, steps, expected_codes, expected_runs):
     repo, env, tool, _ = cli_repo
     log = tmp_path / "checks.log"
     for name, status in (("a", 0), ("b", 1)):
-        (tmp_path / name).write_text(f"#!/bin/sh\nprintf '%s|%s|%s\\n' {name} \"$DIR\" \"${{GROUP:-unit}}\" >> '{log}'\n"
+        (tmp_path / name).write_text(f"#!/bin/sh\nprintf '%s|%s|%s\\n' {name} \"$DIR\" \"${{GROUP-unset}}\" >> '{log}'\n"
                                      f"exit {status}\n")
         (tmp_path / name).chmod(0o755)
     codes = []
