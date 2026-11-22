@@ -1,46 +1,14 @@
 """Landing sets through the CLI and a disposable real jj repository."""
 import importlib
 import json
-from pathlib import Path
 import sys
 
 import pytest
 
-setup = importlib.import_module("land-v55-setup")
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "tests/integration"))
-_helpers = setup.load_entry("sets_landing_sandbox", ROOT / "tests/integration/test_land_v55_real.py", run=None)
-repository_seed = _helpers.repository_seed
-pytestmark = _helpers.pytestmark
-
-
-@pytest.fixture
-def prepared(tmp_path, repository_seed):
-    user_config = Path.home() / ".config/jj"
-    before = _helpers.config_state(user_config, sandbox_paths=(tmp_path,))
-    box = _helpers.TeamSandbox(tmp_path, repository_seed)
-    box.manifest.write_text(box.manifest.read_text().replace(
-        '[land]\n', '[[lanes]]\nname = "web"\npath = "other"\n[land]\n',
-    ))
-    changes = {}
-    for zone, wo, path, content in (
-        ("lib", "wl", "lib/l.txt", "lib work\n"),
-        ("app", "wa", "app/a.txt", "app work\n"),
-        ("web", "ww", "other/hidden.txt", "web work\n"),
-    ):
-        box.land("wo-cut", zone, wo)
-        tree = box.team / "wo" / zone / wo
-        (tree / path).write_text(content)
-        box.jj("commit", "-m", wo, cwd=tree)
-        box.land("join", wo)
-        box.land("folder-remove", wo)
-        _, change, commit = box.land("squash", zone, "-m", f"squash {zone}").stdout.split()
-        changes[zone] = (change, commit)
-    box.land("set", "S", "lib:wl", "app:wa")
-    try:
-        yield box, changes
-    finally:
-        assert _helpers.config_state(user_config, sandbox_paths=(tmp_path,)) == before
+sets_setup = importlib.import_module("land-v55-sets-setup")
+repository_seed = sets_setup.repository_seed
+pytestmark = sets_setup.pytestmark
+prepared = importlib.import_module("land-v55-sets-squashed").landing_prepared
 
 
 @pytest.mark.parametrize("case", ["whole", "partial", "named"], ids=["ordered", "unapproved-partner", "named-alone"])

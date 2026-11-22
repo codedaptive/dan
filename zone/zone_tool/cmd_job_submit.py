@@ -1,5 +1,6 @@
 """zone-tool job submit: queue `zone-tool test` for a class, or answer from a record."""
 import os
+import time
 
 from codeteam_jj_widen_request import jj_widen_request
 from zone_tool.answer_from_record import answer_from_record
@@ -31,13 +32,16 @@ def cmd_job_submit(args):
     Queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
     not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here
-    (run_fallback), once no live job holds its worktree and port: with --wait it waits for that job up to the
-    same limit, without --wait a QUEUED line and the ticket are printed and the job stays queued.
+    (run_fallback), once no live job holds its worktree and port: with --wait it waits for that job until the
+    call's one deadline, --wait seconds after the submit (starting the runner and waiting on it count against
+    it; a job claimed to run here still runs to completion), without --wait a QUEUED line and the ticket are
+    printed and the job stays queued.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
     Inside a running job (CODETEAM_BUILDQ_TICKET, also set by a fallback run here) the test just runs here. Otherwise a jj request folder is
     widened first (jj_widen_request), so the record and the run see the widened tree.
     --timeout S and --timeout=S pass through unchanged and have no effect since v5.2."""
     o = parse_submit(args)
+    deadline = time.time() + o["wait"] if o["wait"] else None
     test_args = [*o["flags"], "--", *o["cmd"]]
     if os.environ.get("CODETEAM_BUILDQ_TICKET"):
         return cmd_test(test_args)
@@ -67,14 +71,15 @@ def cmd_job_submit(args):
         why = ensure_runner(q) if written else None
     except Exception as e:
         why = f"the queue failed: {type(e).__name__}: {e}"
-    if why and (here := run_fallback(q, ticket, why, record, test_args, o["wait"])) is not None:
+    if why and (here := run_fallback(q, ticket, why, record, test_args, o["wait"], deadline=deadline)) is not None:
         return here
     if o["wait"] is None:
         print(ticket)
         return 0
-    code, job = wait_job(q, ticket, o["wait"], runs_here=True)
+    code, job = wait_job(q, ticket, o["wait"], runs_here=True, deadline=deadline)
     while code is None:
-        if (here := run_fallback(q, ticket, "the runner is not responding", record, test_args, o["wait"])) is not None:
+        if (here := run_fallback(q, ticket, "the runner is not responding", record, test_args, o["wait"],
+                                  deadline=deadline)) is not None:
             return here
-        code, job = wait_job(q, ticket, o["wait"], runs_here=True)
+        code, job = wait_job(q, ticket, o["wait"], runs_here=True, deadline=deadline)
     return code or (0 if job.get("exit") == 0 else 1)
