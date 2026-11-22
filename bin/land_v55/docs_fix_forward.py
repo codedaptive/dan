@@ -10,7 +10,7 @@ def docs_fix_forward(team: Team, a, fid: str, me: str, about: str, fix: str) -> 
     """Add finding fid to zone a.zone's docs-only work order (fix_batch, record fix-forward/docs-<zone>.json). The
     finding that starts it tells the guard, who cuts that order, fixes its findings with comment-integrity and lands
     it: one REQUEST when someone else filed it, or, when the guard filed it himself (me is the guard), no message and
-    the same text on stderr, since a message to oneself may never be delivered. `about` is what the finding is on (a
+    the same text on stderr, so his start never rests on a message to himself. `about` is what the finding is on (a
     change, or work orders) and `fix` the command the order goes up with. A finding that joins it sends no message
     and writes one stderr line naming the record."""
     starts, record = host.fix_batch(team, f"docs-{a.zone}", {"zone": a.zone}, fid)
