@@ -16,22 +16,27 @@ _SHELL = {"sudo": "si", "doas": "s"}
 
 
 def _chdir(envs, new):
-    """env -C and sudo -D: the command's folder under " cwd". A relative one is taken from an earlier one in the same
-    prefix (env -C /a env -C ../b runs in /b); an absolute one replaces it; one holding `$` is never replaced."""
+    """env -C: the command's folder under " cwd". Each env starts its command at once, so a relative one is taken
+    from an earlier one in the same prefix (env -C /a env -C ../b runs in /b); an absolute one replaces it; one
+    holding `$` is never replaced."""
     prev = envs.get(" cwd", "")
     if "$" not in prev:
         envs[" cwd"] = os.path.join(prev, new)
 
 
-def _sudo_cwd(seen, letter, val, envs):
-    """sudo -D/--chdir DIR goes under " cwd" as env -C does; -i (the login shell starts in $HOME) and -R/--chroot put
-    a value holding `$` there instead, a folder the guard cannot know."""
+def _sudo_cwd(seen, letter, val, envs, start):
+    """sudo -D/--chdir DIR puts join(start, DIR) under " cwd", start being the folder this sudo began in. sudo reads
+    all its options before it runs anything, so the last -D wins and a relative one is taken from start, never from
+    an earlier -D (sudo -D /a/b -D ../x runs in ../x). -i (the login shell starts in $HOME) and -R/--chroot put a
+    value holding `$` there instead, a folder the guard cannot know; it is returned as the new start, so no later -D
+    replaces it, nor any -D when start already holds `$`."""
     if "i" in seen:
-        envs[" cwd"] = "$HOME"
+        start = envs[" cwd"] = "$HOME"
     if letter == "R":
-        envs[" cwd"] = "$CHROOT"
-    if letter == "D" and val:
-        _chdir(envs, val)
+        start = envs[" cwd"] = "$CHROOT"
+    if letter == "D" and val and "$" not in start:
+        envs[" cwd"] = os.path.join(start, val)
+    return start
 
 
 def _env_option(opt, words, i, envs):
@@ -53,7 +58,7 @@ def _env_option(opt, words, i, envs):
 def _skip_su_options(base, words, i, envs):
     """Skips sudo's or doas's options from words[i], `--` included; returns the index of the command and whether
     -s/-i hands it to a shell. A value is taken attached (-ubob, --user=bob, -Eubob) or as the next word."""
-    shell, takes = False, _TAKES_VALUE[base]
+    shell, takes, start = False, _TAKES_VALUE[base], envs.get(" cwd", "")
     while i < len(words) and words[i].startswith("-"):
         opt = words[i]
         i += 1
@@ -70,7 +75,7 @@ def _skip_su_options(base, words, i, envs):
             i += 1
         shell = shell or any(c in _SHELL[base] for c in flags + letter)
         if base == "sudo":
-            _sudo_cwd(flags + letter, letter, val, envs)
+            start = _sudo_cwd(flags + letter, letter, val, envs, start)
     return i, shell
 
 
