@@ -1,4 +1,5 @@
-"""G7 reaches lane and repository integration tests for code-read documents."""
+"""G7 reaches lane and repository integration tests for code-read documents a zone owns, and none for one in no
+zone's scope."""
 import importlib
 import os
 from pathlib import Path
@@ -79,7 +80,8 @@ def test_code_read_document_reaches_full_lane_and_repository_tests(repo_and_team
     assert any("tests/integration/run-x.py" in step["command"] for step in steps)
 
 
-def test_unowned_code_read_document_reaches_lane_tests(tmp_path):
+def test_unowned_code_read_document_reaches_no_lane_tests(tmp_path):
+    """D615: a changed file in no zone's scope reaches no zone, a code-read document included."""
     repo, env = committed_repo(tmp_path, dict.fromkeys(("roles/x.md", "docs/design/SPEC.md", "bin/codeteam"), "content\n"))
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'''repo = "{repo}"
@@ -97,8 +99,4 @@ test = 'bash tests/run.sh'
 ''')
     with patch.dict(os.environ, env, clear=True):
         team = cl.Team(manifest, create=True)
-        assert cl.g7_commands(team, repo, "HEAD", ["docs/design/SPEC.md"]) == []
-        steps = cl.g7_commands(team, repo, "HEAD", ["roles/x.md"])
-    lane_steps = [step["command"] for step in steps if step["step"] == "tests cli (its lane's test)"]
-    assert len(lane_steps) == 1
-    assert lane_steps[0].endswith(" -- sh -c 'bash tests/run.sh'\n)")
+        assert cl.g7_commands(team, repo, "HEAD", ["roles/x.md"]) == []
