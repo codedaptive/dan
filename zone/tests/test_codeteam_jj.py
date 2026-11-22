@@ -476,13 +476,25 @@ JOIN_DIVERGED = log("@-..zone-a", COMMITS)
 JOIN_SCAN = log("zone-a..@-", 'if(conflict, commit_id ++ "\\n")')
 
 
-@pytest.mark.parametrize("diverged,scan,fail,outcome", [
-    pytest.param("c0ffee\n", "aaa111\nbbb222\n", None, "moved", id="rebased-with-conflicts"),
-    pytest.param("", "aaa111\nbbb222\n", None, "conflicted", id="conflicted"),
-    pytest.param("c0ffee\n", "", "rebase", "operation failed", id="rebase-fails"),
-    pytest.param("", "aaa111\n", "unparseable", "unrecognized output", id="unparseable-resolve-line"),
+@pytest.mark.parametrize("diverged,scan,fail,outcome,source,expected_conflicts,expected_calls", [
+    pytest.param("c0ffee\n", "aaa111\nbbb222\n", None, "moved", None, None, None, id="rebased-with-conflicts"),
+    pytest.param("", "aaa111\nbbb222\n", None, "conflicted", None, None, None, id="conflicted"),
+    pytest.param("c0ffee\n", "", "rebase", "operation failed", None, None, None, id="rebase-fails"),
+    pytest.param("", "aaa111\n", "unparseable", "unrecognized output", None, None, None, id="unparseable-resolve-line"),
+    pytest.param("", "", None, "joined", None, {}, [
+        ("--version",), "enter", JOIN_DIVERGED, JOIN_SCAN, ("bookmark", "move", "zone-a", "--to", "@-"), "exit",
+    ], id="default-clean-joined"),
+    pytest.param("", "", None, "moved", "abc123", {}, [
+        ("--version",), "enter", ("rebase", "-s", "abc123", "-o", "zone-a"), JOIN_SCAN, "exit",
+    ], id="source-clean-moved"),
+    pytest.param("", "aaa111\nbbb222\n", None, "moved", "abc123", {
+        "aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",),
+    }, [
+        ("--version",), "enter", ("rebase", "-s", "abc123", "-o", "zone-a"), JOIN_SCAN,
+        ("resolve", "--list", "-r", "aaa111"), ("resolve", "--list", "-r", "bbb222"), "exit",
+    ], id="source-conflicts-moved"),
 ])
-def test_join(jj, tmp_path, diverged, scan, fail, outcome):
+def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conflicts, expected_calls):
     (tmp_path / ".jj").mkdir()
     folder = tmp_path / "request"
     events = []
@@ -493,7 +505,10 @@ def test_join(jj, tmp_path, diverged, scan, fail, outcome):
                                                 "DECISIONS.md    2-sided conflict\nzone a/b c.py    3-sided conflict including 1 deletion\n", ""),
         ("resolve", "--list", "-r", "bbb222"): (0, "zone_a/a.py    2-sided conflict\n", ""),
     })
-    run = lambda: jj.join(tmp_path, folder, "@-", "zone-a", **opts(tmp_path, fake, lock=fake_lock(events)))  # noqa: E731
+    kwargs = opts(tmp_path, fake, lock=fake_lock(events))
+    if source is not None:
+        kwargs["source"] = source
+    run = lambda: jj.join(tmp_path, folder, "@-", "zone-a", **kwargs)  # noqa: E731
     calls = [("--version",), "enter", JOIN_DIVERGED, *([rebase] if diverged else [])]
     if fail:
         with pytest.raises(jj.JjError, match=outcome):
@@ -501,10 +516,12 @@ def test_join(jj, tmp_path, diverged, scan, fail, outcome):
         calls += [] if fail == "rebase" else [JOIN_SCAN, ("resolve", "--list", "-r", "aaa111")]
     else:
         result = run()
-        assert result == jj.JoinResult(outcome, {"aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",)})
-        assert list(result.conflicts) == ["aaa111", "bbb222"]
+        if expected_conflicts is None:
+            expected_conflicts = {"aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",)}
+        assert result == jj.JoinResult(outcome, expected_conflicts)
+        assert list(result.conflicts) == list(expected_conflicts)
         calls += [JOIN_SCAN, ("resolve", "--list", "-r", "aaa111"), ("resolve", "--list", "-r", "bbb222")]
-    assert events == steps(folder, zit(tmp_path, "zone-a"), *calls, "exit")
+    assert events == steps(folder, zit(tmp_path, "zone-a"), *(expected_calls if expected_calls is not None else [*calls, "exit"]))
 
 
 def squash_reads(origin, zone):

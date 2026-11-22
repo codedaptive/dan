@@ -133,6 +133,15 @@ Every launchctl call passes `capture_output=True`, `text=True`, and `timeout` on
 `sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
 reaches this module.
 
+## share/codeteam_pid_alive.py: whether a process id is live
+
+Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `from codeteam_pid_alive import pid_alive`
+(zone/tests/conftest.py puts `share/` on `sys.path` for the zone's tests). Pure stdlib (imports only `os`), Python 3.11.
+
+- `pid_alive(pid) -> bool`: True when `pid` is a positive int whose process exists (the `os.kill(pid, 0)` probe), also
+  when another user owns it. False for a non-int, for 0 or a negative pid (`os.kill` would probe a process group, or
+  with -1 every process the caller may signal), and for a process that does not exist.
+
 ## share/codeteam_jj.py: the team's jj repository, its folders, join, squash and review, land, publish and the moves after a publish
 
 Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;
@@ -153,11 +162,14 @@ importing it runs no command.
   `repo/.jj` is not a folder, runs `git init --colocate` in `repo`; then always `bookmark track <base>@<remote>` in
   `repo`. Returns True when it ran the init, False when `.jj` was already there.
 - `add_zone_folder(repo, folder, name, zone, paths, *, config, run=None, lock=None) -> None`: makes a zone folder
-  at the bookmark `zone`, holding only `paths`. Runs `workspace add <folder> --name <name> -r <zone>
-  --sparse-patterns empty` in `repo`, then `sparse set --add <path>...` (one `--add` per path) in `folder`.
+  at `zone`, holding only `paths`. Runs `workspace add <folder> --name <name>`, one `-r` per revision of `zone`,
+  `--sparse-patterns empty` in `repo`, then `sparse set --add <path>...` (one `--add` per path) in `folder`.
 - `add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, run=None, lock=None) -> None`: the
   same two commands, with `workspace add` run in `zone_folder` instead of `repo`.
-- Both add functions raise `ValueError` for empty `paths`, `ValueError("a folder name is required")` for an empty
+- `zone` of either add function is one revision, or a list of revisions; a list gives `workspace add` one `-r` per
+  revision, in order, and with more than one, jj puts the folder's working copy on a new merge of them.
+- Both add functions raise `ValueError("a folder needs at least one revision")` for an empty `zone` list, `ValueError`
+  for empty `paths`, `ValueError("a folder name is required")` for an empty
   `name`, and `JjError("no jj repository at <repo>")` when `repo/.jj` is not a folder, all before any call; then
   run `require_version` in `repo`. The two commands run
   under a blocking exclusive `fcntl.flock` on `<repo>/.jj/codeteam-folder-add.lock`, held across `workspace add`
@@ -836,7 +848,7 @@ What each client does with a hung or missing runner:
   `CODETEAM_BUILDQ_START_WAIT`), or with a stale beat while its job is still queued.
 - `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued. While a live running job
   holds the worktree and port, it does not run the test: it prints `WAITING: the runner is not responding and a job is
-  running in this worktree; waiting for it before running here` once and retries every tick, up to `--wait` (0: no limit;
+  running in this worktree; waiting for it before running here` once and retries every tick, up to `--wait` seconds from the submit, counting all its waiting (0: no limit;
   at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints `QUEUED: the runner is not
   responding and a job is running in this worktree; the job stays queued for the runner` once, then the ticket, and the job
   stays queued.
