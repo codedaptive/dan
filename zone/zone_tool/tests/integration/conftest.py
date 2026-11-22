@@ -4,7 +4,7 @@ import pytest
 
 @pytest.fixture
 def fake_clock_cli(tmp_path):
-    """A CLI launcher with an advancing clock and an optional busy-job release."""
+    """A CLI launcher with an advancing clock, an optional busy-job release and an optional late runner beat."""
     shim = tmp_path / "clock_cli.py"
     shim.write_text('''\
 import atexit
