@@ -234,7 +234,7 @@ def wait_in_queue(q, jf, quiet_until):
             warned = True
         place = job.get("position")
         if place and place > 1 and place != told:
-            print(f"The build queue is full: you are number {place} among dev jobs.", file=sys.stderr, flush=True)
+            print(f"The build queue is full: you are number {place} among the queued jobs of its class.", file=sys.stderr, flush=True)
             told = place
         if time.time() > quiet_until and heartbeat_age(q) > stale:
             raise QueueUnavailable(f"the runner has been quiet for over {stale:g} s")
