@@ -7,7 +7,8 @@ from ..team import Session
 def leave_view(self, s: Session, text: str, st) -> None:
     """Sends the next key of the walk back to `main` through the agent list (screen.view_key), or nothing when
     the list has no `main` row. One key a tick: the next screen read says where the keyboard went. Said once in
-    the log per view episode (screen_hold clears view_left when the view ends)."""
+    the log per view episode (screen_hold clears view_left when a read shows no view; the tick
+    clears it while the session is absent)."""
     key = screen_mod.view_key(text)
     if key is None:
         return

@@ -164,7 +164,7 @@ class LoopTests(unittest.TestCase):
     def test_stop_types_nothing_into_a_subagent_view(self):
         """/exit typed into a subagent's view would reach that agent, not the session: stop sends no key and
         no /exit, and says it did not stop. With the keyboard left in the agent list on a shown `main`, stop
-        sends Esc only to a session recorded idle (Esc interrupts a turn), and still types no /exit that call."""
+        sends Esc only to a session recorded idle or done (Esc interrupts a turn), and still types no /exit that call."""
         in_list = SCREEN_MAIN_VIEW.replace("  ⏺ main", "❯ ⏺ main")
         rows = [("subagent view", SCREEN_SUBAGENT_VIEW, "idle", []),
                 ("main in the list, working", in_list, "working", []),

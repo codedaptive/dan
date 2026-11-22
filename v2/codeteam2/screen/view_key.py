@@ -8,9 +8,9 @@ from .plain import plain
 def view_key(ansi_screen: str) -> str | None:
     """The herdr key to send for the next step back to `main` through the agent list below the input box:
     "down" when no row is selected (the keyboard is in the box), "enter" when `main` is selected, "up" when any
-    other row is; None when the list has no `main` row (no key is sent). That "down" enters the list on the
-    shown row, "up" moves toward `main` at the top and "enter" shows main's view is read from Claude Code's agent
-    list as captured in the test fixtures, not checked against a live session."""
+    other row is; None when the list has no `main` row (no key is sent). The list's layout (`main` the top row)
+    is captured in the test fixtures; what each key does ("down" enters the list, "up" moves toward `main`,
+    "enter" shows main's view) is modelled, not checked against a live session."""
     plains = [plain(x) for x in ansi_screen.splitlines()]
     start = _input_line(plains)
     rows = _agent_rows(plains, start) if start is not None else []
