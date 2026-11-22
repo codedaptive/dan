@@ -50,7 +50,7 @@ def test_non_zone_job_port(tmp_path, job, expected):
 
 
 # Each row: the folder "new" before (None: missing; "": a plain folder; else the manifest in it), the port then,
-# the manifest written after, and the port asked again: a cached answer does not outlive the folder changing.
+# the manifest written after, and the port asked again: a missing or plain folder is not cached, so a manifest written later changes its port.
 CHANGE_ROWS = {
     "missing-folder-then-rust-crate": (None, "swift", "Cargo.toml", "rust"),
     "missing-folder-then-plain-folder": (None, "swift", "", "new"),
