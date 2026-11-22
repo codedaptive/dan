@@ -2,8 +2,7 @@
 import re as _re
 from pathlib import Path
 
-# The shared whole-output rule's test for a line that shows a test ran (private there; the lead asks the share lane
-# to make it public).
+# The shared whole-output rule's test for a line that shows a test ran (a private name there).
 from lane_ran_no_tests import _shows_ran
 from lane_strip_colour import lane_strip_colour
 
@@ -15,7 +14,7 @@ from zone_tool.package_of import package_of
 GROUP_FOLDERS = {"integration": "Tests/Integration", "validation": "Tests/Validation"}
 TEST_TARGET = _re.compile(r"\.testTarget\s*\(")
 PATH = _re.compile(r'\bpath\s*:\s*"([^"]*)"')
-# Swift Testing's count of 1 or more, which the shared rule (_shows_ran) does not count yet; kept here so a package
+# Swift Testing's count of 1 or more, which the shared rule (_shows_ran) does not count; kept here so a package
 # whose tests are all Swift Testing is not failed as having run none.
 SWIFT_TESTING_RAN = _re.compile(r"\bTest run with [1-9]\d* tests?\b")
 
