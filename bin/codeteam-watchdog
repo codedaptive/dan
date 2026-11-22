@@ -21,7 +21,6 @@ from codeteam_prune_reused import prune_reused_trees
 from codeteam_runner_down import runner_down_note
 from codeteam_stale_target import sweep_stale_targets
 
-from buildq.watchdog.alive import alive
 from buildq.watchdog.busy_land_clones import busy_land_clones
 from buildq.watchdog.check import check
 from buildq.watchdog.check_teams import check_teams
@@ -55,7 +54,7 @@ from buildq.watchdog.warm_held import warm_held
 # The watchdog's names, for callers that load this file by path and read them here.
 __all__ = ["BUILD_DIRS", "COMPILE_CACHE", "DEVLOP", "DISK_IDLE_S", "DISK_MIN_GB", "EMERGENCY_GB", "GENERATION", "HERE",
            "LABEL", "LAND_DISK_MIN_GB", "LAND_STAGES", "LAUNCH_AGENTS", "RUNNER_JOBS", "SCCACHE_CONFIG", "SCCACHE_DIR",
-           "SNAPSHOT_DATE", "STALE_S", "STATE", "TEAMS", "TELL_ORC_S", "alive", "busy_land_clones", "check",
+           "SNAPSHOT_DATE", "STALE_S", "STATE", "TEAMS", "TELL_ORC_S", "busy_land_clones", "check",
            "check_teams", "codeteam_launchd", "command_of", "disk_emergency", "free_gb", "install", "land_clones",
            "last_active", "launchd_reinstall", "manifests", "notify", "old_generations", "order_trees",
            "prune_reused_trees", "queued_trees", "runner_down_note", "runner_problems", "runs", "runs_from",

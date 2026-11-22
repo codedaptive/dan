@@ -44,7 +44,7 @@ class ModelTests(unittest.TestCase):
 
     def _snap(self, teams=(), free_gb=200.0):
         return {"version": 1, "at": NOW, "teams": list(teams), "volume": {"free_gb": free_gb},
-                "builds": {"queue": {}, "warms": [], "largest": [], "procs": {}},
+                "builds": {"queues": [], "warms": [], "largest": [], "procs": {}},
                 "disk_at": None, "alerts": []}
 
     def test_session_flags(self):
@@ -169,7 +169,7 @@ class SilentAgentTests(unittest.TestCase):
         team = {"name": "tessa", "state": "up", "heartbeat_age_s": 5, "cap": None, "lanes_running": 0,
                 "disk": None, "sessions": [sess]}
         snap = {"version": 1, "at": NOW, "teams": [team], "volume": {"free_gb": 200.0},
-                "builds": {"queue": {}, "warms": [], "largest": [], "procs": None},
+                "builds": {"queues": [], "warms": [], "largest": [], "procs": None},
                 "disk_at": None, "alerts": []}
         self.m.derive(snap, NOW, dict(self.m.THRESHOLDS))
         self.assertFalse(agent["flags"]["stalled"])

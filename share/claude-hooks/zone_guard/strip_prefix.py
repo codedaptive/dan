@@ -1,12 +1,86 @@
 import os
 import re
+import shlex
 
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer"}
 
+# sudo's options that take a value (man sudo; -r and -t are Linux's) and doas's (its OpenBSD manual: doas is not
+# installed on this machine). Every other short option takes none; so does every other long one, --preserve-env=list
+# carrying its value after the `=`.
+_TAKES_VALUE = {"sudo": "CDghpRUTurt", "doas": "uaC"}
+_SUDO_LONG = {"--close-from": "C", "--chdir": "D", "--group": "g", "--host": "h", "--prompt": "p", "--chroot": "R",
+              "--other-user": "U", "--command-timeout": "T", "--user": "u", "--role": "r", "--type": "t",
+              "--shell": "s", "--login": "i"}
+_SHELL = {"sudo": "si", "doas": "s"}
+
+
+def _chdir(envs, new):
+    """env -C: the command's folder under " cwd". Each env starts its command at once, so a relative one is taken
+    from an earlier one in the same prefix (env -C /a env -C ../b runs in /b); an absolute one replaces it; one
+    holding `$` is never replaced."""
+    prev = envs.get(" cwd", "")
+    if "$" not in prev:
+        envs[" cwd"] = os.path.join(prev, new)
+
+
+def _sudo_cwd(seen, letter, val, envs, start):
+    """sudo -D/--chdir DIR puts join(start, DIR) under " cwd", start being the folder this sudo began in. The last -D
+    is the one judged, a relative one taken from start, never from an earlier -D; sudo 1.9.17 refuses a repeated -D
+    with a usage error, so judging the last one can only over-refuse. -i (the login shell starts in $HOME) and -R/--chroot put a
+    value holding `$` there instead, a folder the guard cannot know; it is returned as the new start, so no later -D
+    replaces it, nor any -D when start already holds `$`."""
+    if "i" in seen:
+        start = envs[" cwd"] = "$HOME"
+    if letter == "R":
+        start = envs[" cwd"] = "$CHROOT"
+    if letter == "D" and val and "$" not in start:
+        envs[" cwd"] = os.path.join(start, val)
+    return start
+
+
+def _env_option(opt, words, i, envs):
+    """One env option from words[i - 1]; returns the index after its value. -C/--chdir moves the folder the command
+    runs in, -S/--split-string carries a command line; both go back to _check_segment under keys no shell variable
+    can have."""
+    name, eq, val = opt.partition("=")
+    if not eq:
+        if opt not in ("-C", "--chdir", "-S", "--split-string", "-u", "--unset", "-P") or i >= len(words):
+            return i
+        val, i = words[i], i + 1
+    if name in ("-C", "--chdir"):
+        _chdir(envs, val)
+    elif name in ("-S", "--split-string"):
+        envs[" split"] = val
+    return i
+
+
+def _skip_su_options(base, words, i, envs):
+    """Skips sudo's or doas's options from words[i], `--` included; returns the index of the command and whether
+    -s/-i hands it to a shell. A value is taken attached (-ubob, --user=bob, -Eubob) or as the next word."""
+    shell, takes, start = False, _TAKES_VALUE[base], envs.get(" cwd", "")
+    while i < len(words) and words[i].startswith("-"):
+        opt = words[i]
+        i += 1
+        if opt == "--":
+            break
+        if opt.startswith("--"):
+            name, eq, val = opt.partition("=")
+            flags, letter, val = "", _SUDO_LONG.get(name, "-") if base == "sudo" else "-", val if eq else None
+        else:       # a cluster: letters up to the first that takes a value, whose value is the rest or the next word
+            k = next((k for k, c in enumerate(opt[1:], 1) if c in takes), len(opt))
+            flags, letter, val = opt[1:k], opt[k:k + 1] or "-", opt[k + 1:] or None
+        if letter in takes and val is None and i < len(words):
+            val = words[i]
+            i += 1
+        shell = shell or any(c in _SHELL[base] for c in flags + letter)
+        if base == "sudo":
+            start = _sudo_cwd(flags + letter, letter, val, envs, start)
+    return i, shell
+
 
 def strip_prefix(words):
-    """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, ...)."""
+    """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...)."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
@@ -18,25 +92,28 @@ def strip_prefix(words):
         base = os.path.basename(w)
         if base == "command" and i + 1 < len(words) and words[i + 1] in ("-v", "-V"):
             return envs, []
+        if base in _TAKES_VALUE:
+            i, shell = _skip_su_options(base, words, i + 1, envs)
+            if shell:
+                # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under
+                # " split" as env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The
+                # raw join, each word read as shell text, goes under " shell" when it differs and is checked too:
+                # `sudo -i 'npm i -g x'` runs a command named `npm i -g x`, which the raw line refuses as npm: a
+                # deliberate over-refusal. Either line refusing refuses the command.
+                envs[" split"] = shlex.join(words[i:])
+                if " ".join(words[i:]) != envs[" split"]:
+                    envs[" shell"] = " ".join(words[i:])
+                return envs, []
+            continue
         if base in _WRAPPERS:
             i += 1
             while i < len(words) and words[i].startswith("-"):
                 opt = words[i]
                 i += 1
                 if base == "env":
-                    # env's options that take a value. -C/--chdir moves the folder the
-                    # command runs in, -S/--split-string carries a command line; both go
-                    # back to _check_segment under keys no shell variable can have.
-                    key = {"-C": " cwd", "--chdir": " cwd", "-S": " split", "--split-string": " split"}
-                    name, eq, val = opt.partition("=")
-                    if eq and name in key:
-                        envs[key[name]] = val
-                    elif opt in key and i < len(words):
-                        envs[key[opt]] = words[i]; i += 1
-                    elif opt in ("-u", "--unset", "-P") and i < len(words):
-                        i += 1
+                    i = _env_option(opt, words, i, envs)
                     continue
-                if base in ("nice", "timeout", "gtimeout") and opt in ("-n", "-s", "-k") and i < len(words):
+                if base in ("nice", "timeout", "gtimeout") and opt in ("-n", "-s", "-k", "--adjustment") and i < len(words):
                     i += 1
             if base in ("timeout", "gtimeout") and i < len(words) and re.fullmatch(r"[0-9.]+[smhd]?", words[i]):
                 i += 1

@@ -17,6 +17,9 @@ import contextlib, fcntl, json, os, secrets, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# This checkout's share/ holds codeteam_pid_alive; put it first on sys.path.
+sys.path.insert(0, str(HERE.parent / "share"))
+from codeteam_pid_alive import pid_alive
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
 # The installed launchd job serves only this queue, hard-coded in its plist.
@@ -287,11 +290,8 @@ def same_build_running(q, name, args):
             continue
         if j.get("kind") == "slot" and j.get("state") in ("queued", "running") and j.get("worktree") == worktree \
                 and j.get("command") == cmd and j.get("pid") and j["pid"] != os.getpid():
-            try:
-                os.kill(int(j["pid"]), 0)
+            if pid_alive(j["pid"]):
                 return j
-            except (OSError, ValueError):
-                continue
     return None
 
 

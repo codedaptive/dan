@@ -25,10 +25,10 @@ def test_set_records_members_in_order_and_ends(sandbox):
 def test_wo_cut_creates_partner_merge_and_records_it(set_with_lib_change):
     box, app, lib = set_with_lib_change
     tree = box.cut("wa")
-    parents = box.jj("log", "--no-graph", "-r", "parents(@)",
-                     "-T", 'commit_id ++ "\\n"', cwd=tree).stdout.splitlines()
-    assert len(parents) == 2
-    assert set(parents) == {app, lib}
+    # In order: the member's own zone first, then the partner (SPEC v5.5 §17 step 2).
+    parents = box.jj("log", "--no-graph", "-r", "@",
+                     "-T", 'parents.map(|c| c.commit_id()).join(" ")', cwd=tree).stdout
+    assert parents == f"{app} {lib}"
     assert (tree / "lib/l.txt").read_text() == "updated library\n"
     record = box.record("wa")
     assert record["v55_set"] == "S"

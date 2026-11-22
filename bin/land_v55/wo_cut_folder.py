@@ -24,10 +24,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     # can retire; one that made nothing leaves no record.
     team.save_wo(rec)
     try:
-        if "v55_set" in rec:
-            _add_merge_folder(team, zone_folder, path, rec, cfg)
-        else:
-            host.codeteam_jj.add_request_folder(team.repo, zone_folder, path, f"rwt-{wo}", bookmark, paths, config=cfg)
+        host.codeteam_jj.add_request_folder(team.repo, zone_folder, path, rec["workspace"],
+                                            rec.get("merge_parents", bookmark), rec["paths"], config=cfg)
     except (host.codeteam_jj.JjError, ValueError):
         if not path.exists():
             team.wo_file(wo).unlink()
@@ -57,14 +55,3 @@ def _set_member(team: Team, landing_set: dict, zone_folder: Path, rec: dict, cfg
             "merge_parents": [host.codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", bookmark,
                                                     "-T", "commit_id"], zone_folder, cfg, None).stdout
                               for bookmark in (rec["bookmark"], *(f"zone/{p}" for p in partners))]}
-
-
-def _add_merge_folder(team: Team, zone_folder: Path, path: Path, rec: dict, cfg: Path) -> None:
-    """The member's request folder on a new merge of its merge_parents, holding only its paths. The commit IDs read
-    for the record are the parents, so a zone that moves meanwhile changes neither. Under the folder lock, which
-    covers the add and its sparse set, as codeteam_jj's _add_folder holds it."""
-    with host.codeteam_jj._exclusive(team.repo / ".jj" / host.codeteam_jj.LOCK_NAME):
-        host.codeteam_jj._jj(["workspace", "add", str(path), "--name", rec["workspace"],
-                              *(arg for commit in rec["merge_parents"] for arg in ("-r", commit)),
-                              "--sparse-patterns", "empty"], zone_folder, cfg, None)
-        host.codeteam_jj._jj(["sparse", "set", *(arg for p in rec["paths"] for arg in ("--add", p))], path, cfg, None)

@@ -6,8 +6,8 @@ from pathlib import Path
 import time
 
 import codeteam_hang
+from codeteam_pid_alive import pid_alive
 
-from buildq.runner.alive import alive
 from buildq.runner.config import Config
 from buildq.runner.constants import ANSWERED, LINE_BYTES, SINGLE_WAIT
 from buildq.runner.ps_command import ps_command
@@ -39,7 +39,7 @@ class RunnerReconcile:
             table = codeteam_hang._process_table() or {}
         for job in list(self.jobs.values()):
             state, slot = job.get("state"), job.get("kind") == "slot"
-            if state == "queued" and slot and not alive(job.get("pid")):
+            if state == "queued" and slot and not pid_alive(job.get("pid")):
                 self.settle(job, "broken", reason="submitter gone before start")
             elif state == "running" and slot:
                 self.reconcile_slot(job)
@@ -55,7 +55,7 @@ class RunnerReconcile:
             if rc is not None:
                 del self.children[job["ticket"]]
                 return self.finish_run(job, rc)
-        elif not alive(pid):
+        elif not pid_alive(pid):
             return self.finish_run(job, None)
         self.enforce_hang(job, time.monotonic(), codeteam_hang.tree_cpu(pid, table, exclude=(os.getpid(),)))
 
@@ -91,5 +91,5 @@ class RunnerReconcile:
 
     def reconcile_slot(self, job: dict) -> None:
         pid = job.get("pid")
-        if not alive(pid) or job["tool"] not in ps_command(pid):
+        if not pid_alive(pid) or job["tool"] not in ps_command(pid):
             return self.settle(job, "done", exit=None)

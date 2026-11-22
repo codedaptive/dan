@@ -20,19 +20,20 @@
 ╰────────────────────────────────────────────────────────────────╯ ╭─ BUILDS · queue ───────────────────────── 6 jobs ─╮
 ╭─ halted ───────────────────────────────────────────────────────╮ │ ██████                                            │
 │ ■ beta       down · loop off never started                     │ │ ■ 3 running   ■ 3 queued                          │
-│ ■ gamma      halted · loop off 2h14m · ✉ 3 waiting             │ │ budget ▕███   ▏ 3/6   swap ▕██▌  ▏ 50%            │
-╰────────────────────────────────────────────────────────────────╯ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
-╭─ tokens saved (upper bound) ───────────────────────────────────╮ │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
-│ 2026-11-20                                                     │ │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
-│   alpha           1.5k   ts   1.2k  tm      -  mr    300       │ │ ● alpha · Coord-b  pid gone  1:00  slot  cost 1.0 │
-│   other          -5.3k   ts      -  tm  -5.3k  mr      -       │ │ #1 alpha · Coord-b  held warm  wait 3m  d-q1      │
-│ 2026-11-19                                                     │ │ #2 alpha · Orc-Alpha  wait 1m  start ?  d-q2      │
-│ 2026-11-18                                                     │ │ #? alpha · Coord-c  wait 50s  start ?  d-q3       │
-│ 2026-11-17                                                     │ │ waits 24h · full · 3 · med 2m · max 10m           │
-│ 2026-11-16                                                     │ │ warm held 1m wt2                                  │
-│ 2026-11-15                                                     │ ╰───────────────────────────────────────────────────╯
-│ 2026-11-14                                                     │ ╭─ log · alpha ──────── ↓9 held 2 queued 2 bcast 1 ─╮
-╰────────────────────────────────────────────────────────────────╯ │ 14:59:00 Orc-Alpha   → Coord-a     REQUEST check… │
+│ ■ gamma      halted · loop off 2h14m · ✉ 3 waiting             │ │ codeteam                                          │
+╰────────────────────────────────────────────────────────────────╯ │ budget ▕███   ▏ 3/6   swap ▕██▌  ▏ 50%            │
+╭─ tokens saved (upper bound) ───────────────────────────────────╮ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
+│ 2026-11-20                                                     │ │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
+│   alpha           1.5k   ts   1.2k  tm      -  mr    300       │ │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
+│   other          -5.3k   ts      -  tm  -5.3k  mr      -       │ │ ● alpha · Coord-b  pid gone  1:00  slot  cost 1.0 │
+│ 2026-11-19                                                     │ │ #1 alpha · Coord-b  held warm  wait 3m  d-q1      │
+│ 2026-11-18                                                     │ │ #2 alpha · Orc-Alpha  wait 1m  start ?  d-q2      │
+│ 2026-11-17                                                     │ │ #? alpha · Coord-c  wait 50s  start ?  d-q3       │
+│ 2026-11-16                                                     │ │ waits 24h · full · 3 · med 2m · max 10m           │
+│ 2026-11-15                                                     │ │ warm held 1m wt2                                  │
+│ 2026-11-14                                                     │ ╰───────────────────────────────────────────────────╯
+╰────────────────────────────────────────────────────────────────╯ ╭─ log · alpha ──────── ↓9 held 2 queued 2 bcast 1 ─╮
+                                                                   │ 14:59:00 Orc-Alpha   → Coord-a     REQUEST check… │
                                                                    │ 14:58:00 Stranger    → all         NOTE    a bro… │
                                                                    │ from Orc-Alpha 5  Coord-a 3                       │
                                                                    │ to Coord-a 4                                      │
