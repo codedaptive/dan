@@ -105,7 +105,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 **Who:** Nagatha and the landing script. **Where:** the integration folder. One landing at a time.
 
-**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one. With one squash waiting, the batch is that squash and nothing below changes.
+**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one. With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole.
 
 1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
    - Marked conflicted: that squash goes back to its zone and integration stays where it was before it; the rest of the batch goes on.
@@ -172,13 +172,13 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 
 | Gate | What | Who | Where | Fail |
 |---|---|---|---|---|
-| G1 | ZUTs; none for a comment-only request (§4 step 5) | request lead | RWT | root cause, fix or return |
+| G1 | ZUTs; none for a comment-only request (§4 step 5); a set member's on the merge with its partners (§17) | request lead | RWT | root cause, fix or return |
 | G2 | Change review; none for a comment-only request (§4 step 5) | change reviewer | RWT | lead reworks, 3 tries |
 | G3 | Join the zone | request lead | RWT onto zone | back to the coders |
-| G4 | ZITs | zone coordinator | ZWT | same lead resumed |
+| G4 | ZITs; a set member's on the merge with its partners (§17) | zone coordinator | ZWT | same lead resumed |
 | G5 | Approval; the first review is the whole review | Kong | squash, read-only; each fix in its own folder (§7 step 3) | code findings back to the zone (a `roles/` finding is code); doc and comment findings fixed, misfiled tests moved, by Kong's helpers; a `docs/design/` or `rules/` `.md` finding, which his doc fix refuses, a fix-forward for its owner after publish, nothing back (§7 step 3) |
-| G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone; the rest go on |
-| G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone; integration back to origin; the rest land through G8 |
+| G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone (a set: every member, §17); the rest go on |
+| G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone (a set: every member, §17); integration back to origin; the rest land through G8 |
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |
 | G9 | Full build, RITs and validation | alphaLLM | its clone | fix forward |
 
@@ -233,3 +233,17 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
 4. The designer starts no work order or brief outside the current milestone.
 5. The orchestrator owns found work: findings, fix-forwards, test moves, cleanups and small bugs. It handles them from the record, in lanes the milestone is not using, with milestone work orders always first. Only a truly new need goes to the designer, as one line; one that does not block the milestone waits on the `next review` list.
 6. Designers, orchestrators and zone coordinators keep Claude Code's task list (TaskCreate, TaskUpdate, TaskList, TaskGet) as a working checklist that survives compaction (creator #5344; catalog e7b9c25). It is never the record: milestones stay MOOT facts and work orders the landing records, and those win on any disagreement.
+
+## 17. Sets: changes that compile only together
+
+Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way to land a set: G1 and G4 run on a squash merged with its named partners, and the set batches together." It is for a change that compiles only together with another zone's change, as when Tessera's Kit pin (root `Cargo.toml`) needed store's three lines and store's lines needed the pin. Each zone keeps its own walls: no squash carries another zone's files.
+
+1. **Naming a set.** The orchestrator names a set when it cuts the orders, or when a zone finds that its change compiles only with another zone's change: the zones (its members), the order in each, and the order the squashes land in. The landing records hold it. Each member's other members are its partners.
+2. **Stage 1.** A member's RWT is made on a merge of its zone with each partner zone's newest commit (`jj workspace add <folder> -r <zone> -r <partner> …`), so the lead codes and runs G1 against the partners' changes. Each of the lead's commits holds only its own change: jj keeps a commit's own diff against its parents, never theirs.
+3. **Stage 2.** The join drops the partners: `jj rebase -s <first request commit> -o <zone>` (not `-b`, which would carry a partner's commits onto the zone). Then G1 runs again on a merge of the zone's new tip with each partner zone's newest commit. Joining takes the zone's own changes only, as for any request.
+4. **Stage 3, G4.** The ZITs run with the ZWT on a merge of the zone with each partner zone's newest commit (`jj new <zone> <partner> …`), with the partners' paths added to the sparse checkout for the run. The ZWT then goes back to the zone (`jj new <zone>`). The pass is recorded against the partner commits it ran with; if a partner zone moves before the squash is made, G4 runs again, as Stage 3 step 5 does after a new origin.
+5. **Stage 4.** Each member makes its own squash from its own zone's changes (§7 step 1), and Kong approves each one by its change ID. G5's check that a squash would merge onto integration is made with its partners' squashes merged too. A member's approval waits for none of its partners, but Nagatha takes no member until every member is approved.
+6. **Stage 5.** The set is one batch, or one part of a batch, landed in the set's order, with each member merged in turn (§8 step 1). Because no member compiles alone, the set goes back whole:
+   - G6 marks a member conflicted: each member goes back to its zone, integration stays where it was before the set, and the rest of the batch goes on.
+   - G7 traces a failure to a member: each member goes back to its zone, with the failures by file and line sent to the zone that owns the failing code; the rest of the batch lands through G8, as §8 step 3 says.
+7. **A withdrawn member** (§7 step 6) holds the others: they wait, approved, until the orchestrator names the set again or ends it. An ended set's squashes are reworked to land alone.

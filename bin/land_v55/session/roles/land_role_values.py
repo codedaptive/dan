@@ -4,8 +4,8 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def land_role_values(t) -> dict[str, str]:
-    """The lane, Kong and Nagatha landing roles' branch and promotion text. A landing lab has one branch and no
-    promotion, so its text names only the base (D466)."""
+    """The lane, Kong and Nagatha landing roles' branch, promotion and move-over review text. A landing lab has one
+    branch and no promotion, so its text names only the base (D466)."""
     B, L = t.base, f"{host.TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}"
     if host.lab_lands(t):
         return {
@@ -66,7 +66,10 @@ def land_role_values(t) -> dict[str, str]:
         "kong_move_over": (
             f" At a team's move-over, review each zone's whole diff between `{B}` and `landing` once. Record "
             f"findings with `{L} finding v54-backlog-<zone> --zone <zone> --where <file:line> --severity 1|2|3 "
-            f"--kind <kind> --what <text>`, then run `{L} reviewed backlog-<zone>`."),
+            f"--kind <kind> --what <text>`, then run `{L} reviewed backlog-<zone>`. Per SPEC v5.5 §9 step 7: "
+            "comment and doc findings join the zone's docs-only work order, which you cut and land; severity 3 "
+            "code findings join the zone's fix-forward for the day; the rest, and any finding on a docs/design/ or "
+            "rules/ .md, are one fix-forward each."),
         "land_onto": "landing",
         "kong_changelog_step": ("When done with a work order, write its changelog entry to "
                                 f"`{t.ledger(t.guard) if t.guard else ''}/changelog/<wo>.md`: "
