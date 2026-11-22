@@ -1,9 +1,11 @@
 # codeteam manifest: the AI model lab, a lab supporting the Moot factory.
 # Folder layout and links are documented in ~/devlop/team-aimodel/README.md.
 product = "aimodel"
-mode = "lab"
+# Branch flow v5.5 (creator #9459, M15): no longer a lab team. main stays the base (what promote publishes), and
+# integration is its own branch, cut from main at the switch (accept-positions); lanes are cut from integration.
 repo = "/Users/bob/devlop/team-aimodel/design/ai-model-lab-main"
 base = "main"
+integration = "integration"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/team-aimodel"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
@@ -65,22 +67,26 @@ ref = "integration"
 # Lanes: function lanes over the whole repo.
 [[lanes]]
 name = "data"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests data --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "."
 job = "Data: builds the training data and its labels. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 workdir = "~/devlop/ai-model-lab-runs/p1"
 
 [[lanes]]
 name = "training"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests training --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "."
 job = "Training: trains the models mootai uses. Turning a trained model into a ship package is the packaging lane's. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 
 [[lanes]]
 name = "packaging"   # Bob, 2026-11-14: training was doing double duty
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests packaging --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "."
 job = "Packaging: turns trained models into ship packages (each format and precision a work order asks for), proves each package against its source model (parity), and writes the package record with its cut and figures. Training trains; you package what it hands you. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 
 [[lanes]]
 name = "testing"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests testing --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "."
 job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 # No lane test here (2026-11-08): the lab's whole unittest suite (4,302 tests, 63 min) never runs in a landing check
@@ -88,6 +94,7 @@ job = "Testing: tests the models and stress-tests mootai against the pinned Moot
 
 [[lanes]]
 name = "research"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests research --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "."
 job = "Research: explores new models as we learn of them. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 
@@ -96,6 +103,7 @@ job = "Research: explores new models as we learn of them. Copy each DONE, NOTE o
 # Model, System One Model and Next-Concept Model.
 [[lanes]]
 name = "Model-Finder"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-Finder --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "finders"
 # Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
 owns = [
@@ -118,6 +126,7 @@ job = "Model-Finder: the Finders classifier (GLiClass FG and Arctic FA), the fin
 
 [[lanes]]
 name = "Model-NCM"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-NCM --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "."
 # Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
 owns = ["ncm", "tests/test_ncm_*.py"]
@@ -125,6 +134,7 @@ job = "Model-NCM: the Next-Concept Model, in ncm/ (new; the folder is made by th
 
 [[lanes]]
 name = "Model-Oracle"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-Oracle --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "oracle"
 # Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
 owns = [
@@ -134,6 +144,7 @@ job = "Model-Oracle: the Oracle model (derive, heads, grade, answer), in oracle/
 
 [[lanes]]
 name = "Model-Extractor"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-Extractor --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "extractor"
 # Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
 owns = [
@@ -165,6 +176,7 @@ job = "Model-Extractor: the Tiny, C7 data, F8 training and packaging, in extract
 
 [[lanes]]
 name = "Model-Judge"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-Judge --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "judge"
 # Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
 owns = [
@@ -191,7 +203,7 @@ agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has
 model = "gpt-6.1-sol(high)"   # integration-builder sol-6.1-high, fallback opus-5.5-medium (Bob, 2026-11-11: integration-test audition, 57 mutants: Sol 46, Opus 41)
 effort = "high"
 job = "Builder: owns the shared build files and the integration tests, and reviews each feature after it lands"
-tier = "design"                # a lab team has only the design tier (bin/codeteam:363); "integration" stopped its loop
+tier = "design"                # kept at the v5.5 switch (was the lab's only tier); "integration" once stopped its loop
 permission_mode = "bypassPermissions"
 
 [[assistants]]
@@ -200,7 +212,7 @@ agent = "spec-guard"
 model = "claude-haiku-5-5"   # spec-guard haiku-5.5-high, as the other teams' Kong (Bob, 2026-11-10: aimodel needs a Kong for v5.4's review before landing)
 effort = "high"
 job = "Guard: reviews each work order's own commits before it lands (v5.4 Stage 3), against its request and the lab's specs and decisions"
-tier = "design"                # a lab team has only the design tier
+tier = "design"                # kept at the v5.5 switch (was the lab's only tier)
 permission_mode = "bypassPermissions"
 
 [[assistants]]
@@ -218,10 +230,17 @@ permission_mode = "bypassPermissions"
 [v2]
 herdr_session = "codeteam"
 
-# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md), switched on 2026-11-08 at the move-over.
-# A lab team: main is its integration. Stage 6 validation runs in a clone on this Mac (validate-run; spec v5.2).
+# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md), switched on 2026-11-08 at the move-over;
+# v5.5 from M15 (creator #9459). Stage 6 validation runs in a clone on this Mac (validate-run; spec v5.2).
 [land]
+test_owners = "tests/lanes.json"   # Bob 2026-11-20 (Designer-Aimodel #15042)
 enabled = true
+v55 = true
+# Five function lanes (data, training, packaging, testing, research) keep path "." and no owns: whole-repo zones
+# beside the walled Model-* lanes (S-84, fact 6b440929). The repo tracks about 4,000 files, so every zone and request
+# folder carries the whole tree: the Model-* code imports shared/, lab/ and each other's folders.
+root_files = [".gitignore", ".ignore", "CLAUDE.md", "Makefile", "README.md", "bin", "docs", "extractor", "finders",
+              "judge", "lab", "lab.py", "mini", "ncm", "oracle", "records", "retired", "shared", "tests"]
 
 # Stage 6 validation (spec v5.2), in a clone on this Mac, under the lab's interpreter.
 # One process per test file, as the lab runs them (`python -m unittest tests.test_x`): in one process the job packages'
