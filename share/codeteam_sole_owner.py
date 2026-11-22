@@ -2,9 +2,8 @@
 
 A path that two or more zones hold at the longest owned entry has no owner: none of them is more specific than the
 others, so picking one by manifest order would mark it changed and leave the rest running only their RITs. A path a
-single whole-repo (".") lane holds keeps that lane as owner. owning_zone itself keeps its first-zone-on-a-tie answer
-because codeteam-land calls it (bin/codeteam-land, bin/land_v55/*) and relies on that answer, so the tie rule lives
-here.
+single whole-repo (".") lane holds keeps that lane as owner. owning_zone keeps its first-zone-on-a-tie answer because
+its callers in bin/land_v55 take it (path_owner asks both orders itself), so the tie rule lives here.
 """
 from collections.abc import Callable
 
