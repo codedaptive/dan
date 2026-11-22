@@ -38,6 +38,36 @@ def test_record_result(cli_repo, files, command, result, code):
     assert (record["result"], record["exit"]) == (result, code)
 
 
+XCTEST_ZERO = "Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds"
+
+
+@pytest.mark.parametrize("integration_target,group,output,result,code", [
+    pytest.param(True, "integration", f"\t {XCTEST_ZERO}\n{XCTEST_ZERO}", "FAIL", 1, id="xctest-zero"),
+    pytest.param(True, "integration", "-- swift test: pkg: 0 integration tests", "FAIL", 1, id="swift-zero"),
+    pytest.param(True, "integration", f"{XCTEST_ZERO}\nTest run with 10 tests in 4 suites passed after 0.025 seconds.",
+                 "PASS", 0, id="swift-testing-ran"),
+    pytest.param(False, "integration", XCTEST_ZERO, "PASS", 0, id="unit-target-only"),
+    pytest.param(True, "unit", f"\t {XCTEST_ZERO}\n{XCTEST_ZERO}", "PASS", 0, id="unit-group"),
+])
+def test_swift_integration_record_result(cli_repo, integration_target, group, output, result, code):
+    repo, env, tool, _ = cli_repo
+    env["ZONE_PYTHON"] = sys.executable
+    env["CODETEAM_TEST_GROUP"] = group
+    env["GROUP"] = group
+    (repo / "pkg").mkdir()
+    targets = '.testTarget(name: "XTests", dependencies: ["X"], path: "Tests/XTests"),\n'
+    if integration_target:
+        targets += '.testTarget(name: "XIntegrationTests", dependencies: ["X"], path: "Tests/Integration/XIntegrationTests"),\n'
+    (repo / "pkg/Package.swift").write_text(
+        '// swift-tools-version: 5.9\nimport PackageDescription\n'
+        'let package = Package(name: "X", targets: [.target(name: "X"),\n' + targets + '])\n'
+    )
+    run = tool("test", "--key", "k", "--scope", "pkg", "--", "sh", "-c", 'printf "%s\\n" "$1"', "sh", output)
+    record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
+    assert (record["result"], record["exit"]) == (result, code)
+    assert run.returncode == code, run.stdout + run.stderr
+
+
 def test_no_tests_record_is_not_a_failure(cli_repo):
     _, _, tool, _ = cli_repo
     assert tool("test", "--key", "a", "--", "true").returncode == 0
