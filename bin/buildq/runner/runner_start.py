@@ -7,6 +7,7 @@ import time
 from typing import TYPE_CHECKING
 
 import codeteam_class_pick
+from codeteam_job_port import job_port
 import codeteam_startable
 import codeteam_team_slot
 
@@ -14,7 +15,6 @@ from buildq.runner.config import Config
 from buildq.runner.constants import CLASS_NICE, CLASSES
 from buildq.runner.guard import Guard
 from buildq.runner.hkey import hkey
-from buildq.runner.job_port import job_port
 from buildq.runner.load_config import load_config
 from buildq.runner.median import median
 from buildq.runner.record_mtime import record_mtime

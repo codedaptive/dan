@@ -55,7 +55,6 @@ from buildq.runner.constants import (
 from buildq.runner.guard import Guard
 from buildq.runner.history import History
 from buildq.runner.hkey import hkey
-from buildq.runner.job_port import _PORTS, job_port
 from buildq.runner.kill_tree import kill_tree
 from buildq.runner.load_config import load_config
 from buildq.runner.main import main
