@@ -1,21 +1,6 @@
-import importlib.util
-import sys
-from pathlib import Path
-
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("codeteam_shell_kind", ROOT / "share" / "codeteam_shell_kind.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-sys.path.insert(0, str(ROOT / "share"))
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
-    sys.path.pop(0)
+import codeteam_shell_kind as module
 
 
 @pytest.mark.parametrize("text, expected", [

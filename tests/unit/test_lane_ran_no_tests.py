@@ -1,21 +1,8 @@
 """Whole-output no-tests classification."""
-import importlib.util
-import sys
-from pathlib import Path
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-spec = importlib.util.spec_from_file_location("lane_ran_no_tests", ROOT / "share" / "lane_ran_no_tests.py")
-module = importlib.util.module_from_spec(spec)
-previous = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = previous
+import lane_ran_no_tests as module
 
 ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; finished in 0.00s"
 

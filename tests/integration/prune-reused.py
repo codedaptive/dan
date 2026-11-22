@@ -1,150 +1,95 @@
 #!/usr/bin/env python3
-"""Integration tests (with the real stale_copies and newest_write) for pruning idle reused landing trees."""
+"""Pruning interface with real stale-copy selection, newest-write detection and filesystem effects."""
 
-import contextlib
-import io
 import os
-from pathlib import Path
 import subprocess
 import sys
-import tempfile
-import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_prune_reused import prune_reused_trees
+import pytest
 
 
-class PruneReusedTests(unittest.TestCase):
-    NOW = 1704067200
-    OLD = NOW - 200000
-    NEWER = NOW - 100000
-    RECENT = NOW - 3600
-    A = "0123456789abcdef"
-    B = "fedcba9876543210"
+def test_removes_old_copies_from_both_output_roots_and_counts_bytes(pruning):
+    old_target, new_target = pruning.copies("target")
+    old_cargo, new_cargo = pruning.copies("cargo-target")
+    assert pruning.prune() == [f"pruned {pruning.tree}: 4 files in 2 old copies, 0 incremental folders, 10 bytes freed"]
+    assert all(not os.path.lexists(path) for path in old_target + old_cargo)
+    assert all(path.exists() for path in new_target + new_cargo)
+    pruning.popen.assert_not_called()
 
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
-        self.root = self.base / "team space"
-        self.tree = self.root / "land" / "itest"
-        self.tree.mkdir(parents=True)
-        self.manifest = self.base / "demo.toml"
-        self.manifest.write_text(f'worktree_root = "{self.root}"\n[land]\nenabled = true\n')
-        self.queue = self.base / "queue"
-        self.queue.mkdir()
-        self.queued = Mock(return_value=set())
-        self.runs = Mock(return_value=None)
-        self.clones = Mock(return_value={"itest": self.tree})
-        self.held = Mock(return_value=set())
-        self.popen = Mock()
 
-    def prune(self, manifests=None, dry_run=False):
-        with contextlib.redirect_stdout(io.StringIO()):
-            return prune_reused_trees([self.manifest] if manifests is None else manifests, self.queue,
-                                      self.queued, self.runs, self.clones, self.held,
-                                      now=self.NOW, dry_run=dry_run, popen=self.popen)
+def test_old_incremental_folder_is_trashed_but_recent_descendant_keeps_other(pruning):
+    incremental = pruning.tree / "target" / "debug" / "incremental"
+    old, recent = incremental / "old", incremental / "recent"
+    for folder in (old, recent):
+        (folder / "nested").mkdir(parents=True)
+        (folder / "nested" / "object").write_bytes(b"1234")
+        for path in (folder / "nested" / "object", folder / "nested", folder):
+            os.utime(path, (pruning.OLD, pruning.OLD))
+    os.utime(recent / "nested" / "object", (pruning.RECENT, pruning.RECENT))
+    assert pruning.prune() == [f"pruned {pruning.tree}: 0 files in 0 old copies, 1 incremental folders, 4 bytes freed"]
+    assert not os.path.lexists(old)
+    assert recent.exists()
+    pruning.popen.assert_called_once_with(
+        ["sh", "-c", f"rm -rf '{pruning.root}/.trash'/*"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
-    def copies(self, output):
-        deps = self.tree / output / "debug" / "deps"
-        deps.mkdir(parents=True)
-        old = [deps / f"libfoo-{self.A}.rlib", deps / f"foo-{self.A}.d"]
-        new = [deps / f"libfoo-{self.B}.rlib", deps / f"foo-{self.B}.d"]
-        for paths, mtime in ((old, self.OLD), (new, self.NEWER)):
-            for path, data in zip(paths, (b"abc", b"de")):
-                path.write_bytes(data)
-                os.utime(path, (self.OLD, mtime))
-        return old, new
 
-    def test_removes_old_copies_from_both_output_roots_and_counts_bytes(self):
-        old_target, new_target = self.copies("target")
-        old_cargo, new_cargo = self.copies("cargo-target")
-        self.assertEqual(self.prune(), [f"pruned {self.tree}: 4 files in 2 old copies, "
-                                        "0 incremental folders, 10 bytes freed"])
-        for path in old_target + old_cargo:
-            self.assertFalse(os.path.lexists(path))
-        for path in new_target + new_cargo:
-            self.assertTrue(path.exists())
-        self.popen.assert_not_called()
+@pytest.mark.parametrize("protection", ["queued", "manifest-held", "wildcard-held", "other-queue-missing"])
+def test_protected_clone_is_untouched(pruning, protection):
+    old, new = pruning.copies("target")
+    if protection == "queued":
+        pruning.queued.return_value = {os.path.realpath(pruning.tree)}
+    elif protection == "manifest-held":
+        pruning.held.return_value = {(os.path.realpath(pruning.manifest), "itest")}
+    elif protection == "wildcard-held":
+        pruning.held.return_value = {("*", "itest")}
+    else:
+        checkout = pruning.base / "other"
+        pruning.runs.return_value = (checkout, checkout / "teams" / "demo.toml")
+    assert pruning.prune() == []
+    assert all(path.exists() for path in old + new)
+    pruning.popen.assert_not_called()
 
-    def test_old_incremental_folder_is_trashed_but_recent_descendant_keeps_other(self):
-        incremental = self.tree / "target" / "debug" / "incremental"
-        old = incremental / "old"
-        recent = incremental / "recent"
-        for folder in (old, recent):
-            (folder / "nested").mkdir(parents=True)
-            (folder / "nested" / "object").write_bytes(b"1234")
-            for path in (folder / "nested" / "object", folder / "nested", folder):
-                os.utime(path, (self.OLD, self.OLD))
-        os.utime(recent / "nested" / "object", (self.RECENT, self.RECENT))
-        self.assertEqual(self.prune(), [f"pruned {self.tree}: 0 files in 0 old copies, "
-                                        "1 incremental folders, 4 bytes freed"])
-        self.assertFalse(os.path.lexists(old))
-        self.assertTrue(recent.exists())
-        self.popen.assert_called_once_with(["sh", "-c", f"rm -rf '{self.root}/.trash'/*"],
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                           start_new_session=True)
 
-    def test_queued_clone_is_untouched(self):
-        old, new = self.copies("target")
-        self.queued.return_value = {os.path.realpath(self.tree)}
-        self.assertEqual(self.prune(), [])
-        self.assertTrue(all(path.exists() for path in old + new))
-        self.popen.assert_not_called()
+def test_missing_queue_returns_without_reading_manifests(pruning):
+    old, _ = pruning.copies("target")
+    pruning.queue = pruning.base / "missing-queue"
+    manifest = Mock(spec=Path)
+    assert pruning.prune([manifest]) == []
+    manifest.read_text.assert_not_called()
+    pruning.queued.assert_not_called()
+    pruning.runs.assert_not_called()
+    pruning.clones.assert_not_called()
+    assert all(path.exists() for path in old)
+    pruning.popen.assert_not_called()
 
-    def test_manifest_held_clone_is_untouched(self):
-        old, new = self.copies("target")
-        self.held.return_value = {(os.path.realpath(self.manifest), "itest")}
-        self.assertEqual(self.prune(), [])
-        self.assertTrue(all(path.exists() for path in old + new))
-        self.popen.assert_not_called()
 
-    def test_wildcard_held_clone_is_untouched(self):
-        old, new = self.copies("target")
-        self.held.return_value = {("*", "itest")}
-        self.assertEqual(self.prune(), [])
-        self.assertTrue(all(path.exists() for path in old + new))
-        self.popen.assert_not_called()
+def test_no_manifests_returns_empty(pruning):
+    assert pruning.prune([]) == []
+    pruning.clones.assert_not_called()
+    pruning.popen.assert_not_called()
 
-    def test_missing_queue_returns_without_reading_manifests(self):
-        old, _ = self.copies("target")
-        self.queue = self.base / "missing-queue"
-        manifest = Mock(spec=Path)
-        self.assertEqual(self.prune([manifest]), [])
-        manifest.read_text.assert_not_called()
-        self.queued.assert_not_called()
-        self.runs.assert_not_called()
-        self.clones.assert_not_called()
-        self.assertTrue(all(path.exists() for path in old))
-        self.popen.assert_not_called()
 
-    def test_no_manifests_returns_empty(self):
-        self.assertEqual(self.prune([]), [])
-        self.clones.assert_not_called()
-        self.popen.assert_not_called()
+def test_unreadable_manifest_is_skipped(pruning):
+    assert pruning.prune([pruning.base / "missing.toml"]) == []
+    pruning.clones.assert_not_called()
+    pruning.popen.assert_not_called()
 
-    def test_unreadable_manifest_is_skipped(self):
-        self.assertEqual(self.prune([self.base / "missing.toml"]), [])
-        self.clones.assert_not_called()
-        self.popen.assert_not_called()
 
-    def test_missing_other_checkout_queue_skips_the_team(self):
-        old, new = self.copies("target")
-        checkout = self.base / "other"
-        self.runs.return_value = (checkout, checkout / "teams" / "demo.toml")
-        self.assertEqual(self.prune(), [])
-        self.assertTrue(all(path.exists() for path in old + new))
-        self.popen.assert_not_called()
-
-    def test_dry_run_reports_counts_and_bytes_without_removing_or_spawning(self):
-        old, new = self.copies("target")
-        self.assertEqual(self.prune(dry_run=True), [f"would prune {self.tree}: 2 files in 1 old copies, "
-                                                    "0 incremental folders, 5 bytes"])
-        self.assertTrue(all(path.exists() for path in old + new))
-        self.assertFalse((self.root / ".trash").exists())
-        self.popen.assert_not_called()
+def test_dry_run_reports_counts_and_bytes_without_removing_or_spawning(pruning):
+    old, new = pruning.copies("target")
+    assert pruning.prune(dry_run=True) == [
+        f"would prune {pruning.tree}: 2 files in 1 old copies, 0 incremental folders, 5 bytes"
+    ]
+    assert all(path.exists() for path in old + new)
+    assert not (pruning.root / ".trash").exists()
+    pruning.popen.assert_not_called()
 
 
 if __name__ == "__main__":
-    unittest.main()
+    raise SystemExit(pytest.main([__file__, "-q", *sys.argv[1:]]))

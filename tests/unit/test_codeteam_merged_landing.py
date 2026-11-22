@@ -1,11 +1,8 @@
 """The ancestry predicate used to exclude landings already in a work order's tree."""
 import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_merged_landing import merged_landing
 
 

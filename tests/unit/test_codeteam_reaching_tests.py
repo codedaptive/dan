@@ -1,11 +1,8 @@
 """D562: unnamed changed test files do not force the whole integration folder."""
 import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_reaching_tests import reaching_tests
 
 

@@ -1,10 +1,8 @@
 """lane_entry_refused: set aside a non-current entry, wait on a review that is not land, else the hold's answer."""
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 
-from lane_entry_refused import lane_entry_refused  # noqa: E402
+from lane_entry_refused import lane_entry_refused
 
 P = Path("/q/20261120-000000-w.json")
 
