@@ -110,7 +110,7 @@ def _check_tool(cmd, words, cwd, envs):
         if cmd == "mv":
             for a in pa[:-1]:
                 check_write(a, cwd, "mv from")
-    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
+    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch", "sudoedit"):
         for a in path_args(args):
             check_write(a, cwd, cmd)
     elif cmd == "git":

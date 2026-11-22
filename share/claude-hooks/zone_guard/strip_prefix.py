@@ -7,11 +7,13 @@ _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate"
 
 # sudo's options that take a value (man sudo; -r and -t are Linux's) and doas's (its OpenBSD manual: doas is not
 # installed on this machine). Every other short option takes none; so does every other long one, --preserve-env=list
-# carrying its value after the `=`.
+# carrying its value after the `=`. sudoedit takes sudo's options; it, sudo -e and --edit make the words after them
+# files to edit.
+_SU = {"sudo": "sudo", "sudoedit": "sudo", "doas": "doas"}
 _TAKES_VALUE = {"sudo": "CDghpRUTurt", "doas": "uaC"}
 _SUDO_LONG = {"--close-from": "C", "--chdir": "D", "--group": "g", "--host": "h", "--prompt": "p", "--chroot": "R",
               "--other-user": "U", "--command-timeout": "T", "--user": "u", "--role": "r", "--type": "t",
-              "--shell": "s", "--login": "i"}
+              "--shell": "s", "--login": "i", "--edit": "e"}
 _SHELL = {"sudo": "si", "doas": "s"}
 
 
@@ -56,9 +58,11 @@ def _env_option(opt, words, i, envs):
 
 
 def _skip_su_options(base, words, i, envs):
-    """Skips sudo's or doas's options from words[i], `--` included; returns the index of the command and whether
-    -s/-i hands it to a shell. A value is taken attached (-ubob, --user=bob, -Eubob) or as the next word."""
-    shell, takes, start = False, _TAKES_VALUE[base], envs.get(" cwd", "")
+    """Skips sudo's, sudoedit's or doas's options from words[i], `--` included; returns the index of the command,
+    whether -s/-i hands it to a shell and whether the words after are files to edit (sudoedit, sudo -e/--edit). A
+    value is taken attached (-ubob, --user=bob, -Eubob) or as the next word."""
+    su = _SU[base]
+    shell, edit, takes, start = False, base == "sudoedit", _TAKES_VALUE[su], envs.get(" cwd", "")
     while i < len(words) and words[i].startswith("-"):
         opt = words[i]
         i += 1
@@ -66,21 +70,23 @@ def _skip_su_options(base, words, i, envs):
             break
         if opt.startswith("--"):
             name, eq, val = opt.partition("=")
-            flags, letter, val = "", _SUDO_LONG.get(name, "-") if base == "sudo" else "-", val if eq else None
+            flags, letter, val = "", _SUDO_LONG.get(name, "-") if su == "sudo" else "-", val if eq else None
         else:       # a cluster: letters up to the first that takes a value, whose value is the rest or the next word
             k = next((k for k, c in enumerate(opt[1:], 1) if c in takes), len(opt))
             flags, letter, val = opt[1:k], opt[k:k + 1] or "-", opt[k + 1:] or None
         if letter in takes and val is None and i < len(words):
             val = words[i]
             i += 1
-        shell = shell or any(c in _SHELL[base] for c in flags + letter)
-        if base == "sudo":
+        shell = shell or any(c in _SHELL[su] for c in flags + letter)
+        if su == "sudo":
+            edit = edit or "e" in flags + letter
             start = _sudo_cwd(flags + letter, letter, val, envs, start)
-    return i, shell
+    return i, shell, edit
 
 
 def strip_prefix(words):
-    """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...)."""
+    """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...). sudo -e and
+    sudoedit return their files after the word "sudoedit", which the guard judges as writes."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
@@ -92,8 +98,10 @@ def strip_prefix(words):
         base = os.path.basename(w)
         if base == "command" and i + 1 < len(words) and words[i + 1] in ("-v", "-V"):
             return envs, []
-        if base in _TAKES_VALUE:
-            i, shell = _skip_su_options(base, words, i + 1, envs)
+        if base in _SU:
+            i, shell, edit = _skip_su_options(base, words, i + 1, envs)
+            if edit:
+                return envs, ["sudoedit", *words[i:]]
             if shell:
                 # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under
                 # " split" as env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The
