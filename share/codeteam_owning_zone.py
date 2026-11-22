@@ -1,6 +1,6 @@
 """The zone that owns a path (D491, creator #4379 Q-stage2-reach2).
 
-A changed test file reaches only its owner, and in mode (a) a changed file's owner runs its ZIT group. The owner is
+A changed test file reaches only its owner, and in mode (a) sole_owner's answer runs its ZIT group. The owner is
 the zone with the most specific owned entry that holds the path: a lane owning `tests/unit/land-*.py` owns that file
 over a lane owning `tests` or the whole repo. The caller passes its own matcher, which matches globs (codeteam-land's
 in_scope); a prefix-only match misses glob owners.

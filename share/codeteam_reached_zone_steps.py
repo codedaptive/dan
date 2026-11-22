@@ -1,7 +1,7 @@
 """Whether a reached zone runs its ZIT group or its RITs at Stage 2 and the recheck (D491, creator #4379).
 
 Bob's ruling: without a team RIT selector (mode (b)) every reached zone runs its integration group, narrowed to the
-roots the change reaches. With one (mode (a)) the zones that hold a changed file run their ZIT group and every other
+roots the change reaches. With one (mode (a)) each changed file's sole owner runs its ZIT group and every other
 reached zone (a direct caller, a contract consumer) runs only its RITs. The step builders stay in codeteam-land.
 """
 from collections.abc import Callable
