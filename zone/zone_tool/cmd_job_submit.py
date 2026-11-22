@@ -32,9 +32,9 @@ def cmd_job_submit(args):
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
     not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here
     (run_fallback), once no live job holds its worktree and port: with --wait it waits for that job up to the
-    same limit, without --wait the ticket is printed and the job stays queued.
+    same limit, without --wait a QUEUED line and the ticket are printed and the job stays queued.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
-    Inside a running job (CODETEAM_BUILDQ_TICKET) the test just runs here. Otherwise a jj request folder is
+    Inside a running job (CODETEAM_BUILDQ_TICKET, also set by a fallback run here) the test just runs here. Otherwise a jj request folder is
     widened first (jj_widen_request), so the record and the run see the widened tree.
     --timeout S and --timeout=S pass through unchanged and have no effect since v5.2."""
     o = parse_submit(args)

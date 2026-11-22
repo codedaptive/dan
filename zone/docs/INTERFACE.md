@@ -836,8 +836,9 @@ What each client does with a hung or missing runner:
 - `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued. While a live running job
   holds the worktree and port, it does not run the test: it prints `WAITING: the runner is not responding and a job is
   running in this worktree; waiting for it before running here` once and retries every tick, up to `--wait` (0: no limit;
-  at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints the ticket and
-  the job stays queued.
+  at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints `QUEUED: the runner is not
+  responding and a job is running in this worktree; the job stays queued for the runner` once, then the ticket, and the job
+  stays queued.
 - `zone-tool job wait`: never runs the test; it starts a runner that is gone, and on a stale beat prints
   `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 
@@ -884,7 +885,7 @@ decision is seen at the next (one tick later).
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
   with its ticket. `--wait S` then waits like `job wait`: exit 0 when the test passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
-  Inside a running job (`CODETEAM_BUILDQ_TICKET` set) it runs `zone-tool test` in-process, with no job file. Otherwise
+  Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a fallback run here, which sets it to its ticket for the run) it runs `zone-tool test` in-process, with no job file. Otherwise
   a jj request folder is first widened (`jj_widen_request`, below). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
