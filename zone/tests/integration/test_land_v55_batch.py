@@ -1,6 +1,7 @@
 """Batch landing and failure isolation through the real jj repository."""
 
 import importlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,11 @@ pytestmark = pytest.mark.skipif(
 
 ROOT = Path(__file__).resolve().parents[3]
 LANE_TESTS = {"app": "echo app", "web": "echo web", "api": "echo api", "lib": "echo lib"}
-_real = setup.load_entry("batch_real_jj_helpers", ROOT / "zone/tests/validation/test_codeteam_jj_real.py", run=None)
+_spec = importlib.util.spec_from_file_location(
+    "batch_real_jj_helpers", ROOT / "zone/tests/validation/test_codeteam_jj_real.py",
+)
+_real = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_real)
 
 
 def invoke(cl, manifest, *args):

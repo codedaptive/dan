@@ -13,7 +13,6 @@ from types import SimpleNamespace
 
 import pytest
 
-setup = importlib.import_module("land-v55-setup")
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -21,7 +20,9 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REAL = Path(__file__).resolve().parents[3] / "zone" / "tests" / "validation" / "test_codeteam_jj_real.py"
-_real = setup.load_entry("codeteam_jj_real_helpers", _REAL, run=None)
+_SPEC = importlib.util.spec_from_file_location("codeteam_jj_real_helpers", _REAL)
+_real = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_real)
 jj_folders = _real.jj_folders
 _record = _real._record
 sandbox = _real.sandbox

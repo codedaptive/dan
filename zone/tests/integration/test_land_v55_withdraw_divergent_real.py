@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import pytest
 
-setup = importlib.import_module("land-v55-setup")
 
 pytestmark = [
     pytest.mark.skipif(
@@ -17,8 +16,12 @@ pytestmark = [
     pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed"),
 ]
 
-_helpers = setup.load_entry("codeteam_jj_rework_divergent_helpers",
-                            Path(__file__).with_name("test_codeteam_jj_rework_divergent_real.py"), run=None)
+_spec = importlib.util.spec_from_file_location(
+    "codeteam_jj_rework_divergent_helpers",
+    Path(__file__).with_name("test_codeteam_jj_rework_divergent_real.py"),
+)
+_helpers = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_helpers)
 sandbox = _helpers.sandbox
 squash_state = _helpers.squash_state
 jj = _helpers.jj
