@@ -10,7 +10,8 @@ from zone_guard.package_words import package_words
 from zone_guard.resolve import resolve
 
 # The flags that move where a manager starts looking for its project (npm --prefix, pnpm --dir and -C, yarn and bun
-# --cwd). npm_config_prefix (any case) in the command's own environment does the same; a flag on the line wins over it.
+# --cwd). npm_config_prefix (any case) in the command's own environment does not: npm takes the local root from
+# --prefix only and still walks up from the working folder, so the root found from that prefix is judged as well.
 _START_FLAGS = ("--dir", "-C", "--prefix", "--cwd")
 # The flags that pick workspaces (npm --workspace and -w, pnpm --filter and -F); a target written as a path names a
 # folder, which must be inside the walls. A package name is left to the workspace walk above the project root.
@@ -33,11 +34,10 @@ def _value_of(value, cwd):
     return None if not cwd or "$" in value or "`" in value else resolve(value, cwd)
 
 
-def _start(values, env, cwd):
-    """The folder the manager starts from; None when it cannot be known."""
+def _start(values, cwd):
+    """The folder the manager starts from: the working folder, or the last start flag's value; None when it cannot be
+    known."""
     start = os.path.realpath(cwd) if cwd else None
-    if "npm_config_prefix" in env:
-        start = _value_of(env["npm_config_prefix"], cwd)
     for flag, value in values:
         if flag in _START_FLAGS:
             start = _value_of(value, cwd)
@@ -105,28 +105,9 @@ def _project_root(start):
     return None
 
 
-def check_package_manager(words, cwd, envs):
-    """Refuses a package manager that is a global install; whose project root is not found, cannot be known, or is
-    outside the session's walls (inside_walls); that picks a workspace folder outside them, or a project whose
-    folders above hold a workspace file outside them (outside_workspace_file): an install there would reach outside
-    them. `corepack enable` is refused unless its --install-directory is inside them. envs is the VAR=value
-    environment the command gets on its line: its own prefix (strip_prefix) over that of a segment that runs it
-    (bash -c, eval, env -C, env -S); its npm_config_prefix, npm_config_global and npm_config_location count."""
-    manager = os.path.basename(words[0])
-    sub, values, flags, early = package_words(words)
-    env = {k.lower(): v for k, v in envs.items() if not k.startswith(" ")}
-    special = next((word for managers, word in _SAFE_SIDE if manager in managers and word in early), None)
-    named = special or next((w for w in early if _SUBCOMMAND_WORD.fullmatch(w)), sub)
-    what = " ".join(filter(None, (manager, named)))
-    start = _start(values, env, cwd)
-    if start is None:
-        deny(PKG_ROUTE + f"`{what}`: the folder it would run in is unknown (no working folder, or `$`/backtick "
-             f"in its folder flag or npm_config_prefix); {_ALLOWED_FORM}")
-    if special == "global" or _is_global(flags, values, env):
-        deny(PKG_ROUTE + f"`{what}` is a global install, outside any project; {_ALLOWED_FORM}")
-    if special == "enable":
-        _check_install_directory(what, values, cwd)
-    _check_targets(what, values, start)
+def _check_root(what, start):
+    """Refuses when walking up from start finds no project root, or one outside the walls or below a workspace file
+    outside them."""
     root = _project_root(start)
     if root is None:
         deny(PKG_ROUTE + f"`{what}` finds no project root (no package.json or pnpm-workspace.yaml walking up from "
@@ -138,3 +119,32 @@ def check_package_manager(words, cwd, envs):
     if workspace:
         deny(PKG_ROUTE + f"`{what}` runs in the project `{root}`, and the workspace file `{workspace}` above it is "
              f"{_OUTSIDE}; {_ALLOWED_FORM}")
+
+
+def check_package_manager(words, cwd, envs):
+    """Refuses a package manager that is a global install; whose project root is not found, cannot be known, or is
+    outside the session's walls (inside_walls); that picks a workspace folder outside them, or a project whose
+    folders above hold a workspace file outside them (outside_workspace_file): an install there would reach outside
+    them. `corepack enable` is refused unless its --install-directory is inside them. envs is the VAR=value
+    environment the command gets on its line: its own prefix (strip_prefix) over that of a segment that runs it
+    (bash -c, eval, env -C, env -S); its npm_config_global and npm_config_location count, and the project root found
+    from its npm_config_prefix is judged beside the one found from the start folder: either refusing refuses."""
+    manager = os.path.basename(words[0])
+    sub, values, flags, early = package_words(words)
+    env = {k.lower(): v for k, v in envs.items() if not k.startswith(" ")}
+    special = next((word for managers, word in _SAFE_SIDE if manager in managers and word in early), None)
+    named = special or next((w for w in early if _SUBCOMMAND_WORD.fullmatch(w)), sub)
+    what = " ".join(filter(None, (manager, named)))
+    starts = [_start(values, cwd)]
+    if "npm_config_prefix" in env:
+        starts.append(_value_of(env["npm_config_prefix"], cwd))
+    if None in starts:
+        deny(PKG_ROUTE + f"`{what}`: the folder it would run in is unknown (no working folder, or `$`/backtick "
+             f"in its folder flag or npm_config_prefix); {_ALLOWED_FORM}")
+    if special == "global" or _is_global(flags, values, env):
+        deny(PKG_ROUTE + f"`{what}` is a global install, outside any project; {_ALLOWED_FORM}")
+    if special == "enable":
+        _check_install_directory(what, values, cwd)
+    _check_targets(what, values, starts[0])
+    for start in starts:
+        _check_root(what, start)
