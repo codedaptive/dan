@@ -14,15 +14,28 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+LANES = {
+    "data": ["test_data_a"], "training": ["test_train_b"],
+    "testing": ["test_test_c"], "Model-Finder": ["test_finder_d"],
+}
+
+
 @pytest.mark.parametrize(
-    ("affected", "expected"),
+    ("paths", "lanes", "affected", "expected"),
     [
-        pytest.param(["tests/test_train_b.py"], {"tests training (its lane's test)"}, id="training"),
-        pytest.param(["tests/test_data_a.py", "tests/test_finder_d.py"],
+        pytest.param(["source.py"], LANES, ["tests/test_train_b.py"],
+                     {"tests training (its lane's test)"}, id="training"),
+        pytest.param(["source.py"], LANES, ["tests/test_data_a.py", "tests/test_finder_d.py"],
                      {"tests data (its lane's test)", "tests Model-Finder (its lane's test)"}, id="two-lanes"),
+        pytest.param(["roles/x.md"], LANES, ["tests/test_train_b.py"],
+                     {"tests data (its lane's test)", "tests training (its lane's test)",
+                      "tests testing (its lane's test)", "tests Model-Finder (its lane's test)"}, id="code-read-doc"),
+        pytest.param(["source.py"], {**LANES, "testing": ["test_test_c", "test_train_b"]},
+                     ["tests/test_train_b.py"],
+                     {"tests training (its lane's test)", "tests testing (its lane's test)"}, id="map-tie"),
     ],
 )
-def test_g7_selects_lanes_owning_affected_tests(tmp_path, affected, expected):
+def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected, expected):
     repo = tmp_path / "repo"
     repo.mkdir()
     for name in ("data_a", "train_b", "test_c", "finder_d"):
@@ -32,10 +45,9 @@ def test_g7_selects_lanes_owning_affected_tests(tmp_path, affected, expected):
     (repo / "source.py").write_text("value = 1\n")
     (repo / "finders").mkdir()
     (repo / "finders" / "model.py").write_text("value = 1\n")
-    (repo / "tests" / "lanes.json").write_text(json.dumps({"lanes": {
-        "data": ["test_data_a"], "training": ["test_train_b"],
-        "testing": ["test_test_c"], "Model-Finder": ["test_finder_d"],
-    }}))
+    (repo / "roles").mkdir()
+    (repo / "roles" / "x.md").write_text("role\n")
+    (repo / "tests" / "lanes.json").write_text(json.dumps({"lanes": lanes}))
     env = setup.isolated_env(tmp_path / "home")
     (tmp_path / "home").mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
@@ -76,5 +88,5 @@ test = 'echo LANE Model-Finder'
     with patch.dict(os.environ, env, clear=True):
         cl = setup.load_entry("cl_g7_test_owners", run=None, env=env, clear=True, register=True)
         team = cl.Team(manifest, create=True)
-        steps = cl.g7_commands(team, repo, "HEAD", ["source.py"])
+        steps = cl.g7_commands(team, repo, "HEAD", paths)
     assert {step["step"] for step in steps if step["step"].endswith("(its lane's test)")} == expected
