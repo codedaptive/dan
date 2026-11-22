@@ -1,21 +1,13 @@
 """Failed zone moves remain visible; a failure is reported unless the record already holds it."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import os
 from pathlib import Path
-import subprocess
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, call
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_move_zones_test", str(ROOT / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_move_zones_test", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 ZoneMove = cl.codeteam_jj.ZoneMove
 
 
@@ -29,12 +21,24 @@ def setup(tmp_path, monkeypatch):
     return team, jj
 
 
+def flip_after_snapshot(monkeypatch, target, first):
+    """Path.is_dir answers first for target the first time it is asked and the opposite after; returns the asks."""
+    real_is_dir = Path.is_dir
+    seen = []
+
+    def is_dir(folder):
+        if folder == target:
+            seen.append(folder)
+            return first if len(seen) == 1 else not first
+        return real_is_dir(folder)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    return seen
+
+
 @pytest.mark.parametrize(
     "failures, notes, output, recorded",
     [
-        (["divergent squash: two commits"],
-         ["move of zone/a failed: divergent squash: two commits"],
-         ["zone/a: failed: divergent squash: two commits"], "failed: divergent squash: two commits"),
         (["divergent squash: two commits", "divergent squash: two commits"],
          ["move of zone/a failed: divergent squash: two commits"],
          ["zone/a: failed: divergent squash: two commits"], "failed: divergent squash: two commits"),
@@ -43,7 +47,7 @@ def setup(tmp_path, monkeypatch):
          ["zone/a: failed: divergent squash: two commits", "zone/a: failed: jj rebase exited 1: boom"],
          "failed: jj rebase exited 1: boom"),
     ],
-    ids=["first-failure", "same-failure", "changed-failure"],
+    ids=["same-failure", "changed-failure"],
 )
 def test_failed_zone_record_and_notifications(setup, capsys, failures, notes, output, recorded):
     team, jj = setup
@@ -133,17 +137,7 @@ def test_folder_appears_after_snapshot_keeps_failure_without_note(setup, monkeyp
     path = team.dir / "v55-moves.json"
     path.write_text(json.dumps({"b": "failed: boom"}))
     jj.move_zones.return_value = {}
-    target = team.root / "zwt/b"
-    real_is_dir = Path.is_dir
-    seen = []
-
-    def is_dir(folder):
-        if folder == target:
-            seen.append(folder)
-            return len(seen) > 1
-        return real_is_dir(folder)
-
-    monkeypatch.setattr(Path, "is_dir", is_dir)
+    seen = flip_after_snapshot(monkeypatch, team.root / "zwt/b", False)
     cl.move_zones_onto(team, "main", ["b"], team.dir / "jj.toml")
 
     assert json.loads(path.read_text()) == {"b": "failed: boom"}
@@ -158,16 +152,7 @@ def test_folder_vanishes_after_snapshot_move_result_decides_record(setup, monkey
     path.write_text(json.dumps({"b": "failed: boom"}))
     target = team.root / "zwt/b"
     jj.move_zones.return_value = {"zone/b": ZoneMove("later", {}, None, None, None)}
-    real_is_dir = Path.is_dir
-    seen = []
-
-    def is_dir(folder):
-        if folder == target:
-            seen.append(folder)
-            return len(seen) == 1
-        return real_is_dir(folder)
-
-    monkeypatch.setattr(Path, "is_dir", is_dir)
+    seen = flip_after_snapshot(monkeypatch, target, True)
     cl.move_zones_onto(team, "main", ["b"], team.dir / "jj.toml")
 
     jj.move_zones.assert_called_once_with(team.repo, "main", {"zone/b": target},

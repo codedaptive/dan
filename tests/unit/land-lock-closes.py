@@ -3,19 +3,16 @@
 D500: __exit__ only unlocked, so every `with Lock(team):` left an open file, one per pass of queue-run's loop). A unit
 test (rule 11): the team is a fake whose folder is a temp folder; flock is real on that one file."""
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-HOME = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader("cl", loader)
-cl = importlib.util.module_from_spec(spec)
-loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl", run=None)
 
 
 def free(path: Path) -> bool:

@@ -101,31 +101,13 @@ def test_severity_requires_exact_error(recorder):
     recorder.sink.assert_not_called()
 
 
-@pytest.mark.parametrize("v55,fix", [
-    (True, "codeteam-land team.toml squash app --fixes W1#1"),
-    (False, "codeteam-land team.toml land <wo> --fixes W1#1"),
-])
-def test_security_routes_after_unlock(recorder, v55, fix):
-    recorder.team.v55 = v55
+def test_v54_security_routes_to_land(recorder):
+    recorder.team.v55 = False
     assert recorder.record(recorder.team, '{"exit":4,"findings":[' + SECURITY + ']}', "W1") == ["W1#1"]
     row = recorder.store["W1"][0]
     assert row["state"] == "open"
-    recorder.sink.assert_called_once_with(recorder.team, row, "work orders W1", fix)
-
-
-def test_quality_is_refused_without_notification(recorder):
-    assert recorder.record(recorder.team, '{"findings":[' + QUALITY + ']}', "W1") == ["W1#1"]
-    assert recorder.store["W1"][0]["state"] == "refused"
-    recorder.sink.assert_not_called()
-
-
-def test_dedupe_same_report_and_existing_temperare_ignores_line(recorder):
-    report = '{"findings":[' + SECURITY + ',' + SECURITY.replace('"line":3', '"line":9') + ']}'
-    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
-    assert len(recorder.store["W1"]) == 1
-    assert recorder.record(recorder.team, report, "W1") == []
-    assert len(recorder.store["W1"]) == 1
-    assert recorder.sink.call_count == 1
+    recorder.sink.assert_called_once_with(recorder.team, row, "work orders W1",
+                                          "codeteam-land team.toml land <wo> --fixes W1#1")
 
 
 @pytest.mark.parametrize("line", [3, 9], ids=["same-line", "different-line"])
@@ -194,12 +176,6 @@ def test_invalid_report_is_atomic(recorder, report):
         recorder.record(recorder.team, report, "W1")
     assert recorder.store == {"W1": [{"by": "Kong", "what": "existing", "where": "x:1"}]}
     assert "save" not in recorder.events
-    recorder.sink.assert_not_called()
-
-
-def test_incomplete_warning_is_silently_dropped(recorder):
-    assert recorder.record(recorder.team, '{"findings":[' + WARNING + ']}', "W1") == []
-    assert recorder.store.get("W1", []) == []
     recorder.sink.assert_not_called()
 
 

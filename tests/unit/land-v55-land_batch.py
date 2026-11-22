@@ -1,19 +1,13 @@
 """G6 batch landing persists progress and skips refused members."""
 import copy
-import importlib.machinery
-import importlib.util
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, call
 
+import importlib
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_land_batch", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_land_batch", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture

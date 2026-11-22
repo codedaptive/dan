@@ -859,3 +859,79 @@ Moot:
 | agent-a7e16a8e57ebda27b | 8 | 4 | 4 | 4 | 6 | 3 | 80 | 0 |
 | agent-aee246dbef94ef2dc | 3 | 7 | 7 | 7 | 6 | 7 | 617 | 76 |
 | mgr-spec-dashboard-parts+set | 34 | 5 | 5 | 5 | 6 | 5 | 269 | 125 |
+
+## Agent view walk-back keys, live (2026-11-22)
+
+Work order live-check-view-keys (loop). The model checked is deliver-behind-agent-view (wo agent-ae5b1918c6c17a158,
+tip f5d1a708): `screen/view_key.py` picks the key, `scheduler/runtime_leave_view.py` sends one key a tick, and
+`scheduler/runtime_screen_hold.py` sends `esc` when the keyboard is in the agent list, no view is shown and its caller
+passes `esc_ok`. Its docstring and comment say what each key does is modelled, not checked live.
+
+Setup: a throwaway herdr server, session `bilby-lvk`, started with every CODETEAM_*, CLAUDE* and HERDR_* variable
+unset, so it shared nothing with the live `codeteam` session; one workspace in the scratch folder /tmp/bilby-lvk/proj.
+Claude Code 2.1.328 (`claude --model haiku`, vim mode on, as Bob's sessions run) was started in its one pane with
+`herdr agent start`. Main was told to start one background subagent (general-purpose, `sleep 900`) and end its turn.
+herdr then showed main `idle`, and the agent list below the input box showed `⏺ main` and `◯ general-purpose  waiting
+on 1 shell`. Keys went in with `herdr agent send-keys <agent> <key>` (what `Herdr.agent_send_keys` runs). Each screen
+was read the way the loop reads it (`agent read --source visible --lines 40 --format ansi`, `Herdr.agent_screen`),
+and each capture was given to the readers in the worktree under review: `agent_view`, `task_list_focused`, `draft`
+and `view_key`. The captures are in /tmp/bilby-lvk/caps.
+
+Start state: the pane shows the subagent's view, and the keyboard is in its empty input box. Reached by
+down, down, down, enter, esc from main's view.
+
+```
+❯ Message @general-purpose…                       (faint placeholder)
+  -- INSERT -- ⏵⏵ auto mode on · 1 shell · ← 23 agents
+  ◯ main
+  ⏺ general-purpose  waiting on 1 shell · …
+```
+Readers: view `general-purpose`, list focused no, draft `''`, view_key `down`.
+
+Walk 1, the empty box with a footer pill showing (`1 shell`):
+
+| Key (from view_key) | Screen after | Box text | Readers after |
+|---|---|---|---|
+| `down` | `1 shell` in the footer shown in inverse video (selected); the `← 23 agents` hint gone; list rows unchanged, no `❯` row | unchanged (placeholder) | view `general-purpose`, list no, draft `''`, view_key `down` |
+| `down` | `❯ ◯ main` selected; footer `↑/↓ to select · enter to view` | unchanged | view `general-purpose`, list yes, draft `''`, view_key `enter` |
+| `enter` | main's conversation back (`❯ ` empty box, `⏺ main`); the list keeps the keyboard: `❯ ⏺ main`, footer `↑/↓ to select` | empty | view None, list yes, draft `''` (screen_hold: `esc`) |
+| `esc` | `  ⏺ main` with no `❯` row; footer back to `⏵⏵ auto mode on · 1 shell · ← 23 agents` | empty | view None, list no, draft `''`: nothing held |
+
+Walk 2, the keyboard left in the list on the subagent's row (a view opened by enter, with no esc after):
+
+| Key | Screen after | Box text | Readers after |
+|---|---|---|---|
+| (start) | `❯ Message @general-purpose…`, `  ◯ main`, `❯ ⏺ general-purpose`, footer `↑/↓ to select` | placeholder | view `general-purpose`, list yes, view_key `up` |
+| `up` | `❯ ◯ main` selected; the view is still the subagent's | unchanged | view `general-purpose`, list yes, view_key `enter` |
+| `enter` | main's conversation; `❯ ⏺ main`, list still has the keyboard | empty | view None, list yes (screen_hold: `esc`) |
+| `esc` | `  ⏺ main`, no `❯` row, the footer hint back | empty | nothing held |
+
+Typing after the walk: `herdr pane send-text` of `lvk typing probe` showed `❯ lvk typing probe` in main's box (draft
+read it, view None). After ctrl+u cleared it, `herdr agent prompt` with `Reply with exactly: lvk-main-ok` was answered
+by main (`⏺ lvk-main-ok`). The subagent's view was not shown again.
+
+A read taken straight after a key can show the frame from before it: one capture taken right after
+down, down, down, enter, sent back to back, still showed main's view, and the next read showed the subagent's view.
+The loop sends one key a tick and reads again before the next key, so it is not affected.
+
+Verdict: the keys end where the model says, with one step it does not model.
+- Down in an empty box never changed the box text, and `draft` read `''` after every key, so the loop never held
+  the session for "typing".
+- enter on `main` brought main's conversation back, and the list kept the keyboard there (`❯ ⏺ main`), as
+  `runtime_screen_hold`'s comment says AgentListPane models it. esc gave the keyboard back to the box, and typed
+  text and a prompt then reached main.
+- up from a subagent's row moved the selection one row toward `main`.
+- **Differs:** while the footer shows a pill (here `1 shell`, the subagent's running shell), the first down from
+  the box selects that pill, not the agent list. No reader sees the selected pill, so `view_key` says `down` again
+  on the next tick. The second down enters the list at `main`, its top row, not at the shown subagent's row. The
+  walk still reaches main, in four keys over four ticks (down, down, enter, esc) instead of three. Down with no
+  pill showing was not tried.
+- `view_key`'s docstring ("down" enters the list) and `runtime_screen_hold`'s comment ("not checked live") are
+  out of date after this run. That is for the deliver-behind-agent-view order to fix: this order reports it
+  and changes no code.
+
+Cleanup: the scratch subagent's `sleep 900` outlived `herdr server stop` (its parent shell was re-parented to
+launchd). It was killed by PID, and `herdr session delete bilby-lvk` removed the session. `herdr session list` then
+showed no `bilby-lvk`, and `pgrep -fl bilby-lvk` found nothing. No live team, session or server was touched. The
+scratch folder /tmp/bilby-lvk (helper scripts and captures) and the scratch Claude transcript under
+~/.claude/projects/-private-tmp-bilby-lvk-proj are left as evidence.

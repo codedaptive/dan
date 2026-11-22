@@ -1,6 +1,5 @@
 """Command names in post-publish failures and refused-publish resets."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -9,11 +8,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader(
-    "comment_only", str(Path(__file__).with_name("land-v55-comment-only.py")))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-existing = importlib.util.module_from_spec(spec)
-loader.exec_module(existing)
+setup = importlib.import_module("land-v55-setup")
+
+existing = setup.load_entry("comment_only", Path(__file__).with_name("land-v55-comment-only.py"), run=None)
 cl = existing.cl
 world = existing.world
 

@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """Stage 2's switch changes unit evidence; integration batches are deferred to landing."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
-import subprocess
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_kinds_stage2", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_kinds_stage2", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
 def fixture(on):
@@ -63,6 +59,18 @@ def drive(on, names, current=None):
     return batches, units.call_count, records, classes
 
 
+@contextlib.contextmanager
+def members_checked(checks, no_build=None, current=True, **answers):
+    """checked_members' collaborators patched: check_work_order answers its calls from checks in turn, no_build_kind
+    with no_build, current_units with current, and each name in answers with its value. Yields the mocks by name."""
+    patches = {"entry_path": {"return_value": None}, "put_back_set_merge": {}, "carried_check": {"return_value": None},
+               "check_work_order": {"side_effect": checks}, "no_build_kind": {"return_value": no_build},
+               "current_units": {"return_value": current}, "test_units": {},
+               **{name: {"return_value": value} for name, value in answers.items()}}
+    with contextlib.ExitStack() as stack:
+        yield {name: stack.enter_context(patch.object(cl, name, **kwargs)) for name, kwargs in patches.items()}
+
+
 class StageTwoTests(unittest.TestCase):
     def test_stage2_switch_batches(self):
         cases = [
@@ -108,53 +116,36 @@ class StageTwoTests(unittest.TestCase):
     def test_on_a_member_with_its_record_now_drops_the_last_attempts_mark(self):
         team, records = fixture(True)
         records["one"]["units_on_merge"] = True
-        with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "carried_check", return_value=None), \
-                patch.object(cl, "check_work_order", side_effect=[["a/x"], ["b/x"]]), \
-                patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=True):
+        with members_checked([["a/x"], ["b/x"]]):
             cl.checked_members(team, ["one", "two"])
         self.assertNotIn("units_on_merge", records["one"])
 
     def test_on_lone_missing_record_refuses_with_evidence(self):
         team, records = fixture(True)
         err = io.StringIO()
-        with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "carried_check", return_value=None), \
-                patch.object(cl, "check_work_order", return_value=["a/x"]), \
-                patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=False), \
-                patch.object(cl, "unit_step_keys", return_value=["key A"]), \
-                patch.object(cl, "zone_tests", return_value=[("test", "make test")]), \
-                patch.object(cl, "out", return_value="0123456789abcdef"), patch.object(cl, "test_units") as units, \
-                contextlib.redirect_stderr(err):
+        with members_checked([["a/x"]], current=False, unit_step_keys=["key A"], zone_tests=[("test", "make test")],
+                             out="0123456789abcdef") as mocks, contextlib.redirect_stderr(err):
             with self.assertRaises(SystemExit) as exit_:
                 cl.checked_members(team, ["one"])
         self.assertEqual(exit_.exception.code, 5)
         for text in ("one", "A", "0123456789", "key A", "make test", "CODETEAM_KINDS_BY_NAME=1", "land again"):
             self.assertIn(text, err.getvalue())
-        units.assert_not_called()
+        mocks["test_units"].assert_not_called()
 
     def test_on_each_set_member_is_checked_in_its_own_tree(self):
         team, records = fixture(True)
-        with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "carried_check", return_value=None), \
-                patch.object(cl, "check_work_order", side_effect=[["a/x"], ["b/x"]]), \
-                patch.object(cl, "no_build_kind", return_value=None), \
-                patch.object(cl, "current_units", return_value=True) as current, patch.object(cl, "test_units") as units:
+        with members_checked([["a/x"], ["b/x"]]) as mocks:
             self.assertEqual(cl.checked_members(team, ["one", "two"]), [(records["one"], None), (records["two"], None)])
-        self.assertEqual(current.call_args_list, [call(team, Path("tree1"), "A", ["a/x"]),
-                                                  call(team, Path("tree2"), "B", ["b/x"])])
-        units.assert_not_called()
+        self.assertEqual(mocks["current_units"].call_args_list, [call(team, Path("tree1"), "A", ["a/x"]),
+                                                                 call(team, Path("tree2"), "B", ["b/x"])])
+        mocks["test_units"].assert_not_called()
 
     def test_on_no_build_is_not_checked(self):
         team, records = fixture(True)
-        with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "carried_check", return_value=None), \
-                patch.object(cl, "check_work_order", return_value=["a/doc.md"]), \
-                patch.object(cl, "no_build_kind", return_value="docs-only"), \
-                patch.object(cl, "current_units") as current, patch.object(cl, "test_units") as units:
+        with members_checked([["a/doc.md"]], no_build="docs-only") as mocks:
             self.assertEqual(cl.checked_members(team, ["one"]), [(records["one"], "docs-only")])
-        current.assert_not_called()
-        units.assert_not_called()
+        mocks["current_units"].assert_not_called()
+        mocks["test_units"].assert_not_called()
 
     def test_on_combined_set_whose_members_have_their_records_checks_no_units(self):
         team, records = fixture(True)
@@ -220,18 +211,18 @@ class LooseOwnedTests(unittest.TestCase):
                 patch.object(cl.subprocess, "run", side_effect=make_key):
             return cl.unit_step_keys(team, Path("tree"), "A", ["a/x"]), found
 
-    def test_on_with_loose_tests_the_root_record_is_the_evidence(self):
-        keys, found = self.keys(True, ["tests/unit/land-a.py"])
-        self.assertEqual(keys, ["one ."])
-        self.assertEqual(found.call_args.args, (Path("tree"), ["a"], ["a"], "plan"))
-
-    def test_on_without_loose_tests_the_roots_are_the_evidence(self):
-        self.assertEqual(self.keys(True, [])[0], ["one a"])
-
-    def test_off_the_roots_are_the_evidence_and_owns_are_not_read(self):
-        keys, found = self.keys(False, ["tests/unit/land-a.py"])
-        self.assertEqual(keys, ["one a"])
-        found.assert_not_called()
+    def test_unit_step_keys_evidence(self):
+        # On, loose tests make the root record the evidence; without them, or off (owns not read), the roots are.
+        for row_id, on, loose, expected, looked in [("on_loose", True, ["tests/unit/land-a.py"], ["one ."], True),
+                                                    ("on_none_loose", True, [], ["one a"], True),
+                                                    ("off", False, ["tests/unit/land-a.py"], ["one a"], False)]:
+            with self.subTest(row=row_id):
+                keys, found = self.keys(on, loose)
+                self.assertEqual(keys, expected)
+                if looked:
+                    self.assertEqual(found.call_args.args, (Path("tree"), ["a"], ["a"], "plan"))
+                else:
+                    found.assert_not_called()
 
     def test_loose_tests_are_looked_for_outside_every_root_not_only_the_reached_ones(self):
         team, _ = fixture(True)
@@ -246,12 +237,22 @@ class LooseOwnedTests(unittest.TestCase):
         self.assertEqual(calls, [["a/x"], []])
 
     def test_the_refusal_names_the_root_run_when_it_is_the_evidence(self):
-        team, _ = fixture(True)
-        with patch.object(cl, "unit_folders", return_value=["."]), patch.object(cl, "zone_tests") as tests:
-            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "dev"),
-                             [("tests A (.)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' "
-                                              "make --no-print-directory zone-test-one DIR=. CLASS=dev")])
-        tests.assert_not_called()
+        # D547: the merged tips run takes the class it is given, the same commands as the refusal's at the landing's
+        # class. D519 (Orc-Codeteam-jj #4499): a session keeps the owns it was launched with; the printed command
+        # carries the manifest's current ones, quoted for the shell, the same join unit_step_keys asks make for the key
+        # with.
+        for row_id, owns, cls, quoted in [("dev", None, "dev", "''"), ("land_class", None, "land", "''"),
+                                          ("owns_now", ["tests/unit/land-*.py", "zone"], "dev",
+                                           "'tests/unit/land-*.py:zone'")]:
+            with self.subTest(row=row_id):
+                team, _ = fixture(True)
+                if owns:
+                    team.m["lanes"] = [{"name": "A", "owns": owns}]
+                with patch.object(cl, "unit_folders", return_value=["."]), patch.object(cl, "zone_tests") as tests:
+                    self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], cls),
+                                     [("tests A (.)", f"CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS={quoted} "
+                                                      f"make --no-print-directory zone-test-one DIR=. CLASS={cls}")])
+                tests.assert_not_called()
 
     def test_the_refusal_names_the_zone_tests_otherwise(self):
         team, _ = fixture(True)
@@ -260,14 +261,6 @@ class LooseOwnedTests(unittest.TestCase):
             self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "dev"),
                              [("tests A (a)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' make a")])
         self.assertEqual(tests.call_args.args, (team, Path("tree"), "A", "dev"))
-
-    def test_the_merged_tips_run_takes_the_class_it_is_given(self):
-        # D547: the same commands as the refusal's, at the landing's class, so Stage 2 runs them in its own turn.
-        team, _ = fixture(True)
-        with patch.object(cl, "unit_folders", return_value=["."]):
-            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "land"),
-                             [("tests A (.)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' "
-                                              "make --no-print-directory zone-test-one DIR=. CLASS=land")])
 
     def test_a_lane_with_its_own_test_keeps_its_command(self):
         team, _ = fixture(True)
@@ -278,27 +271,11 @@ class LooseOwnedTests(unittest.TestCase):
                              [("lane", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' lane cmd")])
         folders.assert_not_called()
 
-    def test_the_refusal_names_the_owns_the_manifest_gives_now(self):
-        # D519 (Orc-Codeteam-jj #4499): a session keeps the owns it was launched with; the printed command carries the
-        # manifest's current ones, quoted for the shell, the same join unit_step_keys asks make for the key with.
-        team, _ = fixture(True)
-        team.m["lanes"] = [{"name": "A", "owns": ["tests/unit/land-*.py", "zone"]}]
-        with patch.object(cl, "unit_folders", return_value=["."]):
-            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "dev"),
-                             [("tests A (.)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='tests/unit/land-*.py:zone' "
-                                              "make --no-print-directory zone-test-one DIR=. CLASS=dev")])
-        self.assertEqual(cl.lane_owns_join(team, "A"), "tests/unit/land-*.py:zone")
-
     def test_checked_members_refuses_with_the_unit_record_commands(self):
         team, _ = fixture(True)
         err = io.StringIO()
-        with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "carried_check", return_value=None), \
-                patch.object(cl, "check_work_order", return_value=["a/x"]), \
-                patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=False), \
-                patch.object(cl, "unit_step_keys", return_value=["one ."]), \
-                patch.object(cl, "unit_record_steps", return_value=[("tests A (.)", "root cmd")]), \
-                patch.object(cl, "out", return_value="0123456789abcdef"), patch.object(cl, "test_units"), \
+        with members_checked([["a/x"]], current=False, unit_step_keys=["one ."],
+                             unit_record_steps=[("tests A (.)", "root cmd")], out="0123456789abcdef"), \
                 contextlib.redirect_stderr(err):
             with self.assertRaises(SystemExit):
                 cl.checked_members(team, ["one"])

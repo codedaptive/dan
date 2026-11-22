@@ -2,22 +2,16 @@
 """The v5.5 switch of the guarded-position contract: only boolean true turns it on, and with it off the guard
 reads no git and records nothing."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v55_guard_unit", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_v55_guard_unit")
 
 BASE = "refs/heads/main"
 FIRST = "1111111111111111111111111111111111111111"

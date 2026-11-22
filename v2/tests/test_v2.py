@@ -36,6 +36,22 @@ class ScreenTests(unittest.TestCase):
         typed = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "Message @kong…")
         self.assertIsNone(screen.agent_view(typed))
 
+    def test_view_key(self):
+        """The next key back to `main` through the agent list: down from the box, up from any other row, enter
+        on `main`; None with no `main` row to walk to."""
+        from codeteam2 import screen
+        rows = [("keyboard in the box", SCREEN_SUBAGENT_VIEW, "down"),
+                ("on request-lead", SCREEN_SUBAGENT_VIEW.replace("  ⏺ request-lead", "❯ ⏺ request-lead"), "up"),
+                ("on a child row", SCREEN_SUBAGENT_VIEW.replace("  └ ◯ change-reviewer", "❯ └ ◯ change-reviewer"),
+                 "up"),
+                ("on main", SCREEN_SUBAGENT_VIEW.replace("  ◯ main", "❯ ◯ main"), "enter"),
+                ("no main row", SCREEN_SUBAGENT_VIEW.replace("  ◯ main", "  ◯ scout"), None),
+                ("no agent list", SCREEN_SUGGESTION, None),
+                ("a main bullet above the box", "⏺ main is green\n" + SCREEN_SUGGESTION, None)]
+        for name, text, key in rows:
+            with self.subTest(name):
+                self.assertEqual(screen.view_key(text), key)
+
 
 class PatrolTests(unittest.TestCase):
     def test_only_new_findings(self):

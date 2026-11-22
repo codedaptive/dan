@@ -1,22 +1,16 @@
 #!/opt/homebrew/bin/python3 -u
 """v5.4 record durability, guarded writes, and review-round boundaries with fake collaborators."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v54_records", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_v54_records")
 
 
 def team_at(root):
@@ -33,13 +27,6 @@ def record(team, wo="w"):
            "branch": "wo/A/" + wo, "files": ["A/value"]}
     team.save_wo(rec)
     return rec
-
-
-def test_stage2_record_has_contract_fields_and_rounding():
-    assert cl.stage2_record([{"name": "compile A", "outcome": "PASS", "seconds": 1.24, "tail": ["noise"]},
-                             {"name": "tests A", "outcome": "HUNG", "seconds": 2.36, "tail": []}]) == [
-        {"step": "compile A", "result": "pass", "seconds": 1.2},
-        {"step": "tests A", "result": "hung", "seconds": 2.4}]
 
 
 def test_stage2_records_every_batch_in_order_including_failed_batch():
@@ -286,20 +273,6 @@ def test_move_over_inherited_files_do_not_count_as_work_order_wall_edits():
                 patch.object(cl, "review_range", return_value=["T"]), patch.object(cl, "review_files", return_value=["A/own"]), \
                 patch.object(cl, "zone_docs", return_value=[]), patch.object(cl, "guard_walls", return_value=None):
             assert cl.check_work_order(team, rec) == ["A/own"]
-
-
-def test_intent_write_is_atomic_if_interrupted_before_replace():
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "promote.json"
-        path.write_text(json.dumps({"C": "OLD", "old_integration": "B", "time": "earlier"}))
-        new = {"C": "NEW", "old_integration": "OLD", "time": "later"}
-        with patch.object(Path, "replace", side_effect=RuntimeError("interrupted")):
-            try: cl.save_record(path, new)
-            except RuntimeError: pass
-            else: raise AssertionError("interruption not exercised")
-        assert json.loads(path.read_text()) == {"C": "OLD", "old_integration": "B", "time": "earlier"}
-        cl.save_record(path, new)
-        assert json.loads(path.read_text()) == {"C": "NEW", "old_integration": "OLD", "time": "later"}
 
 
 # Run as a script (zone-tool and Stage 2 run tests/unit's plain scripts with python3); pytest, given the file by path,

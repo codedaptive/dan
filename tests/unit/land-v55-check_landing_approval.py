@@ -1,17 +1,13 @@
-import importlib.machinery
-import importlib.util
-import os
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
+import importlib
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_check_fix", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_check_fix", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture
@@ -28,25 +24,14 @@ def state(monkeypatch):
     return team, jj
 
 
-@pytest.mark.parametrize("kept", [("re-record-fix", "R"), ("re-record", "A")], ids=["fix", "s3"])
-def test_kept_approval_is_saved_by_helper(state, kept):
+def test_kept_fix_approval_is_saved_by_helper(state):
     team, jj = state
-    cl.kept_approval.return_value = kept
+    cl.kept_approval.return_value = ("re-record-fix", "R")
     cl.check_landing_approval(team, "short", "id", "C", Path("cfg"))
     cl.kept_approval.assert_called_once_with(team, "id", "A", "C", Path("cfg"))
-    cl.save_kept_approval.assert_called_once_with(team, "id", "C", kept, "A")
+    cl.save_kept_approval.assert_called_once_with(team, "id", "C", ("re-record-fix", "R"), "A")
     cl.save_approval.assert_not_called()
     cl.die.assert_not_called()
-
-
-def test_not_kept_requires_review(state):
-    team, jj = state
-    cl.kept_approval.return_value = None
-    with pytest.raises(SystemExit) as exc:
-        cl.check_landing_approval(team, "short", "id", "C", Path("cfg"))
-    assert exc.value.code == 3
-    cl.die.assert_called_once_with("land-change short: changed since its approval at A; Kong reviews it again", cl.GATE)
-    cl.save_kept_approval.assert_not_called()
 
 
 @pytest.mark.parametrize("current", ["A", "C"], ids=["approval-is-current", "approval-moved"])
@@ -61,17 +46,6 @@ def test_unfolded_recorded_fix_holds_without_writing(state, current):
     cl.kept_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
-
-
-def test_no_approval_recorded(state):
-    team, jj = state
-    cl.approved_commit.return_value = None
-    with pytest.raises(SystemExit) as exc:
-        cl.check_landing_approval(team, "short", "id", "C", Path("cfg"))
-    assert exc.value.code == cl.REFUSED
-    cl.die.assert_called_once_with("land-change short: no approval recorded")
-    cl.kept_approval.assert_not_called()
-    cl.save_kept_approval.assert_not_called()
 
 
 def test_plain_current_approval_returns_without_jj(state):

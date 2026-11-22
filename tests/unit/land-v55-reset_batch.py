@@ -1,18 +1,14 @@
 """Batch reset peels merge commits newest first."""
-import importlib.machinery
-import importlib.util
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock
 
+import importlib
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_reset_batch", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_reset_batch", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 def test_peels_to_previous_positions_before_resetting_to_base(monkeypatch):

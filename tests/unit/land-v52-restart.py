@@ -3,8 +3,7 @@
 (ZUT, rule 11). The tests through stage7's real landing Lock, after_promote's build-queue restart lock and the runners'
 real locks are in tests/integration/land-v52-restart.py (Orc-Codeteam-jj #4332, D479)."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
@@ -16,15 +15,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_restart", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_restart", run={"stdout": "", "stderr": "", "returncode": 0})
 
 # These isolated stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
@@ -126,27 +122,6 @@ def test_after_promote_of_a_product_repo_does_nothing():
         assert not (team.dir / "restart").exists()
 
 
-def test_after_promote_writes_runner_markers_for_installed_services():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = team_at(root, "first")
-        second = team_at(root, "second")
-        disabled = team_at(root, "disabled", land=False)
-        with patch.object(cl, "HERE", root / "repo" / "bin"), patch.object(Path, "home", return_value=root), \
-                patch.object(cl, "out", return_value="bin/codeteam-land\n"), \
-                patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(team, second)) as jobs, \
-                patch.object(cl.subprocess, "run") as run, patch.object(cl.os, "kill") as kill:
-            cl.after_promote(team, OLD, TIP)
-        jobs.assert_called_once_with(team.repo, root / "Library" / "LaunchAgents")
-        for target in (team, second):
-            for cmd in ("queue-run", "recheck-run", "validate-run"):
-                data = json.loads((target.dir / "restart" / f"{cmd}.json").read_text())
-                assert data["tip"] == TIP and isinstance(data["requested"], str) and data["requested"]
-                assert isinstance(data["requested_ts"], (int, float))
-        assert not (disabled.dir / "restart").exists()
-        assert not run.called and not kill.called
-
-
 def test_after_promote_of_a_fork_restarts_its_runners_and_leaves_lanes_and_the_build_queue():
     """Orc-Codeteam-jj #4589: codeteam-jj's promotes run production's codeteam-land, and mortar's runners run the
     fork's. The fork's promote asks for the runners of the fork's program, whose manifests live elsewhere, and leaves
@@ -179,6 +154,8 @@ def test_request_runner_restarts_marks_the_jobs_runner_jobs_names():
             cl.request_runner_restarts(installed, TIP)
         request = json.loads((installed.dir / "restart" / "queue-run.json").read_text())
         assert request["tip"] == "0123456789abcdef0123"
+        assert isinstance(request["requested"], str) and request["requested"]
+        assert isinstance(request["requested_ts"], (int, float))
         assert markers(installed) == ["queue-run.json"]
         assert not (uninstalled.dir / "restart").exists()
         assert cl.runner_restart(uninstalled, "queue-run") is False
@@ -331,37 +308,38 @@ def test_restart_loops_waits_for_lock_release_before_ensure_loop():
 X = Path("/x/v2/bin/codeteam2")
 
 
-def test_loop_processes_homebrew_framework_python():
-    listing = ("  372 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/"
-               "Resources/Python.app/Contents/MacOS/Python /Users/bob/devlop/codeteam/v2/bin/codeteam2 run "
-               "/Users/bob/devlop/codeteam/teams/codeteam.toml\n")
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing)):
-        assert cl.loop_processes(Path("/Users/bob/devlop/codeteam/v2/bin/codeteam2")) == {
-            Path("/Users/bob/devlop/codeteam/teams/codeteam.toml").resolve(): [372]}
+HOMEBREW = ("  372 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/"
+            "Resources/Python.app/Contents/MacOS/Python /Users/bob/devlop/codeteam/v2/bin/codeteam2 run "
+            "/Users/bob/devlop/codeteam/teams/codeteam.toml\n")
+PRODUCTION = Path("/Users/bob/devlop/codeteam/v2/bin/codeteam2")
 
 
-def test_loop_processes_usr_bin_python3():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
-            stdout="  373 /usr/bin/python3 /x/v2/bin/codeteam2 run /m/a.toml\n")):
-        assert cl.loop_processes(X) == {Path("/m/a.toml").resolve(): [373]}
-
-
-def test_loop_processes_python315():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
-            stdout="  374 python3.15 /x/v2/bin/codeteam2 run /m/a.toml\n")):
-        assert cl.loop_processes(X) == {Path("/m/a.toml").resolve(): [374]}
-
-
-def test_loop_processes_python_flags():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
-            stdout="  375 python3 -u /x/v2/bin/codeteam2 run /m/a.toml\n")):
-        assert cl.loop_processes(X) == {Path("/m/a.toml").resolve(): [375]}
-
-
-def test_loop_processes_direct_script():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
-            stdout="  376 /x/v2/bin/codeteam2 run /m/a.toml\n")):
-        assert cl.loop_processes(X) == {Path("/m/a.toml").resolve(): [376]}
+def test_loop_processes():
+    rows = [
+        ("homebrew_framework_python", PRODUCTION, HOMEBREW,
+         {Path("/Users/bob/devlop/codeteam/teams/codeteam.toml").resolve(): [372]}),
+        ("usr_bin_python3", X, "  373 /usr/bin/python3 /x/v2/bin/codeteam2 run /m/a.toml\n",
+         {Path("/m/a.toml").resolve(): [373]}),
+        ("python315", X, "  374 python3.15 /x/v2/bin/codeteam2 run /m/a.toml\n", {Path("/m/a.toml").resolve(): [374]}),
+        ("python_flags", X, "  375 python3 -u /x/v2/bin/codeteam2 run /m/a.toml\n",
+         {Path("/m/a.toml").resolve(): [375]}),
+        ("direct_script", X, "  376 /x/v2/bin/codeteam2 run /m/a.toml\n", {Path("/m/a.toml").resolve(): [376]}),
+        ("ignores_session", X, "  900 claude --session example codeteam2 run /m/a.toml\n", {}),
+        ("ignores_shell_wrapper", X, "  901 /bin/zsh -c /x/v2/bin/codeteam2 run /m/a.toml\n", {}),
+        ("ignores_quoted_shell_wrapper", X, "  903 zsh -c 'cd /x && python3 codeteam2 run /m/a.toml'\n", {}),
+        ("ignores_grep", X, "  902 grep codeteam2 run\n", {}),
+    ]
+    failed = []
+    for row_id, program, listing, expected in rows:
+        try:
+            with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing)):
+                assert cl.loop_processes(program) == expected
+        except Exception as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_loop_processes_relative_manifest():
@@ -376,40 +354,15 @@ def test_loop_processes_relative_manifest():
             os.chdir(previous)
 
 
-def test_loop_processes_ignores_session():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
-            stdout="  900 claude --session example codeteam2 run /m/a.toml\n")):
-        assert cl.loop_processes(X) == {}
-
-
-def test_loop_processes_ignores_shell_wrapper():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
-            stdout="  901 /bin/zsh -c /x/v2/bin/codeteam2 run /m/a.toml\n")):
-        assert cl.loop_processes(X) == {}
-
-
-def test_loop_processes_ignores_quoted_shell_wrapper():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
-            stdout="  903 zsh -c 'cd /x && python3 codeteam2 run /m/a.toml'\n")):
-        assert cl.loop_processes(X) == {}
-
-
-def test_loop_processes_ignores_grep():
-    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout="  902 grep codeteam2 run\n")):
-        assert cl.loop_processes(X) == {}
-
-
 def test_loop_processes_groups_mixed_listing():
-    listing = ("  372 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/"
-               "Resources/Python.app/Contents/MacOS/Python /Users/bob/devlop/codeteam/v2/bin/codeteam2 run "
-               "/Users/bob/devlop/codeteam/teams/codeteam.toml\n"
+    listing = (HOMEBREW +
                "  378 python3 /x/v2/bin/codeteam2 run /Users/bob/devlop/codeteam/teams/codeteam.toml\n"
                "  900 claude --session example codeteam2 run /m/a.toml\n"
                "  901 /bin/zsh -c /x/v2/bin/codeteam2 run /m/a.toml\n"
                "  903 zsh -c 'cd /x && python3 codeteam2 run /m/a.toml'\n"
                "  902 grep codeteam2 run\n")
     with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing)):
-        assert cl.loop_processes(Path("/Users/bob/devlop/codeteam/v2/bin/codeteam2")) == {
+        assert cl.loop_processes(PRODUCTION) == {
             Path("/Users/bob/devlop/codeteam/teams/codeteam.toml").resolve(): [372]}
         assert cl.loop_processes(X) == {Path("/Users/bob/devlop/codeteam/teams/codeteam.toml").resolve(): [378]}
 

@@ -4,11 +4,9 @@ does (moot #3924, 2026-11-12: mootx01 is apps/* and INSTALLER_INTERFACE.md is it
 its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
 lane_walls, both the zone lane's files, on real temp files."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
-import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,14 +14,13 @@ from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
 
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_glob_walls", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_glob_walls")
 
 DOCS = ("docs/reference/INSTALLER_INTERFACE.md", "docs/_public/reference/INSTALLER_INTERFACE.md")
 

@@ -11,15 +11,19 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def _run_with_selector(selector, extra_env=None):
+def _selector_env(selector, extra_env=None):
     env = os.environ.copy()
     env.pop("CODETEAM_RIT_SELECTOR", None)
     env.pop("CODETEAM_TEST_GROUP", None)
     env.update(extra_env or {})
     env["CODETEAM_RIT_SELECTOR"] = selector
+    return env
+
+
+def _run_with_selector(selector, extra_env=None):
     return subprocess.run(
         ["bash", str(ROOT / "tests" / "run.sh")],
-        env=env, capture_output=True, text=True, timeout=1800,
+        env=_selector_env(selector, extra_env), capture_output=True, text=True, timeout=1800,
     )
 
 
@@ -38,10 +42,19 @@ def test_real_run_sh_selector_picking_no_case_exits_before_setup(selector):
 
 
 # picks() uses a literal word-start substring; "a lane" selects six cases, from
-# the session-link check (run.sh:169, which needs the init step at :146) through
-# the deep R-2 chain (:631) to a General-message check (:670), without selecting
+# the "session link in a lane folder" check (which needs the "init" step) through
+# the deep "R-2: a lane's PUSHED goes to the orchestrator" check to the
+# "a General message for all does not reach a lane" check, without selecting
 # the sentinel bodies.
 SELECTOR = "a lane"
+EXPECTED_PASS_LINES = [
+    "  PASS session link in a lane folder",
+    "  PASS a lane can own several paths",
+    "  PASS lane cap: a lane with unread mail is never swapped out",
+    "  PASS push-up tells a lane that awaits the feature",
+    "  PASS R-2: a lane's PUSHED goes to the orchestrator",
+    "  PASS a General message for all does not reach a lane",
+]
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +63,7 @@ def shared_run_dir(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def shared_run(shared_run_dir):
+def shared_run_env(shared_run_dir):
     # Selector ZITs must stay in cli: zone-guard imports the zone owns reader.
     (shared_run_dir / "usercustomize.py").write_text('''import importlib.machinery
 import os
@@ -87,19 +100,24 @@ sys.meta_path.insert(0, OwnsOriginFinder())
     (shared_run_dir / "lane_own_owns.py").write_text('''def lane_own_owns(team_json, lane, fallback):
     return tuple(entry for entry in fallback if entry)
 ''')
-    log_path = shared_run_dir / "python-starts.log"
-    (shared_run_dir / "owns-origins.log").touch()
-    pythonpath = str(shared_run_dir)
-    if os.environ.get("PYTHONPATH"):
-        pythonpath += os.pathsep + os.environ["PYTHONPATH"]
-    result = _run_with_selector(
-        SELECTOR, {
+    def make_env(log_dir):
+        (log_dir / "owns-origins.log").touch()
+        pythonpath = str(shared_run_dir)
+        if os.environ.get("PYTHONPATH"):
+            pythonpath += os.pathsep + os.environ["PYTHONPATH"]
+        return {
             "PYTHONPATH": pythonpath,
-            "CASE_PY_LOG": str(log_path),
-            "CASE_OWNS_LOG": str(shared_run_dir / "owns-origins.log"),
+            "CASE_PY_LOG": str(log_dir / "python-starts.log"),
+            "CASE_OWNS_LOG": str(log_dir / "owns-origins.log"),
         }
-    )
-    starts = [ast.literal_eval(line) for line in log_path.read_text().splitlines()]
+
+    return make_env
+
+
+@pytest.fixture(scope="module")
+def shared_run(shared_run_dir, shared_run_env):
+    result = _run_with_selector(SELECTOR, shared_run_env(shared_run_dir))
+    starts = [ast.literal_eval(line) for line in (shared_run_dir / "python-starts.log").read_text().splitlines()]
     return result, starts
 
 
@@ -116,15 +134,27 @@ def test_real_run_sh_shared_run_only_named_cases_are_reported(shared_run):
     result, _ = shared_run
     lines = result.stdout.splitlines()
     assert result.returncode == 0, result.stdout + result.stderr
-    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
-        "  PASS session link in a lane folder",
-        "  PASS a lane can own several paths",
-        "  PASS lane cap: a lane with unread mail is never swapped out",
-        "  PASS push-up tells a lane that awaits the feature",
-        "  PASS R-2: a lane's PUSHED goes to the orchestrator",
-        "  PASS a General message for all does not reach a lane",
-    ]
+    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == EXPECTED_PASS_LINES
     assert lines[-1] == "== 6 passed, 0 failed"
+
+
+def test_real_run_sh_concurrent_selectors_both_succeed(tmp_path, shared_run_env):
+    processes = []
+    for name in ("first", "second"):
+        log_dir = tmp_path / name
+        log_dir.mkdir()
+        processes.append(subprocess.Popen(
+            ["bash", str(ROOT / "tests" / "run.sh")],
+            env=_selector_env(SELECTOR, shared_run_env(log_dir)),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ))
+
+    results = [(process, *process.communicate(timeout=1800)) for process in processes]
+    for process, stdout, stderr in results:
+        lines = stdout.splitlines()
+        assert process.returncode == 0, stdout + stderr
+        assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == EXPECTED_PASS_LINES
+        assert lines[-1] == "== 6 passed, 0 failed"
 
 
 def test_real_run_sh_shared_run_selector_decision_and_setup(shared_run):
@@ -135,8 +165,10 @@ def test_real_run_sh_shared_run_selector_decision_and_setup(shared_run):
 
 def test_real_run_sh_shared_run_unpicked_bodies_do_not_start(shared_run):
     _, starts = shared_run
-    # These match bodies of checks "a lane" does not pick (run.sh:337-349,
-    # :381, :717); this holds only while no picked case runs those bodies.
+    # These match bodies of checks "a lane" does not pick (run.sh's gitpath
+    # "git's PATH" checks, the api_error_stall checks, the "patrol: a past-queued
+    # row ..." check, "repo name comes from origin, not the folder"); this holds
+    # only while no picked case runs those bodies.
     unpicked_bodies = [
         name for name, ran in [
             ("gitpath", any("/usr/bin:/bin" in argv and any("ct._git_env()" in arg for arg in argv)

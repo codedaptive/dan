@@ -1,5 +1,5 @@
 """The check slot reaches the real tool-check command during G7."""
-import importlib.util
+import importlib
 import json
 import os
 from pathlib import Path
@@ -8,11 +8,11 @@ import sys
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration group only")
-_spec = importlib.util.spec_from_file_location("g7_batch_fixture", ROOT / "zone/tests/integration/test_land_v55_batch.py")
-_batch = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_batch)
+_batch = setup.load_entry("g7_batch_fixture", ROOT / "zone/tests/integration/test_land_v55_batch.py", run=None)
 batch = _batch.batch
 
 

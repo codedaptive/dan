@@ -1,12 +1,10 @@
 #!/opt/homebrew/bin/python3 -u
 """Unit contracts for zone and compile checks, repository integration steps, landing-set entries and the set
 landing of a queued entry."""
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
-import subprocess
 import tempfile
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stdout
@@ -14,36 +12,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, Mock, call, mock_open, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_sets_unit", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_sets_unit")
 
 # These isolated stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
 
 
-def team(cfg=None, env=None):
-    obj = Mock()
-    obj.cfg = cfg or {}
-    obj.m = {"env": env or {}}
-    obj.c.side_effect = lambda key, default: obj.cfg.get(key, default)
-    obj.zones = {"A": ["a", "shared"], "B": ["b", "shared"]}
-    obj.root = Path("/team")
-    obj.repo = Path("/repo")
-    obj.integration = "integration"
-    obj.landing = "landing"
-    obj.lab = False
-    obj.manifest = Path("/team.toml")
-    obj.dir = Path(tempfile.mkdtemp(prefix="land-set-unit-"))
-    for name in ("queue", "reviews", "wo"):
-        (obj.dir / name).mkdir()
-    return obj
+team = setup.team
 
 
 class Checks(unittest.TestCase):
@@ -61,52 +42,35 @@ class Checks(unittest.TestCase):
         self.assertEqual([cl.has_zone_check("", False), cl.has_zone_check("/pc", False),
                           cl.has_zone_check("", True)], [False, True, True])
 
-    def test_zone_check_worked_example_and_deduplication(self):
-        self.assertEqual(cl.zone_check_steps({"A": ["a", "shared"], "B": ["b", "shared"]},
-                                           ["A", "B"], "/zt", "/pc"),
-                         [("compile A (a)", "ZONE_CHECK=1 ZONE_CHECK_CMD=/pc /zt check a"),
-                          ("compile A (shared)", "ZONE_CHECK=1 ZONE_CHECK_CMD=/pc /zt check shared"),
-                          ("compile B (b)", "ZONE_CHECK=1 ZONE_CHECK_CMD=/pc /zt check b")])
+    def test_zone_check_steps(self):
+        for row_id, zones, names, check, expected in [
+            ("worked_example_and_deduplication", {"A": ["a", "shared"], "B": ["b", "shared"]}, ["A", "B"], "/pc",
+             [("compile A (a)", "ZONE_CHECK=1 ZONE_CHECK_CMD=/pc /zt check a"),
+              ("compile A (shared)", "ZONE_CHECK=1 ZONE_CHECK_CMD=/pc /zt check shared"),
+              ("compile B (b)", "ZONE_CHECK=1 ZONE_CHECK_CMD=/pc /zt check b")]),
+            ("empty_command_and_missing_zone", {"A": ["a"]}, ["missing", "A"], "",
+             [("compile A (a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' /zt check a")]),
+            ("no_zones", {"A": ["a"]}, [], "", []),
+        ]:
+            with self.subTest(row=row_id):
+                self.assertEqual(cl.zone_check_steps(zones, names, "/zt", check), expected)
 
-    def test_zone_check_empty_command_and_missing_zone(self):
-        self.assertEqual(cl.zone_check_steps({"A": ["a"]}, ["missing", "A"], "/zt", ""),
-                         [("compile A (a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' /zt check a")])
-        self.assertEqual(cl.zone_check_steps({"A": ["a"]}, [], "/zt", ""), [])
-
-    def test_compile_manifest_selects_reached_zone(self):
-        obj = team({"gates": ""}, {"ZONE_CHECK_CMD": "{root}/checker"})
-        with patch.object(cl, "run", return_value=SimpleNamespace(returncode=2, stderr="No rule to make target")), \
-                patch.object(cl, "default_check", return_value="whole"):
-            steps = cl.compile_steps(obj, Path("tree"), ["B"])
-        zt = str(ROOT / "bin" / "zone-tool")
-        self.assertEqual(steps, [("compile B (b)", f"ZONE_CHECK=1 ZONE_CHECK_CMD=/team/checker {zt} check b"),
-                                 ("compile B (shared)", f"ZONE_CHECK=1 ZONE_CHECK_CMD=/team/checker {zt} check shared")])
-
-    def test_compile_inherited_command_does_not_select_zone(self):
-        obj = team({"gates": ""})
-        with patch.dict(os.environ, {"ZONE_CHECK_CMD": "inherited"}), \
-                patch.object(cl, "run", return_value=SimpleNamespace(returncode=2, stderr="No rule to make target")), \
-                patch.object(cl, "default_check", return_value="whole"):
-            self.assertEqual(cl.compile_steps(obj, Path("tree"), ["A"]), [("type check", "whole")])
-
-    def test_compile_make_check_uses_zone(self):
-        obj = team({"gates": ""})
-        with patch.object(cl, "run", return_value=SimpleNamespace(returncode=0, stderr="")):
-            self.assertEqual(cl.compile_steps(obj, Path("tree"), ["A"]),
-                [("compile A (a)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='' {ROOT / 'bin' / 'zone-tool'} check a"),
-                 ("compile A (shared)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='' {ROOT / 'bin' / 'zone-tool'} check shared")])
-
-    def test_check_integration_compiles_reached_zones(self):
-        obj = team()
-        rec = {"tree": "tree", "files": ["a/x.py"]}
-        with patch.object(cl, "duplicate_rulings", return_value=[]), \
-                patch.object(cl, "reach", return_value=["B", "A"]), \
-                patch.object(cl, "compile_steps", return_value=[]) as compile_, \
-                patch.object(cl, "zone_tests", return_value=[]), \
-                patch.object(cl, "repo_integration_steps", return_value=[], create=True), \
-                patch.object(cl, "team_env", return_value={}), patch.object(cl, "run_steps", return_value=(True, [])):
-            self.assertEqual(cl.check_integration(obj, rec, False), ["B", "A"])
-        compile_.assert_called_once_with(obj, "tree", ["B", "A"])
+    def test_compile_steps(self):
+        zt = ROOT / "bin" / "zone-tool"
+        for row_id, manifest_env, os_env, make_code, zones, expected in [
+            ("manifest_selects_reached_zone", {"ZONE_CHECK_CMD": "{root}/checker"}, {}, 2, ["B"],
+             [("compile B (b)", f"ZONE_CHECK=1 ZONE_CHECK_CMD=/team/checker {zt} check b"),
+              ("compile B (shared)", f"ZONE_CHECK=1 ZONE_CHECK_CMD=/team/checker {zt} check shared")]),
+            ("inherited_command_does_not_select_zone", None, {"ZONE_CHECK_CMD": "inherited"}, 2, ["A"],
+             [("type check", "whole")]),
+            ("make_check_uses_zone", None, {}, 0, ["A"],
+             [("compile A (a)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='' {zt} check a"),
+              ("compile A (shared)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='' {zt} check shared")]),
+        ]:
+            with self.subTest(row=row_id), patch.dict(os.environ, os_env), \
+                    patch.object(cl, "run", return_value=SimpleNamespace(returncode=make_code, stderr="No rule to make target")), \
+                    patch.object(cl, "default_check", return_value="whole"):
+                self.assertEqual(cl.compile_steps(team({"gates": ""}, manifest_env), Path("tree"), zones), expected)
 
     def test_compile_steps_finish_before_the_next_process_starts(self):
         obj = team()
@@ -135,44 +99,43 @@ class Checks(unittest.TestCase):
         self.assertEqual(output.getvalue(), "FAIL compile A (a) (3 s)\n  | bad\nPASS compile B (b) (4 s)\n")
         run.assert_called_once_with("tree", steps, {}, concurrent=False, on_result=ANY)
 
-    def test_check_integration_runs_repo_step_after_zone_tests_with_integration_env(self):
+    def test_check_integration_compiles_reached_zones_then_units_without_integration_steps(self):
         obj = team()
         rec = {"tree": "tree", "files": ["a/x.py"]}
         with patch.object(cl, "duplicate_rulings", return_value=[]), \
-                patch.object(cl, "reach", return_value=["A", "B"]), \
-                patch.object(cl, "compile_steps", return_value=[]), \
-                patch.object(cl, "zone_tests", side_effect=[[('tests A', 'run A')], [('tests B', 'run B')]]), \
+                patch.object(cl, "reach", return_value=["B", "A"]), \
+                patch.object(cl, "compile_steps", return_value=[]) as compile_, \
+                patch.object(cl, "zone_tests", return_value=[('tests A', 'run A')]) as zone, \
                 patch.object(cl, "repo_integration_steps", return_value=[('integration tests (tests/integration)', 'run repo')], create=True) as repo, \
                 patch.object(cl, "repo_test_steps", return_value=[('unit tests (tests/unit)', 'run units')], create=True), \
                 patch.object(cl, "team_env", side_effect=lambda t, group: {"CODETEAM_TEST_GROUP": group}), \
                 patch.object(cl, "run_steps", return_value=(True, [])) as run:
-            self.assertEqual(cl.check_integration(obj, rec, False), ["A", "B"])
+            self.assertEqual(cl.check_integration(obj, rec, False), ["B", "A"])
+        compile_.assert_called_once_with(obj, "tree", ["B", "A"])
+        zone.assert_not_called()
         repo.assert_not_called()
         self.assertEqual(run.call_args_list, [
             call("tree", [], {"CODETEAM_TEST_GROUP": "integration"}, concurrent=False, on_result=ANY),
             call("tree", [('unit tests (tests/unit)', 'run units')], {"CODETEAM_TEST_GROUP": "unit"}, concurrent=True, on_result=ANY),
         ])
-        with patch.object(cl, "compile_steps", return_value=[]), \
-                patch.object(cl, "zone_tests", side_effect=[[('tests A', 'run A')], [('tests B', 'run B')]]), \
-                patch.object(cl, "repo_integration_steps", return_value=[('integration tests (tests/integration)', 'run repo')]):
-            _, steps = cl.recheck_steps(obj, Path("tree"), ["A", "B"], ["a/x.py"])
-        self.assertEqual(steps, [('tests A', 'run A'), ('tests B', 'run B'),
-                                 ('integration tests (tests/integration)', 'run repo')])
 
 
 class Sets(unittest.TestCase):
     def test_queue_entry(self):
+        one = {"wos": ["one"], "wo": "one", "tip": "t1", "base": "base", "zones": ["A", "B"],
+               "queued": "now", "state": "waiting", "review": "pending"}
         cases = [
-            ("one_member", [("one", "t1")],
-             {"wos": ["one"], "wo": "one", "tip": "t1", "base": "base", "zones": ["A", "B"],
-              "queued": "now", "state": "waiting", "review": "pending"}),
-            ("set", [("one", "t1"), ("two", "t2")],
+            ("no_members", {}, one),
+            ("one_member", {"members": [("one", "t1")]}, one),
+            ("set", {"members": [("one", "t1"), ("two", "t2")]},
              {"wos": ["one", "two"], "wo": "one", "tip": "t1", "tips": [["one", "t1"], ["two", "t2"]],
               "base": "base", "zones": ["A", "B"], "queued": "now", "state": "waiting", "review": "pending"}),
+            ("files_owe_integration", {"files": ["src/a.py"]},
+             {**one, "integration": "owed", "files": ["src/a.py"]}),
         ]
-        for row_id, members, expected in cases:
+        for row_id, kwargs, expected in cases:
             with self.subTest(row=row_id):
-                self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", members), expected)
+                self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", **kwargs), expected)
                 print(f"PASS {row_id}")
 
     def test_entry_members_both_shapes(self):

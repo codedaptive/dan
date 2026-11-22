@@ -1,11 +1,9 @@
 #!/opt/homebrew/bin/python3 -u
 """Land replaces a work order's fixes; wo-tag remains additive and tag_wo checks every id before it changes the record or the feature."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import os
-import subprocess
 import sys
 import traceback
 from pathlib import Path
@@ -14,11 +12,8 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-loader = importlib.machinery.SourceFileLoader(
-    "cl_tag_wo_replace", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+cl = setup.load_entry("cl_tag_wo_replace", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
 
 
 def team_at(path):

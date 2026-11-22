@@ -3,24 +3,19 @@
 is request(team, entry), so v5.5's zit can ask for the fix in the zone's next squash (slow_squash_request). Kept apart
 from tests/unit/land-slow-tests.py, which is production's file verbatim (S-12). Unit test (rule 11): the follow-up
 store, the clock and the NOTE text are faked."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, call
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-loader = importlib.machinery.SourceFileLoader("cl_slow_request",
-                                              os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+cl = setup.load_entry("cl_slow_request", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
 
 
 def team():

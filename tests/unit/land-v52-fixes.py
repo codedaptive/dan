@@ -3,8 +3,7 @@
 runner and its tick, which take the real stage-admission lock, are tested in tests/integration/land-v52-fixes.py
 (Orc-Codeteam-jj #4332, D479)."""
 import hashlib
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import subprocess
 import sys
@@ -13,15 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_fixes", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_fixes")
 
 # These isolated stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
@@ -69,35 +65,21 @@ def test_step_outcome():
 
 
 def test_checkout_retries_forced_without_clean():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        tree = team.dir / "itest"
-        tree.mkdir()
-        replies = [SimpleNamespace(returncode=1, stderr="error: Your local changes ..."),
-                   SimpleNamespace(returncode=0, stderr="")]
-        with patch.object(cl, "git", side_effect=replies) as git:
-            assert cl.itest_checkout(team, "merge1") == tree
-        assert git.call_args_list == [call(tree, "checkout", "-q", "--detach", "merge1", check=False),
-                                      call(tree, "checkout", "-q", "-f", "--detach", "merge1", check=False)]
-        assert all("clean" not in c.args for c in git.call_args_list)
-
-
-def test_checkout_both_fail_reports_second_stderr_without_clean():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        (team.dir / "itest").mkdir()
-        replies = [SimpleNamespace(returncode=1, stderr="first"), SimpleNamespace(returncode=1, stderr=" second error \n")]
-        with patch.object(cl, "git", side_effect=replies) as git:
-            try:
-                cl.itest_checkout(team, "merge2")
-            except Exception as exc:
-                assert isinstance(exc, cl.CheckoutFailed)
-                assert (exc.M, exc.error) == ("merge2", "second error")
-            else:
-                raise AssertionError("checkout did not fail")
-        assert git.call_args_list == [call(team.dir / "itest", "checkout", "-q", "--detach", "merge2", check=False),
-                                      call(team.dir / "itest", "checkout", "-q", "-f", "--detach", "merge2", check=False)]
-        assert all("clean" not in c.args for c in git.call_args_list)
+    for row_id, forced, error in [("forced_retry_succeeds", SimpleNamespace(returncode=0, stderr=""), None),
+                                  ("both_fail", SimpleNamespace(returncode=1, stderr=" second error \n"), "second error")]:
+        with tempfile.TemporaryDirectory() as tmp:
+            team = make_team(Path(tmp))
+            tree = team.dir / "itest"
+            tree.mkdir()
+            with patch.object(cl, "git", side_effect=[SimpleNamespace(returncode=1, stderr="first"), forced]) as git:
+                try:
+                    result = cl.itest_checkout(team, "merge1")
+                except cl.CheckoutFailed as exc:
+                    result = (exc.M, exc.error)
+            assert result == (tree if error is None else ("merge1", error)), row_id
+            assert git.call_args_list == [call(tree, "checkout", "-q", "--detach", "merge1", check=False),
+                                          call(tree, "checkout", "-q", "-f", "--detach", "merge1", check=False)], row_id
+            assert all("clean" not in c.args for c in git.call_args_list), row_id
 
 
 def test_missing_checkout_failure_reports_git_error():

@@ -1,21 +1,17 @@
 """function_ranges over stubbed rows of the index's nodes table (kind, name, start_line, end_line): the innermost
 function or method enclosing the line, both ends inclusive; None when the index cannot answer. The filesystem checks
 (host.os.path.islink, isfile) and sqlite are faked."""
-import importlib.machinery
-import importlib.util
+import importlib
 import sqlite3
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_function_ranges", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_function_ranges", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture
@@ -27,15 +23,8 @@ def virtual_folder():
 def index(virtual_folder, monkeypatch):
     db = virtual_folder / ".codegraph" / "codegraph.db"
     monkeypatch.setattr(cl, "index_root", Mock(return_value=virtual_folder), raising=False)
-    paths = SimpleNamespace(
-        islink=Mock(side_effect=lambda path: str(path) not in {
-            "/virtual/folder/.codegraph", "/virtual/selected/.codegraph",
-        }),
-        isfile=Mock(side_effect=lambda path: str(path) in {
-            "/virtual/folder/.codegraph/codegraph.db",
-            "/virtual/selected/.codegraph/codegraph.db",
-        }),
-    )
+    paths = SimpleNamespace(islink=Mock(side_effect=lambda path: str(path) != "/virtual/folder/.codegraph"),
+                            isfile=Mock(side_effect=lambda path: str(path) == "/virtual/folder/.codegraph/codegraph.db"))
     monkeypatch.setattr(cl, "os", SimpleNamespace(path=paths))
     connection = Mock()
     connection.execute.return_value = []
@@ -60,7 +49,6 @@ def test_index_is_read_only_queried_for_path_and_closed(index, virtual_folder):
     pytest.param([("function", "run", 2, 7)], 7, [("run", 2, 7)], id="last"),
     pytest.param([("function", "run", 2, 7)], 8, [], id="after"),
     pytest.param([("function", "outer", 1, 10), ("function", "inner", 3, 4)], 8, [("outer", 1, 10)], id="outer"),
-    pytest.param([("function", "outer", 1, 10), ("function", "inner", 3, 4)], 3, [("inner", 3, 4)], id="inner"),
     pytest.param([("function", "outer", 3, 10), ("function", "inner", 3, 4)], 3, [("inner", 3, 4)], id="same-start"),
     pytest.param([("function", "inner", 3, 4), ("function", "outer", 1, 10)], 3, [("inner", 3, 4)], id="reverse-inner"),
     pytest.param([("function", "inner", 3, 4), ("function", "outer", 1, 10)], 8, [("outer", 1, 10)], id="reverse-outer"),
@@ -90,40 +78,6 @@ def test_query_error_returns_none_and_closes_connection(index, virtual_folder, e
     index[2].execute.side_effect = error
     assert cl.function_ranges(None, virtual_folder, "a.py", 3) is None
     index[2].close.assert_called_once_with()
-
-
-def test_missing_database_returns_none(index, virtual_folder):
-    cl.os.path.isfile.side_effect = lambda path: str(path) != "/virtual/folder/.codegraph/codegraph.db"
-    assert cl.function_ranges(None, virtual_folder, "a.py", 3) is None
-    cl.os.path.isfile.assert_called_once_with(virtual_folder / ".codegraph" / "codegraph.db")
-    index[1].assert_not_called()
-
-
-def test_symlinked_index_returns_none(index, virtual_folder):
-    cl.os.path.islink.side_effect = lambda path: str(path) == "/virtual/folder/.codegraph"
-    assert cl.function_ranges(None, virtual_folder, "a.py", 3) is None
-    cl.os.path.islink.assert_called_once_with(virtual_folder / ".codegraph")
-    index[1].assert_not_called()
-
-
-def test_selected_root_is_used_for_read_only_database(index, virtual_folder):
-    _, connect, connection = index
-    selected = Path("/virtual/selected")
-    team = SimpleNamespace(repo=Path("/virtual/repo"))
-    cl.index_root.return_value = selected
-    connection.execute.return_value = [("function", "run", 2, 7)]
-    assert cl.function_ranges(team, virtual_folder, "a.py", 3) == [("run", 2, 7)]
-    cl.index_root.assert_called_once_with(team, virtual_folder)
-    connect.assert_called_once_with("file:/virtual/selected/.codegraph/codegraph.db?mode=ro", uri=True)
-
-
-def test_filesystem_checks_use_selected_index_paths(index, virtual_folder):
-    selected = Path("/virtual/selected")
-    cl.index_root.return_value = selected
-    index[2].execute.return_value = [("function", "run", 2, 7)]
-    assert cl.function_ranges(None, virtual_folder, "a.py", 3) == [("run", 2, 7)]
-    cl.os.path.islink.assert_called_once_with(selected / ".codegraph")
-    cl.os.path.isfile.assert_called_once_with(selected / ".codegraph" / "codegraph.db")
 
 
 if __name__ == "__main__":

@@ -2,29 +2,23 @@
 published change are faked), and `manifest_at`'s real `die` on a real git commit holding invalid TOML. This is
 integration, not unit, because code that is not pure runs for real; the test's own git calls carry timeouts, the
 product's git has none."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="zone integration group only",
 )
 
-loader = importlib.machinery.SourceFileLoader("cl_change_layers_zit", str(ROOT / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict(os.environ, {"SSH_AUTH_SOCK": "/tmp/agent.sock"}), patch.object(
-    subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)
-):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_change_layers_zit", env={"SSH_AUTH_SOCK": "/tmp/agent.sock"})
 
 
 @pytest.fixture(autouse=True)

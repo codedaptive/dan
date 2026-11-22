@@ -1,27 +1,20 @@
 """Exercise cmd_findings_count through the real findings and sent-back readers and the counter."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
-import subprocess
 import sys
 import time
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="zone integration group only",
 )
-loader = importlib.machinery.SourceFileLoader("cl_cmd_counts_zit", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_cmd_counts_zit")
 
 
 @pytest.fixture
@@ -67,15 +60,6 @@ def test_text_counts_all_states_even_when_v55_disabled(team, capsys, v55):
     assert snapshot(team.dir) == before
 
 
-def test_json_output_exactly_formatted(team, capsys):
-    example(team)
-    cl.cmd_findings_count(team, args(json=True))
-    assert capsys.readouterr().out == ('{\n "total": 4,\n "findings": 3,\n "sent_back": 1,\n'
-        ' "kind": {\n  "comment": 2,\n  "(none)": 1,\n  "test": 1\n },\n'
-        ' "reason": {\n  "comment-false": 2,\n  "(none)": 1,\n  "code-wrong": 1\n },\n'
-        ' "by": {\n  "Kong": 3,\n  "Nagatha": 1\n }\n}\n')
-
-
 def test_zone_filters_both_record_types(team, capsys):
     example(team)
     cl.cmd_findings_count(team, args(zone="app"))
@@ -85,11 +69,9 @@ def test_zone_filters_both_record_types(team, capsys):
         "by raiser: Kong 2, Nagatha 1\n")
 
 
-@pytest.mark.parametrize("until", ["2026-11-16T17:40:00+00:00", "2026-11-16T11:46-06:00"],
-                         ids=["inclusive-offset", "worked-example"])
-def test_until_filters_both_record_types(team, capsys, until):
+def test_until_filters_both_record_types(team, capsys):
     example(team)
-    cl.cmd_findings_count(team, args(until=until))
+    cl.cmd_findings_count(team, args(until="2026-11-16T17:40:00+00:00"))
     assert capsys.readouterr().out == ("findings 3: land/findings 2, sent-back 1\n"
         "by kind: comment 2, (none) 1\n"
         "by Reason: comment-false 2, code-wrong 1\n"

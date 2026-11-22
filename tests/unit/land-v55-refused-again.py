@@ -1,80 +1,32 @@
-"""A refused publish, then origin moves again before accept-positions: the next land-change lands on that origin."""
+"""A refused publish, then origin moves again before accept-positions: the next land-change lands on that origin.
+The fake jj is tests/unit/land-v55-refused-publish.py's."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v55_refused", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_v55_refused")
 
 
-class FakeJj:
+class FakeJj(setup.load_entry("refused_publish", Path(__file__).with_name("land-v55-refused-publish.py"),
+                              run=None).FakeJj):
+    """land-v55-refused-publish.py's jj, recording each command's arguments in calls."""
+
     def __init__(self):
-        self.bookmarks = {"main": "O", "integration": "M1"}
-        self.parents = {"E": (), "O": ("E",), "S": ("E",), "M1": ("E", "S")}
-        self.counter = 1
+        super().__init__()
         self.calls = []
 
-    def resolve(self, rev):
-        return self.bookmarks.get(rev, {"fullchange": "S"}.get(rev, rev))
-
-    def ancestor(self, ancestor, commit):
-        if ancestor == commit:
-            return True
-        return any(self.ancestor(ancestor, parent) for parent in self.parents.get(commit, ()))
-
     def run(self, argv, **kwargs):
-        args = argv[3:]
-        self.calls.append(args)
-        out, err, code = "", "", 0
-        if args == ["--version"]:
-            out = "jj 0.47.1\n"
-        elif args[:3] == ["log", "--no-graph", "-r"]:
-            rev, template = args[3], args[5]
-            if " & merges() ~ ::" in rev:
-                commit = self.resolve(rev.split(" & ")[0])
-                origin = self.resolve(rev.split("::")[1])
-                if len(self.parents.get(commit, ())) > 1 and not self.ancestor(commit, origin):
-                    out = commit + "\n"
-            elif template.startswith('if(conflict'):
-                out = "clean\n"
-            elif template.startswith('change_id ++ " "'):
-                out = "fullchange S\n"
-            else:
-                out = self.resolve(rev) + "\n"
-        elif args[:2] == ["bookmark", "set"]:
-            self.bookmarks[args[2]] = self.resolve(args[args.index("-r") + 1])
-        elif args[:2] == ["bookmark", "move"]:
-            bookmark = args[2]
-            target = self.resolve(args[args.index("--to") + 1])
-            old = self.bookmarks[bookmark]
-            if "--from" in args and self.resolve(args[args.index("--from") + 1]) != old:
-                pass
-            elif not self.ancestor(old, target):
-                code, err = 1, "Refusing to move bookmark backwards or sideways\n"
-            else:
-                self.bookmarks[bookmark] = target
-        elif args[0] == "new" and "--no-edit" in args:
-            self.counter += 1
-            commit = f"M{self.counter}"
-            self.parents[commit] = (self.resolve(args[1]), self.resolve(args[2]))
-            err = f"Created new commit {commit} merge\n"
-        elif args[0] in ("new", "abandon"):
-            pass
-        else:
-            raise AssertionError(f"unexpected jj command: {args!r}")
-        return SimpleNamespace(returncode=code, stdout=out, stderr=err)
+        self.calls.append(argv[3:])
+        return super().run(argv, **kwargs)
 
 
 @pytest.fixture

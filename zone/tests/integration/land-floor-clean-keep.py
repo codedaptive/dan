@@ -1,13 +1,13 @@
 #!/opt/homebrew/bin/python3 -u
 """Real disk-floor shell/Git cleanup preserves ignored manifest inputs and removes build output (moot #3880)."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -17,19 +17,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-floor-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
 
 
-def environment(home: Path) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
+environment = partial(setup.environment, **setup.COMMITTER)
 
 
 def git(repo: Path, *args: str) -> None:
@@ -48,12 +43,7 @@ def build_seed(repo: Path) -> None:
 
 
 build_seed(SEED_REPO)
-loader = importlib.machinery.SourceFileLoader("cl_floor", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
-with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_floor", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
 
 
 @contextlib.contextmanager

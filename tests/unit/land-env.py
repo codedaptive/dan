@@ -3,26 +3,22 @@
 Moved from tests/integration by rule 11 (Orc-Codeteam-jj #4163, D416): one function, a manifest in a temp folder.
 Isolated (Orc-Codeteam-jj #4193, D426): the team names its own TMPDIR, so team_env makes no folder and runs no
 tmutil; HOME is a temp folder; a command run while the case runs fails it."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import shutil
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
+
+setup = importlib.import_module("land-v55-setup")
 
 W = Path(tempfile.mkdtemp(prefix="land-env-"))
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(W / "queue")
 
 HOME = Path(__file__).resolve().parents[2]
-ld = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
-sp = importlib.util.spec_from_loader("cl", ld)
-cl = importlib.util.module_from_spec(sp)
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    ld.exec_module(cl)
+cl = setup.load_entry("cl", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
 def ran(*args, **kwargs):

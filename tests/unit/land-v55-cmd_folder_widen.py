@@ -1,21 +1,15 @@
 """Unit contracts for the folder-widen command."""
-import importlib.machinery
-import importlib.util
+import importlib
 import posixpath
-import subprocess
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from types import SimpleNamespace
-from unittest.mock import Mock, patch, sentinel
+from unittest.mock import Mock, sentinel
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_cmd_folder_widen_unit", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_cmd_folder_widen_unit")
 
 
 VIRTUAL = "/virtual"

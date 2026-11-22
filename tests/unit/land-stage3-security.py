@@ -1,19 +1,16 @@
 """Stage 3 security findings hold nothing while other findings still hold. Production's D552 raises a security
-finding when it is filed (cmd_finding, notify_finding); its own cases are tests/unit/land-security-findings.py."""
-import importlib.machinery
-import importlib.util
-import subprocess
+finding when it is filed (cmd_finding, notify_finding); those cases, and one work order's security and spec findings
+together, are zone/tests/integration/test_land_stage3_security_fix_forward.py's. The hold rules' own cases are
+tests/unit/land-security-findings.py."""
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_stage3_security", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_stage3_security")
 
 
 def finding(fid, kind, wo="W1"):
@@ -35,7 +32,7 @@ def setup(monkeypatch, tmp_path):
     return team, row, mocks
 
 
-@pytest.mark.parametrize("case", ["set-security", "mixed", "partner-mixed", "partner-security"])
+@pytest.mark.parametrize("case", ["set-security", "partner-mixed", "partner-security"])
 def test_stage3_verdict(setup, monkeypatch, case):
     team, row, mocks = setup
     if case == "set-security":
@@ -43,9 +40,6 @@ def test_stage3_verdict(setup, monkeypatch, case):
         security = finding("feat#1", "security")
         security["wos"] = ["W1", "W2"]
         findings = [security]
-    elif case == "mixed":
-        spec = finding("feat#2", "spec")
-        findings = [finding("feat#1", "security"), spec]
     else:
         row["with"] = [{"wo": "W2"}]
         findings = [finding("feat#1", "security", "W2")]
@@ -58,9 +52,6 @@ def test_stage3_verdict(setup, monkeypatch, case):
         assert (row["reviewers"]["Kong"], row["state"]) == ("pass", "land")
         mocks.partner_review_back.assert_not_called()
         mocks.send_review_back.assert_not_called()
-    elif case == "mixed":
-        assert (row["reviewers"]["Kong"], row["state"]) == ("findings", "findings")
-        mocks.send_review_back.assert_called_once_with(team, row, [spec], "Kong")
     elif case == "partner-mixed":
         mocks.partner_review_back.assert_called_once_with(team, "W2", [spec], "Kong", "W1")
     else:

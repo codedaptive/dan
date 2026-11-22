@@ -1,16 +1,16 @@
 """A recorded Kong fix through the real jj and landing boundary."""
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import sys
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 _root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_root / "tests/integration"))
-_spec = importlib.util.spec_from_file_location("kong_fix_sandbox", _root / "tests/integration/test_land_v55_real.py")
-_helpers = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_helpers)
+_helpers = setup.load_entry("kong_fix_sandbox", _root / "tests/integration/test_land_v55_real.py", run=None)
 TeamSandbox = _helpers.TeamSandbox
 repository_seed = _helpers.repository_seed
 pytestmark = _helpers.pytestmark
