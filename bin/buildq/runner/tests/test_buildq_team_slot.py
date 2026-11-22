@@ -50,8 +50,8 @@ def full_moot(n=8):
 
 SAME_PORT = {"worktree": "/tmp/test-worktree", "key": "one pkg/rust/x"}
 POST = {"class": "post"}
-# Each row: the jobs, the swap fraction (the guard holds above 0.9), and the starts in spawn order as
-# (ticket, guarantee written in the job file at spawn). Budget 8, each job costs 1.
+# Each row: jobs, swap fraction, and starts as (ticket, guarantee). Run starts are in spawn order;
+# slot starts are marked without spawning. Budget 8, each job costs 1.
 START_ROWS = {
     "idle-team-starts-over-full-budget": (full_moot() + [job("mq"), job("t", "team-tessera")], 0.0, [("t", "team")]),
     "guarantee-in-first-running-write": ([job("t", "team-tessera")], 0.0, [("t", "team")]),
@@ -83,6 +83,27 @@ START_ROWS = {
         [job("p1", state="running", **POST), job("p2", state="running", **POST), job("t", "team-tessera", **POST)],
         0.0, [("t", "team")]),
     "class-loop-start-has-no-guarantee": ([job("m", state="running"), job("next")], 0.0, [("next", None)]),
+    "quick-lane-cargo-slot-over-budget": (
+        full_moot() + [job("q", kind="slot", tool="cargo")], 0.0, [("q", "quick")]),
+    "quick-lane-run-three-history": (full_moot() + [job("q")], 0.0, [("q", "quick")]),
+    "quick-lane-run-two-history": (full_moot() + [job("q")], 0.0, []),
+    "quick-lane-run-median-sixty": (full_moot() + [job("q")], 0.0, []),
+    "quick-lane-four-running": (
+        full_moot() + [job("quick" + str(i), state="running", guarantee="quick") for i in range(4)]
+        + [job("q", kind="slot", tool="cargo")], 0.0, []),
+    "quick-lane-pool-excludes-quick": (
+        [job("quick" + str(i), state="running", guarantee="quick") for i in range(8)] + [job("q")],
+        0.0, [("q", None)]),
+    "quick-lane-oldest-first": (
+        full_moot() + [job("quick" + str(i), state="running", guarantee="quick") for i in range(3)]
+        + [job("a-late", submitted=9, kind="slot", tool="cargo"),
+           job("z-early", submitted=2, kind="slot", tool="cargo")], 0.0, [("z-early", "quick")]),
+}
+
+HISTORY = {
+    "quick-lane-run-three-history": [20, 30, 90],
+    "quick-lane-run-two-history": [20, 30],
+    "quick-lane-run-median-sixty": [20, 60, 90],
 }
 
 
@@ -96,11 +117,16 @@ def test_start_jobs(setup_runner, row):
     jobs, swap, expected = START_ROWS[row]
     queued = [j["ticket"] for j in jobs if j["state"] == "queued"]
     runner, cfg, guard, starts = setup_runner(jobs, swap)
+    if row in HISTORY:
+        rows = [{"hkey": "k-q", "class": "dev", "cpu_seconds": wall, "wall_seconds": wall, "finished": i}
+                for i, wall in enumerate(HISTORY[row])]
+        (runner.q.parent / "queue-history.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     runner.start_jobs(cfg, guard)
     # A start with no guarantee writes no `guarantee` key at all (absent, not null), in the start and in the file.
     absent = object()
     want = [(ticket, absent if guarantee is None else guarantee) for ticket, guarantee in expected]
-    assert [(s["ticket"], s.get("guarantee", absent)) for s in starts] == want
+    run_want = [(ticket, guarantee) for ticket, guarantee in want if runner.jobs[ticket]["kind"] != "slot"]
+    assert [(s["ticket"], s.get("guarantee", absent)) for s in starts] == run_want
     assert all(s["state"] == "running" for s in starts)
     started = dict(want)
     for ticket in queued:
