@@ -217,7 +217,7 @@ def heartbeat_age(q):
 
 def wait_in_queue(q, jf, quiet_until):
     """Polls the job file until the runner marks it running. The runner writes the job's place among the queued
-    dev jobs (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
+    jobs of its class (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
     tick = float(os.environ.get("CODETEAM_BUILDQ_TICK", "1.0"))
     stale = float(os.environ.get("CODETEAM_BUILDQ_STALE", "60"))
     told, warned = None, False
