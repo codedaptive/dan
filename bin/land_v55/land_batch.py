@@ -7,33 +7,38 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
                zones: dict[str, str] | None = None) -> tuple[Path | None, dict | None]:
     """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, each under its
     zone's ZIT lock (land_under_zit_lock). A member refused there (its zone's ZIT lock held, its approval changed, no
-    longer its zone's squash out: a host.die) is skipped and waits for the next batch; a conflicted one goes back to
-    its zone (refuse_conflicted_landing with go_on) with integration where it was, and its change ID is appended to
-    `conflicted` when given. After each landed member integration's position is recorded and LANDING_FILE holds the
-    record so far, so integration is never ahead of base with no record waiting: one landed, today's single record,
-    its "changed" that member's own files; two or more, the batch record ({"batch": members, "position", "base",
-    "changed", "time"}), its "changed" the members' own files in member order, each once. So a waiting record always
-    has a change list, even when the one below fails.
+    longer its zone's squash out: a host.die) is skipped: it and every later member, which is not attempted and gets a
+    "held" line, wait for the next batch. A conflicted one goes back to its zone (refuse_conflicted_landing with
+    go_on) with integration where it was, its change ID is appended to `conflicted` when given, and the rest go on.
+    After each landed member integration's position is recorded and LANDING_FILE holds the record so far, so
+    integration is never ahead of base with no record waiting: one landed, today's single record, its "changed" that
+    member's own files; two or more, the batch record ({"batch": members, "position", "base", "changed", "time"}), its
+    "changed" the members' own files in member order, each once. Members landed before a skip stay landed and waiting.
 
     A member whose zone is in a landing set (zone_set, §17) carries "v55_set": the set's name. Each member's zone and
     set come from member_set: from `zones` ({change_id: zone}, the queue) when given, so a member withdrawn after
     queueing is still known as its set's member; else from the zone whose squash out it is now, and a member no zone's
-    squash out holds is skipped alone. When a set member is skipped or conflicts, the set's members landed so far come
-    off integration (reset_integration onto each one's predecessor, newest first, ending where integration was
-    recorded before the set's first member) and out of the waiting record (LANDING_FILE rewritten, or removed when no
-    member remains), and its members later in the order do not land. Skipped: the set waits whole for the next batch, and nobody is told. Conflicted: each other member goes
-    back to its zone's coordinator, told it comes back with its set. The rest of the batch goes on.
+    squash out holds is skipped. When a set member is skipped or conflicts, the set's members landed so far come off
+    integration (reset_integration onto each one's predecessor, newest first, ending where integration was recorded
+    before the set's first member) and out of the waiting record (LANDING_FILE rewritten, or removed when no member
+    remains). Skipped: the set waits whole for the next batch, and nobody is told. Conflicted: its members later in the
+    order do not land, each other member goes back to its zone's coordinator, told it comes back with its set, and the
+    rest of the batch goes on.
 
     After the last member the change list over base..its position is printed once (landing_list, §8 step 2) and is
     the returned record's "changed"; that record is not saved again here: its caller saves it. Returns the
     integration folder and that record, or (None, None) when nothing stays landed."""
-    folder, rec, members, base = None, None, [], None
+    folder, rec, members, base, held = None, None, [], None, None
     origins: dict[str, str | None] = {}
     gone: dict[str, tuple[str, str]] = {}
     for change_id in change_ids:
+        if held is not None:
+            print(f"held {change_id}: {held} was skipped; it waits for the next batch")
+            continue
         zone, name = host.member_set(team, change_id, zones, cfg)
         if zone is None:
             print(f"skipped {change_id}: it waits for the next batch")
+            held = change_id
             continue
         if name in gone:
             _left_out(team, name, gone[name], change_id, zone)
@@ -41,6 +46,7 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
         origins[change_id] = _origin(team, name, members)
         landed = _land_member(team, change_id, zone, name, cfg, conflicted)
         if isinstance(landed, str):
+            held = change_id if landed == "skipped" else None
             if name is not None:
                 gone[name] = (landed, change_id)
                 kept = _set_back(team, folder, name, gone[name], members, origins, cfg)
