@@ -42,13 +42,13 @@ import codeteam_class_pick
 import codeteam_clean_settled_env
 import codeteam_hang
 import codeteam_job_port
+import codeteam_pid_alive
 import codeteam_settled_env
 import codeteam_startable
 import codeteam_team_counts
 import codeteam_team_slot
 
 # Every name the runner's callers read from this file when they load it as a module.
-from buildq.runner.alive import alive
 from buildq.runner.atomic_write import atomic_write
 from buildq.runner.config import Config
 from buildq.runner.constants import (
