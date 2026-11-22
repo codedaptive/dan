@@ -12,6 +12,7 @@ import pytest
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import RUNTIME, Store  # noqa: E402
 from conftest import (  # noqa: E402
+    SCREEN_DRAFTED_SUBAGENT_VIEW,
     SCREEN_MAIN_VIEW,
     SCREEN_SUBAGENT_VIEW,
     SCREEN_SUGGESTION,
@@ -776,16 +777,18 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.store.get(m)["state"], "delivered")
 
 
-@pytest.mark.parametrize("main, ended, keys, delivered", [
-    ("idle", False, ["down", "up", "enter", "esc"], True),
-    ("working", True, ["down", "up", "enter", "esc"], True),
-    ("working", False, [], False),
-], ids=["idle-main-gets-its-mail", "main-between-turns-gets-its-mail", "busy-main-holds-it"])
-def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, keys, delivered):
+@pytest.mark.parametrize("main, ended, draft, keys, delivered", [
+    ("idle", False, False, ["down", "up", "enter", "esc"], True),
+    ("working", True, False, ["down", "up", "enter", "esc"], True),
+    ("working", False, False, [], False),
+    ("idle", False, True, [], False),
+], ids=["idle-main-gets-its-mail", "main-between-turns-gets-its-mail", "busy-main-holds-it",
+        "drafted-view-holds-its-mail"])
+def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, keys, delivered):
     """A pane showing a subagent's view is walked back to main, one key per tick, when main is idle or between
     turns (herdr says working, its transcript says its turn ended): down into the agent list, up to `main`, enter
     to show it, esc back to the input box. Nothing is typed while the view shows; the mail is typed once main
-    shows. A main mid-turn gets no key and its mail waits."""
+    shows. A main mid-turn or a view with unsent text gets no key and its mail waits."""
     team = FakeTeam(tmp_path, ["a"])
     if ended:
         path = tmp_path / "s-a.jsonl"
@@ -795,13 +798,15 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, keys, del
         team.state["a"] = {"sid": "s-a", "transcript": str(path)}
     herdr = FakeHerdr({"a": main})
     herdr.pane = AgentListPane()
+    if draft:
+        herdr.pane.base = SCREEN_DRAFTED_SUBAGENT_VIEW
     herdr.screen = herdr.pane.screen()
     store = Store(tmp_path / "m.db")
     rt = Runtime(team, log=lambda *_: None, herdr=herdr, store=store)
     rt.workspace = lambda create=True: "w1"
     m = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
     for _ in range(6):
-        in_view = herdr.pane.base is SCREEN_SUBAGENT_VIEW
+        in_view = herdr.pane.base in (SCREEN_SUBAGENT_VIEW, SCREEN_DRAFTED_SUBAGENT_VIEW)
         rt.tick()
         if in_view:
             assert herdr.prompts == []

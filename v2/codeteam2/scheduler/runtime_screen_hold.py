@@ -15,14 +15,14 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
     the keyboard is in the background-tasks list. With leave_view (deliver, which plan calls when herdr shows
     the session idle or done, or when main's own turn has ended: between_turns) a shown view also gets the next
     key of the walk back to `main` through the agent list (Runtime.leave_view), and stays "agent view" until
-    main's conversation shows. esc_ok sends Esc to take the keyboard out of the background-tasks list, only
-    while no view is shown (in a view the keyboard in that list is the walk's). Each hold is said once in the
-    log per episode. Bob gets one herdr notification per episode, sent on the first call made once the hold
-    has lasted draft_alert_min while real mail (not ride-along) is queued for the session; a hold with no such
-    mail queued notifies nobody, and mail queued later in the same episode is notified then. The minutes in the
-    notice are the hold's duration.
-    typing_guard = false turns off the draft check only; the view check always runs. A screen that cannot be
-    read (None) holds nothing: the mail is typed (DECISIONS 104)."""
+    main's conversation shows; while its input box holds a draft the walk waits, sending no key. esc_ok sends
+    Esc to take the keyboard out of the background-tasks list, only while no view is shown (in a view the
+    keyboard in that list is the walk's). Each hold is said once in the log per episode. Bob gets one herdr
+    notification per episode, sent on the first call made once the hold has lasted draft_alert_min while real
+    mail (not ride-along) is queued for the session; a hold with no such mail queued notifies nobody, and mail
+    queued later in the same episode is notified then. The minutes in the notice are the hold's duration.
+    typing_guard = false turns off the draft check only, so the walk runs over a draft; the view check always
+    runs. A screen that cannot be read (None) holds nothing: the mail is typed (DECISIONS 104)."""
     mail = []
     def mail_waits():
         # Looked up only when a notice is due, and once per call. Queued rows only: the notice says the
@@ -63,7 +63,7 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
             self.log(f"{s.display}: its pane shows {view}'s view, not its main conversation; holding its mail"
                      + (" until main shows" if leave_view else ""))
         rec["view"] = view
-        if leave_view:
+        if leave_view and not d:
             self.leave_view(s, text, st)
         mins = (_pkg.ts() - rec["view_since"]) / 60
         if mins >= alert_min and not rec.get("view_alerted") and mail_waits():
