@@ -1,15 +1,15 @@
 #!/opt/homebrew/bin/python3 -u
 """A test belongs to the longest matching owned entry."""
-import fnmatch
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_owning_zone import owning_zone
+from lane_path_matches import path_matches
 
 
 def in_scope(path, entry):
-    return entry in ("", ".") or path == entry or path.startswith(entry + "/") or fnmatch.fnmatchcase(path, entry)
+    return entry in ("", ".") or path_matches(path, entry)
 
 
 def test_owning_zone():
