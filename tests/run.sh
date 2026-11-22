@@ -1,10 +1,16 @@
 #!/bin/bash
 # codeteam test suite. Runs entirely under scratchpad/tests-$$ and scratchpad/fake-zone-$$ (this run's pid) in the repo
-# this script lives in. A run removes only its own two folders and those of runs whose pid is gone.
+# this script lives in. A run removes only its own two folders and those of runs whose pid is gone; it removes its own
+# at the end of the file or, under a selector whose picked names cases_start.sh can count, once its last picked case
+# has reported (run_end).
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
-# CODETEAM_RIT_SELECTOR runs the cases it names plus every setup step (see step below); naming none ends here, before any setup.
+# The fake zone (made further down). A physical path: push-up's TOOL_DIR is resolved, and the walls table compares it
+# with the guard's CODETEAM_HOME.
+FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone-$$"
+# CODETEAM_RIT_SELECTOR runs the cases it names plus every setup step before the last of them (see step below), and
+# ends once that case has reported when cases_start could count them; naming none ends here, before any setup.
 source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
 source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
 cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -67,13 +73,24 @@ sys.argv = [ct, *rest]
 runpy.run_path(ct, run_name="__main__")
 EOS
 if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmstub.py $T/tmutil-calls $CT"; fi
-PASS=0; FAIL=0
+PASS=0; FAIL=0; REPORTED=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
+# run_end: the run's end. It stops this run's background jobs still running (a sleep a later line would kill holds the
+# caller's output pipe open), removes its two folders, prints the summary and exits non-zero when a case failed.
+run_end() {
+  kill $(jobs -pr) 2>/dev/null
+  cd /; rm -rf "$T" "$FZ"
+  echo "== $PASS passed, $FAIL failed"
+  [ $FAIL = 0 ]; exit
+}
 # check NAME BODY: an unpicked check is skipped, body and all. step NAME BODY: setup, a body that leaves state a later case
-# reads (moot decision 8d13ec34); it always runs and only a picked step's result is reported. No selector: every case reports.
-check() { case_picked "$1" || return 0; if eval "$2"; then ok "$1"; else bad "$1"; fi; }
-step() { if eval "$2"; then case_picked "$1" && ok "$1"; else case_picked "$1" && bad "$1"; fi; return 0; }
+# reads (moot decision 8d13ec34); it runs and only a picked step's result is reported. No selector: every case reports.
+# Each reported case counts; when the count reaches CASES_PICKED (cases_start.sh's count of the names the selector picks,
+# empty with no selector or when they cannot be counted), no later case is picked, the steps left feed none, and the run ends there.
+picked_end() { REPORTED=$((REPORTED+1)); [ "$REPORTED" = "$CASES_PICKED" ] && run_end; return 0; }
+check() { case_picked "$1" || return 0; if eval "$2"; then ok "$1"; else bad "$1"; fi; picked_end; }
+step() { if eval "$2"; then case_picked "$1" && ok "$1" && picked_end; else case_picked "$1" && bad "$1" && picked_end; fi; return 0; }
 G() { git -c user.email=t@t -c user.name=t "$@"; }
 
 # --- product repo: github (origin), a bare anchor cloned from it, and the
@@ -435,9 +452,7 @@ rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-clo
 #     behind push-up are covered by tests/integration/test_push_up_zone_interfaces.py. The copy carries bin/land_v55/session/
 #     (loaded at import), share/claude-hooks ($FZW: zone-guard.py with zone_guard_absorb.py, for the walls table) and
 #     share/lane_own_owns.py. The fake lane_walls lives in $FZ/share ($FZS), where push-up's walls_refusals and
-#     zone-guard.py (which appends share/ to its path after its own folder) both find it. $FZ is a physical path:
-#     push-up's TOOL_DIR is resolved, and the walls table compares it with the guard's CODETEAM_HOME.
-FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone-$$"
+#     zone-guard.py (which appends share/ to its path after its own folder) both find it. $FZ is set at the top.
 FZS=$FZ/share
 FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
@@ -1276,5 +1291,4 @@ check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails o
 rm -rf "$FZ"
 CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/runtime/tests/codegraph-first.sh"
 check "a code-symbol rg/grep asks CodeGraph first (tests/runtime/tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
-echo "== $PASS passed, $FAIL failed"
-[ $FAIL = 0 ]
+run_end
