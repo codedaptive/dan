@@ -168,7 +168,8 @@ class _MailSummary:
 
     def _exclude_margin(self, counts, now, midnight, since):
         # Epoch tests alone can include rows outside the SQL text margin (the text-sorted prefix below since).
-        # Only waiting rows can be below since in this fetch, so correct all groups in one waiting-bounded walk.
+        # Only queued or held rows (ride-along ones too, though not counted as waiting) can be below since in this
+        # fetch, so correct all groups in one waiting-bounded walk.
         for _, mid in self.texts[:bisect_left(self.texts, (since,))]:
             _, sender, recipient, target, stamp, delivery, _ = self.rows[mid]
             if stamp is not None:
