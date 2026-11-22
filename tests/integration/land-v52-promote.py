@@ -1,420 +1,222 @@
 #!/opt/homebrew/bin/python3 -u
-"""Stage 7 promotion and validation hand-off contracts through stage7, cmd_promote and the validation runner:
-integration tests (ZIT, rule 11), each taking the real landing Lock on a temp folder (the runner also its validate-run
-flock); git, where called, and the validation run are fakes. The unit tests are in tests/unit/land-v52-promote.py
-(Orc-Codeteam-jj #4332, D479)."""
+"""Stage 7 joins validation records, real landing locks and runner bookkeeping.
+
+Over 150 lines: CLI/dispatcher refusals and persisted runner/fix-ancestry sequences
+have distinct inputs and effects. Git and validation execution remain external fakes;
+the real runner cases retain validate_one and its finding/record writes.
+"""
 import contextlib
-import importlib.machinery
-import importlib.util
 import io
 import json
-import os
-import subprocess
+import re
 import sys
-import tempfile
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
-# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
-os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
-
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_promote", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
-
-# These isolated stage fixtures represent teams that have already moved over.
-cl.v54_unmoved = Mock(return_value=False)
-
-C = "0123456789abcdef"
-STAMP = "fedcba9876543210"
+import pytest
 
 
-def row(commit=C, result="pass", tests=None):
-    return {"time": "now", "commit": commit, "result": result, "seconds": 1,
-            "tests": tests if tests is not None else [{"name": "suite", "result": "pass", "seconds": 1}]}
+def test_stage7_names_every_unfixed_test_failure_before_git(promotion):
+    p = promotion
+    p.save_rows([p.row()])
+    with patch.object(p.cl, "unfixed_failures", return_value=["feat#1", "other#2"]), patch.object(p.cl, "git") as git:
+        with pytest.raises(p.cl.PromotionRefused) as error:
+            p.cl.stage7(p.team, p.C)
+    assert "feat#1" in str(error.value) and "other#2" in str(error.value)
+    git.assert_not_called()
 
 
-def team_at(root):
-    repo = root / "repo"
-    repo.mkdir()
-    manifest = root / "sample.toml"
-    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
-                        '[[assistants]]\nname = "Backporter"\nrole = "backporter"\n'
-                        '[land]\norchestrator = "Skippy"\n')
-    team = cl.Team(str(manifest))
-    team.notify = Mock()
-    return team
+def test_stage7_refuses_without_passing_validation(promotion):
+    p = promotion
+    p.save_rows([p.row(result="fail")])
+    with patch.object(p.cl, "git") as git, contextlib.redirect_stderr(io.StringIO()):
+        with pytest.raises(p.cl.PromotionRefused) as error:
+            p.cl.stage7(p.team, p.C)
+    assert all(token in str(error.value) for token in ("0123456789abcdef", "Stage 6", "no passing"))
+    git.assert_not_called()
 
 
-def save_rows(team, rows):
-    (team.dir / "validation-results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+def test_stage7_refuses_commit_not_on_landing(promotion):
+    p = promotion
+    p.save_rows([p.row()])
+    with patch.object(p.cl, "git", return_value=SimpleNamespace(returncode=1, stdout="", stderr="")) as git, \
+            patch.object(p.cl, "out", side_effect=p.out), patch.object(p.cl, "stamp_docs") as stamp, \
+            contextlib.redirect_stderr(io.StringIO()) as err:
+        with pytest.raises(p.cl.PromotionRefused) as error:
+            p.cl.stage7(p.team, p.C)
+    assert all(token in str(error.value) for token in ("0123456789", "not on", "landing"))
+    assert err.getvalue() == ""
+    assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
+    stamp.assert_not_called()
+    p.team.notify.assert_not_called()
 
 
-def git_before_base(repo, *args, **kwargs):
-    if args[:2] == ("merge-base", "--is-ancestor"):
-        return SimpleNamespace(returncode=0 if args[-1] == "landing" or args[-2:] == ("base-old", "base-old") else 1, stdout="", stderr="")
-    return SimpleNamespace(returncode=0, stdout="", stderr="")
+def test_stage7_refuses_checkout_not_on_base_branch(promotion):
+    p = promotion
+    p.save_rows([p.row()])
+    with patch.object(p.cl, "git", side_effect=p.git) as git, patch.object(p.cl, "out", return_value="other-branch"), \
+            patch.object(p.cl, "stamp_docs") as stamp, contextlib.redirect_stderr(io.StringIO()) as err:
+        with pytest.raises(p.cl.PromotionRefused) as error:
+            p.cl.stage7(p.team, p.C)
+    assert all(token in str(error.value) for token in ("not on", "main"))
+    assert err.getvalue() == ""
+    assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
+    stamp.assert_not_called()
+    p.team.notify.assert_not_called()
 
 
-def fake_out(repo, *args, **kwargs):
-    if args[:2] == ("rev-parse", "--abbrev-ref"):
-        return "main"
-    return "" if args[0] == "diff" else "base-old"
+@pytest.mark.parametrize("stamped,review", [("fedcba9876543210", False), (None, False), (None, True)],
+                         ids=["stamped", "plain", "open-review"])
+def test_stage7_promotes_validated_commit_and_records_and_notifies(stamped, review, promotion):
+    p = promotion
+    p.save_rows([p.row()])
+    if review:
+        p.save_finding("feat", {"id": "feat#1", "state": "open", "severity": 2})
+    with p.ready(stamped) as (git, stamp):
+        assert p.cl.stage7(p.team, p.C) == p.C
+    stamp.assert_called_once_with(p.team, p.C, "base-old")
+    merges = [call.args for call in git.call_args_list if call.args[1:2] == ("merge",)]
+    assert len(merges) == 1 and merges[0][-1] == p.C and "--ff-only" in merges[0]
+    assert p.STAMP not in merges[0]
+    rows = [json.loads(line) for line in (p.team.dir / "landed.log").read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["promote"] == "0123456789abcdef" and rows[0]["to"] == "main"
+    messages = [call.args for call in p.team.notify.call_args_list if call.args[1] == "PUSHED"]
+    notice = next(message for recipient, _, message in messages if recipient == "Skippy")
+    assert "main" in notice and "Stage 6" in notice
+    assert set(re.findall(r"(?<![0-9a-f])[0-9a-f]{10}(?![0-9a-f])", notice)) == {"0123456789"}
+    assert any(args[0] == "Backporter" and "0123456789" in args[2] for args in messages)
 
 
-def test_stage7_names_every_unfixed_test_failure_before_git():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); save_rows(team, [row()])
-        with patch.object(cl, "unfixed_failures", return_value=["feat#1", "other#2"]), patch.object(cl, "git") as git:
-            try: cl.stage7(team, C)
-            except cl.PromotionRefused as exc: assert "feat#1" in str(exc) and "other#2" in str(exc)
-            else: raise AssertionError("Stage 7 accepted unfixed test failures")
-        git.assert_not_called()
+@pytest.mark.parametrize("base", ["0123456789abcdef", "base-descendant"], ids=["at", "past"])
+def test_stage7_base_already_at_or_past_commit_does_nothing(base, promotion):
+    p = promotion
+    p.save_rows([p.row()])
+    out = lambda repo, *args, **kwargs: "main" if args[:2] == ("rev-parse", "--abbrev-ref") else base
+    with patch.object(p.cl, "git", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as git, \
+            patch.object(p.cl, "out", side_effect=out), patch.object(p.cl, "stamp_docs") as stamp:
+        p.cl.stage7(p.team, p.C)
+    assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
+    stamp.assert_not_called()
+    p.team.notify.assert_not_called()
 
 
-def test_stage7_refuses_without_passing_validation():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row(result="fail")])
-        with patch.object(cl, "git") as git, contextlib.redirect_stderr(io.StringIO()):
-            try:
-                cl.stage7(team, C)
-            except cl.PromotionRefused as exc:
-                assert str(exc) == "0123456789abcdef has no passing Stage 6 validation; every test must pass"
-            else:
-                raise AssertionError("Stage 7 accepted failing validation")
-        git.assert_not_called()
+def test_cmd_promote_default_uses_newest_passing(promotion):
+    p = promotion
+    p.save_rows([p.row(commit="old"), p.row(), p.row(commit="bad", result="fail")])
+    with p.ready(None) as (git, _), contextlib.redirect_stderr(io.StringIO()):
+        p.cl.cmd_promote(p.team, SimpleNamespace(hash=None))
+    assert any(call.args[1:2] == ("merge",) and call.args[-1] == p.C for call in git.call_args_list)
 
 
-def test_stage7_refuses_commit_not_on_landing():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row()])
-        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=1, stdout="", stderr="")) as git, \
-                patch.object(cl, "out", side_effect=fake_out), patch.object(cl, "stamp_docs") as stamp, \
-                contextlib.redirect_stderr(io.StringIO()) as err:
-            try:
-                cl.stage7(team, C)
-            except cl.PromotionRefused as exc:
-                assert str(exc) == "0123456789 is not on landing"
-            else:
-                raise AssertionError("Stage 7 accepted a commit outside integration")
-        assert err.getvalue() == ""
+def test_main_refuses_explicit_hash_without_validation(promotion):
+    p = promotion
+    (p.team.dir / "green").write_text(p.C + "\n")
+    with patch.object(p.cl, "Team", return_value=p.team), p.ready(None) as (git, _), \
+            contextlib.redirect_stderr(io.StringIO()):
+        with pytest.raises(SystemExit) as error:
+            p.cl.main([str(p.team.manifest), "promote", p.C])
+    assert error.value.code != 0
+    assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
+
+
+@pytest.mark.parametrize("result,tests,review,promoted", [
+    ("pass", None, False, True),
+    ("pass", [{"name": "suite", "result": "fail"}], False, False),
+    ("fail", None, False, False),
+    ("pass", None, True, True),
+], ids=["pass", "failing-test-row", "failing-run", "open-review"])
+def test_validate_run_hands_eligible_result_to_stage7(result, tests, review, promoted, promotion):
+    p = promotion
+    if review:
+        p.save_finding("feat", {"id": "feat#1", "state": "open", "wos": ["w1"]})
+    promote = Mock()
+    p.validation(p.row(result=result, tests=tests), promote)
+    assert promote.call_args_list == ([call(p.team, p.C)] if promoted else [])
+
+
+def test_validate_run_logs_stage7_refusal_and_returns(promotion):
+    p = promotion
+    reason = "promotion refused for test"
+    promote = Mock(side_effect=p.cl.PromotionRefused(reason))
+    with contextlib.redirect_stderr(io.StringIO()) as err:
+        result = p.validation(p.row(), promote)
+    promote.assert_called_once_with(p.team, p.C)
+    assert result["commit"] == "0123456789abcdef"
+    assert len(err.getvalue().splitlines()) == 1 and err.getvalue().count(reason) == 1
+    assert "Stage 7" in err.getvalue() and "0123456789" in err.getvalue() and ": 5" not in err.getvalue()
+
+
+def test_validate_run_logs_real_stage7_refusal_reason_once(promotion):
+    p = promotion
+    with contextlib.redirect_stderr(io.StringIO()) as err:
+        result = p.validation(p.row(), Mock(wraps=p.cl.stage7))
+    assert result["commit"] == "0123456789abcdef"
+    assert len(err.getvalue().splitlines()) == 1
+    assert all(token in err.getvalue() for token in ("Stage 7", "0123456789", "0123456789abcdef", "Stage 6", "no passing"))
+
+
+def test_cmd_promote_reports_refusal_reason_once_with_exit_five(promotion):
+    p = promotion
+    with contextlib.redirect_stderr(io.StringIO()) as err, patch.object(p.cl, "git") as git:
+        with pytest.raises(SystemExit) as error:
+            p.cl.cmd_promote(p.team, SimpleNamespace(hash=p.C))
+    assert error.value.code == 5 and len(err.getvalue().splitlines()) == 1
+    assert all(token in err.getvalue() for token in ("0123456789abcdef", "Stage 6", "no passing"))
+    git.assert_not_called()
+
+
+def test_runner_validates_and_promotes_with_review_finding_open(promotion):
+    p = promotion
+    p.save_finding("feat", {"id": "feat#1", "state": "open", "wos": ["w1"]})
+    (p.team.dir / "landed.log").write_text(json.dumps({"hash": p.H1, "wos": ["w1"]}) + "\n")
+    git = Mock(side_effect=p.tick_git)
+    p.tick({"result": "pass", "time": "2026-01-01T00:00:00+00:00", "seconds": 1}, git)
+    assert [row["commit"] for row in p.cl.validation_rows(p.team)] == [p.C]
+    assert any(call.args[1:2] == ("merge",) for call in git.call_args_list)
+
+
+def test_runner_closes_validation_finding_and_promotes_same_tick(promotion):
+    p = promotion
+    p.save_finding("validation", {"id": "validation#1", "by": "validation", "test": "a", "commits": [p.C0], "state": "open"})
+    git = Mock(side_effect=p.tick_git)
+    p.tick({"result": "pass", "time": "2026-01-01T00:00:00+00:00", "seconds": 1}, git)
+    finding = p.cl.find_finding(p.team, "validation#1")
+    assert finding["state"] == "closed" and finding.get("closed_at") == p.C
+    assert any(call.args[1:2] == ("merge",) and "--ff-only" in call.args and call.args[-1] == p.C
+               for call in git.call_args_list)
+
+
+def test_runner_adds_failed_commit_to_existing_validation_finding(promotion):
+    p = promotion
+    p.save_finding("validation", {"id": "validation#1", "by": "validation", "test": "a", "commits": [p.C0], "state": "open"})
+    git = Mock(side_effect=p.tick_git)
+    p.tick({"result": "fail", "tail": "FAILED ZONES: a", "time": "2026-01-01T00:00:00+00:00", "seconds": 1}, git)
+    findings = p.cl.load_findings(p.team, "validation")
+    assert len(findings) == 1 and findings[0]["commits"] == [p.C0, p.C]
+    assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
+
+
+def test_r24_hazard_refuses_old_commit_then_promotes_fixed_commit(promotion):
+    p = promotion
+    p.save_rows([p.row()])
+    p.save_finding("feat", {"id": "feat#1", "state": "closed", "test": "a", "Ms": [p.H1], "wos": ["w1"], "fixed_by": "w2"})
+    (p.team.dir / "landed.log").write_text(json.dumps({"hash": p.H1, "wos": ["w1"]}) + "\n" +
+                                         json.dumps({"hash": p.C2, "wos": ["w2"]}) + "\n")
+    with patch.object(p.cl, "git", side_effect=p.tick_git) as git, patch.object(p.cl, "out", side_effect=p.out), \
+            patch.object(p.cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()), \
+            contextlib.redirect_stderr(io.StringIO()):
+        with pytest.raises(p.cl.PromotionRefused) as error:
+            p.cl.stage7(p.team, p.C)
+        assert "feat#1" in str(error.value)
         assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-        stamp.assert_not_called()
-        team.notify.assert_not_called()
-
-
-def test_stage7_refuses_checkout_not_on_base_branch():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row()])
-        with patch.object(cl, "git", side_effect=git_before_base) as git, \
-                patch.object(cl, "out", return_value="other-branch"), patch.object(cl, "stamp_docs") as stamp, \
-                contextlib.redirect_stderr(io.StringIO()) as err:
-            try:
-                cl.stage7(team, C)
-            except cl.PromotionRefused as exc:
-                assert "is not on main" in str(exc)
-            else:
-                raise AssertionError("Stage 7 accepted a checkout outside the base branch")
-        assert err.getvalue() == ""
+        with pytest.raises(SystemExit) as error:
+            p.cl.cmd_promote(p.team, SimpleNamespace(hash=None))
+        assert error.value.code != 0
         assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-        stamp.assert_not_called()
-        team.notify.assert_not_called()
+        p.save_rows([p.row(), p.row(commit=p.C2)])
+        p.cl.cmd_promote(p.team, SimpleNamespace(hash=None))
+        assert any(call.args[1:2] == ("merge",) and call.args[-1] == p.C2 for call in git.call_args_list)
 
 
-def test_stage7_records_promoted_commit_and_base_in_landed_log():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row()])
-        with patch.object(cl, "git", side_effect=git_before_base), patch.object(cl, "out", side_effect=fake_out), \
-                patch.object(cl, "stamp_docs", return_value=STAMP), contextlib.redirect_stdout(io.StringIO()):
-            cl.stage7(team, C)
-        rows = [json.loads(line) for line in (team.dir / "landed.log").read_text().splitlines()]
-        assert len(rows) == 1
-        assert rows[0]["promote"] == "0123456789abcdef"
-        assert rows[0]["to"] == "main"
-
-
-def test_stage7_stamps_but_promotes_validated_commit():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row()])
-        with patch.object(cl, "git", side_effect=git_before_base) as git, \
-                patch.object(cl, "out", side_effect=fake_out), \
-                patch.object(cl, "stamp_docs", return_value=STAMP) as stamp, \
-                contextlib.redirect_stdout(io.StringIO()):
-            assert cl.stage7(team, C) == C
-        stamp.assert_called_once_with(team, C, "base-old")
-        merges = [call.args for call in git.call_args_list if len(call.args) > 1 and call.args[1] == "merge"]
-        assert len(merges) == 1 and merges[0][-1] == C and "--ff-only" in merges[0]
-        assert STAMP not in merges[0]
-
-
-def test_stage7_pushed_notice_names_validated_commit_and_stage6():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row()])
-        with patch.object(cl, "git", side_effect=git_before_base), patch.object(cl, "out", side_effect=fake_out), \
-                patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()):
-            cl.stage7(team, C)
-        messages = [call.args for call in team.notify.call_args_list if call.args[1] == "PUSHED"]
-        assert ("Skippy", "PUSHED", "main promoted to 0123456789 (Stage 6 passed at 0123456789).") in messages
-        assert any(args[0] == "Backporter" and "0123456789" in args[2] for args in messages)
-
-
-def test_stage7_base_already_at_or_past_commit_does_nothing():
-    for base in (C, "base-descendant"):
-        with tempfile.TemporaryDirectory() as tmp:
-            team = team_at(Path(tmp))
-            save_rows(team, [row()])
-            def out(repo, *args, **kwargs):
-                return "main" if args[:2] == ("rev-parse", "--abbrev-ref") else base
-            with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as git, \
-                    patch.object(cl, "out", side_effect=out), patch.object(cl, "stamp_docs") as stamp:
-                cl.stage7(team, C)
-            assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-            stamp.assert_not_called()
-            team.notify.assert_not_called()
-
-
-def test_cmd_promote_default_uses_newest_passing():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row(commit="old"), row(), row(commit="bad", result="fail")])
-        with patch.object(cl, "git", side_effect=git_before_base) as git, patch.object(cl, "out", side_effect=fake_out), \
-                patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()), \
-                contextlib.redirect_stderr(io.StringIO()):
-            try:
-                cl.cmd_promote(team, SimpleNamespace(hash=None))
-            except SystemExit as exc:
-                raise AssertionError("latest passing validation was refused") from exc
-        assert any(call.args[1:2] == ("merge",) and call.args[-1] == C for call in git.call_args_list)
-
-
-def test_cmd_promote_refuses_explicit_hash_without_validation():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        (team.dir / "green").write_text(C + "\n")
-        with patch.object(cl, "Team", return_value=team), patch.object(cl, "git", side_effect=git_before_base) as git, \
-                patch.object(cl, "out", side_effect=fake_out), patch.object(cl, "stamp_docs", return_value=None), \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            try:
-                cl.main([str(team.manifest), "promote", C])
-            except SystemExit as exc:
-                assert exc.code != 0
-            else:
-                raise AssertionError("promote accepted an unvalidated hash")
-        assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-
-
-def run_validation(team, result, stage7):
-    with patch.object(cl, "halted", return_value=False), patch.object(cl, "stage6_target", return_value=C), \
-            patch.object(cl, "alpha_cfg", return_value={"local": True}), patch.object(cl, "validate_due", return_value=True), \
-            patch.object(cl, "validate_one", return_value=result), patch.object(cl, "stage7", stage7, create=True):
-        return cl.cmd_validate_run(team, SimpleNamespace(once=True))
-
-
-def test_validate_run_promotes_passing_commit():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        promote = Mock()
-        run_validation(team, row(), promote)
-        promote.assert_called_once_with(team, C)
-
-
-def test_validate_run_does_not_promote_failing_test_row():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        promote = Mock()
-        run_validation(team, row(tests=[{"name": "suite", "result": "fail"}]), promote)
-        promote.assert_not_called()
-
-
-def test_validate_run_does_not_promote_failing_run():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        promote = Mock()
-        run_validation(team, row(result="fail"), promote)
-        promote.assert_not_called()
-
-
-def test_validate_run_consults_stage7_even_with_review_findings_open():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        promote = Mock()
-        save_finding(team, "feat", {"id": "feat#1", "state": "open", "wos": ["w1"]})
-        run_validation(team, row(), promote)
-        promote.assert_called_once_with(team, C)
-
-
-def test_validate_run_logs_stage7_refusal_and_returns():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        promote = Mock(side_effect=cl.PromotionRefused("promotion refused for test"))
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            result = run_validation(team, row(), promote)
-        promote.assert_called_once_with(team, C)
-        assert result["commit"] == "0123456789abcdef"
-        assert err.getvalue() == "Stage 7 refused at 0123456789: promotion refused for test\n"
-        assert ": 5" not in err.getvalue()
-
-
-def test_validate_run_logs_real_stage7_refusal_reason_once():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            result = run_validation(team, row(), Mock(wraps=cl.stage7))
-        assert result["commit"] == "0123456789abcdef"
-        assert err.getvalue() == ("Stage 7 refused at 0123456789: "
-                                  "0123456789abcdef has no passing Stage 6 validation; every test must pass\n")
-
-
-def test_cmd_promote_reports_refusal_reason_once_with_exit_five():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        with contextlib.redirect_stderr(io.StringIO()) as err, patch.object(cl, "git") as git:
-            try:
-                cl.cmd_promote(team, SimpleNamespace(hash=C))
-            except SystemExit as exc:
-                assert exc.code == 5
-            else:
-                raise AssertionError("promote accepted an unvalidated commit")
-        assert err.getvalue() == "0123456789abcdef has no passing Stage 6 validation; every test must pass\n"
-        git.assert_not_called()
-
-
-def test_stage7_review_finding_never_blocks_promotion():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); save_rows(team, [row()])
-        save_finding(team, "feat", {"id": "feat#1", "state": "open", "severity": 2})
-        with patch.object(cl, "git", side_effect=git_before_base) as git, patch.object(cl, "out", side_effect=fake_out), \
-                patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()):
-            assert cl.stage7(team, C) == C
-        assert any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-
-
-C0 = "1111111111111111111111111111111111111111"
-H1 = "2222222222222222222222222222222222222222"
-C2 = "3333333333333333333333333333333333333333"
-
-
-def chain_ancestor(a, b):
-    chain = [C0, H1, C, C2]
-    return a in chain and b in chain and chain.index(a) <= chain.index(b)
-
-
-def save_finding(team, feature, finding):
-    (team.dir / "findings").mkdir(exist_ok=True)
-    (team.dir / "findings" / f"{feature}.json").write_text(json.dumps([finding]))
-
-
-def tick_out(repo, *args, **kwargs):
-    if args[:1] == ("rev-list",):
-        return C + "\n" + C0 + "\n"
-    return fake_out(repo, *args, **kwargs)
-
-
-def tick_git(repo, *args, **kwargs):
-    if args[:2] == ("merge-base", "--is-ancestor"):
-        a, b = args[-2:]
-        if a == b: return SimpleNamespace(returncode=0, stdout="", stderr="")
-        if b == "landing":
-            return SimpleNamespace(returncode=0, stdout="", stderr="")
-        return SimpleNamespace(returncode=0 if chain_ancestor(a, b) else 1, stdout="", stderr="")
-    return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-
-def run_real_tick(team, result, git):
-    with patch.object(cl, "halted", return_value=False), \
-            patch.object(cl, "drive_buildq_restart"), patch.object(cl, "runner_restart", return_value=False), \
-            patch.object(cl, "alpha_cfg", return_value={"host": "fake", "path": "/fake", "suite": "suite"}), \
-            patch.object(cl, "validate_due", return_value=True), patch.object(cl, "read_recheck", return_value=[]), \
-            patch.object(cl, "out", side_effect=tick_out), \
-            patch.object(cl, "check_at", return_value=result), patch.object(cl, "git", git), \
-            patch.object(cl, "stamp_docs", return_value=None), \
-            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        cl.cmd_validate_run(team, SimpleNamespace(once=True))
-
-
-def test_runner_validates_and_promotes_with_review_finding_open():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_finding(team, "feat", {"id": "feat#1", "state": "open", "wos": ["w1"]})
-        (team.dir / "landed.log").write_text(json.dumps({"hash": H1, "wos": ["w1"]}) + "\n")
-        git = Mock(side_effect=tick_git)
-        run_real_tick(team, {"result": "pass", "time": "2026-01-01T00:00:00+00:00", "seconds": 1}, git)
-        assert [r["commit"] for r in cl.validation_rows(team)] == [C]
-        assert any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-
-
-def test_runner_closes_validation_finding_and_promotes_same_tick():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_finding(team, "validation", {"id": "validation#1", "by": "validation", "test": "a",
-                                           "commits": [C0], "state": "open"})
-        git = Mock(side_effect=tick_git)
-        run_real_tick(team, {"result": "pass", "time": "2026-01-01T00:00:00+00:00", "seconds": 1}, git)
-        finding = cl.find_finding(team, "validation#1")
-        assert finding["state"] == "closed" and finding.get("closed_at") == C
-        assert any(call.args[1:2] == ("merge",) and "--ff-only" in call.args and call.args[-1] == C
-                   for call in git.call_args_list)
-
-
-def test_runner_adds_failed_commit_to_existing_validation_finding():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_finding(team, "validation", {"id": "validation#1", "by": "validation", "test": "a",
-                                           "commits": [C0], "state": "open"})
-        git = Mock(side_effect=tick_git)
-        run_real_tick(team, {"result": "fail", "tail": "FAILED ZONES: a",
-                             "time": "2026-01-01T00:00:00+00:00", "seconds": 1}, git)
-        findings = cl.load_findings(team, "validation")
-        assert len(findings) == 1 and findings[0]["commits"] == [C0, C]
-        assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-
-
-def test_r24_hazard_refuses_old_commit_then_promotes_fixed_commit():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row()])
-        save_finding(team, "feat", {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"})
-        (team.dir / "landed.log").write_text(json.dumps({"hash": H1, "wos": ["w1"]}) + "\n" +
-                                               json.dumps({"hash": C2, "wos": ["w2"]}) + "\n")
-        with patch.object(cl, "git", side_effect=tick_git) as git, patch.object(cl, "out", side_effect=fake_out), \
-                patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()), \
-                contextlib.redirect_stderr(io.StringIO()):
-            try:
-                cl.stage7(team, C)
-            except cl.PromotionRefused as exc:
-                assert "test failures not fixed at or before" in str(exc) and "feat#1" in str(exc)
-            else:
-                raise AssertionError("Stage 7 promoted a commit predating its fix")
-            assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-            try:
-                cl.cmd_promote(team, SimpleNamespace(hash=None))
-            except SystemExit as exc:
-                assert exc.code != 0
-            else:
-                raise AssertionError("promote accepted a commit predating its fix")
-            assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
-            save_rows(team, [row(), row(commit=C2)])
-            cl.cmd_promote(team, SimpleNamespace(hash=None))
-            assert any(call.args[1:2] == ("merge",) and call.args[-1] == C2 for call in git.call_args_list)
-
-
-failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
-    try:
-        test()
-        print(f"  PASS {test.__name__}")
-    except (Exception, SystemExit) as exc:
-        failed += 1
-        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-print(f"{failed} failed" if failed else "all passed")
-sys.exit(1 if failed else 0)
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))

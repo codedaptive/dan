@@ -1,11 +1,8 @@
-import sys
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_settled_env import settled_env  # noqa: E402
+from codeteam_settled_env import settled_env
 
 
 @pytest.mark.parametrize("job, expected, copied", [

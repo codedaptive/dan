@@ -1,10 +1,7 @@
 """Queue-time tips are compared to each member's current branch head."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_moved_tips import lane_moved_tips
 
 

@@ -1,13 +1,10 @@
 import contextlib
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_land_one import land_one
 
 
@@ -83,48 +80,40 @@ def test_entry_without_integration_lands_under_lock(queued):
     assert not queued.state["locked"]
 
 
-@pytest.mark.parametrize("review", ["pending", "send-back"])
-def test_owed_entry_without_land_review_is_refused(queued, review):
-    queued.entry["review"] = review
-    queued.path.write_text(json.dumps(queued.entry))
+MOVED = [("second", "1111111111aaaa", "2222222222bbbb")]
+MOVED_TOKENS = ["second 2222222222 -> 1111111111", "land-cancel first", "land first"]
+
+
+@pytest.mark.parametrize("change, moved, tokens, absent", [
+    ({"review": "pending"}, [], [], None),
+    ({"review": "send-back"}, [], [], None),
+    ({"hold": True}, [], ["land-hold first"], None),
+    ({"hold": True}, MOVED, MOVED_TOKENS, "land-hold"),
+], ids=["review-pending", "review-send-back", "held", "held-and-moved"])
+def test_owed_entry_refused_before_its_batch(queued, capsys, change, moved, tokens, absent):
+    queued.path.write_text(json.dumps(queued.entry | change))
+    queued.land.lane_entry_moved.return_value = moved
     assert land_one(queued.team, "first", queued.land) == 5
     assert queued.path.exists()
     queued.land.queue_batch.assert_not_called()
     queued.land.land_entry.assert_not_called()
-
-
-def test_held_owed_entry_is_refused_with_land_hold_message(queued, capsys):
-    queued.entry["hold"] = True
-    queued.path.write_text(json.dumps(queued.entry))
-    assert land_one(queued.team, "first", queued.land) == 5
-    assert "land-hold" in capsys.readouterr().err
-    assert queued.path.exists()
-    queued.land.queue_batch.assert_not_called()
-    queued.land.land_entry.assert_not_called()
-
-
-@pytest.mark.parametrize("held", [True, False], ids=["held", "remains-queued"])
-def test_moved_member_reports_cancel_and_requeue(queued, capsys, held):
-    if held:
-        queued.entry["hold"] = True
-        queued.path.write_text(json.dumps(queued.entry))
-    queued.land.lane_entry_moved.return_value = [("second", "1111111111aaaa", "2222222222bbbb")]
-
-    assert land_one(queued.team, "first", queued.land) == 5
-    if held:
-        queued.land.queue_batch.assert_not_called()
-        queued.land.land_entry.assert_not_called()
-        queued.land.lane_entry_moved.assert_called_once_with(
-            queued.team, [("first", "a"), ("second", "b")], queued.land.lane_branch_head
-        )
-    else:
-        assert queued.path.exists()
-        queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
     err = capsys.readouterr().err
-    for token in ("second 2222222222 -> 1111111111", "land-cancel first", "land first"):
-        assert token in err
-    if held:
-        assert "land-hold" not in err
+    assert all(token in err for token in tokens)
+    assert absent is None or absent not in err
+    if moved:
+        queued.land.lane_entry_moved.assert_called_once_with(
+            queued.team, [("first", "a"), ("second", "b")], queued.land.lane_branch_head)
+
+
+@pytest.mark.parametrize("moved, tokens", [([], []), (MOVED, MOVED_TOKENS)],
+                         ids=["stays-queued", "moved-members-cancel-and-requeue"])
+def test_owed_entry_still_queued_after_its_batch_is_refused(queued, capsys, moved, tokens):
+    queued.land.lane_entry_moved.return_value = moved
+    assert land_one(queued.team, "first", queued.land) == 5
+    assert queued.path.exists()
+    queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
+    err = capsys.readouterr().err
+    assert all(token in err for token in tokens)
 
 
 def test_owed_entry_runs_alone_outside_lock_and_all_members_landed(queued):
@@ -146,29 +135,14 @@ def test_owed_entry_runs_alone_outside_lock_and_all_members_landed(queued):
     assert other.exists()
 
 
-def test_owed_entry_remaining_in_queue_is_refused(queued):
-    queued.land.queue_batch.return_value = False
-    assert land_one(queued.team, "first", queued.land) == 5
-    assert queued.path.exists()
-    queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
-
-
-def test_removed_entry_with_missing_member_record_is_gate(queued):
-    def sent_back(team, paths, land):
+@pytest.mark.parametrize("vanished", [False, True], ids=["member-record-missing", "entry-vanished-during-batch"])
+def test_entry_leaving_the_queue_unlanded_is_gate(queued, vanished):
+    def batch(team, paths, land):
         queued.path.unlink()
+        if vanished:
+            raise FileNotFoundError(queued.path)
         team.wo_file("first").with_suffix(".landed.json").write_text("{}")
 
-    queued.land.queue_batch.side_effect = sent_back
-    assert land_one(queued.team, "first", queued.land) == 3
-    assert not queued.path.exists()
-    queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
-
-
-def test_entry_disappearing_during_batch_is_tolerated(queued):
-    def vanished(team, paths, land):
-        queued.path.unlink()
-        raise FileNotFoundError(queued.path)
-
-    queued.land.queue_batch.side_effect = vanished
+    queued.land.queue_batch.side_effect = batch
     assert land_one(queued.team, "first", queued.land) == 3
     queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)

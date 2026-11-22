@@ -1,13 +1,10 @@
 """Unit contracts for cutting a sparse fix workspace."""
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 CHANGE = "ytqvnlltkqmxrxyzwyknqvltkmxryzqw"
 COMMIT = "a" * 40
 
@@ -17,14 +14,11 @@ class JjError(Exception):
 
 
 @pytest.fixture
-def unit(tmp_path):
-    spec = importlib.util.spec_from_file_location("fix_folder_unit", ROOT / "share/codeteam_jj_fix_folder.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+def unit(tmp_path, load_share):
     host = SimpleNamespace(current_commit=Mock(return_value=(CHANGE, "b" * 40)), _add_folder=Mock(),
                            _log=Mock(return_value=COMMIT + "\n"), JjError=JjError,
                            _LIST_COMMITS='commit_id ++ "\\n"')
-    module.host = host
+    module = load_share("codeteam_jj_fix_folder.py", host)
     return SimpleNamespace(module=module, host=host, repo=tmp_path / "repo", parent=tmp_path / "guard",
                            config=object(), run=object(), lock=object(), paths=["zone/src", "Makefile"])
 

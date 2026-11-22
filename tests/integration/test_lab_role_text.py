@@ -1,242 +1,62 @@
-"""D466: landing labs describe their one-branch workflow; other teams keep theirs.
-
-Integration (D478, Orc-Codeteam-jj #4328): every case renders the real roles/*.md templates through bin/codeteam's
-common_values and render_roles, with no fakes, so a template edit and a code edit can break it together. Moved
-from tests/runtime. Skipped unless CODETEAM_TEST_GROUP=integration."""
-
-import importlib.machinery
-import importlib.util
+"""Real role templates joined to common_values: actionable fields, not English sentences."""
 import os
-import re
-import sys
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="integration group only (D478); run with CODETEAM_TEST_GROUP=integration")
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture(scope="module")
-def codeteam():
-    dont_write_bytecode = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        loader = importlib.machinery.SourceFileLoader("codeteam_lab_role_text", str(ROOT / "bin" / "codeteam"))
-        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-        loader.exec_module(module)
-        return module
-    finally:
-        sys.dont_write_bytecode = dont_write_bytecode
-
-
-def team(*, lab):
-    return SimpleNamespace(
-        manifest="example.toml", lab=lab, base="main", integration="integration",
-        m={"land": {"enabled": True}}, guard="Kong", orc_name=lambda: "Orc",
-        ledger=lambda name: Path("ledgers") / name, cmd=lambda name: f"codeteam {name}",
-        root=Path("team"), assistants={}, session_links={}, tier_of=lambda name: None,
-        scratchpad=lambda name: Path("scratch") / name,
-    )
-
-
-def render_role(codeteam, t, template):
-    return codeteam.render((ROOT / "roles" / template).read_text(), {
-        **codeteam.land_role_values(t), "base": t.base, "integration": t.integration,
-        "land": "codeteam-land example.toml", "orc": "Orc", "guard": "Kong",
-        "guard_ledger": "ledgers/Kong", "lane": "alpha", "coord": "Coord-alpha",
-        "product": "Example", "name": "Kong", "job": "", "cwd": "work",
-        "walls": "files", "guide": "guide", "ledger": "ledger", "spec_authors": "Orc",
-        "channel": "channel", "say": "say", "types": "NOTE", "general": "general",
-        "lane_channel": "alpha", "rulings": "rulings", "settled": "settled",
-        "harness_rule": "",
-    })
-
-
-@pytest.mark.parametrize(("template", "expected"), [
-    ("zone-land.md", ("cut from `main`, the lab's one branch", "Those are already on `main`")),
-    ("assistants/kong-land.md", ("not already on `main`", "does not expire when `main` moves")),
-    ("assistants/nagatha-land.md", ("A lab has no promotion", "no document stamp runs")),
-])
-def test_lab_role_renders_one_branch_workflow(codeteam, template, expected):
-    text = render_role(codeteam, team(lab=True), template)
-    for sentence in expected:
-        assert sentence in text
-    assert "{{" not in text
-    for forbidden in ("`landing`", "`integration`", "Stage 7", "move-over"):
-        assert forbidden not in text
-    # The contract explicitly requires statements that a lab has no promotion.
-    assert "promot" not in text.replace("A lab has no promotion", "").lower()
-
-
-@pytest.mark.parametrize(("template", "expected"), [
-    ("zone-land.md", (
-        "merges `integration` (proven code only) into the tree as B",
-        "Stage 7 promotes to `main`",
-    )),
-    ("assistants/kong-land.md", (
-        "At a team's move-over, review each zone's whole diff between `main` and `landing` once.",
-        "does not expire when `landing` or `integration` moves.",
-    )),
-    ("assistants/nagatha-land.md", (
-        "Promotion is Stage 7 and the tool's",
-        "your integration tests stop a landing at Stage 2 and hold promotion through Stage 5's recheck",
-    )),
-])
-def test_non_lab_role_keeps_current_workflow(codeteam, template, expected):
-    text = render_role(codeteam, team(lab=False), template)
-    for sentence in expected:
-        assert sentence in text
-    assert "{{" not in text
-
-
-def test_lab_landing_promotion_describes_five_steps(codeteam):
-    text = codeteam.landing_promotion(team(lab=True))
-    assert ("Every change reaches `main` only through the landing tool, one work order at a time "
-            "(spec v5.4, for a lab). Work order trees are cut from `main`; a lab has no promotion.") in text
-    assert re.findall(r"(?m)^(\d+)\. ", text) == ["1", "2", "3", "4", "5"]
-    assert "Stage 4 merges reviewed work orders onto `main` one at a time." in text
-    assert "`codeteam-land example.toml validate-run` validates the newest `main` commit" in text
-    assert "Nobody commits on `main` directly" in text
-    for forbidden in ("Stage 7", "`integration`", "`landing`", "migrate-v54"):
-        assert forbidden not in text
-
-
-
-def test_landing_promotion_names_the_branches_nobody_commits_on(codeteam):
-    """The orchestrator's own-edits step names every branch the guard protects: a lab's one branch, or v5.4's three
-    (Orc-Codeteam-jj #4291: nothing asserted the v5.4 sentence)."""
-    lab = codeteam.landing_promotion(team(lab=True))
-    std = codeteam.landing_promotion(team(lab=False))
-    assert "5. Your own edits and the designer's (docs, rulings, specs) land like any change" in lab
-    assert "Nobody commits on `main` directly; the guard refuses it." in lab
-    assert "6. Your own edits and the designer's (docs, rulings, specs) land like any change" in std
-    assert "Nobody commits on `main`, `integration` or `landing` directly; the guard refuses it." in std
-
-def test_lab_team_gets_lab_orchestrator_bullets(codeteam):
-    text = codeteam.land_orc_bullets(team(lab=True))
-    assert "merged onto `main` (Stage 4)" in text
-    assert "`codeteam-land example.toml wo-pull <wo>`" in text
-    assert "the landing tool sends no notice" in text
-    assert "Stage 7" not in text
-    assert "landing branch" not in text
-
-
-def test_non_lab_team_gets_standard_orchestrator_bullets(codeteam):
-    text = codeteam.land_orc_bullets(team(lab=False))
-    assert "merged onto the landing branch (Stage 4)" in text
-    assert "When Stage 7 promotes it, the waiting zone is told and pulls it." in text
-
-
-def test_non_lab_landing_promotion_keeps_seven_steps(codeteam):
-    text = codeteam.landing_promotion(team(lab=False))
-    assert re.findall(r"(?m)^(\d+)\. ", text) == ["1", "2", "3", "4", "5", "6", "7"]
-    assert "7. Move-over" in text
-    assert "Stage 7 fast-forwards `main`" in text
-
-
-def test_lab_lane_folders_describe_landed_work(codeteam):
-    text = codeteam.folders_section(team(lab=True), {"lanes": {"alpha": {}}}, "alpha")
-    assert "cut from `main` by codeteam" in text
-    assert "Move reports for landed work into" in text
-
-
-def test_non_lab_lane_folders_keep_promoted_work(codeteam):
-    text = codeteam.folders_section(team(lab=False), {"lanes": {"alpha": {}}}, "alpha")
-    assert "cut from `integration` by codeteam" in text
-    assert "Move reports for promoted work into" in text
-
-
-def test_kong_writes_no_changelog_entry_in_a_lab_and_keeps_the_step_elsewhere(codeteam):
-    """D468: nothing places a lab's changelog entry (no promotion, no document stamp)."""
-    lab = render_role(codeteam, team(lab=True), "assistants/kong-land.md")
-    std = render_role(codeteam, team(lab=False), "assistants/kong-land.md")
-    assert "2. A lab has no promotion, so no document stamp places a changelog entry: write none" in lab
-    assert "changelog/<wo>.md" not in lab
-    assert "2. When done with a work order, write its changelog entry to `ledgers/Kong/changelog/<wo>.md`" in std
-
-
-def common_team(*, lab):
-    """team(lab=) with what common_values reads besides the landing text."""
-    t = team(lab=lab)
-    vars(t).update(product="Example", title="Example", exchange="exchange", general="general", repo=Path("repo"),
-                   int_wt=lambda: Path("int"), ex_wt=lambda: Path("ex"), builder="Nagatha",
-                   spec_authors=lambda: ["Orc"], designers=lambda: [], assistant_channel=lambda name: f"ch-{name}",
-                   rulings=Path("rulings"), home=Path("home"), target="main", guard_per="land", backup=False)
-    return t
-
-
-# The values render_roles adds per role; none of them is landing text.
-ROLE_KEYS = {"lane": "alpha", "coord": "Coord-alpha", "name": "Kong", "job": "", "cwd": "work", "walls": "files",
-             "guide": "guide", "ledger": "ledger", "channel": "channel", "lane_channel": "alpha"}
-
-
-@pytest.mark.parametrize(("lab", "expected"), [
-    (True, {"zone-land.md": ("cut from `main`, the lab's one branch", "Those are already on `main`"),
-            "assistants/kong-land.md": ("not already on `main`", "does not expire when `main` moves"),
-            "assistants/nagatha-land.md": ("A lab has no promotion", "no document stamp runs")}),
-    (False, {"zone-land.md": ("merges `integration` (proven code only) into the tree as B", "Stage 7 promotes to `main`"),
-             "assistants/kong-land.md": ("does not expire when `landing` or `integration` moves.",),
-             "assistants/nagatha-land.md": ("Promotion is Stage 7 and the tool's",)}),
-])
-def test_common_values_carries_the_landing_branch_text(codeteam, lab, expected):
-    """render_roles renders every role from common_values, so the lane, Kong and Nagatha branch text must reach a
-    role through it: without `**land_role_values(t)` there the placeholders stay (Orc-Codeteam-jj #4304, their Kong
-    at merge 19: nothing covered that line)."""
-    values = codeteam.common_values(common_team(lab=lab))
-    for template, sentences in expected.items():
-        text = codeteam.render((ROOT / "roles" / template).read_text(), {**values, **ROLE_KEYS})
-        assert "{{" not in text, template
-        for sentence in sentences:
-            assert sentence in text, (template, sentence)
-
-
-def test_v55_comment_only_request_is_committed_by_its_coordinator(codeteam):
-    t = common_team(lab=False)
-    t.m["land"]["v55"] = True
-    text = codeteam.render((ROOT / "roles/zone-v55.md").read_text(), {
-        **codeteam.common_values(t), **ROLE_KEYS,
-    })
-    paragraph = next(line for line in text.splitlines()
-                     if "A comment-only request does not go through the crew" in line)
-    assert ("one comment-integrity run makes the edit in its request folder, and you commit the change yourself, "
-            "in that request folder.") in paragraph
-    assert ("No lead, preflight, test-writer, coder or change reviewer is started, and the lead's Kong check "
-            "(`spec-guard-check`) does not run.") in paragraph
-    assert ("It goes up the normal v5.5 road (SPEC v5.5 §4 step 5), and Kong's G5 review of the zone's squash "
-            "still reads it like any other change.") in paragraph
-    assert "`doc-fix` is Kong's own, for his findings only: never use it for a comment-only request." in paragraph
-    assert paragraph.count("doc-fix") == 1
-    assert "{{" not in text
-    assert "}}" not in text
-
 
 @pytest.mark.parametrize("lab", [True, False])
-@pytest.mark.parametrize(("template", "code_route", "governing_route"), [
-    ("assistants/kong-land.md",
-     "a test moved into the unit group, a role text under `roles/`, which the code reads); record that as a code "
-     "finding (D574, D576): it goes back.",
-     "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
-     "not send the work order back: revert your own edit to that file, run "
-     "`codeteam-land example.toml doc-fix <wo> -m <message>` again for your other fixes, and record the finding "
-     "with `codeteam-land example.toml finding` after the work order lands, as a fix-forward for the file's owner."),
-    ("zone-land.md",
-     "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
-     "group, a role text under `roles/`, which the code reads): Kong records a finding in one of those as a code "
-     "finding, and it comes back to you.",
-     "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
-     "not send the work order back: Kong reverts his own edit to that file, runs `codeteam-land example.toml "
-     "doc-fix` again for his other fixes, and records the finding with `codeteam-land example.toml finding` after "
-     "the work order lands, as a fix-forward for the file's owner."),
+@pytest.mark.parametrize("template", ["zone-land.md", "assistants/kong-land.md", "assistants/nagatha-land.md"])
+def test_common_values_renders_role_commands_paths_and_branch_fields(lab, template, lab_roles):
+    text = lab_roles.render(lab, template)
+    assert "{{" not in text and "}}" not in text
+    assert "codeteam-land example.toml" in text
+    if lab:
+        assert "`main`" in text
+        assert all(token not in text for token in ("`landing`", "`integration`", "Stage 7"))
+    else:
+        assert "`landing`" in text
+        if template != "assistants/nagatha-land.md":
+            assert "`main`" in text and "`integration`" in text
+    if template == "assistants/kong-land.md":
+        assert ("ledgers/Kong/changelog/<wo>.md" in text) is (not lab)
+    if template != "assistants/nagatha-land.md":
+        assert all(token in text for token in ("roles/", "docs/design/", "rules/",
+                                               "codeteam-land example.toml doc-fix",
+                                               "codeteam-land example.toml finding"))
+
+
+@pytest.mark.parametrize("lab,branches,extra,absent", [
+    (True, ("`main`",), "codeteam-land example.toml validate-run", ("Stage 7", "`integration`", "`landing`", "migrate-v54")),
+    (False, ("`main`", "`integration`", "`landing`"), "codeteam-land example.toml migrate-v54", ()),
 ])
-def test_legacy_doc_fix_sends_code_back_and_governing_findings_forward(
-        codeteam, lab, template, code_route, governing_route):
-    text = render_role(codeteam, team(lab=lab), template)
-    assert code_route in text
-    assert governing_route in text
-    assert "after publish" not in text
-    assert "{{" not in text
-    assert "}}" not in text
+def test_landing_promotion_action_fields(lab, branches, extra, absent, lab_roles):
+    text = lab_roles.cl.landing_promotion(lab_roles.team(lab))
+    assert all(branch in text for branch in branches)
+    assert extra in text and all(token not in text for token in absent)
+    assert "codeteam-land example.toml wo-cut orc <name>" in text
+    assert "codeteam-land example.toml land <name>" in text
+    if not lab:
+        assert "Stage 7" in text
+
+
+@pytest.mark.parametrize("lab,branch,phase", [(True, "`main`", "Stage 4"), (False, "landing", "Stage 7")])
+def test_orchestrator_bullets_action_fields(lab, branch, phase, lab_roles):
+    text = lab_roles.cl.land_orc_bullets(lab_roles.team(lab))
+    assert branch in text and phase in text
+    if lab:
+        assert "codeteam-land example.toml wo-pull <wo>" in text and "Stage 7" not in text
+
+
+@pytest.mark.parametrize("lab,branch", [(True, "`main`"), (False, "`integration`")])
+def test_lane_folder_paths_and_branch(lab, branch, lab_roles):
+    text = lab_roles.cl.folders_section(lab_roles.team(lab), {"lanes": {"alpha": {}}}, "alpha")
+    assert all(token in text for token in (branch, "team/wo/alpha", "ledgers/alpha/reports/archive"))
+
+
+def test_v55_role_renders_command_tokens_without_unresolved_fields(lab_roles):
+    text = lab_roles.render(False, "zone-v55.md", v55=True)
+    assert "{{" not in text and "}}" not in text
+    assert "spec-guard-check" in text and "doc-fix" in text

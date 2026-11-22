@@ -2,24 +2,11 @@
 session is waited for; otherwise, or when Terminal cannot be scripted, None tells tmux_add to start it detached.
 tmux, osascript, warn and sleep are fakes; nothing starts. tmux_add with it: tests/integration/test_tmux_add_terminal.py.
 """
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("codeteam_tmux_terminal_start",
-                                              ROOT / "share" / "codeteam_tmux_terminal_start.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
+import codeteam_tmux_terminal_start as module
 
 
 @pytest.fixture

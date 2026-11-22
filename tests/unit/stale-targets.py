@@ -103,15 +103,13 @@ class StaleTargetsTests(unittest.TestCase):
         self.assertTrue(self.target.is_dir())
         self.popen.assert_not_called()
 
-    def test_recent_target_directory_is_kept(self):
-        os.utime(self.target, (self.NOW - 60, self.NOW - 60))
-        self.assertEqual(self.sweep(), [])
-        self.assertTrue(self.target.is_dir())
-
-    def test_recent_entry_two_levels_down_is_kept(self):
-        os.utime(self.target / "debug" / "deps", (self.NOW - 60, self.NOW - 60))
-        self.assertEqual(self.sweep(), [])
-        self.assertTrue(self.target.is_dir())
+    def test_recent_write_in_the_target_or_two_levels_down_keeps_it(self):
+        for path in (self.target, self.target / "debug" / "deps"):
+            with self.subTest(path=path):
+                os.utime(path, (self.NOW - 60, self.NOW - 60))
+                self.assertEqual(self.sweep(), [])
+                self.assertTrue(self.target.is_dir())
+                os.utime(path, (self.OLD, self.OLD))
 
     def test_target_without_cargo_target_is_kept(self):
         (self.cargo / "keep").unlink()
