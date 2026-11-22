@@ -1,12 +1,9 @@
 import json
 import subprocess
-import sys
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_seed_zones import seed_zones
 
 

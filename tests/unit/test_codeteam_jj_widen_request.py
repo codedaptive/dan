@@ -1,16 +1,15 @@
-import importlib
 import posixpath
 from pathlib import Path, PurePosixPath
 import subprocess
-import sys
 from types import SimpleNamespace
 
 import pytest
 
+import codeteam_jj_widen_request as widen
 
-ROOT = Path(posixpath.normpath(__file__)).parents[2]
 FOLDER = Path("/virtual/request-42")
 MANIFEST = "/virtual/team.toml"
+LAND = str(Path(posixpath.normpath(widen.__file__)).parents[1] / "bin" / "codeteam-land")
 
 
 class VirtualPath(PurePosixPath):
@@ -24,98 +23,69 @@ class VirtualPath(PurePosixPath):
         return self == VirtualPath(FOLDER) / ".jj"
 
 
-@pytest.fixture
-def widen_module(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "share"))
-    monkeypatch.delitem(sys.modules, "codeteam_jj_widen_request", raising=False)
-    module = importlib.import_module("codeteam_jj_widen_request")
-    monkeypatch.setattr(module, "Path", VirtualPath)
-    return module
+@pytest.fixture(autouse=True)
+def virtual_paths(monkeypatch):
+    monkeypatch.setattr(widen, "Path", VirtualPath)
 
 
-@pytest.mark.parametrize("environ", [
-    {},
-    {"CODETEAM_MANIFEST": ""},
-    {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"},
-    {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": "ticket"},
-    {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""},
-], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket", "empty-build-ticket"])
-def test_skip_environments_do_not_run(widen_module, environ):
+def finished(returncode=0, stdout="", stderr=""):
+    return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+@pytest.mark.parametrize("root, environ", [
+    (FOLDER, {}),
+    (FOLDER, {"CODETEAM_MANIFEST": ""}),
+    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"}),
+    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": "ticket"}),
+    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}),
+    (Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST}),
+], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket", "empty-build-ticket", "non-jj-folder"])
+def test_skipped_roots_and_environments_do_not_run(root, environ):
     calls = []
-    assert widen_module.jj_widen_request(FOLDER, environ, run=lambda *a, **kw: calls.append((a, kw))) is None
+    assert widen.jj_widen_request(root, environ, run=lambda *a, **kw: calls.append((a, kw))) is None
     assert calls == []
 
 
-def test_non_jj_folder_does_not_run(widen_module):
-    calls = []
-    assert widen_module.jj_widen_request(Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST},
-                                    run=lambda *a, **kw: calls.append((a, kw))) is None
-    assert calls == []
-
-
-@pytest.mark.parametrize("extra", [{"EXAMPLE": "value"}, {"CODETEAM_LANDING": "0"}],
-                         ids=["copied-environment", "landing-zero"])
-def test_invokes_land_with_exact_arguments_and_copied_environment(widen_module, extra):
+@pytest.mark.parametrize("extra, stdout", [({"EXAMPLE": "value"}, ""), ({"CODETEAM_LANDING": "0"}, "folder widened\n")],
+                         ids=["copied-environment", "landing-zero-stdout-printed"])
+def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, extra, stdout):
     calls = []
     environ = {"CODETEAM_MANIFEST": MANIFEST, **extra}
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return finished(stdout=stdout)
 
-    assert widen_module.jj_widen_request(FOLDER, environ, run=run) is None
-    assert calls == [([str(ROOT / "bin" / "codeteam-land"), MANIFEST, "folder-widen", "request-42",
-                       "--tree", str(FOLDER)],
+    assert widen.jj_widen_request(FOLDER, environ, run=run) is None
+    assert calls == [([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER)],
                       {"capture_output": True, "text": True, "timeout": 60, "env": environ})]
     assert calls[0][1]["env"] is not environ
+    assert capsys.readouterr() == (stdout, "")
 
 
-def test_default_runner_is_subprocess_run(widen_module, monkeypatch):
+def test_default_runner_is_subprocess_run(monkeypatch):
     calls = []
-    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: calls.append((a, kw)) or
-                        SimpleNamespace(returncode=0, stdout="", stderr=""))
-    assert widen_module.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}) is None
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: calls.append((a, kw)) or finished())
+    assert widen.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}) is None
     assert len(calls) == 1
 
 
-def test_stdout_is_printed_when_present(widen_module, capsys):
-    result = SimpleNamespace(returncode=0, stdout="folder widened\n", stderr="")
-    assert widen_module.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=lambda *a, **kw: result) is None
-    captured = capsys.readouterr()
-    assert captured.out == "folder widened\n"
-    assert captured.err == ""
-
-
-@pytest.mark.parametrize("error, detail", [
-    (subprocess.TimeoutExpired(["codeteam-land"], 60), "60"),
-    (OSError("cannot start child"), "cannot start child"),
-], ids=["timeout", "os-error"])
-def test_run_errors_are_reported_without_raising(widen_module, capsys, error, detail):
-    def run(*args, **kwargs):
-        raise error
-
-    assert widen_module.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=run) is None
-    lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 1
-    assert lines[0].startswith("zone-tool: request folder not widened")
-    assert detail in lines[0]
-
-
-@pytest.mark.parametrize("returncode,stderr,detail", [
-    pytest.param(7, "first line\nlast failure\n  \n", "last failure", id="last-nonblank"),
-    pytest.param(3, "", None, id="empty"),
-    pytest.param(3, "  \n\n", None, id="blank-lines"),
+@pytest.mark.parametrize("outcome, tail", [
+    pytest.param(subprocess.TimeoutExpired(["codeteam-land"], 60), "after 60 seconds", id="timeout"),
+    pytest.param(OSError("cannot start child"), "cannot start child", id="os-error"),
+    pytest.param(finished(7, stderr="first line\nlast failure\n  \n"), "exit 7: last failure", id="last-nonblank"),
+    pytest.param(finished(3), "exit 3", id="empty"),
+    pytest.param(finished(3, stderr="  \n\n"), "exit 3", id="blank-lines"),
 ])
-def test_failure_stderr(widen_module, capsys, returncode, stderr, detail):
-    result = SimpleNamespace(returncode=returncode, stdout="", stderr=stderr)
-    assert widen_module.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=lambda *a, **kw: result) is None
+def test_failure_prints_one_stderr_line_without_raising(capsys, outcome, tail):
+    def run(*args, **kwargs):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    assert widen.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=run) is None
     captured = capsys.readouterr()
     assert captured.out == ""
-    lines = captured.err.splitlines()
-    assert len(lines) == 1
-    assert f"exit {returncode}" in lines[0]
-    if detail is None:
-        assert lines[0].endswith(f"exit {returncode}")
-    else:
-        assert detail in lines[0]
-        assert "first line" not in lines[0]
+    [line] = captured.err.splitlines()
+    assert line.startswith("zone-tool: request folder not widened")
+    assert line.endswith(tail)

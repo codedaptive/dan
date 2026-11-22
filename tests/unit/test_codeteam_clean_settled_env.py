@@ -1,8 +1,6 @@
-import sys
-from pathlib import Path
+import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_clean_settled_env import clean_settled_env  # noqa: E402
+from codeteam_clean_settled_env import clean_settled_env
 
 
 class FakeQueue:
@@ -19,29 +17,17 @@ class FakeQueue:
         return None if ticket in self.rejected else {"ticket": ticket, **change}
 
 
-def test_only_nonempty_settled_envs_are_updated_with_expected_state():
-    queue = FakeQueue([
-        {"ticket": "D", "state": "done", "env": {"JOBENV_FAKE": "x"}},
-        {"ticket": "B", "state": "broken", "env": {"JOBENV_FAKE": "x"}},
-        {"ticket": "Q", "state": "queued", "env": {"JOBENV_FAKE": "x"}},
-        {"ticket": "R", "state": "running", "env": {"JOBENV_FAKE": "x"}},
-        {"ticket": "E", "state": "done", "env": {}},
-        {"ticket": "N", "state": "broken"},
-    ])
-    assert clean_settled_env(queue) == 2
-    assert queue.calls == [("D", {"env": {}}, "done"), ("B", {"env": {}}, "broken")]
+def job(ticket, state, env={"JOBENV_FAKE": "x"}):
+    return {"ticket": ticket, "state": state, "env": env}
 
 
-def test_count_excludes_updates_rejected_after_state_changes():
-    queue = FakeQueue([
-        {"ticket": "D", "state": "done", "env": {"JOBENV_FAKE": "x"}},
-        {"ticket": "B", "state": "broken", "env": {"JOBENV_FAKE": "x"}},
-    ], rejected=("D",))
-    assert clean_settled_env(queue) == 1
-    assert queue.calls == [("D", {"env": {}}, "done"), ("B", {"env": {}}, "broken")]
-
-
-def test_empty_queue_requires_no_updates():
-    queue = FakeQueue([])
-    assert clean_settled_env(queue) == 0
-    assert queue.calls == []
+@pytest.mark.parametrize("jobs, rejected, count, calls", [
+    ([job("D", "done"), job("B", "broken"), job("Q", "queued"), job("R", "running"), job("E", "done", {}),
+      {"ticket": "N", "state": "broken"}], (), 2, [("D", {"env": {}}, "done"), ("B", {"env": {}}, "broken")]),
+    ([job("D", "done"), job("B", "broken")], ("D",), 1, [("D", {"env": {}}, "done"), ("B", {"env": {}}, "broken")]),
+    ([], (), 0, []),
+], ids=["only-nonempty-settled-envs", "rejected-update-not-counted", "empty-queue"])
+def test_clean_settled_env(jobs, rejected, count, calls):
+    queue = FakeQueue(jobs, rejected)
+    assert clean_settled_env(queue) == count
+    assert queue.calls == calls

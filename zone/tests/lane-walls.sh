@@ -1,24 +1,9 @@
 #!/bin/bash
-# zone/tests/lane-walls.sh: the ownership rule the zone guard and push-up share, in
-# share/lane_walls.py (REQUEST #834, ruling R-3; orchestrator_owns, S-8, REQUEST
-# #922). Table tests in one inline python run with /opt/homebrew/bin/python3. The module is
-# imported by path, so until it exists every case fails, and each case reports the import error.
-# Cases: the constants (OWNED_DOC_DIRS now with docs/internal/reference) and a frozen Walls with
-# its orchestrator_owns field; a zoned lane (in-zone, a sibling folder, owns globs and folders,
-# out-of-zone owners, the orchestrator, mixed case refused, own and another zone's SPEC and
-# INTERFACE, the longest stem, lockfiles); a walled lane (another lane's folder refused with its
-# owner, mixed case, bin/zone-tool allowed, its own owns not counted, the owner never the lane
-# itself, its reference docs: another lane's SPEC or INTERFACE to that lane, a zone-docs zone to
-# its lane or the orchestrator, unclaimed docs and docs outside the reference folders still
-# allowed); the '.' lane with no other area, its docs too; walled(), others(); load_walls
-# (fallbacks, the zone-docs.json override, stripping, a team.json shaped like team/team.json);
-# orchestrator_owns from a manifest (missing, unreadable, bad TOML, absent key, non-list: empty;
-# stripped entries; folder, file, glob and case-only matches, ahead of the lane's area, owns, own
-# doc and lockfile, for zoned, walled and unwalled '.' lanes); docs/internal/reference (own SPEC
-# is the lane's, another's goes to its owner); Walls.orchestrator_owned (a folder and what is under it,
-# an exact file, a glob, a case-only match, a non-match, no entries; REQUEST #1015); and import reads no
-# environment and no file; tests/run.sh's walls table rows for case folding, lockfiles and
-# overlapping bench ownership.
+# zone/tests/lane-walls.sh: share/lane_walls.py, the ownership rule the zone guard, push-up and landing share
+# (R-3, S-7, S-8). Table cases in one inline python run with /opt/homebrew/bin/python3, each reported by name:
+# the constants and the frozen Walls; refused_by for zoned, walled and '.' lanes (areas, owns, case folding,
+# reference docs, lockfiles, orchestrator_owns); owns_doc, lockfile, orchestrator_owned, walled() and others();
+# load_walls (fallbacks, zone-docs.json, stripping, team.json, the manifest); an import that reads nothing.
 # No git, no network. The only files are in a mktemp dir that is removed on exit.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -37,31 +22,21 @@ root, tmp = sys.argv[1], pathlib.Path(sys.argv[2])
 share = os.path.join(root, "share")
 sys.path.insert(0, share)
 
+import lane_walls as lw
+
 ORC = "orchestrator"   # the owner the contract names when no lane owns a refused path
-try:
-    import lane_walls as _lw
-    _why = ""
-except Exception as e:   # no share/lane_walls.py yet: every case below is red
-    _lw = None
-    _why = f"{type(e).__name__}: {e}"
-
-
-def mod():
-    if _lw is None:
-        raise ImportError(f"lane_walls is not importable ({_why})")
-    return _lw
 
 
 def W(**kw):
-    return mod().Walls(**kw)
+    return lw.Walls(**kw)
 
 
 def refused(rel, w):
-    return mod().refused_by(rel, w)
+    return lw.refused_by(rel, w)
 
 
 def load(**kw):
-    return mod().load_walls(**kw)
+    return lw.load_walls(**kw)
 
 
 # A copy of the shape of team/team.json: cli and zone are whole-repo lanes ('.') with owns;
@@ -187,13 +162,12 @@ for name, path, walls, expected in [
     check(f"runsh {name}", expected, lambda: ((owner := refused(path, walls())) is not None, owner))
 
 # ---- the module's constants and its data type
-check("lane_walls imports by path from share", True, lambda: mod() is not None)
-check("ORCHESTRATOR is 'orchestrator'", ORC, lambda: mod().ORCHESTRATOR)
+check("ORCHESTRATOR is 'orchestrator'", ORC, lambda: lw.ORCHESTRATOR)
 check("LOCKFILES are Cargo.lock and Package.resolved", {"Cargo.lock", "Package.resolved"},
-      lambda: set(mod().LOCKFILES))
+      lambda: set(lw.LOCKFILES))
 check("OWNED_DOC_DIRS are docs/reference, docs/_public/reference and docs/internal/reference",
       ("docs/reference", "docs/_public/reference", "docs/internal/reference"),
-      lambda: tuple(mod().OWNED_DOC_DIRS))
+      lambda: tuple(lw.OWNED_DOC_DIRS))
 
 
 def frozen():
@@ -342,10 +316,8 @@ check("zone-docs.json: installer is refused INSTALLER_SPEC.md, owner mootx01", (
 check("zone-docs.json: a key starting with _ is ignored (DOC_SPEC.md is not mootx01's)", False,
       lambda: mx_loaded().owns_doc("docs/reference/DOC_SPEC.md"))
 check("load_walls strips '/' and whitespace from zone and owns", ("v2", ("bin/zone-tool", "share/*.py")),
-      lambda: (load(lane="v2", zone="/v2/ ", owns=[" bin/zone-tool/ ", "share/*.py/"],
-                    team_json=TEAMF, codeteam_home=EMPTY).zone,
-               tuple(load(lane="v2", zone="/v2/ ", owns=[" bin/zone-tool/ ", "share/*.py/"],
-                          team_json=TEAMF, codeteam_home=EMPTY).owns)))
+      lambda: (lambda w: (w.zone, tuple(w.owns)))(load(lane="v2", zone="/v2/ ", owns=[" bin/zone-tool/ ", "share/*.py/"],
+                                                      team_json=TEAMF, codeteam_home=EMPTY)))
 check("load_walls keeps team.json's lanes as they are", TEAM, lambda: teamw().lanes)
 check("load_walls on a team.json shaped like team/team.json: zone lane walled, bin/codeteam -> cli, "
       "bin/zone-tool may be edited", (True, "cli", None),
@@ -448,7 +420,6 @@ check("unwalled '.' lane with no other lane's area: entry v2/x -> ORCHESTRATOR, 
 for name, path, expected in [
     ("own", "docs/internal/reference/AKIT_SPEC.md", True),
     ("other", "docs/internal/reference/BKIT_SPEC.md", False),
-    ("own control", "docs/internal/reference/AKIT_SPEC.md", True),
     ("outside", "docs/internal/AKIT_SPEC.md", False),
     ("nested", "docs/internal/other/AKIT_SPEC.md", False),
 ]:

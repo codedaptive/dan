@@ -1,57 +1,18 @@
 #!/opt/homebrew/bin/python3 -u
-"""Two-port kits expose a separate Rust test root."""
-import shutil
-import sys
-import tempfile
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_nested_crate import nested_crate_root
-
-W = Path(tempfile.mkdtemp(prefix="nested-crate-"))
+"""Nested crate discovery through the shared interface, with all original inputs."""
+import pytest
 
 
-def put(path):
-    file = W / path
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text("\n")
+@pytest.mark.parametrize("paths,folder,expected", [
+    (["kit/Package.swift", "kit/rust/Cargo.toml"], "kit", "kit/rust"),
+    (["rust-only/rust/Cargo.toml"], "rust-only", None),
+    (["swift-only/Package.swift"], "swift-only", None),
+    (["both/Package.swift", "both/rust/Cargo.toml", "both/rust/Package.swift"], "both", None),
+], ids=["two-ports", "no-swift", "no-cargo", "nested-swift"])
+def test_nested_crate_root(paths, folder, expected, write_files, nested_crate):
+    workspace = write_files({path: "\n" for path in paths})
+    assert nested_crate(workspace, folder) == expected
 
 
-def test_two_port_kit():
-    put("kit/Package.swift")
-    put("kit/rust/Cargo.toml")
-    assert nested_crate_root(W, "kit") == "kit/rust"
-
-
-def test_missing_swift():
-    put("rust-only/rust/Cargo.toml")
-    assert nested_crate_root(W, "rust-only") is None
-
-
-def test_missing_cargo():
-    put("swift-only/Package.swift")
-    assert nested_crate_root(W, "swift-only") is None
-
-
-def test_nested_swift_package_disqualifies():
-    put("both/Package.swift")
-    put("both/rust/Cargo.toml")
-    put("both/rust/Package.swift")
-    assert nested_crate_root(W, "both") is None
-
-
-failed = 0
-for name, test in list(globals().items()):
-    if name.startswith("test_") and callable(test):
-        try:
-            test()
-            print(f"PASS {name}")
-        except Exception as exc:
-            failed += 1
-            print(f"FAIL {name}: {type(exc).__name__}: {exc}")
-if failed:
-    print(f"{failed} failed ({W} kept)")
-else:
-    shutil.rmtree(W)
-    print("all passed")
-sys.exit(bool(failed))
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))

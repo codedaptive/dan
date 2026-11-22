@@ -29,14 +29,8 @@ def test_legacy_marks():
     assert TEST_MARKS == ("/tests/", "/Tests/", "_tests.", "_test.", "Tests.swift", "/test/")
 
 
-failed = 0
-for name, test in list(globals().items()):
-    if name.startswith("test_") and callable(test):
-        try:
-            test()
-            print(f"PASS {name}")
-        except Exception as exc:
-            failed += 1
-            print(f"FAIL {name}: {type(exc).__name__}: {exc}")
-print(f"{failed} failed" if failed else "all passed")
-sys.exit(bool(failed))
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print("all passed")

@@ -1,5 +1,4 @@
 import importlib
-from pathlib import Path
 import os
 import sys
 
@@ -13,8 +12,11 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def config_module(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share"))
+def config_module(monkeypatch, tmp_path):
+    # HOME holds a user jj config in every case, so a route that fell back to ~/.config/jj would show.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".config" / "jj").mkdir(parents=True)
+    (tmp_path / ".config" / "jj" / "config.toml").touch()
     try:
         yield importlib.import_module("team_jj_config")
     finally:
@@ -22,92 +24,56 @@ def config_module(monkeypatch):
             sys.modules.pop(name, None)
 
 
-def test_explicit_config_wins_over_manifest(config_module, tmp_path):
-    config = tmp_path / "explicit.toml"
-    config.touch()
-    manifest = tmp_path / "broken.toml"
-    manifest.write_text("not valid = [")
-    assert config_module.team_jj_config({"JJ_CONFIG": str(config), "CODETEAM_MANIFEST": str(manifest)}) == config
-
-
-@pytest.mark.parametrize("kind", ["missing", "directory"])
-def test_invalid_explicit_config_does_not_fall_through(config_module, tmp_path, kind):
-    root = tmp_path / "team"
-    (root / "land").mkdir(parents=True)
-    (root / "land" / "jj-config.toml").touch()
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'worktree_root = "{root}"\n')
-    bad = tmp_path / "bad"
-    if kind == "directory":
-        bad.mkdir()
-    with pytest.raises(sys.modules["codeteam_jj"].JjError) as caught:
-        config_module.team_jj_config({"JJ_CONFIG": str(bad), "CODETEAM_MANIFEST": str(manifest)})
-    assert str(caught.value)
-
-
-@pytest.mark.parametrize("jj_value", [None, ""])
-def test_manifest_explicit_worktree_root(config_module, tmp_path, jj_value):
-    root = tmp_path / "team"
-    (root / "land").mkdir(parents=True)
-    config = root / "land" / "jj-config.toml"
-    config.touch()
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'worktree_root = "{root}"\n')
-    environ = {"CODETEAM_MANIFEST": str(manifest)}
-    if jj_value is not None:
-        environ["JJ_CONFIG"] = jj_value
-    assert config_module.team_jj_config(environ) == config
-
-
-@pytest.mark.parametrize("root_name, manifest_name, contents, link_name", [
-    pytest.param("custom-team", "team.toml", 'worktree_root = "~/custom-team"\n', None, id="tilde"),
-    pytest.param("devlop/team-aurora", "aurora.toml", "", None, id="default-stem"),
-    pytest.param("devlop/team-original", "original.toml", "", "alias.toml", id="symlink-target-stem"),
+# Values in environ are paths under tmp_path ("{tmp}"), or "" as given; link: a symlink to the manifest, named in
+# environ instead of it.
+@pytest.mark.parametrize("environ, manifest_name, contents, link, expected", [
+    pytest.param({"JJ_CONFIG": "{tmp}/explicit.toml", "CODETEAM_MANIFEST": "{tmp}/broken.toml"}, "broken.toml",
+                 "not valid = [", None, "explicit.toml", id="explicit-wins-over-manifest"),
+    pytest.param({"CODETEAM_MANIFEST": "{tmp}/team.toml"}, "team.toml", 'worktree_root = "{tmp}/team"\n', None,
+                 "team/land/jj-config.toml", id="worktree-root"),
+    pytest.param({"CODETEAM_MANIFEST": "{tmp}/team.toml", "JJ_CONFIG": ""}, "team.toml",
+                 'worktree_root = "{tmp}/team"\n', None, "team/land/jj-config.toml", id="worktree-root-empty-jj-config"),
+    pytest.param({"CODETEAM_MANIFEST": "{tmp}/team.toml"}, "team.toml", 'worktree_root = "~/custom-team"\n', None,
+                 "custom-team/land/jj-config.toml", id="tilde"),
+    pytest.param({"CODETEAM_MANIFEST": "{tmp}/aurora.toml"}, "aurora.toml", "", None,
+                 "devlop/team-aurora/land/jj-config.toml", id="default-stem"),
+    pytest.param({"CODETEAM_MANIFEST": "{tmp}/alias.toml"}, "original.toml", "", "alias.toml",
+                 "devlop/team-original/land/jj-config.toml", id="symlink-target-stem"),
 ])
-def test_manifest_home_paths(config_module, tmp_path, monkeypatch, root_name, manifest_name, contents, link_name):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    config = tmp_path / root_name / "land" / "jj-config.toml"
-    config.parent.mkdir(parents=True)
+def test_team_jj_config_found(config_module, tmp_path, environ, manifest_name, contents, link, expected):
+    config = tmp_path / expected
+    config.parent.mkdir(parents=True, exist_ok=True)
     config.touch()
-    manifest = tmp_path / manifest_name
-    manifest.write_text(contents)
-    if link_name:
-        link = tmp_path / link_name
-        link.symlink_to(manifest)
-        manifest = link
-    assert config_module.team_jj_config({"CODETEAM_MANIFEST": str(manifest)}) == config
+    (tmp_path / manifest_name).write_text(contents.format(tmp=tmp_path))
+    if link:
+        (tmp_path / link).symlink_to(tmp_path / manifest_name)
+    assert config_module.team_jj_config({key: value.format(tmp=tmp_path) for key, value in environ.items()}) == config
 
 
-@pytest.mark.parametrize("kind", ["missing", "directory"])
-def test_missing_team_config_raises(config_module, tmp_path, kind):
-    root = tmp_path / "team"
-    (root / "land").mkdir(parents=True)
-    if kind == "directory":
-        (root / "land" / "jj-config.toml").mkdir()
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'worktree_root = "{root}"\n')
+# The team folder tmp/team has land/jj-config.toml unless team_config is False; make_dir is made a folder first;
+# the token is what the error names for the caller to fix.
+@pytest.mark.parametrize("environ, team_config, make_dir, manifest, token", [
+    pytest.param({"JJ_CONFIG": "bad", "CODETEAM_MANIFEST": "team.toml"}, True, None, None, "JJ_CONFIG",
+                 id="explicit-missing"),
+    pytest.param({"JJ_CONFIG": "bad", "CODETEAM_MANIFEST": "team.toml"}, True, "bad", None, "JJ_CONFIG",
+                 id="explicit-directory"),
+    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, False, None, None, "jj-config.toml", id="team-config-missing"),
+    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, False, "team/land/jj-config.toml", None, "jj-config.toml",
+                 id="team-config-directory"),
+    pytest.param({"CODETEAM_MANIFEST": "none.toml"}, True, None, None, "CODETEAM_MANIFEST", id="manifest-missing"),
+    pytest.param({"CODETEAM_MANIFEST": "none.toml"}, True, "none.toml", None, "CODETEAM_MANIFEST",
+                 id="manifest-directory"),
+    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, True, None, "[invalid\n", "CODETEAM_MANIFEST",
+                 id="manifest-invalid"),
+    pytest.param({}, True, None, None, "CODETEAM_MANIFEST", id="no-route-no-user-config-fallback"),
+])
+def test_team_jj_config_refused(config_module, tmp_path, environ, team_config, make_dir, manifest, token):
+    (tmp_path / "team" / "land").mkdir(parents=True)
+    if team_config:
+        (tmp_path / "team" / "land" / "jj-config.toml").touch()
+    (tmp_path / "team.toml").write_text(manifest or f'worktree_root = "{tmp_path / "team"}"\n')
+    if make_dir:
+        (tmp_path / make_dir).mkdir()
     with pytest.raises(sys.modules["codeteam_jj"].JjError) as caught:
-        config_module.team_jj_config({"CODETEAM_MANIFEST": str(manifest)})
-    assert str(caught.value)
-
-
-@pytest.mark.parametrize("kind", ["missing", "directory", "invalid"])
-def test_unreadable_or_invalid_manifest_raises(config_module, tmp_path, kind):
-    manifest = tmp_path / "manifest.toml"
-    if kind == "directory":
-        manifest.mkdir()
-    elif kind == "invalid":
-        manifest.write_text("[invalid\n")
-    with pytest.raises(sys.modules["codeteam_jj"].JjError) as caught:
-        config_module.team_jj_config({"CODETEAM_MANIFEST": str(manifest)})
-    assert str(caught.value)
-
-
-def test_no_route_never_falls_back_to_user_config(config_module, tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    user_config = tmp_path / ".config" / "jj" / "config.toml"
-    user_config.parent.mkdir(parents=True)
-    user_config.touch()
-    with pytest.raises(sys.modules["codeteam_jj"].JjError) as caught:
-        config_module.team_jj_config({})
-    assert str(caught.value)
+        config_module.team_jj_config({key: str(tmp_path / value) for key, value in environ.items()})
+    assert token in str(caught.value)

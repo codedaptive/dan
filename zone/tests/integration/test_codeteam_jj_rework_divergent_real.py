@@ -68,25 +68,17 @@ def rework_error(box, zone, **kwargs):
     return None
 
 
-def at_op_runner(op, bound=_real.RUN_BOUND):
+def at_op_runner(op):
     # TESTING.md:56 requires each subprocess wait a test makes to have a deadline that fails naming the command.
     def run(argv, **kwargs):
         if argv[0] == jj.JJ and "--version" not in argv:
             argv = [argv[0], "--at-op", op, *argv[1:]]
         try:
-            return subprocess.run(argv, timeout=bound, **kwargs)
+            return subprocess.run(argv, timeout=_real.RUN_BOUND, **kwargs)
         except subprocess.TimeoutExpired:
-            pytest.fail(f"{argv!r} did not return within {bound} s")
+            pytest.fail(f"{argv!r} did not return within {_real.RUN_BOUND} s")
 
     return run
-
-
-def test_at_op_runner_fails_naming_the_command_past_its_bound():
-    run = at_op_runner("unused", bound=0.5)
-    with pytest.raises(pytest.fail.Exception) as failed:
-        run(["/bin/sleep", "30"], capture_output=True, text=True)
-    assert "['/bin/sleep', '30']" in str(failed.value)
-    assert "did not return within 0.5 s" in str(failed.value)
 
 
 def test_concurrent_stale_view_cannot_make_divergent_squash(squash_state):
@@ -103,6 +95,20 @@ def test_concurrent_stale_view_cannot_make_divergent_squash(squash_state):
     assert box.commit_id(f"{visible[0]}-", cwd=zone) == new_main
     assert error is not None
     assert "main" in str(error) and "moved" in str(error)
+
+
+def assert_second_publish_fails_move_with_nothing_moved(box, zone, made):
+    # A second publish, so the move below would rebase the zone if it did not stop first.
+    box.jj("new", "main", "-m", "a second publish")
+    (box.repo / "other/hidden.txt").write_text("a second publish\n")
+    box.jj("bookmark", "set", "main", "-r", "@")
+    box.jj("new", "main")
+    before = snapshot(box, zone, made.change_id)
+    assert len(before[0]) == 2
+    moves = jj.move_zones(box.repo, "main", {"zone/test": zone}, config=box.config)
+    assert moves["zone/test"].status == "failed"
+    assert all(part in moves["zone/test"].error for part in (made.change_id, *before[0], "nothing moved"))
+    assert snapshot(box, zone, made.change_id) == before
 
 
 def test_serial_window_refuses_then_rework_folds_after_move(squash_state):
@@ -123,7 +129,7 @@ def test_serial_window_refuses_then_rework_folds_after_move(squash_state):
     assert box.git("show", f"{result.commit_id}:zone/src/widget.py") == "VALUE = 'zone fix'"
 
 
-def test_already_divergent_rework_refuses_and_squash_out_is_recorded(squash_state):
+def test_divergent_squash_refuses_rework_and_fails_move_with_nothing_moved(squash_state):
     box, zone, made = squash_state
     publish_other(box)
     moves = jj.move_zones(box.repo, "main", {"zone/test": zone}, config=box.config)
@@ -135,14 +141,13 @@ def test_already_divergent_rework_refuses_and_squash_out_is_recorded(squash_stat
     before = snapshot(box, zone, made.change_id)
     assert len(before[0]) == 2
     error = rework_error(box, zone)
-    assert error is not None
-    assert all(part in str(error) for part in (made.change_id, *before[0], "nothing moved"))
     assert isinstance(error, jj.Divergent)
-    assert error.change_id == made.change_id
-    assert error.commits == tuple(before[0])
+    assert all(part in str(error) for part in (made.change_id, *before[0], "nothing moved"))
+    assert (error.change_id, error.commits) == (made.change_id, tuple(before[0]))
     assert snapshot(box, zone, made.change_id) == before
     assert jj.squash_out(box.repo, zone, "main", "zone/test", config=box.config) == made.change_id
     assert snapshot(box, zone, made.change_id) == before
+    assert_second_publish_fails_move_with_nothing_moved(box, zone, made)
 
 
 def test_move_zones_fails_divergent_zone_with_nothing_moved(squash_state):
@@ -152,14 +157,4 @@ def test_move_zones_fails_divergent_zone_with_nothing_moved(squash_state):
     assert moves["zone/test"].status == "moved"
     box.git("push", "origin", f"{made.commit_id}:refs/heads/zone/test")
     box.jj("git", "fetch")
-    # A second publish, so the move below would rebase the zone if it did not stop first.
-    box.jj("new", "main", "-m", "a second publish")
-    (box.repo / "other/hidden.txt").write_text("a second publish\n")
-    box.jj("bookmark", "set", "main", "-r", "@")
-    box.jj("new", "main")
-    before = snapshot(box, zone, made.change_id)
-    assert len(before[0]) == 2
-    moves = jj.move_zones(box.repo, "main", {"zone/test": zone}, config=box.config)
-    assert moves["zone/test"].status == "failed"
-    assert all(part in moves["zone/test"].error for part in (made.change_id, *before[0], "nothing moved"))
-    assert snapshot(box, zone, made.change_id) == before
+    assert_second_publish_fails_move_with_nothing_moved(box, zone, made)

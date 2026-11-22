@@ -12,12 +12,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PLIST = Path("/tmp/sample.plist")
+BOOTOUT = ("run", ["launchctl", "bootout", "gui/501/sample"])
+PRINT = ("run", ["launchctl", "print", "gui/501/sample"])
+BOOTSTRAP = ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"])
 
 
 def load_launchd(name):
     loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_launchd.py"))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
     sys.modules[name] = module
     loader.exec_module(module)
     return module
@@ -54,22 +56,17 @@ class FakeLaunchctl:
         self.events.append(("sleep", seconds))
 
 
-def test_constants():
-    assert (launchd.POLLS, launchd.POLL_S, launchd.RETRY_S) == (100, 0.2, 2.0)
+def polls(count, sleep=0.2, event=PRINT):
+    """count prints of the target with a sleep between each two, none after the last."""
+    return [event, ("sleep", sleep)] * (count - 1) + [event]
 
 
 @pytest.mark.parametrize("prints, default, target, options, expected, events", [
-    pytest.param([113], 113, "gui/501/sample", {}, True,
-                 [("run", ["launchctl", "print", "gui/501/sample"])], id="gone-first"),
-    pytest.param([0, 0, 113], 113, "gui/501/sample", {}, True,
-                 [("run", ["launchctl", "print", "gui/501/sample"]), ("sleep", 0.2)] * 2
-                 + [("run", ["launchctl", "print", "gui/501/sample"])], id="gone-third"),
-    pytest.param([], 0, "gui/501/sample", {}, False,
-                 [("run", ["launchctl", "print", "gui/501/sample"]), ("sleep", 0.2)] * 99
-                 + [("run", ["launchctl", "print", "gui/501/sample"])], id="default-bound"),
+    pytest.param([113], 113, "gui/501/sample", {}, True, polls(1), id="gone-first"),
+    pytest.param([0, 0, 113], 113, "gui/501/sample", {}, True, polls(3), id="gone-third"),
+    pytest.param([], 0, "gui/501/sample", {}, False, polls(100), id="default-bound"),
     pytest.param([], 0, "target", {"polls": 2, "poll_s": 0.5}, False,
-                 [("run", ["launchctl", "print", "target"]), ("sleep", 0.5),
-                  ("run", ["launchctl", "print", "target"])], id="custom-bound"),
+                 polls(2, 0.5, ("run", ["launchctl", "print", "target"])), id="custom-bound"),
 ])
 def test_wait_for_bootout(prints, default, target, options, expected, events):
     fake = FakeLaunchctl(prints=prints, default_print=default)
@@ -77,94 +74,47 @@ def test_wait_for_bootout(prints, default, target, options, expected, events):
     assert fake.events == events
 
 
-@pytest.mark.parametrize("bootstraps, options, expected, events, calls", [
-    pytest.param([(0, "")], {}, None,
-                 [("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"])], 1, id="success"),
-    pytest.param([(5, "first"), (0, "")], {}, None,
-                 [("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]), ("sleep", 2.0),
-                  ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"])], 2, id="retry-success"),
+@pytest.mark.parametrize("bootstraps, options, expected, events", [
+    pytest.param([(0, "")], {}, None, [BOOTSTRAP], id="success"),
+    pytest.param([(5, "first"), (0, "")], {}, None, [BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="retry-success"),
     pytest.param([(5, "first"), (7, " bootstrap failure 2 \n")], {"retry_s": 3.5}, "bootstrap failure 2",
-                 [("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]), ("sleep", 3.5),
-                  ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"])], 2, id="retry-failure"),
-    pytest.param([(5, "first"), (7, "  \n")], {}, "", None, 2, id="empty-stderr"),
+                 [BOOTSTRAP, ("sleep", 3.5), BOOTSTRAP], id="retry-failure"),
+    pytest.param([(5, "first"), (7, "  \n")], {}, "", [BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="empty-stderr"),
 ])
-def test_bootstrap(bootstraps, options, expected, events, calls):
+def test_bootstrap(bootstraps, options, expected, events):
     fake = FakeLaunchctl(bootstraps=bootstraps)
     assert launchd.bootstrap("gui/501", PLIST, run=fake.run, sleep=fake.sleep, **options) == expected
-    if events is not None:
-        assert fake.events == events
-    assert len(fake.calls) == calls
+    assert fake.events == events
 
 
-def test_reinstall_waits_for_unload_and_ignores_bootout_failure():
-    fake = FakeLaunchctl(prints=[0, 0, 113], bootout=5)
-    result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
-    assert result == launchd.ReinstallResult(True, None)
-    assert fake.events == [
-        ("run", ["launchctl", "bootout", "gui/501/sample"]),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("sleep", 0.2),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("sleep", 0.2),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-    ]
+def bootstrap_failed(stderr):
+    return lambda reason: reason.startswith("launchctl bootstrap failed:") and reason.partition(":")[2].strip() == stderr
 
 
-def test_reinstall_retries_bootstrap_after_delay():
-    fake = FakeLaunchctl(bootstraps=[(5, "first"), (0, "")])
-    result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
-    assert result == launchd.ReinstallResult(True, None)
-    assert fake.events == [
-        ("run", ["launchctl", "bootout", "gui/501/sample"]),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-        ("sleep", 2.0),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-    ]
-
-
-def test_reinstall_still_loaded_never_bootstraps():
-    fake = FakeLaunchctl(default_print=0)
-    result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep, wait_s=0.6, poll_s=0.2)
-    assert result.installed is False
-    assert "still loaded 0.6 s after bootout; not reinstalled" in result.reason
-    assert fake.events == [
-        ("run", ["launchctl", "bootout", "gui/501/sample"]),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("sleep", 0.2),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("sleep", 0.2),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-    ]
-
-
-def test_reinstall_default_wait_failure_reason():
-    fake = FakeLaunchctl(default_print=0)
-    result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
-    assert result.installed is False
-    assert "still loaded 20 s after bootout; not reinstalled" in result.reason
-    assert len(fake.calls) == 101
-    assert all(argv[1] == "print" for argv, _ in fake.calls[1:])
-
-
-@pytest.mark.parametrize("stderr,expected_stderr", [
-    pytest.param(" bootstrap failure 2 \n", "bootstrap failure 2", id="stderr"),
-    pytest.param("", "", id="empty-stderr"),
+@pytest.mark.parametrize("fake, options, installed, reason, events", [
+    pytest.param(dict(prints=[0, 0, 113], bootout=5), {}, True, None, [BOOTOUT, *polls(3), BOOTSTRAP],
+                 id="waits-for-unload-ignores-bootout-failure"),
+    pytest.param(dict(bootstraps=[(5, "first"), (0, "")]), {}, True, None,
+                 [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="retries-bootstrap-after-delay"),
+    pytest.param(dict(default_print=0), {"wait_s": 0.6, "poll_s": 0.2}, False,
+                 lambda reason: "still loaded 0.6 s after bootout; not reinstalled" in reason, [BOOTOUT, *polls(3)],
+                 id="still-loaded-never-bootstraps"),
+    pytest.param(dict(default_print=0), {}, False,
+                 lambda reason: "still loaded 20 s after bootout; not reinstalled" in reason, [BOOTOUT, *polls(100)],
+                 id="still-loaded-default-wait"),
+    pytest.param(dict(bootstraps=[(5, "first"), (7, " bootstrap failure 2 \n")]), {}, False,
+                 bootstrap_failed("bootstrap failure 2"), [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP],
+                 id="second-bootstrap-fails"),
+    pytest.param(dict(bootstraps=[(5, "first"), (7, "")]), {}, False,
+                 bootstrap_failed(""), [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP],
+                 id="second-bootstrap-fails-empty-stderr"),
 ])
-def test_reinstall_reports_second_bootstrap_failure(stderr, expected_stderr):
-    fake = FakeLaunchctl(bootstraps=[(5, "first"), (7, stderr)])
-    result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep)
-    assert result.installed is False
-    assert result.reason.startswith("launchctl bootstrap failed:")
-    assert result.reason.partition(":")[2].strip() == expected_stderr
-    assert fake.events == [
-        ("run", ["launchctl", "bootout", "gui/501/sample"]),
-        ("run", ["launchctl", "print", "gui/501/sample"]),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-        ("sleep", 2.0),
-        ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-    ]
+def test_reinstall(fake, options, installed, reason, events):
+    fake = FakeLaunchctl(**fake)
+    result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep, **options)
+    assert result.installed is installed
+    assert result.reason is None if reason is None else reason(result.reason)
+    assert fake.events == events
 
 
 @pytest.mark.parametrize("timeout,expected", [
@@ -184,32 +134,19 @@ def test_launchctl_kwargs_for_each_operation(operation, timeout, expected):
     assert len(fake.calls) >= 2
 
 
-@pytest.mark.parametrize("operation", ["wait", "bootstrap", "reinstall"])
-def test_default_seams_are_resolved_at_call_time(monkeypatch, operation):
+@pytest.mark.parametrize("call, result, events", [
+    pytest.param(lambda: launchd.wait_for_bootout("gui/501/sample"), True, polls(2), id="wait"),
+    pytest.param(lambda: launchd.bootstrap("gui/501", PLIST), None,
+                 [BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="bootstrap"),
+    pytest.param(lambda: launchd.reinstall("sample", PLIST, 501), launchd.ReinstallResult(True, None),
+                 [BOOTOUT, *polls(2), BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="reinstall"),
+])
+def test_default_seams_are_resolved_at_call_time(monkeypatch, call, result, events):
     fake = FakeLaunchctl(prints=[0, 113], bootstraps=[(5, "first"), (0, "")])
     monkeypatch.setattr(subprocess, "run", fake.run)
     monkeypatch.setattr(time, "sleep", fake.sleep)
-    if operation == "wait":
-        assert launchd.wait_for_bootout("gui/501/sample") is True
-        assert fake.events == [
-            ("run", ["launchctl", "print", "gui/501/sample"]), ("sleep", 0.2),
-            ("run", ["launchctl", "print", "gui/501/sample"]),
-        ]
-    elif operation == "bootstrap":
-        assert launchd.bootstrap("gui/501", PLIST) is None
-        assert fake.events == [
-            ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]), ("sleep", 2.0),
-            ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-        ]
-    else:
-        assert launchd.reinstall("sample", PLIST, 501) == launchd.ReinstallResult(True, None)
-        assert fake.events == [
-            ("run", ["launchctl", "bootout", "gui/501/sample"]),
-            ("run", ["launchctl", "print", "gui/501/sample"]), ("sleep", 0.2),
-            ("run", ["launchctl", "print", "gui/501/sample"]),
-            ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]), ("sleep", 2.0),
-            ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"]),
-        ]
+    assert call() == result
+    assert fake.events == events
 
 
 def test_import_does_not_start_processes(monkeypatch):
@@ -220,15 +157,13 @@ def test_import_does_not_start_processes(monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", fail)
     name = "codeteam_launchd_import_test"
     try:
-        module = load_launchd(name)
-        assert module.POLLS == 100
+        assert callable(load_launchd(name).reinstall)
     finally:
         sys.modules.pop(name, None)
 
 
 def test_result_is_frozen_and_success_reason_defaults_to_none():
     result = launchd.ReinstallResult(True)
-    assert result.installed is True
-    assert result.reason is None
+    assert (result.installed, result.reason) == (True, None)
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.installed = False

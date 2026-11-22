@@ -1,10 +1,7 @@
 """Identify imported share modules, including indirect imports and facade pieces."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_program_modules import program_modules
 
 

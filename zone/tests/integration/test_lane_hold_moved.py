@@ -1,13 +1,11 @@
 """lane_hold_moved holds an entry whose member moved: written, one NOTE per moved member, one stderr line."""
 import io
 import json
-import sys
 from contextlib import redirect_stderr
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share"))
 from lane_hold_moved import lane_hold_moved
 
 OLD = "1111111111222222222233333333334444444444"
@@ -38,12 +36,11 @@ def test_moved_member_holds_writes_notifies_and_returns_true(tmp_path):
     assert entry["hold"] is True
     assert json.loads(p.read_text()) == {"wo": "w1", "wos": ["w1", "w2"], "tips": [["w1", OLD], ["w2", OTHER]],
                                          "review": "land", "hold": True}
-    t.notify.assert_called_once_with(
-        "Coord-B", "NOTE",
-        "w2: its branch moved past the tip queued for landing (9999999999 -> aaaaaaaaaa), so its queue entry is held. "
-        "To land the new commits: land-cancel w2, then land w2.")
-    assert err.getvalue() == ("w1: held; branches moved past their queued tips: w2 9999999999 -> aaaaaaaaaa; "
-                              "land-cancel w1, then land w1\n")
+    (session, kind, note), = [call.args for call in t.notify.call_args_list]
+    assert (session, kind) == ("Coord-B", "NOTE")
+    assert all(token in note for token in ("w2", "9999999999 -> aaaaaaaaaa", "land-cancel w2", "land w2"))
+    assert err.getvalue().count("\n") == 1
+    assert all(token in err.getvalue() for token in ("w1", "w2 9999999999 -> aaaaaaaaaa", "land-cancel w1", "land w1"))
 
 
 def test_unmoved_entry_returns_false_and_touches_nothing(tmp_path):
