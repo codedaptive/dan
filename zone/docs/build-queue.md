@@ -31,7 +31,7 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
   team with nothing waiting. A job's team is its `team` field, or else the first `team-` folder of its worktree; a job
   with neither is in the shared pool only. Such a start writes
   `guarantee: "team"` into the job file with its `running` mark.
-- **Quick lane** (decision 618, Bob 2026-11-22): after the team guarantee, while fewer than 4 (`QUICK_MAX`) jobs started
+- **Quick lane** (production D618, commit 87e7bb3; Bob 2026-11-22): after the team guarantee, while fewer than 4 (`QUICK_MAX`) jobs started
   by it are running, the oldest submitted queued job that takes seconds starts, outside the budget, the ceilings and the
   reservation. A job is quick when it is a cargo slot build (slot jobs keep no history), or a run job with at least 3
   recorded runs whose median wall time is under 60 s (`QUICK_WALL_S`). It obeys the same holds as the team guarantee.
