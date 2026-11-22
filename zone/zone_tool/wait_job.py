@@ -16,7 +16,7 @@ def wait_job(q, ticket, max_s, runs_here=False):
     Returns (exit code, job): 0 done (its log, then a summary line, are printed), 4 still waiting, 3 broken,
     2 no such job. A runner found dead meanwhile is started again, so a wait never hangs on one. A runner that
     holds its lock but has stopped beating (hung) while the job is still queued returns (None, job) when
-    runs_here, so the submitter can run the test itself; otherwise it prints that and returns 4."""
+    runs_here, so the submitter can try to run the test itself (run_fallback); otherwise it prints that and returns 4."""
     deadline = time.time() + max_s if max_s else None
     stale = env_seconds("CODETEAM_BUILDQ_STALE", 60)
     while True:
