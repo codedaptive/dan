@@ -1,6 +1,6 @@
 #!/bin/bash
 # codeteam test suite. Runs entirely under scratchpad/tests-$$ and scratchpad/fake-zone-$$ (this run's pid) in the repo
-# this script lives in, so two runs in one checkout never share or delete each other's folders.
+# this script lives in. A run removes only its own two folders and those of runs whose pid is gone.
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
@@ -8,14 +8,13 @@ T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
 source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
 source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
 cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-# Remove the folders of runs that are gone: tests-<pid> and fake-zone-<pid> whose pid no longer exists, and the
-# fixed-name tests and fake-zone. A pid kill -0 may not signal ("not permitted") is alive, so its folder stays.
+# Remove the folders of runs that are gone: tests-<pid> and fake-zone-<pid> whose pid no longer exists. A pid kill -0
+# may not signal ("not permitted") is alive, so its folder stays.
 for d in "$(dirname "$T")"/tests-* "$(dirname "$T")"/fake-zone-*; do
   [[ -d "$d" && "$(basename "$d")" =~ ^(tests|fake-zone)-([0-9]+)$ ]] || continue
   err="$(kill -0 "${BASH_REMATCH[2]}" 2>&1)" || [[ "$err" == *"not permitted"* ]] || rm -rf "$d"
 done
-rm -rf "$(dirname "$T")/tests" "$(dirname "$T")/fake-zone"
-mkdir -p "$T"; cd "$T"
+rm -rf "$T"; mkdir -p "$T"; cd "$T"
 # Keep every git command inside the test folder: it lives in the codeteam repo,
 # and a vanished worktree would otherwise let git walk up into codeteam itself.
 export GIT_CEILING_DIRECTORIES="$T"

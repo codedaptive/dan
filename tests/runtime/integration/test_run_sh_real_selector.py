@@ -42,8 +42,9 @@ def test_real_run_sh_selector_picking_no_case_exits_before_setup(selector):
 
 
 # picks() uses a literal word-start substring; "a lane" selects six cases, from
-# the session-link check (run.sh:169, which needs the init step at :146) through
-# the deep R-2 chain (:631) to a General-message check (:670), without selecting
+# the "session link in a lane folder" check (which needs the "init" step) through
+# the deep "R-2: a lane's PUSHED goes to the orchestrator" check to the
+# "a General message for all does not reach a lane" check, without selecting
 # the sentinel bodies.
 SELECTOR = "a lane"
 EXPECTED_PASS_LINES = [
@@ -164,8 +165,10 @@ def test_real_run_sh_shared_run_selector_decision_and_setup(shared_run):
 
 def test_real_run_sh_shared_run_unpicked_bodies_do_not_start(shared_run):
     _, starts = shared_run
-    # These match bodies of checks "a lane" does not pick (run.sh:337-349,
-    # :381, :717); this holds only while no picked case runs those bodies.
+    # These match bodies of checks "a lane" does not pick (run.sh's gitpath
+    # "git's PATH" checks, the api_error_stall checks, the "patrol: a past-queued
+    # row ..." check, "repo name comes from origin, not the folder"); this holds
+    # only while no picked case runs those bodies.
     unpicked_bodies = [
         name for name, ran in [
             ("gitpath", any("/usr/bin:/bin" in argv and any("ct._git_env()" in arg for arg in argv)
