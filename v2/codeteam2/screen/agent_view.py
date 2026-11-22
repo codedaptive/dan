@@ -1,16 +1,12 @@
 """agent_view: which agent's view a pane shows instead of the session's main conversation."""
 import re
 
+from ._agent_rows import _agent_rows
 from ._by_intensity import _by_intensity
 from ._input_line import _input_line
-from ._is_rule import _is_rule
 from .constants import PROMPT
 from .plain import plain
 
-# One row of the agent list below the input box: `  ⏺ main`, `  ◯ request-lead (+1)  Lead ...`, and a
-# child row `  └ ◯ change-reviewer ...`. The rows not shown are greyed by colour, not by SGR 2, so the
-# marker, not the intensity, says which agent's view the pane shows.
-AGENT_ROW = re.compile(r"^\s*(?:❯\s*)?(?:└\s*)?([⏺◯])\s+(\S+)")
 # The empty input box's faint placeholder in an agent's view.
 VIEW_PLACEHOLDER = re.compile(r"^Message @(\S+?)…")
 
@@ -28,10 +24,7 @@ def agent_view(ansi_screen):
     start = _input_line(plains)
     if start is None:
         return None
-    below = start + 1
-    while below < len(plains) and not _is_rule(plains[below]):
-        below += 1
-    rows = [m for m in (AGENT_ROW.match(p) for p in plains[below + 1:]) if m]
+    rows = _agent_rows(plains, start)
     main = next((m.group(1) for m in rows if m.group(2) == "main"), None)
     if main == "⏺":
         return None

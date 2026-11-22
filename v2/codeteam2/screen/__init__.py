@@ -11,7 +11,9 @@ A session that has started agents can show one of them instead of its own conver
 agent view): its agent list is drawn below the input box, one row per agent, the shown one marked ⏺
 and the others ◯ (`main` is the session itself), and the empty box's faint placeholder reads
 `Message @<agent>…`. Anything typed then goes to that agent, not to the session (Coord-model-benchmarks,
-2026-10-29: three deliveries typed into its request lead's view started no turn of its own).
+2026-10-29: three deliveries typed into its request lead's view started no turn of its own). So on delivery
+codeteam walks the pane back to `main` through the agent list, one key a tick (view_key), and types the mail
+once main's conversation shows.
 
 bin/codeteam-continue and bin/codeteam-type-all read plain, draft, agent_view and PROMPT off this package.
 """
@@ -20,5 +22,7 @@ from .plain import plain  # noqa: F401
 from .typed_text import typed_text  # noqa: F401
 from .task_list_focused import task_list_focused  # noqa: F401
 from .draft import draft  # noqa: F401
-from .agent_view import AGENT_ROW, VIEW_PLACEHOLDER, agent_view  # noqa: F401
+from ._agent_rows import AGENT_ROW  # noqa: F401
+from .agent_view import VIEW_PLACEHOLDER, agent_view  # noqa: F401
+from .view_key import view_key  # noqa: F401
 from .api_error import API_ERROR, api_error  # noqa: F401

@@ -7,20 +7,26 @@ from ..herdr import HerdrError
 from ..team import Session
 
 
-def screen_hold(self, s: Session, st, esc_ok=False):
+def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
     """Why nothing may be typed into the session now, from one read of its screen, or None:
     "agent view" while its pane shows a subagent's view (a prompt would reach that agent, not the session:
     Coord-model-benchmarks, 2026-10-29), "typing" while someone has unsent text in its input box (Bob,
-    2026-10-25: v1 never typed where the user types; v2 holds instead). Each is said once in the log per
-    episode. Bob gets one herdr notification per episode, sent on the first call made once the hold has
-    lasted draft_alert_min while real mail (not ride-along) is queued for the session; a hold with no such
-    mail queued notifies nobody, and mail queued later in the same episode is notified then. The minutes
-    in the notice are the hold's duration. typing_guard = false turns off the draft check only; the view
-    check always runs. A screen that cannot be read (None) holds nothing: the mail is typed (DECISIONS 104)."""
+    2026-10-25: v1 never typed where the user types; v2 holds instead), "task list" while no view is shown and
+    the keyboard is in the background-tasks list. With leave_view (deliver, which plan calls when herdr shows
+    the session idle or done, or when main's own turn has ended: between_turns) a shown view also gets the next
+    key of the walk back to `main` through the agent list (Runtime.leave_view), and stays "agent view" until
+    main's conversation shows. esc_ok sends Esc to take the keyboard out of the background-tasks list, only
+    while no view is shown (in a view the keyboard in that list is the walk's). Each hold is said once in the
+    log per episode. Bob gets one herdr notification per episode, sent on the first call made once the hold
+    has lasted draft_alert_min while real mail (not ride-along) is queued for the session; a hold with no such
+    mail queued notifies nobody, and mail queued later in the same episode is notified then. The minutes in the
+    notice are the hold's duration.
+    typing_guard = false turns off the draft check only; the view check always runs. A screen that cannot be
+    read (None) holds nothing: the mail is typed (DECISIONS 104)."""
     mail = []
     def mail_waits():
         # Looked up only when a notice is due, and once per call. Queued rows only: the notice says the
-        # mail follows once the view is left or the text is sent or cleared, and only queued mail does.
+        # mail follows once main shows or the text is sent or cleared, and only queued mail does.
         # Held mail goes back to the queue on a status change, a completed turn or a loop start, not when
         # the hold ends. Ride-along rows are not real mail (plan skips them too): they start and wake
         # nothing, so they would not "follow".
@@ -28,10 +34,13 @@ def screen_hold(self, s: Session, st, esc_ok=False):
             mail.append(any(not m["ride"] for m in self.store.pending(s.key)))
         return mail[0]
     text = self.screen(s)
-    if text and screen_mod.task_list_focused(text) and esc_ok:
-        # The keyboard is in the background-tasks list (someone pressed ↓ past the box). A prompt typed now is
-        # lost: Esc gives the keyboard back to the input box (the session's own turn has ended, so Esc
-        # interrupts nothing), and the mail goes on the next tick.
+    view = screen_mod.agent_view(text) if text else None
+    listed = bool(text and screen_mod.task_list_focused(text) and not view)
+    if listed and esc_ok:
+        # The keyboard is in the background-tasks list (someone pressed ↓ past the box, or the list kept it on
+        # `main` after the walk's enter, as AgentListPane models it; not checked live). A prompt typed now is
+        # lost: Esc gives the keyboard back to the input box (callers pass esc_ok only when the session's own
+        # turn has ended, so Esc interrupts nothing), and the mail goes on the next tick.
         rec = st.setdefault(s.key, {})
         try:
             self.herdr.agent_send_keys(s.agent, "esc")
@@ -43,24 +52,27 @@ def screen_hold(self, s: Session, st, esc_ok=False):
         return "task list"
     if not (text and screen_mod.task_list_focused(text)):
         st.setdefault(s.key, {})["tasklist_noted"] = False
-    view = screen_mod.agent_view(text) if text else None
     d = screen_mod.draft(text) if text and getattr(self.team, "typing_guard", True) else None
     rec = st.setdefault(s.key, {})
     alert_min = getattr(self.team, "draft_alert_min", 10)
     if not view:
-        rec.update({"view_since": None, "view": None, "view_alerted": False})
+        rec.update({"view_since": None, "view": None, "view_alerted": False, "view_left": False})
     else:
         if not rec.get("view_since"):
             rec["view_since"] = _pkg.ts()
-            self.log(f"{s.display}: its pane shows {view}'s view, not its main conversation; holding its mail")
+            self.log(f"{s.display}: its pane shows {view}'s view, not its main conversation; holding its mail"
+                     + (" until main shows" if leave_view else ""))
         rec["view"] = view
+        if leave_view:
+            self.leave_view(s, text, st)
         mins = (_pkg.ts() - rec["view_since"]) / 60
         if mins >= alert_min and not rec.get("view_alerted") and mail_waits():
             rec["view_alerted"] = True
             self.herdr.notify(f"codeteam {self.team.product}: {s.display} shows {view}'s view",
                               f"Mail for {s.display} is waiting while its pane shows {view}'s view, not its main "
-                              f"conversation ({int(mins)} min). Go back to its main conversation and the mail "
-                              f"follows.")
+                              f"conversation ({int(mins)} min). Once its main conversation's turn has ended, "
+                              f"codeteam switches the pane back through its agent list; otherwise, go back to "
+                              f"its main conversation and the mail follows.")
     if not d:
         rec.update({"draft_since": None, "draft_alerted": False})
     else:
@@ -73,4 +85,4 @@ def screen_hold(self, s: Session, st, esc_ok=False):
             self.herdr.notify(f"codeteam {self.team.product}: {s.display} has unsent text",
                               f"Mail for {s.display} is waiting while its input box holds text you have not sent "
                               f"({int(mins)} min). Send or clear it and the mail follows.")
-    return "agent view" if view else "typing" if d else None
+    return "agent view" if view else "task list" if listed else "typing" if d else None
