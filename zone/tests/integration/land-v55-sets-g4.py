@@ -1,58 +1,13 @@
 """Landing-set G4 and squash through real jj workspaces."""
 import importlib
 import json
-from pathlib import Path
-import shlex
-import sys
 
 import pytest
 
-setup = importlib.import_module("land-v55-setup")
-_root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(_root / "tests/integration"))
-_helpers = setup.load_entry("sets_g4_sandbox", _root / "tests/integration/test_land_v55_real.py", run=None)
-repository_seed = _helpers.repository_seed
-pytestmark = _helpers.pytestmark
-
-
-@pytest.fixture
-def sandbox(tmp_path, repository_seed):
-    user_config = Path.home() / ".config" / "jj"
-    before = _helpers.config_state(user_config)
-    try:
-        box = _helpers.TeamSandbox(tmp_path, repository_seed)
-        probe = box.root / "zit-probe.py"
-        receipt = box.root / "zit-receipt.json"
-        fail = box.root / "fail-zit"
-        probe.write_text('''import json, pathlib, subprocess, sys
-receipt, fail = map(pathlib.Path, sys.argv[1:3])
-cwd = pathlib.Path.cwd()
-def content(path):
-    return path.read_text() if path.is_file() else None
-parents = subprocess.run([sys.argv[3], "log", "--no-graph", "-r", "parents(@)",
-                          "-T", 'commit_id ++ "\\\\n"'], check=True, capture_output=True, text=True)
-receipt.write_text(json.dumps({"cwd": str(cwd), "app": content(cwd / "app/a.txt"),
-                               "lib": content(cwd / "lib/l.txt"), "parents": parents.stdout.splitlines()}))
-sys.exit(7 if fail.exists() else 0)
-''')
-        command = shlex.join(["python3", str(probe), str(receipt), str(fail), _helpers.JJ])
-        with box.manifest.open("a") as manifest:
-            manifest.write(f"test = {json.dumps(command)}\n")
-        box.land("set", "S", "lib:wl", "app:wa")
-        box.land("wo-cut", "app", "wa")
-        app = box.team / "wo/app/wa"
-        (app / "app/a.txt").write_text("app change\n")
-        box.jj("commit", "-m", "app change", cwd=app)
-        box.land("join", "wa")
-        box.land("folder-remove", "wa")
-        box.land("wo-cut", "lib", "wl")
-        lib = box.team / "wo/lib/wl"
-        (lib / "lib/l.txt").write_text("lib change\n")
-        box.jj("commit", "-m", "lib change", cwd=lib)
-        box.land("join", "wl")
-        yield box
-    finally:
-        assert _helpers.config_state(user_config) == before
+sets_setup = importlib.import_module("land-v55-sets-setup")
+repository_seed = sets_setup.repository_seed
+pytestmark = sets_setup.pytestmark
+sandbox = sets_setup.g4_sandbox
 
 
 @pytest.mark.parametrize("fails,exit_code", [(False, 0), (True, 3)], ids=["pass", "fail"])

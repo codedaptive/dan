@@ -224,10 +224,13 @@ gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # B
 # - docs/reference (its vectors), distribution, tools/encoder-models: data the zones' tests read ([land.contracts]);
 # - docs/engineering: make harness-check-catalog-drift opens its HARNESS_REFERENCE.md and cookbook, and
 #   validation-app's cookbook_audit reads the cookbook (Kong #8608);
+# - .githooks and tools/temperare: scripts/repo_sync's tests copy .githooks/pre-push, pre-commit and
+#   tools/temperare/temperare.toml (Orc-Moot #9313);
 # - never docs/start-here or docs/_public, which hold the LFS audio and video (.gitattributes: *.m4a, *.mp4).
 v55 = true
 root_files = ["Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
-              "tools/encoder-models", "docs/reference", "docs/validation", "docs/engineering"]
+              "tools/encoder-models", "docs/reference", "docs/validation", "docs/engineering", ".githooks",
+              "tools/temperare"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-moot/design/Designer-Moot/ledger/reports/contracts-moot.md (#1966); D257.
 [land.contracts]
