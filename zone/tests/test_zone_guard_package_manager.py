@@ -24,6 +24,15 @@ CASES = [
     pytest.param(manager, scenario, "", id=f"{manager}-{scenario}")
     for manager in ("pnpm", "npm")
     for scenario in ("orc-allowed", "orc-home")
+] + [
+    pytest.param(manager, "global", command, id=case_id)
+    for manager, command, case_id in (
+        ("npm", "npm -g install left-pad", "npm-global-short"),
+        ("npm", "npm --location=global install left-pad", "npm-global-location"),
+        ("pnpm", "pnpm add -g left-pad", "pnpm-global-short"),
+        ("yarn", "yarn global add left-pad", "yarn-global"),
+        ("yarn", "yarn --registry https://example.invalid global add left-pad", "yarn-registry-global"),
+    )
 ]
 
 
@@ -61,7 +70,7 @@ def guard(tmp_path, monkeypatch, request):
         monkeypatch.setenv("CODETEAM_SWT", str(wt))
 
     cwd, root = a, None
-    if scenario in ("allowed", "orc-allowed", "override"):
+    if scenario in ("allowed", "orc-allowed", "override", "global"):
         (a / "package.json").write_text("{}")
     if scenario in ("home", "orc-home"):
         root = home
@@ -103,12 +112,14 @@ def guard(tmp_path, monkeypatch, request):
 @pytest.mark.parametrize("manager,scenario,flag", CASES)
 def test_package_manager_project_root(guard, manager, scenario, flag):
     decide, cwd, root = guard
-    target = flag + shlex.quote(str(root)) + " " if flag else ""
-    refusal = decide("Bash", {"command": f"{manager} {target}install"}, str(cwd))
+    target = flag + shlex.quote(str(root)) + " " if scenario == "override" else ""
+    command = flag if scenario == "global" else f"{manager} {target}install"
+    refusal = decide("Bash", {"command": command}, str(cwd))
     if scenario in ("allowed", "orc-allowed"):
         assert refusal is None
     else:
         assert refusal is not None
         if root is not None:
             assert f"`{root}`" in refusal
+        if root is not None or scenario == "global":
             assert manager in refusal

@@ -33,11 +33,11 @@ def _start(words, cwd):
     return start, sub
 
 
-def _is_global(words, sub):
-    """-g, --global, --location=global or --location global, or yarn's `global` sub-command (yarn global add)."""
-    args = words[1:]
-    return sub == "global" or any(w in _GLOBAL or (w == "--location" and args[i + 1:i + 2] == ["global"])
-                                  for i, w in enumerate(args))
+def _is_global(words):
+    """-g, --global, --location=global, or the word `global` anywhere before a bare `--` (yarn global add, even
+    after a flag's value; --location global). A package named `global` is refused too: the safe side."""
+    args = words[1:words.index("--")] if "--" in words else words[1:]
+    return any(w in _GLOBAL or w == "global" for w in args)
 
 
 def _value_of(value, cwd):
@@ -60,7 +60,7 @@ def check_package_manager(words, cwd):
     if start is None:
         deny(PKG_ROUTE + f"`{what}`: the folder it would run in is unknown (no working folder, or `$`/backtick "
              f"in its folder flag); {_ALLOWED_FORM}")
-    if _is_global(words, sub):
+    if _is_global(words):
         deny(PKG_ROUTE + f"`{what}` is a global install, outside any project; {_ALLOWED_FORM}")
     root = _project_root(start)
     if root is None:

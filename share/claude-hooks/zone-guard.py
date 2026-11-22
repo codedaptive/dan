@@ -50,7 +50,8 @@ event (argv[1]):
             working folder or its --dir, -C, --prefix or --cwd) is outside its
             walls (the orchestrator: not in a git worktree under ~/devlop or ~/dev_docs), is not
             found, or cannot be known, and a global install (-g, --global,
-            --location global, yarn global) (check_package_manager.py).
+            --location=global, or the word `global` among its arguments before
+            a bare `--`, as in yarn global add) (check_package_manager.py).
             For the orchestrator, besides that, only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
             one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push
