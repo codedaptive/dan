@@ -29,9 +29,10 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted); a set member's
-                                             request is rebased onto the zone without its partners' commits and
-                                             exits 3, its folder on a merge with its partner zones for G1; joined
-                                             again with nothing new there, it moves the zone (exit 0)
+                                             request is rebased onto the zone if it is not on it, without its
+                                             partners' commits, and exits 3, its folder on a merge with its partner
+                                             zones for G1; joined again with nothing new there, it moves the zone
+                                             (exit 0)
   codeteam-land MANIFEST zit ZONE               [land] v55: the zone's integration tests under its ZIT lock; on a
                                              pass, remove its joined request folders; a landing set member's ZITs
                                              run on a merge with its partner zones (their paths added for the run,

@@ -1,7 +1,7 @@
 """The setup the land-v55-sets-* tests share: helpers, tests/integration/test_land_v55_real.py loaded once (its
 TeamSandbox, config_state, JJ and cl); its repository_seed, sandbox and pytestmark; and the fixtures
-set_with_lib_change (stage12: set S over a joined lib change), g4_sandbox (g4: a ZIT probe in the manifest and both
-members of S joined), origin_sandbox (g5-origin: a TeamSandbox in tmp_path) and joined_set (g5-origin: an end-set
+set_with_lib_change (stage12, join-g1: set S over a joined lib change), g4_sandbox (g4: a ZIT probe in the manifest
+and both members of S joined), origin_sandbox (g5-origin: a TeamSandbox in tmp_path) and joined_set (g5-origin: an end-set
 probe in the manifest and both members of S joined). land-v55-sets-squashed.py holds skip's and landing's prepared.
 
 A test file gets it with `sets_setup = importlib.import_module("land-v55-sets-setup")`, as it gets land-v55-setup,
