@@ -1793,6 +1793,7 @@ def sparse_paths(tmp_path, monkeypatch):
     team = SimpleNamespace(
         repo=repo,
         root=tmp_path,
+        dir=tmp_path / "land",
         m={"lanes": [{"name": "app", "deps": ["lib", "tools"]}]},
         zones={"app": ["default/app"], "lib": ["deps/lib"], "tools": ["deps/tools"]},
         c=lambda key, default: {"root_files": ["shared.lock", "root-*.lock"]}.get(key, default),

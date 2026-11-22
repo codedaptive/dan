@@ -28,6 +28,7 @@ def folders(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
     monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
+    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the request is in no landing set
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(side_effect=lambda team, zone, cfg:
                                                        (tmp_path / "zwt" / zone, f"zone/{zone}")))
     monkeypatch.setattr(cl, "root_links", Mock())

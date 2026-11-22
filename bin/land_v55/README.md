@@ -11,6 +11,13 @@ migration) stay git worktrees through wo_cut_git, landed by the git landing; the
 squash, squash-withdraw, show, approve, send-back, would-merge) do the request's and the zone's steps in jj, and
 land-change and land-verdict land, publish and move the zones in jj.
 
+A landing set (SPEC v5.5 §17) is for changes in several zones that compile only together. The set command names it
+in SETS_FILE: its members, one work order in each of two or more zones, in the order they land; a zone is in one set
+at a time, and zone_set gives the set holding a zone, with the zone's partners (the set's other member zones). A
+member's request folder is cut on a merge of its zone with each partner zone's newest commit, holding the partners'
+paths too (wo_cut_folder), and its record names the set, the partners and the merge's parents (merge_parents), so the
+lead codes and runs G1 against the partners' changes while each of its commits holds only its own diff.
+
 ## Seat commands
 
 The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
@@ -28,6 +35,10 @@ S-2 squash record by the zone string it is given, so zit, squash and squash-with
 bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
+A set member's join (set_join, §17 step 3) rebases the request's commits from the first one on onto the zone with
+`jj rebase -s`, which carries the first commit's descendants and leaves the partners' commits where they are (`-b`
+would carry them too), so no partner commit reaches the zone; on a clean rebase it moves the zone bookmark (to the
+request's last commit, which sits on the zone's newest, moved or not) and puts the folder on a new merge with the partner zones, where G1 runs again.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 
@@ -49,8 +60,17 @@ the batch goes to the members whose changed lines lie on the failing test's path
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward in
 the zone that owns the failing test; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
-holds a change's squash is zone_for_squash's, which land-change, the batch landing, send-back and fix-folder share;
+holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
+(a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
 land-change also holds the zone's ZIT lock while it lands.
+
+Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved and queues it whole in set order
+at its latest approval's place, each member with its zone, so a member withdrawn after queueing still holds its set
+(member_set); land_batch marks members "v55_set" and, on a member's conflict or skip, resets
+integration to before the set's first member and drops the set from the waiting record; failing_members and fail_batch
+send a G7-failed member's set partners back with it; land-change CHANGE refuses a set member (exit 2); zit runs a set
+member's ZITs on the merge with its partners and records their commits and the zone's origin, and squash waits for a
+zit pass at the partners' current commits and the zone's current origin.
 
 ## Orc
 

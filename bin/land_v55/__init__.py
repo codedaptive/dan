@@ -25,6 +25,8 @@ FILES = (
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined",
+    # landing sets (§17)
+    "zone_set", "cmd_set", "set_join",
     "cmd_squash", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
@@ -33,7 +35,7 @@ FILES = (
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_steps", "g7_commands", "g7_slow_tests",
-    "landing_members", "batch_queue", "land_batch", "wait_for_verdict",
+    "landing_members", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict",
     "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
     "squash_hunks", "publish_batch",

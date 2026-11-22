@@ -834,7 +834,12 @@ What each client does with a hung or missing runner:
 
 - `codeteam-slot`: runs the build itself on any exception on the queue path, with no runner (none alive within
   `CODETEAM_BUILDQ_START_WAIT`), or with a stale beat while its job is still queued.
-- `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued.
+- `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued. While a live running job
+  holds the worktree and port, it does not run the test: it prints `WAITING: the runner is not responding and a job is
+  running in this worktree; waiting for it before running here` once and retries every tick, up to `--wait` (0: no limit;
+  at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints `QUEUED: the runner is not
+  responding and a job is running in this worktree; the job stays queued for the runner` once, then the ticket, and the job
+  stays queued.
 - `zone-tool job wait`: never runs the test; it starts a runner that is gone, and on a stale beat prints
   `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 
@@ -881,11 +886,11 @@ decision is seen at the next (one tick later).
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
   with its ticket. `--wait S` then waits like `job wait`: exit 0 when the test passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
-  Inside a running job (`CODETEAM_BUILDQ_TICKET` set) it runs `zone-tool test` in-process, with no job file. Otherwise
+  Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a fallback run here, which sets it to its ticket for the run) it runs `zone-tool test` in-process, with no job file. Otherwise
   a jj request folder is first widened (`jj_widen_request`, below). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
-  the test itself, after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
+  the test itself (once no live running job holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
   `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,
@@ -1041,10 +1046,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   team's folder (`fix_batch`: `{"zone", "day", "fixes": [ids]}`, written under the findings lock). It sends one REQUEST to the
   coordinator, naming the record and saying the ids go up in one squash with `--fixes` for each, only when it starts the record
   (no record, or none of its ids still open: the record is reset to that id); a later one sends no message and prints
-  `<id>: joins the fix-forward in <record>` on stderr. A finding on such a `.md` stays its own FIX-FORWARD REQUEST, never batched,
-  and so does every sev 1-2 or `comment` finding here. A v5.4 backlog finding (`cmd_finding`, `_route_backlog_finding`) of kind
-  `comment` that is not on such a `.md` instead joins `fix-forward/docs-<zone>.json` with no REQUEST (stderr
-  `<id>: joins the docs-only work order in <record>`; Kong cuts and lands it); a sev 3 code finding there joins the day's record as above.
+  `<id>: joins the fix-forward in <record>` on stderr. A `comment` finding (any severity) not on such a `.md` instead joins
+  `fix-forward/docs-<zone>.json` (`bin/land_v55/docs_fix_forward.py`, the same `fix_batch` rule), here and in the v5.4 backlog
+  review (`bin/land_v55/core/review/cmd_finding.py`, `_route_backlog_finding`): the one that starts it sends one REQUEST to
+  the guard, who cuts and lands that docs-only work order; a later one sends no message and prints
+  `<id>: joins the docs-only work order in <record>` on stderr.
+  A finding on such a `.md` stays its own FIX-FORWARD REQUEST, never batched, and so does every other sev 1-2 finding
+  here. A backlog sev 3 code finding joins the day's record as above.
 - **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
   the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
   findings is refused. It prints `<id>: <name> agrees (no new request)`.

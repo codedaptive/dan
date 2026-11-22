@@ -17,7 +17,10 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
   shell and then runs as that shell's child, as before the queue.
 - The runner can die and come back at any time and settle every job from the files; no job runs twice.
 - The queue never fails a build: when it is unavailable (any fault, no runner, or a hung runner), the build or test runs
-  where it was asked, and says so. The live-queue runner starts through launchd outside the client's process tree,
+  where it was asked, and says so. Exception: when the runner is not responding and a job is already running in the same
+  worktree and port, a job submitted with --wait waits for it, up to --wait, and then runs where asked (exit 4, still queued, if --wait runs out first); without --wait it stays queued
+  for the runner and says so (moot fact 23be531d, `codeteam-jj build queue fallback beside a running job`, Orc-Codeteam-jj
+  2026-11-22). The live-queue runner starts through launchd outside the client's process tree,
   so killing a build's process tree cannot kill it.
 - A repeat on unchanged code is answered from its record without queueing.
 - Interface: `INTERFACE.md`. How the queue works: `build-queue.md`. Its decisions are 134-160 in

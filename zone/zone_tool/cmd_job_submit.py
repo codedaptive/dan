@@ -3,7 +3,6 @@ import os
 
 from codeteam_jj_widen_request import jj_widen_request
 from zone_tool.answer_from_record import answer_from_record
-from zone_tool.claim_fallback import claim_fallback
 from zone_tool.cmd_test_run import cmd_test
 from zone_tool.code_hash import code_hash
 from zone_tool.enqueue import enqueue
@@ -15,7 +14,7 @@ from zone_tool.queue_dir import queue_dir
 from zone_tool.read_jobs import read_jobs
 from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
-from zone_tool.run_here import run_here
+from zone_tool.run_fallback import run_fallback
 from zone_tool.snapshot import snapshot
 from zone_tool.top import top
 from zone_tool.wait_job import wait_job
@@ -31,9 +30,11 @@ def cmd_job_submit(args):
 
     Queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
-    not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here.
+    not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here
+    (run_fallback), once no live job holds its worktree and port: with --wait it waits for that job up to the
+    same limit, without --wait a QUEUED line and the ticket are printed and the job stays queued.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
-    Inside a running job (CODETEAM_BUILDQ_TICKET) the test just runs here. Otherwise a jj request folder is
+    Inside a running job (CODETEAM_BUILDQ_TICKET, also set by a fallback run here) the test just runs here. Otherwise a jj request folder is
     widened first (jj_widen_request), so the record and the run see the widened tree.
     --timeout S and --timeout=S pass through unchanged and have no effect since v5.2."""
     o = parse_submit(args)
@@ -66,16 +67,14 @@ def cmd_job_submit(args):
         why = ensure_runner(q) if written else None
     except Exception as e:
         why = f"the queue failed: {type(e).__name__}: {e}"
-    if why:
-        runner_took_it = ticket and not claim_fallback(q, ticket, why, record)
-        if not runner_took_it:
-            return run_here(q, ticket, why, test_args)
+    if why and (here := run_fallback(q, ticket, why, record, test_args, o["wait"])) is not None:
+        return here
     if o["wait"] is None:
         print(ticket)
         return 0
     code, job = wait_job(q, ticket, o["wait"], runs_here=True)
     while code is None:
-        if claim_fallback(q, ticket, "the runner is not responding", record):
-            return run_here(q, ticket, "the runner is not responding", test_args)
+        if (here := run_fallback(q, ticket, "the runner is not responding", record, test_args, o["wait"])) is not None:
+            return here
         code, job = wait_job(q, ticket, o["wait"], runs_here=True)
     return code or (0 if job.get("exit") == 0 else 1)

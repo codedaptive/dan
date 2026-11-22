@@ -5,12 +5,18 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_would_merge(team, a):
     """Try the change onto integration in a throwaway merge and report its conflicts; integration never moves
-    (SPEC v5.5 §7.3). Exit 0 clean, 2 conflicted."""
+    (SPEC v5.5 §7.3). When the change is the squash out of a landing set member's zone, the merge also takes each
+    partner zone's squash out, in set order, since the members land together (SPEC v5.5 §17); a partner with none is
+    named and left out. Exit 0 clean, 2 conflicted."""
     host.require_v55("would-merge", team)
     cfg = host.jj_config(team)
     with host.jj_failures(f"would-merge {a.change}"):
-        check = host.codeteam_jj.would_merge(team.repo, team.integration, a.change, f"would-merge check {a.change}",
-                                        config=cfg)
+        partners = _partner_squashes(team, a.change, cfg)
+        if partners is None:
+            check = host.codeteam_jj.would_merge(team.repo, team.integration, a.change,
+                                                 f"would-merge check {a.change}", config=cfg)
+        else:
+            check = _set_merge(team, a.change, partners, cfg)
     if check.clean:
         print(f"would-merge {a.change}: clean")
         return
@@ -18,3 +24,38 @@ def cmd_would_merge(team, a):
     for path in check.paths:
         print(f"  {path}")
     host.sys.exit(host.CONFLICT)
+
+
+def _partner_squashes(team: Team, change: str, cfg: Path) -> list[str] | None:
+    """The partner zones' squash outs, in set order, when the change is the squash out of a zone in a landing set;
+    None otherwise. Only set zones with a folder are asked (zone_squash runs jj in the folder), and not
+    zone_for_squash, which dies when no zone holds the change: a team with no set runs no jj here."""
+    zones = [zone for zone in host.v55_zones(team) if (team.root / "zwt" / zone).is_dir() and host.zone_set(team, zone)]
+    if not zones:
+        return None
+    change_id, _ = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
+    zone = next((zone for zone in zones if host.zone_squash(team, zone, cfg) == change_id), None)
+    if zone is None:
+        return None
+    squashes = []
+    for partner in host.zone_set(team, zone)["partners"]:
+        squash = host.zone_squash(team, partner, cfg) if (team.root / "zwt" / partner).is_dir() else None
+        if squash is None:
+            print(f"would-merge {change}: zone/{partner} has no squash out; checked without it")
+        else:
+            squashes.append(squash)
+    return squashes
+
+
+def _set_merge(team: Team, change: str, partners: list[str], cfg: Path):
+    """codeteam_jj.would_merge's throwaway merge with the partner squashes as further parents: its conflict state
+    and paths, read the same way; the merge is abandoned whatever happens. A state other than clean is read as
+    conflicted, and jj resolve --list then fails on a clean commit, so an unreadable state is a jj failure."""
+    jj = host.codeteam_jj
+    merge = jj._created(jj._jj(["new", team.integration, change, *partners, "--no-edit", "-m",
+                                f"would-merge check {change}"], team.repo, cfg, None))
+    try:
+        clean = jj._log(team.repo, merge, 'if(conflict, "conflicted", "clean") ++ "\\n"', cfg, None).strip() == "clean"
+        return jj.MergeCheck(clean, () if clean else jj._conflicted_paths(team.repo, merge, cfg, None))
+    finally:
+        jj._jj(["abandon", merge], team.repo, cfg, None)

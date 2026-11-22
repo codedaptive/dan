@@ -9,7 +9,8 @@ def failing_members(team: Team, folder: Path, rec: dict,
     in batch order, each member's failures in the order given, and the failures no member matched. A failure
     `<path>:<line> ...` goes to the member whose zone owns its path (owning_zone); when no member's zone does, to the
     members unowned_failure names, and to the second list when it names none (unowned_failure has then sent its
-    fix-forward REQUEST)."""
+    fix-forward REQUEST). A failing member's set partners (members of the batch with the same "v55_set", §17) go back
+    with it, each with an empty failure list."""
     members = host.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}
@@ -21,5 +22,9 @@ def failing_members(team: Team, folder: Path, rec: dict,
             unmatched.append(failure)
         for change_id in change_ids:
             owned.setdefault(change_id, []).append(failure)
+    sets = {member["v55_set"] for member in members if member["change_id"] in owned and "v55_set" in member}
+    for member in members:
+        if member.get("v55_set") in sets:
+            owned.setdefault(member["change_id"], [])
     return ({member["change_id"]: owned[member["change_id"]] for member in members if member["change_id"] in owned},
             unmatched)
