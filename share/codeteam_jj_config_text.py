@@ -19,15 +19,21 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     The base bookmark is the one bookmark, besides trunk and tags, made an immutable head, whether it is a local
     bookmark or is on a git remote (jj excludes its @git copy by default). An empty base_bookmark raises ValueError.
 
+    [snapshot] auto-track always leaves zone-tool's .test-record* files untracked, with or without auto_track.
+
     The [ui] editor line makes describe or commit without -m fail with a codeteam message instead of opening an editor.
     """
     if not base_bookmark:
         raise ValueError("a base bookmark is required")
     lines = ["[user]", f"name = {_toml_string(user_name)}", f"email = {_toml_string(user_email)}", "",
              "[snapshot]", "auto-update-stale = true"]
+    fileset = "all()"
     if auto_track:
-        fileset = " | ".join('glob:"' + glob.replace("\\", "\\\\").replace('"', '\\"') + '"' for glob in auto_track)
-        lines.append(f"auto-track = {_toml_string(fileset)}")
+        globs = ('glob:"' + glob.replace("\\", "\\\\").replace('"', '\\"') + '"' for glob in auto_track)
+        fileset = "(" + " | ".join(globs) + ")"
+    # zone-tool writes .test-record.json and .test-record-<hash>.json at the folder root; jj would snapshot them into
+    # the change and the join refuses them. ".test-record*" (no dash) covers both.
+    lines.append("auto-track = " + _toml_string(fileset + ' ~ glob:".test-record*"'))
     # Without it an agent's jj describe/commit without -m waits on an editor nobody sees. A TOML string because
     # jj 0.47.1 refuses a bare false; jj splits it with shell quoting (checked on real jj 0.47.1).
     lines += ["", "[ui]", "editor = \"sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'\""]
