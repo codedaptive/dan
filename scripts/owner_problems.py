@@ -1,5 +1,5 @@
 """owner_problems: the files of a repo that no lane owns, or that more than one owner claims."""
-from interface.path_matches import path_matches
+from lane_path_matches import path_matches
 
 
 def _area(lane: dict) -> list[str]:
