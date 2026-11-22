@@ -228,7 +228,7 @@ gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # B
 #   tools/temperare/temperare.toml (Orc-Moot #9313);
 # - never docs/start-here or docs/_public, which hold the LFS audio and video (.gitattributes: *.m4a, *.mp4).
 v55 = true
-root_files = ["Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
+root_files = [".gitignore", "Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
               "tools/encoder-models", "docs/reference", "docs/validation", "docs/engineering", ".githooks",
               "tools/temperare"]
 
