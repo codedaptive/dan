@@ -9,22 +9,24 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested", [
-    pytest.param(False, False, False, 3, 4, False, id="hung-at-submit"),
-    pytest.param(True, False, False, 4, 4, False, id="stale-after-submit"),
-    pytest.param(False, False, True, 3, 0, False, id="busy-ends"),
-    pytest.param(False, True, False, 3, 0, False, id="dead-pid"),
-    pytest.param(False, False, False, None, 0, False, id="no-wait"),
-    pytest.param(False, False, False, 3, 0, True, id="nested"),
+@pytest.mark.parametrize("fresh,pid,ends,wait,exit_code,nested", [
+    pytest.param(False, None, False, 3, 4, False, id="hung-at-submit"),
+    pytest.param(True, None, False, 4, 4, False, id="stale-after-submit"),
+    pytest.param(False, None, True, 3, 0, False, id="busy-ends"),
+    pytest.param(False, "dead", False, 3, 0, False, id="dead-pid"),
+    pytest.param(False, 0, False, 3, 0, False, id="zero-pid"),
+    pytest.param(False, -1, False, 3, 0, False, id="negative-pid"),
+    pytest.param(False, "123", False, 3, 0, False, id="non-int-pid"),
+    pytest.param(False, None, False, None, 0, False, id="no-wait"),
+    pytest.param(False, None, False, 3, 0, True, id="nested"),
 ])
-def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, ends, wait, exit_code, nested):
+def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, pid, ends, wait, exit_code, nested):
     repo, env, _, git = cli_repo
     queue = Path(env["CODETEAM_QUEUE_DIR"])
     queue.mkdir()
     env.update(CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_STALE="1",
                CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", PYTHONUNBUFFERED="1", ZONE_CHECK="0")
-    pid = None
-    if dead:
+    if pid == "dead":
         child = subprocess.Popen(["/usr/bin/true"])
         pid = child.pid
         child.wait()
@@ -61,9 +63,12 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, e
     assert process.returncode == exit_code, stdout + stderr
     if nested:
         assert marker.exists()
-    elif dead:
+    elif pid is not None:
         assert waiting not in stdout
         assert marker.exists()
+        submitted = [json.loads(p.read_text()) for p in queue.glob("*.json") if p.name != "busy.json"]
+        assert len(submitted) == 1
+        assert submitted[0].get("fallback") is True
     elif wait is None:
         queued = "QUEUED: the runner is not responding and a job is running in this worktree; the job stays queued for the runner"
         assert stdout.splitlines().count(queued) == 1, stdout + stderr
