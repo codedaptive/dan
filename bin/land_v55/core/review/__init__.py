@@ -73,7 +73,6 @@ ORDER = (
     "layer_violations",
     "cmd_layers",
     "feature_layer_changes",
-    "conflict_hold",
     "landing_conflict",
     "conflicting_landings",
     "intervening_landings",

@@ -5,7 +5,6 @@ ORDER = (
     "set_aside_entry",
     "prune_entry",
     "prune_queue",
-    "release_conflict_holds",
     "entry_path",
     "check_work_order",
     "outside_walls",
