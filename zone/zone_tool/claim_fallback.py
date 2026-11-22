@@ -34,4 +34,3 @@ def claim_fallback(q, ticket, why, record):
     except Exception:
         pass
     return True
-
