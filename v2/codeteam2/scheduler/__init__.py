@@ -47,8 +47,8 @@ facts instead of guesses:
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 
 Each public function lives in its own file of this package; each public method of Runtime is in its own
-runtime_<method>.py file. A private helper may share the file of the function that uses it. Constants live in constants.py or in the file of the code that uses them. All are
-re-exported here. Runtime is imported first: the function imports below then bind ts, plan, bundle, real, last_mids and
+runtime_<method>.py file. A private helper may share the file of the function that uses it. Constants live in constants.py or in the file of the code that uses them. The ones in the
+import lines below are re-exported here; the rest are imported from their own file. Runtime is imported first: the function imports below then bind ts, plan, bundle, real, last_mids and
 the transcript readers to the functions, over the same-named submodules.
 """
 from .runtime import Runtime
