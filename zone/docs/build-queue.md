@@ -19,7 +19,7 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
 
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the
-  quick lane are not counted against it.
+  quick lane are not counted against it when the runner decides a start; the heartbeat's `used` still includes them.
 - **Team guarantee** (decision 555 in v2/DECISIONS.md): ahead of the classes, a team with a startable job waiting and
   no job running (any class, run or slot) starts one job: the first class in start order with a startable job of that
   team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
