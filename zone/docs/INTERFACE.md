@@ -86,13 +86,14 @@ second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the des
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` (the folder is unknown), and folders that hold the zone or its docs (the repo root, `docs`, the reference
 folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
-changes such a path. Nothing else is refused for that lane: no zone fence, no test-route, make or build refusal. The
-refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without the key makes
-the pretool hook return early for such a lane. Zoned and walled lanes are unchanged.
+changes such a path. Nothing else is refused for that lane but a package manager that is a global install, or whose project root cannot be known, is not found or is outside its walls (`check_package_manager.py`): no zone fence, no test-route, make or build refusal. The
+write and git refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without the key makes
+the pretool hook return early for such a lane. Zoned and walled lanes are refused the same package-manager cases (`check_package_manager.py`); their other refusals are unchanged.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
-`orchestrator_owns` is not read for it, and `git add` is not judged.
+a package manager that is a global install, or whose project root cannot be known, is not found or is not in a git
+worktree under `~/devlop` or `~/dev_docs`, is refused too (`check_package_manager.py`); `orchestrator_owns` is not read for it, and `git add` is not judged.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`
