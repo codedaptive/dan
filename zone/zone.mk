@@ -128,8 +128,8 @@ zone-test-one:
 # ZONE_CHECK_CMD); a test run on code that fails it is refused (Bob, 2026-11-06). Run it after each batch of edits.
 # A command-line GROUP (make zone-check GROUP=integration) reaches the check in its environment, so a product whose
 # test targets exist only for their GROUP compiles them; zone-tool keeps each group's clean result apart (D352).
-# A plain zone-check passes the run's group (unit unless CODETEAM_TEST_GROUP says otherwise); which targets that
-# compiles is the product's `make check` (Orc-Moot #3982).
+# A plain zone-check passes the run's group (unit unless CODETEAM_TEST_GROUP or GROUP says otherwise); which targets
+# that compiles is the product's `make check` (Orc-Moot #3982).
 zone-check:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) check $(DIR)
 
