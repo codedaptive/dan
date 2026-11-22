@@ -1420,23 +1420,24 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     or `"failed-after-publish"`) as it is, with no print and no NOTE, until a pass finds its folder and moves it or a
     pass's zones omit it; a put-off zone with no folder leaves the record.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
-  - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
+  - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before (exit 2 for a landing set's member: see Landing sets). With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
     `batch_queue(team, cfg)` lists the squash out of each v5.5 zone with a folder that has an approval, in the order of the approval
-    record's `approved` time (ties by change ID). None waiting prints `nothing to land: no approved squash waits`
+    record's `approved` time (ties by change ID; a landing set's members queue together, see Landing sets). None waiting prints `nothing to land: no approved squash waits`
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
   - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, cfg)` lands each member in order
     under its ZIT lock. A member whose ZIT lock is held or whose approval no longer holds prints `skipped <id>: it
     waits for the next batch`; a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
-    `refuse_conflicted_landing` with `go_on=True`) and the rest go on; each landed member prints `landed <id> on
+    `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skipped or conflicted landing set member also
+    takes its set's landed members off: see Landing sets); each landed member prints `landed <id> on
     <integration> at <position>` and the waiting record is saved after each, with `changed` (one landed: that member's own
     files; two or more: the landed members' own files in member order, each once). After the last
     member it reads the landing's change list once (`landing_list` over base..the final position), so the list is
     printed once per batch; it is the `changed` of the record `land_batch` returns, which its caller saves. It exits 0 when anything landed, else 2 when any conflicted, else 3.
   - **The waiting record of a batch** (`v55-landing.json`, two or more landed) is `{"batch": [member, ...],
     "position", "base", "changed", "time", "g7" | "no_build"}`: `changed` is the landing's change list over base..position (`landing_list`), and
-    each member is `{"change_id", "commit", "zone", "position", "changed"}` (its own files), with `no_build` when it
+    each member is `{"change_id", "commit", "zone", "position", "changed"}` (its own files, plus `"v55_set"` for a landing set member), with `no_build` when it
     is comment-only. One landed keeps the single record's shape. `bin/land_v55/landing_members.py`
     `landing_members(rec)` returns `rec["batch"]`, or `[rec]` for a single record. `waiting_landing(team)` returns
     the list of change IDs waiting for a verdict (`[]` when none).
@@ -1456,8 +1457,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `--failure` must start `<file>:<line>` (else exit 2, nothing changes). `bin/land_v55/failing_members.py`
     `failing_members` gives each failure to the squash of the zone owning that file, and a failure whose zone has no
     squash in the batch to the members `unowned_failure` names; it returns those members' failures and the failures
-    no member matched. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base, and only the
-    failing members are sent back (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest are
+    no member matched. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
+    sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest are
     re-merged in order and always published through G8; G7 does not run again for them.
   - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
     `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
@@ -1482,6 +1483,53 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     file:line. None on the path: nothing goes back for it, the coordinator of the
     zone owning the failing file (the orchestrator when no zone owns it) gets a fix-forward REQUEST, it prints
     `no squash in the batch lies on <file:line>'s path: back to zone/<owner>`, and the batch lands.
+- **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
+  - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`bin/land_v55/cmd_set.py` `cmd_set`) names a set in
+    `land/v55-sets.json` (`SETS_FILE`): `{NAME: {"members": [{"zone", "wo"}, ...], "named", "g4": {}}}`, the members
+    in the order they land. Naming NAME again replaces it, with an empty `g4`. It prints `set NAME: ZONE:WO ...`.
+    Exit 2, with nothing written: an argument that is not ZONE:WO, fewer than two members, two members in one zone, a
+    zone that is not one of the team's v5.5 zones, or a zone already in another set (`set NAME: <zones> already in set
+    <other>; end it first`). **`set NAME --end`** removes it and prints `set NAME: ended`; exit 2 when members are
+    given or no set has that name. `bin/land_v55/zone_set.py` `zone_set(team, zone)` reads it: the set holding the
+    zone, with its `name` and the zone's `partners` (the other member zones, in set order), or None.
+  - **`wo-cut ZONE WO`** for the work order a set names as ZONE's member (`bin/land_v55/wo_cut_folder.py`): the
+    request folder is cut on a new merge of `zone/ZONE`'s newest commit with each partner's `zone/<P>`, holding the
+    partners' zone folder paths too, and its record adds `v55_set`, `partners` and `merge_parents` (those commits, the
+    zone's first).
+  - **`join WO`** for such a folder (`bin/land_v55/set_join.py` `set_join`, under the zone's ZIT lock) rebases the
+    request's commits, from its first one, onto the zone with `jj rebase -s`, so the partners' commits stay out; it
+    does so even when the zone has moved, so it never exits 3. Clean: the zone bookmark moves to the request's last
+    commit, the folder goes on a new merge of the zone with each partner zone's newest commit, and it prints
+    `joined WO: zone/ZONE; G1 runs again on the merge with zone/<P> ...`. Conflicted: exit 2, and the zone does not
+    move.
+  - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
+    partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
+    the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
+    `g4`: the commits it ran on (`zone`, and `partners` by zone), the zone's `origin` (the newest base commit in its
+    ancestry) and the `time`. A set ended or renamed during the run records nothing, and it prints `zit ZONE: set
+    NAME is gone; the pass is not recorded`.
+  - **`squash ZONE`** for a zone in a set (`bin/land_v55/cmd_squash.py`), a first squash or a rework, exits 3 with
+    nothing made unless the zone has a `g4` entry, each partner zone's newest commit is the one recorded there, and
+    the zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
+    for the partners or a missing entry, `squash ZONE: zone/ZONE moved onto a new origin since G4; run zit again (zit
+    ZONE)` for the origin). A rework or relabel on the same origin needs no new pass.
+  - **`would-merge CHANGE`** (G5, `bin/land_v55/cmd_would_merge.py`): when CHANGE is the squash out of a zone in a
+    set, the throwaway merge also takes each partner zone's squash out, in set order; a partner with none is named
+    (`would-merge CHANGE: zone/<P> has no squash out; checked without it`) and left out. Exit 0 clean, 2 conflicted;
+    integration never moves.
+  - **`land-change CHANGE`** exits 2, with nothing moved, when CHANGE's zone is in a set: `land-change CHANGE: <change
+    ID> is in set NAME; the set lands whole: land-change --all`.
+  - **`land-change --all`.** `batch_queue` queues a set's members only when every member zone's squash out is
+    approved, then together and in set order, at the place of the latest of their approvals; until then none of them
+    queues. `land_batch` takes each member's zone from the queue (`bin/land_v55/member_set.py` `member_set`), so a
+    member withdrawn after it queued still holds its set. A member skipped or conflicted takes the set's members
+    landed so far back off integration, newest first, and the set's later members do not land; the rest of the batch
+    goes on. Skipped: it prints `skipped set NAME: it waits whole for the next batch`, and no one is told. Conflicted:
+    that member goes back as any conflict does, and each other member's zone coordinator gets a REQUEST that it comes
+    back with its set (`back with set NAME: <id> back to zone/<zone>`). Each landed member's entry in the waiting
+    record carries `v55_set`.
+  - **`land-verdict fail`**: `failing_members` adds each failing member's set partners in the batch, and `fail_batch`
+    sends them back with it, each told which member failed; they do not land again with the rest.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
@@ -1499,4 +1547,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   leaves out the integration and validation test folders whether or not the key is set; unset, it leaves nothing else out.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-code_read_docs.py`, `tests/unit/land-v55-doc_fix_crew_docs.py`, `tests/unit/land-v55-doc_fix_crew_refusal.py`, `tests/unit/land-doc-fix-code-read.py`, `tests/unit/land-stage3-doc-fix-refusals.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`, `tests/unit/land-v55-kept_approval.py`, `tests/unit/land-v55-report_moved_zone.py`, `tests/unit/land-v55-keep_moved_approval.py`, `tests/unit/land-v55-check_landing_approval.py`, `tests/unit/land-v55-rerecord_approval.py`, `tests/unit/land-v55-save_approval.py`, `tests/unit/land-v55-save_kept_approval.py`, `tests/unit/land-v55-approval_record.py`, `tests/unit/land-v55-cmd_approve.py`, `tests/unit/land-v55-index_root.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_g7_code_read_docs.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`, `zone/tests/integration/test_land_v55_kong_fix_real.py`, `zone/tests/integration/land-v55-keep-moved-approval.py`, `zone/tests/integration/land-v55-approval-keep-composed.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-code_read_docs.py`, `tests/unit/land-v55-doc_fix_crew_docs.py`, `tests/unit/land-v55-doc_fix_crew_refusal.py`, `tests/unit/land-doc-fix-code-read.py`, `tests/unit/land-stage3-doc-fix-refusals.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`, `tests/unit/land-v55-kept_approval.py`, `tests/unit/land-v55-report_moved_zone.py`, `tests/unit/land-v55-keep_moved_approval.py`, `tests/unit/land-v55-check_landing_approval.py`, `tests/unit/land-v55-rerecord_approval.py`, `tests/unit/land-v55-save_approval.py`, `tests/unit/land-v55-save_kept_approval.py`, `tests/unit/land-v55-approval_record.py`, `tests/unit/land-v55-cmd_approve.py`, `tests/unit/land-v55-index_root.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_g7_code_read_docs.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`, `zone/tests/integration/test_land_v55_kong_fix_real.py`, `zone/tests/integration/land-v55-keep-moved-approval.py`, `zone/tests/integration/land-v55-approval-keep-composed.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`, `zone/tests/integration/land-v55-sets-stage12.py`, `zone/tests/integration/land-v55-sets-g4.py`, `zone/tests/integration/land-v55-sets-g5-origin.py`, `zone/tests/integration/land-v55-sets-landing.py`, `zone/tests/integration/land-v55-sets-skip.py`.

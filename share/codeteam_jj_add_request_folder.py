@@ -4,5 +4,9 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, run=None, lock=None) -> None:
-    """Make a request folder from the zone's folder at the zone's newest commit, holding only paths."""
+    """Make a request folder from the zone's folder, holding only paths.
+
+    zone is the zone's revision, or a list of revisions; with a list the folder sits on a new merge of them. A
+    landing-set member's merge parents are the zone's commit, then each partner zone's (SPEC v5.5 §17 step 2).
+    """
     host._add_folder(repo, zone_folder, folder, name, zone, paths, config, run, lock)
