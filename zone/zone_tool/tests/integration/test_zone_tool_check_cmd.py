@@ -19,7 +19,8 @@ import pytest
                  ["a|pk/A|integration", "a|pk/A|unit"], id="integration-to-unit"),
 ])
 def test_check_cache(cli_repo, tmp_path, steps, expected_codes, expected_runs):
-    """Each step: (check script, DIR, GROUP). "legacy" reruns b after its saved result is rewritten as a clean one
+    """Each step: (check script, DIR, GROUP); a GROUP of None sets none, so the check gets the
+    run's group (unit). "legacy" reruns b after its saved result is rewritten as a clean one
     with no command (a guard file from before commands were kept); DIR "edit" changes pk/A/test_a.py and checks pk/A."""
     repo, env, tool, _ = cli_repo
     log = tmp_path / "checks.log"

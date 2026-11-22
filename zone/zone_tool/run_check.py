@@ -58,9 +58,9 @@ def run_check(root, d, tree_hash, g):
     scope = "." if (root / (d or ".")).resolve() == root.resolve() else d.rstrip("/")
     if scope == ".":
         scope += " owns=" + os.environ.get("CODETEAM_OWNS", "")
-    # The check runs with the caller's GROUP, else this run's group; a GROUP can declare more targets (moot's
-    # Package.swift declares its integration and validation test targets only for their GROUP): a clean check of one
-    # group never answers for another (Orc-Moot #3982).
+    # A GROUP can declare more targets (moot's Package.swift declares its integration and validation test targets
+    # only for their GROUP), so the scope names this run's group: a clean check of one group never answers for
+    # another (Orc-Moot #3982).
     if test_group() != "unit":
         scope += " group=" + test_group()
     # One result per scope for this tree (D354): a lane that moves between DIRs, or between a DIR and its zone, does
@@ -72,7 +72,7 @@ def run_check(root, d, tree_hash, g):
         return True, [], shown
     if cmd:
         print(f"zone-test: type-check first: {shown}", flush=True)
-        # The check builds only the group this run proves (D617): with GROUP unset, moot's make check built every
+        # So the check builds only the group this run proves (D617): with GROUP unset, moot's make check built every
         # test group (unit, integration, validation) before a unit run, three Xcode builds where one was needed.
         env = dict(os.environ, DIR=d or ".")
         env.setdefault("GROUP", test_group())
