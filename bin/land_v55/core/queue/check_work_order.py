@@ -3,7 +3,8 @@
 def check_work_order(team: Team, rec: dict) -> list[str]:
     """Refuse edits outside the zone before spending a build slot or merging integration. The zone guard's own
     exceptions hold here too (R-3): the zone's reference docs, and a lock file anywhere unless the manifest's
-    orchestrator_owns names it, so a work order can commit the lock its build regenerates (D431; Orc-Moot #4568, D540)."""
+    orchestrator_owns names it, so a work order can commit the lock its build regenerates (D431; Orc-Moot #4568, D540).
+    A generated file outside the zone lands with the change that edits its input (SPEC v5.5 §18; outside_walls)."""
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec)

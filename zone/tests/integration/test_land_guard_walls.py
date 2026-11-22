@@ -77,6 +77,31 @@ def test_the_walls_landing_reads_allow_a_root_lock_unless_the_orchestrator_owns_
             assert (walls.lockfile("Cargo.lock"), walls.lockfile("apps/mootx01/Cargo.lock")) == (False, True)
 
 
+@pytest.mark.parametrize(
+    "files, orchestrator_owns, expected",
+    [
+        pytest.param(["src/input.toml", "dist/output.json"], [], [], id="input-and-generated"),
+        pytest.param(["dist/output.json"], [], ["dist/output.json"], id="generated-alone"),
+        pytest.param(["src/input.toml", "dist/output.json"], ["dist/output.json"],
+                     ["dist/output.json"], id="orchestrator-owned"),
+    ],
+)
+def test_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns, expected):
+    root = tmp_path / "root"
+    home = tmp_path / "home"
+    root.mkdir()
+    home.mkdir()
+    zone_docs(home, {})
+    t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
+             {"tooling": ["src"]})
+    t.manifest.write_text(
+        f"orchestrator_owns = {json.dumps(orchestrator_owns)}\n"
+        '[land]\ngenerated = { "dist/*.json" = ["src/*.toml"] }\n'
+    )
+    with patch.object(cl, "HERE", home / "bin"), patch.object(cl, "zone_docs", return_value=[]):
+        assert cl.outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
+
+
 if __name__ == "__main__":
     test_a_glob_zone_owns_the_docs_zone_docs_names_for_its_folder()
     test_a_named_lane_keeps_its_own_path()
