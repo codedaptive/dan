@@ -1,4 +1,5 @@
-"""G7 reaches lane and repository integration tests for code-read documents."""
+"""G7 reaches lane and repository integration tests for code-read documents a zone owns, and none for one in no
+zone's scope."""
 import importlib
 import os
 from pathlib import Path
