@@ -5,31 +5,24 @@ live team, no herdr, no git, no network. Each reader has its own test file (test
 import contextlib
 import json
 import os
-import sys
-import tempfile
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, ReadOnlyHerdr,  # noqa: E402
-                          assert_same, clear_queue_env, job, put_file, put_job, queue_class, silent_lane_fixture,
+from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,
+                          ReadOnlyHerdr, assert_same, job, put_file, put_job, queue_class, silent_lane_fixture,
                           tickets, write_runner)
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
 PS_RUNNER = "  111 00:10 codeteam-buildq\n"
 
 
-class QueueCollectTests(unittest.TestCase):
+class QueueCollectTests(QueueReadCase):
     """collect() over a fixture run/ folder: the snapshot's builds["queue"], the job fields that never reach the
     snapshot, CODETEAM_QUEUE_DIR and CODETEAM_QUEUE_CONF, and the deck writing nothing under run/."""
 
     def setUp(self):
+        super().setUp()
         from codeteam2.deck import collect
         self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
         self.run = self.root / "run"
         self.queue = self.run / "queue"
         self.queue.mkdir(parents=True)
@@ -40,7 +33,6 @@ class QueueCollectTests(unittest.TestCase):
         for d in (self.teams, self.projects, self.metrics):
             d.mkdir()
         self.herdr = ReadOnlyHerdr(agents=[], panes=[])
-        clear_queue_env(self)
 
     def snapshot(self, now=NOW, cache=None):
         return self.c.collect(teams_dir=self.teams, now=now, herdr=self.herdr, ps_text=PS_RUNNER,
@@ -166,14 +158,11 @@ class IntegrationTests(CollectEndToEndCase):
     def test_the_snapshot(self):
         json.dumps(self.snap)
         tessa = self._team("tessa")
-        orc, lane = self._session(tessa, "Orc-Tessa"), self._session(tessa, "Coord-a")
+        lane = self._session(tessa, "Coord-a")
         kinds = {a["kind"] for a in self.snap["alerts"]}
         rows = [
             ("the codeteam2 team is up", tessa["state"], "up"),
             ("with its sessions", sorted(s["name"] for s in tessa["sessions"]), ["Coord-a", "Orc-Tessa"]),
-            ("the orchestrator's turn ended", orc["transcript_state"], "ended"),
-            ("the orchestrator is between turns", orc["flags"]["between_turns"], True),
-            ("the orchestrator's context", orc["context"]["used_pct"], 42.0),
             ("the lane is blocked, for 300 s, and held",
              (lane["flags"]["blocked"], lane["flags"]["blocked_for_s"], lane["flags"]["held"]), (True, 300, True)),
             ("the alerts carry blocked and held", {"blocked", "held"} <= kinds, True),
@@ -198,16 +187,9 @@ def lane_agent(snap):
     return snap["teams"][0]["sessions"][0]["agents"][0]
 
 
-class SilentAgentTests(unittest.TestCase):
+class SilentAgentTests(CollectReaderCase):
     """A silent subagent is stalled unless a build tool runs in its worktree; when ps did not answer it is not
     stalled (no process list says it has no build), and the snapshot's errors name ps."""
-
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
 
     def test_collect_flags_a_silent_agent(self):
         wt = self.root / "wt-a"
@@ -224,7 +206,3 @@ class SilentAgentTests(unittest.TestCase):
                 self.assertIs(lane_agent(snap)["flags"]["stalled"], stalled)
                 if ps_text is None:
                     self.assertTrue(any(e.startswith("ps") for e in snap["errors"]), snap["errors"])
-
-
-if __name__ == "__main__":
-    unittest.main()

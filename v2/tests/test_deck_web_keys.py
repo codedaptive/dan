@@ -2,14 +2,11 @@
 the class is integration (rule 11) and skips without node."""
 import json
 import subprocess
-import sys
 import unittest
-from pathlib import Path
 
 from conftest import integration_only
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import BASE_UI, JS, NODE, call_js, needs_node, snapshot  # noqa: E402
+from deck_support import BASE_UI, JS, NODE, call_js, needs_node, snapshot
 
 
 @integration_only
@@ -55,7 +52,3 @@ class HandleKeyTests(unittest.TestCase):
         done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
                               timeout=60)
         self.assertEqual(done.stdout, "true", done.stderr)
-
-
-if __name__ == "__main__":
-    unittest.main()

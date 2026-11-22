@@ -8,42 +8,31 @@ import pytest
 
 import zone_tool.start_runner
 
+LIVE = "/Users/bob/devlop/codeteam/run/queue"
+KICKSTART = ["kickstart", "gui/501/com.bob.codeteam-buildq"]
+
+
+def _load_slot(root):
+    loader = importlib.machinery.SourceFileLoader("codeteam_slot", str(root / "bin" / "codeteam-slot"))
+    slot = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(slot)
+    return slot
+
 
 @pytest.fixture(params=["zone-tool", "codeteam-slot"])
 def client(request, monkeypatch, root):
-    if request.param == "zone-tool":
-        module = zone_tool.start_runner
-    else:
-        name = request.param.replace("-", "_")
-        loader = importlib.machinery.SourceFileLoader(name, str(root / "bin" / request.param))
-        spec = importlib.util.spec_from_loader(name, loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
     monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
     monkeypatch.delenv("CODETEAM_QUEUE_DIR", raising=False)
-    return module
+    return zone_tool.start_runner if request.param == "zone-tool" else _load_slot(root)
 
 
 class OSProxy:
-    def __init__(self, realpath=None):
-        self.path = PathProxy(realpath)
+    """os with uid 501, every path accessible, and the given realpath."""
+    def __init__(self, realpath=os.path.realpath):
+        self.path = SimpleNamespace(**{**vars(os.path), "realpath": realpath})
 
     def __getattr__(self, name):
-        if name == "getuid":
-            return lambda: 501
-        if name == "access":
-            return lambda *args: True
-        return getattr(os, name)
-
-
-class PathProxy:
-    def __init__(self, realpath):
-        self._realpath = realpath
-
-    def __getattr__(self, name):
-        if name == "realpath" and self._realpath is not None:
-            return self._realpath
-        return getattr(os.path, name)
+        return {"getuid": lambda: 501, "access": lambda *args: True}.get(name) or getattr(os, name)
 
 
 @pytest.fixture
@@ -66,81 +55,50 @@ def launch(patch_zt, client):
 
 def test_live_queue_kickstarts_launchd(client, launch, patch_zt, tmp_path):
     q = tmp_path / "queue"
-    live = "/Users/bob/devlop/codeteam/run/queue"
-    patch_zt("os", OSProxy(lambda path: live if str(path) == str(q) else str(path)), modules=[client])
-
+    patch_zt("os", OSProxy(lambda path: LIVE if str(path) == str(q) else str(path)), modules=[client])
     assert client.start_runner(q) is None
-    assert len(launch.calls) == 1
-    args, kwargs = launch.calls[0]
-    assert args == ["/bin/launchctl", "kickstart", "gui/501/com.bob.codeteam-buildq"]
+    [(args, kwargs)] = launch.calls
+    assert args == ["/bin/launchctl", *KICKSTART]
     assert kwargs["env"]["CODETEAM_QUEUE_DIR"] == str(q)
     assert kwargs["env"]["CODETEAM_BUILDQ_LOG"] == str(q.parent / "buildq.log")
     assert kwargs["cwd"] == "/"
 
 
 def test_scratch_queue_without_override_is_refused(client, launch, tmp_path):
-    q = tmp_path / "queue"
-    reason = client.start_runner(q)
-
+    reason = client.start_runner(tmp_path / "queue")
     assert launch.calls == []
-    assert str(q) in reason
-    assert "/Users/bob/devlop/codeteam/run/queue" in reason
-    assert "com.bob.codeteam-buildq" in reason
-    assert "CODETEAM_BUILDQ_LAUNCH" in reason
+    for token in (str(tmp_path / "queue"), LIVE, "com.bob.codeteam-buildq", "CODETEAM_BUILDQ_LAUNCH"):
+        assert token in reason
 
 
-def test_override_kickstarts_scratch_queue(client, launch, monkeypatch, tmp_path):
+@pytest.mark.parametrize("rc,stderr,error,tokens", [
+    pytest.param(0, "", None, None, id="override-kickstarts-scratch-queue"),
+    pytest.param(113, 'Could not find service "com.bob.codeteam-buildq" in domain for user gui: 501', None,
+                 ["launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.bob.codeteam-buildq.plist"],
+                 id="missing-launchd-job-names-bootstrap"),
+    pytest.param(1, "Operation not permitted", None, ["exited 1", "Operation not permitted"],
+                 id="other-failure-is-not-a-missing-job"),
+    pytest.param(0, "", OSError("boom"), ["boom"], id="launch-oserror"),
+])
+def test_override_launch(client, launch, monkeypatch, tmp_path, rc, stderr, error, tokens):
     monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", "/x/fake-launchctl")
-
-    assert client.start_runner(tmp_path / "queue") is None
-    assert len(launch.calls) == 1
-    assert launch.calls[0][0] == ["/x/fake-launchctl", "kickstart", "gui/501/com.bob.codeteam-buildq"]
-
-
-def test_missing_launchd_job_explains_bootstrap(client, launch, monkeypatch, tmp_path):
-    monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", "/x/fake-launchctl")
-    launch.rc = 113
-    launch.stderr = 'Could not find service "com.bob.codeteam-buildq" in domain for user gui: 501'
-
+    launch.rc, launch.stderr, launch.error = rc, stderr, error
     reason = client.start_runner(tmp_path / "queue")
-
-    assert "launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.bob.codeteam-buildq.plist" in reason
-
-
-def test_other_launch_failure_is_not_reported_as_missing_job(client, launch, monkeypatch, tmp_path):
-    monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", "/x/fake-launchctl")
-    launch.rc = 1
-    launch.stderr = "Operation not permitted"
-
-    reason = client.start_runner(tmp_path / "queue")
-
-    assert "exited 1" in reason
-    assert "Operation not permitted" in reason
-    assert "launchctl bootstrap" not in reason
-
-
-def test_launch_oserror_is_reported(client, launch, monkeypatch, tmp_path):
-    monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", "/x/fake-launchctl")
-    launch.error = OSError("boom")
-
-    reason = client.start_runner(tmp_path / "queue")
-
-    assert "boom" in reason
+    assert launch.calls[0][0] == ["/x/fake-launchctl", *KICKSTART]
+    if tokens is None:
+        assert reason is None
+        return
+    for token in tokens:
+        assert token in reason
+    assert ("launchctl bootstrap" in reason) == (rc == 113)
 
 
 def test_slot_ensure_runner_raises_start_failure(monkeypatch, tmp_path, root):
-    loader = importlib.machinery.SourceFileLoader("slot_ensure", str(root / "bin" / "codeteam-slot"))
-    spec = importlib.util.spec_from_loader("slot_ensure", loader)
-    slot = importlib.util.module_from_spec(spec)
-    loader.exec_module(slot)
-    monkeypatch.setattr(slot, "runner_alive", lambda q: False)
+    slot = _load_slot(root)
     reason = "build-queue runner job com.bob.codeteam-buildq is not loaded in launchd"
+    monkeypatch.setattr(slot, "runner_alive", lambda q: False)
     monkeypatch.setattr(slot, "start_runner", lambda q: reason, raising=False)
-    def no_popen(*args, **kwargs):
-        raise AssertionError("runner must not be spawned with Popen")
-
-    monkeypatch.setattr(slot, "subprocess", SimpleNamespace(Popen=no_popen))
-
+    monkeypatch.setattr(slot, "subprocess", SimpleNamespace(Popen=lambda *a, **k: pytest.fail("spawned with Popen")))
     with pytest.raises(slot.QueueUnavailable) as exc:
         slot.ensure_runner(tmp_path / "queue")
     assert reason in str(exc.value)

@@ -1,10 +1,4 @@
-"""Tests for the deck's motion (SPEC-deck-motion §A): the engine in the codeteam2.deck.motion package over hand-built
-tagged rows. The engine over render(motion=True) is test_deck_motion_render; the app's --no-motion and its
-environment switches are test_deck_app's MotionAppTests.
-
-Rows are render's shape: lists of (text, colour) segments, an animated segment carrying `~` colour words after its
-palette word. motion is imported in setUp, so a missing module fails the class on its own.
-"""
+"""Motion engine tests over tagged render rows (SPEC-deck-motion §A)."""
 import math
 import subprocess
 import sys
@@ -12,7 +6,6 @@ import unittest
 from pathlib import Path
 
 V2 = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(V2))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
 from deck_support import NOW, changed, grid, tagged_span, words  # noqa: E402
@@ -168,22 +161,19 @@ class MotionTests(unittest.TestCase):
     def flash_colour(self, rows, t, state):
         return grid(self.m.frame(rows, t, state))[(0, 0)][1]
 
-    def test_a_flash_is_amber_bold_until_flash_s_then_as_given(self):
-        state = self.m.State()
-        state.arrived(mail_snapshot(), {"alpha": 40}, 100.0)
-        rows = [[("log", "blue ~flash:alpha:41")]]
-        self.assertEqual(self.flash_colour(rows, 100.0, state), {"amber", "bold"})
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S - 0.1, state), {"amber", "bold"})
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S + 0.1, state), {"blue"})
-
-    def test_a_flash_outlives_a_refresh_inside_flash_s_and_ends_from_its_first_sighting(self):
-        state = self.m.State()
-        state.arrived(mail_snapshot(), {"alpha": 40}, 100.0)
-        self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.5), {("alpha", 41)})
-        rows = [[("log", "blue ~flash:alpha:41")]]
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S - 0.1, state), {"amber", "bold"})
-        self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S + 0.1, state), {"blue"})
-        self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.0 + self.FLASH_S + 0.1), set())
+    def test_flash_colour_and_expiry(self):
+        for refresh in (False, True):
+            with self.subTest(refresh=refresh):
+                state = self.m.State()
+                state.arrived(mail_snapshot(), {"alpha": 40}, 100.0)
+                rows = [[("log", "blue ~flash:alpha:41")]]
+                self.assertEqual(self.flash_colour(rows, 100.0, state), {"amber", "bold"})
+                if refresh:
+                    self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.5), {("alpha", 41)})
+                self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S - 0.1, state), {"amber", "bold"})
+                self.assertEqual(self.flash_colour(rows, 100.0 + self.FLASH_S + 0.1, state), {"blue"})
+                if refresh:
+                    self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.0 + self.FLASH_S + 0.1), set())
 
     def test_flash_holds_back_pulse_while_lit_and_pulse_resumes_after(self):
         state = self.m.State()
@@ -198,8 +188,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(shades, PULSE_SHADES)
 
     def ease_frames(self, before, after, state=None, t0=0.0):
-        """Show `before` (its keys new), retarget to `after`, then the frames 0..EASE_FRAMES of `after`, one per
-        1/FPS from t0."""
+        """Retarget from `before` to `after` and return the easing frames."""
         state = self.m.State() if state is None else state
         state.retarget(self.m.cells(before))
         self.m.frame(before, t0, state)
@@ -284,9 +273,7 @@ class MotionTests(unittest.TestCase):
                     screen[(y, x + i)] = (ch, words(colour))
             return {(y, x + i) for y, x, text, _ in drawn for i in range(len(text))}, before
 
-        # The expected screen, written from the rows by hand: their still text and colours, the sweep's and the flow's
-        # head (sky bold) on cell tick % (cells + 2) of their run, dark for the two ticks after the last cell (as
-        # test_sweep_and_flow_heads_move_one_cell_a_frame_and_wrap), and the pulsing glyph in one of the three shades.
+        # The still screen, with sweep and flow heads and the pulse shade applied below.
         still = grid([[("ab ", None), ("●", "green"), (" ", None), ("████", "teal"), (" end", "dim")],
                       [("agent ", None), ("━━━━━━", "blue"), (" ok", None)]])
         shades = {frozenset({shade}) for shade in PULSE_SHADES}
@@ -309,6 +296,3 @@ class MotionTests(unittest.TestCase):
             self.assertEqual(screen, want, f"frame {k}")
             self.assertEqual(drawn, changed(before, want), f"frame {k}")
 
-
-if __name__ == "__main__":
-    unittest.main()

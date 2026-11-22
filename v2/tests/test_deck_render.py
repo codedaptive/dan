@@ -5,7 +5,6 @@ the key line. Over 300 lines: test_each_screen_row_shows_its_facts_and_colours r
 the tables stay in this file with that test.
 """
 import copy
-import unittest
 from pathlib import Path
 
 from deck_support import (BUDGET_WIDTHS, KEY_LINE, NOW, RenderCase, WARM, a_session, a_team, box_bodies, broken_boxes,
@@ -364,7 +363,3 @@ def broadcast_snapshot():
     snap = render_snapshot()
     broadcasts(snap)
     return snap
-
-
-if __name__ == "__main__":
-    unittest.main()

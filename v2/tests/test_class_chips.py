@@ -1,11 +1,8 @@
 """class_chips (work order teamslot, decision 7): the BUILDS box's class chips. Unit tests: the pure function, with
 stand-in readers for the renderer's number and dicts."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.class_chips import class_chips  # noqa: E402
+from codeteam2.deck.class_chips import class_chips
 
 
 def number(x):
@@ -30,7 +27,3 @@ class ClassChipsTests(unittest.TestCase):
         for name, classes, chips in cases:
             with self.subTest(name):
                 self.assertEqual(class_chips(classes, number, dicts), chips)
-
-
-if __name__ == "__main__":
-    unittest.main()

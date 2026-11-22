@@ -11,72 +11,30 @@ from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
 
 ROOT = Path(__file__).resolve().parents[4]
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
+PY, GATED, PLAIN = ("py", "pkg"), ("sh", "pkg/tests/gated.sh"), ("sh", "pkg/tests/plain.sh")
+RUN = ("pkg/tests/run.sh", "run.sh")
+LAND_A, LAND_B = "tests/unit/land-a.py", "tests/integration/land-b.py"
 
 
-@pytest.fixture
-def repo(tmp_path):
-    for rel, text in {
-        "pkg/tests/plain.sh": "echo ok\n",
-        "pkg/tests/gated.sh": '[ "${CODETEAM_TEST_GROUP:-unit}" = validation ] || exit 0\n',
-        "pkg/tests/run.sh": "echo manual\n",
-        "pkg/tests/test_a.py": "def test_a(): pass\n",
-        "tests/unit/land-a.py": "",
-        "tests/integration/land-b.py": "",
-    }.items():
-        path = tmp_path / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    return tmp_path
-
-
-@pytest.mark.parametrize("group,expected", [
-    ("unit", ([('py', 'pkg'), ('sh', 'pkg/tests/gated.sh'), ('sh', 'pkg/tests/plain.sh')],
-              [('pkg/tests/run.sh', 'run.sh')])),
-    ("integration", ([('py', 'pkg'), ('sh', 'pkg/tests/gated.sh')],
-                     [('pkg/tests/plain.sh', 'unit'), ('pkg/tests/run.sh', 'run.sh')])),
-    ("validation", ([('py', 'pkg'), ('sh', 'pkg/tests/gated.sh')],
-                    [('pkg/tests/plain.sh', 'unit'), ('pkg/tests/run.sh', 'run.sh')])),
+@pytest.mark.parametrize("rel,owned,group,kinds,expected", [
+    ("pkg", False, "unit", True, ([PY, GATED, PLAIN], [RUN])),
+    ("pkg", False, "integration", True, ([PY, GATED], [("pkg/tests/plain.sh", "unit"), RUN])),
+    ("pkg", False, "validation", True, ([PY, GATED], [("pkg/tests/plain.sh", "unit"), RUN])),
+    ("pkg/tests/plain.sh", False, "integration", True, ([], [("pkg/tests/plain.sh", "unit")])),
+    ("pkg/tests/plain.sh", True, "integration", True, ([], [("pkg/tests/plain.sh", "unit")])),
+    ("tests", True, "integration", True, ([("script", LAND_B)], [(LAND_A, "unit")])),
+    ("pkg", False, "unit", False, ([PY, GATED, PLAIN], [RUN])),
+    ("pkg", False, "integration", False, ([PY, GATED, PLAIN], [RUN])),
+    ("pkg", False, "validation", False, ([PY, GATED, PLAIN], [RUN])),
+    ("tests", True, "unit", False, ([("script", LAND_A)], [(LAND_B, "integration")])),
+    ("tests", True, "integration", False, ([("script", LAND_B)], [(LAND_A, "unit")])),
+    ("tests", True, "validation", False, ([], [(LAND_A, "unit"), (LAND_B, "integration")])),
+    ("pkg/tests/plain.sh", False, "unit", False, ([PLAIN], [])),
+    ("pkg/tests/plain.sh", False, "integration", False, ([PLAIN], [])),
+    ("pkg/tests/plain.sh", False, "validation", False, ([PLAIN], [])),
 ])
-def test_named_kinds_select_discovered_shells_and_keep_pytest(zt, repo, group, expected):
-    assert zt._test_one_plan(repo / 'pkg', 'pkg', False, group, kinds=True) == expected
-
-
-@pytest.mark.parametrize("owned", [False, True])
-def test_named_kinds_skip_direct_or_owned_unnamed_shell(zt, repo, owned):
-    rel = 'pkg/tests/plain.sh'
-    assert zt._test_one_plan(repo / rel, rel, owned, 'integration', kinds=True) == ([], [(rel, 'unit')])
-
-
-def test_named_kinds_keep_repo_script_folder_gate(zt, repo):
-    assert zt._test_one_plan(repo / 'tests', 'tests', True, 'integration', kinds=True) == (
-        [('script', 'tests/integration/land-b.py')], [('tests/unit/land-a.py', 'unit')])
-
-
-@pytest.mark.parametrize("group", ['unit', 'integration', 'validation'])
-def test_default_plan_preserves_existing_shell_discovery(zt, repo, group):
-    assert zt._test_one_plan(repo / 'pkg', 'pkg', False, group) == (
-        [('py', 'pkg'), ('sh', 'pkg/tests/gated.sh'), ('sh', 'pkg/tests/plain.sh')],
-        [('pkg/tests/run.sh', 'run.sh')])
-
-
-@pytest.mark.parametrize("group,expected", [
-    ('unit', ([('script', 'tests/unit/land-a.py')], [('tests/integration/land-b.py', 'integration')])),
-    ('integration', ([('script', 'tests/integration/land-b.py')], [('tests/unit/land-a.py', 'unit')])),
-    ('validation', ([], [('tests/unit/land-a.py', 'unit'), ('tests/integration/land-b.py', 'integration')])),
-])
-def test_default_plan_preserves_repo_folder_gates(zt, repo, group, expected):
-    assert zt._test_one_plan(repo / 'tests', 'tests', True, group) == expected
-
-
-@pytest.mark.parametrize('group', ['unit', 'integration', 'validation'])
-def test_default_direct_shell_runs_in_every_group(zt, repo, group):
-    rel = 'pkg/tests/plain.sh'
-    assert zt._test_one_plan(repo / rel, rel, False, group) == ([('sh', rel)], [])
+def test_plan_by_kind(zt, kinds_tree, rel, owned, group, kinds, expected):
+    assert zt._test_one_plan(kinds_tree / rel, rel, owned, group, kinds=kinds) == expected
 
 
 @pytest.mark.parametrize('switch,inherited,group', [
@@ -84,7 +42,7 @@ def test_default_direct_shell_runs_in_every_group(zt, repo, group):
     (None, None, 'unit'), ('', '/inherited', 'unit'),
     ('0', '/inherited', 'integration'), ('yes', None, 'validation'),
 ])
-def test_pytest_command_and_pythonpath_follow_switch(zt, repo, monkeypatch, patch_zt, switch, inherited, group):
+def test_pytest_command_and_pythonpath_follow_switch(zt, kinds_tree, monkeypatch, patch_zt, switch, inherited, group):
     for name in ('CODETEAM_KINDS_BY_NAME', 'PYTHONPATH', 'GROUP', 'CODETEAM_OWNS'):
         monkeypatch.delenv(name, raising=False)
     if switch is not None:
@@ -93,8 +51,8 @@ def test_pytest_command_and_pythonpath_follow_switch(zt, repo, monkeypatch, patc
         monkeypatch.setenv('PYTHONPATH', inherited)
     monkeypatch.setenv('CODETEAM_TEST_GROUP', group)
     monkeypatch.setenv('ZONE_PYTHON', 'fixed-python')
-    patch_zt('top', lambda: repo)
-    monkeypatch.setattr(zt.os, 'getcwd', lambda: str(repo))
+    patch_zt('top', lambda: kinds_tree)
+    monkeypatch.setattr(zt.os, 'getcwd', lambda: str(kinds_tree))
     calls = []
     monkeypatch.setattr(zt.subprocess, 'run', lambda cmd, **kw: calls.append((cmd, kw['env'])) or SimpleNamespace(returncode=0))
 

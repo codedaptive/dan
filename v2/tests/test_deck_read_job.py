@@ -1,12 +1,8 @@
 """Tests for collect/read_job.py: one build queue job file read into the fields the deck shows."""
 import json
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import DIR, NOW, QueueReadCase, assert_same, job, put_file  # noqa: E402
-from codeteam2.deck.collect.read_job import read_job  # noqa: E402
+from deck_support import DIR, NOW, QueueReadCase, assert_same, job, put_file
+from codeteam2.deck.collect.read_job import read_job
 
 
 # The read_job fields a row may miss when the file does not give them; every other field is always there.
@@ -69,7 +65,3 @@ class QueueReadTests(QueueReadCase):
                 assert_same(self, {k: got.get(k) if k in OPTIONAL_JOB_FIELDS else got[k] for k in want}, want)
                 for word in HIDDEN_JOB_WORDS:
                     self.assertNotIn(word, json.dumps(got))
-
-
-if __name__ == "__main__":
-    unittest.main()

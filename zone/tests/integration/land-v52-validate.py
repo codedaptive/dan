@@ -95,25 +95,84 @@ def test_default_tier_is_validate_suite_with_step_log():
         assert a["steps"] is True
 
 
-def test_validate_suite_selects_validation_steps_without_compile():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        with patch.object(cl, "zone_tests", side_effect=lambda t, tree, z, cls, group: [(z, group)]) as zones, \
-             patch.object(cl, "repo_test_steps", return_value=[("repo", "validation")]) as repo, \
-             patch.object(cl, "compile_steps") as compile_steps, \
-             patch.object(cl, "run_steps", return_value=(True, ["PASS suite (1 s)"])) as run, \
-             contextlib.redirect_stdout(io.StringIO()):
-            try:
-                cl.cmd_validate_suite(team, SimpleNamespace())
-            except SystemExit as ex:
-                assert ex.code == 0
-        assert [c.args[2] for c in zones.call_args_list] == ["a", "b"]
-        assert all(c.args[3] == "full" and c.kwargs["group"] == "validation" for c in zones.call_args_list)
-        assert repo.call_args.args[2:4] == ("validation", "full")
-        assert repo.call_args.args[1] == "tests/validation"
-        assert run.call_args.args[1] == [("a", "validation"), ("b", "validation"), ("repo", "validation")]
-        assert run.call_args.args[2]["CODETEAM_TEST_GROUP"] == "validation"
-        compile_steps.assert_not_called()
+def test_validate_suite_runs_repo_folders_at_once():
+    cases = ["both-pass", "failure", "rendezvous", "integration-environment", "missing-folder"]
+    failed = []
+    for case in cases:
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                team = make_team(root)
+                with team.manifest.open("a") as manifest:
+                    manifest.write('\n[[lanes]]\nname = "a"\npath = "src/a"\n'
+                                   'test = "touch lane-marker"\n')
+                team = cl.Team(str(team.manifest))
+                team.m["env"] = {"TMPDIR": str(root)}
+                tree = team.repo
+                subprocess.run(["git", "init", "-q", str(tree)], check=True)
+                subprocess.run(["git", "-C", str(tree), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                                "--allow-empty", "-m", "init"], check=True)
+                zone = tree / "src/a/tests/validation"
+                zone.mkdir(parents=True)
+                (zone / "test_zone.py").write_text(
+                    "from pathlib import Path\ndef test_zone(): Path('zone-marker').touch()\n")
+                integration = tree / "tests/integration"
+                validation = tree / "tests/validation"
+                integration.mkdir(parents=True)
+                if case != "missing-folder":
+                    validation.mkdir(parents=True)
+                (integration / "probe.py").write_text(
+                    "import os\nassert os.environ.get('CODETEAM_TEST_GROUP') == 'integration'\n"
+                    "assert os.environ.get('GROUP') == 'integration'\n")
+                if case != "missing-folder":
+                    (validation / "test_probe.py").write_text(
+                        "import os\ndef test_group(): assert os.environ.get('CODETEAM_TEST_GROUP') == 'validation'\n")
+                if case == "failure":
+                    (validation / "bad.sh").write_text("exit 1\n")
+                    (validation / "other.sh").write_text("touch other-marker\n")
+                if case == "rendezvous":
+                    for folder, name in ((integration, "one"), (integration, "two"), (validation, "three")):
+                        (folder / f"{name}.py").write_text(
+                            "from pathlib import Path\nimport time\n"
+                            f"Path('{name}-marker').touch()\n"
+                            "deadline = time.monotonic() + 60\n"
+                            "while not all(Path(n + '-marker').exists() for n in ('one', 'two', 'three')):\n"
+                            "    if time.monotonic() > deadline: raise SystemExit(1)\n"
+                            "    time.sleep(0.05)\n")
+                output = io.StringIO()
+                with patch.object(cl.Path, "cwd", return_value=tree), contextlib.redirect_stdout(output):
+                    try:
+                        cl.cmd_validate_suite(team, SimpleNamespace())
+                    except SystemExit as ex:
+                        code = ex.code
+                    else:
+                        raise AssertionError("validate-suite did not exit")
+                text = output.getvalue()
+                assert code == (1 if case == "failure" else 0), text
+                assert "PASS integration tests (tests/integration)" in text, text
+                if case == "failure":
+                    assert "FAIL validation tests (tests/validation)" in text, text
+                    assert "failed: tests/validation/bad.sh (exit 1)" in text, text
+                    assert (tree / "other-marker").exists()
+                elif case != "missing-folder":
+                    assert "PASS validation tests (tests/validation)" in text, text
+                else:
+                    assert "validation tests (tests/validation)" not in text, text
+                assert not (tree / "zone-marker").exists()
+                assert not (tree / "lane-marker").exists()
+                if case == "integration-environment":
+                    records = [json.loads(path.read_text()) for path in tree.glob(".test-record-*.json")]
+                    assert [record["group"] for record in records
+                            if record["key"] == "validate tests/integration test-group=integration"] == ["integration"]
+                if case == "rendezvous":
+                    assert all((tree / f"{name}-marker").exists() for name in ("one", "two", "three"))
+        except Exception as exc:
+            failed.append(case)
+            print(f"FAIL {case}: {type(exc).__name__}: {exc}")
+            traceback.print_exc()
+        else:
+            print(f"PASS {case}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_validate_suite_flushes_each_completion_and_preserves_summary():
@@ -156,8 +215,7 @@ def test_validate_suite_flushes_each_completion_and_preserves_summary():
             return result
 
         output = Output()
-        with patch.object(cl, "zone_tests", side_effect=lambda t, tree, z, cls, group: [(z, z)]), \
-                patch.object(cl, "repo_test_steps", return_value=[("repo", "repo")]), \
+        with patch.object(cl, "folder_at_once", side_effect=[[('a', 'a'), ('b', 'b')], [('repo', 'repo')]]), \
                 patch.object(cl, "team_env", return_value={}), \
                 patch.object(cl.subprocess, "Popen", side_effect=process), \
                 patch.object(cl, "ThreadPoolExecutor") as executor, \
@@ -234,8 +292,8 @@ def test_validate_suite_heartbeat_every_quarter_window_while_steps_pending():
 
         output = Output()
         with patch.dict(cl.os.environ, {"CODETEAM_HANG_WINDOW": "8"}), \
-                patch.object(cl, "zone_tests", side_effect=lambda t, tree, z, cls, group: [("tests a (src/a)", "a")] if z == "a" else []), \
-                patch.object(cl, "repo_test_steps", return_value=[("validation tests (tests/validation)", "repo")]), \
+                patch.object(cl, "folder_at_once", side_effect=[[('tests a (src/a)', 'a')],
+                                                              [('validation tests (tests/validation)', 'repo')]]), \
                 patch.object(cl, "team_env", return_value={}), \
                 patch.object(cl.subprocess, "Popen", side_effect=process), \
                 patch.object(cl.time, "time", side_effect=lambda: clock[0]), \

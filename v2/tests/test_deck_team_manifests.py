@@ -1,11 +1,9 @@
 """Tests for codeteam2.deck.collect's team_manifests over a fixture home and devlop folder."""
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.collect.team_manifests import team_manifests  # noqa: E402
+from codeteam2.deck.collect.team_manifests import team_manifests
 
 
 class TeamManifestsTest(unittest.TestCase):
@@ -36,8 +34,3 @@ class TeamManifestsTest(unittest.TestCase):
             with self.subTest(name):
                 got = team_manifests(teams_dir, home=self.home, devlop=self.devlop)
                 self.assertEqual([str(p.relative_to(self.root)) for p in got], want)
-
-
-
-if __name__ == "__main__":
-    unittest.main()

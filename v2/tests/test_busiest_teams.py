@@ -1,11 +1,8 @@
 """busiest_teams (work order teamslot, decision 7): the deck's order of teams by build queue counts. Unit tests:
 the pure function only."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.busiest_teams import busiest_teams  # noqa: E402
+from codeteam2.deck.busiest_teams import busiest_teams
 
 
 class BusiestTeamsTests(unittest.TestCase):
@@ -28,7 +25,3 @@ class BusiestTeamsTests(unittest.TestCase):
         for name, teams, order in cases:
             with self.subTest(name):
                 self.assertEqual(busiest_teams(teams), order)
-
-
-if __name__ == "__main__":
-    unittest.main()

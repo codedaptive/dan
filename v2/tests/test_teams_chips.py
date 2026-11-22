@@ -1,11 +1,8 @@
 """teams_chips (work order teamslot, decision 7): the chips of the BUILDS teams row. Unit tests: the pure function
 only."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.teams_chips import teams_chips  # noqa: E402
+from codeteam2.deck.teams_chips import teams_chips
 
 
 class TeamsChipsTests(unittest.TestCase):
@@ -23,7 +20,3 @@ class TeamsChipsTests(unittest.TestCase):
         for name, runner, chips in cases:
             with self.subTest(name):
                 self.assertEqual(teams_chips(runner), chips)
-
-
-if __name__ == "__main__":
-    unittest.main()

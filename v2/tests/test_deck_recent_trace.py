@@ -1,11 +1,8 @@
 """Tests for collect/recent_trace.py: the tool trace over transcript records (SPEC-deck-motion B3, DECISIONS 207)."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import assistant, tool_result, user, user_blocks  # noqa: E402
-from codeteam2.deck.collect.recent_trace import recent_trace  # noqa: E402
+from deck_support import assistant, tool_result, user, user_blocks
+from codeteam2.deck.collect.recent_trace import recent_trace
 
 # (case, records, n or None for the default, the trace)
 TRACES = (
@@ -29,7 +26,3 @@ class TurnsTests(unittest.TestCase):
             with self.subTest(name):
                 got = recent_trace(records) if n is None else recent_trace(records, n=n)
                 self.assertEqual(got, trace)
-
-
-if __name__ == "__main__":
-    unittest.main()

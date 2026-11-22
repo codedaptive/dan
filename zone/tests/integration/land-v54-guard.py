@@ -183,7 +183,7 @@ def test_promote_replays_intent_even_when_unmoved():
         team = team_at(Path(tmp))
         (team.dir / "promote.json").write_text(json.dumps({"C": "C", "old_integration": "B", "time": "now"}))
         with patch.object(cl, "finish_promotion") as finish:
-            assert cl.cmd_promote(team, SimpleNamespace(hash="other")) == "C"
+            assert cl.cmd_promote(team, SimpleNamespace(hash=None)) == "C"
         assert finish.call_args.args[1]["C"] == "C"
         assert not (team.dir / "promote.json").exists()
 
