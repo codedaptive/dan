@@ -35,7 +35,7 @@ def cmd_folder_remove(team, a):
         host.retire_request(team, rec, "folder-remove")
         return
     # retire_request writes nothing when only a retired record exists, so the removal is recorded here; the
-    # record keeps its retired and retired_reason.
+    # record keeps its retired and any retired_reason.
     rec["removed_by"] = "folder-remove"
     rec["folder_removed"] = host.now()
     host.save_record(retired, rec)
