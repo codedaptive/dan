@@ -21,8 +21,8 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
     joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
-    The check slot's steps for the zones come first (check_slot_steps, with the team; none when [land] check is "" or the team has no
-    slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
+    The check slot's steps for the zones come first (check_slot_steps, with the team; none when [land] check is ""
+    or the team has no slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
     gives it, but with _code_read_view's team and paths. Each command runs in a subshell
     that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
     it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
@@ -63,7 +63,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
 
 
 def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:
-    """The team and paths zone_steps gets, and whose reach g7_commands adds to team's: team and paths themselves when
+    """The team and paths zone_steps gets, and whose reach g7_commands adds to team's when g7_owner_zones gives None: team and paths themselves when
     no path is a code-read document, else a _DocsAsCode view of team and paths without the plain documents, in their
     order.
     share/codeteam_zone_steps.py, codeteam_reaching_tests.py and test_folders tell documents from code by suffix alone:
