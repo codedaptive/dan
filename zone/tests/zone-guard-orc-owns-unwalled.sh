@@ -2,7 +2,7 @@
 # zone/tests/zone-guard-orc-owns-unwalled.sh: the zone guard refuses an unwalled '.' lane's write to a path the
 # manifest's top-level `orchestrator_owns` names (REQUEST #1015; ruling R-3 Q-6; Kong's F-1; Orc #1028 for the git
 # rows). The lane is Widget, zone '.', and its team/team.json names only Widget, so no other lane has an area here:
-# unwalled. zone-guard.py's main runs pretool for such a lane when the manifest's orchestrator_owns is non-empty.
+# unwalled. zone-guard.py's main runs the full pretool for such a lane when the manifest's orchestrator_owns is non-empty (else the package-manager check alone).
 # Refused (exit 2): an Edit to teams/x.toml; shell writes to it (echo >, tee, cp into the owned folder, rm); and
 # git add, git rm and git mv of an owned path (teams/x.toml, teams, bin/foo to teams/y.toml, teams/x.toml to bin/z).
 # The refusal's stderr names Orc-X and the orchestrator and not "outside zone". Allowed: an Edit to bin/foo and to

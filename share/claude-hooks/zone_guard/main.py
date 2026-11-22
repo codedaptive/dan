@@ -5,6 +5,7 @@ from zone_guard.active import active
 from zone_guard.config import ORC_ZONE
 from zone_guard.lane_session import lane_session
 from zone_guard.mode_context import mode_context
+from zone_guard.mode_packages import mode_packages
 from zone_guard.mode_pretool import mode_pretool
 from zone_guard.mode_start import mode_start
 from zone_guard.mode_stop import mode_stop
@@ -17,17 +18,21 @@ from zone_guard.walls import walls
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     # walls() already builds lane_rule() (team.json, zone-docs.json, the manifest TOML, cached in
-    # state._WALLS) for every "." lane session, so orc_only() adds no reads; an unwalled "." lane
-    # session on a manifest without orchestrator_owns gets no pretool hook. ORC_ZONE (the
-    # orchestrator's session) reads only the environment and gets the pretool hook.
-    if not (active() or (walls() and mode in ("pretool", "subagent"))
-            or ((orc_only() or ORC_ZONE) and mode == "pretool")
-            or (lane_session() and mode in ("context", "stop", "start"))
-            or (staff_session() and mode in ("context", "stop"))):
+    # state._WALLS) for every "." lane session, so orc_only() adds no reads. ORC_ZONE (the
+    # orchestrator's session) reads only the environment and gets the full pretool hook. In pretool,
+    # a designer or Kong session (staff_session, not ORC_ZONE) and an unwalled "." lane session on a
+    # manifest without orchestrator_owns get the package-manager check alone (mode_packages); a
+    # session codeteam did not start gets nothing.
+    watched = (active() or (walls() and mode in ("pretool", "subagent"))
+               or ((orc_only() or ORC_ZONE) and mode == "pretool")
+               or (lane_session() and mode in ("context", "stop", "start"))
+               or (staff_session() and mode in ("context", "stop")))
+    packages_only = not watched and mode == "pretool" and (staff_session() or lane_session())
+    if not (watched or packages_only):
         return
     try:
         d = json.load(sys.stdin)
     except ValueError:
         d = {}
-    {"pretool": mode_pretool, "context": mode_context, "stop": mode_stop,
+    {"pretool": mode_packages if packages_only else mode_pretool, "context": mode_context, "stop": mode_stop,
      "start": mode_start, "subagent": mode_subagent}.get(mode, lambda _: None)(d)
