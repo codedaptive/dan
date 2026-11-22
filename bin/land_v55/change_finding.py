@@ -7,9 +7,9 @@ def change_finding(team: Team, a) -> None:
     """finding under [land] v55: a finding on a published change (a.feature, its ID or a unique prefix), filed as
     <change ID>#<n> in findings/<change ID>.json; stdout is its id. A comment finding joins the zone's docs-only work
     order (docs_fix_forward, record fix-forward/docs-<zone>.json): the one that starts it sends one REQUEST to the
-    guard, who cuts and lands that order, and a later one is added to the record with no message. A severity 3 code
-    finding (kind neither security nor comment) joins the zone's fix-forward for the day (daily_fix_forward): the one
-    that starts it sends one REQUEST to the zone's coordinator naming the record, to go up in one squash with --fixes
+    guard (stderr instead, when the guard filed it), who cuts and lands that order, and a later one is added to the
+    record with no message. A severity 3 code finding (kind neither security nor comment) joins the zone's
+    fix-forward for the day (daily_fix_forward): the one that starts it sends one REQUEST to the zone's coordinator naming the record, to go up in one squash with --fixes
     for each id in it, and a later one is added to the record with no message. Any finding on a .md under docs/design/
     or rules/ (spec_doc), and every other finding, sends one REQUEST to the zone's coordinator to fix it forward in the
     zone's next squash (squash --fixes, closed when that squash publishes). A finding of kind security is raised with

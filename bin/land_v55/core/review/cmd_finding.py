@@ -34,9 +34,9 @@ def _route_backlog_finding(team, a, fid, me):
     """Spec v5.5 §9 step 7 for the v5.4 backlog review. Any finding on a .md under docs/design/ or rules/
     (spec_doc) stays its own fix-forward for the file's owner (notify_finding). Otherwise a comment finding joins
     the zone's docs-only work order, fix-forward/docs-<zone>.json (docs_fix_forward): the one that starts it sends
-    one REQUEST to the guard, who cuts and lands that order, a later one no message. A severity 3 code finding joins
-    the zone's fix-forward for the day (daily_fix_forward): the one that starts it sends one REQUEST naming the
-    record, a later one no message. Every other finding goes to notify_finding."""
+    one REQUEST to the guard (stderr instead, when the guard filed it), who cuts and lands that order, a later one
+    no message. A severity 3 code finding joins the zone's fix-forward for the day (daily_fix_forward): the one
+    that starts it sends one REQUEST naming the record, a later one no message. Every other finding goes to notify_finding."""
     if spec_doc(a.where) or a.kind == "security" or (a.kind != "comment" and a.severity != 3):
         return notify_finding(team, a, fid, me)
     m = f"codeteam-land {team.manifest}"
