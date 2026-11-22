@@ -171,6 +171,9 @@ rit_selector = "rit_"
 # hold the whole cargo workspace (crates) so a sparse jj folder never prunes Cargo.lock (cli #6001).
 v55 = true
 root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "kernel", "docs"]
+# The vendored kernel trees are upstream and unchanged (R-41), so the orc zone's ZIT leaves their tests out
+# (Orc-Tessera #8391; land tessera-orc-zit).
+zit_skip = ["kernel", "kernel-grammars"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-tessera/design/Designer-Tessera/ledger/reports/land-contracts.md (#1959); D257.
 [land.contracts]
