@@ -1,4 +1,4 @@
-"""G6 batch landing persists progress and skips refused members."""
+"""G6 batch landing persists progress, skips refused members and holds the members after a skip."""
 import copy
 from pathlib import Path
 from types import SimpleNamespace
