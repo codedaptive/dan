@@ -5,9 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def set_join(team: Team, rec: dict, cfg: Path) -> dict:
     """Join a landing set member's request onto its zone (SPEC v5.5 §17 step 3), under the zone's ZIT lock, and return
-    the conflicts ({commit: paths}; {} when joined). The request's first commit, the one root of
-    `(<merge_parents>)..@-`, is rebased alone onto the zone with -s: -b would carry the partners' commits onto the
-    zone too. Conflicted: the zone bookmark stays, and merge_parents' first entry becomes the zone commit the request
+    the conflicts ({commit: paths}; {} when joined). The request's commits from its first one on (the one root of
+    `(<merge_parents>)..@-`) are rebased onto the zone with `jj rebase -s`, which carries that commit's descendants
+    and leaves the partners' commits where they are; -b would carry the partners' commits onto the zone too. Conflicted: the zone bookmark stays, and merge_parents' first entry becomes the zone commit the request
     now sits on, so the next join finds the same first commit. Clean: the zone bookmark moves to the request's last
     commit and the folder goes on a new merge of the zone with each partner zone's newest commit, where G1 runs again;
     merge_parents (those commits) and "joined" are recorded."""

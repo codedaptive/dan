@@ -20,7 +20,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              the partners' paths too
   codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set, whose
                                              members compile only together, in the order they land (naming NAME
-                                             again replaces it; exit 2: a zone already in another set), or end it
+                                             again replaces it; exit 2: an argument error or a zone already in
+                                             another set), or end it
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files

@@ -67,6 +67,8 @@ def test_join_rebases_only_request_and_restores_partner_merge(set_with_lib_chang
     new_app = box.commit_id("zone/app")
     assert new_app != app
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+    assert box.jj("diff", "-r", "zone/app", "--name-only").stdout == "app/a.txt\n"
+    assert box.jj("file", "show", "-r", "zone/app", "lib/l.txt").stdout == "dependency\n"
     assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app",
                   "-T", "commit_id").stdout == ""
     assert box.commit_id("zone/lib") == lib

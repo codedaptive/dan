@@ -56,7 +56,9 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
 
 def _record_g4(team: Team, name: str, zone: str, commits: dict) -> None:
     """Write the zone's G4 pass into set name's "g4": the zone's commit, each partner's, and the time. The sets file
-    is read again here, not taken from before the run, so a partner's G4 written meanwhile is kept."""
+    is read again here, not taken from before the run, which narrows the window in which a partner's G4 written
+    meanwhile is lost; no lock covers the read-modify-write, so two partner zits writing at once can still lose one
+    pass. A lost pass is safe: squash then refuses for want of it and asks for zit again."""
     path = team.dir / host.SETS_FILE
     sets = host.json.loads(path.read_text())
     sets[name]["g4"][zone] = {"zone": commits[zone],

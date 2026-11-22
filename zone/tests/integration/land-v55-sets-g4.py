@@ -72,8 +72,10 @@ def test_zit_runs_on_merge_and_restores_zone_folder(sandbox, fails, exit_code):
     assert box.jj("log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\n"', cwd=zone).stdout.splitlines() == [own]
     sparse = box.jj("sparse", "list", cwd=zone).stdout.splitlines()
     assert not any(path == "app" or path.startswith("app/") for path in sparse)
-    if not fails:
-        sets = json.loads((box.land_dir / "v55-sets.json").read_text())
+    sets = json.loads((box.land_dir / "v55-sets.json").read_text())
+    if fails:
+        assert "lib" not in sets["S"]["g4"]
+    else:
         assert sets["S"]["g4"]["lib"]["partners"] == {"app": partner}
 
 
