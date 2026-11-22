@@ -1,10 +1,7 @@
 """lane_review_features names, in the order given, each work order pending review under another feature."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_review_features import lane_review_features
 
 ROWS = {

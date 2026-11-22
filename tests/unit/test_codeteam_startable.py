@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_startable import startable  # noqa: E402
+from codeteam_startable import startable
 
 
 @pytest.mark.parametrize("extra, busy, holds, warm, expected", [

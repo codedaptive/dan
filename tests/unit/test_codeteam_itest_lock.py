@@ -1,10 +1,7 @@
 import fcntl
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_itest_lock import itest_lock
 
 

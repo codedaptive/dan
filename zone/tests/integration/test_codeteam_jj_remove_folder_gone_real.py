@@ -54,8 +54,6 @@ def test_remove_missing_request_preserves_zone_and_unrelated_missing_worktree(sa
     assert "zone-folder:" in box.jj("workspace", "list")
     shutil.rmtree(request)
     shutil.rmtree(sibling)
-    assert not request.exists()
-    assert not sibling.exists()
 
     removed = subprocess.run(
         [_real.JJ, "--no-pager", "--color", "never", "--config", 'ui.editor="false"',

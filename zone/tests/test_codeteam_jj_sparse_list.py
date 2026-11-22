@@ -1,27 +1,11 @@
-import importlib.machinery
-import importlib.util
-from pathlib import Path
 import subprocess
-import sys
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def sparse_list():
-    name = "codeteam_jj_sparse_list_unit_under_test"
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_jj_sparse_list.py"))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    try:
-        loader.exec_module(module)
-    finally:
-        sys.modules.pop(name, None)
-    return module
+def sparse_list(load_share):
+    return load_share("codeteam_jj_sparse_list.py")
 
 
 class JjError(Exception):
