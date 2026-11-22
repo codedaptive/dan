@@ -2,8 +2,9 @@
 
 def cmd_finding(team, a):
     """Store Stage 3 findings silently until verdict; route backlog and feature findings, and every security finding
-    (rule 12: it holds nothing), immediately. Under [land] v55 a finding names a published change instead
-    (change_finding)."""
+    (rule 12: it holds nothing), immediately. A backlog finding (v54-backlog-<zone>) is routed by
+    _route_backlog_finding; every other one sends one REQUEST (notify_finding). stdout is the finding's id. Under
+    [land] v55 a finding names a published change instead (change_finding)."""
     if team.v55:
         return change_finding(team, a)
     me = os.environ.get("CODETEAM_SESSION") or die("set CODETEAM_SESSION to your session name")
@@ -25,5 +26,22 @@ def cmd_finding(team, a):
         items.append(x)
         save_findings(team, a.feature, items)
     if not held_for_verdict(a.wo, pending, x):
-        notify_finding(team, a, fid, me)
+        (_route_backlog_finding if backlog else notify_finding)(team, a, fid, me)
     print(fid)
+
+
+def _route_backlog_finding(team, a, fid, me):
+    """Spec v5.5 §9 step 7 for the v5.4 backlog review. Any finding on a .md under docs/design/ or rules/
+    (spec_doc) stays its own fix-forward for the file's owner (notify_finding). Otherwise a comment finding joins
+    the zone's docs-only work order, fix-forward/docs-<zone>.json, with no message (Kong cuts and lands it), and a
+    severity 3 code finding joins the zone's fix-forward for the day (daily_fix_forward): the one that starts it
+    sends one REQUEST naming the record, a later one no message. Every other finding goes to notify_finding."""
+    if spec_doc(a.where) or a.kind == "security" or (a.kind != "comment" and a.severity != 3):
+        return notify_finding(team, a, fid, me)
+    if a.kind == "comment":
+        _, record = fix_batch(team, f"docs-{a.zone}", {"zone": a.zone}, fid)
+        print(f"{fid}: joins the docs-only work order in {record}", file=sys.stderr)
+        return
+    m = f"codeteam-land {team.manifest}"
+    daily_fix_forward(team, a, fid, me, f"work orders {', '.join(a.wo)}",
+                      f"Route as a work order; it lands with {m} land <wo> --fixes <id> for each id in that record")
