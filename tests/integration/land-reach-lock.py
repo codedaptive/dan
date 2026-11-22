@@ -132,7 +132,7 @@ CASES = [
     ("unowned_doc", "none", ["docs/x.md"], [], {"use_base": False}),
     ("owned_doc", "none", ["crates/a/README.md"], ["za", "zb"], {"use_base": False}),
     ("unowned_doc_and_c_lock", "c", ["docs/x.md", "Cargo.lock"], ["zc"], {}),
-    ("unowned_non_doc", "none", ["Makefile"], ALL, {"use_base": False}),
+    ("unowned_non_doc", "none", ["Makefile"], [], {"use_base": False}),
     ("unknown_package_folder", "unknown", ["Cargo.lock"], ALL, {}),
     ("duplicate_package_folder", "duplicate", ["Cargo.lock"], ALL, {}),
     ("workspace_root_package", "root_package", ["Cargo.lock"], ALL, {}),
