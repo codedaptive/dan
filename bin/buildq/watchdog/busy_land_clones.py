@@ -2,7 +2,7 @@ import json
 import os
 from pathlib import Path
 
-from buildq.watchdog.alive import alive
+from codeteam_pid_alive import pid_alive
 from buildq.watchdog.command_of import command_of
 from buildq.watchdog.constants import LAND_STAGES
 
@@ -19,7 +19,7 @@ def busy_land_clones(stages, command=None):
             kind, pid = LAND_STAGES.get(row.get("stage")), int(row["pid"])
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        if kind is None or not alive(pid):
+        if kind is None or not pid_alive(pid):
             continue
         said = command(pid)
         if said is None:
