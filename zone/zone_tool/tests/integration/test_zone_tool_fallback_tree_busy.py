@@ -3,21 +3,24 @@ import fcntl
 import json
 import shlex
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
 
-@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested", [
-    pytest.param(False, False, False, 3, 4, False, id="hung-at-submit"),
-    pytest.param(True, False, False, 4, 4, False, id="stale-after-submit"),
-    pytest.param(False, False, True, 3, 0, False, id="busy-ends"),
-    pytest.param(False, True, False, 3, 0, False, id="dead-pid"),
-    pytest.param(False, False, False, None, 0, False, id="no-wait"),
-    pytest.param(False, False, False, 3, 0, True, id="nested"),
+@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested,fake_clock", [
+    pytest.param(False, False, False, 3, 4, False, True, id="hung-at-submit"),
+    pytest.param(True, False, False, 4, 4, False, True, id="stale-after-submit"),
+    pytest.param(False, False, True, 0, 0, False, True, id="zero-wait-unlimited"),
+    pytest.param(False, False, True, 3, 0, False, False, id="busy-ends"),
+    pytest.param(False, True, False, 3, 0, False, False, id="dead-pid"),
+    pytest.param(False, False, False, None, 0, False, False, id="no-wait"),
+    pytest.param(False, False, False, 3, 0, True, False, id="nested"),
 ])
-def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, ends, wait, exit_code, nested):
+def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli, fresh, dead, ends, wait, exit_code,
+                                        nested, fake_clock):
     repo, env, _, git = cli_repo
     queue = Path(env["CODETEAM_QUEUE_DIR"])
     queue.mkdir()
@@ -45,13 +48,18 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, e
     waiting = "WAITING: the runner is not responding and a job is running in this worktree; waiting for it before running here"
     with (queue / ".runner.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        (queue.parent / "queue-runner.json").write_text(json.dumps({"beat": time.time() - (0 if fresh else 100)}))
+        beat = queue.parent / "queue-runner.json"
+        beat.write_text(json.dumps({"beat": time.time() - (0 if fresh else 100)}))
+        elapsed = tmp_path / "elapsed"
+        if fake_clock:
+            args = [sys.executable, str(fake_clock_cli), tool, str(beat), str(elapsed), str(busy_file),
+                    "0" if fresh else "100", "120" if wait == 0 else "", *args[1:]]
         with subprocess.Popen([*args, "--", *command], cwd=repo, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
             lines = []
             for line in process.stdout:
                 lines.append(line)
-                if ends and line.rstrip("\n") == waiting:
+                if ends and wait != 0 and line.rstrip("\n") == waiting:
                     busy["state"] = "done"
                     replacement = queue / ".busy-replacement"
                     replacement.write_text(json.dumps(busy))
@@ -83,3 +91,9 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, e
             submitted = [json.loads(p.read_text()) for p in queue.glob("*.json") if p.name != "busy.json"]
             assert len(submitted) == 1
             assert submitted[0]["state"] == "queued"
+            assert f"WAITING: zone-tool job wait {submitted[0]['ticket']}" in stdout.splitlines()
+    if fake_clock:
+        if wait == 0:
+            assert float(elapsed.read_text()) > 100
+        else:
+            assert wait <= float(elapsed.read_text()) <= wait + 0.21
