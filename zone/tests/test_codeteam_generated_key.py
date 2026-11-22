@@ -10,7 +10,9 @@ KEY_ROWS = {
         {"g/*.json": ("in/a", "in/b")},
     ),
     "mapping-without-generated": ({}, {}),
+    "land-without-generated": ({"land": {"other": True}}, {}),
     "missing-file": (("file", None), {}),
+    "unreadable-file": (("dir",), {}),
     "bad-toml": (("file", b"[land"), {}),
     "not-utf8": (("file", b"\xff\xfe = 1"), {}),
     "none": (None, {}),
@@ -25,7 +27,9 @@ KEY_ROWS = {
 
 @pytest.mark.parametrize("manifest, expected", KEY_ROWS.values(), ids=KEY_ROWS)
 def test_generated_key(manifest, expected, tmp_path):
-    if isinstance(manifest, tuple) and manifest[0] == "file":
+    if manifest == ("dir",):
+        manifest = tmp_path
+    elif isinstance(manifest, tuple) and manifest[0] == "file":
         content = manifest[1]
         manifest = tmp_path / "manifest.toml"
         if content is not None:
