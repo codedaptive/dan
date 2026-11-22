@@ -1,9 +1,7 @@
 """Joined request retirement and zit reporting when workspace removal completes or fails."""
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
-import subprocess
 import tempfile
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
@@ -11,11 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v55_remove_joined", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_v55_remove_joined")
 
 ERROR = "jj workspace remove exited 1: Error: Permission denied"
 
@@ -74,23 +70,6 @@ class RemoveJoinedTests(unittest.TestCase):
         self.stack.enter_context(patch.object(cl.codeteam_jj, "zit_lock", return_value=nullcontext()))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "put_folder_on"))
 
-    def test_remove_joined_retires_both_after_successful_removal(self):
-        remove = Mock(return_value=None)
-        with patch.object(cl.codeteam_jj, "remove_folder", remove):
-            cl.remove_joined(self.team, "app", self.cfg)
-        self.assertEqual(remove.call_args_list, [call(self.team.repo, "workspace-a", config=self.cfg),
-                                                 call(self.team.repo, "workspace-b", config=self.cfg)])
-        self.assert_retired("wo-a", "zit")
-        self.assert_retired("wo-b", "zit")
-
-    def test_remove_joined_failure_names_work_order_and_preserves_record(self):
-        with patch.object(cl.codeteam_jj, "remove_folder", side_effect=self.failing_remove):
-            with self.assertRaises(cl.codeteam_jj.JjError) as caught:
-                cl.remove_joined(self.team, "app", self.cfg)
-        self.assert_live("wo-b")
-        self.assertIn(ERROR, str(caught.exception))
-        self.assertIn("wo-b", str(caught.exception))
-
     def test_zit_failure_reports_work_order(self):
         self.fake_zit_collaborators()
         with patch.object(cl.codeteam_jj, "remove_folder", side_effect=self.failing_remove):
@@ -100,12 +79,16 @@ class RemoveJoinedTests(unittest.TestCase):
         self.assert_live("wo-b")
         self.assertIn("zit app:", self.errors.getvalue())
         self.assertIn("wo-b", self.errors.getvalue())
+        self.assertIn(ERROR, self.errors.getvalue())
 
     def test_zit_pass_retires_both_records(self):
         self.fake_zit_collaborators()
-        with patch.object(cl.codeteam_jj, "remove_folder", return_value=None):
+        remove = Mock(return_value=None)
+        with patch.object(cl.codeteam_jj, "remove_folder", remove):
             cl.cmd_zit(self.team, SimpleNamespace(zone="app"))
         self.assertIn("zit app: PASS", self.output.getvalue())
+        self.assertEqual(remove.call_args_list, [call(self.team.repo, "workspace-a", config=self.cfg),
+                                                 call(self.team.repo, "workspace-b", config=self.cfg)])
         self.assert_retired("wo-a", "zit")
         self.assert_retired("wo-b", "zit")
 

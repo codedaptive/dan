@@ -3,9 +3,7 @@
 reach, not the work order's recorded reach. A SPEC or INTERFACE under docs/ is in no zone's scope and reaches nothing
 (D486), so a work order that changed only its zone's INTERFACE recorded no reach and told nobody (the merge gate's
 land-docs.py, 2026-11-14). reach, git and the open records are faked; the ledgers are in a temp folder."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 import tempfile
 from pathlib import Path
@@ -14,11 +12,9 @@ from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_tell_dependents", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_tell_dependents")
 
 
 def told(zones, recorded, reached, open_zones=()):

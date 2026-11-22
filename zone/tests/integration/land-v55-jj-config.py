@@ -1,7 +1,6 @@
 """The v5.5 jj-config command contract."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import shutil
 import subprocess
@@ -17,12 +16,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_v55_jj_config", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_jj_config")
 import codeteam_jj as jj
 
 
@@ -99,9 +96,11 @@ def test_jj_config_writes_identity(capsys, identity, expected_user):
         assert captured.err == ""
         assert expected.is_file()
         with expected.open("rb") as config:
-            assert tomllib.load(config)["user"] == expected_user
+            written = tomllib.load(config)
+        assert written["user"] == expected_user
         assert case.calls == []
         if not identity:
+            assert "auto-track" not in written["snapshot"]
             assert not (case.repo / ".jj").exists()
             assert not (case.root / "team" / "land" / "jj-setup.json").exists()
 

@@ -1,19 +1,13 @@
 """Command contracts for Kong's fix folder."""
-import importlib.machinery
-import importlib.util
-from pathlib import Path
-import subprocess
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
+import importlib
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_fix_folder_unit", str(ROOT / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+
+cl = setup.load_entry("cl_fix_folder_unit")
 
 CHANGE = "ytqvnlltkqmxrxyzwyknqvltkmxryzqw"
 

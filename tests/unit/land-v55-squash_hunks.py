@@ -1,18 +1,14 @@
 """New-side hunk ranges in a squash diff."""
-import importlib.machinery
-import importlib.util
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
+import importlib
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_squash_hunks", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_squash_hunks", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 def test_add_modify_and_delete_hunks_use_new_side(monkeypatch):

@@ -1,15 +1,14 @@
 """Printed G7 blocks can be copied into a shell without changing the command."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -17,22 +16,9 @@ pytestmark = pytest.mark.skipif(
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_g7_printed_block", str(ROOT / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
-
-
-def isolated_env(home):
-    env = {key: value for key, value in os.environ.items()
-           if key != "GROUP" and not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
-
-
-with patch.dict(os.environ, isolated_env(ROOT / "unused-home"), clear=True):
-    loader.exec_module(cl)
+isolated_env = setup.isolated_env
+cl = setup.load_entry("cl_g7_printed_block", run=None, env=isolated_env(ROOT / "unused-home"), clear=True,
+                      register=True)
 
 
 @pytest.fixture

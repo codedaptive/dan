@@ -14,13 +14,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+setup = importlib.import_module("land-v55-setup")
+
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_service", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_service", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
 class FakeLaunchctl:

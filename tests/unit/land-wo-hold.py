@@ -2,21 +2,16 @@
 """wo-hold marks an open work order as held on purpose, with its ruling, and lifts the mark (moot #3921, 2026-11-12:
 v2-SubstrateTypes, kept on its branch by R-340 item 2, was reported as stalled every patrol round)."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
-import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_hold", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_hold")
 
 
 class FakeTeam:

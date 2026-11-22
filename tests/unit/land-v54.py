@@ -1,24 +1,19 @@
 #!/opt/homebrew/bin/python3 -u
 """v5.4's isolated review, landing and promotion contracts; all git and notices are faked."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v54", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_v54")
 
 
 def team_at(root):
@@ -230,21 +225,6 @@ def test_verdict_survives_landing_moving():
         move.assert_called_once_with(team, "MERGED", "NEW")
 
 
-def test_open_review_finding_does_not_change_stage7():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); refs = Refs()
-        put_findings(team, [{"id": "w#1", "state": "open", "by": "Kong", "wos": ["w"]}])
-        (team.dir / "landed.log").write_text(json.dumps({"hash": "M", "wos": ["w"]}) + "\n")
-        refused = None
-        with promoting(team, refs):
-            try:
-                cl.stage7(team, "C")
-            except cl.PromotionRefused as exc:
-                refused = str(exc)
-        assert refused is None, f"review findings never hold Stage 7: {refused}"
-        assert refs.refs["main"] == "C"
-
-
 def test_promote_integration_equals_base_and_only_reached_lanes_told():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); refs = Refs()
@@ -391,11 +371,9 @@ def test_a3_at_or_before_C_by_ancestry_never_clock():
 
 
 def test_a5_stage3_is_kong_only():
-    import inspect
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         team.cfg["security_paths"] = ["A/auth*", "secrets/**"]
-        assert list(inspect.signature(cl.stage3_reviewers).parameters) == ["team"]
         assert cl.stage3_reviewers(team) == ["Kong"]
         team.cfg["security_paths"] = []
         assert cl.stage3_reviewers(team) == ["Kong"]

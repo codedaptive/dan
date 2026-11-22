@@ -4,21 +4,16 @@ one the manifest's orchestrator_owns names (R-3; Orc-Moot #4568, D540: a Rust wo
 must commit the root Cargo.lock its build regenerates, D431, and landing refused it as outside the zone). Unit: the
 walls are a fake standing in for share/claude-hooks/lane_walls.py, and git is never run."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_wall_lockfiles", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_wall_lockfiles")
 
 
 class FakeWalls:

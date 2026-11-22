@@ -1,7 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """Landing and revert messages omit commit IDs."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import re
 import sys
@@ -11,10 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("message_test_setup", str(ROOT / "tests/unit/land-v54.py"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-setup = importlib.util.module_from_spec(spec)
-loader.exec_module(setup)
+setup = importlib.import_module("land-v55-setup").load_entry("message_test_setup", ROOT / "tests/unit/land-v54.py", run=None)
 cl = setup.cl
 
 

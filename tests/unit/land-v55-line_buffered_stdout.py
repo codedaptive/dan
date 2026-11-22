@@ -1,20 +1,13 @@
 #!/opt/homebrew/bin/python3 -u
 """line_buffered_stdout line-buffers a stdout that can be reconfigured and leaves one that cannot alone."""
-import importlib.machinery
-import importlib.util
+import importlib
 import io
-import subprocess
 import sys
-from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_line_buffered", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_line_buffered")
 
 
 def test_file_stdout_becomes_line_buffered():

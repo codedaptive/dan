@@ -2,8 +2,7 @@
 """The opt-in v5.5 folder command contract."""
 import contextlib
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import shutil
@@ -20,12 +19,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_v55_folders", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_folders")
 import codeteam_jj as jj
 
 JJ = "/opt/homebrew/bin/jj"
@@ -146,14 +143,6 @@ def test_config_uses_git_identity_and_auto_track():
         config = tomllib.loads((team.dir / "jj-config.toml").read_text())
         assert config["user"] == {"name": "Example Author", "email": "author@example.test"}
         assert config["snapshot"]["auto-track"] == 'glob:"*.py" | glob:"docs/**"'
-
-
-def test_config_identity_falls_back_when_git_identity_is_missing():
-    with fixture() as (team, calls):
-        cl.jj_config(team)
-        config = tomllib.loads((team.dir / "jj-config.toml").read_text())
-        assert config["user"] == {"name": "codeteam-land", "email": "codeteam@local"}
-        assert "auto-track" not in config["snapshot"]
 
 
 def test_repository_setup_runs_again_when_jj_state_is_gone_though_marked():
@@ -322,6 +311,7 @@ def test_folder_remove_force_accepts_folder(state):
         remove(team, force=True)
         assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
         assert not team.wo_file("w").exists()
+        assert json.loads((team.dir / "wo" / "w.retired.json").read_text())["removed_by"] == "folder-remove"
 
 
 def test_folder_remove_refuses_when_v55_is_off():

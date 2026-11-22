@@ -3,22 +3,16 @@
 the recheck mark on a temp folder's records, and land's --with parsing with cmd_land faked. The tests through the
 real Lock (reviewed, complete_recheck) and the real stage-admission lock (a refused land) are in
 tests/integration/land-v52-cutover.py (Orc-Codeteam-jj #4332, D479)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_cutover", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_cutover")
 
 CUT_TIME = "2026-11-10T12:00:00-06:00"
 VERDICT = {"verdict": "land", "reason": "old reason", "time": "old time", "base": "b", "tip": "t"}
@@ -54,9 +48,6 @@ def rows_file(path, rows):
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
 
 
-
-
-
 def test_review_records_ignore_v51_verdict():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -77,18 +68,6 @@ def test_mark_recheck_done_default_has_no_stage5_key():
         cl._mark_recheck_done_unlocked(team, 0, "finished")
         result = json.loads((team.dir / "recheck.jsonl").read_text())
         assert result == {"wo": "w", "done": "finished"}
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def test_land_with_arguments():

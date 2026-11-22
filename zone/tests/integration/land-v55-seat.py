@@ -1,6 +1,5 @@
 """The v5.5 seat command contract."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import shutil
@@ -16,12 +15,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_v55_seat", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_seat")
 import codeteam_jj as jj
 
 
@@ -205,14 +202,19 @@ def test_join_refuses_non_request(seat, capsys):
     assert seat.calls == []
 
 
+def zone_steps(seat, monkeypatch, folder, ok):
+    """zit's zone integration step for app in folder, run with the integration environment, passing when ok."""
+    steps = [("integration", "fake test")]
+    monkeypatch.setattr(cl, "zone_tests", lambda team, tree, zone, cls, group: steps if (team, tree, zone, cls, group) == (seat.team, folder, "app", "post", "integration") else pytest.fail("wrong zone test arguments"))
+    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env, **kwargs: (ok, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
+
+
 @pytest.mark.parametrize("ok,expected", [(True, "PASS"), (False, "FAIL")])
 def test_zit_runs_zone_steps_and_removes_only_on_pass(seat, capsys, monkeypatch, ok, expected):
     folder = zone_folder(seat)
     request(seat, joined=True)
     request(seat, name="unjoined")
-    steps = [("integration", "fake test")]
-    monkeypatch.setattr(cl, "zone_tests", lambda team, tree, zone, cls, group: steps if (team, tree, zone, cls, group) == (seat.team, folder, "app", "post", "integration") else pytest.fail("wrong zone test arguments"))
-    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env, **kwargs: (ok, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
+    zone_steps(seat, monkeypatch, folder, ok)
     assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == (0 if ok else 3)
     output = "integration result\n" + ("removed request folder w (rwt-w)\n" if ok else "") + f"zit app: {expected}\n"
     assert capsys.readouterr() == (output, "")
@@ -231,9 +233,7 @@ def test_zit_pass_keeps_dirty_joined_request(seat, capsys, monkeypatch):
     folder = zone_folder(seat)
     rec = request(seat, joined=True)
     (Path(rec["tree"]) / "app" / "a.txt").write_text("changed\n")
-    steps = [("integration", "fake test")]
-    monkeypatch.setattr(cl, "zone_tests", lambda team, tree, zone, cls, group: steps if (team, tree, zone, cls, group) == (seat.team, folder, "app", "post", "integration") else pytest.fail("wrong zone test arguments"))
-    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env, **kwargs: (True, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
+    zone_steps(seat, monkeypatch, folder, True)
     assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == 0
     assert capsys.readouterr() == (f"integration result\nkept w: uncommitted changes in {rec['tree']}\nzit app: PASS\n", "")
     assert seat.team.wo("w") == rec

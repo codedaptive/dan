@@ -1,20 +1,14 @@
 #!/opt/homebrew/bin/python3 -u
-"""Check landing zone test planning and environment settings."""
-import importlib.machinery
-import importlib.util
-import subprocess
+"""Check landing zone test planning. The landing environment's default group is
+tests/unit/land-removal-units-unit.py's test_team_environment_flags."""
+import importlib
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_zone_plan", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_zone_plan")
 
 
 class TeamStub:
@@ -49,14 +43,6 @@ def test_skipped_owned_folder_is_not_a_landing_step():
                         {"A": ["A", "A/tests/live"]}, {"skip_tests": ["A/tests/*"], "test": "true"})
         steps = cl.zone_tests(team, str(REPO), "A", "land")
         assert [n for n, _ in steps] == ["tests A (A)"]
-
-
-def test_landing_environment_defaults_to_unit_group():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = TeamStub(root, [], {}, {}, {"TMPDIR": str(root)})
-        with patch.object(cl.subprocess, "run", side_effect=AssertionError("unexpected subprocess")):
-            assert cl.team_env(team).get("GROUP") == "unit"
 
 
 def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root():

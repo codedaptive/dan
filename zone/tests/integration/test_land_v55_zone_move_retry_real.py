@@ -1,25 +1,21 @@
 """A deferred real zone move survives divergence and can be retried."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = [
     pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="integration group only"),
     pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed"),
 ]
-loader = importlib.machinery.SourceFileLoader("cl_zone_retry_real", str(ROOT / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_zone_retry_real", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 jj = cl.codeteam_jj
 
 

@@ -4,20 +4,15 @@ claimed by the landing set (--fixes) and answered by a commit made after it: its
 finding's reviewer reviews (D365, Orc-Aimodel #4009: Kong's ncm-conditional#1 fixed in the port after the finding,
 #2's test carried in data's work order because tests/ is data's wall). Git and findings are faked; nothing touches a
 repo."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_set_fixes", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_set_fixes", run={"stdout": "", "stderr": "", "returncode": 0})
 
 PORT = {"wo": "port", "tip": "P" * 40, "fixes": ["f#1", "f#2"]}
 DATA = {"wo": "data", "tip": "D" * 40, "fixes": ["f#1", "f#2"]}

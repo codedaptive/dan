@@ -4,8 +4,7 @@ which roots a landing's changed files select, and the unit steps and evidence ke
 tree of folders and package files in a temp folder and runs codeteam-land's test_folders with zone-tool's real
 scope_dirs, so the group is integration (rule 11). Moved here from
 production's tests/unit/land-removal-units.py at merge 18."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import sys
 import tempfile
@@ -13,14 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-HOME = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_test_roots", str(HOME / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-loader.exec_module(cl)
+cl = setup.load_entry("cl_test_roots", run=None)
 
 # These fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)

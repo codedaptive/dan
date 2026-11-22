@@ -1,19 +1,14 @@
 #!/opt/homebrew/bin/python3 -u
 """wo-cut's warm clone copies only build folders lanes build into, never land/itest's own target/ (tessera #3905,
 2026-11-12: each new tree got a 30 GB target/ no lane used)."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_warm", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_warm")
 
 
 def test_target_is_not_cloned_and_cargo_target_is():

@@ -2,8 +2,7 @@
 """Promotion stamp names are stable, unique, and do not expose commit IDs."""
 import datetime
 import hashlib
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import re
 import sys
@@ -13,10 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("stamp_test_setup", str(ROOT / "tests/unit/land-v54.py"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-setup = importlib.util.module_from_spec(spec)
-loader.exec_module(setup)
+setup = importlib.import_module("land-v55-setup").load_entry("stamp_test_setup", ROOT / "tests/unit/land-v54.py", run=None)
 cl = setup.cl
 H1 = "abcdef0123456789abcdef0123456789abcdef01"
 H2 = "1234567890abcdef1234567890abcdef12345678"
@@ -53,28 +49,26 @@ def test_unknown_lookup_does_not_create_map():
         assert not (team.dir / "docs-stamp-names.json").exists()
 
 
-def test_retired_record_reserves_number():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup.team_at(Path(tmp))
-        (team.dir / "wo" / "docs-stamp-2026-11-20-1.retired.json").write_text("{}")
-        with patch.object(cl, "dt", date_on("2026-11-20")):
-            assert cl.stamp_name(team, H1, new=True) == "docs-stamp-2026-11-20-2"
-
-
-def test_existing_map_value_reserves_number():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup.team_at(Path(tmp))
-        (team.dir / "docs-stamp-names.json").write_text(json.dumps({H2: "docs-stamp-2026-11-20-1"}))
-        with patch.object(cl, "dt", date_on("2026-11-20")):
-            assert cl.stamp_name(team, H1, new=True) == "docs-stamp-2026-11-20-2"
-
-
-def test_record_number_matching_is_exact():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup.team_at(Path(tmp))
-        (team.dir / "wo" / "docs-stamp-2026-11-20-10.json").write_text("{}")
-        with patch.object(cl, "dt", date_on("2026-11-20")):
-            assert cl.stamp_name(team, H1, new=True) == "docs-stamp-2026-11-20-1"
+def test_taken_numbers_are_reserved_and_matched_exactly():
+    cases = [
+        ("retired_record", {"docs-stamp-2026-11-20-1.retired.json": "{}"}, None, "docs-stamp-2026-11-20-2"),
+        ("existing_map_value", {}, {H2: "docs-stamp-2026-11-20-1"}, "docs-stamp-2026-11-20-2"),
+        ("record_number_exact", {"docs-stamp-2026-11-20-10.json": "{}"}, None, "docs-stamp-2026-11-20-1"),
+    ]
+    failed = []
+    for row_id, records, names, expected in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            team = setup.team_at(Path(tmp))
+            for name, text in records.items():
+                (team.dir / "wo" / name).write_text(text)
+            if names is not None:
+                (team.dir / "docs-stamp-names.json").write_text(json.dumps(names))
+            with patch.object(cl, "dt", date_on("2026-11-20")):
+                actual = cl.stamp_name(team, H1, new=True)
+        print(f"{'PASS' if actual == expected else 'FAIL'} {row_id}: {actual}")
+        if actual != expected:
+            failed.append(row_id)
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_legacy_landed_name_is_reused_in_both_modes():

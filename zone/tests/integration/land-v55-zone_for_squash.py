@@ -1,19 +1,14 @@
 """Contracts for looking up the zone that owns an out squash, over real zone folders in a scratch team."""
-import importlib.machinery
-import importlib.util
-from pathlib import Path
-import subprocess
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, call
 
+import importlib
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_zone_for_squash_integration", str(ROOT / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+
+cl = setup.load_entry("cl_zone_for_squash_integration")
 
 
 @pytest.fixture

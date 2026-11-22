@@ -5,22 +5,16 @@
 changing the manifest that feeds it, fails Stage 2 (Orc-Tessera #4210, 2026-11-13, D431). This file holds the unit
 test (ZUT, rule 11) of lock_inputs, which keeps only what a lock records; the tests that run Stage 2 and the merge in
 real git repositories are in tests/integration/land-build-restore.py (Orc-Codeteam-jj #4332, D479)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
-import subprocess
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+
+setup = importlib.import_module("land-v55-setup")
 
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_build_restore", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_build_restore")
 
 
 def test_lock_inputs_keep_only_what_the_lock_records():

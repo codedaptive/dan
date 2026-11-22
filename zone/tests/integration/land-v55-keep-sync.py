@@ -40,23 +40,28 @@ def push_release(case, new, force=False):
     git(case, "push", "-q", "origin", refspec)
 
 
-@pytest.fixture
-def case(tmp_path):
+def scratch(tmp_path, base):
+    """A repo on base with a release branch pushed to a bare origin, its manifest's base, and the guard installed."""
     repo = tmp_path / "repo"
     repo.mkdir()
     env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                CODETEAM_QUEUE_DIR=str(tmp_path / "queue"))
     env.pop("CODETEAM_LAND_TOOL", None)
     case = SimpleNamespace(root=tmp_path, repo=repo, env=env, manifest=tmp_path / "scratch.toml")
-    git(case, "init", "-q", "-b", "main")
+    git(case, "init", "-q", "-b", base)
     git(case, "commit", "-q", "--allow-empty", "-m", "initial")
     git(case, "branch", "release")
     git(case, "init", "-q", "--bare", str(tmp_path / "origin.git"))
     git(case, "remote", "add", "origin", str(tmp_path / "origin.git"))
     git(case, "push", "-q", "origin", "release:release")
-    manifest(case, "main")
+    manifest(case, base)
     land(case, "install-hook", check=True)
     return case
+
+
+@pytest.fixture
+def case(tmp_path):
+    return scratch(tmp_path, "main")
 
 
 def test_fast_forward_moves_kept_branch_to_origin(case):
@@ -95,21 +100,8 @@ def test_stale_guard_is_regenerated_before_fast_forward(case):
 
 
 def test_symbolic_kept_branch_refused_without_changing_base_or_positions(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(tmp_path / "queue"))
-    env.pop("CODETEAM_LAND_TOOL", None)
-    case = SimpleNamespace(root=tmp_path, repo=repo, env=env, manifest=tmp_path / "scratch.toml")
-    git(case, "init", "-q", "-b", "develop")
-    git(case, "commit", "-q", "--allow-empty", "-m", "initial")
+    case = scratch(tmp_path, "develop")
     old = git(case, "rev-parse", "refs/heads/develop").stdout.strip()
-    git(case, "branch", "release")
-    git(case, "init", "-q", "--bare", str(tmp_path / "origin.git"))
-    git(case, "remote", "add", "origin", str(tmp_path / "origin.git"))
-    git(case, "push", "-q", "origin", "release:release")
-    manifest(case, "develop")
-    land(case, "install-hook", check=True)
     git(case, "branch", "-D", "release")
     git(case, "symbolic-ref", "refs/heads/release", "refs/heads/develop")
     push_release(case, commit(case, old))

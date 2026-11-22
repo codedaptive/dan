@@ -1,18 +1,20 @@
 """The opt-in v5.5 landing and publication contract."""
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+
+setup = importlib.import_module("land-v55-setup")
 
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-landing-seed-", dir=ROOT)
@@ -21,20 +23,10 @@ SEED_REPO = Path(SEED.name) / "repo"
 (SEED_REPO / ".jj").mkdir(parents=True)
 
 
-def environment(home: Path) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), SSH_AUTH_SOCK="/tmp/test-agent.sock", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
+environment = partial(setup.environment, SSH_AUTH_SOCK="/tmp/test-agent.sock")
 
 
-loader = importlib.machinery.SourceFileLoader("cl_v55_landing", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
-with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_landing", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
 import codeteam_jj as jj
 
 
@@ -178,14 +170,16 @@ def test_missing_zone_squash_refuses(landing, capsys):
     assert capsys.readouterr() == ("", "land-change X: no zone's squash record holds fullchange\n")
 
 
-def test_clean_landing_records_position_and_changed_files(landing, monkeypatch, capsys):
+@pytest.mark.parametrize("union, union_line", [((), ""), (("DECISIONS.md", "x.md"), "union-resolved: DECISIONS.md, x.md\n")],
+                         ids=["clean", "union-resolved-listed"])
+def test_clean_landing_records_position_and_changed_files(landing, monkeypatch, capsys, union, union_line):
     approve(landing)
     squash(landing)
-    land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
+    land = Mock(return_value=jj.Landing(True, "mergecommit", (), union))
     monkeypatch.setattr(jj, "land", land)
     assert invoke(landing, "land-change", "X") == 0
     folder = landing.team.root / "jj-integration"
-    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n", "")
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\n{union_line}no CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n", "")
     assert refs(landing) == {"refs/heads/main": "baseold", "refs/heads/integration": "mergecommit"}
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert {k: record[k] for k in ("change_id", "commit", "zone", "position", "base", "changed")} == {"change_id": "fullchange", "commit": "currentcommit", "zone": "app", "position": "mergecommit", "base": "baseold", "changed": ["web/view.py", "app/a.py"]}
@@ -336,16 +330,6 @@ def test_missing_integration_folder_is_made_full_at_integration(landing, monkeyp
     cfg = landing.team.dir / "jj-config.toml"
     assert cl.integration_folder(landing.team, cfg) == folder
     add.assert_called_once_with(landing.team.repo, folder, "jj-integration", "integration", ["."], config=cfg)
-
-
-def test_union_resolved_paths_are_listed(landing, monkeypatch, capsys):
-    approve(landing)
-    squash(landing)
-    monkeypatch.setattr(jj, "land", Mock(return_value=jj.Landing(True, "mergecommit", (), ("DECISIONS.md", "x.md"))))
-    assert invoke(landing, "land-change", "X") == 0
-    folder = landing.team.root / "jj-integration"
-    assert capsys.readouterr() == ("landed fullchange on integration at mergecommit\nunion-resolved: DECISIONS.md, x.md\n"
-                                   f"no CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n", "")
 
 
 def test_pending_squash_move_prints_status_only(landing, monkeypatch, capsys):

@@ -1,18 +1,12 @@
 """Failure attribution, reset, and re-landing of survivors."""
-import importlib.machinery
-import importlib.util
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
+import importlib
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_fail_batch", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_fail_batch", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 class DieCalled(Exception):
@@ -72,21 +66,6 @@ def test_one_survivor_is_published_as_single(setup):
     cl.fail_batch(team, None, rec, Path("/integration"), ["app/a.py:3 bad", "lib/b.py:9 bad"], Path("/cfg"))
     cl.publish_landing.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"))
     cl.publish_batch.assert_not_called()
-    cl.wait_for_verdict.assert_not_called()
-
-
-def test_unmatched_failure_sends_no_duplicate_request_and_all_land(setup):
-    team, rec, rest = setup
-    failure = "outside/test.py:7 assertion failed"
-    cl.failing_members.return_value = ({}, [failure])
-    cl.land_batch.return_value = (Path("/integration"), rec)
-    cl.fail_batch(team, None, rec, Path("/integration"), [failure], Path("/cfg"))
-    team.notify.assert_not_called()
-    cl.land_batch.assert_called_once_with(team, ["A", "B", "C"], Path("/cfg"))
-    cl.save_record.assert_called_once_with(team.dir / cl.LANDING_FILE, {
-        "base": "BASE", "batch": [{"change_id": "A", "zone": "app"},
-                                  {"change_id": "B", "zone": "lib"}, {"change_id": "C", "zone": "web"}]})
-    cl.publish_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
 
 

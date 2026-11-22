@@ -1,22 +1,19 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 6's reservation decisions with a fake store and a fixed UTC clock (D510, Orc-Aimodel #4461)."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
-import subprocess
 import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))
-loader = importlib.machinery.SourceFileLoader("cl_host_reserve", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_host_reserve")
 
 REMOTE = {"host": "alphaLLM", "path": "~/devlop/landing/x", "suite": "make test"}
 LOCAL = {"host": "local", "local": True, "path": "/tmp/v", "suite": "make test"}
