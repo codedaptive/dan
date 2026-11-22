@@ -88,8 +88,9 @@ path = "."
 # Cargo.toml: one-off, so store's squash carries the mootx01-ee Kit pin with its Like -> LikePattern lines; Orc-Tessera
 # approves the root files (Bob, 2026-11-22, Q-v55-cross-zone-change (b), #8727). crates/search: one-off too, so the same
 # squash carries tools' crates/search fix; Orc-Tessera approves it (Bob, 2026-11-22, Q-kit-pin-search (2), #9366).
-# Remove both once that squash is published.
-owns = ["Cargo.toml", "crates/search", "crates/store","crates/shared", "crates/fts-tokens", "crates/name-segments", "crates/tessera/tests/validation/store", "crates/tessera/tests/validation/store_perf.rs"]
+# crates/builder: one-off too, a crate the pin breaks at make check (Bob, 2026-11-22, Q-kit-pin-builder (b), standing
+# go for any such crate, Orc-Tessera approving each; #9526). Remove all of them once that squash is published.
+owns = ["Cargo.toml", "crates/search", "crates/builder", "crates/store","crates/shared", "crates/fts-tokens", "crates/name-segments", "crates/tessera/tests/validation/store", "crates/tessera/tests/validation/store_perf.rs"]
 job = "Store: the SQLite database: the same schema as CodeGraph, queries, migrations, full-text search; built on PersistenceKit. Ports src/db."
 
 [[lanes]]
@@ -101,7 +102,10 @@ job = "Resolve: linking calls, imports and inheritance to their definitions, for
 [[lanes]]
 name = "sync"
 path = "."
-owns = ["crates/repo-state", "crates/watcher", "crates/index", "crates/watch-sync", "crates/builder", "crates/builder-process", "crates/tessera/tests/sync", "crates/vcs", "crates/tessera/tests/validation/sync"]
+# crates/builder: lent to store for the Kit pin one-off (Bob, Q-kit-pin-builder (b), #9526); the owner check
+# (scripts/owner_problems.py) allows one owner per file, so it is out of this list until the pin is published,
+# then comes back here.
+owns = ["crates/repo-state", "crates/watcher", "crates/index", "crates/watch-sync", "crates/builder-process", "crates/tessera/tests/sync", "crates/vcs", "crates/tessera/tests/validation/sync"]
 job = "Sync: keeping indexes current: the watcher, incremental sync, the builder queue (QueueKit), the worktree lifecycle (copying, registering, cleanup, pins, locks). Ports src/sync plus our host additions."
 
 [[lanes]]
@@ -113,7 +117,10 @@ job = "Server: one MCP server per computer (rebuilt from AriaMcpKit to the chart
 [[lanes]]
 name = "tools"
 path = "."
-owns = ["crates/search", "crates/graph", "crates/tool-support", "crates/tool-explore", "crates/tool-grep", "crates/tool-node", "crates/tool-nav", "crates/tool-status", "crates/tool-blast", "crates/tool-orphans", "crates/tool-suspects", "crates/tessera/tests/tools", "crates/tessera/tests/validation/tools"]
+# crates/search: lent to store for the Kit pin one-off (Bob, Q-kit-pin-search (2), #9366); the owner check
+# (scripts/owner_problems.py) allows one owner per file, so it is out of this list until the pin is published,
+# then comes back here.
+owns = ["crates/graph", "crates/tool-support", "crates/tool-explore", "crates/tool-grep", "crates/tool-node", "crates/tool-nav", "crates/tool-status", "crates/tool-blast", "crates/tool-orphans", "crates/tool-suspects", "crates/tessera/tests/tools", "crates/tessera/tests/validation/tools"]
 job = "Tools: every tool's logic and output text: explore, node, search, callers, callees, impact, files, status, grep, blast, orphans, suspects, --fresh. Search uses CorpusKit. Ports src/graph, src/search, src/context and our query additions."
 
 [[lanes]]
