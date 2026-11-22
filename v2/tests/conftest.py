@@ -266,6 +266,7 @@ SCREEN_SUBAGENT_VIEW = (
     + ("\x1b[0m\x1b[1m  ⏺ request-lead       Lead reviewer-replay request\x1b[0m" + " " * 147 + "\x1b[0m\x1b[1mwaiting\x1b[0m\r\n")
     + ("\x1b[0m\x1b[38;2;153;153;153m  └ ◯ change-reviewer\x1b[0m  \x1b[0m\x1b[38;2;153;153;153mRe-review reviewer-replay round 2\x1b[0m" + " " * 126 + "\x1b[0m\x1b[38;2;153;153;153m6m 54s · ↓ 85.2k tokens\x1b[0m")
 )
+SCREEN_DRAFTED_SUBAGENT_VIEW = SCREEN_SUBAGENT_VIEW.replace("\x1b[2mMessage @request-lead…", "please wait")
 SCREEN_MAIN_VIEW = (
     ("\x1b[0m\x1b[38;2;136;136;136m──────────────────────────────────────── Coord-model-cost-analysis ─\x1b[0m\r\n")
     + ("❯\xa0\r\n")
@@ -284,11 +285,13 @@ class AgentListPane:
     Claude Code's agent list: the layout is captured in the fixtures, what each key does is not checked live. "down" from
     the input box moves the keyboard into the list on the shown row; "up" and "down" in the list move the `❯ `
     marker a row; "enter" on `main` shows main's view (SCREEN_MAIN_VIEW) with the keyboard left in the list on
-    `main`; "esc" gives the keyboard back to the box. `main` is the list's top row."""
+    `main`; "esc" gives the keyboard back to the box. `main` is the list's top row.
+    SCREEN_DRAFTED_SUBAGENT_VIEW has the same list with unsent text in the input box."""
 
     ROWS = {SCREEN_SUBAGENT_VIEW: ("  ◯ main", "  ⏺ request-lead", "  └ ◯ change-reviewer"),
+            SCREEN_DRAFTED_SUBAGENT_VIEW: ("  ◯ main", "  ⏺ request-lead", "  └ ◯ change-reviewer"),
             SCREEN_MAIN_VIEW: ("  ⏺ main",)}
-    SHOWN = {SCREEN_SUBAGENT_VIEW: 1, SCREEN_MAIN_VIEW: 0}
+    SHOWN = {SCREEN_SUBAGENT_VIEW: 1, SCREEN_DRAFTED_SUBAGENT_VIEW: 1, SCREEN_MAIN_VIEW: 0}
 
     def __init__(self):
         self.base, self.focus = SCREEN_SUBAGENT_VIEW, None      # focus: the selected row's index, None in the box
