@@ -1263,6 +1263,23 @@ def classes(el):
     return (el["attrs"].get("class") or "").split()
 
 
+def has_token(text, fact):
+    """Match a fact as a whole token, not as part of a larger count or word."""
+    return re.search(rf"(?<![0-9A-Za-z]){re.escape(fact)}(?![0-9A-Za-z])", text) is not None
+
+
+def split_parts(markup):
+    elements = Elements(markup).found
+    splits = [el for el in elements if "split" in classes(el)]
+    assert len(splits) == 1
+    split = splits[0]
+    parts = {name: [el for el in elements if name in classes(el)
+                    and split["start"] < el["start"] < split["start"] + len(split["markup"])]
+             for name in ("split-l", "split-r")}
+    assert all(len(part) == 1 for part in parts.values())
+    return split, parts["split-l"][0], parts["split-r"][0]
+
+
 def rows_of(markup):
     return sorted((el for el in Elements(markup).found if "row" in classes(el)), key=lambda el: el["start"])
 

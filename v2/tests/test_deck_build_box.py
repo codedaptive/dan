@@ -171,8 +171,8 @@ def test_build_rows_multiple_queues(motion):
     for label_index in (alpha, beta):
         assert has(colour_of(rows[label_index], texts[label_index]), "teal")
         assert has(colour_of(rows[label_index], texts[label_index]), "bold")
-    assert alpha < next(i for i, text in enumerate(texts) if "alpha-run" in text)
-    assert next(i for i, text in enumerate(texts) if "alpha-wait" in text) < beta
+    assert alpha < next(i for i, text in enumerate(texts) if "alpha-run" in text) < beta
+    assert alpha < next(i for i, text in enumerate(texts) if "alpha-wait" in text) < beta
     assert beta < next(i for i, text in enumerate(texts) if "beta-run" in text)
     assert beta < next(i for i, text in enumerate(texts) if "beta-wait" in text)
 

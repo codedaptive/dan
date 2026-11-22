@@ -110,11 +110,18 @@ def read_queue_rows():
              get=lambda got: (full(got)["held"], queue_class(got, "post")["held"]),
              want=({"warm": 2, "load": 1, "swap": 1}, {"warm": 0, "load": 0, "swap": 0})),
         dict(name="the runner state comes from the runner file, and no budget in use or guard of its own",
-             files={"old": old_job}, runner={"budget": 8, "used": 4.0},
-             get=lambda got: (set(got), (got["runner"]["state"], got["runner"]["budget"], got["runner"]["used"])),
+             files={}, runner={"budget": 8, "used": 4.0},
+             get=lambda got: (set(got), (got["runner"]["state"], got["runner"]["budget"], got["runner"]["used"]))
+             if got is not None else None,
              want=({"unknown", "runner", "classes"}, ("live", 8, 4.0))),
         dict(name="with no runner file the runner is none and queue.toml gives no budget for it", files={"old": old_job},
              get=lambda got: got["runner"], want={**{k: None for k in RUNNER_KEYS}, "state": "none"}),
+        dict(name="an empty queue with a live runner is present", files={}, runner={},
+             get=lambda got: (got["runner"]["state"], [(c["class"], c["running"], c["queued"])
+                                                       for c in got["classes"]]) if got is not None else None,
+             want=("live", [("full", [], []), ("post", [], []), ("pre", [], []), ("dev", [], [])])),
+        dict(name="an empty queue with a stale runner is absent", files={}, runner={"beat": NOW - 120},
+             get=lambda got: got, want=None),
         dict(name="an existing empty queue is absent", files={}, get=lambda got: got, want=None),
         dict(name="a missing queue is absent", files={}, missing=True, get=lambda got: got, want=None),
     ]

@@ -143,7 +143,8 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
 ### builds
 
 - `queues`: a list, in queue folder order, of `{"label", "unknown", "runner", "classes"}`, one per folder that holds
-  a readable job of any state; a folder that is missing, cannot be listed or holds no job is left out. `label` is
+  a readable job of any state or has a `"live"` runner; a folder that is missing or cannot be listed, or is empty
+  (no readable job) with no live runner, is left out. `label` is
   the name of the checkout the folder sits in (`<checkout>/run/queue`); `unknown` counts `*.json` files that are not
   jobs. `runner` is `{state, pid, beat_age_s, budget, used, load, load_max,
   swap, swap_max, load_hold, swap_hold}` plus `teams` (per team `{running, waiting}`) when a live runner's file has a

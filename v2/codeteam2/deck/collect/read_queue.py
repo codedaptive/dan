@@ -72,17 +72,20 @@ def _queue_class(cls, jobs, config, alive_pids, now):
 
 def read_queue(queue_dir, config_path, alive_pids, now):
     """One build queue for the snapshot: the count of *.json files that are not jobs, the runner's state
-    (read_runner, from queue-runner.json beside the queue folder) and its classes, each with its guaranteed and ceiling counts, its
-    running and queued jobs, how many queued jobs are held for each reason, wait statistics and broken count. None
-    when queue_dir is missing, cannot be listed or holds no readable job of any state, so the deck shows no row for
-    it. A running job whose pid is not in alive_pids is flagged (pid_alive), never acted on. Queued jobs are in the
-    order of the position the runner wrote into each file. Only reads."""
+    (read_runner, from queue-runner.json beside the queue folder) and its classes, each with its guaranteed and
+    ceiling counts, its running and queued jobs, how many queued jobs are held for each reason, wait statistics and
+    broken count. None when queue_dir is missing or cannot be listed, or holds no readable job of any state and its
+    runner is not live, so the deck shows no row for it; an empty folder with a live runner still gives its row, so
+    the runner's budget and guards stay in view. A running job whose pid is not in alive_pids is flagged
+    (pid_alive), never acted on. Queued jobs are in the order of the position the runner wrote into each file. Only
+    reads."""
     try:
         jobs, unknown = _queue_jobs(queue_dir)
     except OSError:
         return None
-    if not jobs:
+    runner = read_runner(Path(queue_dir).parent / "queue-runner.json", alive_pids, now)
+    if not jobs and runner["state"] != "live":
         return None
     config = read_queue_config(config_path)
-    return {"unknown": unknown, "runner": read_runner(Path(queue_dir).parent / "queue-runner.json", alive_pids, now),
+    return {"unknown": unknown, "runner": runner,
             "classes": [_queue_class(cls, jobs, config, alive_pids, now) for cls in QUEUE_CLASSES]}

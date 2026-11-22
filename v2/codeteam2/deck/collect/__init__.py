@@ -60,8 +60,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     os.pathsep, else run/queue under CT_HOME and then under each manifest's repo: queue_dirs); queue_conf configures
     the first folder (else $CODETEAM_QUEUE_CONF), and every other folder reads queue.toml in its own parent. Each
     runner's state is read from queue-runner.json in its folder's parent. builds["queues"] holds, in folder order,
-    each folder that holds a job, labelled with its checkout's name; a missing or empty folder is left out. tasks_dir
-    is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list. state_dir holds
+    each folder that holds a job or has a live runner, labelled with its checkout's name; a folder that is missing,
+    or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list. state_dir holds
     the tools' savings.jsonl folders (else ~/.local/state); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
     "savings" (no key when none of their lines fall in those days)."""
     started = time.monotonic()

@@ -42,6 +42,9 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
         kwargs["queue_dir"] = [alpha, missing, empty, beta]
     elif source.startswith("environment"):
         monkeypatch.setenv("CODETEAM_QUEUE_DIR", os.pathsep.join(map(str, (alpha, missing, empty, beta))))
+    if source == "discovery":
+        monkeypatch.setattr("codeteam2.deck.collect.CT_HOME", tmp_path / "home")
+        put_job(tmp_path / "home" / "run" / "queue", "home-ticket", job("home-ticket", submitted=NOW - 45))
     if source == "list-conf":
         kwargs["queue_conf"] = override
     elif source == "environment-conf":
@@ -60,8 +63,9 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
         assert [queue_class(q, "full")["ceiling"] for q in queues] == (
             [9, 3] if source.endswith("-conf") else [2, 3])
     else:
-        beta_queue = next(q for q in queues if q["label"] == "beta")
-        assert tickets(queue_class(beta_queue, "full")["queued"]) == ["beta-ticket"]
+        assert [q["label"] for q in queues] == ["home", "beta"]
+        assert [tickets(queue_class(q, "full")["queued"]) for q in queues] == [
+            ["home-ticket"], ["beta-ticket"]]
 
 
 class QueueCollectTests(QueueReadCase):

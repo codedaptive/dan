@@ -1,18 +1,10 @@
 """The web deck's agent rows and wide panels, rendered through Node: one tags cell per agent row (D477), the
 focus and BUILDS splits (D487). Layout itself (scrolling columns, track widths) is not tested here: a check of the
 stylesheet's declarations is not a test (zone-tests; D498), and D477's and D487's browser runs are in v2/RESULTS.md."""
-import re
-
 import pytest
 
 from conftest import integration_only
-from deck_support import BASE_UI, Elements, call_js, classes, needs_node, snapshot, two_queue_builds
-
-
-def has_token(text, fact):
-    """fact in text as a whole token: no letter or digit right before or after it, so "1 running" does not pass on
-    "11 running" (D532; Orc-Codeteam-jj #4564)."""
-    return re.search(rf"(?<![0-9A-Za-z]){re.escape(fact)}(?![0-9A-Za-z])", text) is not None
+from deck_support import BASE_UI, Elements, call_js, classes, has_token, needs_node, snapshot, split_parts
 
 
 def render_agents(sessions, scope="session", cursor=0, teams=None):
@@ -203,44 +195,6 @@ BUILDS_SNAPSHOT = {
 }
 
 
-def split_parts(markup):
-    elements = Elements(markup).found
-    splits = [el for el in elements if "split" in classes(el)]
-    assert len(splits) == 1
-    split = splits[0]
-    parts = {name: [el for el in elements if name in classes(el)
-                    and split["start"] < el["start"] < split["start"] + len(split["markup"])]
-             for name in ("split-l", "split-r")}
-    assert all(len(part) == 1 for part in parts.values())
-    return split, parts["split-l"][0], parts["split-r"][0]
-
-
-@integration_only
-@needs_node
-@pytest.mark.parametrize("width", [600, 820], ids=["narrow", "wide"])
-def test_builds_multiple_queues(width):
-    markup = call_js("builds.js", "builds", two_queue_builds(), False, width)
-    assert markup, "two nonempty queues must show a builds panel"
-    elements = Elements(markup).found
-    panel_text = next(el["text"] for el in elements if el["attrs"].get("data-panel") == "builds")
-    assert has_token(panel_text, "2 running") and has_token(panel_text, "2 queued")
-    assert "4 jobs" in panel_text and "queue ?" not in panel_text
-    if width >= 820:
-        _, left, right = split_parts(markup)
-        columns = [(left["markup"], ("alpha-run", "beta-run")),
-                   (right["markup"], ("alpha-wait", "beta-wait"))]
-    else:
-        columns = [(markup, ("alpha-run", "alpha-wait", "beta-run", "beta-wait"))]
-    for column, jobs in columns:
-        rows = sorted((el for el in Elements(column).found if "row" in classes(el)), key=lambda el: el["start"])
-        texts = [row["text"] for row in rows]
-        alpha, beta = texts.index("codeteam"), texts.index("codeteam-jj")
-        assert alpha < beta
-        for name in jobs:
-            at = next(i for i, text in enumerate(texts) if name in text)
-            assert (alpha < at < beta) if name.startswith("alpha") else (beta < at)
-
-
 @integration_only
 @needs_node
 @pytest.mark.parametrize("width", [820, 1000])
@@ -259,7 +213,7 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
     assert any("waits 24h" in text for text in left_rows)
     assert any("warm held" in text for text in left_rows)
     assert not any(text.startswith("●") or "budget" in text or "waits 24h" in text for text in right_rows)
-    # Left: strip, counts, budget, chips, two running, waits, warm. Right: four queued.
+    # Left: strip, counts, the label, budget, chips, two running, waits, warm (9 rows). Right: the label, then four queued.
     assert split["attrs"].get("data-rows") == "9"
 
 
