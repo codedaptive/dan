@@ -5,10 +5,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def partner_folders_home(team: Team, zone: str, zone_set: dict | None, cfg: Path) -> None:
     """Before a landing set member's squash (SPEC v5.5 §17 step 4), put each partner zone's folder that a G4 run left
-    on its merge back on its own zone (zone/<partner>), as that run's restore would have (§9 step 3): a zit killed
+    on its merge back on its own zone (zone/<partner>), as that run's restore would have (§17 step 4): a zit killed
     before its restore leaves the folder's working copy on the merge, which sits on this zone's work, so the squash
-    would wait on it for good. A partner whose ZIT lock is held (its zit, join or squash is running) is left alone:
-    the lock is tried, never waited on, as this squash already holds its own zone's. A working copy with changes, or
+    would wait on it for good. A partner whose ZIT lock is held (its zit, join or squash is running) is left alone
+    (§9 step 3: a ZWT running ZITs is moved when they finish): the lock is tried, never waited on, as this squash
+    already holds its own zone's. A working copy with changes, or
     one already on zone/<partner> alone, is left too; the squash then names any folder still open on its work.
     Request folders are never touched. A zone in no set (zone_set None) returns before any jj call."""
     if not zone_set:

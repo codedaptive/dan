@@ -34,7 +34,8 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
     zone's and each partner's newest commit, and run the ZITs there. Afterwards, pass or fail, the folder goes back on
     the zone alone and loses the paths this widen added (paths the zone's own folder already had stay), so the next
     request's join and the zone's squash see the zone folder as before. On a pass the commits the run used and the
-    zone's origin go in the set's "g4" record (_record_g4), which squash checks the partners and the origin against."""
+    zone's origin go in the set's "g4" record (_record_g4), which squash checks the partners'
+    content and the origin against."""
     partners = zone_set["partners"]
     added = host.codeteam_jj.widen_folder(
         folder, [path for partner in partners for path in host.zone_folder_paths(team, partner)], config=cfg)
