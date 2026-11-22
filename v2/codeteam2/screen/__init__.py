@@ -12,8 +12,8 @@ agent view): its agent list is drawn below the input box, one row per agent, the
 and the others ◯ (`main` is the session itself), and the empty box's faint placeholder reads
 `Message @<agent>…`. Anything typed then goes to that agent, not to the session (Coord-model-benchmarks,
 2026-10-29: three deliveries typed into its request lead's view started no turn of its own). So on delivery
-codeteam walks the pane back to `main` through the agent list, one key a tick (view_key), and types the mail
-once main's conversation shows.
+codeteam walks the pane back to `main` through the agent list, one key a tick (view_key) while its input box
+holds no unsent text, and types the mail once main's conversation shows.
 
 bin/codeteam-continue and bin/codeteam-type-all read plain, draft, agent_view and PROMPT off this package.
 """
