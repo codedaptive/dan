@@ -10,18 +10,19 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested,fake_clock,beat_at", [
-    pytest.param(False, False, False, 3, 4, False, True, None, id="hung-at-submit"),
-    pytest.param(True, False, False, 4, 4, False, True, None, id="stale-after-submit"),
-    pytest.param(False, False, False, 4, 4, False, True, 2, id="runner-beats-after-start"),
-    pytest.param(False, False, True, 0, 0, False, True, None, id="zero-wait-unlimited"),
-    pytest.param(False, False, True, 3, 0, False, False, None, id="busy-ends"),
-    pytest.param(False, True, False, 3, 0, False, False, None, id="dead-pid"),
-    pytest.param(False, False, False, None, 0, False, False, None, id="no-wait"),
-    pytest.param(False, False, False, 3, 0, True, False, None, id="nested"),
+@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested,fake_clock,beat_at,start_wait", [
+    pytest.param(False, False, False, 3, 4, False, True, None, None, id="hung-at-submit"),
+    pytest.param(True, False, False, 4, 4, False, True, None, None, id="stale-after-submit"),
+    pytest.param(False, False, False, 4, 4, False, True, 2, None, id="runner-beats-after-start"),
+    pytest.param(False, False, False, 4, 4, False, True, None, "5", id="start-wait-capped"),
+    pytest.param(False, False, True, 0, 0, False, True, None, None, id="zero-wait-unlimited"),
+    pytest.param(False, False, True, 3, 0, False, False, None, None, id="busy-ends"),
+    pytest.param(False, True, False, 3, 0, False, False, None, None, id="dead-pid"),
+    pytest.param(False, False, False, None, 0, False, False, None, None, id="no-wait"),
+    pytest.param(False, False, False, 3, 0, True, False, None, None, id="nested"),
 ])
 def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli, fresh, dead, ends, wait, exit_code,
-                                        nested, fake_clock, beat_at):
+                                        nested, fake_clock, beat_at, start_wait):
     repo, env, _, git = cli_repo
     queue = Path(env["CODETEAM_QUEUE_DIR"])
     queue.mkdir()
@@ -29,6 +30,7 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
                CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", PYTHONUNBUFFERED="1", ZONE_CHECK="0")
     if beat_at is not None:
         env.update(CODETEAM_BUILDQ_START_WAIT="5", CODETEAM_BUILDQ_STALE="100")
+    env["CODETEAM_BUILDQ_START_WAIT"] = start_wait or env["CODETEAM_BUILDQ_START_WAIT"]
     pid = None
     if dead:
         child = subprocess.Popen(["/usr/bin/true"])
