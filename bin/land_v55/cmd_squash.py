@@ -10,9 +10,11 @@ def cmd_squash(team, a):
     the wait line (stderr) names them; run squash again once they have joined and zit has passed. Exit 1 when the
     squash out is divergent, or not on base yet with no request folder open on it (exit 3, the wait line, when one
     is); nothing moves on these (rework's refusals; the message says what to do). Exit 3, with nothing made, for a
-    landing set member whose partner zones are not at the commits its last G4 pass ran with, whose own zone has moved
-    onto a new origin since that pass, or that has no G4 pass (with its origin) on record (_require_g4, SPEC v5.5 §17
-    step 4); a relabel or rework on the same origin needs no new pass.
+    landing set member a partner of which holds other content than the commit its last G4 pass ran with, whose own
+    zone has moved onto a new origin since that pass, or that has no G4 pass (with its origin) on record (_require_g4,
+    SPEC v5.5 §17 step 4); a squash, rework or relabel on the same origin, the member's or a partner's, needs no new
+    pass. A set member first puts back on their own zones the partner folders a G4 run left on its merge
+    (partner_folders_home), so they do not hold the squash.
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
     them."""
@@ -29,7 +31,9 @@ def cmd_squash(team, a):
     # It is caught inside jj_failures, which would turn it into exit 1, and reported once the lock is released.
     folders = None
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
-        _require_g4(team, a.zone, folder, cfg)
+        zone_set = host.zone_set(team, a.zone)
+        _require_g4(team, a.zone, zone_set, folder, cfg)
+        host.partner_folders_home(team, a.zone, zone_set, cfg)
         try:
             if host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
                 # A message becomes the squash's description; with nothing to fold, rework then relabels instead
@@ -53,26 +57,36 @@ def cmd_squash(team, a):
         host.sys.exit(host.CONFLICT)
 
 
-def _require_g4(team: Team, zone: str, folder: Path, cfg: Path) -> None:
-    """For a landing set member, die (exit 3) unless each partner zone's newest commit is the one the zone's last G4
-    pass ran with, and the zone's origin (the newest base commit in zone/<zone>'s ancestry) is the one that pass
-    recorded: the members land together, so the squash must hold work that passed its ZITs beside the partners' work
-    as it now stands, on the origin it now stands on. The origin, not the zone's own commit, tells a move (SPEC v5.5
-    §6 step 5): a squash or rework replaces the zone's commits but keeps their origin, while a rebase onto a new base
-    commit changes it. A pass recorded without an origin waits the same way. A zone in no set passes."""
-    zone_set = host.zone_set(team, zone)
+def _require_g4(team: Team, zone: str, zone_set: dict | None, folder: Path, cfg: Path) -> None:
+    """For a landing set member, die (exit 3) unless each partner zone holds the content the zone's last G4 pass ran
+    with, and the zone's origin (the newest base commit in zone/<zone>'s ancestry) is the one that pass recorded: the
+    members land together, so the squash must hold work that passed its ZITs beside the partners' work as it now
+    stands, on the origin it now stands on. A partner whose commit differs from the recorded one passes when the two
+    trees are equal (_partner_moved): its own squash, rework or relabel on the same origin keeps its tree. The origin,
+    not the zone's own commit, tells a move (SPEC v5.5 §6 step 5): a squash or rework replaces the zone's commits but
+    keeps their origin, while a rebase onto a new base commit changes it. A member with no G4 pass, or a pass recorded
+    without an origin, waits the same way. A zone in no set (zone_set None) passes."""
     if not zone_set:
         return
     g4 = zone_set["g4"].get(zone, {})
-    current = {partner: host.codeteam_jj._log(folder, f"zone/{partner}", "commit_id", cfg, None)
-               for partner in zone_set["partners"]}
-    if g4.get("partners") != current:
+    recorded = g4.get("partners", {})
+    if any(partner not in recorded or _partner_moved(folder, partner, recorded[partner], cfg)
+           for partner in zone_set["partners"]):
         host.die(f"squash {zone}: a partner zone moved since G4; run zit again (zit {zone}); a member with no G4 "
                  "pass on record waits the same way", host.GATE)
     origin = host.codeteam_jj._log(folder, f"heads(::zone/{zone} & ::{team.m.get('base', 'main')})", "commit_id",
                                    cfg, None)
     if g4.get("origin") != origin:
         host.die(f"squash {zone}: zone/{zone} moved onto a new origin since G4; run zit again (zit {zone})", host.GATE)
+
+
+def _partner_moved(folder: Path, partner: str, recorded: str, cfg: Path) -> bool:
+    """True when zone/<partner> is not the recorded commit and its tree differs from that commit's: jj diff between
+    them lists a path."""
+    if host.codeteam_jj._log(folder, f"zone/{partner}", "commit_id", cfg, None) == recorded:
+        return False
+    return bool(host.codeteam_jj._jj(["diff", "--from", recorded, "--to", f"zone/{partner}", "--name-only"], folder,
+                                     cfg, None).stdout.strip())
 
 
 def _open_fixes(team: Team, a) -> list[str]:
