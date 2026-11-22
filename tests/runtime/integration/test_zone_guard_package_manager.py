@@ -120,7 +120,7 @@ CASES = [
         ("sudo -D {a} npm install", (), False, "", "sudo-chdir-inside-npm-local"),
         ("sudo -D {b} env -C ../sub npm install", (("{wt}/packages/kits/AKit/sub/package.json", "{}"), ("{wt}/packages/kits/BKit/sub/package.json", "{}")), True, "{wt}/packages/kits/BKit/sub|outside your walls", "sudo-chdir-env-relative-outside"),
         ("env -C {b} env -C ../sub npm install", (("{wt}/packages/kits/AKit/sub/package.json", "{}"), ("{wt}/packages/kits/BKit/sub/package.json", "{}")), True, "{wt}/packages/kits/BKit/sub|outside your walls", "env-chdir-env-relative-outside"),
-        ("sudo -D {a}/b -D ../../x npm install", (("{wt}/packages/kits/AKit/x/package.json", "{}"), ("{wt}/packages/kits/x/package.json", "{}")), True, "{wt}/packages/kits/x|outside your walls", "sudo-repeated-chdir-last-relative-outside"),
+        ("sudo -D {a}/b -D ../../x npm install", (("{wt}/packages/kits/AKit/x/package.json", "{}"), ("{wt}/packages/kits/x/package.json", "{}")), True, "{wt}/packages/kits/x|outside your walls", "sudo-repeated-chdir-judged-last-relative-outside"),
         ("env -C {b} sudo -D ../sub npm install", (("{wt}/packages/kits/BKit/sub/package.json", "{}"),), True, "{wt}/packages/kits/BKit/sub|outside your walls", "env-chdir-sudo-relative-outside"),
     )
 ] + [

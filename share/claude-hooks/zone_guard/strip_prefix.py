@@ -25,9 +25,9 @@ def _chdir(envs, new):
 
 
 def _sudo_cwd(seen, letter, val, envs, start):
-    """sudo -D/--chdir DIR puts join(start, DIR) under " cwd", start being the folder this sudo began in. sudo reads
-    all its options before it runs anything, so the last -D wins and a relative one is taken from start, never from
-    an earlier -D (sudo -D /a/b -D ../x runs in ../x). -i (the login shell starts in $HOME) and -R/--chroot put a
+    """sudo -D/--chdir DIR puts join(start, DIR) under " cwd", start being the folder this sudo began in. The last -D
+    is the one judged, a relative one taken from start, never from an earlier -D; sudo 1.9.17 refuses a repeated -D
+    with a usage error, so judging the last one can only over-refuse. -i (the login shell starts in $HOME) and -R/--chroot put a
     value holding `$` there instead, a folder the guard cannot know; it is returned as the new start, so no later -D
     replaces it, nor any -D when start already holds `$`."""
     if "i" in seen:
