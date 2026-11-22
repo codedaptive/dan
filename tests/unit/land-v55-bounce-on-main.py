@@ -11,7 +11,7 @@ cl = setup.load_entry("cl_bounce_on_main")
 
 
 def queue_pass(team):
-    """One advance_queue pass that lands nothing: only its queue read and hold release run for real."""
+    """One advance_queue pass with landing mocked: its queue read and hold release run for real."""
     with contextlib.ExitStack() as stack:
         for name in ("prune_queue", "retry_zone_moves", "land_entry"):
             stack.enter_context(patch.object(cl, name))

@@ -2,7 +2,7 @@
 
 def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str,
                      landed_wos: list[str]) -> int:
-    """Keep the trees. A work order in `landed_wos` with no hashed landed.log row is only in this set's integration
+    """Keep the trees. A work order in `landed_wos` with no hashed landed.log row is only in an integration
     run, not landed: when any is, the set is held for them (conflict_hold) and nothing is sent back. Otherwise the set
     goes back; resolution waits for proven integration, except in a lab, where the conflicting work is already on the
     base and the lead merges it at once (a lab never promotes; D468)."""
