@@ -25,6 +25,8 @@ PORT_ROWS = {
     "crate-is-rust": ("crates/c", "rust"),
     "folder-inside-crate-is-rust": ("crates/c/tests/sync", "rust"),
     "python-folder-is-its-folder": ("v2", "v2"),
+    "dot-slash-folder-is-its-folder": ("./v2", "v2"),
+    "trailing-slash-folder-is-its-folder": ("v2/", "v2"),
     "shell-test-folder-is-its-folder": ("zone/tests", "zone/tests"),
     "missing-folder-keeps-old-answer": ("gone", "swift"),
 }
