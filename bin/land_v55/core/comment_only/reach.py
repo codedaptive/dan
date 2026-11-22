@@ -1,5 +1,4 @@
 # reach: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-from lane_path_matches import path_matches
 
 def reach(team, tree, files, base: str | None = None):
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
@@ -66,7 +65,7 @@ def reach(team, tree, files, base: str | None = None):
     # Contract files (spec v5 §4): a schema, file format, config key or wire protocol listed in [land.contracts] with
     # its consumers; a diff touching one runs every consumer's tests, whatever the path reach finds.
     for pat, consumers in (team.cfg.get("contracts") or {}).items():
-        if any(path_matches(f, pat) for f in files):
+        if any(f == pat or fnmatch.fnmatch(f, pat) for f in files):
             hit.update(z for z in consumers if z in team.zones)
     def owners(f):
         return {z for z, cl in closures.items() if any(in_scope(f, c) for c in cl)}
