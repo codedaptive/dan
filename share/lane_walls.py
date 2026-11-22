@@ -23,14 +23,14 @@ OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/ref
 
 
 # The rest lives in sibling files, one symbol each, loaded by path so this file still loads by path with share off
-# sys.path (`python -I`). Each piece reads this module's names through `host`, a live view of this namespace; the
-# loader's own names are deleted afterwards, so they are not taken for lane_walls' own.
+# sys.path (`python -I`). Each piece that needs this module's names reads them through `host`, a live view of this
+# namespace; the loader's own names are deleted afterwards, so they are not taken for lane_walls' own.
 _here = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host", _here / "codeteam_jj_load_with_host.py")
 _loader = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_loader)
 _norm = _loader.codeteam_jj_load_with_host(_here / "lane_walls_norm.py", globals())._norm
-_matches = _loader.codeteam_jj_load_with_host(_here / "lane_walls_matches.py", globals())._matches
+_matches = _loader.codeteam_jj_load_with_host(_here / "lane_path_matches.py", globals()).path_matches
 _area = _loader.codeteam_jj_load_with_host(_here / "lane_walls_area.py", globals())._area
 Walls = _loader.codeteam_jj_load_with_host(_here / "lane_walls_walls.py", globals()).Walls
 refused_by = _loader.codeteam_jj_load_with_host(_here / "lane_walls_refused_by.py", globals()).refused_by

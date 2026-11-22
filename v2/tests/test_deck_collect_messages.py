@@ -5,19 +5,16 @@ import gc
 import os
 import random
 import sqlite3
-import sys
 import tracemalloc
-import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import quote
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import HOUR, MIN, NOW, CollectReaderCase, iso  # noqa: E402
-from codeteam2.deck.collect._epoch import _epoch  # noqa: E402
-from codeteam2.deck.collect._messages import _messages  # noqa: E402
-from codeteam2.store import RUNTIME  # noqa: E402
+from deck_support import HOUR, MIN, NOW, CollectReaderCase, iso
+from codeteam2.deck.collect._epoch import _epoch
+from codeteam2.deck.collect._messages import _messages
+from codeteam2.store import RUNTIME
 
 
 def at(text):
@@ -276,7 +273,3 @@ class CollectTests(CollectReaderCase):
         with patch("codeteam2.deck.collect._messages.sqlite3.connect", side_effect=AssertionError("database opened")):
             second = _messages(ctx, path)
         self.assertIs(second, first)
-
-
-if __name__ == "__main__":
-    unittest.main()

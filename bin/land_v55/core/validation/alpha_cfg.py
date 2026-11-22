@@ -1,7 +1,7 @@
 # alpha_cfg: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def alpha_cfg(team):
-    """The validation tier: [land.alphallm] remotely or [land.validate] locally, defaulting to a local validation suite
-    at the build queue's full class."""
+    """The validation tier: [land.alphallm] remotely or [land.validate] locally, defaulting to a local `validate-suite`
+    (cmd_validate_suite: the repo's integration and validation folders, each run in place by zone-tool test)."""
     a = team.cfg.get("alphallm") or team.cfg.get("validate") or {}
     if not a and "land" in team.m:
         # Keep validation separate from the work order and recheck trees so later landings cannot change its inputs.

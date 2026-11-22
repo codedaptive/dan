@@ -1,16 +1,14 @@
 """Tests for collect/_session_row.py through collect(): a session row keeps its fields and carries the tool trace,
 the turns and turns left (SPEC-deck-motion B3-B5, DECISIONS 207-209)."""
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import deck_support  # noqa: E402
-from deck_support import (BOUNDARY, NOW, ReadOnlyHerdr, assistant, records_with_contexts,  # noqa: E402
+import deck_support
+from deck_support import (BOUNDARY, NOW, ReadOnlyHerdr, assistant, records_with_contexts,
                           silent_lane_fixture, tool_result, user, user_blocks, write_jsonl)
-from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
+from codeteam2.deck.collect._read_new import TAIL
 
 NEW_ROW_KEYS = {"turns", "turns_left"}
 NEW_RECENT_KEYS = {"trace"}
@@ -44,14 +42,7 @@ class SessionRowExistingKeysTests(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         self.orc = fixture._session(fixture._team("tessa"), "Orc-Tessa")
 
-    def test_the_row_gains_the_trace_turns_and_turns_left(self):
-        self.assertTrue(NEW_ROW_KEYS <= set(self.orc), sorted(self.orc))
-        self.assertTrue(NEW_RECENT_KEYS <= set(self.orc["recent"]), sorted(self.orc["recent"]))
-        self.assertEqual(self.orc["recent"]["trace"], [])
-        self.assertTrue(all(type(t) is int or t == {"compacted": True} for t in self.orc["turns"]), self.orc["turns"])
-        self.assertIsNone(self.orc["turns_left"])
-
-    def test_every_existing_key_keeps_its_value(self):
+    def test_every_existing_key_keeps_its_value_and_the_row_gains_trace_turns_and_turns_left(self):
         self.assertEqual(set(self.orc) - NEW_ROW_KEYS, set(BEFORE_ORC) | VOLATILE)
         self.assertEqual({k: self.orc[k] for k in BEFORE_ORC}, BEFORE_ORC)
         self.assertTrue(self.orc["cwd"].endswith("/repo-tessa"), self.orc["cwd"])
@@ -61,6 +52,11 @@ class SessionRowExistingKeysTests(unittest.TestCase):
         self.assertEqual(recent["tools"], BEFORE_ORC_RECENT["tools"])
         self.assertEqual([{k: v for k, v in m.items() if k != "ts"} for m in recent["messages"]],
                          BEFORE_ORC_RECENT["messages"])
+        self.assertTrue(NEW_ROW_KEYS <= set(self.orc), sorted(self.orc))
+        self.assertTrue(NEW_RECENT_KEYS <= set(self.orc["recent"]), sorted(self.orc["recent"]))
+        self.assertEqual(self.orc["recent"]["trace"], [])
+        self.assertTrue(all(type(t) is int or t == {"compacted": True} for t in self.orc["turns"]), self.orc["turns"])
+        self.assertIsNone(self.orc["turns_left"])
 
 
 class SessionRowTurnsTests(unittest.TestCase):
@@ -110,7 +106,3 @@ class SessionRowTurnsTests(unittest.TestCase):
                 got = {"trace": s.get("recent", {}).get("trace"), "turns": s.get("turns"),
                        "turns_left": s.get("turns_left")}
                 self.assertEqual({key: got[key] for key in want}, want)
-
-
-if __name__ == "__main__":
-    unittest.main()

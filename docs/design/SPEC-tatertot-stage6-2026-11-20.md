@@ -7,8 +7,14 @@ Stage 6 (`~/dev_docs/forge-design/12-OBJECTIVE-tatertot.md`, "Stage 6"); the evi
 6.1's count runs, what 6.2's counter calls a test line in Rust and Swift, and what G9 runs under 6.3. Nothing here
 holds or refuses work; 6.2 item 6 refuses a finding (plan decision 6).
 
-The stage is done when every zone's test lines are no more than its code lines and a quiet-machine validation run is
-under 15 minutes (objective, Stage 6).
+The stage is done when every zone's test lines are no more than one and a half times its code lines, in total too,
+and a quiet-machine validation run is under 15 minutes. The ratio is Bob's (2026-11-20, creator #7654, decision 5: "at
+most 1.5 lines of test per line of code"; one to one would need a rewrite of the suite) and stands over the
+objective's "no more than its code lines". Most of this stage's clean-up (6.4) and of its rebuild of the
+test suite against each zone's interface (6.5) is done in the conversion (`24-PLAN-codeteam-jj-conversion-2026-11-20.md`,
+section 4: step 1 item 1 the clean-up, items 2 to 4 the rebuild; step 3 proves it and step 4's review checks that no
+behaviour lost its last test); 6.2 follows the conversion (its section 6, After 1); 6.1 (c) and 6.6 are in
+`25-PLAN-test-economy-2026-11-20.md`.
 
 ## 6.1 The done list is counted when a lead starts on it
 
@@ -42,7 +48,9 @@ prose"). Judging whether an item states in and out: that is a reading, and the c
 
 ## 6.2 The landing tool's counter in Rust and Swift
 
-The order is `test-bloat-study/orders/1-landing-tool.md` as written (its six points, one table test each). Its test
+The order is `test-bloat-study/orders/1-landing-tool.md` as written (its six points, one table test each), plus a
+seventh from the conversion plan (section 6, After 1): the PUSHED line also flags lines added to a code file already
+over 150 lines, as a flag that holds nothing. Its test
 line rule is the study's `scripts/classify.py` (a file under a folder named `tests` or `test`, or named `test_*`,
 `*_test.py` or `conftest.py`); code is what that script calls code. Before any ratio is quoted for a compiled team,
 two rules are added:

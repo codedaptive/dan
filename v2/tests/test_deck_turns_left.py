@@ -1,13 +1,10 @@
 """Tests for collect/turns_left.py: the turns-left estimate over turn_stats' turns (SPEC-deck-motion B5,
 DECISIONS 209)."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import records_with_contexts, synthetic, user  # noqa: E402
-from codeteam2.deck.collect.turn_stats import turn_stats  # noqa: E402
-from codeteam2.deck.collect.turns_left import turns_left  # noqa: E402
+from deck_support import records_with_contexts, synthetic, user
+from codeteam2.deck.collect.turn_stats import turn_stats
+from codeteam2.deck.collect.turns_left import turns_left
 
 # (case, records, window, turns left)
 TURNS_LEFT = (
@@ -35,7 +32,3 @@ class TurnsTests(unittest.TestCase):
         for name, records, window, left in TURNS_LEFT:
             with self.subTest(name):
                 self.assertEqual(turns_left(turn_stats(records), window), left)
-
-
-if __name__ == "__main__":
-    unittest.main()

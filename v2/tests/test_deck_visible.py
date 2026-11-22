@@ -1,7 +1,6 @@
 """Tests for render/visible.py: a halted team's sessions stay out of the cursor, its box and the agents list.
 """
 import copy
-import unittest
 
 from deck_support import RenderCase, a_team, render_agent, render_session
 
@@ -50,7 +49,3 @@ class RenderHaltedTests(RenderCase):
         row, text, x0 = self.box(self.rows(snap), "beta · 1 session")[0]
         self.assertIn("down", text)
         self.assertIn("Kong", self.box_text(self.rows(snap, cursor=3), "beta · 1 session"))
-
-
-if __name__ == "__main__":
-    unittest.main()

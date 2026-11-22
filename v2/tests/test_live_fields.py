@@ -1,12 +1,9 @@
 """live_fields (work order teamslot, decision 7): what the deck takes from a live runner's queue-runner.json. Unit
 tests: the pure function, with a stand-in for collect's finite."""
 import math
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.live_fields import live_fields  # noqa: E402
+from codeteam2.deck.live_fields import live_fields
 
 
 def finite(x):
@@ -34,7 +31,3 @@ class LiveFieldsTests(unittest.TestCase):
                 for key, value in want.items():
                     if value is None or isinstance(value, bool):
                         self.assertIs(got[key], value, key)
-
-
-if __name__ == "__main__":
-    unittest.main()

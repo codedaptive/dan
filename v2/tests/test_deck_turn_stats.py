@@ -1,14 +1,11 @@
 """Tests for collect/turn_stats.py: the per-turn output tokens over transcript records (SPEC-deck-motion B4,
 DECISIONS 208). A turn from turn_stats is {"output": tokens, "context": tokens}; a compaction is
 {"compacted": True}."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (BOUNDARY, assistant, outputs, synthetic, text, tool_result, user,  # noqa: E402
+from deck_support import (BOUNDARY, assistant, outputs, synthetic, text, tool_result, user,
                           user_blocks)
-from codeteam2.deck.collect.turn_stats import turn_stats  # noqa: E402
+from codeteam2.deck.collect.turn_stats import turn_stats
 
 
 def meta_user(content="Base directory for this skill: /x"):
@@ -78,7 +75,3 @@ class TurnsTests(unittest.TestCase):
         for name, records, part, value in TURN_STATS:
             with self.subTest(name):
                 self.assertEqual(part(turn_stats(records)), value)
-
-
-if __name__ == "__main__":
-    unittest.main()

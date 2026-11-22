@@ -2,17 +2,14 @@
 dicts, and the alert log. The flags between_turns, blocked,
 held, stalled, orphan and waiting_on_finished_child each have a row that raises them and one that does not.
 """
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.model.agent_flags import agent_flags  # noqa: E402
-from codeteam2.deck.model.alert_log import AlertLog  # noqa: E402
-from codeteam2.deck.model.alerts import alerts  # noqa: E402
-from codeteam2.deck.model.derive import THRESHOLDS, derive  # noqa: E402
-from codeteam2.deck.model.session_flags import session_flags  # noqa: E402
-from deck_support import HOUR, MIN, NOW  # noqa: E402
+from codeteam2.deck.model.agent_flags import agent_flags
+from codeteam2.deck.model.alert_log import AlertLog
+from codeteam2.deck.model.alerts import alerts
+from codeteam2.deck.model.derive import THRESHOLDS, derive
+from codeteam2.deck.model.session_flags import session_flags
+from deck_support import HOUR, MIN, NOW
 
 HELD = {"key": "held:tessa:Coord-a", "kind": "held", "team": "tessa", "session": "Coord-a",
         "text": "Coord-a has held mail", "since": NOW}
@@ -176,7 +173,3 @@ class SilentAgentTests(unittest.TestCase):
                 "disk_at": None, "alerts": []}
         self.m.derive(snap, NOW, dict(self.m.THRESHOLDS))
         self.assertFalse(agent["flags"]["stalled"])
-
-
-if __name__ == "__main__":
-    unittest.main()
