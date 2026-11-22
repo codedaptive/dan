@@ -230,15 +230,15 @@ class MotionTagTests(RenderCase):
         rows = self.moving(cursor=0)
         expected = {"row:alpha/orc:ctx": "▕██▌   ▏", "focus:alpha/orc:ctx": "▕████▎     ▏",
                     "row:alpha/a:ctx": "▕█████▏▏",
-                    "builds:budget": "▕███   ▏", "builds:swap": "▕██▌  ▏",
+                    "builds:codeteam:budget": "▕███   ▏", "builds:codeteam:swap": "▕██▌  ▏",
                     "disk:alpha": "▕" + "█" * 10 + "▏ ▏", "disk:gamma": "▕" + "█" * 12 + "▏",
                     "lanes:alpha:fleet": "▰▰▰▱▱▱", "lanes:alpha:box": "▰▰▰▰▰▱▱▱▱▱"}
         for key, text in expected.items():
             with self.subTest(key=key):
                 self.assertEqual(gauge(rows, key), text)
         for key, pattern in (("row:alpha/orc:ctx:n", r"42%"), ("focus:alpha/orc:ctx:n", r"42%"),
-                             ("row:alpha/a:ctx:n", r"85%"), ("builds:budget:n", r"3(/6)?"),
-                             ("builds:swap:n", r"50%")):
+                             ("row:alpha/a:ctx:n", r"85%"), ("builds:codeteam:budget:n", r"3(/6)?"),
+                             ("builds:codeteam:swap:n", r"50%")):
             with self.subTest(key=key):
                 self.assertRegex(gauge(rows, key).strip(), f"^{pattern}$")
 
