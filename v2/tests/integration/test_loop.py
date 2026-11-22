@@ -777,19 +777,27 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.store.get(m)["state"], "delivered")
 
 
-@pytest.mark.parametrize("main, ended, draft, keys, delivered", [
-    ("idle", False, False, ["down", "up", "enter", "esc"], True),
-    ("working", True, False, ["down", "up", "enter", "esc"], True),
-    ("working", False, False, [], False),
-    ("idle", False, True, [], False),
+@pytest.mark.parametrize("main, ended, draft, pills, guard, clear_draft_at, keys, delivered, raised", [
+    ("idle", False, False, 0, True, None, ["down", "up", "enter", "esc"], True, False),
+    ("working", True, False, 0, True, None, ["down", "up", "enter", "esc"], True, False),
+    ("working", False, False, 0, True, None, [], False, False),
+    ("idle", False, True, 0, True, None, [], False, False),
+    ("idle", False, False, 99, True, None, ["down"] * 8, False, True),
+    ("idle", False, False, 1, True, None, ["down", "down", "enter", "esc"], True, False),
+    ("idle", False, True, 0, True, 3, ["down", "up", "enter", "esc"], True, False),
+    ("idle", False, True, 0, False, None, [], False, False),
 ], ids=["idle-main-gets-its-mail", "main-between-turns-gets-its-mail", "busy-main-holds-it",
-        "drafted-view-holds-its-mail"])
-def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, keys, delivered):
-    """A pane showing a subagent's view is walked back to main, one key per tick, when main is idle or between
-    turns (herdr says working, its transcript says its turn ended): down into the agent list, up to `main`, enter
-    to show it, esc back to the input box. Nothing is typed while the view shows; the mail is typed once main
-    shows. A main mid-turn or a view with unsent text gets no key and its mail waits."""
+        "drafted-view-holds-its-mail", "walk-cap-raises-once", "one-pill-delivers",
+        "cleared-draft-resumes", "draft-holds-with-guard-disabled"])
+def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pills, guard, clear_draft_at,
+                                                 keys, delivered, raised):
+    """Walk an idle or between-turns main out of a subagent view before delivering its mail.
+
+    A busy main or drafted view holds; clearing a draft resumes the walk. Footer pills add steps, and a walk
+    that cannot reach main stops at eight keys and raises one NOTE to the orchestrator, even on later ticks.
+    """
     team = FakeTeam(tmp_path, ["a"])
+    team.typing_guard = guard
     if ended:
         path = tmp_path / "s-a.jsonl"
         _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", "look at this"),
@@ -797,7 +805,7 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, ke
                       _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
         team.state["a"] = {"sid": "s-a", "transcript": str(path)}
     herdr = FakeHerdr({"a": main})
-    herdr.pane = AgentListPane()
+    herdr.pane = AgentListPane(pills=pills)
     if draft:
         herdr.pane.base = SCREEN_DRAFTED_SUBAGENT_VIEW
     herdr.screen = herdr.pane.screen()
@@ -805,12 +813,23 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, ke
     rt = Runtime(team, log=lambda *_: None, herdr=herdr, store=store)
     rt.workspace = lambda create=True: "w1"
     m = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
-    for _ in range(6):
+    for tick in range(12):
+        if tick == clear_draft_at:
+            assert herdr.keys == []
+            assert herdr.prompts == []
+            assert (store.get(m)["state"], store.get(m)["attempts"]) == ("queued", 0)
+            herdr.pane.base = SCREEN_SUBAGENT_VIEW
+            herdr.screen = herdr.pane.screen()
         in_view = herdr.pane.base in (SCREEN_SUBAGENT_VIEW, SCREEN_DRAFTED_SUBAGENT_VIEW)
         rt.tick()
         if in_view:
             assert herdr.prompts == []
-    assert herdr.keys == [("a", k) for k in keys]
+    notices = [(r["channel"], r["sender"], r["kind"], r["recipient"], r["target"])
+               for r in store.recent() if r["target"] == "orc"]
+    assert (herdr.keys, notices) == (
+        [("a", k) for k in keys],
+        [("general", "codeteam", "NOTE", team.t.orc_name(), "orc")] if raised else [],
+    )
     if delivered:
         assert [(agent, "for the session, not its lead" in text) for agent, text in herdr.prompts] == [("a", True)]
         assert store.get(m)["state"] == "delivered"

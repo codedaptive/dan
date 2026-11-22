@@ -23,7 +23,9 @@ facts instead of guesses:
   agent); its mail waits, and Bob is told if that lasts draft_alert_min with real mail queued. When the
   session is idle or done, or its own turn has ended (between_turns), delivery walks a viewed pane back to
   main through its agent list, one key a tick, while its input box holds no unsent text, and the mail
-  follows once main shows;
+  follows once main shows. A walk that has sent WALK_KEY_CAP keys in one view episode sends no more and is
+  raised once: a NOTE to the orchestrator, or a herdr notification to Bob when the session is the
+  orchestrator;
 - held mail (refused, or three prompts without a turn) waits for a change: it goes back to the queue
   when the session's herdr status changes, it completes a turn, or the loop starts. Three prompts without a
   turn also open the session's no-turn episode: the orchestrator gets one NOTE naming the messages newly held

@@ -281,11 +281,11 @@ SCREEN_MAIN_VIEW = (
 
 
 class AgentListPane:
-    """A pane showing request-lead's view (SCREEN_SUBAGENT_VIEW) that answers herdr keys as modelled for
-    Claude Code's agent list: the layout is captured in the fixtures, what each key does is not checked live. "down" from
-    the input box moves the keyboard into the list on the shown row; "up" and "down" in the list move the `❯ `
-    marker a row; "enter" on `main` shows main's view (SCREEN_MAIN_VIEW) with the keyboard left in the list on
-    `main`; "esc" gives the keyboard back to the box. `main` is the list's top row.
+    """A pane showing request-lead's view, with an optional number of footer pills.
+
+    Live checks cover one pill: down selects it invisibly, the next down selects main, up moves toward main,
+    enter opens main with the list focused, and esc returns focus to the box. Multiple pills are modelled;
+    with no pills, down entering the list at the shown row is also modelled, not live-checked.
     SCREEN_DRAFTED_SUBAGENT_VIEW has the same list with unsent text in the input box."""
 
     ROWS = {SCREEN_SUBAGENT_VIEW: ("  ◯ main", "  ⏺ request-lead", "  └ ◯ change-reviewer"),
@@ -293,19 +293,25 @@ class AgentListPane:
             SCREEN_MAIN_VIEW: ("  ⏺ main",)}
     SHOWN = {SCREEN_SUBAGENT_VIEW: 1, SCREEN_DRAFTED_SUBAGENT_VIEW: 1, SCREEN_MAIN_VIEW: 0}
 
-    def __init__(self):
+    def __init__(self, pills=0):
         self.base, self.focus = SCREEN_SUBAGENT_VIEW, None      # focus: the selected row's index, None in the box
+        self.pills, self.pill_focus = pills, 0
 
     def press(self, key):
         last = len(self.ROWS[self.base]) - 1
         if key == "down":
-            self.focus = self.SHOWN[self.base] if self.focus is None else min(self.focus + 1, last)
+            if self.focus is None and self.pill_focus < self.pills:
+                self.pill_focus += 1
+            elif self.focus is None:
+                self.focus = 0 if self.pills else self.SHOWN[self.base]
+            else:
+                self.focus = min(self.focus + 1, last)
         elif key == "up" and self.focus is not None:
             self.focus = max(self.focus - 1, 0)
         elif key == "enter" and self.focus == 0:
             self.base = SCREEN_MAIN_VIEW
         elif key == "esc":
-            self.focus = None
+            self.focus, self.pill_focus = None, 0
         return self.screen()
 
     def screen(self):
