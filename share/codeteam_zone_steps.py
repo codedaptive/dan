@@ -2,17 +2,16 @@
 
 Bob's ruling: Stage 5's recheck follows the same rule as Stage 2, so both build their integration steps here from the
 same arguments. Without [land] rit_selector (mode (b)) every reached zone runs its integration group over the roots
-the change reaches. With it (mode (a)) the sole owner of a changed non-doc file runs that group and every other reached
-zone runs only its RITs; a file two or more zones hold at the longest owned entry has no sole owner, so those zones
-are not counted as changed and run their RITs. With no changed files (an older recheck row) nothing tells the
-changed zones apart, so every reached zone runs its integration group, as in (b). codeteam-land passes its own step
-builders in.
+the change reaches. With it (mode (a)) a changed non-doc file's owners run that group (the zone with the longest owned
+entry holding it, or every zone tied at that length) and every other reached zone runs only its RITs. With no changed
+files (an older recheck row) nothing tells the changed zones apart, so every reached zone runs its integration group,
+as in (b). codeteam-land passes its own step builders in.
 """
 from collections.abc import Callable, Iterable
 
+from codeteam_longest_owners import longest_owners
 from codeteam_reached_zone_steps import reached_zone_steps
 from codeteam_rit_steps import rit_steps
-from codeteam_sole_owner import sole_owner
 
 
 def zone_steps(team, tree, zones: Iterable[str], files: Iterable[str], *, in_scope: Callable, zone_tests: Callable,
@@ -26,7 +25,8 @@ def zone_steps(team, tree, zones: Iterable[str], files: Iterable[str], *, in_sco
     files = list(files)
     selector = team.c("rit_selector", None) if files else None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
-    changed = {sole_owner(team.zones, f, in_scope) for f in files if not f.endswith(docs)} if selector else set()
+    changed = ({zone for f in files if not f.endswith(docs) for zone in longest_owners(team.zones, f, in_scope)}
+               if selector else set())
     steps = reached_zone_steps(
         list(zones), changed, selector,
         lambda z: zone_tests(team, tree, z, "land", group="integration", files=files),

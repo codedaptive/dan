@@ -48,13 +48,15 @@ def test_repo_integration_steps_follow_and_a_repeated_one_runs_once():
 
 @pytest.mark.parametrize("zones, expected", [
     pytest.param({"A": ["pkg"], "B": ["pkg"], "C": ["other"]},
-                 ["rits A (its lane's test)", "rits B (its lane's test)"], id="longest-tie"),
+                 ["zit A", "zit B"], id="longest-tie"),
+    pytest.param({"X": ["pkg"], "A": ["pkg"], "B": ["pkg"]},
+                 ["zit A", "zit B"], id="three-tie"),
     pytest.param({"A": ["."], "B": ["other"]},
                  ["zit A", "rits B (its lane's test)"], id="single-dot-owner"),
     pytest.param({"A": ["."], "B": ["pkg"]},
                  ["rits A (its lane's test)", "zit B"], id="longest-owner"),
     pytest.param({"A": ["."], "B": ["."]},
-                 ["rits A (its lane's test)", "rits B (its lane's test)"], id="dot-tie"),
+                 ["zit A", "zit B"], id="dot-tie"),
 ])
 def test_zone_steps_changed_owner_ties(zones, expected):
     team = SimpleNamespace(c=lambda key, default: "rit" if key == "rit_selector" else default, zones=zones)
