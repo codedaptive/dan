@@ -24,6 +24,9 @@ _OUTSIDE = "outside your walls" if SWT else "outside any repository"
 # Subcommands judged on the safe side: yarn's `global` and corepack's `enable` count when they are among the words
 # that may be the subcommand (package_words' `early`: one may be an unknown flag's value).
 _SAFE_SIDE = ((("yarn", "yarnpkg"), "global"), (("corepack",), "enable"))
+# What a subcommand looks like. A refusal names the first candidate word of this shape, so an unknown flag's value
+# (`npm --unknown /x install -g`) is not named as the subcommand; the text only, never the judgment.
+_SUBCOMMAND_WORD = re.compile(r"[a-z][a-z0-9-]*")
 
 
 def _value_of(value, cwd):
@@ -113,7 +116,8 @@ def check_package_manager(words, cwd, envs):
     sub, values, flags, early = package_words(words)
     env = {k.lower(): v for k, v in envs.items() if not k.startswith(" ")}
     special = next((word for managers, word in _SAFE_SIDE if manager in managers and word in early), None)
-    what = " ".join(filter(None, (manager, special or sub)))
+    named = special or next((w for w in early if _SUBCOMMAND_WORD.fullmatch(w)), sub)
+    what = " ".join(filter(None, (manager, named)))
     start = _start(values, env, cwd)
     if start is None:
         deny(PKG_ROUTE + f"`{what}`: the folder it would run in is unknown (no working folder, or `$`/backtick "

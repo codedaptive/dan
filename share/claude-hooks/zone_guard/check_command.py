@@ -38,7 +38,9 @@ def _check_segment(seg, cwd, packages_only, outer):
         for r in redirs:
             check_write(r, cwd, "writing")
     own, words = strip_prefix(words)
-    envs = {**outer, **own}   # outer: the VAR= of the segment that runs this one (bash -c, eval, env -C, env -S)
+    # outer: the VAR= of the segment that runs this one (bash -c, eval, env -C, env -S); it reaches only the package
+    # managers, while every other check gets this segment's own prefix.
+    envs = {**outer, **own}
     if " split" in envs:   # env -S 'cmd args' [more args]: check the command it runs
         check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd, packages_only, _shell_vars(envs))
         return cwd
@@ -68,7 +70,7 @@ def _check_segment(seg, cwd, packages_only, outer):
     elif cmd == "eval":
         check_command(" ".join(args), cwd, packages_only, _shell_vars(envs))
     elif not packages_only:
-        _check_tool(cmd, words, cwd, envs)
+        _check_tool(cmd, words, cwd, own)
     return cwd
 
 
@@ -117,7 +119,8 @@ def check_command(cmd, cwd, packages_only=False, envs=None):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
     still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, eval and the VAR= and wrapper prefix. envs is
-    the VAR=value environment `cmd` inherits from the segment that runs it; each segment's own prefix wins over it."""
+    the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
+    under each segment's own prefix (which wins); the other checks see a segment's own prefix alone."""
     try:
         toks = tokens(cmd)
     except ValueError:
