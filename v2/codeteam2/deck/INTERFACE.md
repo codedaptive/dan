@@ -24,9 +24,13 @@ over a fixture passes its own.
   session; a team whose manifest names another session fetches its own.
 - `ps_text`: the text of `ps -axo pid,etime,args`. Default: the deck runs `ps` itself. A `ps_text` the caller gives is
   parsed on every call.
-- `queue_dir`: the build queue's folder. Default: `$CODETEAM_QUEUE_DIR`, else `run/queue` under the codeteam checkout.
-- `queue_conf`: the queue's config. Default: `$CODETEAM_QUEUE_CONF`, else `queue.toml` in `queue_dir`'s parent. The
-  runner's state is read from `queue-runner.json` in `queue_dir`'s parent.
+- `queue_dir`: a build queue folder, or a list or tuple of them, read in that order and only those. Default:
+  `$CODETEAM_QUEUE_DIR` (one folder, or several joined by `os.pathsep`), else `run/queue` under the codeteam checkout
+  and then `<repo>/run/queue` for each manifest's top-level `repo` (of the manifests `teams_dir` gives) naming a
+  folder not already listed; a manifest that cannot be read or has no `repo` adds none.
+- `queue_conf`: the first queue folder's config. Default: `$CODETEAM_QUEUE_CONF`, else `queue.toml` in that folder's
+  parent. Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
+  `queue-runner.json` in its folder's parent.
 - `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: `$CLAUDE_METRICS_DIR`, else
   `~/devlop/ddfactory/control/gauntlet/statusline`.
 - `projects_dir`: Claude Code's transcripts folder. Default: `~/.claude/projects`.
@@ -46,7 +50,7 @@ over a fixture passes its own.
 
 It reads the manifests, each team's `team.json`, `v2/state.json`, `v2/messages.db` (read-only; immutable when there is
 no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers and `v2/deck/disk.json`; transcripts,
-subagent folders and status-line logs; the build queue's job files, `queue.toml` and `queue-runner.json`; each
+subagent folders and status-line logs; each build queue's job files, `queue.toml` and `queue-runner.json`; each
 worktree's warm lock; the milestone task lists; the savings files; the free space of each team's root; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
@@ -62,7 +66,7 @@ None, an empty value or `"?"`, so one broken source never stops a refresh.
 Per `Cache`, a source is read again only when its interval has passed:
 
 - state.json: every refresh (parsed only when its size or mtime changed).
-- ps: at most every 5 s. messages.db, each team's milestone list, the build queue and runner state: at most every 5 s.
+- ps: at most every 5 s. messages.db, each team's milestone list, the build queues and runner states: at most every 5 s.
   Each session's transcript, status-line record and subagents: at most every 5 s.
 - Warm locks: every 10 s. Compaction counts and the search of every projects folder for a missing transcript: every 30 s.
 - Savings: at most every 30 s, for the whole deck.
@@ -77,7 +81,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 - `errors`: strings, one for each source that failed as a whole: `ps: <error>` and `herdr <session>: <error>`.
 - `volume`: `{"free_gb"}`, the first non-None `free_gb` of the team rows, else None.
 - `teams`: team rows, in manifest order (below).
-- `builds`: `{"queue", "warms", "largest", "procs"}` (below).
+- `builds`: `{"queues", "warms", "largest", "procs"}` (below).
 - `disk_at`: the newest `at` of the team rows' `disk`, else None.
 - `alerts`: from `model.derive` (below).
 - `savings`: only when a line falls in the last seven days (below).
@@ -138,8 +142,10 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
 
 ### builds
 
-- `queue`: `{"state", "unknown", "runner", "classes"}`. `state` is `"ok"`, or `"?"` when the queue folder cannot be read;
-  `unknown` counts `*.json` files that are not jobs. `runner` is `{state, pid, beat_age_s, budget, used, load, load_max,
+- `queues`: a list, in queue folder order, of `{"label", "unknown", "runner", "classes"}`, one per folder that holds
+  a readable job of any state; a folder that is missing, cannot be listed or holds no job is left out. `label` is
+  the name of the checkout the folder sits in (`<checkout>/run/queue`); `unknown` counts `*.json` files that are not
+  jobs. `runner` is `{state, pid, beat_age_s, budget, used, load, load_max,
   swap, swap_max, load_hold, swap_hold}` plus `teams` (per team `{running, waiting}`) when a live runner's file has a
   `teams` object; `state` is `"none"`, `"?"`, `"stale"` or `"live"`, and only a live runner has its numbers and holds (a stale runner keeps its `pid` and `beat_age_s`). `classes` is
   four entries in the order `full`, `post`, `pre`, `dev`, each `{class, guaranteed, ceiling, held, running, queued,

@@ -47,7 +47,7 @@ def job(ticket, cls="full", state="queued", **fields):
 
 
 def queue_class(queue, name):
-    """The class row named name in a queue dict (builds["queue"] or read_queue's result)."""
+    """The class row named name in a queue dict."""
     return next(c for c in queue["classes"] if c["class"] == name)
 
 
@@ -143,7 +143,7 @@ def render_runner(**fields):
 
 
 def render_queue():
-    """builds["queue"] in read_queue's shape, with a live runner. full runs a job and has three waits in 24 h; post is
+    """A queue in read_queue's shape, with a live runner. full runs a job and has three waits in 24 h; post is
     idle; pre has a broken job and no waits; dev has a ceiling of 0 and runs a slot job (pid gone) and a run whose cost
     is not known. It queues three: a slot held for the warm, one with no estimated start, one with no position. One
     unreadable file."""
@@ -157,11 +157,22 @@ def render_queue():
                           position=1, waiting_s=200, hold="warm")
     queued_2 = render_job("d-q2", "dev", "queued", session="Orc-Alpha", submitted=NOW - 100, position=2, waiting_s=100)
     queued_3 = render_job("d-q3", "dev", "queued", session="Coord-c", submitted=NOW - 50, waiting_s=50)
-    return {"state": "ok", "unknown": 1, "runner": render_runner(),
+    return {"unknown": 1, "runner": render_runner(),
             "classes": [render_class("full", 1, [running_full], n=3, median_s=120.0, max_s=600.0),
                         render_class("post", 2),
                         render_class("pre", 2, broken=1),
                         render_class("dev", 0, [running_slot, running_dev], [queued_1, queued_2, queued_3])]}
+
+
+def two_queue_builds():
+    queues = []
+    for label, running, queued in (("codeteam", "alpha-run", "alpha-wait"),
+                                   ("codeteam-jj", "beta-run", "beta-wait")):
+        run = render_job(running, "full", "running", session=running, running_s=60, pid_alive=True)
+        wait = render_job(queued, "full", "queued", session=queued, position=1, waiting_s=30)
+        queues.append({"label": label, "unknown": 0, "runner": render_runner(),
+                       "classes": [render_class("full", 1, [run], [wait])]})
+    return {"queues": queues, "warms": [], "largest": [], "procs": {}}
 
 
 def row_text(row):
@@ -246,7 +257,7 @@ def render_snapshot():
              "state": "HALTED", "heartbeat_age_s": 8040, "cap": 3, "running": 0, "lanes_running": 0,
              "mail_waiting": 3, "msgs_last_hour": 0, "free_gb": 300.0, "messages": None,
              "disk": {"size_gb": 95.0, "worktrees": []}, "sessions": []}
-    builds = {"queue": render_queue(),
+    builds = {"queues": [{"label": "codeteam", **render_queue()}],
               "warms": [{"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}],
               "largest": [{"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}], "procs": {}}
     alerts = [{"key": "build_output:alpha:/t/alpha/wt", "kind": "build_output", "team": "alpha", "session": None,
@@ -352,11 +363,11 @@ def stress_snapshot():
     queued = [render_job(f"q{n}", "dev", "queued", team=STRESS_TEAM, session=stress_name(n % 7 + 1),
                          worktree=worktree, estimated_start=NOW + 1800, position=n, waiting_s=DAY_S,
                          hold=STRESS_HOLDS[n % 4]) for n in range(10, 22)]
-    queue = {"state": "ok", "unknown": 123, "runner": render_runner(),
+    queue = {"unknown": 123, "runner": render_runner(),
              "classes": [render_class("full", 1, [gone], n=123, median_s=DAY_S, max_s=DAY_S),
                          render_class("post", 2), render_class("pre", 2, broken=123),
                          render_class("dev", 0, [alive], queued)]}
-    builds = {"queue": queue, "warms": [{"state": "held", "worktree": worktree, "elapsed_s": DAY_S}],
+    builds = {"queues": [{"label": "codeteam", **queue}], "warms": [{"state": "held", "worktree": worktree, "elapsed_s": DAY_S}],
               "largest": [{"path": worktree, "part": "node_modules", "size_gb": 111.1}], "procs": {}}
     alerts = [{"key": f"held:{STRESS_TEAM}:{n}", "kind": "held", "team": STRESS_TEAM, "session": stress_name(3),
                "text": f"held mail number {n} for a session with a long name", "since": NOW - n} for n in range(123)]
@@ -384,7 +395,7 @@ def fleet_snapshot():
         queue_class(queue, cls)["running"] += [
             render_job(f"{cls}-r{i}", cls, "running", team=f"team-{i}", session=f"Lane-{i}-0", started=NOW - 60,
                        pid=7000 + i, cost=1.0, running_s=60, pid_alive=True) for i in range(2)]
-    builds = {"queue": queue, "warms": [], "largest": [], "procs": {}}
+    builds = {"queues": [{"label": "codeteam", **queue}], "warms": [], "largest": [], "procs": {}}
     return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
             "builds": builds, "disk_at": NOW - 600, "alerts": []}
 
@@ -561,7 +572,7 @@ class RenderCase(unittest.TestCase):
 def render_empty_queue():
     """read_queue's shape with nothing in it: no jobs, no waits, no broken jobs, no unreadable file, and no runner."""
     runner = {key: None for key in RUNNER_KEYS} | {"state": "none"}
-    return {"state": "ok", "unknown": 0, "runner": runner,
+    return {"unknown": 0, "runner": runner,
             "classes": [render_class(name, 1) for name in ("full", "post", "pre", "dev")]}
 
 
@@ -605,7 +616,7 @@ def tall_snapshot():
                           "state": "up", "heartbeat_age_s": 3, "cap": 4, "running": 30, "lanes_running": 2,
                           "mail_waiting": 0, "msgs_last_hour": 3, "free_gb": 300.0, "messages": render_messages(),
                           "disk": None, "sessions": sessions})
-    queue_class(snap["builds"]["queue"], "dev")["queued"] += [
+    queue_class(snap["builds"]["queues"][0], "dev")["queued"] += [
         render_job(f"d-x{n}", "dev", "queued", position=n + 3, waiting_s=10) for n in range(60)]
     return snap
 
@@ -720,7 +731,7 @@ def plain_team(name, sessions, disk=None):
 
 def plain_snapshot(teams, largest=()):
     return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
-            "builds": {"queue": render_empty_queue(), "warms": [], "largest": list(largest), "procs": {}},
+            "builds": {"queues": [{"label": "codeteam", **render_empty_queue()}], "warms": [], "largest": list(largest), "procs": {}},
             "disk_at": NOW - 600, "alerts": []}
 
 
