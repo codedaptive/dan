@@ -68,7 +68,7 @@ def cmd_job_submit(args):
     ticket = why = None
     try:
         ticket, written = enqueue(q, new_job(root, o), o["single"])
-        why = ensure_runner(q) if written else None
+        why = ensure_runner(q, deadline=deadline) if written else None
     except Exception as e:
         why = f"the queue failed: {type(e).__name__}: {e}"
     if why and (here := run_fallback(q, ticket, why, record, test_args, o["wait"], deadline=deadline)) is not None:
