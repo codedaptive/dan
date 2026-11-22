@@ -1,7 +1,7 @@
 """generated_write: whether a write outside the walls is a generated file this v5.5 request may carry (SPEC v5.5 §18).
 
 A request that changes a generated file's input regenerates that file in the same request, wherever it lies, so the
-guard lets the write through. Which files cross is codeteam_generated_crossing's answer, the one land's G1 gives too;
+guard lets the write through. Which files cross is codeteam_generated_crossing's answer, which land's G1 is to give too;
 this module only gathers its inputs: the request's changed paths (jj diff against the zone bookmark, which snapshots
 the working copy first, so an input edited and not yet committed counts) plus the path being written.
 """
