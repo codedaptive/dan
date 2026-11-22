@@ -1,4 +1,3 @@
-import contextlib
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -10,22 +9,11 @@ from codeteam_batch_landed import batch_landed
 ENTRY = {"review": "land", "tips": [["a", "ta"]]}
 
 
-def fake_land(land_entry=None):
-    return SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
-                           land_entry=Mock(side_effect=land_entry), CONFLICT=2)
-
-
-def queued(tmp_path, name, entry=ENTRY):
-    path = tmp_path / name
-    path.write_text(json.dumps(entry))
-    return path
-
-
 @pytest.mark.parametrize("previous,batch,expected", [(960.0, 300, 960.0), (400.0, 1000, 1000.0), (None, 120, 120.0)])
-def test_batch_rows_and_maximum_stage2_measure_saved_for_every_member_before_landing(tmp_path, previous, batch,
-                                                                                      expected):
+def test_batch_rows_and_maximum_stage2_measure_saved_for_every_member_before_landing(fake_land, queued_entry, previous,
+                                                                                      batch, expected):
     entry = {"review": "land", "tips": [["a", "ta"], ["b", "tb"]]}
-    path = queued(tmp_path, "entry.json", entry)
+    path = queued_entry("entry.json", entry)
     records = {wo: {"wo": wo, "stage2": [{"step": "old"}], **({"stage2_tests_s": previous} if previous else {})}
                for wo in ("a", "b")}
     saved = []
@@ -42,11 +30,11 @@ def test_batch_rows_and_maximum_stage2_measure_saved_for_every_member_before_lan
     land.land_entry.assert_called_once_with(team, path)
 
 
-def test_held_entry_is_not_landed(tmp_path):
+def test_held_entry_is_not_landed(fake_land, queued_entry):
     entry = {**ENTRY, "hold": True}
     land = fake_land()
     team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
-    assert batch_landed(team, land, [(queued(tmp_path, "entry.json", entry), entry)], {"rows": []}) is True
+    assert batch_landed(team, land, [(queued_entry("entry.json", entry), entry)], {"rows": []}) is True
     land.land_entry.assert_not_called()
 
 
@@ -55,8 +43,8 @@ def test_held_entry_is_not_landed(tmp_path):
     ("retained", False, ["first"]),
     ("removed", False, ["first"]),
 ], ids=["moved-entry-skipped-later-lands", "refusal-stops-retained-entry", "refusal-stops-removed-entry"])
-def test_refused_entry(tmp_path, after_refusal, expected, landed):
-    first, later = queued(tmp_path, "first.json"), queued(tmp_path, "later.json")
+def test_refused_entry(fake_land, queued_entry, tmp_path, after_refusal, expected, landed):
+    first, later = queued_entry("first.json", ENTRY), queued_entry("later.json", ENTRY)
 
     def land_entry(team_, path_):
         if path_ != first:
