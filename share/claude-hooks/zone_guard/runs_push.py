@@ -30,8 +30,8 @@ def runs_push(cmd):
     (zone-tool ledger close). A push counts only when a command runs one: naming push-up in text,
     quotes, heredocs, -m messages or say lines does not (5 false stops, REQUEST #939). Each command
     segment is looked at after shell keywords (then, do, ...), redirects, VAR= and wrappers (env,
-    timeout, ...) are dropped. It unwraps `env -S`, python running a script, bash/sh/zsh -c and
-    eval. Returns False when the command cannot be tokenised."""
+    timeout, ...) are dropped. It unwraps `env -S`, sudo -s and -i, doas -s, python running a script,
+    bash/sh/zsh -c and eval. Returns False when the command cannot be tokenised."""
     try:
         toks = tokens(cmd)
     except ValueError:
@@ -41,7 +41,8 @@ def runs_push(cmd):
         while words and words[0] in _SHELL_KEYWORDS:
             words = words[1:]
         envs, words = strip_prefix(words)
-        if " split" in envs and runs_push(" ".join([envs[" split"], *map(shlex.quote, words)])):
+        lines = (envs.get(" split"), envs.get(" shell"))   # env -S's line; sudo/doas -s and sudo -i's escaped and raw lines
+        if any(runs_push(" ".join([line, *map(shlex.quote, words)])) for line in lines if line is not None):
             return True
         if not words:
             continue

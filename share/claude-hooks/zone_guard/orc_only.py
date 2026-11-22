@@ -8,7 +8,7 @@ def orc_only():
     manifest sets orchestrator_owns; not the orchestrator's own session, which is ORC_ZONE:
     it is refused writes to those paths (R-3, S-8): edits, shell writes and git add, rm and mv,
     and, like every session, a package manager that is a global install, whose project root
-    (also from --dir, -C, --prefix, --cwd or npm_config_prefix) is outside its walls, is not
+    (also from --dir, -C, --prefix or --cwd, and the one an npm_config_prefix finds) is outside its walls, is not
     found or cannot be known, that has a workspace file above that root outside its walls,
     that names a --workspace, -w, --filter or -F folder outside them, that is `corepack enable`
     without an --install-directory inside them, or whose npm_config_global or
