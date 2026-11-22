@@ -2,7 +2,8 @@
 
 Each entry maps a generated glob to the input globs it is built from (SPEC v5.5 §18). Empty means nothing crosses,
 which is the closed answer, so every way of not having the table (no key, no [land], a manifest of None, a missing or
-unreadable file, bad TOML, a value that is not a table) gives {}; an entry whose value is not a list is skipped.
+unreadable file, bad TOML, bytes that are not UTF-8, a value that is not a table) gives {}; an entry whose value is
+not a list is skipped.
 A caller that already holds the parsed manifest passes the mapping, so the file is not read twice.
 Stdlib only.
 """
@@ -17,7 +18,7 @@ def generated_key(manifest: str | os.PathLike | Mapping | None) -> dict[str, tup
         try:
             with open(manifest, "rb") as f:
                 manifest = tomllib.load(f)
-        except (TypeError, OSError, tomllib.TOMLDecodeError):
+        except (TypeError, OSError, ValueError):   # ValueError: bad TOML, or bytes that are not UTF-8
             return {}
     land = manifest.get("land")
     table = land.get("generated") if isinstance(land, Mapping) else None
