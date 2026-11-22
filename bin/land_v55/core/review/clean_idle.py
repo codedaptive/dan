@@ -56,8 +56,9 @@ def _clean_idle_jj_last(tree, config):
     """Epoch seconds of the request folder's `@` committer time, or None when jj cannot say."""
     # --ignore-working-copy: an hourly housekeeping pass must not snapshot a lead's working copy (that would
     # auto-track unignored build output into the lead's change, walk the tree as in problem 27, and fail on a stale
-    # workspace). The edits jj has not snapshotted are covered by git's reading where git can read the folder; where
-    # it cannot, such a folder can look older than it is, and the clean only removes build output, which rebuilds.
+    # workspace). The edits jj has not snapshotted are covered by git's reading where git can read the folder (up to
+    # its first 5000 changed paths); where it cannot, such a folder can look older than it is, and the clean only
+    # removes build output, which rebuilds.
     try:
         out = codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", "@",
                                "-T", 'committer.timestamp().format("%s")'], tree, config, None).stdout

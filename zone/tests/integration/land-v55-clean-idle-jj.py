@@ -52,8 +52,8 @@ def sandbox(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("idle_hours, cleaned, no_git", [
-    (None, False, False), (0, True, False), (None, False, True),
-], ids=["fresh", "idle", "no-git"])
+    (None, False, False), (0, True, False), (None, False, True), (0, True, True),
+], ids=["fresh", "idle", "no-git", "no-git-idle"])
 def test_clean_idle_jj_request_folder(sandbox, idle_hours, cleaned, no_git):
     root, repo = sandbox
     manifest = root / "team.toml"
