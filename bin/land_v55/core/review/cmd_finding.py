@@ -36,7 +36,8 @@ def _route_backlog_finding(team, a, fid, me):
     the zone's docs-only work order, fix-forward/docs-<zone>.json (docs_fix_forward): the one that starts it sends
     one REQUEST to the guard (stderr instead, when the guard filed it), who cuts and lands that order, a later one
     no message. A severity 3 code finding joins the zone's fix-forward for the day (daily_fix_forward): the one
-    that starts it sends one REQUEST naming the record, a later one no message. Every other finding goes to notify_finding."""
+    that starts it sends one REQUEST naming the record, a later one no message. Every other finding goes to
+    notify_finding."""
     if spec_doc(a.where) or a.kind == "security" or (a.kind != "comment" and a.severity != 3):
         return notify_finding(team, a, fid, me)
     m = f"codeteam-land {team.manifest}"

@@ -9,12 +9,13 @@ def change_finding(team: Team, a) -> None:
     order (docs_fix_forward, record fix-forward/docs-<zone>.json): the one that starts it sends one REQUEST to the
     guard (stderr instead, when the guard filed it), who cuts and lands that order, and a later one is added to the
     record with no message. A severity 3 code finding (kind neither security nor comment) joins the zone's
-    fix-forward for the day (daily_fix_forward): the one that starts it sends one REQUEST to the zone's coordinator naming the record, to go up in one squash with --fixes
-    for each id in it, and a later one is added to the record with no message. Any finding on a .md under docs/design/
-    or rules/ (spec_doc), and every other finding, sends one REQUEST to the zone's coordinator to fix it forward in the
-    zone's next squash (squash --fixes, closed when that squash publishes). A finding of kind security is raised with
-    security_fix_forward instead, which also tells the orchestrator when it is not the coordinator; it holds nothing
-    (rule 12). --same-as adds the filer to a finding already filed on the change instead."""
+    fix-forward for the day (daily_fix_forward): the one that starts it sends one REQUEST to the zone's coordinator
+    naming the record, to go up in one squash with --fixes for each id in it, and a later one is added to the record
+    with no message. Any finding on a .md under docs/design/ or rules/ (spec_doc), and every other finding, sends
+    one REQUEST to the zone's coordinator to fix it forward in the zone's next squash (squash --fixes, closed when
+    that squash publishes). A finding of kind security is raised with security_fix_forward instead, which also
+    tells the orchestrator when it is not the coordinator; it holds nothing (rule 12). --same-as adds the filer to a
+    finding already filed on the change instead."""
     me = host.os.environ.get("CODETEAM_SESSION") or host.die("set CODETEAM_SESSION to your session name")
     if a.wo:
         host.die("v5.5 findings name the change, not work orders: drop --wo")
