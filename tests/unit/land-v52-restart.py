@@ -75,6 +75,7 @@ def test_restart_targets():
         ("ran_parser", ["share/codeteam_ran.py"], {"loops": False, "runners": True, "buildq": False}),
         ("build_queue", ["bin/codeteam-buildq"], {"loops": False, "runners": False, "buildq": True}),
         ("hang_helper", ["share/codeteam_hang.py"], {"loops": False, "runners": False, "buildq": True}),
+        ("buildq_share_module", ["share/codeteam_job_port.py"], {"loops": False, "runners": False, "buildq": True}),
         ("launchd_module", ["share/codeteam_launchd.py"], {"loops": True, "runners": True, "buildq": False}),
         ("docs", ["docs/readme.md"], {"loops": False, "runners": False, "buildq": False}),
         ("combined", ["v2/bin/codeteam2", "bin/codeteam-land", "share/codeteam_hang.py"],
