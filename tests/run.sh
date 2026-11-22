@@ -1,13 +1,21 @@
 #!/bin/bash
-# codeteam test suite. Runs entirely under scratchpad/tests and scratchpad/fake-zone in the repo this script lives in.
+# codeteam test suite. Runs entirely under scratchpad/tests-$$ and scratchpad/fake-zone-$$ (this run's pid) in the repo
+# this script lives in, so two runs in one checkout never share or delete each other's folders.
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
-T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
+T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
 # CODETEAM_RIT_SELECTOR runs the cases it names plus every setup step (see step below); naming none ends here, before any setup.
 source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
 source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
 cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-rm -rf "$T"; mkdir -p "$T"; cd "$T"
+# Remove the folders of runs that are gone: tests-<pid> and fake-zone-<pid> whose pid no longer exists, and the
+# fixed-name tests and fake-zone. A pid kill -0 may not signal ("not permitted") is alive, so its folder stays.
+for d in "$(dirname "$T")"/tests-* "$(dirname "$T")"/fake-zone-*; do
+  [[ -d "$d" && "$(basename "$d")" =~ ^(tests|fake-zone)-([0-9]+)$ ]] || continue
+  err="$(kill -0 "${BASH_REMATCH[2]}" 2>&1)" || [[ "$err" == *"not permitted"* ]] || rm -rf "$d"
+done
+rm -rf "$(dirname "$T")/tests" "$(dirname "$T")/fake-zone"
+mkdir -p "$T"; cd "$T"
 # Keep every git command inside the test folder: it lives in the codeteam repo,
 # and a vanished worktree would otherwise let git walk up into codeteam itself.
 export GIT_CEILING_DIRECTORIES="$T"
@@ -430,7 +438,7 @@ rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-clo
 #     share/lane_own_owns.py. The fake lane_walls lives in $FZ/share ($FZS), where push-up's walls_refusals and
 #     zone-guard.py (which appends share/ to its path after its own folder) both find it. $FZ is a physical path:
 #     push-up's TOOL_DIR is resolved, and the walls table compares it with the guard's CODETEAM_HOME.
-FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone"
+FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone-$$"
 FZS=$FZ/share
 FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
