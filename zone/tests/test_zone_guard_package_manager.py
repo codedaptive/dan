@@ -29,7 +29,9 @@ CASES = [
     for manager, command, case_id in (
         ("npm", "npm -g install left-pad", "npm-global-short"),
         ("npm", "npm --location=global install left-pad", "npm-global-location"),
+        ("npm", "npm install --global=true left-pad", "npm-global-true"),
         ("pnpm", "pnpm add -g left-pad", "pnpm-global-short"),
+        ("pnpm", "pnpm add -g=true left-pad", "pnpm-global-short-true"),
         ("yarn", "yarn global add left-pad", "yarn-global"),
         ("yarn", "yarn --registry https://example.invalid global add left-pad", "yarn-registry-global"),
     )

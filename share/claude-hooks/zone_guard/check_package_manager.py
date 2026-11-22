@@ -13,7 +13,7 @@ _START_FLAGS = ("--dir", "-C", "--prefix", "--cwd")
 # What makes a folder a project root. Only these: a node_modules folder or a config file (bunfig.toml, .yarnrc.yml)
 # would stop this walk inside the walls while pnpm, yarn and bun walk on to a package.json outside them.
 _ROOT_MARKERS = ("package.json", "pnpm-workspace.yaml")
-_GLOBAL = ("-g", "--global", "--location=global")
+_GLOBAL_FLAGS = ("-g", "--global")   # bare, or with any value but false (npm reads --global=true, pnpm -g=true)
 _ALLOWED_FORM = "run it from a project inside your walls, or point `--dir` (npm: `--prefix`; yarn, bun: `--cwd`) at one"
 
 
@@ -34,10 +34,12 @@ def _start(words, cwd):
 
 
 def _is_global(words):
-    """-g, --global, --location=global, or the word `global` anywhere before a bare `--` (yarn global add, even
-    after a flag's value; --location global). A package named `global` is refused too: the safe side."""
+    """-g or --global (bare or with any value but false), --location=global, or the word `global` anywhere before
+    a bare `--` (yarn global add, even after a flag's value; --location global). A package named `global` is
+    refused too: the safe side."""
     args = words[1:words.index("--")] if "--" in words else words[1:]
-    return any(w in _GLOBAL or w == "global" for w in args)
+    return any(w in ("--location=global", "global") or (w.partition("=")[0] in _GLOBAL_FLAGS
+                                                         and w.partition("=")[2] != "false") for w in args)
 
 
 def _value_of(value, cwd):
