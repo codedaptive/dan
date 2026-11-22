@@ -10,9 +10,8 @@ def mapped_test_owner(team: Team, name: str) -> str | None:
     name>", ...]}}. Unset or empty: None, and nothing is read. A zone's list matches when it holds name, or, for a
     dotted module name (is_module_name, with a "."), its last dot-separated part (tests.test_x matches "test_x"). Of
     the team's zones whose list matches, one is the owner, two or more give "orc", none gives None; zones the team
-    does not have are ignored. A map that
-    cannot be read, is not JSON or has the wrong shape gives None and one stderr line naming it, so the caller
-    falls back to the test's path."""
+    does not have are ignored. A map that cannot be read, is not JSON or has the wrong shape gives None and one
+    stderr line naming it, so the caller falls back to the test's path."""
     if not (value := team.c("test_owners", None)):
         return None
     try:

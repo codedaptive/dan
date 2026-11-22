@@ -9,8 +9,9 @@ def failing_members(team: Team, folder: Path, rec: dict,
     in batch order, each member's failures in the order given, and the failures no member matched. A failure
     `<path>:<line> ...` goes to the member whose zone is its path's specific owner (specific_owner); when no member's
     zone is, or the path has none (only whole-repo entries hold it, or zones tie), to the members unowned_failure
-    names, and to the second list when it names none (unowned_failure has then sent its fix-forward REQUEST). A failing member's set partners (members of the batch with the same "v55_set", §17) go back
-    with it, each with an empty failure list."""
+    names, and to the second list when it names none (unowned_failure has then sent its fix-forward REQUEST). A
+    failing member's set partners (members of the batch with the same "v55_set", §17) go back with it, each with an
+    empty failure list."""
     members = host.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}

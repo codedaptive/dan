@@ -58,8 +58,9 @@ fail (fail_batch) puts integration back on base (reset_batch), sends each failin
 zone (the member whose zone is the failing path's specific_owner), and lands the rest again and publishes them at
 once, with no second G7. A failure whose path has no specific owner, or whose owner has no squash in the batch, goes
 to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
-Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward by
-the failing test's fix_forward_owner; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
+Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed
+forward by the failing test's fix_forward_owner; a batch pass moves base once and publishes each member
+(publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
 holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
 (a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
