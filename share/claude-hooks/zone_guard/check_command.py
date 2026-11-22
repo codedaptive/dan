@@ -12,7 +12,8 @@ from zone_guard.check_moot_test import check_moot_test
 from zone_guard.check_sed_perl import check_sed_perl
 from zone_guard.check_test_route import check_test_route
 from zone_guard.check_write import check_write
-from zone_guard.config import DIR_HELPERS, HOME, ORC_ZONE, SWT
+from zone_guard.check_package_manager import check_package_manager
+from zone_guard.config import DIR_HELPERS, HOME, ORC_ZONE, PACKAGE_MANAGERS, SWT
 from zone_guard.holds_zone import holds_zone
 from zone_guard.log import log
 from zone_guard.orc_only import orc_only
@@ -54,11 +55,14 @@ def _check_segment(seg, cwd):
         return cwd
     if active():
         check_test_route(words)
+    if cmd in PACKAGE_MANAGERS:
+        check_package_manager(words, cwd)
+        return cwd
     if cmd == "eval":
         check_command(" ".join(args), cwd)
     elif (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
                                                   or words[0].endswith("/moot-test") or cmd.startswith("python")):
-        pass        # the orchestrator and a whole-repo lane run and build anything; only their writes are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
+        pass        # the orchestrator and a whole-repo lane run and build anything; only their writes and package managers are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
     elif cmd in ("cargo", "swift", "xcodebuild"):
