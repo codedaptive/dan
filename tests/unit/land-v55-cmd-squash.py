@@ -27,6 +27,7 @@ def unit(monkeypatch):
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=Path("/no/such/folder")))
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=config))
     monkeypatch.setattr(cl, "jj_failures", Mock(return_value=nullcontext()))
+    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     return SimpleNamespace(fake=fake, config=config,
                            team=SimpleNamespace(repo=Path("/no/such/repo"), m={"base": "main"}),
                            args=SimpleNamespace(zone="app", message=None))

@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_land_change(team, a):
     """G6: land the approved change on integration, which is first put on base when its recorded position is behind
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
-    goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
+    goes back to its zone) or its zone is in a landing set (zone_set, §17: the set lands whole, through --all, and
+    nothing moves), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands), except a comment-only squash (comment_only_squash, §8 step 5): its
@@ -76,6 +77,10 @@ def _land_one(team: Team, change: str, cfg: Path) -> None:
     with host.jj_failures(what):
         change_id = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[0]
         zone = host.zone_for_squash(team, change_id, cfg, what)
+        held = host.zone_set(team, zone)
+        if held is not None:
+            host.die(f"{what}: {change_id} is in set {held['name']}; the set lands whole: land-change --all",
+                     host.CONFLICT)
         folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone, cfg)
     if not landing.landed:
         host.refuse_conflicted_landing(team, change_id, zone, landing)

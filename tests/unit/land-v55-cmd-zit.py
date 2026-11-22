@@ -26,6 +26,7 @@ def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys):
     events.attach_mock(put, "put")
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
+    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     zone_paths = Mock(return_value=paths)
     monkeypatch.setattr(cl, "zone_folder_paths", zone_paths)
