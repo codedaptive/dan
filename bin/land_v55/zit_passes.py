@@ -70,11 +70,9 @@ def _could_not_start(team: Team, folder: Path) -> list[str]:
 
 
 def _unowned_roots(team: Team, folder: Path) -> list[str]:
-    """The test roots under folder, relative and sorted, that are neither a named zone's path, the team's
-    integration or validation test folder (tests/integration and tests/validation by default), a [land] zit_skip
-    glob's match, nor inside one."""
-    # RITs run at G7 and validation at G9, never as a zone's ZITs (rule 11); zit_skip names what orc never tests
-    # (vendored code, say).
+    """The test roots under folder, relative and sorted, not at or below any named zone's path, the integration and
+    validation test folders (tests/integration, tests/validation by default: RITs run at G7 and validation at G9,
+    never as a zone's ZITs, rule 11) and the [land] zit_skip globs (what orc never tests: vendored code, say)."""
     walls = [team.c("integration_tests", "tests/integration"), team.c("validation_tests", "tests/validation"),
              *team.c("zit_skip", [])]
     owned = [p.strip("/") for paths in team.zones.values() for p in paths] + [p.strip("/") for p in walls]

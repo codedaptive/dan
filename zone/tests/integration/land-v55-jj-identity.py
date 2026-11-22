@@ -1,4 +1,4 @@
-"""A real request-folder commit uses the repository's Git identity."""
+"""A real jj commit uses the repository identity from codeteam-land's team config."""
 
 import json
 import os
@@ -55,9 +55,9 @@ def test_request_folder_commit_uses_repo_git_identity(tmp_path):
         'notify = "true"\nseed_index = false\n'
     )
     tree = Path(run([ROOT / "bin" / "codeteam-land", manifest, "wo-cut", "app", "identity"]))
-    env["CODETEAM_MANIFEST"] = str(manifest)
+    env["JJ_CONFIG"] = run([ROOT / "bin" / "codeteam-land", manifest, "jj-config"])
     (tree / "app" / "file.txt").write_text("changed\n")
-    jj = ROOT / "share" / "jj-wrapper" / "jj"
+    jj = Path("/opt/homebrew/bin/jj")
     run([jj, "commit", "-m", "request change"], cwd=tree)
     author = run([jj, "log", "-r", "@-", "--no-graph", "-T",
                   'author.name() ++ "|" ++ author.email()'], cwd=tree)

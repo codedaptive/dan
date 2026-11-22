@@ -4,13 +4,23 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+import pytest
 
 
 LAND = Path(__file__).resolve().parents[3] / "bin" / "codeteam-land"
 
 
-def test_orc_zit_skips_vendored_test_roots():
+@pytest.mark.parametrize(
+    ("extra_roots", "expected"),
+    [
+        pytest.param((), "zit orc: no zone integration tests", id="vendored-only"),
+        pytest.param(("app",), "tests orc (app)", id="skip-is-selective"),
+    ],
+)
+def test_orc_zit_skips_vendored_test_roots(extra_roots, expected):
     with tempfile.TemporaryDirectory(prefix="land-zit-skip-") as temporary:
         root = Path(temporary)
         repo = root / "repo"
@@ -22,7 +32,7 @@ def test_orc_zit_skips_vendored_test_roots():
         env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / "config"),
                    GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                    GIT_TERMINAL_PROMPT="0", SSH_AUTH_SOCK=str(root / "unused-ssh"))
-        for name in ("kernel", "kernel-grammars"):
+        for name in ("kernel", "kernel-grammars", *extra_roots):
             tests = repo / name / "tests"
             tests.mkdir(parents=True)
             (tests / "test_vendor.py").write_text("def test_vendor(): pass\n")
@@ -44,9 +54,12 @@ def test_orc_zit_skips_vendored_test_roots():
         result = subprocess.run([str(LAND), str(manifest), "zit", "orc"],
                                 cwd=repo, env=env, capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "zit orc: no zone integration tests" in result.stdout, result.stdout + result.stderr
-        assert "RAN kernel" not in result.stdout, result.stdout
+        assert expected in result.stdout, result.stdout + result.stderr
+        if not extra_roots:
+            assert "tests orc (kernel" not in result.stdout, result.stdout
+        assert "tests orc (kernel)" not in result.stdout, result.stdout
+        assert "tests orc (kernel-grammars)" not in result.stdout, result.stdout
 
 
 if __name__ == "__main__":
-    test_orc_zit_skips_vendored_test_roots()
+    sys.exit(pytest.main([__file__, "-q"]))
