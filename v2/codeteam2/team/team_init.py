@@ -37,7 +37,8 @@ def __init__(self, manifest):
     # (keep_awake) and one whose pane shows a subagent's view or whose input box holds unsent text. v1's
     # tick did this at 6 h. 0: never.
     self.idle_exit_min = float(self.cfg.get("idle_exit_h", 6)) * 60
-    # typing_guard: hold a session's mail while its input box holds unsent text. draft_alert_min: tell Bob,
+    # typing_guard: hold a session's mail while its input box holds unsent text; it governs only that hold,
+    # and the walk out of a subagent's view waits on a draft whatever it says. draft_alert_min: tell Bob,
     # once per episode, when unsent text or a subagent's view has held the session this long while real
     # (not ride-along) mail is queued for it.
     self.typing_guard = bool(self.cfg.get("typing_guard", True))
