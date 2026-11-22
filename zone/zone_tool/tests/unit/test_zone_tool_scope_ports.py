@@ -1,40 +1,29 @@
-"""ZUT for zone_tool/scope_dirs.py scope_dirs (D509, Orc-Moot #4458): a two-port kit's unused Rust port stays out of a
-dependent's scope at the landing's depth too.
-
-D491 gives a kit the scope `<kit>!rust` when no Swift source or test of it names rust/, so that a change in its Rust
-port reaches only the crate's own root. As a direct dependency at depth 1, the kit came in whole, so a Rust-only
-change reached every Swift dependent's roots. A real temp tree stands in for the repo."""
+"""scope_dirs (D509, Orc-Moot #4458): a kit whose Swift never names rust/ gets the scope `<kit>!rust` (D491), at a
+dependent's depth 1 too, so a change in its Rust port reaches only the crate's own root."""
 import pytest
 
+TREE = {
+    "app/Package.swift": 'dependencies: [.package(path: "../kit"), .package(path: "../bridged")]\n',
+    "app/Sources/App/main.swift": "print(1)\n",
+    "kit/Package.swift": "let package = Package(name: \"Kit\")\n",
+    "kit/Sources/Kit/kit.swift": "// the rust/ port is a twin, not linked\npublic let k = 1\n",
+    "kit/rust/Cargo.toml": "[package]\nname = \"kit\"\n",
+    "bridged/Package.swift": "let package = Package(name: \"Bridged\")\n",
+    "bridged/Sources/Bridged/b.swift": 'let lib = "rust/target/libbridged.a"\n',
+    "bridged/rust/Cargo.toml": "[package]\nname = \"bridged\"\n",
+}
 
-@pytest.fixture()
-def tree(tmp_path, monkeypatch):
-    """app depends by path on kit (whose Swift never names rust/) and on bridged (whose Swift does)."""
+
+@pytest.mark.parametrize("folder,depth,expected", [
+    ("app", 1, ["app", "bridged", "kit!rust", "scripts"]),
+    # bridged's Swift names rust/, so bridged comes in whole (its rust/ under it).
+    ("app", None, ["app", "bridged", "kit!rust", "scripts"]),
+    ("kit", 1, ["kit!rust", "scripts"]),
+])
+def test_scope_dirs_keeps_an_unused_rust_port_out(zt, tmp_path, monkeypatch, folder, depth, expected):
     monkeypatch.setenv("ZONE_SCOPE_ALWAYS", "scripts")
-    files = {
-        "app/Package.swift": 'dependencies: [.package(path: "../kit"), .package(path: "../bridged")]\n',
-        "app/Sources/App/main.swift": "print(1)\n",
-        "kit/Package.swift": "let package = Package(name: \"Kit\")\n",
-        "kit/Sources/Kit/kit.swift": "// the rust/ port is a twin, not linked\npublic let k = 1\n",
-        "kit/rust/Cargo.toml": "[package]\nname = \"kit\"\n",
-        "bridged/Package.swift": "let package = Package(name: \"Bridged\")\n",
-        "bridged/Sources/Bridged/b.swift": 'let lib = "rust/target/libbridged.a"\n',
-        "bridged/rust/Cargo.toml": "[package]\nname = \"bridged\"\n",
-    }
-    for rel, text in files.items():
+    for rel, text in TREE.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(text)
-    return tmp_path
-
-
-def test_a_direct_dependency_keeps_its_rust_port_out_at_depth_one(zt, tree):
-    assert zt.scope_dirs(tree, "app", depth=1) == ["app", "bridged", "kit!rust", "scripts"]
-
-
-def test_the_whole_chain_keeps_it_out_as_before(zt, tree):
-    # bridged's Swift names rust/, so bridged comes in whole (its rust/ under it); only path targets are entries.
-    assert zt.scope_dirs(tree, "app") == ["app", "bridged", "kit!rust", "scripts"]
-
-
-def test_the_kit_itself_still_excludes_its_own_port(zt, tree):
-    assert zt.scope_dirs(tree, "kit", depth=1) == ["kit!rust", "scripts"]
+    depth_arg = {} if depth is None else {"depth": depth}
+    assert zt.scope_dirs(tmp_path, folder, **depth_arg) == expected
