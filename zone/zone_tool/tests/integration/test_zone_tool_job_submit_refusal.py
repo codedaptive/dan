@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(
                  id="failed-whole-groups"),
     pytest.param("budget", "one pk/A", None, id="whole-budget"),
 ])
-def test_job_submit_refuses_linter_finding(cli_repo, tmp_path, case, key, clearing):
+def test_job_submit_refusal_names_its_clearing_command(cli_repo, tmp_path, case, key, clearing):
     repo, env, tool, _ = cli_repo
     env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
     if case == "check":

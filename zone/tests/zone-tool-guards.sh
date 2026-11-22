@@ -1,5 +1,5 @@
 #!/bin/bash
-# zone-tool's test guards (Bob, 2026-11-06): the type-check first, no whole rerun straight after a FAIL, and a
+# zone-tool's test guards (Bob, 2026-11-06): the type-check first, no whole rerun straight after a FAIL that names a path, and a
 # budget of whole runs per request worktree. Exercises guard_run directly: nothing is queued.
 set -u
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
