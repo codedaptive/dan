@@ -238,19 +238,22 @@ importing it runs no command.
 - `JoinResult(status, conflicts)`, `Squash(change_id, commit_id, conflicted)`, `MergeCheck(clean, paths)`: frozen
   dataclasses. `JoinResult.status` is `"joined"`, `"moved"` or `"conflicted"`; `conflicts` maps each conflicted
   commit's ID to a tuple of its conflicted paths, in jj's log order.
-- `join(repo, request_folder, request, zone, *, config, run=None, lock=None) -> JoinResult`: G3. `request` is the
+- `join(repo, request_folder, request, zone, *, config, run=None, lock=None, source=None) -> JoinResult`: G3. `request` is the
   request's last change as a change ID or a revision that follows a rebase, such as `@-` (never a commit ID). Runs
   `require_version` in `request_folder`, then under `zit_lock(repo, zone)`, every command in `request_folder`:
-  `log --no-graph -r <request>..<zone> -T 'commit_id ++ "\n"'`. If that lists a commit (the zone moved),
+  without `source`, `log --no-graph -r <request>..<zone> -T 'commit_id ++ "\n"'`. If that lists a commit (the zone moved),
   `rebase -b <request> -o <zone>` and returns `"moved"` with the conflicts; the zone does not move and the lead
   tests again. Otherwise, if any commit in `<zone>..<request>` is conflicted, returns `"conflicted"` and moves
   nothing; else `bookmark move <zone> --to <request>` (forward only: jj refuses a backwards move and
-  `--allow-backwards` is never passed) and returns `"joined"` with no conflicts. The conflicts are read with
+  `--allow-backwards` is never passed) and returns `"joined"` with no conflicts. With `source` (the request's first
+  commit) it skips that `log`, runs `rebase -s <source> -o <zone>`, returns `"moved"` with the conflicts (`{}` when
+  clean) and never moves the bookmark; the caller moves it later. The conflicts are read with
   `log --no-graph -r <zone>..<request> -T 'if(conflict, commit_id ++ "\n")'` and `resolve --list -r <commit>` per
-  commit; a `resolve --list` line it cannot read as `<path>  <N>-sided conflict...` raises `JjError`. A second call
+  commit; a `resolve --list` line it cannot read as `<path>  <N>-sided conflict...` raises `JjError`. Without `source`, a second call
   after `"moved"` compares the zone again under the lock, which is how a zone that moved while the lead tested is
   caught. Raises `ValueError` for an empty `request` (`"a request revision is required"`) or `zone`, and `JjError`
-  for a missing `repo/.jj`, before any call.
+  for a missing `repo/.jj`, before any call. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
+  `fix_diff`.
 - `squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> Squash`: Stage 4's squash
   with S-2 (team/settled.md). Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every
   command in `zone_folder`: refuses with `JjError("zone <zone> already has a squash out: <change id>")` when the
@@ -1060,11 +1063,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   (no record, or none of its ids still open: the record is reset to that id); a later one sends no message and prints
   `<id>: joins the fix-forward in <record>` on stderr. A `comment` finding (any severity) not on such a `.md` instead joins
   `fix-forward/docs-<zone>.json` (`bin/land_v55/docs_fix_forward.py`, the same `fix_batch` rule), here and in the v5.4 backlog
-  review (`bin/land_v55/core/review/cmd_finding.py`, `_route_backlog_finding`): the one that starts it sends one REQUEST to
-  the guard, who cuts and lands that docs-only work order; a later one sends no message and prints
+  review (`bin/land_v55/core/review/cmd_finding.py`, `_route_backlog_finding`). The one that starts it sends one REQUEST to
+  the guard, saying what he does with that docs-only work order. Here he cuts a request folder for it (`codeteam-land <m>
+  wo-cut <z> <wo>`), fixes its findings there with comment-integrity, commits them and runs `codeteam-land <m> join <wo>`;
+  the zone coordinator's next squash carries it up (`codeteam-land <m> squash <z> --fixes <id>`, one `--fixes` for each id
+  in the record). In the backlog review he cuts it, fixes its findings with comment-integrity and lands it
+  (`codeteam-land <m> land <wo> --fixes <id>` for each id in the record). When the guard files that first finding himself,
+  no REQUEST is sent and the same text goes to stderr. A later one sends no message and prints
   `<id>: joins the docs-only work order in <record>` on stderr.
   A finding on such a `.md` stays its own FIX-FORWARD REQUEST, never batched, and so does every other sev 1-2 finding
-  here. A backlog sev 3 code finding joins the day's record as above.
+  here that is not a comment. A backlog sev 3 code finding joins the day's record as above.
 - **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
   the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
   findings is refused. It prints `<id>: <name> agrees (no new request)`.
