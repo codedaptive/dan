@@ -67,9 +67,10 @@ def land_role_values(t) -> dict[str, str]:
             f" At a team's move-over, review each zone's whole diff between `{B}` and `landing` once. Record "
             f"findings with `{L} finding v54-backlog-<zone> --zone <zone> --where <file:line> --severity 1|2|3 "
             f"--kind <kind> --what <text>`, then run `{L} reviewed backlog-<zone>`. Per SPEC v5.5 §9 step 7: "
-            "comment and doc findings join the zone's docs-only work order, which you cut and land; severity 3 "
-            "code findings join the zone's fix-forward for the day; the rest, and any finding on a docs/design/ or "
-            "rules/ .md, are one fix-forward each, for the file's owner."),
+            "comment and doc findings join the zone's docs-only work order, which you cut and land, except a doc "
+            "finding in a docs/design/ or rules/ .md, which is one fix-forward for the file's owner; severity 3 "
+            "code findings join the zone's fix-forward for the day and are never a fix-forward on its own; "
+            "severity 1 and 2 code findings are one fix-forward each."),
         "land_onto": "landing",
         "kong_changelog_step": ("When done with a work order, write its changelog entry to "
                                 f"`{t.ledger(t.guard) if t.guard else ''}/changelog/<wo>.md`: "
