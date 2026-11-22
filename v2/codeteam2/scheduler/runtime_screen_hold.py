@@ -70,9 +70,9 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
             rec["view_alerted"] = True
             self.herdr.notify(f"codeteam {self.team.product}: {s.display} shows {view}'s view",
                               f"Mail for {s.display} is waiting while its pane shows {view}'s view, not its main "
-                              f"conversation ({int(mins)} min). Once its main conversation's turn has ended, "
-                              f"codeteam switches the pane back through its agent list; otherwise, go back to "
-                              f"its main conversation and the mail follows.")
+                              f"conversation ({int(mins)} min). Once its main conversation's turn has ended and "
+                              f"its input box holds no unsent text, codeteam switches the pane back through its "
+                              f"agent list; otherwise, go back to its main conversation and the mail follows.")
     if not d:
         rec.update({"draft_since": None, "draft_alerted": False})
     else:
