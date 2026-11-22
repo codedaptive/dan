@@ -36,8 +36,8 @@ bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
 A set member's join (set_join, §17 step 3) rebases the request's first commit alone onto the zone with
-`jj rebase -s`, never `-b`, so no partner commit reaches the zone; on a clean rebase it moves the zone bookmark (onto
-the zone's newest commit, moved or not) and puts the folder on a new merge with the partner zones, where G1 runs again.
+`jj rebase -s`, never `-b`, so no partner commit reaches the zone; on a clean rebase it moves the zone bookmark (to the
+request's last commit, which sits on the zone's newest, moved or not) and puts the folder on a new merge with the partner zones, where G1 runs again.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 

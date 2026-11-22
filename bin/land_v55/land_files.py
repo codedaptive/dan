@@ -15,6 +15,6 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"
 # The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "g4"}}, written
-# by the set command and read through zone_set.
+# by the set command and cmd_zit's G4 record, read through zone_set.
 SETS_FILE = "v55-sets.json"
 INTEGRATION_FOLDER = "jj-integration"
