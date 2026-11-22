@@ -1040,10 +1040,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   team's folder (`fix_batch`: `{"zone", "day", "fixes": [ids]}`, written under the findings lock). It sends one REQUEST to the
   coordinator, naming the record and saying the ids go up in one squash with `--fixes` for each, only when it starts the record
   (no record, or none of its ids still open: the record is reset to that id); a later one sends no message and prints
-  `<id>: joins the fix-forward in <record>` on stderr. A finding on such a `.md` stays its own FIX-FORWARD REQUEST, never batched,
-  and so does every sev 1-2 or `comment` finding here. A v5.4 backlog finding (`cmd_finding`, `_route_backlog_finding`) of kind
-  `comment` that is not on such a `.md` instead joins `fix-forward/docs-<zone>.json` with no REQUEST (stderr
-  `<id>: joins the docs-only work order in <record>`; Kong cuts and lands it); a sev 3 code finding there joins the day's record as above.
+  `<id>: joins the fix-forward in <record>` on stderr. A `comment` finding (any severity) not on such a `.md` instead joins
+  `fix-forward/docs-<zone>.json` (`bin/land_v55/docs_fix_forward.py`, the same `fix_batch` rule), here and in the v5.4 backlog
+  review (`bin/land_v55/core/review/cmd_finding.py`, `_route_backlog_finding`): the one that starts it sends one REQUEST to
+  the guard, who cuts and lands that docs-only work order; a later one sends no message and prints
+  `<id>: joins the docs-only work order in <record>` on stderr.
+  A finding on such a `.md` stays its own FIX-FORWARD REQUEST, never batched, and so does every other sev 1-2 finding
+  here. A backlog sev 3 code finding joins the day's record as above.
 - **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
   the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
   findings is refused. It prints `<id>: <name> agrees (no new request)`.
