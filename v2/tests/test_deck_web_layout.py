@@ -6,7 +6,7 @@ import re
 import pytest
 
 from conftest import integration_only
-from deck_support import BASE_UI, Elements, call_js, classes, needs_node, snapshot
+from deck_support import BASE_UI, Elements, call_js, classes, needs_node, snapshot, two_queue_builds
 
 
 def has_token(text, fact):
@@ -181,7 +181,8 @@ def test_scope_picks_the_sessions_whose_agents_show(scope, cursor, shown, owners
 
 
 BUILDS_SNAPSHOT = {
-    "queue": {
+    "queues": [{
+        "label": "codeteam",
         "runner": {"state": "live", "used": 2, "budget": 4, "swap": 0.25},
         "classes": [{
             "class": "dev", "ceiling": 4,
@@ -197,7 +198,7 @@ BUILDS_SNAPSHOT = {
             ],
             "waits": {"n": 2, "window_h": 24, "median_s": 60, "max_s": 120},
         }],
-    },
+    }],
     "warms": [{"state": "held", "elapsed_s": 60, "worktree": "wt"}],
 }
 
@@ -216,6 +217,32 @@ def split_parts(markup):
 
 @integration_only
 @needs_node
+@pytest.mark.parametrize("width", [600, 820], ids=["narrow", "wide"])
+def test_builds_multiple_queues(width):
+    markup = call_js("builds.js", "builds", two_queue_builds(), False, width)
+    assert markup, "two nonempty queues must show a builds panel"
+    elements = Elements(markup).found
+    panel_text = next(el["text"] for el in elements if el["attrs"].get("data-panel") == "builds")
+    assert has_token(panel_text, "2 running") and has_token(panel_text, "2 queued")
+    assert "4 jobs" in panel_text and "queue ?" not in panel_text
+    if width >= 820:
+        _, left, right = split_parts(markup)
+        columns = [(left["markup"], ("alpha-run", "beta-run")),
+                   (right["markup"], ("alpha-wait", "beta-wait"))]
+    else:
+        columns = [(markup, ("alpha-run", "alpha-wait", "beta-run", "beta-wait"))]
+    for column, jobs in columns:
+        rows = sorted((el for el in Elements(column).found if "row" in classes(el)), key=lambda el: el["start"])
+        texts = [row["text"] for row in rows]
+        alpha, beta = texts.index("codeteam"), texts.index("codeteam-jj")
+        assert alpha < beta
+        for name in jobs:
+            at = next(i for i, text in enumerate(texts) if name in text)
+            assert (alpha < at < beta) if name.startswith("alpha") else (beta < at)
+
+
+@integration_only
+@needs_node
 @pytest.mark.parametrize("width", [820, 1000])
 def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
     split, left, right = split_parts(call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, width))
@@ -223,7 +250,7 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
     right_rows = [el["text"] for el in Elements(right["markup"]).found if "row" in classes(el)]
     assert not [text for text in left_rows if text.startswith("#")]
     assert [text.split()[0] for text in right_rows if text.startswith("#")] == ["#1", "#2", "#3", "#4"]
-    assert len(right_rows) == 4
+    assert len(right_rows) == 5
     running = [text for text in left_rows if text.startswith("●")]
     assert len(running) == 2
     assert "long" in running[0] and "short" in running[1]
@@ -233,7 +260,7 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
     assert any("warm held" in text for text in left_rows)
     assert not any(text.startswith("●") or "budget" in text or "waits 24h" in text for text in right_rows)
     # Left: strip, counts, budget, chips, two running, waits, warm. Right: four queued.
-    assert split["attrs"].get("data-rows") == "8"
+    assert split["attrs"].get("data-rows") == "9"
 
 
 @integration_only
@@ -280,4 +307,4 @@ def test_render_deck_passes_width_to_focus_and_builds(snap_builds, width, panel,
         _, _, right = split_parts(box["markup"])
         rows = [el for el in Elements(right["markup"]).found if "row" in classes(el)]
         assert [row["text"].split()[0] for row in rows if row["text"].startswith("#")] == queued_right
-        assert len(rows) == 4
+        assert len(rows) == 5

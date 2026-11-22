@@ -14,7 +14,7 @@ class TeamslotWebTests(unittest.TestCase):
                             "tessera": {"running": 1, "waiting": 0},
                             "moot": {"running": 8, "waiting": 3},
                             "alpha": {"running": 1, "waiting": 2}}}
-        markup = call_js("builds.js", "builds", {"queue": {"runner": runner}}, False, 600)
+        markup = call_js("builds.js", "builds", {"queues": [{"label": "codeteam", "runner": runner}]}, False, 600)
         rows = sorted((el for el in Elements(markup).found if "row" in classes(el)), key=lambda el: el["start"])
         texts = [row["text"] for row in rows]
         runner_index = next(i for i, text in enumerate(texts) if "budget" in text)
@@ -25,11 +25,15 @@ class TeamslotWebTests(unittest.TestCase):
         moot = {"moot": {"running": 8, "waiting": 3}}
         # (case, builds, words the panel's last element shows, words it lacks)
         rows = [
-            ("a live runner without teams", {"queue": {"runner": {"state": "live"}}}, ("budget",), ("teams",)),
-            ("a live runner with no teams", {"queue": {"runner": {"state": "live", "teams": {}}}}, ("budget",),
+            ("a live runner without teams", {"queues": [{"label": "codeteam", "runner": {"state": "live"}}]}, ("budget",), ("teams",)),
+            ("a live runner with no teams", {"queues": [{"label": "codeteam", "runner": {"state": "live", "teams": {}}}]}, ("budget",),
              ("teams",)),
-        ] + [(f"a {state} runner", {"queue": {"runner": {"state": state, "teams": moot}}, "warms": [{"state": "held"}]},
-              ("no live runner",), ("teams", "moot")) for state in ("stale", "none", "?")]
+        ] + [(f"a {state} runner", {"queues": [{"label": "codeteam",
+              "runner": {"state": state, "teams": moot, "beat_age_s": 125},
+              "classes": [{"class": "full", "queued": [{"team": "alpha", "session": "waiting"}]}]}]},
+              (("no live runner (last beat 2m ago)",) if state == "stale" else ("no live runner",)),
+              (("teams", "moot") if state == "stale" else ("last beat", "teams", "moot")))
+             for state in ("stale", "none", "?")]
         for case, builds, shows, lacks in rows:
             with self.subTest(case):
                 text = Elements(call_js("builds.js", "builds", builds, False, 600)).found[-1]["text"]
