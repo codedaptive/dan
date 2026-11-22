@@ -48,10 +48,10 @@ def test_lab_landing_conflict(tmp_path, cause, landed, present, absent, held):
         assert p.exists() and json.loads(p.read_text()).get("hold")
         assert not bounce.exists()
         assert team.wo("w").get("queued")
-        cl.release_conflict_holds(team)
+        cl.release_conflict_holds({q: json.loads(q.read_text()) for q in cl.entries(team)})
         assert json.loads(p.read_text()).get("hold")
         cause_path.unlink()
-        cl.release_conflict_holds(team)
+        cl.release_conflict_holds({q: json.loads(q.read_text()) for q in cl.entries(team)})
         assert not json.loads(p.read_text()).get("hold")
     else:
         assert not p.exists()

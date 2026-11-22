@@ -13,8 +13,9 @@ def advance_queue(team: Team) -> bool:
     position; under [land] v55 a pass that gets past those checks first retries the zones a publish put off or failed
     to move (§9.3): each listed zone that has a folder is tried onto base again (one put off or failed again stays
     listed), and a zone with no folder that holds a failure stays listed, unmoved, until its folder returns or a
-    publish's zones omit it (a put-off one with no folder leaves the record). It then lifts each conflict hold whose
-    held_for work orders are no longer queued (release_conflict_holds), before reading the queue."""
+    publish's zones omit it (a put-off one with no folder leaves the record). It then reads the queue once and lifts
+    each conflict hold whose held_for work orders are no longer queued (release_conflict_holds), in that read and on
+    disk, so this pass can take the released entry."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
@@ -22,8 +23,8 @@ def advance_queue(team: Team) -> bool:
         if positions_hold(team):
             return False
         retry_zone_moves(team)
-        release_conflict_holds(team)
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
+        release_conflict_holds(queued)
         lane_hold_moved_owed(queued, entry_current, lambda p, e: lane_hold_moved(team, p, e, entry_members(e),
                                                                                  zone_session, lane_branch_head))
         priorities = queue_priorities(team, queued)
