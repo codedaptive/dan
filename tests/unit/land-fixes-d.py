@@ -4,22 +4,16 @@ landing's own zone; a step whose zone-test records all passed passes; a duplicat
 union-log block keeps a team's own rules (mail for the creator reaching its inbox is v2/tests/test_for_creator.py).
 Throwaway folders only. A ZUT script (rule 11): each check calls one codeteam-land function on values or on fixture files it
 writes in its temp folder, and codeteam-land's import-time launchctl call is faked."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
-HOME = Path(__file__).resolve().parents[2]
-ld = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
-sp = importlib.util.spec_from_loader("cl", ld)
-cl = importlib.util.module_from_spec(sp)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    ld.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl")
 
 W = Path(tempfile.mkdtemp(prefix="land-fixes-d-"))
 fails = 0

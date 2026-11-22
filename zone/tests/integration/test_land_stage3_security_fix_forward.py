@@ -1,17 +1,16 @@
 """Rule 12 through the real v5.4 review and finding records: a security finding is raised to the orchestrator as a
 fix-forward when it is filed (notify_finding, D552) and holds nothing; other findings still hold."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import shlex
 import subprocess
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="repo integration group only",
@@ -30,9 +29,7 @@ def review(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
     monkeypatch.setenv("GIT_COMMITTER_NAME", "fixture")
     monkeypatch.setenv("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
-    loader = importlib.machinery.SourceFileLoader("cl_security_integration", str(ROOT / "bin/codeteam-land"))
-    cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    loader.exec_module(cl)
+    cl = setup.load_entry("cl_security_integration", run=None)
     repo = tmp_path / "repo"
     repo.mkdir()
     def git(*args):

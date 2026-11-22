@@ -2,8 +2,7 @@
 """The opt-in v5.5 guarded-position contract."""
 import contextlib
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
@@ -20,12 +19,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_v55_guard", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_guard")
 
 INTEGRATION = "refs/heads/integration"
 BASE = "refs/heads/main"
@@ -126,28 +123,28 @@ def test_sync_integration_records_its_new_position():
         assert recorded(team) == {INTEGRATION: second, BASE: second}
 
 
-def test_record_positions_keeps_other_recorded_value_after_it_moves():
+@pytest.mark.parametrize("record, base_moves, refs, expected", [
+    pytest.param({INTEGRATION: SECOND, BASE: SECOND}, True, {INTEGRATION: FIRST}, {INTEGRATION: FIRST, BASE: SECOND},
+                 id="keeps-other-recorded-value-after-it-moves"),
+    pytest.param(None, False, {INTEGRATION: FIRST}, {INTEGRATION: FIRST, BASE: SECOND}, id="initializes-other-ref"),
+    pytest.param(None, False, {"refs/heads/landing": FIRST}, None, id="unguarded-writes-no-record"),
+    pytest.param({INTEGRATION: SECOND, BASE: SECOND}, False, {"refs/heads/landing": FIRST}, None,
+                 id="unguarded-leaves-record"),
+])
+def test_record_positions(record, base_moves, refs, expected):
+    """expected None: the record file is left exactly as it was (absent, or the same bytes)."""
     with fixture() as (team, first, second):
-        write_positions(team, {INTEGRATION: second, BASE: second})
-        git(team.repo, "update-ref", BASE, first)
-        cl.record_positions(team, {INTEGRATION: first}, "test")
-        assert recorded(team) == {INTEGRATION: first, BASE: second}
-
-
-def test_record_positions_initializes_other_guarded_ref():
-    with fixture() as (team, first, second):
-        cl.record_positions(team, {INTEGRATION: first}, "test")
-        assert recorded(team) == {INTEGRATION: first, BASE: second}
-
-
-def test_record_positions_ignores_unguarded_refs():
-    with fixture() as (team, first, second):
-        cl.record_positions(team, {"refs/heads/landing": first}, "test")
-        assert not (team.dir / "v55-positions.json").exists()
-        path = write_positions(team, {INTEGRATION: second, BASE: second})
-        before = path.read_bytes()
-        cl.record_positions(team, {"refs/heads/landing": first}, "test")
-        assert path.read_bytes() == before
+        path = team.dir / "v55-positions.json"
+        if record is not None:
+            write_positions(team, record)
+        before = path.read_bytes() if path.exists() else None
+        if base_moves:
+            git(team.repo, "update-ref", BASE, first)
+        cl.record_positions(team, refs, "test")
+        if expected is None:
+            assert (path.read_bytes() if path.exists() else None) == before
+        else:
+            assert recorded(team) == expected
 
 
 def test_record_positions_reports_write_error_without_raising():

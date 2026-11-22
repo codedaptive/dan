@@ -1,20 +1,16 @@
 """Unit contracts for validation of finding and slow-follow-up fix identifiers."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, call
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader(
-    "cl_check_fix_ids", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_check_fix_ids", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
 
 
 @pytest.fixture
@@ -31,10 +27,16 @@ def unit(monkeypatch):
     return SimpleNamespace(team=team, find=find, slow=slow)
 
 
-def test_open_finding_passes(unit):
-    assert cl.check_fix_ids(unit.team, ["f#1"]) is None
-    unit.find.assert_called_once_with(unit.team, "f#1")
-    unit.slow.assert_not_called()
+@pytest.mark.parametrize("fixes, finds, slow_read", [
+    pytest.param(["f#1"], ["f#1"], False, id="open-finding"),
+    pytest.param(["slow#1"], [], True, id="open-slow-followup"),
+    pytest.param(None, [], False, id="none"),
+    pytest.param([], [], False, id="empty"),
+])
+def test_open_or_no_ids_pass(unit, fixes, finds, slow_read):
+    assert cl.check_fix_ids(unit.team, fixes) is None
+    assert unit.find.call_args_list == [call(unit.team, fid) for fid in finds]
+    assert unit.slow.call_args_list == ([call(unit.team)] if slow_read else [])
 
 
 @pytest.mark.parametrize("fid, message", [
@@ -49,19 +51,6 @@ def test_non_open_id_dies_with_message(unit, capsys, fid, message):
         cl.check_fix_ids(unit.team, [fid])
     assert exc.value.code == 5
     assert capsys.readouterr().err == message
-
-
-def test_open_slow_followup_passes(unit):
-    assert cl.check_fix_ids(unit.team, ["slow#1"]) is None
-    unit.slow.assert_called_once_with(unit.team)
-    unit.find.assert_not_called()
-
-
-@pytest.mark.parametrize("fixes", [None, []], ids=["none", "empty"])
-def test_no_ids_does_not_read(unit, fixes):
-    assert cl.check_fix_ids(unit.team, fixes) is None
-    unit.find.assert_not_called()
-    unit.slow.assert_not_called()
 
 
 def test_validation_stops_at_first_bad_id_in_order(unit, capsys):

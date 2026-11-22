@@ -4,8 +4,7 @@ hourly housekeeping never ends the runner (codeteam-jj #4406, D497: wo/orc/r37-t
 `git log` failed there, out() died, and launchd restarted queue-run into the same exit for hours). A unit test
 (rule 11): git, the clock and the team are fakes; the only real thing is a temp folder standing in for the tree."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import sys
@@ -15,11 +14,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-HOME = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader("cl", loader)
-cl = importlib.util.module_from_spec(spec)
-loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl", run=None)
 
 NOT_GIT = SimpleNamespace(returncode=128, stdout="", stderr="fatal: not a git repository (or any of the parent "
                                                             "directories): .git")

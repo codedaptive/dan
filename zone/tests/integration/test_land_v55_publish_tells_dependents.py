@@ -1,25 +1,19 @@
 """Publication tells a package's path dependents using the real reach calculation."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
-from pathlib import Path
 import subprocess
-import sys
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
+
+setup = importlib.import_module("land-v55-setup")
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="zone integration test"
 )
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_publish_dependents", str(ROOT / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-sys.modules[loader.name] = cl
-with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_publish_dependents", run=None, env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}, register=True)
 
 
 def test_publish_tells_path_dependent_without_manifest_deps(tmp_path, monkeypatch):

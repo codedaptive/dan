@@ -1,19 +1,15 @@
 """Exercise approval callers with the real kept-approval decision."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import os
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_integration_approval_keep", str(Path(__file__).resolve().parents[3] / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_integration_approval_keep", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture

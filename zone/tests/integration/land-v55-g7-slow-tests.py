@@ -1,6 +1,5 @@
 """G7 slow-test flags, records and follow-ups through the real g7_slow_tests, slow_tests_flag and report_slow_tests."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import sys
@@ -10,24 +9,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-
-
-def environment(home):
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
-
-
-loader = importlib.machinery.SourceFileLoader("cl_v55_g7_slow_integration", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
+setup = importlib.import_module("land-v55-setup")
+environment = setup.environment
 with tempfile.TemporaryDirectory(prefix="g7-slow-load-") as load_dir:
-    with patch.dict(os.environ, environment(Path(load_dir) / "home"), clear=True):
-        loader.exec_module(cl)
+    cl = setup.load_entry("cl_v55_g7_slow_integration", run=None, env=environment(Path(load_dir) / "home"),
+                          clear=True, register=True)
 
 
 @pytest.fixture

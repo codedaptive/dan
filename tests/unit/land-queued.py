@@ -1,35 +1,21 @@
 #!/opt/homebrew/bin/python3 -u
-"""Queue waits and run times in job output and landing records."""
+"""Queue waits and run times in job output. Their landing records are tests/unit/land-stage2-group.py's stage2_record
+and integration_result tables."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
-import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))
 sys.dont_write_bytecode = True
+setup = importlib.import_module("land-v55-setup")
 
-
-def load(name, path, quiet=False):
-    loader = importlib.machinery.SourceFileLoader(name, str(path))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    if quiet:
-        with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-            loader.exec_module(module)
-    else:
-        loader.exec_module(module)
-    return module
-
-
-cl = load("cl_queued", ROOT / "bin" / "codeteam-land", quiet=True)
-zt = load("zt_queued", ROOT / "bin" / "zone-tool")
+cl = setup.load_entry("cl_queued")
+zt = setup.load_entry("zt_queued", ROOT / "bin" / "zone-tool", run=None)
 NO_QUEUE = Path("/nonexistent/queue")
 SUMMARY = "zone-test: PASS (exit 0); record /t/.test-record.json"
 
@@ -63,39 +49,6 @@ def test_print_done(job, expected):
 ])
 def test_queued_seconds(text, expected):
     assert cl.queued_seconds(text) == expected
-
-
-@pytest.mark.parametrize("results,expected", [
-    pytest.param([{"name": "zone", "outcome": "PASS", "seconds": 614.04, "queued": 612},
-                  {"name": "v2", "outcome": "PASS", "seconds": 3.0}],
-                 [{"step": "zone", "result": "pass", "seconds": 614.0, "queued": 612},
-                  {"step": "v2", "result": "pass", "seconds": 3.0}], id="queued"),
-    pytest.param([{"name": "job", "outcome": "PASS", "seconds": 20.0, "queued": 12, "ran": 7},
-                  {"name": "cached", "outcome": "PASS", "seconds": 3.0, "ran": 0},
-                  {"name": "plain", "outcome": "PASS", "seconds": 2.0}],
-                 [{"step": "job", "result": "pass", "seconds": 20.0, "queued": 12, "ran": 7},
-                  {"step": "cached", "result": "pass", "seconds": 3.0, "ran": 0},
-                  {"step": "plain", "result": "pass", "seconds": 2.0}], id="ran"),
-])
-def test_stage2_record(results, expected):
-    assert cl.stage2_record(results) == expected
-
-
-@pytest.mark.parametrize("results,expected", [
-    pytest.param([{"name": "zone", "outcome": "PASS", "seconds": 614.04, "queued": 612},
-                  {"name": "v2", "outcome": "PASS", "seconds": 3.0}],
-                 [{"name": "zone", "result": "pass", "seconds": 614.0, "queued": 612},
-                  {"name": "v2", "result": "pass", "seconds": 3.0}], id="queued"),
-    pytest.param([{"name": "job", "outcome": "PASS", "seconds": 20.0, "queued": 12, "ran": 7},
-                  {"name": "cached", "outcome": "PASS", "seconds": 3.0, "ran": 0},
-                  {"name": "plain", "outcome": "PASS", "seconds": 2.0}],
-                 [{"name": "job", "result": "pass", "seconds": 20.0, "queued": 12, "ran": 7},
-                  {"name": "cached", "result": "pass", "seconds": 3.0, "ran": 0},
-                  {"name": "plain", "result": "pass", "seconds": 2.0}], id="ran"),
-])
-def test_integration_result(results, expected):
-    row = {"M": "m", "wo": "w", "overlapping": [], "zones": ["cli"]}
-    assert cl.integration_result(row, results, "now")["tests"] == expected
 
 
 if __name__ == "__main__":

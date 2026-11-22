@@ -1,17 +1,19 @@
 #!/opt/homebrew/bin/python3 -u
 """Real in-process codeteam-land loads bind independent land_v55 dependency namespaces.
 No unit module is loaded; both core/LV bindings under assertion are real."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import shutil
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+
+setup = importlib.import_module("land-v55-setup")
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -36,12 +38,7 @@ def isolated_environment(seed):
             yield
 
 
-def load_land(name):
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / "codeteam-land"))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
+load_land = partial(setup.load_entry, run=None)
 
 
 def test_script_loads_keep_v55_dependencies_independent(capsys):

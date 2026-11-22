@@ -4,25 +4,20 @@ D544): codeteam-jj's promotes run production's codeteam-land, mortar's runners r
 fork's promotes restarted nothing, so mortar's runners kept the fork's code of 11-15 11:58.
 Zone integration (rule 11): codeteam-land's after_promote with the real share/codeteam_runner_jobs.py (the shared
 lane's file), on real launchd job files and manifests in a temp home."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import plistlib
-import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_promote_restarts", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_promote_restarts")
 
 OLD, TIP = "a" * 40, "0123456789abcdef0123456789abcdef01234567"
 COMMANDS = {"queue-run": "com.bob.codeteam-land", "recheck-run": "com.bob.codeteam-recheck",

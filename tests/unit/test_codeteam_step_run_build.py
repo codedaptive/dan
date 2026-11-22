@@ -1,20 +1,14 @@
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
+setup = importlib.import_module("land-v55-setup")
 sys.path.insert(0, str(ROOT / "share"))
-loader = importlib.machinery.SourceFileLoader("cl_build_seconds", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_build_seconds")
 
 from codeteam_test_run_s import test_run_s as measure_test_run_s
 

@@ -1,57 +1,20 @@
 #!/opt/homebrew/bin/python3 -u
 """Promotion intent recovery against real Git refs."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
-import subprocess
-import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_promote_stale", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
-
-
-def git(repo, *args):
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                          cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
-
-
-def setup(root, divergent, fresh=False):
-    repo = root / "repo"
-    repo.mkdir()
-    manifest = root / "sample.toml"
-    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n[land]\n')
-    team = cl.Team(manifest)
-    team.notify = Mock()
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "commit", "-q", "--allow-empty", "-m", "base0")
-    git(repo, "branch", "integration")
-    if divergent:
-        git(repo, "checkout", "-q", "integration")
-        git(repo, "commit", "-q", "--allow-empty", "-m", "Bob commit")
-        git(repo, "checkout", "-q", "main")
-    old = git(repo, "rev-parse", "integration")
-    if fresh:
-        base = git(repo, "rev-parse", "main")
-        C = git(repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "landing C")
-        git(repo, "branch", "landing", C)
-        (team.dir / "validation-results.jsonl").write_text(json.dumps({"commit": C, "result": "pass", "tests": []}) + "\n")
-    else:
-        git(repo, "commit", "-q", "--allow-empty", "-m", "landing C")
-        C = git(repo, "rev-parse", "main")
-    H = git(repo, "commit-tree", f"{C}^{{tree}}", "-p", C, "-m", "landing H")
-    path = team.dir / "promote.json"
-    if not fresh:
-        path.write_text(json.dumps({"C": C, "old_integration": old, "time": "t"}))
-    return team, path, C, old, H
+# The test calls its repo builder setup(), so the shared module is bound as shared.
+shared = importlib.import_module("land-v55-setup")
+cl = shared.load_entry("cl_promote_stale")
+git = shared.git_out
+setup = partial(shared.promote_repo, cl)
 
 
 def test_promote_stale_resume():

@@ -2,13 +2,14 @@
 """Stage 6 pieces in a second local clone that need no landing drive: alpha-install puts land-check in the clone,
 validation findings are requested once per failure, and the interface rule's declaration test. Nothing outside a
 temp folder is touched."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+setup = importlib.import_module("land-v55-setup")
 
 HERE = Path(__file__).resolve().parents[3]
 LAND = str(HERE / "bin" / "codeteam-land")
@@ -76,10 +77,7 @@ land("install-hook")
 t("alpha-install puts land-check in the clone", land("alpha-install").returncode == 0 and
   (ALPHA / ".git" / "land-check").exists())
 
-loader = importlib.machinery.SourceFileLoader("cl", LAND)
-spec = importlib.util.spec_from_loader("cl", loader)
-cl = importlib.util.module_from_spec(spec)
-loader.exec_module(cl)
+cl = setup.load_entry("cl", run=None)
 team = cl.Team(str(W / "team.toml"))
 sent = []
 team.notify = lambda to, kind, text: sent.append(text)

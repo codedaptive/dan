@@ -2,10 +2,8 @@
 """Stage 5 batching with git, processes, notifications and team boundaries faked."""
 import contextlib
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import sys
 import tempfile
 import traceback
@@ -13,11 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_batch", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = importlib.import_module("land-v55-setup").load_entry("cl_batch")
 
 ROWS = [
     {"time": "t0", "M": "done", "wo": "done", "zones": ["D"], "overlapping": [], "done": "old"},
@@ -62,43 +56,42 @@ def environment(team):
         yield stack
 
 
-def selected(team):
-    result = cl.recheck_ready(team)
-    assert result == [ROWS[1], ROWS[2], ROWS[4]], f"expected three ancestors, got {result!r}"
-    return result
+MOVE = {"time": "tm", "M": "move", "wo": "move", "zones": [], "overlapping": [], "move": True}
 
 
-def test_ready_batches_ancestors_and_leaves_unrelated_pending():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup(Path(tmp))
-        with environment(team):
-            selected(team)
+def test_recheck_ready():
+    cases = [
+        ("ancestors_leave_unrelated_pending", ROWS, [ROWS[1], ROWS[2], ROWS[4]]),
+        ("nothing_pending", [ROWS[0]], None),
+        ("move_first", [*ROWS, MOVE], [MOVE]),
+    ]
+    failed = []
+    for row_id, rows, expected in cases:
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                team = setup(Path(tmp))
+                (team.dir / "recheck.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+                with environment(team):
+                    assert cl.recheck_ready(team) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
-def test_ready_returns_none_when_nothing_is_pending():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup(Path(tmp))
-        (team.dir / "recheck.jsonl").write_text(json.dumps(ROWS[0]) + "\n")
-        with environment(team):
-            assert cl.recheck_ready(team) is None
-
-
-def test_ready_takes_move_first():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = setup(Path(tmp))
-        move = {"time": "tm", "M": "move", "wo": "move", "zones": [], "overlapping": [], "move": True}
-        with (team.dir / "recheck.jsonl").open("a") as stream:
-            stream.write(json.dumps(move) + "\n")
-        with environment(team):
-            assert cl.recheck_ready(team) == [move]
+def batch(team):
+    """The three pending ancestors of ROWS, as recheck_one takes them."""
+    stored = cl.read_recheck(team)
+    return [stored[1], stored[2], stored[4]]
 
 
 def test_one_recheck_union_result_completion_without_slow_flag_report():
     with tempfile.TemporaryDirectory() as tmp:
         team = setup(Path(tmp))
         with environment(team) as stack:
-            stored = cl.read_recheck(team)
-            rows = [stored[1], stored[2], stored[4]]
+            rows = batch(team)
             stack.enter_context(patch.object(cl, "itest_checkout", return_value=team.dir / "itest"))
             stack.enter_context(patch.object(cl, "recheck_steps", return_value=([], [])))
             stack.enter_context(patch.object(cl, "team_env", return_value={}))
@@ -128,7 +121,7 @@ def test_slow_batch_reports_only_slow_stage2_source_and_files():
     with tempfile.TemporaryDirectory() as tmp:
         team = setup(Path(tmp))
         with environment(team) as stack:
-            rows = [cl.read_recheck(team)[i] for i in (1, 2, 4)]
+            rows = batch(team)
             records = {"one": {"zone": "A", "stage2_tests_s": 1000, "files": ["a", "shared"]},
                        "two": {"zone": "B", "stage2_tests_s": 100, "files": ["b"]},
                        "three": {"zone": "C"}}
@@ -149,8 +142,7 @@ def test_checkout_failure_keeps_batch_pending_and_notifies_once():
     with tempfile.TemporaryDirectory() as tmp:
         team = setup(Path(tmp))
         with environment(team) as stack:
-            stored = cl.read_recheck(team)
-            rows = [stored[1], stored[2], stored[4]]
+            rows = batch(team)
             stack.enter_context(patch.object(cl, "itest_checkout", side_effect=cl.CheckoutFailed("cccccccccccc", "bad checkout")))
             cl.recheck_one(team, rows)
             saved = cl.read_recheck(team)
@@ -183,8 +175,7 @@ def test_checkout_and_result_hold_the_itest_lock():
             return {"time": "finished", "M": "cccccccccccc", "wo": "three", "zones": ["A", "B", "C"],
                     "overlapping": [], "tests": []}
         with environment(team) as stack:
-            stored = cl.read_recheck(team)
-            rows = [stored[1], stored[2], stored[4]]
+            rows = batch(team)
             stack.enter_context(patch.object(cl, "itest_checkout", side_effect=checkout))
             stack.enter_context(patch.object(cl, "recheck_result", side_effect=result))
             stack.enter_context(patch.object(cl, "report_slow_tests"))
@@ -199,8 +190,7 @@ def run_failure(name, owner, zone, overlapping):
         team = setup(Path(tmp))
         (team.dir / "findings").mkdir()
         with environment(team) as stack:
-            stored = cl.read_recheck(team)
-            rows = [stored[1], stored[2], stored[4]]
+            rows = batch(team)
             stack.enter_context(patch.object(cl, "itest_checkout", return_value=team.dir / "itest"))
             stack.enter_context(patch.object(cl, "recheck_result", return_value={
                 "time": "finished", "M": "cccccccccccc", "wo": "three", "zones": ["A", "B", "C"],
@@ -246,8 +236,7 @@ def existing_finding_after_batch(result, commits):
                    "test": "tests B (src/b)", "Ms": commits}
         cl.save_findings(team, "existing", [finding])
         with environment(team) as stack:
-            stored = cl.read_recheck(team)
-            rows = [stored[1], stored[2], stored[4]]
+            rows = batch(team)
             stack.enter_context(patch.object(cl, "itest_checkout", return_value=team.dir / "itest"))
             stack.enter_context(patch.object(cl, "recheck_result", return_value={
                 "time": "finished", "M": "cccccccccccc", "wo": "three", "zones": ["A", "B", "C"],

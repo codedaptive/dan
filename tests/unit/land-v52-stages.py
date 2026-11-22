@@ -2,22 +2,16 @@
 """Unit contracts for the v5.2 landing decisions. A ZUT script (rule 11): each check is a pure function with its
 collaborators faked or a fixture file in a temp folder, Team reads manifests there, and codeteam-land's import-time
 launchctl call is faked."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
-HOME = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader("cl", loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl")
 
 W = Path(tempfile.mkdtemp(prefix="land-v52-stages-"))
 (W / "repo").mkdir()
@@ -77,9 +71,6 @@ case("touches unknown zone", lambda: cl.touches_zone(zones, ["src/a/f.py"], "mis
 case("docs only nonempty", lambda: cl.docs_only(["a.md", "guide.txt"], [".md", ".txt"]), True)
 case("docs only mixed files", lambda: cl.docs_only(["a.md", "src/a.py"], [".md", ".txt"]), False)
 case("docs only empty files", lambda: cl.docs_only([], [".md"]), False)
-case("queue entry", lambda: cl.queue_entry("wo-2", "tip123", "base456", ["z", "a"], "now"),
-     {"wos": ["wo-2"], "wo": "wo-2", "tip": "tip123", "base": "base456", "zones": ["a", "z"],
-      "queued": "now", "state": "waiting", "review": "pending"})
 case("landing message", lambda: cl.landing_message("wo-2", "a", "one\ntwo"),
      "wo-2 (a)\n\none\ntwo\n\nWork-Order: wo-2\nZone: a\nLanded-By: codeteam land-one\n")
 

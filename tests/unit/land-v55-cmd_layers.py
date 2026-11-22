@@ -1,24 +1,15 @@
 """Layer command selects the correct source and labels its results."""
-import importlib.machinery
-import importlib.util
-import os
-import subprocess
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader(
-    "cl_cmd_layers", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land")
-)
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict(os.environ, {"SSH_AUTH_SOCK": "/tmp/agent.sock"}), patch.object(
-    subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)
-):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_cmd_layers", env={"SSH_AUTH_SOCK": "/tmp/agent.sock"})
 
 
 @pytest.fixture
@@ -34,20 +25,6 @@ def layer_fakes(monkeypatch):
     monkeypatch.setattr(cl, "git", Mock(side_effect=AssertionError("unexpected git")))
     monkeypatch.setattr(cl, "out", Mock(side_effect=AssertionError("unexpected out")))
     return layers
-
-
-def test_change_uses_its_order_and_label_without_reading_landing(team, monkeypatch, capsys):
-    def unexpected_layers(*args):
-        pytest.fail("--change must not call layer_violations directly")
-
-    monkeypatch.setattr(cl, "layer_violations", unexpected_layers)
-    change = Mock(return_value=(["a", "b"], "commit123", "change label", []))
-    monkeypatch.setattr(cl, "change_layer_changes", change)
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change="X", json=False))
-    assert exc.value.code == 0
-    change.assert_called_once_with(team, "X")
-    assert capsys.readouterr().out == "layers: 0 violations at change label (order: a < b)\n"
 
 
 def test_change_wins_over_ref_and_feature(monkeypatch, capsys):

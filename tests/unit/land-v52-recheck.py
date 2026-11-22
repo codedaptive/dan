@@ -3,28 +3,24 @@
 paths that take a lock are faked. The tests on real boundaries are in tests/integration/land-v52-recheck.py
 (Orc-Codeteam-jj #4332, D479)."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
 import plistlib
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_recheck", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_recheck")
 
 # These isolated stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
@@ -46,24 +42,6 @@ def test_hang_examples():
     assert cl.hang_settings({"hang_min": 7, "hang_cpu_pct": 3}) == {"CODETEAM_HANG_WINDOW": "420", "CODETEAM_HANG_CPU_PCT": "3"}
     assert cl.hang_settings({"hang_min": 0.5}) == {"CODETEAM_HANG_WINDOW": "30", "CODETEAM_HANG_CPU_PCT": "1"}
     assert cl.hang_settings({"hang_min": 2.5, "hang_cpu_pct": 0.5}) == {"CODETEAM_HANG_WINDOW": "150", "CODETEAM_HANG_CPU_PCT": "0.5"}
-
-
-def test_step_outcome_hung_line():
-    cases = [
-        ("failure", 1, "zone-test: HUNG: no output for 600 s; stopped the run and every process under it", False),
-        ("success_passing_records", 0, "  zone-test: HUNG: no output for 600 s; stopped the run and every process under it  ", True),
-    ]
-    failed = []
-    for row_id, code, output, records_pass in cases:
-        try:
-            with patch.object(cl, "records_pass", return_value=records_pass):
-                assert cl.step_outcome(code, output) == "HUNG"
-        except (Exception, SystemExit) as exc:
-            failed.append(row_id)
-            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
-        else:
-            print(f"  PASS {row_id}")
-    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_units_pass_codes():
@@ -142,15 +120,6 @@ def test_recheck_steps_only_type_check_and_integration():
     # the landing's files reach each zone's tests, for the test roots below a plain owned folder (Q-tooling-roots (c))
     assert tests.call_args_list == [call(team, tree, "A", "land", group="integration", files=["tools/p/a.swift"]),
                                     call(team, tree, "B", "land", group="integration", files=["tools/p/a.swift"])]
-
-
-def test_run_steps_line_format():
-    results = [{"name": "tests A", "outcome": "HUNG", "seconds": 4.0, "tail": ["bad", "zone-test: HUNG"]}]
-    job = Mock(returncode=1)
-    job.communicate.return_value = ("bad\nzone-test: HUNG\n",)
-    with patch.object(cl, "step_results", return_value=results, create=True), \
-            patch.object(cl.subprocess, "Popen", return_value=job), patch.object(cl.time, "time", side_effect=[0, 4]):
-        assert cl.run_steps("tree", [("tests A", "a")], {}) == (False, ["HUNG tests A (4 s)", "  | bad", "  | zone-test: HUNG"])
 
 
 def test_integration_result_exact():

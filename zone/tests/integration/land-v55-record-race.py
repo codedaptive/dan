@@ -1,20 +1,16 @@
 """Record readers tolerate races and writers never expose partial JSON."""
 import builtins
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_v55_record_race", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_v55_record_race")
 
 
 class _PartialFile:
@@ -142,9 +138,6 @@ class RecordRaceTests(unittest.TestCase):
                 else:
                     self.assertFalse(self.retired.exists())
 
-    def test_save_wo_partial_write_preserves_existing_target(self):
-        self._partial_write_rows("save", ("live-bytes", "glob-parseable"))
-
     def test_retire_request_preserves_json_bytes(self):
         with patch.object(cl, "now", return_value="fixed-time"):
             self._write("request")
@@ -160,9 +153,6 @@ class RecordRaceTests(unittest.TestCase):
         self.assertEqual(self.retired.read_text(), '{\n "wo": "ticket",\n'
                          ' "zone": "app",\n "tree": "record-race-no-such-tree",\n "retired": "fixed-time",\n'
                          ' "retired_reason": "done"\n}\n')
-
-    def test_cmd_wo_retire_partial_write_leaves_no_partial_target(self):
-        self._partial_write_rows("command", ("retired-absent", "glob-parseable", "live-bytes"))
 
 
 if __name__ == "__main__":

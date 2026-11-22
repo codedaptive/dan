@@ -1,18 +1,11 @@
 #!/opt/homebrew/bin/python3 -u
 """The stamp moves a document's `## Changelog` section to its changelog file: the real heading, never an example inside
 a fenced code block (moot #3890, 2026-11-11: VERSIONING.md 4.1's example was taken, with the 4.2 heading after it)."""
-import importlib.machinery
-import importlib.util
-import subprocess
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+import importlib
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_mover", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_mover")
 
 FENCED = """---
 version: 4.3.0

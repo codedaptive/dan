@@ -5,20 +5,15 @@ set landed as d5e8bf8a9b, e2016f811f, db0e5c3f12; Stage 6 passed at e2016f811f, 
 GeniusLocusKit's changed API without mootx01's caller change). Git is faked; records live in a temp folder.
 The unit tests (ZUT, rule 11); the test of stage6_target, which reads under the real Lock, is in
 tests/integration/land-set-boundary.py (Orc-Codeteam-jj #4332, D479)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_set_boundary", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_set_boundary")
 
 SET = ["corpus", "glk", "mootx01"]
 

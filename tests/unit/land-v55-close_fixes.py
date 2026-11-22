@@ -1,20 +1,15 @@
 """Close only the open findings named by the published change."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import sys
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_close_fixes", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_close_fixes")
 
 
 def test_close_open_findings_and_remove_only_change(pending):

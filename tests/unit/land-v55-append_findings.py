@@ -51,60 +51,31 @@ def appender():
                            locked=locked, loaded=loaded, host=host)
 
 
-def test_appends_numbered_rows_in_order_under_lock(appender):
+@pytest.mark.parametrize("made, mutate", [
+    pytest.param([{"id": "W1#3"}, {"id": "W1#4"}], False, id="appends-rows-in-order"),
+    pytest.param([{"id": "W1#3"}], True, id="build-mutation-does-not-leak"),
+    pytest.param([], False, id="empty-rows-not-saved"),
+    pytest.param(ValueError("build failed"), False, id="build-error-propagates"),
+])
+def test_build_runs_under_lock_and_only_its_rows_are_saved(appender, made, mutate):
     def build(items):
         assert appender.locked[0]
         appender.events.append(("build", copy.deepcopy(items)))
-        return [{"id": f"W1#{len(items) + 1}"}, {"id": f"W1#{len(items) + 2}"}]
+        if mutate:
+            items.append({"id": "transient"})
+        if isinstance(made, Exception):
+            raise made
+        return made
 
-    assert appender.append(appender.team, "W1", build) == [{"id": "W1#3"}, {"id": "W1#4"}]
-    assert appender.events == [
-        "lock", "enter", "load", ("build", [{"id": "W1#1"}, {"id": "W1#2"}]),
-        ("save", [{"id": "W1#1"}, {"id": "W1#2"}, {"id": "W1#3"}, {"id": "W1#4"}]),
-        "exit",
-    ]
-    assert not appender.locked[0]
-
-
-def test_build_mutation_does_not_leak_into_saved_items(appender):
-    def build(items):
-        assert appender.locked[0]
-        appender.events.append(("build", copy.deepcopy(items)))
-        items.append({"id": "transient"})
-        return [{"id": "W1#3"}]
-
-    assert appender.append(appender.team, "W1", build) == [{"id": "W1#3"}]
-    assert appender.events == [
-        "lock", "enter", "load", ("build", [{"id": "W1#1"}, {"id": "W1#2"}]),
-        ("save", [{"id": "W1#1"}, {"id": "W1#2"}, {"id": "W1#3"}]), "exit",
-    ]
+    if isinstance(made, Exception):
+        with pytest.raises(ValueError) as caught:
+            appender.append(appender.team, "W1", build)
+        assert caught.value is made
+    else:
+        assert appender.append(appender.team, "W1", build) == made
+    save = [("save", [{"id": "W1#1"}, {"id": "W1#2"}, *made])] if made and not isinstance(made, Exception) else []
+    assert appender.events == ["lock", "enter", "load", ("build", [{"id": "W1#1"}, {"id": "W1#2"}]), *save, "exit"]
     assert appender.loaded == [{"id": "W1#1"}, {"id": "W1#2"}]
-    assert not appender.locked[0]
-
-
-def test_empty_rows_do_not_save(appender):
-    def build(items):
-        assert appender.locked[0]
-        appender.events.append(("build", copy.deepcopy(items)))
-        return []
-
-    assert appender.append(appender.team, "W1", build) == []
-    assert appender.events == ["lock", "enter", "load", ("build", [{"id": "W1#1"}, {"id": "W1#2"}]), "exit"]
-    assert not appender.locked[0]
-
-
-def test_build_error_propagates_without_saving_and_releases_lock(appender):
-    failure = ValueError("build failed")
-
-    def build(items):
-        assert appender.locked[0]
-        appender.events.append(("build", copy.deepcopy(items)))
-        raise failure
-
-    with pytest.raises(ValueError) as caught:
-        appender.append(appender.team, "W1", build)
-    assert caught.value is failure
-    assert appender.events == ["lock", "enter", "load", ("build", [{"id": "W1#1"}, {"id": "W1#2"}]), "exit"]
     assert not appender.locked[0]
 
 

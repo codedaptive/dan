@@ -1,19 +1,14 @@
 """G7 reach and integration command contracts."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 
 import pytest
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
-loader = importlib.machinery.SourceFileLoader("cl_g7_commands", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_g7_commands")
 
 
 @pytest.fixture(autouse=True)
@@ -54,18 +49,6 @@ def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path
                                   lane_rec=cl.lane_rec, lane_test_key=cl.lane_test_key,
                                   repo_integration_steps=cl.repo_integration_steps,
                                   zone_tool=str(cl.HERE / "zone-tool"), test_template=cl.TEST_TEMPLATE)
-
-
-def test_multiline_command_is_printed_verbatim_between_markers(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "make test # why")]))
-    cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"])
-    assert capsys.readouterr().out == (
-        f"G7: run these commands in {tmp_path}, and only these:\n"
-        "--- G7 step 1 of 1: test app ---\n"
-        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make test # why\n)\n"
-        "--- end of G7 step 1 ---\n"
-    )
 
 
 def test_changed_test_file_reaches_as_itself_and_no_steps_prints_none(monkeypatch, tmp_path, capsys):

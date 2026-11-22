@@ -8,12 +8,10 @@ the clock, the queue and the findings lock are faked. Some read or write a fixtu
 does not make a test an integration test (Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are in
 tests/integration/land-slow-tests.py."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -22,10 +20,8 @@ from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-loader = importlib.machinery.SourceFileLoader("cl_slow", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+cl = setup.load_entry("cl_slow", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
 
 
 def team_at(path):
@@ -87,11 +83,46 @@ def test_server_slow2_uses_job_run_times_not_lock_waits():
     assert cl.slow_tests_flag(rows) is None  # 266 s, below the 900 s limit.
 
 
-def test_slow_flag_reports_ran_for_over_limit_steps():
-    assert cl.slow_tests_flag([
-        {"step": "tests server (crates/server)", "seconds": 1300.0, "queued": 100, "ran": 901},
-    ]) == {"total_s": 901, "limit_s": 900, "steps": [
-        {"step": "tests server (crates/server)", "run_s": 901, "queued_s": 100}]}
+def test_slow_tests_flag():
+    cases = [
+        ("ran_reported_over_limit", [{"step": "tests server (crates/server)", "seconds": 1300.0, "queued": 100, "ran": 901}],
+         {"total_s": 901, "limit_s": 900, "steps": [
+             {"step": "tests server (crates/server)", "run_s": 901, "queued_s": 100}]}),
+        # Orc-Codeteam-jj #4501 (D521): a calling zone's RIT step ("rits <zone> (...)", D491) is a test step, so its
+        # run counts toward R-26's limit and its build-queue wait does not.
+        ("rit_run_not_queue", [{"step": "rits VaultKit (packages/kits/VaultKit)", "seconds": 1250.0, "queued": 300},
+                               {"step": "type check", "seconds": 4000}],
+         {"total_s": 950.0, "limit_s": 900,
+          "steps": [{"step": "rits VaultKit (packages/kits/VaultKit)", "run_s": 950.0, "queued_s": 300}]}),
+        ("at_limit", [{"step": "tests cli (bin)", "seconds": 900.0}], None),
+        ("queue_excluded", [{"step": "tests cli (bin)", "seconds": 1000.0, "queued": 200}], None),
+        ("not_a_test_step", [{"step": "type check", "seconds": 2000}], None),
+        ("name_key_over_limit", [{"name": "tests cli (bin)", "seconds": 900.1}],
+         {"total_s": 900.1, "limit_s": 900, "steps": [{"step": "tests cli (bin)", "run_s": 900.1, "queued_s": 0.0}]}),
+        ("orders_and_records_all_test_steps", [rows()[1], {"step": "repo gates", "seconds": 5000}, rows()[0]], flag()),
+        ("ties_keep_input_order", [{"step": "tests forge (forge)", "seconds": 500.0},
+                                   {"step": "tests cli (bin)", "seconds": 500.0}],
+         {"total_s": 1000.0, "limit_s": 900, "steps": [
+             {"step": "tests forge (forge)", "run_s": 500.0, "queued_s": 0.0},
+             {"step": "tests cli (bin)", "run_s": 500.0, "queued_s": 0.0}]}),
+        ("parallel_steps_count_once", [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 700},
+                                       {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 700}], None),
+        ("serial_steps_add_and_keep_details", [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 600},
+                                               {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 1200}],
+         {"total_s": 1200, "limit_s": 900, "steps": [
+             {"step": "tests cli (bin)", "run_s": 600, "queued_s": 0},
+             {"step": "tests forge (forge)", "run_s": 600, "queued_s": 0}]}),
+    ]
+    failed = []
+    for row_id, steps, expected in cases:
+        try:
+            assert cl.slow_tests_flag(steps) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 def test_is_test_step():
@@ -153,52 +184,6 @@ def test_slow_followup_request():
         else:
             print(f"PASS {row_id}")
     assert not failed, f"failed rows: {', '.join(failed)}"
-
-
-def test_rit_steps_count_their_run_and_not_their_queue():
-    # Orc-Codeteam-jj #4501 (D521): a calling zone's RIT step ("rits <zone> (...)", D491) is a test step, so its run
-    # counts toward R-26's limit and its build-queue wait does not.
-    assert cl.slow_tests_flag([{"step": "rits VaultKit (packages/kits/VaultKit)", "seconds": 1250.0, "queued": 300},
-                               {"step": "type check", "seconds": 4000}]) == {
-        "total_s": 950.0, "limit_s": 900,
-        "steps": [{"step": "rits VaultKit (packages/kits/VaultKit)", "run_s": 950.0, "queued_s": 300}]}
-
-
-def test_slow_tests_threshold_and_queue_exclusion():
-    assert cl.slow_tests_flag([{"step": "tests cli (bin)", "seconds": 900.0}]) is None
-    assert cl.slow_tests_flag([{"step": "tests cli (bin)", "seconds": 1000.0, "queued": 200}]) is None
-    assert cl.slow_tests_flag([{"step": "type check", "seconds": 2000}]) is None
-    assert cl.slow_tests_flag([{"name": "tests cli (bin)", "seconds": 900.1}]) == {
-        "total_s": 900.1, "limit_s": 900,
-        "steps": [{"step": "tests cli (bin)", "run_s": 900.1, "queued_s": 0.0}]}
-
-
-def test_slow_tests_flag_orders_and_records_all_test_steps():
-    assert cl.slow_tests_flag([rows()[1], {"step": "repo gates", "seconds": 5000}, rows()[0]]) == flag()
-
-
-def test_slow_tests_flag_preserves_input_order_for_ties():
-    assert cl.slow_tests_flag([
-        {"step": "tests forge (forge)", "seconds": 500.0},
-        {"step": "tests cli (bin)", "seconds": 500.0},
-    ]) == {"total_s": 1000.0, "limit_s": 900, "steps": [
-        {"step": "tests forge (forge)", "run_s": 500.0, "queued_s": 0.0},
-        {"step": "tests cli (bin)", "run_s": 500.0, "queued_s": 0.0},
-    ]}
-
-
-def test_parallel_test_steps_count_only_once():
-    rows = [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 700},
-            {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 700}]
-    assert cl.slow_tests_flag(rows) is None
-
-
-def test_serial_test_steps_add_and_preserve_step_details():
-    rows = [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 600},
-            {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 1200}]
-    assert cl.slow_tests_flag(rows) == {"total_s": 1200, "limit_s": 900, "steps": [
-        {"step": "tests cli (bin)", "run_s": 600, "queued_s": 0},
-        {"step": "tests forge (forge)", "run_s": 600, "queued_s": 0}]}
 
 
 def test_a_new_land_attempt_drops_the_last_attempts_flag():
@@ -327,33 +312,21 @@ def test_recheck_unrecorded_stage2_sends_only_load_note():
         complete.assert_called_once_with(team, row, "NOW")
 
 
-def test_tag_unknown_slow_id_refused():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); rec = {}; err = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(err):
-                cl.tag_wo(team, rec, None, ["slow#9"])
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError("unknown follow-up accepted")
-        assert err.getvalue() == f"--fixes slow#9: no open slow-tests follow-up slow#9 ({tmp}/slow-tests.json)\n"
-        assert rec == {} and not (team.dir / "findings" / "slow.json").exists()
-
-
-def test_tag_closed_slow_id_refused():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); (team.dir / "slow-tests.json").write_text(json.dumps([{"id": "slow#1", "state": "closed"}]))
-        err = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(err):
-                cl.tag_wo(team, {}, None, ["slow#1"])
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError("closed follow-up accepted")
-        assert err.getvalue() == f"--fixes slow#1: no open slow-tests follow-up slow#1 ({tmp}/slow-tests.json)\n"
-        assert not (team.dir / "findings" / "slow.json").exists()
+def test_tag_unknown_or_closed_slow_id_refused():
+    for row_id, entries in (("unknown", None), ("closed", [{"id": "slow#9", "state": "closed"}])):
+        with tempfile.TemporaryDirectory() as tmp:
+            team = team_at(Path(tmp)); rec = {}; err = io.StringIO()
+            if entries is not None:
+                (team.dir / "slow-tests.json").write_text(json.dumps(entries))
+            try:
+                with contextlib.redirect_stderr(err):
+                    cl.tag_wo(team, rec, None, ["slow#9"])
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError(f"{row_id} follow-up accepted")
+            assert err.getvalue() == f"--fixes slow#9: no open slow-tests follow-up slow#9 ({tmp}/slow-tests.json)\n"
+            assert rec == {} and not (team.dir / "findings" / "slow.json").exists()
 
 
 if __name__ == "__main__":

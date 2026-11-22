@@ -1,19 +1,11 @@
 """folderless_failures keeps a folderless zone's failure value and drops everything else."""
-import importlib.machinery
-import importlib.util
-import os
-from pathlib import Path
-import subprocess
-from types import SimpleNamespace
-from unittest.mock import patch
 
+import importlib
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_folderless_failures_test", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_folderless_failures_test", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.mark.parametrize("zones, folders, previous, expected", [

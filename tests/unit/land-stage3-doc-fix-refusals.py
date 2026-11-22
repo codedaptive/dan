@@ -2,9 +2,7 @@
 refused code-read document (roles/) is a code finding that sends the work order back; a refused spec or rule document
 (docs/design/, rules/) is reverted so doc-fix can be retried, and filed as a fix-forward for the file's owner with
 `finding` once the work order has landed."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,11 +10,9 @@ from unittest.mock import patch
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_stage3_doc_fix_refusals",
-                                              str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_stage3_doc_fix_refusals")
 
 
 @pytest.fixture
@@ -35,9 +31,9 @@ def text():
 ])
 def test_stage3_request(text, included, excluded):
     for token in included:
-        assert token in text
+        assert token in text, token
     for token in excluded:
-        assert token not in text
+        assert token not in text, token
 
 
 if __name__ == "__main__":

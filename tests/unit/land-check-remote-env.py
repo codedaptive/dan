@@ -1,7 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """Remote validation passes the landing environment to land-check over ssh."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import shlex
 import tempfile
@@ -10,12 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+setup = importlib.import_module("land-v55-setup")
 
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader = importlib.machinery.SourceFileLoader(
-        "cl_remote_env", str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land"))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    loader.exec_module(module)
+module = setup.load_entry("cl_remote_env", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
 def no_command(*args, **kwargs):

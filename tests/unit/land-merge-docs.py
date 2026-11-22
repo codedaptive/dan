@@ -3,21 +3,16 @@
 that is not a document (Orc-Moot #4378, D490): a merge whose zone files are all documents (a promote's docs stamp
 rewriting AGENTS.md inside a package) runs nothing, as a docs-only landing runs nothing. git and test_units are
 faked; no repo, no process."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_merge_docs", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_merge_docs")
 
 
 def team(suffixes=None):

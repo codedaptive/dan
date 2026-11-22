@@ -1,14 +1,13 @@
 """Fix folders on moved squashes with real jj and a throwaway repository."""
-import importlib.machinery
+import importlib
 import importlib.util
 import os
 from pathlib import Path
-import subprocess
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
 pytestmark = [
     pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="integration group only"),
@@ -84,10 +83,7 @@ def test_divergent_squash_is_refused_without_workspace(moved):
 
 def test_command_cuts_folder_at_moved_change(moved, monkeypatch, capsys):
     box, zone, made, current = moved
-    loader = importlib.machinery.SourceFileLoader("cl_fix_folder_real", str(ROOT / "bin/codeteam-land"))
-    cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-        loader.exec_module(cl)
+    cl = setup.load_entry("cl_fix_folder_real")
     monkeypatch.setattr(cl, "jj_config", lambda team: box.config)
     monkeypatch.setattr(cl, "guard_ledger", lambda team: None)
     box.jj("bookmark", "create", "zone/other", "-r", "main")

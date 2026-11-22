@@ -1,21 +1,14 @@
 """Doc-fix classification of crew documents."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
-loader = importlib.machinery.SourceFileLoader(
-    "cl_doc_fix_crew_docs", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land")
-)
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+
+cl = setup.load_entry("cl_doc_fix_crew_docs")
 
 
 def team_with(config):

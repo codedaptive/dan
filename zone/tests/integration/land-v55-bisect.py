@@ -1,6 +1,5 @@
 """Core validation joins actual land_v55 bisect and finding routing without moving the base."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import os
 import shutil
@@ -13,6 +12,8 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-bisect-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
@@ -20,20 +21,10 @@ SEED_REPO = Path(SEED.name) / "repo"
 (SEED_REPO / ".jj").mkdir(parents=True)
 
 
-def environment(home: Path) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
+environment = setup.environment
 
 
-loader = importlib.machinery.SourceFileLoader("cl_v55_bisect", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
-with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_bisect", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
 import codeteam_jj as jj
 
 P = "p" * 40

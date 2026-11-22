@@ -1,23 +1,18 @@
-"""Slow follow-ups in squash fixes and their publish-time closure."""
+"""Slow follow-ups in squash fixes and their publish-time closure. A follow-up with no slow-tests file is
+zone/tests/integration/test_land_v55_slow_squash_fixes.py's, with real jj and git."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import json
 import subprocess
 import sys
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock, call, patch
+from unittest.mock import MagicMock, Mock, call
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader(
-    "cl_slow_fixes", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land")
-)
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_slow_fixes")
 
 
 @pytest.fixture
@@ -74,10 +69,9 @@ def unit(monkeypatch):
     return SimpleNamespace(team=team, path=path, jj=jj, events=events)
 
 
-@pytest.mark.parametrize("entries", [[], [{"id": "slow#2", "state": "closed"}]])
-def test_squash_rejects_missing_or_closed_slow_followup_before_jj(unit, entries, capsys):
+def test_squash_rejects_closed_slow_followup_before_jj(unit, capsys):
     cl.load_slow_tests.side_effect = None
-    cl.load_slow_tests.return_value = entries
+    cl.load_slow_tests.return_value = [{"id": "slow#2", "state": "closed"}]
     with pytest.raises(SystemExit) as exc:
         cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["slow#2"]))
     assert exc.value.code == 1

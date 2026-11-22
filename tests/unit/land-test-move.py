@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Stage 2 test-move wiring, with the landing dependencies faked."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
 import sys
 import pytest
@@ -10,11 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_test_move", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_test_move", run={"stdout": "", "stderr": "", "returncode": 0})
 
 INTEGRATION = "test-move: no build; the moved tests run in the integration step"
 VALIDATION = "test-move: no build; the moved tests run at Stage 6"
@@ -34,28 +31,17 @@ def stamp(members):
         return cl.stamp_members(Mock(), SimpleNamespace(), members, [r["wo"] for r, _ in members], [], [], None, 0)
 
 
-def test_integration_label_for_mixed_move_groups():
-    a, b = record("a", "validation"), record("b", "integration")
-    assert stamp([(a, "test-move"), (b, "test-move")]) == INTEGRATION
-    assert a["no_build"] == VALIDATION
-    assert b["no_build"] == INTEGRATION
-
-
-def test_validation_only_label():
-    a = record("a", "validation")
-    assert stamp([(a, "test-move")]) == VALIDATION
-    assert a["no_build"] == VALIDATION
-
-
-def test_comment_and_move_set_label():
-    a, b = {"wo": "a"}, record("b", "integration")
-    assert stamp([(a, "comment-only"), (b, "test-move")]) == INTEGRATION
-
-
-def test_building_member_suppresses_label():
-    a, b = {"wo": "a", "no_build": "stale"}, record("b", "integration")
-    assert not stamp([(a, None), (b, "test-move")])
-    assert "no_build" not in a and "no_build" not in b
+@pytest.mark.parametrize("members,label,no_build", [
+    ([(record("a", "validation"), "test-move"), (record("b", "integration"), "test-move")], INTEGRATION,
+     [VALIDATION, INTEGRATION]),
+    ([(record("a", "validation"), "test-move")], VALIDATION, [VALIDATION]),
+    ([({"wo": "a"}, "comment-only"), (record("b", "integration"), "test-move")], INTEGRATION, None),
+    ([({"wo": "a", "no_build": "stale"}, None), (record("b", "integration"), "test-move")], None, [None, None]),
+], ids=["mixed-groups", "validation-only", "comment-and-move", "building-member"])
+def test_stamp_label(members, label, no_build):
+    assert (stamp(members) or None) == label
+    if no_build is not None:
+        assert [rec.get("no_build") for rec, _ in members] == no_build
 
 
 def test_checked_members_drops_stale_moves():

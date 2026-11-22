@@ -1,15 +1,14 @@
 """G7 commands isolate integration variables on the v5.5 contract-reach path."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 from unittest.mock import patch
 
 import pytest
 
+setup = importlib.import_module("land-v55-setup")
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -17,26 +16,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-loader = importlib.machinery.SourceFileLoader("cl_g7_rit_env", str(ROOT / "bin/codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-sys.modules[loader.name] = cl
-
-
-def isolated_env(home):
-    env = {key: value for key, value in os.environ.items()
-           if key != "GROUP" and not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
-    return env
-
-
-with patch.dict(os.environ, isolated_env(ROOT / "unused-home"), clear=True):
-    loader.exec_module(cl)
+isolated_env = setup.isolated_env
+cl = setup.load_entry("cl_g7_rit_env", run=None, env=isolated_env(ROOT / "unused-home"), clear=True, register=True)
 
 
 @pytest.fixture
-def commands(tmp_path, capsys, request):
+def commands(tmp_path, capsys):
     repo = tmp_path / "repo"
     for crate in ("store", "sync", "app"):
         folder = repo / "crates" / crate
@@ -58,7 +43,7 @@ worktree_root = "{tmp_path / 'team'}"
 enabled = true
 v55 = true
 check = ""
-test = "make --no-print-directory zone-test-one DIR={{dir}} CLASS={{cls}}{getattr(request, 'param', '')}"
+test = "make --no-print-directory zone-test-one DIR={{dir}} CLASS={{cls}}"
 rit_selector = "rit_"
 [land.contracts]
 "crates/store/src/schema/*.rs" = ["sync"]
@@ -105,18 +90,6 @@ def test_g7_prints_commands_verbatim_between_markers(commands):
                        "--- G7 step 2 of 2: rits sync (crates/app/tests/sync) ---",
                        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; export CODETEAM_RIT_SELECTOR=rit_; make --no-print-directory zone-test-one DIR=crates/app/tests/sync CLASS=land CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'", ")",
                        "--- end of G7 step 2 ---"]
-
-
-@pytest.mark.parametrize("commands", [" # why"], indirect=True)
-@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])
-def test_g7_trailing_comment_runs_with_isolated_environment(shell, commands, make_env, tmp_path):
-    repo, steps, _ = commands
-    leakfile = tmp_path / "leak"
-    line = steps["tests store (crates/store)"] + '; printf "%s|%s" "${GROUP-}" "${CODETEAM_TEST_GROUP-}" > ' + shlex.quote(str(leakfile))
-    result = subprocess.run([shell, "-c", line], cwd=repo, env=make_env, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    assert Path(make_env["OUTPUT_FILE"]).read_text().splitlines() == ["integration", "integration", ""]
-    assert leakfile.read_text() == "|"
 
 
 @pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])

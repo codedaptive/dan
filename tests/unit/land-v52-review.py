@@ -3,22 +3,17 @@
 the landing record): the unit tests (ZUT, rule 11); git, where called, is faked. The tests that take the real
 landing and findings locks (check_and_queue, reviewed, finding, the feature round) or run real git are in
 tests/integration/land-v52-review.py (Orc-Codeteam-jj #4332, D479)."""
-import importlib.machinery
-import importlib.util
+import importlib
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_review", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_review")
 
 
 def make_team(root):
@@ -91,21 +86,16 @@ def started_rounds():
     ]
 
 
-def test_notify_owners_sends_perkins_no_feature_round_with_security_paths():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp)); team.cfg["security_paths"] = ["auth/*"]
-        with patch.object(cl, "out", return_value="auth/login.py\n"):
-            cl.notify_owners(team, started_rounds())
-        calls = [c.args[:2] for c in team.notify.call_args_list]
-        assert calls == [("Nagatha", "REQUEST")], f"unexpected notifications: {calls}"
-
-
-def test_notify_owners_sends_perkins_no_feature_round_without_security_paths():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        with patch.object(cl, "out", return_value="auth/login.py\n"):
-            cl.notify_owners(team, started_rounds())
-        assert [c.args[:2] for c in team.notify.call_args_list] == [("Nagatha", "REQUEST")]
+def test_notify_owners_sends_perkins_no_feature_round():
+    for paths in (["auth/*"], None):
+        with tempfile.TemporaryDirectory() as tmp:
+            team = make_team(Path(tmp))
+            if paths:
+                team.cfg["security_paths"] = paths
+            with patch.object(cl, "out", return_value="auth/login.py\n"):
+                cl.notify_owners(team, started_rounds())
+            calls = [c.args[:2] for c in team.notify.call_args_list]
+            assert calls == [("Nagatha", "REQUEST")], f"security_paths {paths}: unexpected notifications: {calls}"
 
 
 failed = 0

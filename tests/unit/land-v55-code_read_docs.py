@@ -1,21 +1,14 @@
 """Code-read document classification at the landing boundary."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 
 import pytest
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+
+setup = importlib.import_module("land-v55-setup")
 
 
-loader = importlib.machinery.SourceFileLoader(
-    "cl_code_read_docs", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land")
-)
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_code_read_docs")
 
 
 def team_with(config):

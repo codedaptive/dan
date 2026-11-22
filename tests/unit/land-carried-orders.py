@@ -2,20 +2,17 @@
 """checked_members refuses a landing set with carried_check's text before it checks any member (Orc-Codegraph #4653,
 D559). A zone unit test of codeteam-land: the check, the records and the member checks are fakes; nothing touches a
 repo."""
-import importlib.machinery
-import importlib.util
-import subprocess
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+setup = importlib.import_module("land-v55-setup")
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "share"))
-loader = importlib.machinery.SourceFileLoader("cl_carried", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_carried", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
 class Refused(Exception):

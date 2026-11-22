@@ -1,25 +1,20 @@
 """Folder creation and reuse seed their indexes without holding the jj folder lock."""
 import fcntl
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import subprocess
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+setup = importlib.import_module("land-v55-setup")
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="zone integration group only",
 )
-loader = importlib.machinery.SourceFileLoader("cl_v55_folder_seed_zit", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+cl = setup.load_entry("cl_v55_folder_seed_zit")
 
 
 @pytest.fixture
@@ -58,16 +53,15 @@ def call_folder(folders, kind):
     return cl.ensure_zone_folder(folders.team, "app", folders.cfg)
 
 
-def expected(folders, kind):
-    if kind == "integration":
-        return folders.team.root / "jj-integration"
-    return (folders.team.root / "zwt" / "app", "zone/app")
-
-
 def path_for(folders, kind):
     if kind == "integration":
         return folders.team.root / "jj-integration"
     return folders.team.root / "zwt" / "app"
+
+
+def expected(folders, kind):
+    """What call_folder returns: the integration folder, or the zone folder and its bookmark."""
+    return path_for(folders, kind) if kind == "integration" else (path_for(folders, kind), "zone/app")
 
 
 def assert_seed_command(folders, kind):
