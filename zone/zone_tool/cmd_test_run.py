@@ -174,7 +174,7 @@ def cmd_test(args):
             return rc, "FAIL", None
         # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
         lines = log_path.read_text(errors="replace").splitlines()
-        # Exit 1, not 0: the record's exit is what a landing reads (bin/land_v55/zit_passes.py).
+        # Exit 1, not 0: the run's exit is what a landing's step reads (bin/land_v55/zit_passes.py).
         if ran_none := group_ran_none(root, scope_arg, group, lines):
             print(f"zone-test: FAIL: {ran_none}", flush=True)
             return 1, "FAIL", ran_none
