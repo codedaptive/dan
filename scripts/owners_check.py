@@ -5,10 +5,15 @@ Prints one line per problem and a summary; exits 0 when there are none, else 1.
 """
 import argparse
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
-from owner_problems import owner_problems
+# owner_problems imports the walls' path rule from share/lane_path_matches.py; appended, so a share module
+# never shadows one of scripts/.
+sys.path.append(str(Path(__file__).resolve().parent.parent / "share"))
+
+from owner_problems import owner_problems  # noqa: E402  (needs share/ on sys.path, the line above)
 
 
 def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:
