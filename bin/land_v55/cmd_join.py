@@ -6,9 +6,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_join(team, a):
     """Bring a request folder's last committed change onto its zone (SPEC v5.5 §5.2-5.3). Exit 0 joined; 3 rebased
     onto the moved zone, so the request's tests run again first; 2 conflicted. A landing set member's request
-    (set_join, §17 step 3) exits 3 when it was rebased or its folder was not yet on that merge, the folder now
-    on a merge with its partner zones where G1 runs before it joins again, and 0 when G1 had passed on that merge
-    and the zone moved to it."""
+    (set_join, §17 step 3) exits 3 when it was rebased or its folder was not on a merge with each partner zone's
+    newest commit, the folder now on that merge where G1 runs before it joins again, and 0 when G1 had passed on
+    that merge and the zone moved to it."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -25,7 +25,7 @@ def cmd_join(team, a):
         if result.status == "joined":
             print(f"joined {a.wo}: {bookmark}")
             return
-        print(f"moved {a.wo}: rebased onto {bookmark}; run G1 on the merge with "
+        print(f"moved {a.wo}: run G1 on the merge with "
               f"{' '.join(f'zone/{p}' for p in rec['partners'])}, then join again")
         host.sys.exit(host.GATE)
     with host.jj_failures(f"join {a.wo}"):

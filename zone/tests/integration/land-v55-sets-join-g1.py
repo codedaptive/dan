@@ -26,6 +26,15 @@ def test_join_waits_for_g1_on_partner_merge(set_with_lib_change, g1_fails):
         retry = box.land("join", "wa", expected=3)
         assert retry.returncode == 3
         assert box.commit_id("zone/app") == app
+        fix = box.commit_id('description(substring:"application fix") & ::@', cwd=tree)
+        fix_parents = box.jj("log", "--no-graph", "-r", f"parents({fix})",
+                             "-T", 'commit_id ++ "\\n"', cwd=tree).stdout.splitlines()
+        assert len(fix_parents) == 1
+        assert fix_parents[0] != lib
+        parents = box.jj("log", "--no-graph", "-r", "parents(@)",
+                         "-T", 'commit_id ++ "\\n"', cwd=tree).stdout.splitlines()
+        assert len(parents) == 2
+        assert set(parents) == {fix, lib}
         return
 
     joined = box.land("join", "wa")
@@ -35,6 +44,7 @@ def test_join_waits_for_g1_on_partner_merge(set_with_lib_change, g1_fails):
     assert new_app != app
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
     assert box.jj("diff", "-r", "zone/app", "--name-only").stdout == "app/a.txt\n"
+    assert box.jj("file", "show", "-r", "zone/app", "lib/l.txt").stdout == "dependency\n"
     assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
     assert box.commit_id("zone/lib") == lib
     parents = box.jj("log", "--no-graph", "-r", "parents(@)",

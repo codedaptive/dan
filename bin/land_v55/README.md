@@ -39,9 +39,11 @@ A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookma
 merged with its partner zones. It first rebases each fix made on a partner merge onto its parents without the partner
 commits, then, when the request's first commit is not on the zone's current commit, has shared's join rebase the
 request from that commit onto the zone (`jj rebase -s`, which leaves the partners' commits where they are; `-b` would
-carry them too), so no partner commit reaches the zone. After a clean rebase, or when the folder is not yet on that
-merge, it exits 3 and puts the folder on a new merge of the request's last commit with each partner zone's newest, where G1 runs; joined again with nothing new on
-that merge, it moves the zone bookmark to the request's last commit and puts the folder on a new partner merge.
+carry them too), so no partner commit reaches the zone. A conflicted commit of the request on the zone, left by this
+join or an earlier one, exits 2. After a clean rebase, or when the folder is not on a merge of the request's last
+commit with each partner zone's newest commit (a partner zone that moved since counts as not), it exits 3 and puts
+the folder on that merge, where G1 runs; joined again with nothing new on that merge, it moves the zone bookmark to
+the request's last commit and puts the folder on a new partner merge.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 

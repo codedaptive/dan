@@ -11,10 +11,12 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     partner merge (a fix after a failing G1) is rebased onto its parents without the partner commits, and when the
     first commit does not sit on the zone's current commit, shared's join rebases the request from it onto the zone
     (`-s`, so no partner commit is carried). Returns a JoinResult:
-    - "conflicted": a rebase left conflicts ({commit: paths}); merge_parents' first entry becomes the zone commit, so
-      the next join finds the same first commit.
-    - "moved": something was rebased, or the folder is not on the partner merge; the folder goes on a new merge of the
-      request's last commit with each partner zone's newest commit, where G1 runs, and the bookmark stays.
+    - "conflicted": a commit of the request on the zone is conflicted ({commit: paths}), whether a rebase here left
+      it or an earlier one did; merge_parents' first entry becomes the zone commit, so the next join finds the same
+      first commit.
+    - "moved": something was rebased, or the folder is not on a merge of the request's last commit with each partner
+      zone's newest commit (a partner zone that moved since counts as not); the folder goes on that merge, where G1
+      runs, and the bookmark stays.
     - "joined": the folder was on that merge with nothing new, so G1 passed there; the bookmark moves to the request's
       last commit and the folder goes on a new merge of the zone with each partner zone's newest commit; "joined" is
       recorded.
@@ -30,22 +32,23 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
             conflicts = jj.join(team.repo, tree, "@-", bookmark, config=cfg, lock=lambda _path: host.nullcontext(),
                                 source=first).conflicts
         else:
-            conflicts = _conflicts(tree, bookmark, cfg) if fixed else {}
+            conflicts = _conflicts(tree, bookmark, cfg)
         if conflicts:
             rec["merge_parents"] = [zone, *partners]
             team.save_wo(rec)
             return jj.JoinResult("conflicted", conflicts)
         last = jj._log(tree, f"heads(({'|'.join([bookmark, *partners])})..@-)", "commit_id", cfg, None)
-        on_merge = sorted(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) == sorted([last, *partners])
-        status = "moved" if fixed or rebased or not on_merge else "joined"
+        # Read once, so the merge G1 is judged on, the new merge and merge_parents name the same partner commits even
+        # if a partner zone moves meanwhile.
+        newest = [jj._log(tree, f"zone/{p}", "commit_id", cfg, None) for p in rec["partners"]]
+        status = "moved" if fixed or rebased or sorted(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) \
+            != sorted([last, *newest]) else "joined"
         if status == "joined":
             jj._jj(["bookmark", "move", bookmark, "--to", last], tree, cfg, None)
             rec["joined"] = host.now()
-        # Read before the new merge is made from them, so a partner zone that moves meanwhile changes neither.
-        rec["merge_parents"] = [jj._log(tree, revision, "commit_id", cfg, None)
-                                for revision in (bookmark, *(f"zone/{p}" for p in rec["partners"]))]
+        rec["merge_parents"] = [last if status == "joined" else zone, *newest]
         # jj abandons the empty working-copy commit it leaves, so these never pile up.
-        jj._jj(["new", last, *rec["merge_parents"][1:]], tree, cfg, None)
+        jj._jj(["new", last, *newest], tree, cfg, None)
     team.save_wo(rec)
     return jj.JoinResult(status, {})
 
