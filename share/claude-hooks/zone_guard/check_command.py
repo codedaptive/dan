@@ -27,8 +27,8 @@ from zone_guard.walls import walls
 
 
 def _shell_vars(envs):
-    """envs without strip_prefix's env -C and -S keys (" cwd", " split"): the VAR=value pairs a command it runs
-    inherits."""
+    """envs without strip_prefix's folder and command-line keys (" cwd", " split": env -C and -S, sudo -D, -s and -i):
+    the VAR=value pairs a command it runs inherits."""
     return {k: v for k, v in envs.items() if not k.startswith(" ")}
 
 
@@ -38,15 +38,17 @@ def _check_segment(seg, cwd, packages_only, outer):
         for r in redirs:
             check_write(r, cwd, "writing")
     own, words = strip_prefix(words)
-    # outer: the VAR= of the segment that runs this one (bash -c, eval, env -C, env -S); it reaches only the package
-    # managers, while every other check gets this segment's own prefix.
+    # outer: the VAR= of the segment that runs this one (bash -c, eval, env -C, env -S, sudo); it reaches only the
+    # package managers, while every other check gets this segment's own prefix.
     envs = {**outer, **own}
-    if " split" in envs:   # env -S 'cmd args' [more args]: check the command it runs
-        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd, packages_only, _shell_vars(envs))
+    if " split" in envs:   # env -S 'cmd args' [more args], sudo -s/-i: check the command it runs
+        d = envs.get(" cwd")   # holding `$` (sudo -i, -R): a folder the guard cannot know
+        here = None if d and "$" in d else d and resolve(d, cwd or SWT) or cwd
+        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), here, packages_only, _shell_vars(envs))
         return cwd
     if not words:
         return cwd
-    if " cwd" in envs:     # env -C DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
+    if " cwd" in envs:     # env -C DIR cmd, sudo -D DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
         here = None if "$" in envs[" cwd"] else resolve(envs[" cwd"], cwd or SWT)
         _check_segment(words, here, packages_only, _shell_vars(envs))
         return cwd

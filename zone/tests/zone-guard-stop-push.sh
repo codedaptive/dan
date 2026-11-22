@@ -5,14 +5,15 @@
 # command, so a say line, a ledger row, a commit message, an echo, a grep or a heredoc that names
 # push-up sent the turn back to file a moot note (five false stops). Rows: the commands that only name
 # a push must not block; the commands that run one (codeteam push-up by any path, codeteam2 push-up,
-# git push with and without -C or -c, zone-tool ledger close, bash -c, eval, env and VAR= prefixes,
+# git push with and without -C or -c, zone-tool ledger close, bash -c, eval, env, VAR=, sudo,
+# doas and nice prefixes,
 # segments after then or do) must block when no moot note follows; a push followed by
 # moot_file_memory must not block. After a push, Write, Edit or MultiEdit to the pending moot file also counts;
 # another file, a Bash command naming it, or a Write before the push does not. A block names the
 # pending file's absolute path. Each row runs `zone-guard.py stop` on a JSONL transcript under
 # $TMPDIR (removed on exit). Nothing reaches the live ledger, a team or the real audit log: HOME is
 # scratch, CODETEAM_BIN is /usr/bin/true, and the lane is scratch. A guard exit or error_fail_open fails.
-# 30 rows, one guard run per row. No sleeps, no network.
+# 36 rows, one guard run per row. No sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 tmp="${TMPDIR:-/tmp}"   # no trailing slash, so the path the guard prints matches $PENDING's string
@@ -141,6 +142,18 @@ check block "git push after then blocks" \
   'if true; then git push origin x; fi'
 check block "git push after do blocks" \
   'for i in 1; do git push origin x; done'
+check block "sudo git push blocks" \
+  'sudo git push origin x'
+check block "nice git push blocks" \
+  'nice git push origin x'
+check block "sudo user with end of options git push blocks" \
+  'sudo -u bob -- git push origin x'
+check block "doas git push blocks" \
+  'doas git push origin x'
+check block "nice adjustment git push blocks" \
+  'nice --adjustment 5 git push origin x'
+check block "sudo shell git push blocks" \
+  'sudo -s git push origin x'
 
 # A push followed by a moot note: the turn is not sent back.
 check pass "git push followed by moot_file_memory does not block" \

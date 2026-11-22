@@ -35,6 +35,20 @@ CASES = [
         ("pnpm add -g=true left-pad", "pnpm", "", "pnpm-global-short-true"),
         ("yarn global add left-pad", "yarn", "", "yarn-global"),
         ("yarn --registry https://example.invalid global add left-pad", "yarn global", "example.invalid", "yarn-registry-global"),
+        ("sudo npm i -g x", "npm", "", "sudo-npm-global"),
+        ("doas pnpm add -g x", "pnpm", "", "doas-pnpm-global"),
+        ("nice -n 5 npm i -g x", "npm", "", "nice-n-npm-global"),
+        ("sudo -u bob npm i -g x", "npm", "", "sudo-user-npm-global"),
+        ("sudo -u bob -- npm i -g x", "npm", "", "sudo-user-end-options-npm-global"),
+        ("sudo --user=bob npm i -g x", "npm", "", "sudo-user-equals-npm-global"),
+        ("sudo -ubob npm i -g x", "npm", "", "sudo-user-attached-npm-global"),
+        ("sudo -Eu bob npm i -g x", "npm", "", "sudo-cluster-user-npm-global"),
+        ("doas -u bob npm i -g x", "npm", "", "doas-user-npm-global"),
+        ("nice --adjustment 5 npm i -g x", "npm", "", "nice-adjustment-npm-global"),
+        ("nice --adjustment=5 npm i -g x", "npm", "", "nice-adjustment-equals-npm-global"),
+        ("nice -5 npm i -g x", "npm", "", "nice-number-npm-global"),
+        ("sudo -s npm i -g x", "npm", "", "sudo-shell-npm-global"),
+        ("sudo -i 'npm i -g x'", "npm", "", "sudo-login-shell-npm-global"),
     )
 ] + [
     pytest.param(command, "allowed", files, refused, token, "", id=case_id)
@@ -95,7 +109,17 @@ CASES = [
         ("yarn --silent add global", (), False, "", "yarn-silent-add-global"),
         ("yarn --json add global", (), False, "", "yarn-json-add-global"),
         ("corepack --unknown /x enable", (), True, "corepack", "corepack-unknown-before-enable"),
+        ("sudo -i npm install", (), True, "npm", "sudo-login-npm-local"),
+        ("sudo -R /x npm install", (), True, "npm", "sudo-chroot-npm-local"),
+        ("sudo -R /x -D {a} npm install", (), True, "npm", "sudo-chroot-chdir-inside-npm-local"),
+        ("sudo -D {b} npm install", (("{b}/package.json", "{}"),), True, "{b}|outside your walls", "sudo-chdir-outside-npm-local"),
+        ("sudo --chdir={b} npm install", (("{b}/package.json", "{}"),), True, "{b}|outside your walls", "sudo-chdir-equals-outside-npm-local"),
+        ("sudo -D {a} npm install", (), False, "", "sudo-chdir-inside-npm-local"),
     )
+] + [
+    pytest.param("npm_config_prefix={a} npm install", "outside-free",
+                 (("{a}/package.json", "{}"),), True, "{root}|outside your walls", "",
+                 id="npm-prefix-env-inside-cwd-outside"),
 ]
 
 
