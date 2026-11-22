@@ -85,6 +85,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    This moves the zone's changes, not its files, so work that landed meanwhile is never overwritten. The zone's emptied commits are abandoned.
    Then the zone's bookmark is set on the squash and the ZWT is put on it (`jj bookmark set <zone> -r <squash>`, `jj new <squash>`), so the zone keeps its work until it is published (Stage 6 step 2).
    A zone is squashed, and its squash reworked, only when none of its request folders is open (the same wait as Stage 6 step 3).
+   A zone whose joined change waits on another zone may keep that change back and squash the rest (§19).
 2. Message Kong "ready for approval" with the squash's change ID.
 3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration. His first review is the whole review (Bob, 2026-11-18, creator #5182), made in one pass: he sends one full list. The finding graders run in the lead's Kong check, before the work reaches him, not in this review (Bob, 2026-11-19, catalog 92244b4).
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
@@ -172,10 +173,10 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 
 | Gate | What | Who | Where | Fail |
 |---|---|---|---|---|
-| G1 | ZUTs; none for a comment-only request (§4 step 5); a set member's on the merge with its partners (§17) | request lead | RWT | root cause, fix or return |
+| G1 | ZUTs; none for a comment-only request (§4 step 5); a set member's on the merge with its partners (§17); only listed generated files cross the walls (§18) | request lead | RWT | root cause, fix or return |
 | G2 | Change review; none for a comment-only request (§4 step 5) | change reviewer | RWT | lead reworks, 3 tries |
 | G3 | Join the zone | request lead | RWT onto zone | back to the coders |
-| G4 | ZITs; a set member's on the merge with its partners (§17) | zone coordinator | ZWT | same lead resumed |
+| G4 | ZITs; a set member's on the merge with its partners (§17); again on a squash that keeps a change back (§19) | zone coordinator | ZWT | same lead resumed |
 | G5 | Approval; the first review is the whole review | Kong | squash, read-only; each fix in its own folder (§7 step 3) | code findings back to the zone (a `roles/` finding is code); doc and comment findings fixed, misfiled tests moved, by Kong's helpers; a `docs/design/` or `rules/` `.md` finding, which his doc fix refuses, a fix-forward for its owner after publish, nothing back (§7 step 3) |
 | G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone (a set: every member, §17); the rest go on |
 | G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone (a set: every member, §17); integration back to origin; the rest land through G8 |
@@ -236,7 +237,7 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
 
 ## 17. Sets: changes that compile only together
 
-Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way to land a set: G1 and G4 run on a squash merged with its named partners, and the set batches together." It is for a change that compiles only together with another zone's change, as when Tessera's Kit pin (root `Cargo.toml`) needed store's three lines and store's lines needed the pin. Each zone keeps its own walls: no squash carries another zone's files.
+Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way to land a set: G1 and G4 run on a squash merged with its named partners, and the set batches together." It is for a change that compiles only together with another zone's change, as when Tessera's Kit pin (root `Cargo.toml`) needed store's three lines and store's lines needed the pin. Each zone keeps its own walls: no squash carries another zone's files, except the generated files §18 lists.
 
 1. **Naming a set.** The orchestrator names a set when it cuts the orders, or when a zone finds that its change compiles only with another zone's change: the zones (its members), the order in each, and the order the squashes land in. The landing records hold it. Each member's other members are its partners.
 2. **Stage 1.** A member's RWT is made on a merge of its zone with each partner zone's newest commit (`jj workspace add <folder> -r <zone> -r <partner> …`), so the lead codes and runs G1 against the partners' changes. Each of the lead's commits holds only its own change: jj keeps a commit's own diff against its parents, never theirs.
@@ -247,3 +248,27 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
    - G6 marks a member conflicted: each member goes back to its zone, integration stays where it was before the set, and the rest of the batch goes on.
    - G7 traces a failure to a member: each member goes back to its zone, with the failures by file and line sent to the zone that owns the failing code; the rest of the batch lands through G8, as §8 step 3 says.
 7. **A withdrawn member** (§7 step 6) holds the others: they wait, approved, until the orchestrator names the set again or ends it. An ended set's squashes are reworked to land alone.
+
+## 18. Generated files cross the walls with their inputs
+
+Bob, 2026-11-22 (creator #9478 (1)), from moot's hooks-contract case: tooling changed a hook whose hash is embedded in two files generated into mootx01's folders; the walls stopped tooling from regenerating them, so moot built a three-zone set and tooling's whole zone stalled behind it. "A squash that changes an input may carry the generated files it produces, past its walls, with no set and no question."
+
+1. **The key.** The team manifest lists each generated file with the inputs it is made from:
+   ```toml
+   [land]
+   generated = { "<generated file glob>" = ["<input glob>", ...] }
+   ```
+   moot's first entry: `EmbeddedArtifactsV2.swift` and `install-bundle-v2.json`, from `distribution/hooks` and the server's capability digest. Until this is built, moot runs on a one-off owns entry for tooling in its manifest (creator, `team-moot/team/manifest/moot.toml`).
+2. **What crosses.** A request that changes a file matching an input glob may also change the files matching that input's generated glob, wherever they lie, and nothing else outside its walls. The walls let the request write them, so its lead regenerates them in the same request. They go up by Stage 2 and the zone's squash like the rest of its change; no set (§17) is named and no question is asked.
+3. **G1 checks it.** Every file the request changes outside its walls must match a generated glob whose inputs match a file the request also changes. Any other file outside the walls fails G1.
+4. **Ownership does not move.** A generated file stays in the zone that owns it for routing findings and failures (§8 step 3, §9). Two zones' squashes that change the same generated file meet at G6 like any other shared file.
+
+## 19. Holding back a change that waits on another zone
+
+Bob, 2026-11-22 (creator #9478 (2)): "A zone holds independent work while one change waits on another zone. Today a zone's squash takes everything it has joined, so one dependent change holds all of it. Let a zone squash the changes that don't depend on the waiting one (jj makes that a selection of changes) and keep the dependent one back."
+
+1. **Which change.** A joined change waits on another zone when it compiles or passes only with a change that zone has not yet landed: a set member (§17) whose partners are not ready, or any change that needs another zone's work on origin first. The zone coordinator names it by its change ID; its request's commits are `<held>` (`<first>::<last>`).
+2. **The squash.** Stage 4 step 1 takes the selection: `jj squash --from '<origin>..<zone> ~ <held>' --into <squash>`. The kept-back commits are then moved onto the squash (`jj rebase -s <first held commit> -o <squash>`), and the zone's bookmark is set on the last of them, so the zone still holds its kept-back work.
+3. **What depends on it.** A joined change whose diff needs the held one's lines makes the squash conflicted. The coordinator undoes that squash (`jj undo`), keeps those changes back too, and squashes again.
+4. **G4 again.** G4 passed on the zone with the held change in it, so it runs once more with the ZWT on the squash alone (`jj new <squash>`); then the ZWT goes back to the zone (`jj new <zone>`). Fail: the change it is traced to is kept back as well, or its lead resumed, as Stage 3 step 3 says. Pass: the squash goes to Kong (Stage 4 step 2) and lands like any other.
+5. **The held change later.** It stays in the zone and moves onto the new origin when the squash is published (Stage 6 step 2). It goes up in the zone's next squash once what it waited on has landed, or as its set member's squash (§17 step 5).
