@@ -42,7 +42,9 @@ def test_no_tests_record_is_not_a_failure(cli_repo):
     _, _, tool, _ = cli_repo
     assert tool("test", "--key", "a", "--", "true").returncode == 0
     assert tool("test", "--key", "b", "--", "sh", "-c", 'echo "test-one: x: no tests"').returncode == 0
-    assert tool("test-status").returncode == 0
+    status = tool("test-status")
+    assert status.returncode == 0
+    assert any(line.startswith("NO TESTS ") and line.endswith("  b") for line in status.stdout.splitlines())
     assert tool("commit-record", "HEAD", "--key", "b").stdout.startswith("NO TESTS ")
     covered = tool("covered")
     assert covered.returncode == 0
