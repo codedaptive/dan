@@ -1,17 +1,6 @@
 from __future__ import annotations
 
-import fcntl
-
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
-
-
-@host.contextlib.contextmanager
-def _raising_try_lock(path: Path) -> Iterator[None]:
-    """flock the path without waiting: BlockingIOError while another holder has it. Closing the file releases it.
-    codeteam_jj._try_exclusive yields a bool instead of raising, so zit_lock would count a held lock as taken."""
-    with open(path, "a") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
 
 
 @host.contextlib.contextmanager
@@ -24,8 +13,8 @@ def _zone_zit_free(t: Team, zone: str) -> Iterator[bool]:
     import codeteam_jj
     with host.contextlib.ExitStack() as stack:
         try:
-            stack.enter_context(codeteam_jj.zit_lock(t.repo, f"zone/{zone}", lock=_raising_try_lock))
-        except (BlockingIOError, codeteam_jj.JjError):
+            stack.enter_context(codeteam_jj.zit_try_lock(t.repo, f"zone/{zone}"))
+        except codeteam_jj.JjError:
             yield False
         else:
             yield True
