@@ -26,19 +26,20 @@ from zone_guard.tokens import tokens
 from zone_guard.walls import walls
 
 
-def _check_segment(seg, cwd):
+def _check_segment(seg, cwd, packages_only):
     words, redirs = split_redirects(seg)
-    for r in redirs:
-        check_write(r, cwd, "writing")
+    if not packages_only:
+        for r in redirs:
+            check_write(r, cwd, "writing")
     envs, words = strip_prefix(words)
     if " split" in envs:   # env -S 'cmd args' [more args]: check the command it runs
-        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd)
+        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd, packages_only)
         return cwd
     if not words:
         return cwd
     if " cwd" in envs:     # env -C DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
         here = None if "$" in envs[" cwd"] else resolve(envs[" cwd"], cwd or SWT)
-        _check_segment(words, here)
+        _check_segment(words, here, packages_only)
         return cwd
     cmd = os.path.basename(words[0])
     args = words[1:]
@@ -50,18 +51,25 @@ def _check_segment(seg, cwd):
     if cmd in ("bash", "sh", "zsh"):
         for j, a in enumerate(args):
             if re.fullmatch(r"-[a-z]*c[a-z]*", a) and j + 1 < len(args):
-                check_command(args[j + 1], cwd)
+                check_command(args[j + 1], cwd, packages_only)
                 break
         return cwd
-    if active():
+    if active() and not packages_only:
         check_test_route(words)
     if cmd in PACKAGE_MANAGERS:
-        check_package_manager(words, cwd)
-        return cwd
-    if cmd == "eval":
-        check_command(" ".join(args), cwd)
-    elif (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
-                                                  or words[0].endswith("/moot-test") or cmd.startswith("python")):
+        check_package_manager(words, cwd, envs)
+    elif cmd == "eval":
+        check_command(" ".join(args), cwd, packages_only)
+    elif not packages_only:
+        _check_tool(cmd, words, cwd, envs)
+    return cwd
+
+
+def _check_tool(cmd, words, cwd, envs):
+    """Every check but the package managers' on one command: make, build, test runner, writes, git and jj."""
+    args = words[1:]
+    if (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
+                                                or words[0].endswith("/moot-test") or cmd.startswith("python")):
         pass        # the orchestrator and a whole-repo lane run and build anything; only their writes and package managers are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
@@ -96,14 +104,16 @@ def _check_segment(seg, cwd):
         check_git(args, cwd, envs)
     elif cmd == "jj" and (active() or walls()):
         check_jj(args, cwd)
-    return cwd
 
 
-def check_command(cmd, cwd):
+def check_command(cmd, cwd, packages_only=False):
+    """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
+    packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
+    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, eval and the VAR= and wrapper prefix."""
     try:
         toks = tokens(cmd)
     except ValueError:
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
     for seg in segments(toks):
-        cwd = _check_segment(seg, cwd)
+        cwd = _check_segment(seg, cwd, packages_only)

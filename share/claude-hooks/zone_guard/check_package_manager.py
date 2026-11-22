@@ -1,49 +1,95 @@
 import os
+import re
 from pathlib import Path
 
-from zone_guard.classify import classify
-from zone_guard.config import ORC_ZONE, PKG_ROUTE
+from zone_guard.config import PKG_ROUTE, SWT
 from zone_guard.deny import deny
-from zone_guard.protected import protected
+from zone_guard.inside_walls import inside_walls
+from zone_guard.outside_workspace_file import outside_workspace_file
+from zone_guard.package_words import package_words
 from zone_guard.resolve import resolve
-from zone_guard.worktree_root import worktree_root
 
-# The flags that move where a manager starts looking for its project (npm --prefix, pnpm --dir and -C, yarn and bun --cwd).
+# The flags that move where a manager starts looking for its project (npm --prefix, pnpm --dir and -C, yarn and bun
+# --cwd). npm_config_prefix (any case) in the command's own environment does the same; a flag on the line wins over it.
 _START_FLAGS = ("--dir", "-C", "--prefix", "--cwd")
+# The flags that pick workspaces (npm --workspace and -w, pnpm --filter and -F); a target written as a path names a
+# folder, which must be inside the walls. A package name is left to the workspace walk above the project root.
+_TARGET_FLAGS = ("--workspace", "-w", "--filter", "-F")
 # What makes a folder a project root. Only these: a node_modules folder or a config file (bunfig.toml, .yarnrc.yml)
 # would stop this walk inside the walls while pnpm, yarn and bun walk on to a package.json outside them.
 _ROOT_MARKERS = ("package.json", "pnpm-workspace.yaml")
 _GLOBAL_FLAGS = ("-g", "--global")   # bare, or with any value but false (npm reads --global=true, pnpm -g=true)
 _ALLOWED_FORM = "run it from a project inside your walls, or point `--dir` (npm: `--prefix`; yarn, bun: `--cwd`) at one"
-
-
-def _start(words, cwd):
-    """(the folder the manager starts from, its sub-command); the folder is None when it cannot be known."""
-    start, sub, skip = os.path.realpath(cwd) if cwd else None, "", False
-    for w in words[1:]:
-        flag, eq, value = w.partition("=")
-        if skip:
-            start, skip = _value_of(w, cwd), False
-        elif w in _START_FLAGS:
-            skip = True
-        elif eq and flag in _START_FLAGS:
-            start = _value_of(value, cwd)
-        elif not sub and not w.startswith("-"):
-            sub = w
-    return start, sub
-
-
-def _is_global(words):
-    """-g or --global (bare or with any value but false), --location=global, or the word `global` anywhere before
-    a bare `--` (yarn global add, even after a flag's value; --location global). A package named `global` is
-    refused too: the safe side."""
-    args = words[1:words.index("--")] if "--" in words else words[1:]
-    return any(w in ("--location=global", "global") or (w.partition("=")[0] in _GLOBAL_FLAGS
-                                                         and w.partition("=")[2] != "false") for w in args)
+_OUTSIDE = "outside your walls" if SWT else "outside any repository"
 
 
 def _value_of(value, cwd):
     return None if not cwd or "$" in value or "`" in value else resolve(value, cwd)
+
+
+def _start(values, env, cwd):
+    """The folder the manager starts from; None when it cannot be known."""
+    start = os.path.realpath(cwd) if cwd else None
+    if "npm_config_prefix" in env:
+        start = _value_of(env["npm_config_prefix"], cwd)
+    for flag, value in values:
+        if flag in _START_FLAGS:
+            start = _value_of(value, cwd)
+    return start
+
+
+def _global_flag(w):
+    """-g or --global (bare or with any value but false), or single-dash short flags run together carrying g (-gD)."""
+    flag, _, value = w.partition("=")
+    if flag in _GLOBAL_FLAGS:
+        return value.lower() != "false"
+    return bool(re.fullmatch(r"-[A-Za-z]{2,}", w)) and "g" in w
+
+
+def _is_global(flags, values, env):
+    """A global flag, --location global, or the command's own npm_config_global (any value but "" or false) or
+    npm_config_location=global."""
+    return (any(map(_global_flag, flags))
+            or any(flag == "--location" and value.lower() == "global" for flag, value in values)
+            or env.get("npm_config_global", "").lower() not in ("", "false")
+            or env.get("npm_config_location", "").lower() == "global")
+
+
+def _target_path(value):
+    """The folder a workspace target names, without pnpm's selector dressing (a leading `!`, then `^...` or `...`, a
+    trailing `...`, surrounding braces); None for a package name (no `/`, not starting with `.`)."""
+    t = value.removeprefix("!").removeprefix("^...").removeprefix("...").removesuffix("...")
+    t = t.removeprefix("{").removesuffix("}")
+    return t if "/" in t or t.startswith(".") else None
+
+
+def _check_targets(what, values, start):
+    for flag, value in values:
+        if flag not in _TARGET_FLAGS:
+            continue
+        if "$" in value or "`" in value:
+            deny(PKG_ROUTE + f"`{what}`: the workspace its `{flag}` names is unknown (`$`/backtick); name one inside "
+                 "your walls")
+        path = _target_path(value)
+        if path is None:
+            continue
+        folder = resolve(path, start)
+        if not inside_walls(folder):
+            deny(PKG_ROUTE + f"`{what}` picks the workspace `{folder}` (`{flag}`), which is {_OUTSIDE}; name one "
+                 "inside your walls")
+
+
+def _check_install_directory(what, values, cwd):
+    """corepack enable writes its shims beside corepack itself unless --install-directory says where."""
+    folder = next((value for flag, value in reversed(values) if flag == "--install-directory"), None)
+    if folder is None:
+        deny(PKG_ROUTE + f"`{what}` writes its shims beside corepack, outside any project; pass `--install-directory` "
+             "with a folder inside your walls")
+    path = _value_of(folder, cwd)
+    if path is None or not inside_walls(path):
+        shown = f"`{path}`, which is {_OUTSIDE}" if path else "a folder that is unknown (`$`/backtick)"
+        deny(PKG_ROUTE + f"`{what}` would write its shims to {shown}; pass `--install-directory` with a folder inside "
+             "your walls")
 
 
 def _project_root(start):
@@ -53,23 +99,34 @@ def _project_root(start):
     return None
 
 
-def check_package_manager(words, cwd):
-    """Refuses a package manager that is a global install, or whose project root is not found, cannot be known, or is
-    outside the session's walls (the orchestrator: not in a git worktree under PROTECTED): an install there
-    would reach outside them."""
-    start, sub = _start(words, cwd)
-    what = " ".join(filter(None, (os.path.basename(words[0]), sub)))
+def check_package_manager(words, cwd, envs):
+    """Refuses a package manager that is a global install; whose project root is not found, cannot be known, or is
+    outside the session's walls (inside_walls); that picks a workspace folder outside them, or a project whose
+    folders above hold a workspace file outside them (outside_workspace_file): an install there would reach outside
+    them. `corepack enable` is refused unless its --install-directory is inside them. envs is the command's own
+    VAR=value prefix (strip_prefix): its npm_config_prefix, npm_config_global and npm_config_location count."""
+    manager = os.path.basename(words[0])
+    sub, values, flags, early = package_words(words)
+    env = {k.lower(): v for k, v in envs.items() if not k.startswith(" ")}
+    yarn_global = manager in ("yarn", "yarnpkg") and "global" in early
+    what = " ".join(filter(None, (manager, "global" if yarn_global else sub)))
+    start = _start(values, env, cwd)
     if start is None:
         deny(PKG_ROUTE + f"`{what}`: the folder it would run in is unknown (no working folder, or `$`/backtick "
-             f"in its folder flag); {_ALLOWED_FORM}")
-    if _is_global(words):
+             f"in its folder flag or npm_config_prefix); {_ALLOWED_FORM}")
+    if yarn_global or _is_global(flags, values, env):
         deny(PKG_ROUTE + f"`{what}` is a global install, outside any project; {_ALLOWED_FORM}")
+    if manager == "corepack" and sub == "enable":
+        _check_install_directory(what, values, cwd)
+    _check_targets(what, values, start)
     root = _project_root(start)
     if root is None:
         deny(PKG_ROUTE + f"`{what}` finds no project root (no package.json or pnpm-workspace.yaml walking up from "
              f"`{start}`), so it would run with none or a global one; {_ALLOWED_FORM}")
-    inside = protected(root) and worktree_root(root) is not None if ORC_ZONE else classify(root) == "zone"
-    if not inside:
-        where = "outside any repository" if ORC_ZONE else "outside your walls"
+    if not inside_walls(root):
         deny(PKG_ROUTE + f"`{what}` would resolve the project root `{root}` (nearest package.json or "
-             f"pnpm-workspace.yaml walking up from `{start}`), which is {where}; {_ALLOWED_FORM}")
+             f"pnpm-workspace.yaml walking up from `{start}`), which is {_OUTSIDE}; {_ALLOWED_FORM}")
+    workspace = outside_workspace_file(root)
+    if workspace:
+        deny(PKG_ROUTE + f"`{what}` runs in the project `{root}`, and the workspace file `{workspace}` above it is "
+             f"{_OUTSIDE}; {_ALLOWED_FORM}")

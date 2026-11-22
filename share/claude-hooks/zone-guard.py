@@ -13,12 +13,13 @@ refused with the lane that should own it (orc_package_refusal.py, orc_git_refusa
 bare `git stash` in a tree holding a package is refused; its git merge, its other git
 commands, jj, make, test and build commands are not checked, and the manifest's
 orchestrator_owns is never read for it. The orchestrator is also refused a package manager
-(pnpm, npm, yarn, npx, bun, corepack and their runners) whose project root is not inside a
-git worktree under ~/devlop or ~/dev_docs (check_package_manager.py). The check refuses
+(pnpm, npm, yarn, npx, bun, corepack and their runners) as every session is (pretool below), its
+walls being a git worktree under ~/devlop or ~/dev_docs (check_package_manager.py). The check refuses
 what it recognises; its accepted
 limits (`cd $VAR`, xargs, find -exec and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
-merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
-get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
+merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
+get the context and stop hooks (staff_session); the designer and guard sessions get, in pretool, the
+package-manager check alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
@@ -30,7 +31,8 @@ folder's land/wo record (zone_guard_absorb.py, S-21); the rest of jj is not chec
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; no other git check (git restore, checkout, commit, push and the
-rest are not checked), no make, test or build check, no subagent rule. One script, one mode per hook
+rest are not checked), no make, test or build check, no subagent rule. One whose manifest has no
+orchestrator_owns gets, in pretool, the package-manager check alone. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
@@ -44,16 +46,22 @@ event (argv[1]):
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
-            Every session that gets pretool (zoned, walled and orchestrator_owns
-            whole-repo lanes, and the orchestrator) is refused a package manager
-            (pnpm, npm, yarn, npx, bun, corepack and their runners) whose project
-            root (the nearest package.json or pnpm-workspace.yaml walking up from
-            the working folder or its --dir, -C, --prefix or --cwd) is outside its
-            walls (the orchestrator: not in a git worktree under ~/devlop or
-            ~/dev_docs), is not found, or cannot be known, and a global install
-            (-g, --global (any value but false), --location=global, or the word
-            `global` among its arguments before a bare `--`, as in yarn global
-            add) (check_package_manager.py).
+            Every session codeteam starts is refused a package manager (pnpm, npm,
+            yarn, npx, bun, corepack and their runners) whose project root (the
+            nearest package.json or pnpm-workspace.yaml walking up from the working
+            folder, its --dir, -C, --prefix or --cwd, or a npm_config_prefix in
+            front of it) is outside its walls (a session with no lane worktree:
+            not in a git worktree under ~/devlop or ~/dev_docs), is not found, or
+            cannot be known; one with a workspace file above that root (a
+            pnpm-workspace.yaml, or a package.json with "workspaces") outside its
+            walls; one whose --workspace, -w, --filter or -F names a folder outside
+            them; `corepack enable` without an --install-directory inside them; and
+            a global install (-g, --global (any value but false), short flags run
+            together carrying g, --location global, npm_config_global or
+            npm_config_location=global in front of it, or yarn's `global`
+            subcommand) (check_package_manager.py). The designer and guard
+            sessions and an unwalled whole-repo lane without orchestrator_owns get
+            this check alone, on Bash commands (mode_packages.py).
             For the orchestrator, besides that, only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
             one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push
