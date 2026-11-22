@@ -49,8 +49,8 @@ event (argv[1]):
             Every session codeteam starts is refused a package manager (pnpm, npm,
             yarn, npx, bun, corepack and their runners) whose project root (the
             nearest package.json or pnpm-workspace.yaml walking up from the working
-            folder, its --dir, -C, --prefix or --cwd, or a npm_config_prefix in
-            front of it) is outside its walls (a session with no lane worktree:
+            folder or its --dir, -C, --prefix or --cwd; and the one found from a
+            npm_config_prefix in front of it) is outside its walls (a session with no lane worktree:
             not in a git worktree under ~/devlop or ~/dev_docs), is not found, or
             cannot be known; one with a workspace file above that root (a
             pnpm-workspace.yaml, or a package.json with "workspaces") outside its
