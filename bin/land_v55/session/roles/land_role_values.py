@@ -69,7 +69,7 @@ def land_role_values(t) -> dict[str, str]:
             f"--kind <kind> --what <text>`, then run `{L} reviewed backlog-<zone>`. Per SPEC v5.5 §9 step 7: "
             "comment and doc findings join the zone's docs-only work order, which you cut and land; severity 3 "
             "code findings join the zone's fix-forward for the day; the rest, and any finding on a docs/design/ or "
-            "rules/ .md, are one fix-forward each."),
+            "rules/ .md, are one fix-forward each, for the file's owner."),
         "land_onto": "landing",
         "kong_changelog_step": ("When done with a work order, write its changelog entry to "
                                 f"`{t.ledger(t.guard) if t.guard else ''}/changelog/<wo>.md`: "
