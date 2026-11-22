@@ -55,6 +55,9 @@ def main(argv):
     p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p = sp.add_parser("folder-widen"); p.add_argument("wo"); p.add_argument("--tree", required=True)
     sp.add_parser("jj-config")
+    p = sp.add_parser("set"); p.add_argument("name")
+    p.add_argument("members", nargs="*", metavar="ZONE:WO", help="the set's members, in the order they land")
+    p.add_argument("--end", action="store_true", help="end the set")
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
@@ -114,7 +117,7 @@ def main(argv):
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
      "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
-     "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
+     "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
      "fix-folder": cmd_fix_folder,
      "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,

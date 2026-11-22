@@ -11,6 +11,13 @@ migration) stay git worktrees through wo_cut_git, landed by the git landing; the
 squash, squash-withdraw, show, approve, send-back, would-merge) do the request's and the zone's steps in jj, and
 land-change and land-verdict land, publish and move the zones in jj.
 
+A landing set (SPEC v5.5 §17) is for changes in several zones that compile only together. The set command names it
+in SETS_FILE: its members, one work order in each of two or more zones, in the order they land; a zone is in one set
+at a time, and zone_set gives the set holding a zone, with the zone's partners (the set's other member zones). A
+member's request folder is cut on a merge of its zone with each partner zone's newest commit, holding the partners'
+paths too (wo_cut_folder), and its record names the set, the partners and the merge's parents (merge_parents), so the
+lead codes and runs G1 against the partners' changes while each of its commits holds only its own diff.
+
 ## Seat commands
 
 The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
@@ -28,6 +35,9 @@ S-2 squash record by the zone string it is given, so zit, squash and squash-with
 bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
+A set member's join (set_join, §17 step 3) rebases the request's first commit alone onto the zone with
+`jj rebase -s`, never `-b`, so no partner commit reaches the zone; on a clean rebase it moves the zone bookmark (onto
+the zone's newest commit, moved or not) and puts the folder on a new merge with the partner zones, where G1 runs again.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 

@@ -15,15 +15,22 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
                                              holding P plus the zone's deps' paths and [land] root_files
-                                             (orc: P only; default: the zone folder's paths)
+                                             (orc: P only; default: the zone folder's paths); a landing set's
+                                             member is cut on a merge of its zone with each partner zone, holding
+                                             the partners' paths too
+  codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set, whose
+                                             members compile only together, in the order they land (naming NAME
+                                             again replaces it; exit 2: a zone already in another set), or end it
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files
                                              and deps entries added since its cut (else a no-op)
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
-                                             (exit 3: rebased onto the moved zone; 2: conflicted)
-  codeteam-land MANIFEST zit ZONE                [land] v55: the zone's integration tests under its ZIT lock; on a
+                                             (exit 3: rebased onto the moved zone; 2: conflicted); a set member's
+                                             request joins without its partners' commits, onto the zone even when
+                                             it moved, and its folder goes back on a merge with its partner zones
+  codeteam-land MANIFEST zit ZONE               [land] v55: the zone's integration tests under its ZIT lock; on a
                                              pass, remove its joined request folders
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              fold new work into its squash still out (exit 2: conflicted; 3: folders
@@ -102,7 +109,7 @@ Exit codes: 0 done; 1 command failure; 2 conflict or argument error; 3 check fai
 must be checked again; 5 refused.
 State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log;
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
-verdict), v55-published.jsonl, v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
+verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
 a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<change_id>.json and sent-back/<change_id>.json (findings Kong
 sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, the zone folders <root>/zwt/<zone>

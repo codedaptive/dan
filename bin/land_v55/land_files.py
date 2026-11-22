@@ -14,4 +14,7 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 # One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"
+# The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "g4"}}, written
+# by the set command and read through zone_set.
+SETS_FILE = "v55-sets.json"
 INTEGRATION_FOLDER = "jj-integration"

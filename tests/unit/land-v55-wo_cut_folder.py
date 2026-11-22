@@ -38,6 +38,7 @@ def setup(monkeypatch):
     path = root / "wo" / "app" / "w"
     monkeypatch.setattr(cl, "jj_config", Mock(return_value="cfg"))
     monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
+    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the request is in no landing set
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(root / "zone", "zone/app")))
     monkeypatch.setattr(cl, "root_links", Mock())
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
