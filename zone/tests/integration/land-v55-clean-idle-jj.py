@@ -51,8 +51,10 @@ def sandbox(tmp_path, monkeypatch):
     return tmp_path, repo
 
 
-@pytest.mark.parametrize("idle_hours, cleaned", [(None, False), (0, True)], ids=["fresh", "idle"])
-def test_clean_idle_jj_request_folder(sandbox, idle_hours, cleaned):
+@pytest.mark.parametrize("idle_hours, cleaned, no_git", [
+    (None, False, False), (0, True, False), (None, False, True),
+], ids=["fresh", "idle", "no-git"])
+def test_clean_idle_jj_request_folder(sandbox, idle_hours, cleaned, no_git):
     root, repo = sandbox
     manifest = root / "team.toml"
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / "team"))}\n'
@@ -67,6 +69,14 @@ def test_clean_idle_jj_request_folder(sandbox, idle_hours, cleaned):
     assert rec["workspace"]
     assert (folder / ".jj").is_dir()
     assert not (folder / "lib" / "l.txt").exists()
+    if no_git:
+        (folder / ".git").unlink()
+        git = subprocess.run(["git", "log", "-1"], cwd=folder, capture_output=True, text=True)
+        assert git.returncode != 0
+        jj = subprocess.run([JJ, "--ignore-working-copy", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
+                            cwd=folder, env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))),
+                            capture_output=True, text=True)
+        assert jj.returncode == 0, jj.stderr
     target = folder / "cargo-target"
     target.mkdir()
     notifications = []
@@ -89,7 +99,7 @@ def test_clean_idle_ignores_retired_request(sandbox):
     team = cl.Team(manifest)
     tree = root / "retired"
     (tree / ".codegraph").mkdir(parents=True)
-    record = {"wo": "request", "tree": str(tree), "workspace": "rwt-request", "retired": "joined"}
+    record = {"wo": "request", "tree": str(tree), "retired": "joined"}
     retired = team.dir / "wo" / "request.retired.json"
     retired.write_text(json.dumps(record))
     notifications = []
