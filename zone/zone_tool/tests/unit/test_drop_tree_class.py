@@ -15,7 +15,8 @@ def tree_class_pre(tmp_path, monkeypatch):
     """A worktree whose git folder names the class pre; returns the fake subprocess.run git answers with it."""
     (tmp_path / "gitdir").mkdir()
     (tmp_path / "gitdir" / "codeteam-class").write_text("pre\n")
-    for name in ("CLASS", "CODETEAM_WARMING", "CODETEAM_SESSION", "CODETEAM_JOBS_PER_SLOT"):
+    for name in ("CLASS", "CODETEAM_WARMING", "CODETEAM_SESSION", "CODETEAM_JOBS_PER_SLOT", "CODETEAM_LANDING",
+                 "CODETEAM_TEST_GROUP", "CODETEAM_SLOT_CLASS"):
         monkeypatch.delenv(name, raising=False)
 
     def fake_run(args, **kwargs):
