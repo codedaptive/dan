@@ -2,7 +2,7 @@
 zone/tests/integration/test_land_v55_unowned_failure_callees.py's, through the real failing_test_callees."""
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import importlib
 import json
@@ -47,7 +47,8 @@ def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, ma
     team, folder, rec = setup
     if owner == "dots":
         team.zones = {"data": ["."], "training": ["."]}
-        (folder / "owners.json").write_text(json.dumps({"lanes": map_lanes}))
+        team.repo = MagicMock()
+        team.repo.__truediv__.return_value.read_text.return_value = json.dumps({"lanes": map_lanes})
         team.c = lambda key, default: {"test_owners": "owners.json", "orchestrator": "orc-session"}.get(key, default)
         monkeypatch.setattr(cl, "owning_zone", real_owning_zone)
     else:

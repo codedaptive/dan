@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -162,9 +162,10 @@ def test_ids_count_existing_rows_and_return_report_order(recorder):
     pytest.param("rule", {"data": ["."], "training": ["."]}, {},
                  "temperare.toml", "orc", id="dot-rule-unmapped"),
 ])
-def test_unowned_path_falls_back_to_orchestrator(recorder, kind, zones, lanes, path, expected):
+def test_finding_zone_is_owner_else_map_on_tie_else_orchestrator(recorder, kind, zones, lanes, path, expected):
     recorder.team.zones = zones
-    (recorder.team.repo / "owners.json").write_text(json.dumps({"lanes": lanes}))
+    recorder.team.repo = MagicMock()
+    recorder.team.repo.__truediv__.return_value.read_text.return_value = json.dumps({"lanes": lanes})
     recorder.team.c = lambda key, default: "owners.json" if key == "test_owners" else default
     report = (json.dumps({"findings": [dict(json.loads(QUALITY), path=path)]}) if kind == "finding"
               else json.dumps({"findings": [], "covers_nothing": [{"rule": "own-x"}]}))

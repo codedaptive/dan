@@ -11,13 +11,13 @@ def mapped_test_owner(team: Team, name: str) -> str | None:
     dotted module name (is_module_name, with a "."), its last dot-separated part (tests.test_x matches "test_x"). Of
     the team's zones whose list matches, one is the owner, two or more give "orc", none gives None; zones the team
     does not have are ignored. A map that cannot be read, is not JSON or has the wrong shape gives None and one
-    stderr line naming it, so the caller falls back to the test's path."""
+    stderr line naming it, so the caller takes its next rule."""
     if not (value := team.c("test_owners", None)):
         return None
     try:
         lanes = _lanes(host.json.loads((team.repo / value).read_text()))
     except (OSError, TypeError, ValueError) as error:  # TypeError: a test_owners that is not a path string
-        print(f"test_owners {value}: {error}; the owner is found by path", file=host.sys.stderr)
+        print(f"test_owners {value}: {error}; the caller takes its next rule", file=host.sys.stderr)
         return None
     forms = {name, name.rsplit(".", 1)[-1]} if "." in name and host.is_module_name(name) else {name}
     owners = [zone for zone in team.zones if not forms.isdisjoint(lanes.get(zone, []))]

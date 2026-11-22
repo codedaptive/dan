@@ -19,9 +19,9 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read cannot
     answer, the frames alone decide, by file: a member is on the path when it changed a file a frame
     names, and one line says so. Two or more members on the path: all of them. None: nothing goes back for it, the
-    failing test's file's fix-forward owner (fix_forward_owner: its specific owner, else the test owner map's zone
-    for its file stem, else the orchestrator) gets a REQUEST to fix it forward, one line says so, and the result is
-    []."""
+    failing test's file's fix-forward owner (fix_forward_owner: the one zone whose longest entry holds it, orc when
+    none does, on a tie the test owner map's zone, else orc) gets a REQUEST to fix it forward, one line says so, and
+    the result is []."""
     frames = [(path, int(line)) for path, line in host.re.findall(_FRAME, failure)]
     members = host.landing_members(rec)
     ranges = _path_ranges(team, folder, frames)
@@ -62,8 +62,9 @@ def _overlaps(hunks: dict[str, list[tuple[int, int]]], ranges: dict[str, list[tu
 
 
 def _fix_forward(team: Team, frame: tuple[str, int], failure: str) -> None:
-    """No member lies on the failure's path: the failing test's file's fix-forward owner (fix_forward_owner) fixes
-    it forward."""
+    """No member lies on the failure's path: the failing test's file's fix-forward owner fixes it forward
+    (fix_forward_owner: the one zone whose longest entry holds the file, orc when none does, on a tie the test owner
+    map's zone, else orc)."""
     where = f"{frame[0]}:{frame[1]}"
     owner = host.fix_forward_owner(team, frame[0])
     team.notify(host.zone_coordinator(team, owner), "REQUEST",
