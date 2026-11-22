@@ -59,7 +59,7 @@ FILES = (
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
     # validation finding owner
-    "path_owner", "mapped_test_owner", "is_module_name",
+    "path_owner", "specific_owner", "fix_forward_owner", "mapped_test_owner", "is_module_name",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
     # folder index seed (S-59)

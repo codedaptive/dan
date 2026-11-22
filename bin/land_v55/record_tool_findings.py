@@ -19,10 +19,11 @@ def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
     every other finding is dropped.
 
     The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top, so each path is
-    relative to it; the path is used as given, to name the owning zone (orc when none owns it) and the where, which
-    is <path>:<line>, or the path alone when the line is null.
-    A covers_nothing rule is recorded open as kind "rule-file" at temperare.toml, its zone that file's owner (orc
-    when none owns it), with no wos: the rule file is at fault, not the work order, so the row neither holds the
+    relative to it; the path is used as given, to name the zone (fix_forward_owner: the path's specific owner, else
+    the test owner map's zone for its file stem, else orc) and the where, which is <path>:<line>, or the path alone
+    when the line is null.
+    A covers_nothing rule is recorded open as kind "rule-file" at temperare.toml, its zone that file's
+    fix_forward_owner, with no wos: the rule file is at fault, not the work order, so the row neither holds the
     work order nor counts against its first time.
     A row is skipped when a Temperare row of the file, one recorded earlier in this call included, has the same
     what and the same path (_row_path: the row's where without its recorded :<line>, or the where itself when its line
@@ -123,7 +124,7 @@ def _row(team: Team, f: dict, wo: str, fid: str, time: str, what: str) -> dict:
     security = f["kind"] == "security"
     where = f["path"] if f["line"] is None else f"{f['path']}:{f['line']}"
     return {"id": fid, "time": time, "by": BY, "also": [], "feature": wo, "wos": [wo],
-            "zone": host.owning_zone(team.zones, f["path"], host.in_scope) or "orc",
+            "zone": host.fix_forward_owner(team, f["path"]),
             "where": where, "line": f["line"], "severity": SEVERITY, "kind": f["kind"], "what": what,
             "belongs": None, "fixed_by": None, "state": "open" if security else "refused",
             "closed": None if security else time, "reason": None if security else REFUSED}
@@ -132,6 +133,6 @@ def _row(team: Team, f: dict, wo: str, fid: str, time: str, what: str) -> dict:
 def _rule_row(team: Team, wo: str, fid: str, time: str, what: str) -> dict:
     """The open rule-file row for a covers_nothing rule; no wos, so it holds no work order."""
     return {"id": fid, "time": time, "by": BY, "also": [], "feature": wo, "wos": [],
-            "zone": host.owning_zone(team.zones, RULE_FILE, host.in_scope) or "orc",
+            "zone": host.fix_forward_owner(team, RULE_FILE),
             "where": RULE_FILE, "line": None, "severity": SEVERITY, "kind": "rule-file", "what": what,
             "belongs": None, "fixed_by": None, "state": "open", "closed": None, "reason": None}

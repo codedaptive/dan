@@ -5,14 +5,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import importlib
+import json
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_unowned_failure", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
-
-@pytest.fixture
-def tmp_path():
-    return Path("/virtual/folder")
+real_owning_zone = cl.owning_zone
 
 
 @pytest.fixture
@@ -24,7 +22,7 @@ def setup(tmp_path, monkeypatch):
         {"change_id": "A", "commit": "CA", "changed": ["app/a.py"]},
         {"change_id": "B", "commit": "CB", "changed": ["lib/b.py"]},
         {"change_id": "C", "commit": "CC", "changed": ["lib/b.py"]}]}
-    ranges = {"tests/test.py": [("test_x", 1, 20)], "app/a.py": [("first", 1, 9), ("run", 10, 30)], "lib/b.py": [("work", 1, 40)]}
+    ranges = {"tests/test.py": [("test_x", 1, 20)], "tests/test_x.py": [("test_x", 1, 20)], "app/a.py": [("first", 1, 9), ("run", 10, 30)], "lib/b.py": [("work", 1, 40)]}
     hunks = {"CA": {"app/a.py": [(25, 26)]}, "CB": {"lib/b.py": [(35, 35)]}, "CC": {"lib/b.py": [(39, 40)]}}
     monkeypatch.setattr(cl, "landing_members", lambda rec: rec["batch"])
     monkeypatch.setattr(cl, "function_ranges", Mock(side_effect=lambda team, folder, path, line: [
@@ -35,20 +33,33 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "owning_zone", Mock(return_value=None))
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}")
     monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
-    return SimpleNamespace(repo=tmp_path / "repo", zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
+    return SimpleNamespace(repo=tmp_path, zones={}, notify=Mock(),
+                           c=lambda key, default: "orc-session" if key == "orchestrator" else default), tmp_path, rec
 
 
-@pytest.mark.parametrize(("owner", "address", "shown"), [("outside", "Coord-outside", "outside"), (None, "orc-session", "orc")])
-def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, address, shown, capsys):
+@pytest.mark.parametrize("owner, map_lanes, address, shown", [
+    pytest.param("outside", None, "Coord-outside", "outside", id="specific-owner"),
+    pytest.param(None, None, "orc-session", "orc", id="no-owner"),
+    pytest.param("dots", {"training": ["test_x"]}, "Coord-training", "training", id="dot-owner-mapped"),
+    pytest.param("dots", {}, "orc-session", "orc", id="dot-owner-unmapped"),
+])
+def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, map_lanes, address, shown, capsys, monkeypatch):
     team, folder, rec = setup
-    cl.owning_zone.return_value = owner
-    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:2") == []
+    if owner == "dots":
+        team.zones = {"data": ["."], "training": ["."]}
+        (folder / "owners.json").write_text(json.dumps({"lanes": map_lanes}))
+        team.c = lambda key, default: {"test_owners": "owners.json", "orchestrator": "orc-session"}.get(key, default)
+        monkeypatch.setattr(cl, "owning_zone", real_owning_zone)
+    else:
+        cl.owning_zone.return_value = owner
+    path = "tests/test_x.py" if owner == "dots" else "tests/test.py"
+    assert cl.unowned_failure(team, folder, rec, f"{path}:3 failed app/a.py:2") == []
     assert team.notify.call_count == 1
     recipient, kind, text = team.notify.call_args.args
     assert (recipient, kind) == (address, "REQUEST")
-    assert "tests/test.py:3" in text and "no" in text and "squash" in text and "path" in text
+    assert f"{path}:3" in text and "no" in text and "squash" in text and "path" in text
     assert "fixed forward" in text and "next squash" in text
-    assert f"no squash in the batch lies on tests/test.py:3's path: back to zone/{shown}" in capsys.readouterr().out
+    assert f"no squash in the batch lies on {path}:3's path: back to zone/{shown}" in capsys.readouterr().out
 
 
 def test_multiple_frames_and_callees_return_batch_order(setup):
