@@ -13,7 +13,7 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
     After each landed member integration's position is recorded and LANDING_FILE holds the record so far, so
     integration is never ahead of base with no record waiting: one landed, today's single record, its "changed" that
     member's own files; two or more, the batch record ({"batch": members, "position", "base", "changed", "time"}), its
-    "changed" the members' own files in member order, each once. Members landed before a skip stay landed and waiting.
+    "changed" the members' own files in member order, each once.
 
     A member whose zone is in a landing set (zone_set, §17) carries "v55_set": the set's name. Each member's zone and
     set come from member_set: from `zones` ({change_id: zone}, the queue) when given, so a member withdrawn after
@@ -23,7 +23,7 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
     before the set's first member) and out of the waiting record (LANDING_FILE rewritten, or removed when no member
     remains). Skipped: the set waits whole for the next batch, and nobody is told. Conflicted: its members later in the
     order do not land, each other member goes back to its zone's coordinator, told it comes back with its set, and the
-    rest of the batch goes on.
+    rest of the batch goes on. Members landed before a skip stay landed and waiting, except a skipped set's own.
 
     After the last member the change list over base..its position is printed once (landing_list, §8 step 2) and is
     the returned record's "changed"; that record is not saved again here: its caller saves it. Returns the
@@ -46,12 +46,9 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
         origins[change_id] = _origin(team, name, members)
         landed = _land_member(team, change_id, zone, name, cfg, conflicted)
         if isinstance(landed, str):
-            held = change_id if landed == "skipped" else None
-            if name is not None:
-                gone[name] = (landed, change_id)
-                kept = _set_back(team, folder, name, gone[name], members, origins, cfg)
-                if kept is not None:
-                    members, rec = kept, _save(team, base, kept)
+            if landed == "skipped":
+                held = change_id
+            members, rec = _set_out(team, folder, name, (landed, change_id), gone, members, rec, base, origins, cfg)
             continue
         folder, member = landed
         members.append(member)
@@ -94,6 +91,16 @@ def _land_member(team: Team, change_id: str, zone: str, name: str | None, cfg: P
     changed = [f for f in host.out(team.repo, "diff", "--name-only", f"{current}^", current).splitlines() if f]
     return folder, {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position,
                     "changed": changed, **({} if name is None else {"v55_set": name})}
+
+
+def _set_out(team: Team, folder: Path | None, name: str | None, why: tuple[str, str], gone: dict, members: list[dict],
+             rec: dict | None, base: str | None, origins: dict, cfg: Path) -> tuple[list[dict], dict | None]:
+    """Puts a skipped or conflicted set member's set in `gone`, its landed members off; members and record kept."""
+    if name is not None:
+        gone[name] = why
+        if (kept := _set_back(team, folder, name, why, members, origins, cfg)) is not None:
+            return kept, _save(team, base, kept)
+    return members, rec
 
 
 def _set_back(team: Team, folder: Path | None, name: str, why: tuple[str, str], members: list[dict],
