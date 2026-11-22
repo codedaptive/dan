@@ -57,8 +57,15 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
     `fallback: true` (only while it is still `queued`) and execs the tool.
   - `zone-tool job submit`: the same three, and the stale heartbeat counts during `--wait` too, while the job is still
-    queued. It marks its job `running` with `fallback: true` and `record_mtime` (only while still `queued`) and runs
-    `zone-tool test` in-process. A job the runner already started is not run again: submit carries on as a wait.
+    queued. It marks its job `running` with `fallback: true` and `record_mtime` (only while still `queued` and no live
+    running job holds its worktree and port, `tree_busy`; port `*` holds the whole tree) and runs `zone-tool test`
+    in-process with `CODETEAM_BUILDQ_TICKET` set to the job's ticket, so a nested `codeteam-slot` build starts at once
+    and a nested `job submit` runs in place. With no ticket (the queue failed) it runs at once. While the tree is busy,
+    with `--wait` it prints `WAITING: the runner is not responding and a job is running in this worktree; waiting for it
+    before running here` once and retries every `CODETEAM_BUILDQ_TICK` until the `--wait` limit (0: no limit), then
+    prints where the job stands and exits 4; without `--wait` it prints `QUEUED: the runner is not responding and a job
+    is running in this worktree; the job stays queued for the runner` once, then the ticket, and the job stays queued.
+    A job the runner already started is not run again: with `--wait`, submit carries on as a wait.
   - `zone-tool job wait`: never runs the test. It starts a runner that is gone, and on a stale heartbeat prints
     `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 - **Why a job waits.** The runner writes `hold` into every queued job file at each decision: `"warm"` (its worktree's
