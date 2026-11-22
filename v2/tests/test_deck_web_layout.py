@@ -1,18 +1,10 @@
 """The web deck's agent rows and wide panels, rendered through Node: one tags cell per agent row (D477), the
 focus and BUILDS splits (D487). Layout itself (scrolling columns, track widths) is not tested here: a check of the
 stylesheet's declarations is not a test (zone-tests; D498), and D477's and D487's browser runs are in v2/RESULTS.md."""
-import re
-
 import pytest
 
 from conftest import integration_only
-from deck_support import BASE_UI, Elements, call_js, classes, needs_node, snapshot
-
-
-def has_token(text, fact):
-    """fact in text as a whole token: no letter or digit right before or after it, so "1 running" does not pass on
-    "11 running" (D532; Orc-Codeteam-jj #4564)."""
-    return re.search(rf"(?<![0-9A-Za-z]){re.escape(fact)}(?![0-9A-Za-z])", text) is not None
+from deck_support import BASE_UI, Elements, call_js, classes, has_token, needs_node, snapshot, split_parts
 
 
 def render_agents(sessions, scope="session", cursor=0, teams=None):
@@ -181,7 +173,8 @@ def test_scope_picks_the_sessions_whose_agents_show(scope, cursor, shown, owners
 
 
 BUILDS_SNAPSHOT = {
-    "queue": {
+    "queues": [{
+        "label": "codeteam",
         "runner": {"state": "live", "used": 2, "budget": 4, "swap": 0.25},
         "classes": [{
             "class": "dev", "ceiling": 4,
@@ -197,21 +190,9 @@ BUILDS_SNAPSHOT = {
             ],
             "waits": {"n": 2, "window_h": 24, "median_s": 60, "max_s": 120},
         }],
-    },
+    }],
     "warms": [{"state": "held", "elapsed_s": 60, "worktree": "wt"}],
 }
-
-
-def split_parts(markup):
-    elements = Elements(markup).found
-    splits = [el for el in elements if "split" in classes(el)]
-    assert len(splits) == 1
-    split = splits[0]
-    parts = {name: [el for el in elements if name in classes(el)
-                    and split["start"] < el["start"] < split["start"] + len(split["markup"])]
-             for name in ("split-l", "split-r")}
-    assert all(len(part) == 1 for part in parts.values())
-    return split, parts["split-l"][0], parts["split-r"][0]
 
 
 @integration_only
@@ -223,7 +204,7 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
     right_rows = [el["text"] for el in Elements(right["markup"]).found if "row" in classes(el)]
     assert not [text for text in left_rows if text.startswith("#")]
     assert [text.split()[0] for text in right_rows if text.startswith("#")] == ["#1", "#2", "#3", "#4"]
-    assert len(right_rows) == 4
+    assert len(right_rows) == 5
     running = [text for text in left_rows if text.startswith("●")]
     assert len(running) == 2
     assert "long" in running[0] and "short" in running[1]
@@ -232,8 +213,8 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
     assert any("waits 24h" in text for text in left_rows)
     assert any("warm held" in text for text in left_rows)
     assert not any(text.startswith("●") or "budget" in text or "waits 24h" in text for text in right_rows)
-    # Left: strip, counts, budget, chips, two running, waits, warm. Right: four queued.
-    assert split["attrs"].get("data-rows") == "8"
+    # Left: strip, counts, the label, budget, chips, two running, waits, warm (9 rows). Right: the label, then four queued.
+    assert split["attrs"].get("data-rows") == "9"
 
 
 @integration_only
@@ -280,4 +261,4 @@ def test_render_deck_passes_width_to_focus_and_builds(snap_builds, width, panel,
         _, _, right = split_parts(box["markup"])
         rows = [el for el in Elements(right["markup"]).found if "row" in classes(el)]
         assert [row["text"].split()[0] for row in rows if row["text"].startswith("#")] == queued_right
-        assert len(rows) == 4
+        assert len(rows) == 5
