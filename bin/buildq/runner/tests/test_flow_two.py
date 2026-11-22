@@ -1,4 +1,4 @@
-"""Test build-queue port detection, including missing folders and packages created after a cache miss."""
+"""Test build-queue ports for package folders, plain folders, other keys and folder changes."""
 
 import pytest
 
@@ -22,8 +22,8 @@ PORT_ROWS = {
     "nested-rust-port-is-rust": ("kits/K/rust", "rust"),
     "crate-is-rust": ("crates/c", "rust"),
     "folder-inside-crate-is-rust": ("crates/c/tests/sync", "rust"),
-    "python-folder-has-no-port": ("v2", None),
-    "shell-test-folder-has-no-port": ("zone/tests", None),
+    "python-folder-is-its-folder": ("v2", "v2"),
+    "shell-test-folder-is-its-folder": ("zone/tests", "zone/tests"),
     "missing-folder-keeps-old-answer": ("gone", "swift"),
 }
 
@@ -35,16 +35,22 @@ def test_job_port(buildq, tmp_path, directory, expected):
     assert port(buildq, tmp_path, directory) == expected
 
 
-def test_non_zone_job_has_no_port(buildq, tmp_path):
-    assert buildq.job_port({"key": "lane testing", "worktree": str(tmp_path)}) is None
+@pytest.mark.parametrize("job, expected", [
+    pytest.param({"key": "lane testing"}, "*", id="lane-is-whole-tree"),
+    pytest.param({"key": "validate tests/integration test-group=integration"}, "*", id="validate-is-whole-tree"),
+    pytest.param({}, "*", id="missing-key-is-whole-tree"),
+    pytest.param({"key": "slot cargo"}, "slot cargo", id="slot-is-its-key"),
+])
+def test_non_zone_job_port(buildq, tmp_path, job, expected):
+    assert buildq.job_port({"worktree": str(tmp_path), **job}) == expected
 
 
 # Each row: the folder "new" before (None: missing; "": a plain folder; else the manifest in it), the port then,
 # the manifest written after, and the port asked again: a cached answer does not outlive the folder changing.
 CHANGE_ROWS = {
     "missing-folder-then-rust-crate": (None, "swift", "Cargo.toml", "rust"),
-    "missing-folder-then-plain-folder": (None, "swift", "", None),
-    "plain-folder-then-swift-package": ("", None, "Package.swift", "swift"),
+    "missing-folder-then-plain-folder": (None, "swift", "", "new"),
+    "plain-folder-then-swift-package": ("", "new", "Package.swift", "swift"),
 }
 
 

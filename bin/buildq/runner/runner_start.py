@@ -61,8 +61,7 @@ class RunnerStart:
         the class heads (None). Both obey the same holds (share/codeteam_startable.py)."""
         jobs = list(self.jobs.values())
         running = [j for j in jobs if j.get("state") == "running"]
-        busy = {(j.get("worktree"), job_port(j)) for j in running if job_port(j)}
-        ok = lambda j: codeteam_startable.startable(j, busy, guard.hold, warm_held, job_port)  # noqa: E731
+        ok = lambda j: codeteam_startable.startable(j, jobs, guard.hold, warm_held, job_port)  # noqa: E731
         if (job := codeteam_team_slot.team_slot(jobs, CLASSES, ok)) is not None:
             return job, "team"
         job = codeteam_class_pick.class_pick({cls: self.head(cls, jobs, ok) for cls in CLASSES}, running, cfg)

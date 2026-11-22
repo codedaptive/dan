@@ -187,7 +187,7 @@ snap() {
     pyl snap "$@"
   fi
 }
-# newsc SC: a scenario folder with its worktree, marker, record and release folders, and a quiet load file.
+# newsc SC: a scenario folder with its wt folder (mkjobs gives each job its own worktree there), marker, record and release folders, and a quiet load file.
 newsc() {
   mkdir -p "$1/wt" "$1/marks" "$1/records" "$1/release" "$1/run/queue"
   printf '0.5\n0\n' > "$1/load"
@@ -347,8 +347,8 @@ def alive(pid):
     return True
 
 def mkjobs(sc, body):
-    """Writes run-job files for scenario folder sc from a JSON list: "sleep" is the stub's duration, or "hold" until
-    release/<ticket> exists; "noenv" drops the job's env key."""
+    """Writes run-job files for scenario folder sc, each with its own worktree, from a JSON list: "sleep" is the
+    stub's duration, or "hold" until release/<ticket> exists; "noenv" drops the job's env key."""
     q = os.path.join(sc, "run", "queue")
     os.makedirs(q, exist_ok=True)
     for spec in json.loads(body):
@@ -356,10 +356,12 @@ def mkjobs(sc, body):
         sleep = spec.pop("sleep", 3)
         noenv = spec.pop("noenv", False)
         rec = os.path.join(sc, "records", t + ".json")
+        worktree = os.path.join(sc, "wt", t)
+        os.makedirs(worktree, exist_ok=True)
         job = {
             "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t,
             "command": [str(sleep), os.path.join(sc, "marks", t), rec],
-            "worktree": os.path.join(sc, "wt"), "env": dict(SUBMITTED_ENV),
+            "worktree": worktree, "env": dict(SUBMITTED_ENV),
             "team": "team-a", "session": "s1", "submitted": 1000,
             "started": None, "finished": None, "pid": None, "state": "queued",
             "record": rec, "cost": None, "estimated_start": None, "warm_lock": None,
