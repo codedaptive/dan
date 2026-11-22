@@ -3,7 +3,8 @@
 does (moot #3924, 2026-11-12: mootx01 is apps/* and INSTALLER_INTERFACE.md is its by zone-docs.json, but landing built
 its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
-lane_walls, both the zone lane's files, on real temp files."""
+lane_walls, both the zone lane's files, on real temp files; and outside_walls' drop of a generated file whose input
+the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it."""
 import importlib
 import json
 import os
