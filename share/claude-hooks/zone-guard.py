@@ -54,7 +54,7 @@ event (argv[1]):
             not in a git worktree under ~/devlop or ~/dev_docs), is not found, or
             cannot be known; one with a workspace file above that root (a
             pnpm-workspace.yaml, or a package.json with "workspaces") outside its
-            walls; one whose --workspace, -w, --filter or -F names a folder outside
+            walls; one whose --workspace, npm's -w, --filter or -F names a folder outside
             them; `corepack enable` without an --install-directory inside them; and
             a global install (-g, --global (any value but false), short flags run
             together carrying g, --location global, npm_config_global or

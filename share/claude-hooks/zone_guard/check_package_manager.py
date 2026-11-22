@@ -21,6 +21,9 @@ _ROOT_MARKERS = ("package.json", "pnpm-workspace.yaml")
 _GLOBAL_FLAGS = ("-g", "--global")   # bare, or with any value but false (npm reads --global=true, pnpm -g=true)
 _ALLOWED_FORM = "run it from a project inside your walls, or point `--dir` (npm: `--prefix`; yarn, bun: `--cwd`) at one"
 _OUTSIDE = "outside your walls" if SWT else "outside any repository"
+# Subcommands judged on the safe side: yarn's `global` and corepack's `enable` count when they are among the words
+# that may be the subcommand (package_words' `early`: one may be an unknown flag's value).
+_SAFE_SIDE = ((("yarn", "yarnpkg"), "global"), (("corepack",), "enable"))
 
 
 def _value_of(value, cwd):
@@ -103,20 +106,21 @@ def check_package_manager(words, cwd, envs):
     """Refuses a package manager that is a global install; whose project root is not found, cannot be known, or is
     outside the session's walls (inside_walls); that picks a workspace folder outside them, or a project whose
     folders above hold a workspace file outside them (outside_workspace_file): an install there would reach outside
-    them. `corepack enable` is refused unless its --install-directory is inside them. envs is the command's own
-    VAR=value prefix (strip_prefix): its npm_config_prefix, npm_config_global and npm_config_location count."""
+    them. `corepack enable` is refused unless its --install-directory is inside them. envs is the VAR=value
+    environment the command gets on its line: its own prefix (strip_prefix) over that of a segment that runs it
+    (bash -c, eval, env -C, env -S); its npm_config_prefix, npm_config_global and npm_config_location count."""
     manager = os.path.basename(words[0])
     sub, values, flags, early = package_words(words)
     env = {k.lower(): v for k, v in envs.items() if not k.startswith(" ")}
-    yarn_global = manager in ("yarn", "yarnpkg") and "global" in early
-    what = " ".join(filter(None, (manager, "global" if yarn_global else sub)))
+    special = next((word for managers, word in _SAFE_SIDE if manager in managers and word in early), None)
+    what = " ".join(filter(None, (manager, special or sub)))
     start = _start(values, env, cwd)
     if start is None:
         deny(PKG_ROUTE + f"`{what}`: the folder it would run in is unknown (no working folder, or `$`/backtick "
              f"in its folder flag or npm_config_prefix); {_ALLOWED_FORM}")
-    if yarn_global or _is_global(flags, values, env):
+    if special == "global" or _is_global(flags, values, env):
         deny(PKG_ROUTE + f"`{what}` is a global install, outside any project; {_ALLOWED_FORM}")
-    if manager == "corepack" and sub == "enable":
+    if special == "enable":
         _check_install_directory(what, values, cwd)
     _check_targets(what, values, start)
     root = _project_root(start)

@@ -19,9 +19,9 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     # walls() already builds lane_rule() (team.json, zone-docs.json, the manifest TOML, cached in
     # state._WALLS) for every "." lane session, so orc_only() adds no reads. ORC_ZONE (the
-    # orchestrator's session) reads only the environment and gets the full pretool hook. Any other
-    # session codeteam started, in pretool (a designer, Kong, an unwalled "." lane session on a
-    # manifest without orchestrator_owns), gets the package-manager check alone (mode_packages); a
+    # orchestrator's session) reads only the environment and gets the full pretool hook. In pretool,
+    # a designer or Kong session (staff_session, not ORC_ZONE) and an unwalled "." lane session on a
+    # manifest without orchestrator_owns get the package-manager check alone (mode_packages); a
     # session codeteam did not start gets nothing.
     watched = (active() or (walls() and mode in ("pretool", "subagent"))
                or ((orc_only() or ORC_ZONE) and mode == "pretool")
