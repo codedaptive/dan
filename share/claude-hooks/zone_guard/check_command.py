@@ -113,6 +113,9 @@ def _check_tool(cmd, words, cwd, envs):
     elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
         for a in path_args(args):
             check_write(a, cwd, cmd)
+    elif cmd == "sudoedit":     # strip_prefix's words: "--", then only files, so one starting with `-` is a file too
+        for a in args[1:]:
+            check_write(f"./{a}" if a.startswith("-") else a, cwd, cmd)
     elif cmd == "git":
         check_git(args, cwd, envs)
     elif cmd == "jj" and (active() or walls()):
@@ -122,7 +125,7 @@ def _check_tool(cmd, words, cwd, envs):
 def check_command(cmd, cwd, packages_only=False, envs=None):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
-    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s and -i and sudo -D, eval and the VAR= and wrapper
+    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper
     prefix. envs is the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
     under each segment's own prefix (which wins); the other checks see a segment's own prefix alone."""
     try:
