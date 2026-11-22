@@ -51,6 +51,14 @@ class FakeHerdr:
         self.list_calls = 0
         self.get_calls = []
         self.pane_calls = []
+        self.keys = []                      # (agent, key) of every agent_send_keys
+        self.pane = None                    # an AgentListPane: the keys sent change self.screen as it answers
+
+    def agent_send_keys(self, target, *keys):
+        for k in keys:
+            self.keys.append((target, k))
+            if self.pane:
+                self.screen = self.pane.press(k)
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
@@ -269,6 +277,38 @@ SCREEN_MAIN_VIEW = (
     + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ request-lead (+1)  Lead calibrate-candidates" + " " * 150 + "waiting\x1b[0m\r\n")
     + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ request-lead (+1)\x1b[0m  \x1b[0m\x1b[38;2;153;153;153mLead normcost-pushed\x1b[0m" + " " * 155 + "\x1b[0m\x1b[38;2;153;153;153mwaiting\x1b[0m")
 )
+
+
+class AgentListPane:
+    """A pane showing request-lead's view (SCREEN_SUBAGENT_VIEW) that answers herdr keys as Claude Code's agent
+    list does. "down" from the input box moves the keyboard into the list on the shown row; "up" and "down" in
+    the list move the `❯ ` marker a row; "enter" on `main` shows main's view (SCREEN_MAIN_VIEW) with the keyboard
+    left in the list on `main`; "esc" gives the keyboard back to the box. `main` is the list's top row."""
+
+    ROWS = {SCREEN_SUBAGENT_VIEW: ("  ◯ main", "  ⏺ request-lead", "  └ ◯ change-reviewer"),
+            SCREEN_MAIN_VIEW: ("  ⏺ main",)}
+    SHOWN = {SCREEN_SUBAGENT_VIEW: 1, SCREEN_MAIN_VIEW: 0}
+
+    def __init__(self):
+        self.base, self.focus = SCREEN_SUBAGENT_VIEW, None      # focus: the selected row's index, None in the box
+
+    def press(self, key):
+        last = len(self.ROWS[self.base]) - 1
+        if key == "down":
+            self.focus = self.SHOWN[self.base] if self.focus is None else min(self.focus + 1, last)
+        elif key == "up" and self.focus is not None:
+            self.focus = max(self.focus - 1, 0)
+        elif key == "enter" and self.focus == 0:
+            self.base = SCREEN_MAIN_VIEW
+        elif key == "esc":
+            self.focus = None
+        return self.screen()
+
+    def screen(self):
+        if self.focus is None:
+            return self.base
+        row = self.ROWS[self.base][self.focus]
+        return self.base.replace(row, "❯ " + row[2:], 1)
 
 
 def _record(kind, stamp, content=None, **extra):

@@ -20,7 +20,9 @@ facts instead of guesses:
   herdr notification), once per episode;
 - nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
   pane shows a subagent's view instead of its main conversation (what is typed would reach that
-  agent); its mail waits, and Bob is told if that lasts draft_alert_min with real mail queued;
+  agent); its mail waits, and Bob is told if that lasts draft_alert_min with real mail queued. While main is
+  between turns, delivery walks a viewed pane back to main through its agent list, one key a tick, and the
+  mail follows once main shows;
 - held mail (refused, or three prompts without a turn) waits for a change: it goes back to the queue
   when the session's herdr status changes, it completes a turn, or the loop starts. Three prompts without a
   turn also open the session's no-turn episode: the orchestrator gets one NOTE naming the messages newly held

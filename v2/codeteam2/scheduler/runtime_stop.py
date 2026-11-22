@@ -8,8 +8,9 @@ from ..team import Session
 
 def stop(self, s: Session, st, reason="asked"):
     """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
-    that agent, not the session): then False. plan passes over a lane recorded in a subagent's view or with a
-    draft until the tick clears the record (its screen read, or the session no longer running; DECISIONS 104).
+    that agent, not the session): then False, with no key sent (the walk back to main is deliver's). plan
+    passes over a lane recorded in a subagent's view or with a draft until the tick clears the record (its screen
+    read, or the session no longer running; DECISIONS 104).
     reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle", "swap" and "agents"
     (the missing-agent check's resume) leave a session whose background work runs (see confirm_exit)."""
     if self.screen_hold(s, st, esc_ok=True):
