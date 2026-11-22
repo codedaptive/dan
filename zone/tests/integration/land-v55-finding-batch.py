@@ -73,14 +73,43 @@ def test_backlog_severity_three_findings_share_daily_order(team_factory):
     assert json.loads(paths[0].read_text())["fixes"] == ["v54-backlog-A#1", "v54-backlog-A#2"]
 
 
-def test_backlog_comment_joins_docs_order(team_factory):
-    cl, team = _backlog_team(team_factory)
-    cl.cmd_finding(team, _args("v54-backlog-A", kind="comment", zone="A"))
-    rows = json.loads((team.dir / "findings" / "v54-backlog-A.json").read_text())
-    assert [row["id"] for row in rows] == ["v54-backlog-A#1"]
-    assert not [call for call in team.notify.call_args_list if call.args[:2] == ("Coord-A", "REQUEST")]
-    record = json.loads((team.dir / "fix-forward" / "docs-A.json").read_text())
-    assert record["fixes"] == ["v54-backlog-A#1"]
+@pytest.mark.parametrize(
+    "backlog, features, zone, where, recipient, prefix, fixes",
+    [
+        pytest.param(False, ["changeone"], "app", None, "Kong", "FIX-FORWARD changeone#1",
+                     ["changeone#1"], id="v55-starts"),
+        pytest.param(False, ["changeone", "changetwo"], "app", None, "Kong", "FIX-FORWARD changeone#1",
+                     ["changeone#1", "changetwo#1"], id="v55-joins"),
+        pytest.param(True, ["v54-backlog-A"], "A", None, "Kong", "FIX-FORWARD v54-backlog-A#1",
+                     ["v54-backlog-A#1"], id="backlog-starts"),
+        pytest.param(True, ["v54-backlog-A", "v54-backlog-A"], "A", None, "Kong", "FIX-FORWARD v54-backlog-A#1",
+                     ["v54-backlog-A#1", "v54-backlog-A#2"], id="backlog-joins"),
+        pytest.param(False, ["changeone"], "app", "docs/design/x.md:1", "Coord-app", "FIX-FORWARD changeone#1",
+                     None, id="v55-spec-doc"),
+    ],
+)
+def test_comment_finding_joins_docs_order(team_factory, backlog, features, zone, where, recipient, prefix, fixes):
+    if backlog:
+        cl, team = _backlog_team(team_factory)
+    else:
+        cl, team = team_factory(True)
+        _published(team)
+    for feature in features:
+        cl.cmd_finding(team, _args(feature, kind="comment", zone=zone, where=where))
+
+    record = team.dir / "fix-forward" / f"docs-{zone}.json"
+    assert len(team.notify.call_args_list) == 1
+    actual_recipient, kind, text = team.notify.call_args_list[0].args
+    assert (actual_recipient, kind) == (recipient, "REQUEST")
+    assert text.startswith(prefix)
+    if fixes is None:
+        assert not record.exists()
+    else:
+        assert str(record) in text
+        assert "land <wo> --fixes <id> for each id in that record" in text
+        assert json.loads(record.read_text())["fixes"] == fixes
+        if not backlog:
+            assert not list((team.dir / "fix-forward").glob("app-*.json"))
 
 
 if __name__ == "__main__":

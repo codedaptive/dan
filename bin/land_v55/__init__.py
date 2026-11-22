@@ -43,7 +43,7 @@ FILES = (
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
     "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings", "fix_batch",
-    "daily_fix_forward", "spec_doc",
+    "daily_fix_forward", "docs_fix_forward", "spec_doc",
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
