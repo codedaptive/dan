@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import codeteam_class_pick
 import codeteam_clean_settled_env
 import codeteam_hang
+import codeteam_job_port
 import codeteam_settled_env
 import codeteam_startable
 import codeteam_team_counts
