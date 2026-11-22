@@ -112,12 +112,12 @@ def tick(self):
                     rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                 rec["stopping_at"] = None
         if s == "absent":
-            # A session not running holds nothing: its view and draft records clear on every tick it is
-            # absent, not only on the change, so a state file saved already absent (an earlier loop) is
-            # cleared too. show_in_herdr runs later in this tick, so the sidebar's hold token goes too
-            # (DECISIONS 104).
+            # A session not running holds nothing: its view, walk (view_left, walk_keys, walk_capped) and
+            # draft records clear on every tick it is absent, not only on the change, so a state file saved
+            # already absent (an earlier loop) is cleared too, and a later view starts a fresh walk count.
+            # show_in_herdr runs later in this tick, so the sidebar's hold token goes too (DECISIONS 104).
             rec.update({"view": None, "view_since": None, "view_alerted": False, "view_left": False,
-                        "draft_since": None, "draft_alerted": False})
+                        "walk_keys": 0, "walk_capped": False, "draft_since": None, "draft_alerted": False})
         if rec.get("close_pane_at") and now >= rec["close_pane_at"] and not self._waits():
             self._close_exited_pane(k, rec, s, obs[k][1], now)
             if was == "working" and s in READY:

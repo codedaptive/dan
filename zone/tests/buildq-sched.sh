@@ -4,7 +4,7 @@
 # Validation group (a full drive: R-29, R-33 item 1): 22 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
-# scratch dir with its own queue, load file, worktree and records (setup: buildq-lib). The stub zone-tool marks its
+# scratch dir with its own queue, load file, worktrees and records (setup: buildq-lib). The stub zone-tool marks its
 # start, waits for a duration or a release file, then writes its record and exits. Parallel scenarios snapshot their
 # queues and record failed steps and exit status; the checker names failures, and the EXIT trap prints a summary.
 # Checks 31 and 32 start no runner: they load the runner as a module and call Runner.refresh_queued on a scratch

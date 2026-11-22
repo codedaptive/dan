@@ -33,7 +33,9 @@ def cmd_status(team, rt, a):
             notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")
         if rec.get("api_error"):
             notes.append(f"API ERROR: {rec['api_error'][:60]}")
-        print(f"  {s.display:22} {status:9} {dur:>6}  {c.get('queued', 0) + c.get('held', 0):>7} "
+        # A ride-along is delivered only with a real message, so it is not counted as waiting.
+        waiting = sum(1 for m in rt.store.pending(s.key, held=True) if not m["ride"])
+        print(f"  {s.display:22} {status:9} {dur:>6}  {waiting:>7} "
               f"{c.get('delivered', 0):>9}  {pane or '-'}{'  ' + '; '.join(notes) if notes else ''}")
     from ..patrol import latest
     at, lines = latest(team.dir / "patrol.json")
