@@ -7,7 +7,7 @@ _PORTS: dict = {}  # Cache only Cargo.toml/Package.swift walk results; recheck m
 
 def job_port(j: dict) -> str:
     """Return the port the build queue compares: two running jobs in one worktree with the same port take turns, so
-    they never share a build database, a target folder or a folder; "*" holds the whole tree and matches every port.
+    they never share a build database, a target folder or a test folder; "*" holds the whole tree and matches every port.
 
     A zone-test-one job (key "one <DIR> ..."): a DIR containing "/rust" is rust; a missing worktree or DIR is swift;
     else walk up to the worktree root for Cargo.toml or Package.swift and return rust or swift for the first found, or
