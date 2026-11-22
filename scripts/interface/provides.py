@@ -17,7 +17,10 @@ _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
 
 
 def _definition_parts(scope: ast.AST) -> list[ast.AST]:
-    """The parts of a def, class or lambda evaluated where it is defined, in the enclosing scope."""
+    """The parts of a def, class or lambda evaluated where it is defined, in the enclosing scope.
+
+    Annotations count as such: under PEP 563 they are not evaluated, but a binding in one is a syntax error.
+    """
     if isinstance(scope, ast.ClassDef):
         return [*scope.decorator_list, *scope.bases, *scope.keywords]
     args = scope.args
