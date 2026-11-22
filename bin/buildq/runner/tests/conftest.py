@@ -1,5 +1,5 @@
-"""The one setup of the runner's tests: bin/ and share/ on sys.path, the buildq fixture (bin/codeteam-buildq loaded
-fresh as a module for each test) and the held fixture (probes the runner lock)."""
+"""The runner tests' setup: bin/ and share/ on sys.path, buildq and slot fixtures loading fresh modules,
+and the held fixture (probes the runner lock)."""
 import fcntl
 import importlib.machinery
 import importlib.util
@@ -22,6 +22,17 @@ def buildq(monkeypatch):
     loader = importlib.machinery.SourceFileLoader("codeteam_buildq", str(BIN / "codeteam-buildq"))
     module = sys.modules["codeteam_buildq"] = importlib.util.module_from_spec(
         importlib.util.spec_from_loader("codeteam_buildq", loader))
+    loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def slot(monkeypatch):
+    """Load bin/codeteam-slot as a fresh module for each test."""
+    monkeypatch.setitem(sys.modules, "codeteam_slot", None)
+    loader = importlib.machinery.SourceFileLoader("codeteam_slot", str(BIN / "codeteam-slot"))
+    module = sys.modules["codeteam_slot"] = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader("codeteam_slot", loader))
     loader.exec_module(module)
     return module
 
