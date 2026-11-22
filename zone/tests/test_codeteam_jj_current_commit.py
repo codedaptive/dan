@@ -1,13 +1,10 @@
 """Unit contracts for resolving a change to its sole visible commit."""
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
 CHANGE = "ytqvnlltkqmxrxyzwyknqvltkmxryzqw"
 COMMIT = "a" * 40
 OLD = "b" * 40
@@ -27,13 +24,10 @@ class Divergent(JjError):
 
 
 @pytest.fixture
-def unit(tmp_path):
-    path = ROOT / "share/codeteam_jj_current_commit.py"
-    spec = importlib.util.spec_from_file_location("current_commit_unit", path)
-    module = importlib.util.module_from_spec(spec)
-    module.host = SimpleNamespace(_jj_dir=Mock(), require_version=Mock(), _log=Mock(), _jj=Mock(),
-                                  JjError=JjError, Divergent=Divergent, _LIST_COMMITS='commit_id ++ "\\n"')
-    spec.loader.exec_module(module)
+def unit(tmp_path, load_share):
+    module = load_share("codeteam_jj_current_commit.py", SimpleNamespace(
+        _jj_dir=Mock(), require_version=Mock(), _log=Mock(), _jj=Mock(), JjError=JjError, Divergent=Divergent,
+        _LIST_COMMITS='commit_id ++ "\\n"'))
     return SimpleNamespace(module=module, host=module.host, repo=tmp_path / "repo", config=object(), run=object())
 
 

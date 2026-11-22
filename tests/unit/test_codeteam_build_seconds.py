@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 
 SUMMARY = "zone-test: PASS (exit 0); record /t/.test-record.json\n"
 ONE = f"zone-tool: queued 360 s, ran 449 s (job a, build 160 s)\n{SUMMARY}"

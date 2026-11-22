@@ -1,11 +1,8 @@
 """share/codeteam_carried_refusal.py (Orc-Codegraph #4653, D559): the refusal text for a landing set that carries other
 open work orders' commits. Unit tests (rule 11): a pure function over names."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_carried_refusal import carried_refusal
 
 

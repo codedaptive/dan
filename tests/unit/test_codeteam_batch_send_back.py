@@ -1,11 +1,8 @@
 import contextlib
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_batch_send_back import batch_send_back
 
 

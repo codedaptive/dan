@@ -1,12 +1,12 @@
 """share/codeteam_carried_check.py (Orc-Codegraph #4653, D559): Stage 2 refuses a landing set that carries another open
 work order's unlanded commits, unless that work order is in the set. Unit tests (rule 11): the records and git's
 commit lists are fakes; nothing touches a repo."""
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
+import pytest
+
 import codeteam_carried_order
 from codeteam_carried_check import carried_check
 
@@ -26,35 +26,27 @@ def refusal(names, queued=(), commits=COMMITS, open_records=OPEN):
                              lambda team, wo: wo in queued)
 
 
-def test_a_work_order_carrying_an_open_ones_commits_is_refused_alone():
-    text = refusal(["seed-schemaless-comment"])
-    assert "host (c2)" in text
-    assert "land seed-schemaless-comment --with host" in text
-    assert "other (" not in text
+MOVED = {**COMMITS, "/t/host": ["c4", "c2", "c1"]}      # host fixed its Stage 3 finding forward
+STAND_IN = (Path("lost.json"), {"wo": "lost", "tree": "/t/lost", "unregistered": True})
 
 
-def test_landing_it_with_the_carried_work_order_is_let_through():
-    assert refusal(["seed-schemaless-comment", "host"]) is None
-
-
-def test_a_carried_work_order_already_queued_is_waited_for():
-    text = refusal(["seed-schemaless-comment"], queued=("host",))
-    assert "host is already queued" in text
-    assert "--with" not in text
-
-
-def test_a_work_order_of_its_own_commits_only_is_let_through():
-    assert refusal(["host"]) is None
-    assert refusal(["other"]) is None
-
-
-def test_after_host_moves_on_it_lands_alone_and_the_later_cut_one_is_still_refused():
-    moved = {**COMMITS, "/t/host": ["c4", "c2", "c1"]}      # host fixed its Stage 3 finding forward
-    assert refusal(["host"], commits=moved) is None
-    assert "host (c2)" in refusal(["seed-schemaless-comment"], commits=moved)
-
-
-def test_a_stand_in_record_without_a_cut_time_counts_as_cut_first():
-    stand_in = (Path("lost.json"), {"wo": "lost", "tree": "/t/lost", "unregistered": True})
-    commits = {**COMMITS, "/t/lost": ["c8", "c2", "c1"], "/t/host": ["c4", "c2", "c1"]}
-    assert "lost (c2)" in refusal(["host"], commits=commits, open_records=[*OPEN, stand_in])
+@pytest.mark.parametrize("names, queued, commits, open_records, tokens, absent", [
+    (["seed-schemaless-comment"], (), COMMITS, OPEN,
+     ["host (c2)", "land seed-schemaless-comment --with host"], "other ("),
+    (["seed-schemaless-comment", "host"], (), COMMITS, OPEN, None, None),
+    (["seed-schemaless-comment"], ("host",), COMMITS, OPEN, ["host is already queued"], "--with"),
+    (["host"], (), COMMITS, OPEN, None, None),
+    (["other"], (), COMMITS, OPEN, None, None),
+    (["host"], (), MOVED, OPEN, None, None),
+    (["seed-schemaless-comment"], (), MOVED, OPEN, ["host (c2)"], None),
+    (["host"], (), {**MOVED, "/t/lost": ["c8", "c2", "c1"]}, [*OPEN, STAND_IN], ["lost (c2)"], None),
+], ids=["carrier-alone-refused", "with-carried-let-through", "carried-queued-waited-for", "own-commits-host",
+        "own-commits-other", "moved-host-lands-alone", "moved-host-later-cut-still-refused",
+        "stand-in-without-cut-counts-first"])
+def test_carried_check(names, queued, commits, open_records, tokens, absent):
+    text = refusal(names, queued, commits, open_records)
+    if tokens is None:
+        assert text is None
+        return
+    assert all(token in text for token in tokens)
+    assert absent is None or absent not in text

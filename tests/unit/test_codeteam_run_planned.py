@@ -1,21 +1,10 @@
 """Planned test runs preserve commands, results, and output."""
-import importlib.util
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-spec = importlib.util.spec_from_file_location("codeteam_run_planned", ROOT / "share" / "codeteam_run_planned.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
+import codeteam_run_planned as module
 
 PYTEST = ["py3", "-m", "pytest", "-q"]
 ENV = {"HOME": "/h"}

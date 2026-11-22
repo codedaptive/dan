@@ -1,11 +1,8 @@
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_recheck_slow_report import recheck_slow_report
 
 
@@ -47,27 +44,23 @@ def test_recheck_slow_report_source(records, source, files, no_notification):
         team.notify.assert_not_called()
 
 
-def test_none_over_notifies_load_with_each_stage2_figure():
-    team, land = setup({"w1": {"stage2_tests_s": 240.0}, "w2": {}})
-    row = {"wo": "w2", "batch": ["w1", "w2"], "M": "abcdefghijk"}
+LOAD = "load, not a follow-up: no work order it covers had Stage 2 tests over 15 min ({})"
+SINGLE = {"wo": "w1", "M": "abcdefghijk"}
+
+
+@pytest.mark.parametrize("records, row, head, figures", [
+    ({"w1": {"stage2_tests_s": 240.0}, "w2": {}}, {"wo": "w2", "batch": ["w1", "w2"], "M": "abcdefghijk"},
+     "w1, w2 recheck at M abcdefghij", "w1 Stage 2 4.0 min, w2 Stage 2 not recorded"),
+    ({}, SINGLE, None, "w1 Stage 2 not recorded"),
+    ({"w1": {"stage2_tests_s": 900.0}}, SINGLE, None, "w1 Stage 2 15.0 min"),
+], ids=["none-over-each-figure", "unrecorded-single-work-order", "exactly-900-is-not-over"])
+def test_none_over_notifies_load_with_each_stage2_figure(records, row, head, figures):
+    team, land = setup(records)
     recheck_slow_report(team, land, FLAG, row)
-    text = "load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 4.0 min, w2 Stage 2 not recorded)"
-    land.slow_tests_note.assert_called_once_with("w1, w2 recheck at M abcdefghij", "Stage 5", FLAG, text)
+    text = LOAD.format(figures)
+    args = land.slow_tests_note.call_args.args
+    assert args[1:] == ("Stage 5", FLAG, text) and head in (None, args[0])
     team.notify.assert_called_once_with("Orchestrator", "NOTE", text)
-    land.report_slow_tests.assert_not_called()
-
-
-def test_unrecorded_single_work_order_is_load():
-    team, land = setup({})
-    recheck_slow_report(team, land, FLAG, {"wo": "w1", "M": "abcdefghijk"})
-    team.notify.assert_called_once_with("Orchestrator", "NOTE", "load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 not recorded)")
-    land.report_slow_tests.assert_not_called()
-
-
-def test_exactly_900_is_not_over():
-    team, land = setup({"w1": {"stage2_tests_s": 900.0}})
-    recheck_slow_report(team, land, FLAG, {"wo": "w1", "M": "abcdefghijk"})
-    team.notify.assert_called_once_with("Orchestrator", "NOTE", "load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 15.0 min)")
     land.report_slow_tests.assert_not_called()
 
 

@@ -1,21 +1,8 @@
 """Classify whether one pytest leg ran tests."""
-import importlib.util
-import sys
-from pathlib import Path
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-spec = importlib.util.spec_from_file_location("lane_leg_ran", ROOT / "share" / "lane_leg_ran.py")
-module = importlib.util.module_from_spec(spec)
-previous = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = previous
+import lane_leg_ran as module
 
 
 @pytest.mark.parametrize("rc, lines, expected", [
