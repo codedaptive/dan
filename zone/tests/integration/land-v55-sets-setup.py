@@ -71,12 +71,14 @@ sys.exit(7 if fail.exists() else 0)
         app = box.team / "wo/app/wa"
         (app / "app/a.txt").write_text("app change\n")
         box.jj("commit", "-m", "app change", cwd=app)
+        box.land("join", "wa", expected=3)
         box.land("join", "wa")
         box.land("folder-remove", "wa")
         box.land("wo-cut", "lib", "wl")
         lib = box.team / "wo/lib/wl"
         (lib / "lib/l.txt").write_text("lib change\n")
         box.jj("commit", "-m", "lib change", cwd=lib)
+        box.land("join", "wl", expected=3)
         box.land("join", "wl")
         yield box
     finally:
@@ -116,6 +118,7 @@ if marker.exists():
         tree = box.team / "wo" / zone / wo
         (tree / path).write_text(content)
         box.jj("commit", "-m", wo, cwd=tree)
+        box.land("join", wo, expected=3)
         box.land("join", wo)
         box.land("folder-remove", wo)
     return box

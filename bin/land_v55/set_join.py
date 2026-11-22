@@ -3,35 +3,79 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def set_join(team: Team, rec: dict, cfg: Path) -> dict:
-    """Join a landing set member's request onto its zone (SPEC v5.5 §17 step 3), under the zone's ZIT lock, and return
-    the conflicts ({commit: paths}; {} when joined). The request's commits from its first one on (the one root of
-    `(<merge_parents>)..@-`) are rebased onto the zone with `jj rebase -s`, which carries that commit's descendants
-    and leaves the partners' commits where they are; -b would carry the partners' commits onto the zone too.
-    Conflicted: the zone bookmark stays, and merge_parents' first entry becomes the zone commit the request
-    now sits on, so the next join finds the same first commit. Clean: the zone bookmark moves to the request's last
-    commit and the folder goes on a new merge of the zone with each partner zone's newest commit, where G1 runs again;
-    merge_parents (those commits) and "joined" are recorded."""
-    tree, bookmark = rec["tree"], rec["bookmark"]
-    with host.jj_failures(f"join {rec['wo']}"), host.codeteam_jj.zit_lock(team.repo, bookmark):
-        first = host.codeteam_jj._log(tree, f"roots(({'|'.join(rec['merge_parents'])})..@-)",
-                                      host.codeteam_jj._LIST_COMMITS, cfg, None).split()
-        if len(first) != 1:
-            host.die(f"join {rec['wo']}: nothing to join; commit the request's work (jj commit) first" if not first
-                     else f"join {rec['wo']}: the request has {len(first)} first commits ({', '.join(first)}); "
-                          "make its work one line of commits on the merge")
-        host.codeteam_jj._jj(["rebase", "-s", first[0], "-o", bookmark], tree, cfg, None)
-        scan = host.codeteam_jj._log(tree, f"{bookmark}..@-", 'if(conflict, commit_id ++ "\\n")', cfg, None)
-        conflicts = {commit: host.codeteam_jj._conflicted_paths(tree, commit, cfg, None) for commit in scan.split()}
-        if conflicts:
-            rec["merge_parents"] = [host.codeteam_jj._log(tree, bookmark, "commit_id", cfg, None),
-                                    *rec["merge_parents"][1:]]
+def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
+    """Join a landing set member's request onto its zone (SPEC v5.5 §5 steps 2-3, §17 step 3), under the zone's ZIT
+    lock. The zone bookmark moves only once G1 has passed on the request merged with its partner zones.
+
+    The request is the commits of `(<merge_parents>)..@-`, the first being its one root. Each later commit made on a
+    partner merge (a fix after a failing G1) is rebased onto its parents without the partner commits, and when the
+    first commit does not sit on the zone's current commit, shared's join rebases the request from it onto the zone
+    (`-s`, so no partner commit is carried). Returns a JoinResult:
+    - "conflicted": a rebase left conflicts ({commit: paths}); merge_parents' first entry becomes the zone commit, so
+      the next join finds the same first commit.
+    - "moved": something was rebased, or the folder is not on the partner merge; the folder goes on a new merge of the
+      request's last commit with each partner zone's newest commit, where G1 runs, and the bookmark stays.
+    - "joined": the folder was on that merge with nothing new, so G1 passed there; the bookmark moves to the request's
+      last commit and the folder goes on a new merge of the zone with each partner zone's newest commit; "joined" is
+      recorded.
+    merge_parents is [the zone commit, those partner commits] after every outcome."""
+    jj, tree, bookmark, partners = host.codeteam_jj, rec["tree"], rec["bookmark"], rec["merge_parents"][1:]
+    with host.jj_failures(f"join {rec['wo']}"), jj.zit_lock(team.repo, bookmark):
+        first = _first(tree, rec, cfg)
+        fixed = _unmerge_fixes(tree, rec["merge_parents"], first, cfg)
+        zone = jj._log(tree, bookmark, "commit_id", cfg, None)
+        rebased = jj._log(tree, f"parents({first})", jj._LIST_COMMITS, cfg, None).split() != [zone]
+        if rebased:
+            # The ZIT lock is held here and is not re-entrant, so join is told not to take it again.
+            conflicts = jj.join(team.repo, tree, "@-", bookmark, config=cfg, lock=lambda _path: host.nullcontext(),
+                                source=first).conflicts
         else:
-            host.codeteam_jj._jj(["bookmark", "move", bookmark, "--to", "@-"], tree, cfg, None)
-            # Read before the new merge is made from them, so a partner zone that moves meanwhile changes neither.
-            rec["merge_parents"] = [host.codeteam_jj._log(tree, revision, "commit_id", cfg, None)
-                                    for revision in (bookmark, *(f"zone/{p}" for p in rec["partners"]))]
-            host.codeteam_jj._jj(["new", *rec["merge_parents"]], tree, cfg, None)
+            conflicts = _conflicts(tree, bookmark, cfg) if fixed else {}
+        if conflicts:
+            rec["merge_parents"] = [zone, *partners]
+            team.save_wo(rec)
+            return jj.JoinResult("conflicted", conflicts)
+        last = jj._log(tree, f"heads(({'|'.join([bookmark, *partners])})..@-)", "commit_id", cfg, None)
+        on_merge = sorted(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) == sorted([last, *partners])
+        status = "moved" if fixed or rebased or not on_merge else "joined"
+        if status == "joined":
+            jj._jj(["bookmark", "move", bookmark, "--to", last], tree, cfg, None)
             rec["joined"] = host.now()
+        # Read before the new merge is made from them, so a partner zone that moves meanwhile changes neither.
+        rec["merge_parents"] = [jj._log(tree, revision, "commit_id", cfg, None)
+                                for revision in (bookmark, *(f"zone/{p}" for p in rec["partners"]))]
+        # jj abandons the empty working-copy commit it leaves, so these never pile up.
+        jj._jj(["new", last, *rec["merge_parents"][1:]], tree, cfg, None)
     team.save_wo(rec)
-    return conflicts
+    return jj.JoinResult(status, {})
+
+
+def _first(tree: Path, rec: dict, cfg: Path) -> str:
+    """The request's first commit, the one root of `(<merge_parents>)..@-`; dies when there is none or more than one."""
+    first = host.codeteam_jj._log(tree, f"roots(({'|'.join(rec['merge_parents'])})..@-)",
+                                  host.codeteam_jj._LIST_COMMITS, cfg, None).split()
+    if len(first) != 1:
+        host.die(f"join {rec['wo']}: nothing to join; commit the request's work (jj commit) first" if not first
+                 else f"join {rec['wo']}: the request has {len(first)} first commits ({', '.join(first)}); "
+                      "make its work one line of commits on the merge")
+    return first[0]
+
+
+def _unmerge_fixes(tree: Path, merge_parents: list, first: str, cfg: Path) -> bool:
+    """Rebase each request commit after the first that has a partner commit among its parents onto its other parents,
+    oldest first, so the request is one line; True when any was rebased."""
+    jj, partners = host.codeteam_jj, "|".join(merge_parents[1:])
+    revset = f"roots((({'|'.join(merge_parents)})..@-) & children({partners}) ~ {first})"
+    fixed = False
+    # Rebasing one fix rewrites its descendants, so the next one is looked up again rather than taken from a list.
+    while fix := jj._log(tree, revset, jj._LIST_COMMITS, cfg, None).split():
+        onto = jj._log(tree, f"parents({fix[0]}) ~ ({partners})", jj._LIST_COMMITS, cfg, None).split()
+        jj._jj(["rebase", "-s", fix[0], *(arg for parent in onto for arg in ("-o", parent))], tree, cfg, None)
+        fixed = True
+    return fixed
+
+
+def _conflicts(tree: Path, bookmark: str, cfg: Path) -> dict:
+    """Each conflicted commit of `<bookmark>..@-` with its conflicted paths."""
+    scan = host.codeteam_jj._log(tree, f"{bookmark}..@-", 'if(conflict, commit_id ++ "\\n")', cfg, None)
+    return {commit: host.codeteam_jj._conflicted_paths(tree, commit, cfg, None) for commit in scan.split()}
