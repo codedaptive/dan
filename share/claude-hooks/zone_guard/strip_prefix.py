@@ -14,7 +14,18 @@ _TAKES_VALUE = {"sudo": "CDghpRUTurt", "doas": "uaC"}
 _SUDO_LONG = {"--close-from": "C", "--chdir": "D", "--group": "g", "--host": "h", "--prompt": "p", "--chroot": "R",
               "--other-user": "U", "--command-timeout": "T", "--user": "u", "--role": "r", "--type": "t",
               "--shell": "s", "--login": "i", "--edit": "e"}
+# sudo reads long options with getopt_long, which takes a unique prefix (--ed is --edit), so a prefix is resolved
+# against every long option sudo has; an ambiguous one makes sudo refuse to run and reads as no option.
+_SUDO_LONG_ALL = (*_SUDO_LONG, "--askpass", "--background", "--bell", "--help", "--list", "--no-update",
+                  "--non-interactive", "--preserve-env", "--preserve-groups", "--remove-timestamp",
+                  "--reset-timestamp", "--set-home", "--stdin", "--validate", "--version")
 _SHELL = {"sudo": "si", "doas": "s"}
+
+
+def _sudo_long(name):
+    """The letter of sudo's long option `name`, given whole or as a unique prefix; "-" for any other."""
+    hits = [name] if name in _SUDO_LONG_ALL else [o for o in _SUDO_LONG_ALL if o.startswith(name)]
+    return _SUDO_LONG.get(hits[0], "-") if len(hits) == 1 else "-"
 
 
 def _chdir(envs, new):
@@ -70,7 +81,7 @@ def _skip_su_options(base, words, i, envs):
             break
         if opt.startswith("--"):
             name, eq, val = opt.partition("=")
-            flags, letter, val = "", _SUDO_LONG.get(name, "-") if su == "sudo" else "-", val if eq else None
+            flags, letter, val = "", _sudo_long(name) if su == "sudo" else "-", val if eq else None
         else:       # a cluster: letters up to the first that takes a value, whose value is the rest or the next word
             k = next((k for k, c in enumerate(opt[1:], 1) if c in takes), len(opt))
             flags, letter, val = opt[1:k], opt[k:k + 1] or "-", opt[k + 1:] or None
@@ -86,7 +97,8 @@ def _skip_su_options(base, words, i, envs):
 
 def strip_prefix(words):
     """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...). sudo -e and
-    sudoedit return their files after the word "sudoedit", which the guard judges as writes."""
+    sudoedit return their files after "sudoedit --", which the guard judges as writes; the `--` keeps a file
+    starting with `-` from being read as an option when the words are read again."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
@@ -101,7 +113,7 @@ def strip_prefix(words):
         if base in _SU:
             i, shell, edit = _skip_su_options(base, words, i + 1, envs)
             if edit:
-                return envs, ["sudoedit", *words[i:]]
+                return envs, ["sudoedit", "--", *words[i:]]
             if shell:
                 # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under
                 # " split" as env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The

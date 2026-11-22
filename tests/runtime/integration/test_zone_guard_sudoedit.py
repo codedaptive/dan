@@ -63,10 +63,20 @@ def guard(monkeypatch, request):
     pytest.param("sudo -e -- {bf}", "f", id="sudo-edit-end-options"),
     pytest.param("sudo --user=bob -e {bf}", "f", id="sudo-user-equals-edit"),
     pytest.param("sudoedit -u bob {bf}", "f", id="sudoedit-user"),
+    pytest.param("sudo -e -- -x", None, id="sudo-edit-dash-inside"),
+    pytest.param("sudo -D {b} -e -- -x", "-x", id="sudo-chdir-edit-dash-outside"),
+    pytest.param("env -C {b} sudo -e -- -x", "-x", id="env-chdir-sudo-edit-dash-outside"),
+    pytest.param("cd {b} && sudo -e -- -x", "-x", id="cd-sudo-edit-dash-outside"),
+    pytest.param("cd {b} && sudoedit -- -x", "-x", id="cd-sudoedit-dash-outside"),
+    pytest.param("sudoedit -- -x/../../../BKit/app/f", "f", id="sudoedit-dash-traversal"),
+    pytest.param("sudo --ed {bf}", "f", id="sudo-edit-prefix-outside"),
+    pytest.param("sudo --us bob -e {bf}", "f", id="sudo-user-prefix-outside"),
+    pytest.param("sudo --use=bob -e {bf}", "f", id="sudo-user-prefix-equals-outside"),
+    pytest.param("sudo --ed {af}", None, id="sudo-edit-prefix-inside"),
 ])
 def test_sudo_edit_writes(guard, command, refused):
     decide, a, b = guard
-    paths = {"af": a / "f", "bf": b / "f", "bg": b / "g"}
+    paths = {"a": a, "b": b, "af": a / "f", "bf": b / "f", "bg": b / "g"}
     result = decide("Bash", {"command": command.format(
         **{key: shlex.quote(str(path)) for key, path in paths.items()}
     )}, str(a))

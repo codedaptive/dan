@@ -110,9 +110,12 @@ def _check_tool(cmd, words, cwd, envs):
         if cmd == "mv":
             for a in pa[:-1]:
                 check_write(a, cwd, "mv from")
-    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch", "sudoedit"):
+    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
         for a in path_args(args):
             check_write(a, cwd, cmd)
+    elif cmd == "sudoedit":     # strip_prefix's words: "--", then only files, so one starting with `-` is a file too
+        for a in args[1:]:
+            check_write(f"./{a}" if a.startswith("-") else a, cwd, cmd)
     elif cmd == "git":
         check_git(args, cwd, envs)
     elif cmd == "jj" and (active() or walls()):
