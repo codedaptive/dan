@@ -2,8 +2,15 @@
 
 def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str,
                      landed_wos: list[str]) -> int:
-    """Keep the trees and send the set back; resolution waits for proven integration, except in a lab, where the
-    conflicting work is already on the base and the lead merges it at once (a lab never promotes; D468)."""
+    """Keep the trees. A work order in `landed_wos` with no hashed landed.log row is only in this set's integration
+    run, not landed: when any is, the set is held for them (conflict_hold) and nothing is sent back. Otherwise the set
+    goes back; resolution waits for proven integration, except in a lab, where the conflicting work is already on the
+    base and the lead merges it at once (a lab never promotes; D468)."""
+    on_base = {wo for row in read_landing_rows(team) if row.get("hash") for wo in row.get("wos", [])}
+    running = [wo for wo in landed_wos if wo not in on_base]
+    if running:
+        return conflict_hold(team, p, recs, files, conflicting_wo, running,
+                             [wo for wo in landed_wos if wo in on_base])
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
