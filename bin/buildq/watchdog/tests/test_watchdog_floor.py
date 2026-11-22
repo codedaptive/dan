@@ -66,9 +66,18 @@ class LandCloneFloorTests(unittest.TestCase):
                 (stages / f"{name}.json").write_text(json.dumps(row))
             (stages / "5.json").write_text("{")
             commands = {111: "python3 /x/codeteam-land /m/teams/t.toml validate-run\n", 444: None}
-            with patch.object(self.busy, "alive", side_effect=lambda pid: pid != 222):
+            with patch.object(self.busy, "pid_alive", side_effect=lambda pid: pid != 222):
                 busy = self.watchdog.busy_land_clones(stages, command=commands.get)
             self.assertEqual(busy, {(os.path.realpath("/m/teams/t.toml"), "validate"), ("*", "itest")})
+
+    def test_busy_land_clone_with_other_users_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stages = Path(tmp)
+            (stages / "1.json").write_text(json.dumps({"stage": "Stage 6", "pid": 111}))
+            commands = {111: "python3 /x/codeteam-land /m/teams/t.toml validate-run"}
+            with patch("os.kill", side_effect=PermissionError):
+                busy = self.watchdog.busy_land_clones(stages, command=commands.get)
+            self.assertEqual(busy, {("/m/teams/t.toml", "validate")})
 
     def test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -85,7 +94,7 @@ class LandCloneFloorTests(unittest.TestCase):
             (stages / "9-0.json").write_text(json.dumps({"stage": "Stage 6", "name": "validation at abc", "pid": 9}))
             ran = {9: f"python3 codeteam-land {manifest} validate-run"}
             with (patch.object(self.floor, "last_active", return_value=0.0),
-                  patch.object(self.busy, "alive", side_effect=lambda pid: pid in ran),
+                  patch.object(self.busy, "pid_alive", side_effect=lambda pid: pid in ran),
                   patch.object(self.busy, "command_of", side_effect=ran.get),
                   patch("subprocess.Popen"), patch.object(self.floor, "notify"),
                   contextlib.redirect_stdout(io.StringIO())):
