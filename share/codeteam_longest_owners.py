@@ -7,8 +7,8 @@ from collections.abc import Callable
 
 
 def longest_owners(zones: dict[str, list[str]], path: str, in_scope: Callable[[str, str], bool]) -> set[str]:
-    """The zones with an owned entry d, in_scope(path, d), at the longest such length ("." and "" count 0); an empty
-    set when no entry holds the path."""
+    """The zones with an owned entry for which in_scope(path, entry) holds, at the longest such length
+    ("." and "" count 0); an empty set when no entry holds the path."""
     owners, longest = set(), -1
     for zone, entries in zones.items():
         for entry in entries:
