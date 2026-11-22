@@ -26,4 +26,5 @@ def test_zone_test_one_refuses_linter_finding(lint_make, tmp_path):
     assert "Error 5" in result.stderr, result.stdout + result.stderr
     assert "REFUSED" in result.stdout
     assert "--> dirty/x.rs:1:1" in result.stdout
+    assert "make zone-check DIR=dirty" in result.stdout  # the command that clears the refusal
     assert not (tmp_path / "queue").exists()

@@ -1,5 +1,5 @@
 #!/bin/bash
-# zone-tool's test guards (Bob, 2026-11-06): the type-check first, no whole rerun straight after a FAIL, and a
+# zone-tool's test guards (Bob, 2026-11-06): the type-check first, no whole rerun straight after a FAIL that names a path, and a
 # budget of whole runs per request worktree. Exercises guard_run directly: nothing is queued.
 set -u
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
@@ -27,7 +27,7 @@ def t(label, cond):
     global fail
     print(("  PASS " if cond else "  FAIL ") + label); fail |= not cond
 def rec(key, result, time):
-    record_path(root, key).write_text(json.dumps({"key": key, "result": result, "time": time, "tail": ["boom"]}))
+    record_path(root, key).write_text(json.dumps({"key": key, "result": result, "time": time, "tail": ["FAIL pk/A/a.rs (exit 1)"]}))
 t("clean check, first whole run: allowed", guard_run(root, "one pk/A", h(), False) is None)
 (root / "BROKEN").write_text("x")
 r = guard_run(root, "one pk/A", h(), False)
@@ -45,6 +45,7 @@ rec("one pk/A", "PASS", "2026-11-06T10:10:00-06:00")
 for i in range(2): guard_run(root, "one pk/A", h(), False)
 r = guard_run(root, "one pk/A", h(), False)
 t("fifth whole run in a request worktree: refused (budget 4)", r and "used its 4 whole runs" in r)
+t("the budget refusal names its clearing command", r and f"zone-tool grant {root} 'one pk/A' --reason" in r)
 t("filtered runs are not counted against the budget", guard_run(root, "one pk/A --filter Y", h(), False) is None)
 cmd_grant([str(root), "one", "pk/A", "--reason", "review round 3"])
 t("after a grant: one more whole run", guard_run(root, "one pk/A", h(), False) is None)

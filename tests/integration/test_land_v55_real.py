@@ -17,7 +17,6 @@ import os
 from pathlib import Path
 import shlex
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -28,6 +27,7 @@ import pytest
 
 # Zone and validation tests also load these fixtures with run_path, which does not add their folder.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jj_user_config_state import jj_user_config_state
 from quiet_seed import quiet_seed
 from stub_tmutil import stub_tmutil
 
@@ -105,28 +105,13 @@ def repository_seed():
     return root
 
 
-def config_state(root):
-    """Snapshot the real user config, including symlinks, without following them."""
-    entries = {}
+def config_state(root, *, sandbox_paths=None):
+    """Snapshot user config, limiting ownership only when the caller supplies paths.
 
-    def visit(path):
-        info = path.lstat()
-        if stat.S_ISLNK(info.st_mode):
-            value = os.readlink(path)
-        elif stat.S_ISREG(info.st_mode):
-            value = path.read_bytes()
-        else:
-            value = None
-        entries[str(path.relative_to(root))] = (
-            info.st_mode, info.st_ino, info.st_mtime_ns, value,
-        )
-        if stat.S_ISDIR(info.st_mode):
-            for child in sorted(path.iterdir()):
-                visit(child)
-
-    if root.exists() or root.is_symlink():
-        visit(root)
-    return entries
+    One-argument consumers keep their original full view, including sandboxes outside
+    this module's SEED. The shared sandbox fixture passes its precise case root.
+    """
+    return jj_user_config_state(root, sandbox_paths)
 
 
 class TeamSandbox:
@@ -231,14 +216,15 @@ bob_notify = "true"
 @pytest.fixture
 def sandbox(repository_seed):
     user_config = Path.home() / ".config" / "jj"
-    before = config_state(user_config)
-    try:
-        with tempfile.TemporaryDirectory(
-            dir=SEED.name, prefix="case-",
-        ) as folder:
-            yield TeamSandbox(Path(folder).resolve(), repository_seed)
-    finally:
-        assert config_state(user_config) == before, "real command changed ~/.config/jj (R-27)"
+    with tempfile.TemporaryDirectory(dir=SEED.name, prefix="case-") as folder:
+        root = Path(folder).resolve()
+        before = config_state(user_config, sandbox_paths=(root,))
+        try:
+            yield TeamSandbox(root, repository_seed)
+        finally:
+            assert config_state(user_config, sandbox_paths=(root,)) == before, (
+                "real command changed ~/.config/jj (R-27)"
+            )
 
 
 def test_wo_cut_and_folder_remove_join_cli_jj_sparse_files_and_records(sandbox):

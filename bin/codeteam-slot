@@ -11,7 +11,8 @@ running the build directly and says why on stderr.
 One file, past the 150-line limit: other lanes' tests (zone/zone_tool/tests/unit/test_buildq_launch.py and
 test_drop_tree_class.py in the same folder) load it by path and patch runner_alive, start_runner, queue_lock and
 subprocess on it, and QueueUnavailable and ensure_runner are named in the build queue's interface
-(docs/interfaces/buildq.md), so its functions stay here."""
+(docs/interfaces/buildq.md), and zone/docs/build-queue.md keeps the client one file, so all its functions stay
+here."""
 import contextlib, fcntl, json, os, secrets, subprocess, sys, time
 from pathlib import Path
 
@@ -127,10 +128,23 @@ def warm_lock():
         return None
 
 
+def slot_class():
+    """The build queue class of a gated build (production 98696d9, D616): the landing tool's builds (CODETEAM_LANDING=1,
+    set by its team env) are class land, or full for a validation run, so a repo's own check script that calls swift
+    or xcodebuild is not queued behind every team's development builds (moot, 2026-11-22: a batch sat as number 45
+    among dev jobs and its AriaMcpKit check took 47 minutes). CODETEAM_SLOT_CLASS overrides; everything else stays
+    dev."""
+    if os.environ.get("CODETEAM_SLOT_CLASS"):
+        return os.environ["CODETEAM_SLOT_CLASS"]
+    if os.environ.get("CODETEAM_LANDING") == "1":
+        return "full" if os.environ.get("CODETEAM_TEST_GROUP") == "validation" else "land"
+    return "dev"
+
+
 def write_job(q, name, args):
     worktree = build_worktree()
     ticket = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
-    job = {"ticket": ticket, "kind": "slot", "class": "dev", "key": f"slot {name}", "command": [name, *args],
+    job = {"ticket": ticket, "kind": "slot", "class": slot_class(), "key": f"slot {name}", "command": [name, *args],
            "worktree": worktree, "env": {}, "session": os.environ.get("CODETEAM_SESSION") or None,
            "team": next((p for p in Path(worktree).parts if p.startswith("team-")), None) if worktree else None,
            "submitted": time.time(), "started": None, "finished": None, "pid": os.getpid(), "state": "queued",
@@ -205,7 +219,7 @@ def heartbeat_age(q):
 
 def wait_in_queue(q, jf, quiet_until):
     """Polls the job file until the runner marks it running. The runner writes the job's place among the queued
-    dev jobs (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
+    jobs of its class (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
     tick = float(os.environ.get("CODETEAM_BUILDQ_TICK", "1.0"))
     stale = float(os.environ.get("CODETEAM_BUILDQ_STALE", "60"))
     told, warned = None, False
@@ -222,7 +236,8 @@ def wait_in_queue(q, jf, quiet_until):
             warned = True
         place = job.get("position")
         if place and place > 1 and place != told:
-            print(f"The build queue is full: you are number {place} among dev jobs.", file=sys.stderr, flush=True)
+            print(f"The build queue is full: you are number {place} among the queued jobs of its class.",
+                  file=sys.stderr, flush=True)
             told = place
         if time.time() > quiet_until and heartbeat_age(q) > stale:
             raise QueueUnavailable(f"the runner has been quiet for over {stale:g} s")

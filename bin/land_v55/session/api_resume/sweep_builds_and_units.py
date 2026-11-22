@@ -5,13 +5,16 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = False):
     """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
-    lane's standing worktree, and build output in request, unit and v5.4 work order trees idle for
-    REQUEST_BUILD_IDLE_HOURS. Standing worktrees, snapshots and worktrees a process is working in are left as they are."""
+    lane's standing worktree, and build output in request, unit, v5.4 work order and v5.5 zone trees idle for
+    REQUEST_BUILD_IDLE_HOURS; a zone tree's goes only while its ZIT lock is free, and the sweep holds that lock as it
+    clears. Standing worktrees, snapshots and worktrees a process is working in are left as they are."""
     standing = {str(host.lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
     lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
     # codeteam-land's work order trees, <worktree_root>/wo/<zone>/<wo>: v5.4's request worktrees. Only their build
     # output goes (moot #3885, 2026-11-11: 66 trees held 189 GB and the disk filled; the sweep had skipped them).
     wo_root = str((t.root / "wo").resolve()) + "/"
+    # v5.5's zone folders, <worktree_root>/zwt/<zone>, compared resolved (macOS /var is /private/var).
+    zwt = (t.root / "zwt").resolve()
     cutoff = host.time.time() - host.BUILD_IDLE_HOURS * 3600
     for tr in host._worktrees(t.repo):
         path = host.Path(tr.get("worktree", ""))
@@ -23,10 +26,12 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
         branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
         if branch.startswith(("snap/", "pin/")):
             continue
-        rp = str(path.resolve())
+        resolved = path.resolve()
+        rp = str(resolved)
         lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
         work_order = rp.startswith(wo_root)
-        if not lane and not work_order and "/.claude/worktrees/" not in rp:
+        zone = resolved.name if resolved.parent == zwt else None
+        if not lane and not work_order and not zone and "/.claude/worktrees/" not in rp:
             continue        # a worktree outside the team's folders belongs to someone else
         try:
             if host._someone_inside(path):
@@ -49,12 +54,19 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
                         host.subprocess.run(["git", "-C", str(t.repo), "branch", "-D", branch], capture_output=True)
                         host.say_line(f"{lane}: removed merged unit worktree {path.name}")
                     continue
-            # Build output in an idle worktree.
-            if host._last_activity(path) < host.time.time() - host.REQUEST_BUILD_IDLE_HOURS * 3600:
-                for d in host._build_dirs(path):
-                    host.say_line(f"{lane or ('work order' if work_order else 'request')}: "
-                             f"{'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
-                    if not dry_run:
-                        host.shutil.rmtree(d, ignore_errors=True)
+            # A zone's build output goes only under its ZIT lock, so it is never cleared under a running ZIT.
+            with host._zone_zit_free(t, zone) if zone else host.contextlib.nullcontext(True) as free:
+                if free:
+                    label = f"zone {zone}" if zone else lane or ("work order" if work_order else "request")
+                    _clear_idle_builds(path, label, dry_run)
         except (OSError, ValueError):
             continue
+
+
+def _clear_idle_builds(path: Path, label: str, dry_run: bool) -> None:
+    """Clear the worktree's build output once it has been idle for REQUEST_BUILD_IDLE_HOURS."""
+    if host._last_activity(path) < host.time.time() - host.REQUEST_BUILD_IDLE_HOURS * 3600:
+        for d in host._build_dirs(path):
+            host.say_line(f"{label}: {'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
+            if not dry_run:
+                host.shutil.rmtree(d, ignore_errors=True)
