@@ -1,6 +1,7 @@
 """Fallback submits wait for a live job in the same worktree."""
 import fcntl
 import json
+import shlex
 import subprocess
 import time
 from pathlib import Path
@@ -8,13 +9,15 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code", [
-    pytest.param(False, False, False, 3, 4, id="hung-at-submit"),
-    pytest.param(True, False, False, 4, 4, id="stale-after-submit"),
-    pytest.param(False, False, True, 3, 0, id="busy-ends"),
-    pytest.param(False, True, False, 3, 0, id="dead-pid"),
+@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested", [
+    pytest.param(False, False, False, 3, 4, False, id="hung-at-submit"),
+    pytest.param(True, False, False, 4, 4, False, id="stale-after-submit"),
+    pytest.param(False, False, True, 3, 0, False, id="busy-ends"),
+    pytest.param(False, True, False, 3, 0, False, id="dead-pid"),
+    pytest.param(False, False, False, None, 0, False, id="no-wait"),
+    pytest.param(False, False, False, 3, 0, True, id="nested"),
 ])
-def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, ends, wait, exit_code):
+def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, ends, wait, exit_code, nested):
     repo, env, _, git = cli_repo
     queue = Path(env["CODETEAM_QUEUE_DIR"])
     queue.mkdir()
@@ -29,14 +32,21 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, e
             "key": "lane zonetool", "command": ["true"], "worktree": git("rev-parse", "--show-toplevel"),
             "test_flags": [], "record": str(tmp_path / "busy-record"), "pid": pid}
     busy_file = queue / "busy.json"
-    busy_file.write_text(json.dumps(busy))
+    if not nested:
+        busy_file.write_text(json.dumps(busy))
     marker = tmp_path / "ran"
+    tool = str(root / "bin/zone-tool")
+    command = ["/usr/bin/touch", str(marker)]
+    if nested:
+        command = ["sh", "-c", shlex.join([tool, "job", "submit", "--class", "dev", "--wait", "3", "--", *command])]
+    args = [tool, "job", "submit", "--class", "dev"]
+    if wait is not None:
+        args += ["--wait", str(wait)]
     waiting = "WAITING: the runner is not responding and a job is running in this worktree; waiting for it before running here"
     with (queue / ".runner.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         (queue.parent / "queue-runner.json").write_text(json.dumps({"beat": time.time() - (0 if fresh else 100)}))
-        with subprocess.Popen([str(root / "bin/zone-tool"), "job", "submit", "--class", "dev", "--wait", str(wait),
-                               "--", "/usr/bin/touch", str(marker)], cwd=repo, env=env,
+        with subprocess.Popen([*args, "--", *command], cwd=repo, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
             lines = []
             for line in process.stdout:
@@ -49,9 +59,20 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fresh, dead, e
             _, stderr = process.communicate(timeout=15)
         stdout = "".join(lines)
     assert process.returncode == exit_code, stdout + stderr
-    if dead:
+    if nested:
+        assert marker.exists()
+    elif dead:
         assert waiting not in stdout
         assert marker.exists()
+    elif wait is None:
+        queued = "QUEUED: the runner is not responding and a job is running in this worktree; the job stays queued for the runner"
+        assert stdout.splitlines().count(queued) == 1, stdout + stderr
+        assert waiting not in stdout
+        assert not marker.exists()
+        submitted = [json.loads(p.read_text()) for p in queue.glob("*.json") if p.name != "busy.json"]
+        assert len(submitted) == 1
+        assert submitted[0]["state"] == "queued"
+        assert stdout.splitlines()[-1] == submitted[0]["ticket"]
     else:
         assert stdout.splitlines().count(waiting) == 1, stdout + stderr
         if ends:

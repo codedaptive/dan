@@ -9,6 +9,8 @@ from zone_tool.run_here import run_here
 
 TREE_BUSY = ("WAITING: the runner is not responding and a job is running in this worktree; "
              "waiting for it before running here")
+STAYS_QUEUED = ("QUEUED: the runner is not responding and a job is running in this worktree; "
+                "the job stays queued for the runner")
 
 
 def run_fallback(q, ticket, why, record, test_args, max_s):
@@ -16,11 +18,11 @@ def run_fallback(q, ticket, why, record, test_args, max_s):
     (the queue failed) it runs here at once. While a live job holds the worktree, print TREE_BUSY once and try
     again every CODETEAM_BUILDQ_TICK until max_s seconds pass (0: no limit), then print where the job stands
     and return 4. None, the job left to the runner: the runner started it first, or max_s is None (no --wait)
-    and the tree is busy."""
+    and the tree is busy, which prints STAYS_QUEUED once since nothing waits."""
     deadline = time.time() + max_s if max_s else None
     claimed = ticket is None or claim_fallback(q, ticket, why, record)
     if claimed is None:
-        print(TREE_BUSY, flush=True)
+        print(TREE_BUSY if max_s is not None else STAYS_QUEUED, flush=True)
     while claimed is None:
         if max_s is None:
             return None
