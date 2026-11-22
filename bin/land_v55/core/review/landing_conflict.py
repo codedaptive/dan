@@ -36,11 +36,11 @@ def _conflict_text(team: Team, wo: str, files: list[str], landed_wos: list[str])
                    "Do not merge landing: wait until those are promoted, "
                    "then merge integration, resolve in the same work order tree and run land again."))
     landed = [w for w in landed_wos if w in on_base]
-    wait = ("Wait until it lands or bounces; if it lands, " if len(running) == 1 else
-            "Wait until they land or bounce; if any lands, ")
     return (f"{wo} did not land: conflict in {', '.join(files)}; conflicts with {', '.join(running)}, "
             "in its integration run, not landed"
-            + (f"; and with landed work orders {', '.join(landed)}" if landed else "") + ". " + wait
+            + (f"; and with landed work orders {', '.join(landed)}" if landed else "") + ". "
+            + ("Wait until it lands or bounces; if it lands, " if len(running) == 1 else
+               "Wait until they land or bounce; if any lands, ")
             + (f"merge {team.integration} (wo-pull {wo}), resolve in the same work order tree, and run land again."
                if team.lab else "do not merge landing: wait until it is promoted, then merge integration, "
                "resolve in the same work order tree, and run land again."))
