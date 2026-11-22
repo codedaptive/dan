@@ -1,7 +1,7 @@
 #!/bin/bash
 # codeteam test suite. Runs entirely under scratchpad/tests-$$ and scratchpad/fake-zone-$$ (this run's pid) in the repo
-# this script lives in. A run removes only its own two folders and those of runs whose pid is gone, at the end of the
-# file or, under a selector, once its last picked case has reported (run_end).
+# this script lives in. A run removes only its own two folders and those of runs whose pid is gone; it removes its own
+# at the end of the file or, under a selector, once its last picked case has reported (run_end).
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
@@ -86,7 +86,7 @@ run_end() {
 # check NAME BODY: an unpicked check is skipped, body and all. step NAME BODY: setup, a body that leaves state a later case
 # reads (moot decision 8d13ec34); it runs and only a picked step's result is reported. No selector: every case reports.
 # Each reported case counts; when the count reaches CASES_PICKED (cases_start.sh's count of the names the selector picks,
-# empty when it has none), no later case is picked, the steps left feed none, and the run ends there.
+# empty with no selector or when they cannot be counted), no later case is picked, the steps left feed none, and the run ends there.
 picked_end() { REPORTED=$((REPORTED+1)); [ "$REPORTED" = "$CASES_PICKED" ] && run_end; return 0; }
 check() { case_picked "$1" || return 0; if eval "$2"; then ok "$1"; else bad "$1"; fi; picked_end; }
 step() { if eval "$2"; then case_picked "$1" && ok "$1" && picked_end; else case_picked "$1" && bad "$1" && picked_end; fi; return 0; }
