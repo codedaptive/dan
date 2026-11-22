@@ -41,9 +41,26 @@ def real_tool(name):
         if not d or Path(d).resolve() == HERE:
             continue
         p = Path(d) / name
-        if p.is_file() and os.access(p, os.X_OK):
+        if p.is_file() and os.access(p, os.X_OK) and not is_slot_wrapper(p):
             return str(p)
-    sys.exit(f"codeteam-slot: no {name} on PATH outside {HERE}")
+    sys.exit(f"codeteam-slot: no real {name} on PATH outside codeteam-slot wrappers")
+
+
+def is_slot_wrapper(p):
+    """Another checkout's wrapper: execing it would exec this client again, and two wrapper folders on PATH would
+    exec each other forever. Every committed bin/swift, bin/cargo and bin/xcodebuild since 2026-10-16 is
+    `exec "$(dirname "$0")/codeteam-slot" <tool> "$@"`, so its text names codeteam-slot and wrappers already
+    deployed from older checkouts are caught with no marker; real tools (Mach-O binaries, the rustup proxy) never
+    contain that text. A file that cannot be read is taken as a real tool, as before, so the wrapper never crashes
+    on it."""
+    resolved = p.resolve()
+    if resolved.name == "codeteam-slot":
+        return True
+    try:
+        with open(resolved, "rb") as f:
+            return b"codeteam-slot" in f.read(4096)
+    except OSError:
+        return False
 
 
 # xcodebuild has no subcommand: a run builds or tests unless it only asks for information (2026-10-28).
