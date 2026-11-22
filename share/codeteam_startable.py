@@ -3,9 +3,9 @@ obey (Bob's ruling 2026-11-17, creator #4639; D555).
 
 A job starts only when the swap guard does not hold its class, it has a cost (a job submitted since this decision
 priced the queue waits for the next one), its worktree is not still being warmed, and no running job holds its
-worktree and port. One run at a time per worktree and port (codeteam_tree_busy says why), a job with no port counted
-as its own port: a queued job waits while a job for the same worktree and port runs, so a port-less job waits while a
-port-less job runs in its tree; jobs in other worktrees or on another port go ahead.
+worktree and port. One run at a time per worktree and port (codeteam_tree_busy says why), a port of '*' holding the
+whole tree: a queued job waits while a job for the same worktree and port runs, a job on '*' waits for every running
+job in its tree and holds them all while it runs; jobs in other worktrees, or on another port with no '*', go ahead.
 """
 from collections.abc import Callable
 
