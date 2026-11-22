@@ -153,7 +153,7 @@ test-one:
 endif
 
 # warm: make a new worktree ready to work in, mechanically: copy the Rust build folder
-# from WARM_FROM, then warm-build. WARM_BUILD=0 copies only.
+# from WARM_FROM, then, in a tree with a zone, warm-build. WARM_BUILD=0 copies only.
 # warm-build: compile the zone's tests without running them, Rust through sccache and Swift
 # through Xcode's compile cache (MOOT_SWIFT_XCODE=1). Code compiled anywhere on this Mac
 # before is not compiled again; the lead then rebuilds only what it changes. codeteam also
@@ -170,7 +170,7 @@ zone-clean:
 	@cd $(ZONE_ROOT) && for d in $(CLEAN_DIRS); do if [ -d "$$d" ]; then du -sh "$$d" | sed 's/^/removing /'; rm -rf "$$d"; fi; done; echo "zone-clean: done"
 warm:
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
-	@if [ "$(WARM_BUILD)" = 1 ]; then $(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-build; fi
+	@if [ "$(WARM_BUILD)" = 1 ] && [ -n "$(ZONE)" ] && [ "$(ZONE)" != "." ]; then $(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-build; fi
 
 warm-build:
 	@if [ -z "$(ZONE)" ] || [ "$(ZONE)" = "." ]; then echo "warm-build: no zone (CODETEAM_ZONE)"; exit 0; fi
