@@ -85,7 +85,9 @@ job = "Extract: turning files into symbols and references: our Rust entry point 
 [[lanes]]
 name = "store"
 path = "."
-owns = ["crates/store", "crates/shared", "crates/fts-tokens", "crates/name-segments", "crates/tessera/tests/validation/store", "crates/tessera/tests/validation/store_perf.rs"]
+# Cargo.toml: one-off, so store's squash carries the mootx01-ee Kit pin with its Like -> LikePattern lines; Orc-Tessera
+# approves the root files (Bob, 2026-11-22, Q-v55-cross-zone-change (b), #8727). Remove once that squash is published.
+owns = ["Cargo.toml", "crates/store","crates/shared", "crates/fts-tokens", "crates/name-segments", "crates/tessera/tests/validation/store", "crates/tessera/tests/validation/store_perf.rs"]
 job = "Store: the SQLite database: the same schema as CodeGraph, queries, migrations, full-text search; built on PersistenceKit. Ports src/db."
 
 [[lanes]]
