@@ -30,7 +30,7 @@ def runs_push(cmd):
     (zone-tool ledger close). A push counts only when a command runs one: naming push-up in text,
     quotes, heredocs, -m messages or say lines does not (5 false stops, REQUEST #939). Each command
     segment is looked at after shell keywords (then, do, ...), redirects, VAR= and wrappers (env,
-    timeout, ...) are dropped. It unwraps `env -S`, python running a script, bash/sh/zsh -c and
+    timeout, ...) are dropped. It unwraps `env -S` and sudo/doas -s, python running a script, bash/sh/zsh -c and
     eval. Returns False when the command cannot be tokenised."""
     try:
         toks = tokens(cmd)

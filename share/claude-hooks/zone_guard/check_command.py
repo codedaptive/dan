@@ -41,7 +41,7 @@ def _check_segment(seg, cwd, packages_only, outer):
     # outer: the VAR= of the segment that runs this one (bash -c, eval, env -C, env -S, sudo); it reaches only the
     # package managers, while every other check gets this segment's own prefix.
     envs = {**outer, **own}
-    if " split" in envs:   # env -S 'cmd args' [more args], sudo -s/-i: check the command it runs
+    if " split" in envs:   # env -S 'cmd args' [more args], sudo/doas -s, sudo -i: check the command it runs
         d = envs.get(" cwd")   # holding `$` (sudo -i, -R): a folder the guard cannot know
         here = None if d and "$" in d else d and resolve(d, cwd or SWT) or cwd
         check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), here, packages_only, _shell_vars(envs))
@@ -120,7 +120,7 @@ def _check_tool(cmd, words, cwd, envs):
 def check_command(cmd, cwd, packages_only=False, envs=None):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
-    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, eval and the VAR= and wrapper prefix. envs is
+    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s and -i and sudo -D, eval and the VAR= and wrapper prefix. envs is
     the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
     under each segment's own prefix (which wins); the other checks see a segment's own prefix alone."""
     try:

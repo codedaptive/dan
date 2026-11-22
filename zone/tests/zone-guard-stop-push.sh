@@ -128,8 +128,8 @@ check block "python3 bin/codeteam push-up blocks" \
 check block "bash -c with git push blocks" \
   'bash -c "git push origin x"'
 
-# Contract forms the row list above does not name: git -c k=v before push, eval, env and VAR= prefixes,
-# and a segment after then or do.
+# Contract forms the row list above does not name: git -c k=v before push, eval, env, VAR=, sudo, doas and
+# nice prefixes, and a segment after then or do.
 check block "git -c k=v push blocks" \
   'git -c user.name=x push origin main'
 check block "eval of git push blocks" \
