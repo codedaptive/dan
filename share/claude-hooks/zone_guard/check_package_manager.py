@@ -8,12 +8,12 @@ from zone_guard.protected import protected
 from zone_guard.resolve import resolve
 from zone_guard.worktree_root import worktree_root
 
-# The flags that move where a manager starts looking for its project (npm --prefix, pnpm/yarn --dir and -C, bun --cwd).
+# The flags that move where a manager starts looking for its project (npm --prefix, pnpm --dir and -C, yarn and bun --cwd).
 _START_FLAGS = ("--dir", "-C", "--prefix", "--cwd")
 # What makes a folder a project root: the managers' own markers, and node_modules, since npm's prefix rule counts one.
 _ROOT_MARKERS = ("package.json", "pnpm-workspace.yaml", "bunfig.toml", ".yarnrc.yml", "node_modules")
 _GLOBAL = ("-g", "--global", "--location=global")
-_ALLOWED_FORM = "run it from a project inside your walls, or point `--dir` (npm: `--prefix`) at one"
+_ALLOWED_FORM = "run it from a project inside your walls, or point `--dir` (npm: `--prefix`; yarn, bun: `--cwd`) at one"
 
 
 def _start(words, cwd):
