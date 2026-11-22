@@ -74,42 +74,57 @@ def test_backlog_severity_three_findings_share_daily_order(team_factory):
 
 
 @pytest.mark.parametrize(
-    "backlog, features, zone, where, recipient, prefix, fixes",
+    "backlog, features, zone, where, filer, recipient, prefix, fixes",
     [
-        pytest.param(False, ["changeone"], "app", None, "Kong", "FIX-FORWARD changeone#1",
+        pytest.param(False, ["changeone"], "app", None, "Nagatha", "Kong", "FIX-FORWARD changeone#1",
                      ["changeone#1"], id="v55-starts"),
-        pytest.param(False, ["changeone", "changetwo"], "app", None, "Kong", "FIX-FORWARD changeone#1",
+        pytest.param(False, ["changeone", "changetwo"], "app", None, "Nagatha", "Kong", "FIX-FORWARD changeone#1",
                      ["changeone#1", "changetwo#1"], id="v55-joins"),
-        pytest.param(True, ["v54-backlog-A"], "A", None, "Kong", "FIX-FORWARD v54-backlog-A#1",
+        pytest.param(False, ["changeone"], "app", None, "Kong", None, "FIX-FORWARD changeone#1",
+                     ["changeone#1"], id="v55-kong-starts"),
+        pytest.param(True, ["v54-backlog-A"], "A", None, "Kong", None, "FIX-FORWARD v54-backlog-A#1",
                      ["v54-backlog-A#1"], id="backlog-starts"),
-        pytest.param(True, ["v54-backlog-A", "v54-backlog-A"], "A", None, "Kong", "FIX-FORWARD v54-backlog-A#1",
+        pytest.param(True, ["v54-backlog-A", "v54-backlog-A"], "A", None, "Kong", None, "FIX-FORWARD v54-backlog-A#1",
                      ["v54-backlog-A#1", "v54-backlog-A#2"], id="backlog-joins"),
-        pytest.param(False, ["changeone"], "app", "docs/design/x.md:1", "Coord-app", "FIX-FORWARD changeone#1",
+        pytest.param(False, ["changeone"], "app", "docs/design/x.md:1", "Kong", "Coord-app", "FIX-FORWARD changeone#1",
                      None, id="v55-spec-doc"),
     ],
 )
-def test_comment_finding_joins_docs_order(team_factory, backlog, features, zone, where, recipient, prefix, fixes):
+def test_comment_finding_joins_docs_order(team_factory, monkeypatch, capsys, backlog, features, zone, where,
+                                          filer, recipient, prefix, fixes):
     if backlog:
         cl, team = _backlog_team(team_factory)
     else:
         cl, team = team_factory(True)
         _published(team)
+    monkeypatch.setenv("CODETEAM_SESSION", filer)
+    capsys.readouterr()
+    stderr = []
     for feature in features:
         cl.cmd_finding(team, _args(feature, kind="comment", zone=zone, where=where))
+        stderr.append(capsys.readouterr().err)
 
     record = team.dir / "fix-forward" / f"docs-{zone}.json"
-    assert len(team.notify.call_args_list) == 1
-    actual_recipient, kind, text = team.notify.call_args_list[0].args
-    assert (actual_recipient, kind) == (recipient, "REQUEST")
-    assert text.startswith(prefix)
     if fixes is None:
         assert not record.exists()
     else:
-        assert str(record) in text
-        assert "land <wo> --fixes <id> for each id in that record" in text
         assert json.loads(record.read_text())["fixes"] == fixes
         if not backlog:
             assert not list((team.dir / "fix-forward").glob("app-*.json"))
+    if recipient is None:
+        assert not team.notify.call_args_list
+        text = stderr[0]
+        assert prefix in text
+    else:
+        assert len(team.notify.call_args_list) == 1
+        actual_recipient, kind, text = team.notify.call_args_list[0].args
+        assert (actual_recipient, kind) == (recipient, "REQUEST")
+        assert text.startswith(prefix)
+    if fixes is not None:
+        assert str(record) in text
+        assert "land <wo> --fixes <id> for each id in that record" in text
+        if len(fixes) > 1:
+            assert fixes[-1] in stderr[-1] and str(record) in stderr[-1]
 
 
 if __name__ == "__main__":
