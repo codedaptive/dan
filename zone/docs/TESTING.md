@@ -40,7 +40,9 @@ and signals with no real clock waits.
 reinstall's order and reasons, the exact launchctl arguments with and without a timeout, and that import starts no
 process, through a fake launchctl and sleep; it runs no launchctl and no real sleep.
 `bin/buildq/runner/tests/test_buildq_team_slot.py` is a pytest unit test of the runner's team guarantee (who starts, over the budget
-and ceilings, the holds it obeys, `guarantee: "team"` in the first running write) and the heartbeat's `teams`, with job
+and ceilings, the holds it obeys, `guarantee: "team"` in the first running write) and of the quick lane (cargo slot jobs
+and run jobs by recorded wall time, the limit of 4, oldest first, the shared pool not counting quick jobs) and the
+heartbeat's `teams`, with job
 dicts and a stubbed spawn; `zone/zone_tool/tests/unit/test_zone_tool_job_line.py` checks `job status`'s ` guarantee=` suffix. The share
 modules it uses have their own unit tests in `tests/unit/` (`test_codeteam_job_team.py`, `test_codeteam_team_slot.py`,
 `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`,
