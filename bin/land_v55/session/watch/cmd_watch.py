@@ -33,8 +33,11 @@ def cmd_watch(t: Team, args):
     gstart = len(t.general.read_text(errors="ignore").splitlines()) if args.also and t.general.exists() else 0
     end = host.time.time() + args.timeout
     owner = None if args.now else host._owning_session()
+    if str(host.TOOL_DIR / "share") not in host.sys.path:
+        host.sys.path.insert(0, str(host.TOOL_DIR / "share"))
+    from codeteam_pid_alive import pid_alive
     while True:
-        if owner and not host._pid_alive(owner):
+        if owner and not pid_alive(owner):
             return          # its session is gone (sleep, kill, crash): an orphan watch helps nobody
         items, wake = [], False
         shown = seen() if not args.now else set()
