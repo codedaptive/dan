@@ -1,10 +1,7 @@
-import sys
 from importlib import import_module
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.read_savings import read_savings
 
 # A good line after each bad one: a bad line is skipped without losing the next.
@@ -24,20 +21,6 @@ def put(root, tool, content):
 def at(time, folder, output_tokens, baseline_tokens=10):
     return ('{"time":"' + time + '","folder":"' + folder + '","output_tokens":' + str(output_tokens)
             + ',"baseline_tokens":' + str(baseline_tokens) + '}\n').encode()
-
-
-def test_records_follow_tool_and_file_order_and_keep_negative_savings(tmp_path):
-    put(tmp_path, "mortar", b'{"time":"1970-01-01T00:00:03Z","folder":"/m","output_tokens":8,"baseline_tokens":2}\n')
-    put(tmp_path, "temperare", b'{"time":"1970-01-01T00:00:02+00:00","folder":"/t","output_tokens":1,"baseline_tokens":4}\n')
-    path = put(tmp_path, "tessera", b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n{"time":"1970-01-01T00:00:04Z","folder":"/b","output_tokens":3,"baseline_tokens":4}\n')
-    before = path.read_bytes(), path.stat().st_mtime_ns
-    assert read_savings(tmp_path) == [
-        {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8},
-        {"tool": "ts", "time": 4.0, "folder": "/b", "saving": 1},
-        {"tool": "tm", "time": 2.0, "folder": "/t", "saving": 3},
-        {"tool": "mr", "time": 3.0, "folder": "/m", "saving": -6},
-    ]
-    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
 
 
 BAD_LINES = [
@@ -83,6 +66,13 @@ GOOD_TIMES = {
 }
 
 ROWS = [
+    pytest.param({"mortar": at("1970-01-01T00:00:03Z", "/m", 8, 2),
+                  "temperare": at("1970-01-01T00:00:02+00:00", "/t", 1, 4),
+                  "tessera": GOOD + at("1970-01-01T00:00:04Z", "/b", 3, 4)},
+                 [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8},
+                  {"tool": "ts", "time": 4.0, "folder": "/b", "saving": 1},
+                  {"tool": "tm", "time": 2.0, "folder": "/t", "saving": 3},
+                  {"tool": "mr", "time": 3.0, "folder": "/m", "saving": -6}], id="order_and_negative_saving"),
     *(pytest.param({"tessera": bad + b"\n" + GOOD}, [GOOD_RECORD], id=f"bad_line_{i}")
       for i, bad in enumerate(BAD_LINES)),
     *(pytest.param({"tessera": at(time, "/bad", 1) + GOOD_2026}, [GOOD_2026_RECORD], id=f"bad_time_{name}")
@@ -113,12 +103,16 @@ ROWS = [
 @pytest.mark.parametrize(("files", "want"), ROWS)
 def test_read_savings(tmp_path, files, want):
     """files: tool folder -> savings.jsonl bytes; None puts a folder where the file should be."""
+    before = {}
     for tool, content in files.items():
         if content is None:
             (tmp_path / tool / "savings.jsonl").mkdir(parents=True)
         else:
-            put(tmp_path, tool, content)
+            path = put(tmp_path, tool, content)
+            before[path] = (path.read_bytes(), path.stat().st_mtime_ns)
     assert read_savings(tmp_path) == want
+    for path, state in before.items():
+        assert (path.read_bytes(), path.stat().st_mtime_ns) == state
 
 
 def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):

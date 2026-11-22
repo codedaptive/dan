@@ -1,13 +1,9 @@
 """Tests for collect/read_subagents.py: a session's running and recently finished subagents."""
 import json
 import os
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, CollectReaderCase, assert_same, iso, write_jsonl  # noqa: E402
-from codeteam2.deck.collect.read_subagents import read_subagents  # noqa: E402
+from deck_support import NOW, CollectReaderCase, assert_same, iso, write_jsonl
+from codeteam2.deck.collect.read_subagents import read_subagents
 
 
 class CollectTests(CollectReaderCase):
@@ -56,7 +52,3 @@ class CollectTests(CollectReaderCase):
         for name, agent_id, want in rows:
             with self.subTest(name):
                 assert_same(self, {k: got[agent_id][k] for k in want}, want)
-
-
-if __name__ == "__main__":
-    unittest.main()

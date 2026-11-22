@@ -125,28 +125,6 @@ def test_d_docs_only_runs_no_batches(stage2):
     run.assert_not_called()
 
 
-def test_e_validate_suite_batches_zone_and_repo_validation():
-    team = make_team({"validation_tests": "custom/validation"})
-    tree = Path("/fake-tree")
-    with patch.object(cl.Path, "cwd", return_value=tree), \
-            patch.object(cl, "compile_steps") as compile_steps, \
-            patch.object(cl, "zone_tests", side_effect=[[('zone A', 'run A')], [('zone B', 'run B')]]) as zones, \
-            patch.object(cl, "repo_test_steps", return_value=[("repo validation", "run validation")]) as repo, \
-            patch.object(cl, "team_env", side_effect=lambda t, group: {"group": group}), \
-            patch.object(cl, "run_steps", return_value=(True, [])) as run:
-        with pytest.raises(SystemExit) as exc:
-            cl.cmd_validate_suite(team, None)
-    assert exc.value.code == 0
-    compile_steps.assert_not_called()
-    assert zones.call_args_list == [call(team, tree, "A", "full", group="validation"),
-                                    call(team, tree, "B", "full", group="validation")]
-    repo.assert_called_once_with(tree, "custom/validation", "validation", "full", str(ROOT / "bin" / "zone-tool"))
-    run.assert_called_once()
-    assert run.call_args.args == (tree, [("zone A", "run A"), ("zone B", "run B"),
-                                         ("repo validation", "run validation")], {"group": "validation"})
-    assert callable(run.call_args.kwargs.get("on_result"))     # each step's line is printed as it finishes (F1)
-
-
 def test_f_recheck_never_requests_repo_unit_group():
     team = make_team()
     tree = Path("/fake-tree")

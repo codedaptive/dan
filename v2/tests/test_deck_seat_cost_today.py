@@ -1,13 +1,11 @@
 """Tests for collect/seat_cost_today.py: today's seat cost from a growing status-line log."""
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import HOUR, MIN, NOW, append_text, metrics_row, write_jsonl  # noqa: E402
-from codeteam2.deck.collect.seat_cost_today import seat_cost_today  # noqa: E402
+from deck_support import HOUR, MIN, NOW, append_text, metrics_row, write_jsonl
+from codeteam2.deck.collect.seat_cost_today import seat_cost_today
 
 
 class IncrementalReadTests(unittest.TestCase):
@@ -45,7 +43,3 @@ class IncrementalReadTests(unittest.TestCase):
         self.assertTrue(self.cache.follow[("metrics", str(big))]["partial"])
         self.assertEqual(seat_cost_today(small, NOW, self.cache, root=str(root)), 1.0)
         self.assertFalse(self.cache.follow[("metrics", str(small))]["partial"])
-
-
-if __name__ == "__main__":
-    unittest.main()

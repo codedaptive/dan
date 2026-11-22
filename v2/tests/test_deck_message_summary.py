@@ -2,14 +2,12 @@
 broadcasts counted apart, and each message's target, read directly and through collect()."""
 import datetime as dt
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import deck_support  # noqa: E402
-from deck_support import (HOUR, MIN, NOW, CollectReaderCase, ReadOnlyHerdr, fresh_messages, iso,  # noqa: E402
+import deck_support
+from deck_support import (HOUR, MIN, NOW, CollectReaderCase, ReadOnlyHerdr, fresh_messages, iso,
                           orc_team, orc_team_snapshot, silent_lane_fixture)
 
 
@@ -142,6 +140,7 @@ class BroadcastCollectTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(got, want)
 
+
 class TeamMessageTargetTests(unittest.TestCase):
     def setUp(self):
         from codeteam2.deck import collect
@@ -176,7 +175,3 @@ class TeamMessageTargetTests(unittest.TestCase):
         last = snap["teams"][0]["messages"]["last"]
         self.assertEqual(self.expected[0]["recipient"], "all")
         self.assertEqual(last, self.expected)
-
-
-if __name__ == "__main__":
-    unittest.main()

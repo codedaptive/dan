@@ -1,11 +1,7 @@
 """Tests for collect/read_metrics.py: a session's last status-line record."""
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, CollectReaderCase, assert_same, iso, write_jsonl  # noqa: E402
-from codeteam2.deck.collect.read_metrics import read_metrics  # noqa: E402
+from deck_support import NOW, CollectReaderCase, assert_same, iso, write_jsonl
+from codeteam2.deck.collect.read_metrics import read_metrics
 
 
 class CollectTests(CollectReaderCase):
@@ -45,7 +41,3 @@ class CollectTests(CollectReaderCase):
                 else:
                     assert_same(self, {k: got[k] for k in want}, want)
                     self.assertIn("ts", got)
-
-
-if __name__ == "__main__":
-    unittest.main()

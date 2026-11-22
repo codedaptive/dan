@@ -1,11 +1,8 @@
 """Tests for collect/transcript_path.py: where a session's transcript is."""
-import sys
-import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import CollectReaderCase, put_file  # noqa: E402
-from codeteam2.deck.collect.transcript_path import transcript_path  # noqa: E402
+from deck_support import CollectReaderCase, put_file
+from codeteam2.deck.collect.transcript_path import transcript_path
 
 
 class CollectTests(CollectReaderCase):
@@ -32,7 +29,3 @@ class CollectTests(CollectReaderCase):
                 got = transcript_path(rec, root / "projects")
                 self.assertEqual(got and Path(got), want and root / want)
                 self.assertEqual(rec, given)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -1,13 +1,9 @@
 """Tests for collect/read_holder.py: a build lock's holder, read without changing the file."""
 import json
 import os
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import DIR, NOW, CollectReaderCase, put_file  # noqa: E402
-from codeteam2.deck.collect.read_holder import read_holder  # noqa: E402
+from deck_support import DIR, NOW, CollectReaderCase, put_file
+from codeteam2.deck.collect.read_holder import read_holder
 
 
 class CollectTests(CollectReaderCase):
@@ -36,7 +32,3 @@ class CollectTests(CollectReaderCase):
                 self.assertEqual({k: got[k] for k in want}, want)
                 if content is not DIR:
                     self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
-
-
-if __name__ == "__main__":
-    unittest.main()

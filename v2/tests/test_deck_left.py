@@ -1,7 +1,6 @@
 """Tests for render/_left.py: the team boxes' masonry at 180 columns and the halted, milestones and savings boxes
 under them.
 """
-import unittest
 from pathlib import Path
 
 import pytest
@@ -87,7 +86,3 @@ def test_the_render_at_120_with_savings_matches_the_golden_file():
     assert SAVINGS_GOLDEN.exists(), f"{SAVINGS_GOLDEN} is missing: the coder writes it from the finished render"
     got = "\n".join(row_text(row) for row in render.render(savings_snapshot(), 120)) + "\n"
     assert got == SAVINGS_GOLDEN.read_text(encoding="utf-8")
-
-
-if __name__ == "__main__":
-    unittest.main()
