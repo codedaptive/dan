@@ -19,9 +19,9 @@ _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> .
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
-    [{"step", "command"}]. The zones are test_owner_zones'; when it gives None, production's reach from base, and
-    when paths hold code-read documents (code_read_docs), they are that reach joined with the reach of _code_read_view's team and paths. The check slot's
-    steps for the zones come first (check_slot_steps, with the team; none when [land] check is "" or the team has no
+    [{"step", "command"}]. The zones are test_owner_zones'; when it gives None, production's reach from base,
+    joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
+    The check slot's steps for the zones come first (check_slot_steps, with the team; none when [land] check is "" or the team has no
     slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
     gives it, but with _code_read_view's team and paths. Each command runs in a subshell
     that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
