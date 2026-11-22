@@ -216,6 +216,7 @@ from lane_entry_moved import lane_entry_moved
 from lane_hold_moved import lane_hold_moved
 from lane_hold_moved_owed import lane_hold_moved_owed
 from lane_entry_refused import lane_entry_refused
+from lane_path_matches import path_matches
 from lane_review_features import lane_review_features
 # refresh_team_lanes (core/validation) imports this inside its body; the line here is what restart_targets reads.
 import codeteam_refresh_lanes  # noqa: F401

@@ -11,11 +11,10 @@ def reach(team, tree, files, base: str | None = None):
     A test file (is_test_file, plus the team's [land] test_globs) that a zone owns reaches that zone only, the zone
     with the most specific owned entry holding it (owning_zone): its own test target reads it, not every package
     whose scope covers its folder (D491).
-    A file in no zone's scope reaches every zone, with two exceptions (D486, unscoped_reach): a document
-    (docs_only_suffixes) reaches nothing, as a landing of documents alone runs no tests; a Cargo.lock reaches the
-    zones holding the crates it changes since `base`, when that is known. A contract file ([land.contracts]) reaches
-    its consumers as well, test file or not. [land] reach = "chain" follows every package through the dependency
-    chain."""
+    A file in no zone's scope reaches no zone (D486, D615, unscoped_reach), except a Cargo.lock: it reaches the zones
+    holding the crates it changes since `base`, and every zone when that is not known. A contract file
+    ([land.contracts]) reaches its consumers whatever else it reaches, test file or not. [land] reach = "chain" follows
+    every package through the dependency chain."""
     zt = zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1

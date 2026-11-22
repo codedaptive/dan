@@ -7,9 +7,10 @@ when the file runs as `python3 FILE` and under pytest's prepend import mode. The
 script, so importing it only defines names. It holds no state, since sys.modules keeps one copy for every file of a
 run.
 
-zone/tests/integration/land-v55-setup.py holds the same load_entry and team. Keep both load_entry copies the same:
-the integration tests run land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py
-from this folder, and those then import that folder's module under this name.
+This file holds the one copy of load_entry and team. zone/tests/integration/land-v55-setup.py loads it by path and
+binds both, so the scripts here that the integration tests run (land-v54.py, land-v55-refused-publish.py,
+land-v55-send-back.py, land-v55-zit-passes.py), which then import that folder's module under this name, get the same
+functions.
 """
 import importlib.machinery
 import importlib.util

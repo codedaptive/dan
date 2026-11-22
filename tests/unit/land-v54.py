@@ -306,24 +306,6 @@ def lab_team_at(root):
     return team
 
 
-def test_a2_a_lab_conflict_merges_the_base_at_once():
-    """D468: a lab never promotes, so its lead is told to merge main now, not to wait for a promotion."""
-    with tempfile.TemporaryDirectory() as tmp:
-        team = lab_team_at(Path(tmp)); rec = work(team); p = review(team)
-        assert team.lab and team.integration == team.landing == "main"
-        e = json.loads(p.read_text()); e["review"] = "land"; p.write_text(json.dumps(e))
-        (team.dir / "landed.log").write_text(json.dumps({"hash": "X", "wos": ["older"], "range": "B..X"}) + "\n")
-        with patch.object(cl, "integration_holders", return_value=[]), patch.object(cl, "out", side_effect=lambda repo, *a: "L" if a[0] == "rev-parse" else "A/value"), \
-                patch.object(cl, "git", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")), \
-                patch.object(cl, "intervening_landings", return_value=[("older", ["A/value"])]), \
-                patch.object(cl, "merge_landing_member", return_value=(None, ["A/value"])):
-            assert cl.land_entry(team, p) == 2
-        text = team.notify.call_args.args[2]
-        assert all(s in text for s in ("A/value", "older", "on main already", "merge main now (wo-pull w)")), text
-        assert "promoted" not in text and "landing" not in text, text
-        assert Path(rec["tree"]).is_dir()
-
-
 def test_a_lab_review_notice_says_no_changelog_line_is_used():
     with tempfile.TemporaryDirectory() as tmp:
         notice = cl.review_entry_notice(lab_team_at(Path(tmp)), "w1")

@@ -1,6 +1,7 @@
 """Tests for a team's messages.db summary (collect/_messages.py, read on a new Cache: fresh_messages), its waiting
 broadcasts counted apart, and each message's target, read directly and through collect()."""
 import datetime as dt
+import json
 import os
 import tempfile
 import unittest
@@ -82,8 +83,8 @@ class CollectTests(CollectReaderCase):
 class BroadcastCollectTests(unittest.TestCase):
     """Waiting broadcasts (a RULING, or a message to `all` in any case) counted apart from mail (DECISIONS 198), in
     the moot shape made small: a RULING to all fanned out to a, b and c (a's copy held), a NOTE to ALL for b, and
-    for the orchestrator a RULING 90 minutes old and two REQUESTs 30 and 20 minutes old. Every existing count
-    still covers every waiting message."""
+    for the orchestrator a RULING 90 minutes old and two REQUESTs 30 and 20 minutes old. Ride-alongs to orc, a and
+    d do not count as waiting, whether alongside real mail or alone; they still count in the window and recent log."""
 
     def setUp(self):
         from codeteam2.deck import collect
@@ -91,15 +92,25 @@ class BroadcastCollectTests(unittest.TestCase):
         self.c = collect
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.dirs, v2, _ = orc_team(Path(tmp.name))
+        state = {key: {"status": "working", "state_since": NOW - 600, "sid": f"sid-{key}"}
+                 for key in ("orc", "a", "d")}
+        self.dirs, v2, _ = orc_team(Path(tmp.name), state=state)
+        team_file = v2.parent / "team.json"
+        team = json.loads(team_file.read_text())
+        team["lanes"]["d"] = {"path": "."}
+        team_file.write_text(json.dumps(team))
         self.db = v2 / "messages.db"
         store = Store(self.db)
 
-        def put(ts, kind, recipient, target, state="queued"):
-            mid = store.add("general", "Orc-Tessa", kind, recipient, target, "a note")
+        def put(ts, kind, recipient, target, state="queued", ride=False):
+            mid = store.add("general", "Orc-Tessa", kind, recipient, target, "a note", ride=ride)
             store.db.execute("UPDATE messages SET ts=?, state=?, delivered_at=? WHERE id=?",
                              (iso(ts), state, iso(ts) if state == "delivered" else None, mid))
+            return mid
 
+        ride_orc = put(NOW - 6 * HOUR, "REQUEST", "Orc-Tessa", "orc", ride=True)
+        ride_a = put(NOW - 5 * HOUR, "REQUEST", "Coord-a", "a", ride=True)
+        ride_d = put(NOW - 5 * HOUR, "RULING", "all", "d", state="held", ride=True)
         put(NOW - 4 * HOUR, "RULING", "all", "c", state="delivered")
         for target, state in (("a", "held"), ("b", "queued"), ("c", "queued")):
             put(NOW - 3 * HOUR, "RULING", "all", target, state=state)
@@ -107,19 +118,40 @@ class BroadcastCollectTests(unittest.TestCase):
         put(NOW - 90 * MIN, "RULING", "Orc-Tessa", "orc")
         put(NOW - 30 * MIN, "REQUEST", "Orc-Tessa", "orc")
         put(NOW - 20 * MIN, "REQUEST", "Orc-Tessa", "orc")
+        ride_delivered = put(NOW - 10 * MIN, "NOTE", "all", "d", state="delivered", ride=True)
+        self.ride_ids = (ride_orc, ride_a, ride_d, ride_delivered)
         store.db.close()
 
     def test_message_summary_counts_the_waiting_broadcasts_and_each_targets_oldest_mail(self):
         m = fresh_messages(self.db, NOW)
-        self.assertEqual((m["queued"], m["held"]), (6, 1))
         orc = m["by_target"]["orc"]
-        self.assertEqual(orc["waiting"], 3)
-        self.assertEqual(epoch(orc["oldest_waiting_ts"]), NOW - 90 * MIN)
-        self.assertEqual(m.get("broadcasts_waiting"), 5)
-        self.assertEqual(orc.get("broadcasts"), 1)
-        self.assertEqual(m["by_target"]["b"].get("broadcasts"), 2)
-        self.assertEqual(epoch(orc.get("oldest_mail_ts") or iso(0)), NOW - 30 * MIN)
-        self.assertIsNone(m["by_target"]["a"].get("oldest_mail_ts"))
+        a = m["by_target"]["a"]
+        d = m["by_target"].get("d", {})
+        rows = [
+            ("queued and held", (m["queued"], m["held"]), (6, 1)),
+            ("orc waiting", orc["waiting"], 3),
+            ("orc oldest waiting", orc["oldest_waiting_ts"], iso(NOW - 90 * MIN)),
+            ("waiting broadcasts", m.get("broadcasts_waiting"), 5),
+            ("orc broadcasts", orc.get("broadcasts"), 1),
+            ("b broadcasts", m["by_target"]["b"].get("broadcasts"), 2),
+            ("orc oldest mail", orc.get("oldest_mail_ts"), iso(NOW - 30 * MIN)),
+            ("one real and one ride-along", (a["waiting"], a["held"], a["broadcasts"],
+                                             a["oldest_waiting_ts"], a["oldest_mail_ts"]),
+             (1, 1, 1, iso(NOW - 3 * HOUR), None)),
+            ("only a ride-along waiting", (d.get("waiting", 0), d.get("held", 0), d.get("broadcasts", 0),
+                                           d.get("oldest_waiting_ts"), d.get("oldest_mail_ts")),
+             (0, 0, 0, None, None)),
+            ("window hourly and last hour", (sum(m["hourly"]), m["last_hour"]), (12, 3)),
+            ("window senders", m["top_senders"], [["Orc-Tessa", 12]]),
+            ("window recipients", m["top_recipients"], [["all", 6], ["Orc-Tessa", 4], ["ALL", 1], ["Coord-a", 1]]),
+            ("window broadcasts and deliveries", (m["broadcasts_today"], m["delivered_today"]), (7, 2)),
+            ("ride-alongs in recent", all(mid in [r["id"] for r in m["recent"]] for mid in self.ride_ids), True),
+            ("delivered ride-along in last", m["last"][0]["id"], self.ride_ids[3]),
+            ("ride-along delivery for d", d.get("delivered_today"), 1),
+        ]
+        for name, got, want in rows:
+            with self.subTest(name):
+                self.assertEqual(got, want)
 
     def test_the_team_row_and_the_session_mail_cells_count_the_broadcasts_apart(self):
         """mail_waiting stays the total; a session's mail cell gives its broadcasts and its oldest mail's age."""
@@ -133,8 +165,11 @@ class BroadcastCollectTests(unittest.TestCase):
             ("orc: waiting, held, oldest waiting", (orc["waiting"], orc["held"], orc["oldest_waiting_s"]),
              (3, 0, 90 * MIN)),
             ("orc: broadcasts and oldest mail", (orc.get("broadcasts"), orc.get("oldest_mail_s")), (1, 30 * MIN)),
-            ("lane: waiting, held", (lane["waiting"], lane["held"]), (1, 1)),
+            ("one real and one ride-along: waiting, held", (lane["waiting"], lane["held"]), (1, 1)),
             ("lane: broadcasts and no mail", (lane.get("broadcasts"), lane.get("oldest_mail_s")), (1, None)),
+            ("only a ride-along waiting", (sessions["d"]["waiting"], sessions["d"]["held"],
+                                           sessions["d"]["broadcasts"], sessions["d"]["oldest_waiting_s"],
+                                           sessions["d"]["oldest_mail_s"]), (0, 0, 0, None, None)),
         ]
         for name, got, want in rows:
             with self.subTest(name):

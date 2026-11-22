@@ -1,16 +1,14 @@
-"""The setup the land tests in this folder share: load_entry, the one way they load bin/codeteam-land (or another
-file) as a fresh module; environment and isolated_env, a child's environment with HOME and the build queue in a test
+"""The setup the land tests in this folder share: load_entry and team, bound from tests/unit/land-v55-setup.py, which
+holds their one copy; environment and isolated_env, a child's environment with HOME and the build queue in a test
 folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git and git_out, a git command in a
-repository; land_module, bin/codeteam-land loaded for one pytest test; team, the Mock team of the landing-set tests;
-and promote_repo, the promotion-intent repo and team.
+repository; land_module, bin/codeteam-land loaded for one pytest test; promote_repo, the promotion-intent repo and
+team; run_ok, a command that must exit 0; and cut_request, a seeded repo, its manifest and a request cut by wo-cut.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
-only defines names. It holds no state, since sys.modules keeps one copy for every file of a run.
-
-tests/unit/land-v55-setup.py holds the same load_entry and team. Keep both load_entry copies the same: tests/unit's
+only defines names. It holds no state, since sys.modules keeps one copy for every file of a run. tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
-import this module under that name.
+import this module under that name for load_entry.
 """
 import importlib.machinery
 import importlib.util
@@ -18,37 +16,18 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
-from contextlib import ExitStack
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
-LAND = Path(__file__).resolve().parents[3] / "bin" / "codeteam-land"
-# What subprocess.run returns by default while a module executes, so loading it runs no real command.
-QUIET = MappingProxyType({"stdout": "", "returncode": 0})
+# By path under its own name: that file is also land-v55-setup, so importing the name would return this module.
+_unit_loader = importlib.machinery.SourceFileLoader(
+    "land_v55_unit_setup", str(Path(__file__).resolve().parents[3] / "tests" / "unit" / "land-v55-setup.py"))
+_unit = importlib.util.module_from_spec(importlib.util.spec_from_loader(_unit_loader.name, _unit_loader))
+_unit_loader.exec_module(_unit)
+LAND, load_entry, team = _unit.LAND, _unit.load_entry, _unit.team
 COMMITTER = MappingProxyType({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
-
-
-def load_entry(name, path=LAND, *, run=QUIET, env=None, clear=False, register=False):
-    """A new module named name, executed from path (default bin/codeteam-land); each call executes it again, so a test
-    may set names on it. While it executes, subprocess.run returns SimpleNamespace(**run), raises run when it is an
-    exception, or is the real one when run is None; env patches os.environ (emptied first when clear); register puts
-    the module in sys.modules under name before it executes."""
-    loader = importlib.machinery.SourceFileLoader(name, str(path))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
-    if register:
-        sys.modules[name] = module
-    with ExitStack() as stack:
-        if env is not None:
-            stack.enter_context(patch.dict(os.environ, env, clear=clear))
-        if isinstance(run, BaseException):
-            stack.enter_context(patch.object(subprocess, "run", side_effect=run))
-        elif run is not None:
-            stack.enter_context(patch.object(subprocess, "run", return_value=SimpleNamespace(**run)))
-        loader.exec_module(module)
-    return module
 
 
 def environment(home: Path, **extra: str) -> dict[str, str]:
@@ -94,25 +73,6 @@ def land_module(monkeypatch, tmp_path, name):
     return module
 
 
-def team(cfg=None, env=None):
-    """A Mock team: zones A and B, cfg answering c(), env as manifest env, new queue, reviews and wo folders."""
-    obj = Mock()
-    obj.cfg = cfg or {}
-    obj.m = {"env": env or {}}
-    obj.c.side_effect = lambda key, default: obj.cfg.get(key, default)
-    obj.zones = {"A": ["a", "shared"], "B": ["b", "shared"]}
-    obj.root = Path("/team")
-    obj.repo = Path("/repo")
-    obj.integration = "integration"
-    obj.landing = "landing"
-    obj.lab = False
-    obj.manifest = Path("/team.toml")
-    obj.dir = Path(tempfile.mkdtemp(prefix="land-set-unit-"))
-    for name in ("queue", "reviews", "wo"):
-        (obj.dir / name).mkdir()
-    return obj
-
-
 def git_out(repo, *args):
     """git args in repo as author t <t@t>, raising on a failure; its output, stripped."""
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
@@ -148,3 +108,40 @@ def promote_repo(cl, root, divergent, fresh=False):
     if not fresh:
         path.write_text(json.dumps({"C": C, "old_integration": old, "time": "t"}))
     return team, path, C, old, H
+
+
+def run_ok(args, cwd: Path, env: dict) -> str:
+    """args run in cwd with env, asserted to exit 0 (the message carries their output); stdout, stripped."""
+    result = subprocess.run([str(arg) for arg in args], cwd=cwd, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, f"{args}: {result.stdout}\n{result.stderr}"
+    return result.stdout.strip()
+
+
+def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone: str, request: str):
+    """Under root: a repo of seeds (relative path: text) committed on main by author (name, email), with branch
+    integration; team.toml, repo and worktree_root then manifest_tail; request cut in zone by wo-cut. Each command
+    runs with env: no GIT_, JJ_, CODETEAM_ or HERDR_ names, HOME under root, no global or system git config, no git
+    prompt, no ssh agent, a tmutil on PATH that does nothing. Returns SimpleNamespace(env, manifest, folder, repo):
+    folder is the request folder wo-cut printed; env is a dict the test may extend."""
+    repo, home, stubs = root / "repo", root / "home", root / "bin"
+    for path in (repo, home, stubs):
+        path.mkdir()
+    (stubs / "tmutil").write_text("#!/bin/sh\nexit 0\n")
+    (stubs / "tmutil").chmod(0o755)
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_"))}
+    env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", LC_ALL="C", SSH_AUTH_SOCK=str(root / "unused-ssh"),
+               PATH=f"{stubs}:{env.get('PATH', os.defpath)}")
+    for name, text in seeds.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
+    for args in (("init", "-q", "-b", "main"), ("config", "user.name", author[0]), ("config", "user.email", author[1]),
+                 ("config", "commit.gpgSign", "false"), ("add", "."), ("commit", "-qm", "seed"),
+                 ("branch", "integration")):
+        run_ok(["git", *args], repo, env)
+    manifest = root / "team.toml"
+    manifest.write_text(f"repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / 'team'))}\n"
+                        + manifest_tail)
+    folder = Path(run_ok([LAND, manifest, "wo-cut", zone, request], repo, env))
+    return SimpleNamespace(env=env, manifest=manifest, folder=folder, repo=repo)
