@@ -46,8 +46,7 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
         origins[change_id] = _origin(team, name, members)
         landed = _land_member(team, change_id, zone, name, cfg, conflicted)
         if isinstance(landed, str):
-            if landed == "skipped":
-                held = change_id
+            held = change_id if landed == "skipped" else None  # None here already: a held loop continues above
             members, rec = _set_out(team, folder, name, (landed, change_id), gone, members, rec, base, origins, cfg)
             continue
         folder, member = landed
