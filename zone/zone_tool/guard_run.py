@@ -1,14 +1,14 @@
 """The test guards on a job submit: None to go ahead, or the refusal text."""
 import os
 
-from lane_whole_unlocked import lane_whole_unlocked
 from zone_tool._guards_load import _guards_load
 from zone_tool._guards_save import _guards_save
-from zone_tool._key_groups import _key_groups
+from zone_tool._key_env import _key_env
 from zone_tool._key_parts import _key_parts
 from zone_tool._zone_dir import _zone_dir
 from zone_tool.read_record import read_record
 from zone_tool.run_check import run_check
+from zone_tool.whole_rerun_clears import whole_rerun_clears
 
 # ---------------------------------------------------------------- test guards (Bob, 2026-11-06)
 # A day of the queue (zone-audit, 2026-11-06): lanes kept to their zones, but reran their whole zone after every small
@@ -22,9 +22,10 @@ from zone_tool.run_check import run_check
 #      ZONE_CHECK_CMD, means no gate. One result is kept per scope (DIR, plus CODETEAM_OWNS at the root and a group
 #      other than unit) for the current tree hash and check command; only a clean result is reused. A key with no
 #      DIR checks the lane's zone (D354).
-#   2. after a whole-zone FAIL, the next whole run of that DIR waits for a passing run of the failing tests (a filter,
-#      or a narrower DIR the failure named), a whole pass of a wider DIR, or every test file the failure named
-#      deleted (lane_whole_unlocked).
+#   2. after a whole-zone FAIL whose last lines name an existing path under DIR, the next whole run of that DIR
+#      waits for a passing run of the failing tests (a filter, or one of those named paths), a whole pass of a wider
+#      DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked). A FAIL that names
+#      no existing path under DIR does not lock: nothing could be run to clear it.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 
@@ -45,7 +46,8 @@ def guard_run(root, key, tree_hash, joined):
             "  says in seconds. Run the check after every batch of edits and get it clean BEFORE you ask for tests;",
             "  that is your job, not the test queue's. Its errors:",
             *[f"  | {l}" for l in tail],
-            "  Fix these, run the check until it is clean, then submit the tests again.",
+            "  Fix these, then run the check until it is clean, and submit the tests again. The check:",
+            f"  {_key_env(key)}make zone-check" + (f" DIR={d}" if d is not None else ""),
         ]))
     if d is None:
         return None
@@ -54,15 +56,15 @@ def guard_run(root, key, tree_hash, joined):
     in_request = "/requests/" in str(root) or "/wo/" in str(root)        # v5 work order trees get the budget too
     if whole:
         rec = read_record(root, key)
-        if rec and rec.get("result") == "FAIL" and not lane_whole_unlocked(root, key, d, rec, _key_parts, _key_groups):
+        clears = whole_rerun_clears(root, key, d, rec) if rec and rec.get("result") == "FAIL" else []
+        if clears:
             return ("\n".join([
-                f"zone-test: REFUSED: the last whole run of {d} FAILED, and since then no run of the failing tests (a",
-                "  filter, or a narrower DIR the failure named) nor a whole run of a wider DIR has passed, and not every",
-                "  test file the failure named is deleted. Do not rerun the whole zone to find out whether your fix worked: fix every",
-                "  failure that record lists in one round, get the type-check (`make zone-check`) clean, then run ONLY",
-                "  the failing tests (zone-test-one with a filter, the product layer's form). When they pass, the whole",
-                "  zone runs once. The failing run's last lines:",
+                f"zone-test: REFUSED: the last whole run of {d} FAILED, and no run of the failing tests has passed since.",
+                "  Fix every failure it lists in one round, get `make zone-check` clean, then run only the failing tests;",
+                "  the whole zone runs once after they pass. The failing run's last lines:",
                 *[f"  | {l}" for l in (rec.get("tail") or [])[-20:]],
+                "  Any one of these passing clears it (or a filtered run of the failing tests):",
+                *[f"  {c}" for c in clears],
             ]))
         if in_request:
             budget = int(os.environ.get("ZONE_WHOLE_BUDGET", "4")) + int(g["grants"].get(key, 0))

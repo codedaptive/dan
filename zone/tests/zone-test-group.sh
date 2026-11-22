@@ -88,6 +88,7 @@ B="$tmp/guard"
 mkdir -p "$B/pkg"
 git -C "$B" init -q
 printf 'scratch\n' > "$B/pkg/README"
+printf 'test\n' > "$B/pkg/test_x.py"
 git -C "$B" add -A
 git -C "$B" -c user.email=t@t -c user.name=t commit -qm init
 if "$py" -I - "$here/bin/zone-tool" "$B" <<'PY'

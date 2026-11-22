@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
     pytest.param("dot-pass", True, id="relative-tail-dot-pass"),
     pytest.param("deleted", True, id="deleted-failure"),
     pytest.param("existing", False, id="existing-failure"),
-    pytest.param("unnamed", False, id="unnamed-failure"),
+    pytest.param("unnamed", True, id="unnamed-failure"),
 ])
 def test_submit_whole_after_failure(cli_repo, case, allowed):
     repo, env, tool, _ = cli_repo
@@ -32,7 +32,8 @@ def test_submit_whole_after_failure(cli_repo, case, allowed):
 
     def save(record_key, result, time, lines):
         path = repo / (".test-record-" + hashlib.sha256(record_key.encode()).hexdigest()[:12] + ".json")
-        path.write_text(json.dumps({"key": record_key, "result": result, "time": time, "tail": lines}))
+        path.write_text(json.dumps({"key": record_key, "result": result, "time": time, "tail": lines,
+                                    **({"failing_files": []} if case == "unnamed" else {})}))
 
     save(key, "FAIL", "2026-11-06T10:00:00+00:00", [tail])
     if case in ("absolute-tail", "absolute-pass", "dot-pass"):

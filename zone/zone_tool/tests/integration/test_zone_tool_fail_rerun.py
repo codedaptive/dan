@@ -9,17 +9,18 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="integration group only",
 )
-@pytest.mark.parametrize("key,result,has_failure,unlocked,answers", [
-    pytest.param("one pk/A/test_a.py", "FAIL", True, False, False, id="failing-file"),
-    pytest.param("one pk/A pytest-addopts=-k x", "FAIL", True, False, False, id="failing-filter"),
-    pytest.param("one pk/A/test_a.py", "PASS", True, False, True, id="passing-file"),
-    pytest.param("suite", "FAIL", True, False, True, id="failing-suite"),
-    pytest.param("one pk/A", "FAIL", True, False, True, id="locked-whole"),
-    pytest.param("one pk/A", "FAIL", True, True, False, id="unlocked-whole"),
-    pytest.param("one pk/A", "FAIL", False, False, False, id="deleted-failure"),
-    pytest.param("k", "NO TESTS", False, False, False, id="no-tests"),
+@pytest.mark.parametrize("key,result,has_failure,unlocked,tail,answers", [
+    pytest.param("one pk/A/test_a.py", "FAIL", True, False, "FAIL pk/A/test_a.py (exit 1)", False, id="failing-file"),
+    pytest.param("one pk/A pytest-addopts=-k x", "FAIL", True, False, "FAIL pk/A/test_a.py (exit 1)", False, id="failing-filter"),
+    pytest.param("one pk/A/test_a.py", "PASS", True, False, "FAIL pk/A/test_a.py (exit 1)", True, id="passing-file"),
+    pytest.param("suite", "FAIL", True, False, "FAIL pk/A/test_a.py (exit 1)", True, id="failing-suite"),
+    pytest.param("one pk/A", "FAIL", True, False, "FAIL pk/A/test_a.py (exit 1)", True, id="locked-whole"),
+    pytest.param("one pk/A", "FAIL", True, True, "FAIL pk/A/test_a.py (exit 1)", False, id="unlocked-whole"),
+    pytest.param("one pk/A", "FAIL", False, False, "FAIL pk/A/test_a.py (exit 1)", False, id="deleted-failure"),
+    pytest.param("one pk/A", "FAIL", True, False, "boom", False, id="unnamed-whole"),
+    pytest.param("k", "NO TESTS", False, False, "FAIL pk/A/test_a.py (exit 1)", False, id="no-tests"),
 ])
-def test_cached_record_answers_or_runs(cli_repo, key, result, has_failure, unlocked, answers):
+def test_cached_record_answers_or_runs(cli_repo, key, result, has_failure, unlocked, tail, answers):
     root, _, tool, _ = cli_repo
     if not has_failure:
         (root / "pk/A/test_a.py").unlink()
@@ -30,7 +31,7 @@ def test_cached_record_answers_or_runs(cli_repo, key, result, has_failure, unloc
     record = next(root.glob(".test-record-*.json"))
     data = json.loads(record.read_text())
     data.update(result=result, exit=1 if result == "FAIL" else 0,
-                time="2026-11-06T10:00:00+00:00", tail=["FAIL pk/A/test_a.py (exit 1)"])
+                time="2026-11-06T10:00:00+00:00", tail=[tail], failing_files=[] if tail == "boom" else ["pk/A/test_a.py"])
     record.write_text(json.dumps(data))
     if unlocked:
         narrow = "one pk/A/test_a.py"

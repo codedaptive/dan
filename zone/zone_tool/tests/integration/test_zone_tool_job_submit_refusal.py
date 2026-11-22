@@ -1,6 +1,7 @@
+import hashlib
+import json
 import os
 import shlex
-from unittest.mock import Mock
 
 import pytest
 
@@ -10,40 +11,43 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.fixture
-def env(monkeypatch):
-    for name in ("CODETEAM_ZONE", "CODETEAM_TEST_GROUP", "GROUP", "ZONE_CHECK", "CODETEAM_OWNS",
-                 "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING", "ZONE_CHECK_CMD"):
-        monkeypatch.delenv(name, raising=False)
-    return monkeypatch
+@pytest.mark.parametrize("case,key,clearing", [
+    pytest.param("check", "one dirty", "make zone-check DIR=dirty", id="type-check"),
+    pytest.param("failed", "one pk/A", "make zone-test-one DIR=pk/A/test_a.py", id="failed-whole"),
+    pytest.param("failed", "one pk/A group=integration test-group=integration",
+                 "GROUP=integration CODETEAM_TEST_GROUP=integration make zone-test-one DIR=pk/A/test_a.py",
+                 id="failed-whole-groups"),
+    pytest.param("budget", "one pk/A", None, id="whole-budget"),
+])
+def test_job_submit_refuses_linter_finding(cli_repo, tmp_path, case, key, clearing):
+    repo, env, tool, _ = cli_repo
+    env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
+    if case == "check":
+        linter = tmp_path / "linter"
+        linter.write_text("#!/bin/sh\necho 'warning: this looks wrong'\n"
+                          "echo '  --> dirty/x.rs:1:1'\nexit 1\n")
+        linter.chmod(0o755)
+        env["ZONE_CHECK_CMD"] = shlex.quote(str(linter))
+    else:
+        env["ZONE_CHECK"] = "0"
+        if case == "failed":
+            record = repo / (".test-record-" + hashlib.sha256(key.encode()).hexdigest()[:12] + ".json")
+            record.write_text(json.dumps({"key": key, "result": "FAIL", "time": "2026-11-06T10:00:00+00:00",
+                                          "tail": ["FAIL pk/A/test_a.py (exit 1)"]}))
+        else:
+            (tmp_path / "wo").mkdir()
+            request = tmp_path / "wo" / "repo"
+            repo.rename(request)
+            repo.symlink_to(request, target_is_directory=True)
+            (request / ".git/codeteam-test-guards.json").write_text(json.dumps(
+                {"checks": {}, "whole": {key: 4}, "grants": {}, "log": []}))
+            clearing = f"zone-tool grant {request} '{key}' --reason"
 
-
-def test_job_submit_refuses_linter_finding(zt, env, patch_zt, tmp_path, capsys):
-    linter = tmp_path / "linter"
-    linter.write_text("#!/bin/sh\necho 'warning: this looks wrong'\n"
-                      "echo '  --> dirty/x.rs:1:1'\nexit 1\n")
-    linter.chmod(0o755)
-    env.setenv("ZONE_CHECK_CMD", shlex.quote(str(linter)))
-    patch_zt("top", lambda: tmp_path)
-    patch_zt("record_hit", lambda *args: (None, None, "tree-hash", None, None))
-    patch_zt("git_dir", lambda root: tmp_path)
-    patch_zt("queue_dir", lambda: tmp_path / "q")
-    enqueue = Mock(return_value=("t1", False))
-    ensure_runner = Mock()
-    run_here = Mock()
-    patch_zt("enqueue", enqueue)
-    patch_zt("ensure_runner", ensure_runner)
-    patch_zt("run_here", run_here)
-
-    rc = zt.cmd_job_submit(["--class", "dev", "--key", "one dirty", "--scope", "dirty",
-                            "--cached", "--single", "--", "sh", "-c", "true"])
-
-    assert rc == 5
-    output = capsys.readouterr().out
-    assert "REFUSED" in output
-    assert "warning: this looks wrong" in output
-    assert "--> dirty/x.rs:1:1" in output
-    enqueue.assert_not_called()
-    ensure_runner.assert_not_called()
-    run_here.assert_not_called()
-    assert not (tmp_path / "q").exists()
+    result = tool("job", "submit", "--class", "dev", "--key", key, "--", "sh", "-c", "true")
+    assert result.returncode == 5, result.stdout + result.stderr
+    assert "REFUSED" in result.stdout
+    assert clearing in result.stdout
+    if case == "check":
+        assert "warning: this looks wrong" in result.stdout
+        assert "--> dirty/x.rs:1:1" in result.stdout
+    assert not (tmp_path / "queue").exists()

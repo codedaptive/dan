@@ -27,7 +27,7 @@ def t(label, cond):
     global fail
     print(("  PASS " if cond else "  FAIL ") + label); fail |= not cond
 def rec(key, result, time):
-    record_path(root, key).write_text(json.dumps({"key": key, "result": result, "time": time, "tail": ["boom"]}))
+    record_path(root, key).write_text(json.dumps({"key": key, "result": result, "time": time, "tail": ["FAIL pk/A/a.rs (exit 1)"]}))
 t("clean check, first whole run: allowed", guard_run(root, "one pk/A", h(), False) is None)
 (root / "BROKEN").write_text("x")
 r = guard_run(root, "one pk/A", h(), False)
