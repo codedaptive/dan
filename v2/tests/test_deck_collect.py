@@ -7,16 +7,69 @@ import json
 import os
 from unittest.mock import patch
 
+import pytest
+
 from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,
                           ReadOnlyHerdr, assert_same, job, put_file, put_job, queue_class, silent_lane_fixture,
-                          tickets, write_runner)
+                          tickets, write_manifest, write_runner)
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
 PS_RUNNER = "  111 00:10 codeteam-buildq\n"
 
 
+@pytest.mark.parametrize("source", ["list", "environment", "discovery", "list-conf", "environment-conf"])
+def test_collect_multiple_queues(tmp_path, monkeypatch, source):
+    from codeteam2.deck.collect import collect
+
+    for key in ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF"):
+        monkeypatch.delenv(key, raising=False)
+    alpha, beta = (tmp_path / name / "run" / "queue" for name in ("alpha", "beta"))
+    missing, empty = tmp_path / "missing" / "run" / "queue", tmp_path / "empty" / "run" / "queue"
+    empty.mkdir(parents=True)
+    put_job(alpha, "alpha-ticket", job("alpha-ticket", submitted=NOW - 60))
+    put_job(beta, "beta-ticket", job("beta-ticket", submitted=NOW - 30))
+    (alpha.parent / "queue.toml").write_text("[classes.full]\nceiling = 2\n")
+    (beta.parent / "queue.toml").write_text("[classes.full]\nceiling = 3\n")
+    write_runner(alpha.parent / "queue-runner.json", budget=4)
+    write_runner(beta.parent / "queue-runner.json", budget=7)
+    override = tmp_path / "override.toml"
+    override.write_text("[classes.full]\nceiling = 9\n")
+    teams = tmp_path / "teams"
+    teams.mkdir()
+    write_manifest(teams / "beta.toml", "beta", tmp_path / "team-beta", tmp_path / "beta")
+    kwargs = {}
+    if source.startswith("list"):
+        kwargs["queue_dir"] = [alpha, missing, empty, beta]
+    elif source.startswith("environment"):
+        monkeypatch.setenv("CODETEAM_QUEUE_DIR", os.pathsep.join(map(str, (alpha, missing, empty, beta))))
+    if source == "discovery":
+        monkeypatch.setattr("codeteam2.deck.collect.CT_HOME", tmp_path / "home")
+        put_job(tmp_path / "home" / "run" / "queue", "home-ticket", job("home-ticket", submitted=NOW - 45))
+    if source == "list-conf":
+        kwargs["queue_conf"] = override
+    elif source == "environment-conf":
+        monkeypatch.setenv("CODETEAM_QUEUE_CONF", str(override))
+    snap = collect(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
+                   metrics_dir=tmp_path / "metrics", projects_dir=tmp_path / "projects",
+                   state_dir=tmp_path / "state", **kwargs)
+    assert "queue" not in snap["builds"]
+    queues = snap["builds"]["queues"]
+    if source != "discovery":
+        assert [q["label"] for q in queues] == ["alpha", "beta"]
+        assert [tickets(queue_class(q, "full")["queued"]) for q in queues] == [
+            ["alpha-ticket"], ["beta-ticket"]]
+        assert all(set(q) == {"label", "unknown", "runner", "classes"} for q in queues)
+        assert [q["runner"]["budget"] for q in queues] == [4, 7]
+        assert [queue_class(q, "full")["ceiling"] for q in queues] == (
+            [9, 3] if source.endswith("-conf") else [2, 3])
+    else:
+        assert [q["label"] for q in queues] == ["home", "beta"]
+        assert [tickets(queue_class(q, "full")["queued"]) for q in queues] == [
+            ["home-ticket"], ["beta-ticket"]]
+
+
 class QueueCollectTests(QueueReadCase):
-    """collect() over a fixture run/ folder: the snapshot's builds["queue"], the job fields that never reach the
+    """collect() over a fixture run/ folder: the snapshot's builds["queues"], the job fields that never reach the
     snapshot, CODETEAM_QUEUE_DIR and CODETEAM_QUEUE_CONF, and the deck writing nothing under run/."""
 
     def setUp(self):
@@ -50,9 +103,9 @@ class QueueCollectTests(QueueReadCase):
                                       command="make zone-test-one DIR=cmd-marker-9021"))
         snap = self.snapshot()
         self.assertNotIn("slots", snap["builds"])
-        queue = snap["builds"]["queue"]
-        self.assertEqual(set(queue), {"state", "unknown", "runner", "classes"})
-        self.assertEqual((queue["state"], queue["unknown"]), ("ok", 0))
+        queue = snap["builds"]["queues"][0]
+        self.assertEqual(set(queue), {"label", "unknown", "runner", "classes"})
+        self.assertEqual(queue["unknown"], 0)
         self.assertEqual(set(queue["runner"]), RUNNER_KEYS)
         self.assertEqual([c["class"] for c in queue["classes"]], ["full", "post", "pre", "dev"])
         for c in queue["classes"]:
@@ -69,7 +122,7 @@ class QueueCollectTests(QueueReadCase):
 
     def test_collect_finds_the_queue_and_its_config(self):
         """Each row: the environment (paths relative to the row's folder, which is also CT_HOME), whether
-        collect is given queue_dir (run/queue) and queue_conf, the files written, and what builds["queue"] gives:
+        collect is given queue_dir (run/queue) and queue_conf, the files written, and what the first queue gives:
         the full class's running tickets or its ceiling."""
         rows = [
             ("CODETEAM_QUEUE_DIR when no queue_dir is given", {"CODETEAM_QUEUE_DIR": "run/queue"}, False, None,
@@ -95,6 +148,8 @@ class QueueCollectTests(QueueReadCase):
             root = self.root / f"row-{i}"
             (root / "run" / "queue").mkdir(parents=True)
             (root / "run" / "queue.toml").write_text(QUEUE_TOML)
+            if field == "ceiling":
+                put_job(root / "run" / "queue", "config-job", job("config-job"))
             for rel, content in files.items():
                 put_file(root / rel, json.dumps(content) if isinstance(content, dict) else content)
             kwargs = {"queue_dir": root / "run" / "queue"} if given_dir else {}
@@ -105,7 +160,7 @@ class QueueCollectTests(QueueReadCase):
                 snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
                                       metrics_dir=self.metrics, projects_dir=self.projects,
                                       state_dir=self.root / "empty-state", **kwargs)
-                full = queue_class(snap["builds"]["queue"], "full")
+                full = queue_class(snap["builds"]["queues"][0], "full")
                 self.assertEqual(tickets(full["running"]) if field == "running" else full["ceiling"], want)
 
     def test_collect_runs_no_sysctl(self):
@@ -132,7 +187,7 @@ class QueueCollectTests(QueueReadCase):
         cache = self.c.Cache()
         first = self.snapshot(cache=cache)
         self.snapshot(now=NOW + 5, cache=cache)
-        self.assertEqual(tickets(queue_class(first["builds"]["queue"], "full")["running"]), ["r1"])
+        self.assertEqual(tickets(queue_class(first["builds"]["queues"][0], "full")["running"]), ["r1"])
         self.assertEqual(self.record_run(), before)
 
     def test_the_queue_view_and_the_runner_state_are_recomputed_every_5_seconds(self):
@@ -140,14 +195,14 @@ class QueueCollectTests(QueueReadCase):
         write_runner(runner, used=1.0, budget=6)
         put_job(self.queue, "q1", job("q1", submitted=NOW - 60))
         cache = self.c.Cache()
-        first = self.snapshot(now=NOW, cache=cache)["builds"]["queue"]
+        first = self.snapshot(now=NOW, cache=cache)["builds"]["queues"][0]
         self.assertEqual(tickets(queue_class(first, "full")["queued"]), ["q1"])
         put_job(self.queue, "q2", job("q2", submitted=NOW - 30))
         write_runner(runner, used=4.0, budget=8, beat=NOW + 2)
-        held = self.snapshot(now=NOW + 2, cache=cache)["builds"]["queue"]
+        held = self.snapshot(now=NOW + 2, cache=cache)["builds"]["queues"][0]
         self.assertEqual(tickets(queue_class(held, "full")["queued"]), ["q1"])
         self.assertEqual((held["runner"]["used"], held["runner"]["budget"]), (1.0, 6))
-        due = self.snapshot(now=NOW + 5, cache=cache)["builds"]["queue"]
+        due = self.snapshot(now=NOW + 5, cache=cache)["builds"]["queues"][0]
         self.assertEqual(tickets(queue_class(due, "full")["queued"]), ["q1", "q2"])
         self.assertEqual((due["runner"]["used"], due["runner"]["budget"]), (4.0, 8))
 

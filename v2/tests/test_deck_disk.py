@@ -174,7 +174,7 @@ class RenderDiskEveryTeamTests(RenderCase):
 
     def test_disk_fitting_its_room_leaves_the_focus_agents_builds_and_log_as_they_are_without_worktrees(self):
         snap = disk_fleet_snapshot()
-        snap["builds"]["queue"] = render_queue()
+        snap["builds"]["queues"] = [{"label": "codeteam", **render_queue()}]
         snap["teams"][0]["sessions"][0]["agents"] = [render_agent("a1"), render_agent("a2", started=NOW - 300)]
         # The other input: the same fleet with no worktrees. The contract is the relation (fitting DISK leaves the
         # panels above the log's bottom and the team column as they are); the literal facts below anchor it.

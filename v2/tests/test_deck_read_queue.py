@@ -13,6 +13,8 @@ def read_queue_rows():
     def full(got):
         return queue_class(got, "full")
 
+    old_job = job("old", cls="post", state="done", submitted=NOW - 26 * HOUR,
+                  started=NOW - 25 * HOUR, finished=NOW - 25 * HOUR + 60)
     return [
         dict(name="queued jobs follow the position the file gives, which is passed through",
              files={"t-late": job("t-late", submitted=NOW - 10, position=1),
@@ -52,7 +54,7 @@ def read_queue_rows():
              files={"d1": job("d1", cls="dev", submitted=NOW - 10), "p1": job("p1", cls="pre", submitted=NOW - 10)},
              get=lambda got: ([c["class"] for c in got["classes"]], tickets(queue_class(got, "dev")["queued"])),
              want=(["full", "post", "pre", "dev"], ["d1"])),
-        dict(name="guaranteed and ceiling come from queue.toml and a dev ceiling of zero is kept", files={},
+        dict(name="guaranteed and ceiling come from queue.toml and a dev ceiling of zero is kept", files={"old": old_job},
              get=lambda got: [(c.get("guaranteed"), c.get("ceiling")) for c in got["classes"]],
              want=[(1, 1), (1, 2), (1, 2), (1, 0)]),
         dict(name="unreadable, empty and half-written files are unknown; temporary, lock and log names are skipped",
@@ -66,7 +68,7 @@ def read_queue_rows():
                     "list.json": "[1, 2]", "stuck.json": json.dumps(job("t3", state="stuck")), "x.json": DIR},
              get=lambda got: (got["unknown"], tickets(full(got)["queued"])), want=(6, ["t1"])),
         dict(name="a job file nested too deep to parse is unknown and never raises",
-             files={"x.json": "[" * 200000}, get=lambda got: got["unknown"], want=1),
+             files={"x.json": "[" * 200000, "old": old_job}, get=lambda got: got["unknown"], want=1),
         dict(name="waits count only jobs started in the last 24 hours",
              files={"d1": job("d1", state="done", submitted=NOW - 1000, started=NOW - 700, finished=NOW - 650),
                     "d2": job("d2", state="done", submitted=NOW - 2000, started=NOW - 1100, finished=NOW - 1000),
@@ -78,7 +80,7 @@ def read_queue_rows():
              files={"p1": job("p1", cls="post", state="done", submitted=NOW - 160, started=NOW - 100)},
              get=lambda got: (queue_class(got, "post")["waits"], full(got)["waits"]["n"]),
              want=({"n": 1, "median_s": 60, "max_s": 60, "window_h": 24}, 0)),
-        dict(name="a class with no waits has no median or max", files={},
+        dict(name="a class with no waits has no median or max", files={"old": old_job},
              get=lambda got: queue_class(got, "dev")["waits"],
              want={"n": 0, "median_s": None, "max_s": None, "window_h": 24}),
         dict(name="a running job counts its wait once it has started",
@@ -109,14 +111,19 @@ def read_queue_rows():
              want=({"warm": 2, "load": 1, "swap": 1}, {"warm": 0, "load": 0, "swap": 0})),
         dict(name="the runner state comes from the runner file, and no budget in use or guard of its own",
              files={}, runner={"budget": 8, "used": 4.0},
-             get=lambda got: (set(got), (got["runner"]["state"], got["runner"]["budget"], got["runner"]["used"])),
-             want=({"state", "unknown", "runner", "classes"}, ("live", 8, 4.0))),
-        dict(name="with no runner file the runner is none and queue.toml gives no budget for it", files={},
+             get=lambda got: (set(got), (got["runner"]["state"], got["runner"]["budget"], got["runner"]["used"]))
+             if got is not None else None,
+             want=({"unknown", "runner", "classes"}, ("live", 8, 4.0))),
+        dict(name="with no runner file the runner is none and queue.toml gives no budget for it", files={"old": old_job},
              get=lambda got: got["runner"], want={**{k: None for k in RUNNER_KEYS}, "state": "none"}),
-        dict(name="an existing queue folder is state ok", files={}, get=lambda got: got["state"], want="ok"),
-        dict(name="a missing queue folder is state ? with four empty classes", files={}, missing=True, alive=set(),
-             get=lambda got: (got["state"], [(c["class"], c["running"], c["queued"]) for c in got["classes"]]),
-             want=("?", [("full", [], []), ("post", [], []), ("pre", [], []), ("dev", [], [])])),
+        dict(name="an empty queue with a live runner is present", files={}, runner={},
+             get=lambda got: (got["runner"]["state"], [(c["class"], c["running"], c["queued"])
+                                                       for c in got["classes"]]) if got is not None else None,
+             want=("live", [("full", [], []), ("post", [], []), ("pre", [], []), ("dev", [], [])])),
+        dict(name="an empty queue with a stale runner is absent", files={}, runner={"beat": NOW - 120},
+             get=lambda got: got, want=None),
+        dict(name="an existing empty queue is absent", files={}, get=lambda got: got, want=None),
+        dict(name="a missing queue is absent", files={}, missing=True, get=lambda got: got, want=None),
     ]
 
 

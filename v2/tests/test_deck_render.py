@@ -37,15 +37,12 @@ def no_agents(snap):
 
 
 def set_queue(**fields):
-    return lambda snap: snap["builds"]["queue"].update(fields)
+    return lambda snap: snap["builds"]["queues"][0].update(fields)
 
 
 def set_builds(queue, warms=()):
-    return lambda snap: snap.update(builds={"queue": queue(), "warms": list(warms), "largest": [], "procs": {}})
-
-
-def unknown_empty_queue():
-    return {**render_empty_queue(), "state": "?"}
+    return lambda snap: snap.update(builds={"queues": [{"label": "codeteam", **queue()}],
+                                            "warms": list(warms), "largest": [], "procs": {}})
 
 
 def header_cases():
@@ -235,15 +232,14 @@ def disk_and_alert_cases():
 
 
 def builds_screen_cases():
-    title_rows = [case(f"BUILDS title, {unknown} unreadable, queue {state}", BUILDS, 0, width=80,
-                       tweak=set_queue(unknown=unknown, state=state), order=(BUILDS, "6 jobs"),
-                       colours=(("╭", "green"),), has=("queue ?",) if state == "?" else (),
-                       absent=("unreadable",) if state == "?" else ("unreadable", "queue ?"))
-                  for unknown in (1, 0, 7) for state in ("ok", "?")]
+    title_rows = [case(f"BUILDS title, {unknown} unreadable", BUILDS, 0, width=80,
+                       tweak=set_queue(unknown=unknown), order=(BUILDS, "6 jobs"),
+                       colours=(("╭", "green"),), absent=("unreadable", "queue ?"))
+                  for unknown in (1, 0, 7)]
     return title_rows + [
-        case("queue ? beside a warm", BUILDS, 0, width=80, tweak=set_builds(unknown_empty_queue, [WARM]),
-             has=("queue ?",), colours=(("queue ?", "amber"),)),
-        case("queue ? alone, no box", None, None, width=80, tweak=set_builds(unknown_empty_queue),
+        case("warm alone shows a box without queue caption", BUILDS, 0, width=80,
+             tweak=set_builds(render_empty_queue, [WARM]), absent=("queue ?",)),
+        case("empty queue alone, no box", None, None, width=80, tweak=set_builds(render_empty_queue),
              absent=("BUILDS",)),
         *(case(f"no {word} in BUILDS at {width}", BUILDS, width=width, lower=True, absent=(word,))
           for width in (80, 120) for word in ("load", "broken", "unreadable")),

@@ -6,9 +6,11 @@ import copy
 import math
 import re
 
+import pytest
+
 from deck_support import (NOW, RenderCase, WARM, box_bodies, case, colour_at, colour_of, has, hhmm, queue_class,
                           render_class, render_empty_queue, render_job, render_queue, render_runner, render_snapshot,
-                          row_text)
+                          row_text, two_queue_builds)
 from codeteam2.deck.render._build_box import _build_box
 from codeteam2.deck.render._build_rows import _build_rows
 
@@ -35,7 +37,8 @@ D_Q1, D_Q2, D_Q3 = (re.compile(rf"d-q{n}\s*$") for n in (1, 2, 3))
 
 
 def panel(queue, warms=(), largest=()):
-    return {"queue": queue, "warms": list(warms), "largest": list(largest), "procs": {}}
+    return {"queues": [{"label": "codeteam", **queue}] if isinstance(queue, dict) and queue else [],
+            "warms": list(warms), "largest": list(largest), "procs": {}}
 
 
 def live(**fields):
@@ -63,6 +66,8 @@ def junk_jobs():
 
 def builds_runner_cases():
     stale = {**render_empty_queue(), "runner": render_runner(state="stale", beat_age_s=125)}
+    queued = {**render_empty_queue(), "classes": [render_class(
+        "full", 1, queued=[render_job("q", "full", "queued", position=1, waiting_s=30)])]}
     unknown = ((dict(used=None), "?/6"), (dict(budget=None), "3/?"), (dict(swap=None), "swap ?"))
     return [
         case("live runner budget and swap", line="budget", builds=panel(render_queue()),
@@ -73,13 +78,18 @@ def builds_runner_cases():
         case("every runner number unknown", line="budget",
              builds=panel(live(used=None, budget=None, swap=None, swap_max=None)), has=("?/?", "swap ?"),
              absent=("nan",)),
-        case("stale runner", line="no live runner", builds=panel(stale, [WARM]),
+        case("stale runner", line="no live runner", builds=panel({**queued, "runner": stale["runner"]}),
              has=("no live runner (last beat 2m ago)",), colours=(("no live runner", "amber"),)),
-        case("stale runner, no numbers", builds=panel(stale, [WARM]), absent=("budget",)),
+        case("stale runner, no numbers", builds=panel({**queued, "runner": stale["runner"]}),
+             has=("no live runner",), absent=("budget",)),
         *(case(f"{state} runner", line="no live runner", absent=("last beat",), colours=(("no live runner", "amber"),),
-               builds=panel({**render_empty_queue(), "runner": render_runner(state=state)}, [WARM]))
-          for state in ("none", "?")),
-        *(case(f"no teams row for a {state} runner", has=("no live runner",), absent=("teams", "moot"),
+               builds=panel({**queued, "runner": render_runner(state=state)})) for state in ("none", "?")),
+        *(case(f"no teams row for a {state} runner with a queued job", has=("no live runner",), absent=("teams", "moot"),
+               builds=panel({**queued, "runner": render_runner(state=state, teams={"moot": {"running": 8, "waiting": 3}})}))
+          for state in ("stale", "none", "?")),
+        case("stale runner with only a warm", builds=panel(stale, [WARM]),
+             has=("warm held",), absent=("budget", "no live runner")),
+        *(case(f"no teams row for a {state} runner", has=("warm held",), absent=("teams", "moot", "no live runner"),
                builds=panel(live(state=state, teams={"moot": {"running": 8, "waiting": 3}}), [WARM]))
           for state in ("stale", "none", "?")),
         *(row for runner in ("junk", None, [1, 2], 7) for row in (
@@ -152,6 +162,21 @@ def builds_shown_cases():
     ]
 
 
+@pytest.mark.parametrize("motion", [False, True], ids=["still", "motion"])
+def test_build_rows_multiple_queues(motion):
+    rows = _build_rows(two_queue_builds(), math.inf, motion)
+    texts = [row_text(row) for row in rows]
+    assert "■ 2 running   ■ 2 queued" in texts
+    alpha, beta = texts.index("codeteam"), texts.index("codeteam-jj")
+    for label_index in (alpha, beta):
+        assert has(colour_of(rows[label_index], texts[label_index]), "teal")
+        assert has(colour_of(rows[label_index], texts[label_index]), "bold")
+    assert alpha < next(i for i, text in enumerate(texts) if "alpha-run" in text) < beta
+    assert alpha < next(i for i, text in enumerate(texts) if "alpha-wait" in text) < beta
+    assert beta < next(i for i, text in enumerate(texts) if "beta-run" in text)
+    assert beta < next(i for i, text in enumerate(texts) if "beta-wait" in text)
+
+
 class BuildsPanelTests(RenderCase):
     """The BUILDS box. _build_rows with no width bound gives the body rows (no border), before render fits them to
     the box and drops what does not fit, so its rows are checked whole here; the title and its right side come from render()
@@ -183,7 +208,7 @@ class BuildsPanelTests(RenderCase):
         self.assertEqual(texts[runner + 1], "teams  moot 8 run 3 wait  alpha 1 run 2 wait  "
                                             "zeta 1 run 2 wait  tessera 1 run 0 wait")
         self.assertWord(colour_of(rows[runner + 1], "teams"), "dim", "teams")
-        box = _build_box({"queue": queue}, 140, False)
+        box = _build_box(panel(queue), 140, False)
         self.assertIn("teams  moot 8 run 3 wait  alpha 1 run 2 wait  zeta 1 run 2 wait  tessera 1 run 0 wait",
                       "\n".join(row_text(row) for row in box))
 
@@ -205,12 +230,12 @@ class BuildsPanelTests(RenderCase):
                 queue = {**self.queue, "runner": runner}
                 self.assertIn("budget", "\n".join(row_text(row) for row in _build_rows(panel(queue), math.inf)))
                 snap = copy.deepcopy(self.snap)
-                snap["builds"]["queue"] = queue
+                snap["builds"]["queues"] = [{"label": "codeteam", **queue}]
                 self.assertIn("BUILDS", "\n".join(row_text(r) for r in self.r.render(snap, 120)))
 
     def test_env_and_command_never_reach_the_screen_at_120_or_80_columns(self):
         snap = render_snapshot()
-        jobs = [job for c in snap["builds"]["queue"]["classes"] for job in c["running"] + c["queued"]]
+        jobs = [job for c in snap["builds"]["queues"][0]["classes"] for job in c["running"] + c["queued"]]
         for job in jobs:
             job.update(env={"ZONE_TOKEN": "env-marker-4417"}, command="make zone-test-one DIR=cmd-marker-9021")
         for width in (120, 80):
@@ -225,8 +250,7 @@ class RenderBudgetUsedTests(RenderCase):
 
     def budget_body(self, used):
         snap = copy.deepcopy(self.snap)
-        snap["builds"] = {"queue": {**render_empty_queue(), "runner": render_runner(used=used, budget=6)},
-                          "warms": [], "largest": [], "procs": {}}
+        snap["builds"] = panel({**render_empty_queue(), "runner": render_runner(used=used, budget=6)})
         return next(body for body in box_bodies(self.texts(snap), "BUILDS · queue") if "budget" in body)
 
     def test_the_used_budget_is_rounded_halves_up_and_a_missing_one_is_a_question_mark(self):
