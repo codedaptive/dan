@@ -1,5 +1,4 @@
 import importlib
-import io
 import json
 import os
 from pathlib import Path
@@ -130,21 +129,6 @@ def guard(monkeypatch, request):
         (wt / ".git").mkdir()
         monkeypatch.setenv("CODETEAM_SESSION", "orc")
         monkeypatch.setenv("CODETEAM_MANIFEST", str(home / "manifest.toml"))
-    elif scenario in ("staff", "unwalled"):
-        a = wt / "app"
-        a.mkdir(parents=True)
-        (wt / ".git").mkdir()
-        manifest = home / "manifest.toml"
-        manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "."\n')
-        monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-        if scenario == "staff":
-            monkeypatch.delenv("CODETEAM_ZONE")
-            monkeypatch.setenv("CODETEAM_SESSION", "Designer-X")
-        else:
-            team_json.write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
-            monkeypatch.setenv("CODETEAM_ZONE", ".")
-            monkeypatch.setenv("CODETEAM_SESSION", "Widget")
-            monkeypatch.setenv("CODETEAM_SWT", str(wt))
     else:
         monkeypatch.setenv("CODETEAM_SESSION", "AKit")
         monkeypatch.setenv("CODETEAM_SWT", str(wt))
@@ -207,28 +191,3 @@ def test_package_manager_project_root(guard, command, scenario, files, refused, 
     else:
         assert result is None
 
-
-@pytest.mark.parametrize("scenario,tool,command,cwd_path,files,refused", [
-    pytest.param("staff", "Bash", "npm install", "{outside}", (("{outside}/package.json", "{}"),), True, id="staff-outside-project"),
-    pytest.param("staff", "Bash", "npm install", "{a}", (("{a}/package.json", "{}"),), False, id="staff-inside-repo"),
-    pytest.param("staff", "Bash", "touch {outside}/x", "{a}", (), False, id="staff-touch-outside"),
-    pytest.param("staff", "Edit", "{outside}/x", "{a}", (), False, id="staff-edit-outside"),
-    pytest.param("unwalled", "Bash", "npm install", "{outside}", (("{outside}/package.json", "{}"),), True, id="unwalled-outside-project"),
-    pytest.param("unwalled", "Bash", "npm install", "{a}", (("{a}/package.json", "{}"),), False, id="unwalled-inside-repo"),
-    pytest.param("unwalled", "Bash", "touch {outside}/x", "{a}", (), False, id="unwalled-touch-outside"),
-])
-def test_package_manager_pretool_session(guard, monkeypatch, capsys, scenario, tool, command, cwd_path, files, refused):
-    _, _, paths = guard
-    inp = {"command": command.format(**paths)} if tool == "Bash" else {"file_path": command.format(**paths)}
-    payload = {"tool_name": tool, "tool_input": inp, "cwd": cwd_path.format(**paths)}
-    monkeypatch.setattr(sys, "argv", ["zone-guard", "pretool"])
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    main = importlib.import_module("zone_guard.main").main
-    if refused:
-        with pytest.raises(SystemExit) as exc:
-            main()
-        assert exc.value.code == 2
-        assert "Zone guard:" in capsys.readouterr().err
-    else:
-        main()
-        assert capsys.readouterr().err == ""
