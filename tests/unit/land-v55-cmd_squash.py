@@ -25,6 +25,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path))
     monkeypatch.setattr(cl, "find_finding", Mock(return_value={"state": "open"}))
     monkeypatch.setattr(cl, "record_fixes", Mock(), raising=False)
+    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     return SimpleNamespace(team=SimpleNamespace(repo=tmp_path, m={"base": "main"}), jj=jj)
 

@@ -23,7 +23,7 @@ def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_folders_a
     squash = Mock(side_effect=lambda team, zone, cfg: {"z1": "Z", "z2": "B", "z3": "A", "z4": "N", "z5": None}[zone])
     monkeypatch.setattr(cl, "zone_squash", squash)
     monkeypatch.setattr(cl, "approved_commit", lambda team, change: "COMMIT" if change in ("Z", "A", "B") else None)
-    assert cl.batch_queue(team, Path("/cfg")) == ["A", "B", "Z"]
+    assert list(cl.batch_queue(team, Path("/cfg")).items()) == [("A", "z3"), ("B", "z2"), ("Z", "z1")]
     assert all(call.args[1] != "absent" for call in squash.call_args_list)
 
 
@@ -47,7 +47,7 @@ def test_approval_time_orders_squashes(two_approved_squashes, a, y):
     team = two_approved_squashes
     (team.dir / "approvals" / "A.json").write_text(json.dumps({"approved": a}))
     (team.dir / "approvals" / "Y.json").write_text(json.dumps({"approved": y}))
-    assert cl.batch_queue(team, Path("/cfg")) == ["Y", "A"]
+    assert list(cl.batch_queue(team, Path("/cfg")).items()) == [("Y", "z2"), ("A", "z1")]
 
 
 if __name__ == "__main__":

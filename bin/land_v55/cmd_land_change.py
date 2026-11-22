@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_land_change(team, a):
     """G6: land the approved change on integration, which is first put on base when its recorded position is behind
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
-    goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
+    goes back to its zone) or its zone is in a landing set (zone_set, §17: the set lands whole, through --all, and
+    nothing moves), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands), except a comment-only squash (comment_only_squash, §8 step 5): its
@@ -15,7 +16,7 @@ def cmd_land_change(team, a):
     (wait_for_verdict does this last step).
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
-    order. None: one line, exit 0. One: as if it were named. Two or more: land_batch lands each (a member refused or
+    order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named. Two or more: land_batch lands each (a member refused or
     conflicted does not stop the rest) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any
     landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
@@ -47,7 +48,7 @@ def cmd_land_change(team, a):
             if len(queue) > 1:
                 _land_queue(team, queue, cfg)
                 return
-            change = queue[0]
+            change = next(iter(queue))
         _land_one(team, change, cfg)
 
 
@@ -59,12 +60,13 @@ def _refuse_waiting(what: str, rec: dict) -> None:
     host.die(f"{what}: {' '.join(ids)} are landed and wait for one verdict: land-verdict pass|fail")
 
 
-def _land_queue(team: Team, queue: list[str], cfg: Path) -> None:
-    """Land the batch and leave it waiting (or published, when every member is comment-only); exit 2 or 3 when
-    nothing landed."""
+def _land_queue(team: Team, queue: dict[str, str], cfg: Path) -> None:
+    """Land the batch ({change_id: zone}, batch_queue's) and leave it waiting (or published, when every member is
+    comment-only); exit 2 or 3 when nothing landed. land_batch takes each member's zone from the queue, so a member
+    withdrawn since it was queued still holds its set."""
     conflicted = []
     with host.jj_failures("land-change"):
-        folder, rec = host.land_batch(team, queue, cfg, conflicted)
+        folder, rec = host.land_batch(team, list(queue), cfg, conflicted, queue)
     if rec is None:
         host.sys.exit(host.CONFLICT if conflicted else host.GATE)
     host.wait_for_verdict(team, rec.get("change_id"), rec, folder, cfg, "land-change")
@@ -76,6 +78,10 @@ def _land_one(team: Team, change: str, cfg: Path) -> None:
     with host.jj_failures(what):
         change_id = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[0]
         zone = host.zone_for_squash(team, change_id, cfg, what)
+        held = host.zone_set(team, zone)
+        if held is not None:
+            host.die(f"{what}: {change_id} is in set {held['name']}; the set lands whole: land-change --all",
+                     host.CONFLICT)
         folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone, cfg)
     if not landing.landed:
         host.refuse_conflicted_landing(team, change_id, zone, landing)
