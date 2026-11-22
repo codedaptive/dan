@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_team_slot import team_slot  # noqa: E402
+from codeteam_team_slot import team_slot
 
 
 CLASSES = ("land", "full", "post", "pre", "dev")

@@ -1,6 +1,6 @@
 """Setup shared by zone-tool's tests: the repo root, path-loaded bin scripts, patching zone-tool's globals, the
-integration-only gate, a scratch git repo driven through the real CLI, a jj workspace, and plan trees. Past 150
-lines because it is the one setup file both test folders share (small-files rule 4)."""
+integration-only gate, a fresh tree for `make warm`, a scratch git repo driven through the real CLI, a jj workspace,
+and plan trees. Past 150 lines because it is the one setup file both test folders share (small-files rule 4)."""
 import importlib.machinery
 import importlib.util
 import os
@@ -78,6 +78,34 @@ def scratch_env(home):
 def run(args, cwd, env, check=False):
     # 300 s: these commands finish in about a second; the bound only ends a child that never returns.
     return subprocess.run(args, cwd=cwd, env=env, check=check, capture_output=True, text=True, timeout=300)
+
+
+@pytest.fixture
+def warm_fresh_tree(root, tmp_path):
+    """warm(zone) -> (repo, result): `make warm` in a fresh empty-commit repo; CODETEAM_ZONE=zone unless None."""
+    def warm(zone):
+        repo = tmp_path / "lane" / "fresh"
+        repo.mkdir(parents=True)
+        excluded = {
+            "MAKEFILES", "MAKEFLAGS", "MAKELEVEL", "ZONE", "CODETEAM_ZONE", "WARM_BUILD",
+            "WARM_DIRS", "WARM_FROM", "CODETEAM_EXCHANGE", "EXCHANGE", "CODETEAM_SWT",
+        }
+        env = {key: value for key, value in os.environ.items()
+               if key not in excluded and not key.startswith("GIT_")}
+        env.update(
+            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.invalid",
+            GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@example.invalid",
+            CODETEAM_SWT=str(tmp_path / "missing"), CODETEAM_HOME=str(root),
+            ZONE_TOOL=str(root / "bin" / "zone-tool"), MAKEFILES=str(root / "zone" / "zone.mk"),
+        )
+        if zone is not None:
+            env["CODETEAM_ZONE"] = zone
+        for args in (["init", "-q"], ["commit", "--allow-empty", "-qm", "initial"]):
+            subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True)
+        return repo, subprocess.run(["make", "--no-print-directory", "warm"], cwd=repo, env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return warm
 
 
 @pytest.fixture

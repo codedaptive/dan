@@ -1,6 +1,5 @@
 """Atomic cleanup preserves a branch that moved after the landing guard."""
 import io
-import sys
 from contextlib import redirect_stderr
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,7 +7,6 @@ from unittest.mock import Mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from lane_cleanup_landing import lane_cleanup_landing
 
 TIP = "1111111111222222222233333333334444444444"

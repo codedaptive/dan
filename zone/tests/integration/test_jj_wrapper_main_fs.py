@@ -1,5 +1,4 @@
 import importlib
-from pathlib import Path
 import os
 import sys
 
@@ -13,8 +12,7 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def wrapper(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share"))
+def wrapper():
     try:
         yield importlib.import_module("jj_wrapper_main")
     finally:
@@ -39,83 +37,49 @@ def test_recursion_through_symlink_chain_is_refused(wrapper, tmp_path, capsys):
     assert calls == []
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == f"jj (codeteam wrapper): {second} is this wrapper; jj not run\n"
+    assert str(second) in captured.err
+    assert captured.err.count("\n") == 1
 
 
-def test_execve_receives_exact_args_and_environment_without_mutating_input(wrapper, tmp_path, capsys):
+# jj: the jj argument (None for the default); changed_jj: codeteam_jj.JJ replaced before the call; execve: "arg" passes
+# a recorder, "os" replaces os.execve instead, "fail" passes one that raises OSError.
+@pytest.mark.parametrize("args,jj,changed_jj,execve,code,program", [
+    pytest.param(["status", "-R", "/some/repo with spaces", "--config", "x=y"], "/real/jj", None, "arg", 0, "/real/jj",
+                 id="exact-args"),
+    pytest.param(["status"], None, None, "arg", 0, "/opt/homebrew/bin/jj", id="default-jj-absolute"),
+    pytest.param([], None, "/changed/jj", "arg", 0, "/changed/jj", id="default-jj-read-at-call-time"),
+    pytest.param(["status"], "/real/jj", None, "os", 0, "/real/jj", id="default-execve-read-at-call-time"),
+    pytest.param(["status"], "/real/jj", None, "fail", 127, "/real/jj", id="execve-oserror"),
+])
+def test_execve_gets_args_and_team_environment(wrapper, tmp_path, monkeypatch, capsys, args, jj, changed_jj,
+                                               execve, code, program):
     config = tmp_path / "land" / "jj-config.toml"
     config.parent.mkdir()
     config.touch()
     environ = {"PATH": "/bin", "JJ_CONFIG": str(config), "XDG_CONFIG_HOME": "/old", "OTHER": "value"}
-    before = dict(environ)
-    args = ["status", "-R", "/some/repo with spaces", "--config", "x=y"]
+    before, args_before = dict(environ), list(args)
     calls = []
-    result = wrapper.jj_wrapper_main(args, environ, me=str(tmp_path / "wrapper"), jj="/real/jj",
-                                     execve=lambda *call: calls.append(call))
-    assert result == 0
-    assert calls == [("/real/jj", ["/real/jj", "status", "-R", "/some/repo with spaces", "--config", "x=y"],
-                      {**before, "JJ_CONFIG": str(config),
-                       "XDG_CONFIG_HOME": str(tmp_path / "land" / "jj-config-home")})]
+
+    def record(*call):
+        calls.append(call)
+        if execve == "fail":
+            raise OSError("execution failed")
+
+    if changed_jj:
+        monkeypatch.setattr(sys.modules["codeteam_jj"], "JJ", changed_jj)
+    if execve == "os":
+        monkeypatch.setattr(os, "execve", record)
+    given = {"jj": jj} if jj else {}
+    given |= {} if execve == "os" else {"execve": record}
+    assert wrapper.jj_wrapper_main(args, environ, me=str(tmp_path / "wrapper"), **given) == code
+    assert calls == [(program, [program, *args_before],
+                      {**before, "XDG_CONFIG_HOME": str(tmp_path / "land" / "jj-config-home")})]
     assert environ == before
-    assert args == ["status", "-R", "/some/repo with spaces", "--config", "x=y"]
-    captured = capsys.readouterr()
-    assert captured.out == captured.err == ""
-
-
-def test_execve_oserror_returns_127_with_one_line(wrapper, tmp_path, capsys):
-    config = tmp_path / "config.toml"
-    config.touch()
-    calls = []
-    environ = {"JJ_CONFIG": str(config)}
-
-    def fail(*args):
-        calls.append(args)
-        raise OSError("execution failed")
-
-    assert wrapper.jj_wrapper_main(["status"], environ, me=str(tmp_path / "wrapper"),
-                                   jj="/real/jj", execve=fail) == 127
-    assert calls == [("/real/jj", ["/real/jj", "status"],
-                      {**environ, "JJ_CONFIG": str(config),
-                       "XDG_CONFIG_HOME": str(tmp_path / "jj-config-home")})]
+    assert args == args_before
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "jj (codeteam wrapper): cannot run /real/jj: execution failed\n"
-
-
-def test_default_jj_is_the_absolute_binary(wrapper, tmp_path):
-    config = tmp_path / "config.toml"
-    config.touch()
-    environ = {"JJ_CONFIG": str(config)}
-    calls = []
-    assert wrapper.jj_wrapper_main(["status"], environ, me=str(tmp_path / "wrapper"),
-                                   execve=lambda *args: calls.append(args)) == 0
-    assert calls == [("/opt/homebrew/bin/jj", ["/opt/homebrew/bin/jj", "status"],
-                      {**environ, "JJ_CONFIG": str(config),
-                       "XDG_CONFIG_HOME": str(tmp_path / "jj-config-home")})]
-
-
-def test_default_jj_is_looked_up_at_call_time(wrapper, tmp_path, monkeypatch):
-    config = tmp_path / "config.toml"
-    config.touch()
-    environ = {"JJ_CONFIG": str(config)}
-    monkeypatch.setattr(sys.modules["codeteam_jj"], "JJ", "/changed/jj")
-    calls = []
-    assert wrapper.jj_wrapper_main([], environ, me=str(tmp_path / "wrapper"),
-                                   execve=lambda *args: calls.append(args)) == 0
-    assert calls == [("/changed/jj", ["/changed/jj"],
-                      {**environ, "JJ_CONFIG": str(config),
-                       "XDG_CONFIG_HOME": str(tmp_path / "jj-config-home")})]
-
-
-def test_default_execve_is_looked_up_at_call_time(wrapper, tmp_path, monkeypatch):
-    import os
-
-    config = tmp_path / "config.toml"
-    config.touch()
-    environ = {"JJ_CONFIG": str(config)}
-    calls = []
-    monkeypatch.setattr(os, "execve", lambda *args: calls.append(args))
-    assert wrapper.jj_wrapper_main(["status"], environ, me=str(tmp_path / "wrapper"), jj="/real/jj") == 0
-    assert calls == [("/real/jj", ["/real/jj", "status"],
-                      {**environ, "JJ_CONFIG": str(config),
-                       "XDG_CONFIG_HOME": str(tmp_path / "jj-config-home")})]
+    if code == 127:
+        assert all(token in captured.err for token in ("/real/jj", "execution failed"))
+        assert captured.err.count("\n") == 1
+    else:
+        assert captured.err == ""

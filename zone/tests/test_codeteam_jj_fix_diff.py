@@ -1,23 +1,13 @@
-import importlib.machinery
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture
-def fix_diff():
-    name = "codeteam_jj_fix_diff_unit_under_test"
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_jj_fix_diff.py"))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
-    loader.exec_module(module)
-    module.host = SimpleNamespace(require_version=Mock(), _jj=Mock(return_value=SimpleNamespace(stdout="diff\n \n")))
-    return module
+def fix_diff(load_share):
+    return load_share("codeteam_jj_fix_diff.py", SimpleNamespace(
+        require_version=Mock(), _jj=Mock(return_value=SimpleNamespace(stdout="diff\n \n"))))
 
 
 @pytest.mark.parametrize("explicit_run", [True, False], ids=["explicit-run", "default-run"])

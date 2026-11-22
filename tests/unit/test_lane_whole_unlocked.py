@@ -1,12 +1,8 @@
 """Whole-run unlocking from recorded filtered or narrower passes."""
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
 from lane_whole_unlocked import lane_whole_unlocked
 
 FAIL_TIME = "2026-11-06T10:00:00+00:00"

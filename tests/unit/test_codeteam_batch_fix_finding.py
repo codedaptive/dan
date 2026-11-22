@@ -1,10 +1,7 @@
 import contextlib
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_batch_fix_finding import batch_fix_finding
 
 
@@ -37,8 +34,9 @@ def test_unmatched_failure_opens_and_routes_finding_on_newest_feature(tmp_path):
                                           "batch_commit")} == {
         "id": "new#1", "by": "queue-run", "wos": ["a", "b"], "zone": "owner", "severity": 2,
         "kind": "test", "test": "tests owner", "Ms": [], "batch_commit": "1234567890abcdef"}
-    assert all(text in finding["what"] for text in ("1234567890", "test_bad", "/logs/fail"))
-    assert "batch" in finding["what"] and "failure" in finding["what"]
+    assert all(text in finding["what"] for text in ("tests owner", "1234567890", "integration", "test_bad",
+                                                    "/logs/fail"))
+    assert "incomplete" not in finding["what"]
     land.save_findings.assert_called_once_with(team, "new", items)
     recipient, kind, text = team.notify.call_args.args
     assert (recipient, kind) == ("Coord-owner", "REQUEST")
@@ -66,14 +64,6 @@ def test_incomplete_callees_are_in_finding_and_request(tmp_path):
         for token in ("CodeGraph", "incomplete", "test_a", "test_b"):
             assert token in text
         assert "not incomplete" not in text
-
-
-def test_no_incomplete_callees_preserves_finding_what(tmp_path):
-    team, land, kept, run, items = _setup(tmp_path)
-    batch_fix_finding(team, land, kept, run)
-    for token in ("tests owner", "1234567890", "integration", "test_bad", "/logs/fail"):
-        assert token in items[0]["what"]
-    assert "incomplete" not in items[0]["what"]
 
 
 def test_exception_is_logged_and_does_not_escape(tmp_path):

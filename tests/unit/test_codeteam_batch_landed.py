@@ -1,94 +1,73 @@
 import contextlib
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_batch_landed import batch_landed
 
+ENTRY = {"review": "land", "tips": [["a", "ta"]]}
 
-def test_saved_batch_rows_are_appended_to_every_member_before_landing(tmp_path):
-    path = tmp_path / "entry.json"
-    entry = {"review": "land", "tips": [["a", "ta"], ["b", "tb"]]}
+
+def fake_land(land_entry=None):
+    return SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
+                           land_entry=Mock(side_effect=land_entry), CONFLICT=2)
+
+
+def queued(tmp_path, name, entry=ENTRY):
+    path = tmp_path / name
     path.write_text(json.dumps(entry))
-    records = {wo: {"wo": wo, "stage2": [{"step": "old"}]} for wo in ("a", "b")}
-    team = SimpleNamespace(wo=lambda wo: records[wo], save_wo=Mock())
-    def land_entry(team_, path_):
-        assert records["a"]["stage2"] == [{"step": "old"}, {"step": "batch", "kept": "batch-123"}]
-        assert records["b"]["stage2"] == [{"step": "old"}, {"step": "batch", "kept": "batch-123"}]
-        return 0
-    land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(),
-                           entry_members=lambda e: e["tips"], land_entry=Mock(side_effect=land_entry), CONFLICT=2)
-    assert batch_landed(team, land, [(path, entry)], {"rows": [{"step": "batch", "kept": "batch-123"}]}) is True
-    assert team.save_wo.call_count == 2
-    land.land_entry.assert_called_once_with(team, path)
+    return path
 
 
 @pytest.mark.parametrize("previous,batch,expected", [(960.0, 300, 960.0), (400.0, 1000, 1000.0), (None, 120, 120.0)])
-def test_stage2_measure_is_maximum_saved_before_landing(tmp_path, previous, batch, expected):
-    path = tmp_path / "entry.json"
+def test_batch_rows_and_maximum_stage2_measure_saved_for_every_member_before_landing(tmp_path, previous, batch,
+                                                                                      expected):
     entry = {"review": "land", "tips": [["a", "ta"], ["b", "tb"]]}
-    path.write_text(json.dumps(entry))
-    records = {wo: {"wo": wo, **({"stage2_tests_s": previous} if previous is not None else {})}
+    path = queued(tmp_path, "entry.json", entry)
+    records = {wo: {"wo": wo, "stage2": [{"step": "old"}], **({"stage2_tests_s": previous} if previous else {})}
                for wo in ("a", "b")}
     saved = []
-    team = SimpleNamespace(wo=lambda wo: records[wo], save_wo=lambda rec: saved.append(dict(rec)))
+    team = SimpleNamespace(wo=lambda wo: records[wo], save_wo=lambda rec: saved.append(json.loads(json.dumps(rec))))
+
     def land_entry(team_, path_):
-        assert [(rec["wo"], rec.get("stage2_tests_s")) for rec in saved] == [("a", expected), ("b", expected)]
+        assert [(rec["wo"], rec["stage2"], rec.get("stage2_tests_s")) for rec in saved] == [
+            (wo, [{"step": "old"}, {"step": "batch", "kept": "batch-123"}], expected) for wo in ("a", "b")]
         return 0
-    land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
-                           land_entry=Mock(side_effect=land_entry), CONFLICT=2)
-    assert batch_landed(team, land, [(path, entry)], {"rows": [], "tests_s": batch}) is True
+
+    land = fake_land(land_entry)
+    rows = [{"step": "batch", "kept": "batch-123"}]
+    assert batch_landed(team, land, [(path, entry)], {"rows": rows, "tests_s": batch}) is True
+    land.land_entry.assert_called_once_with(team, path)
 
 
 def test_held_entry_is_not_landed(tmp_path):
-    path = tmp_path / "entry.json"
-    entry = {"review": "land", "hold": True, "tips": [["a", "ta"]]}
-    path.write_text(json.dumps(entry))
+    entry = {**ENTRY, "hold": True}
+    land = fake_land()
     team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
-    land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
-                           land_entry=Mock(), CONFLICT=2)
-    assert batch_landed(team, land, [(path, entry)], {"rows": []}) is True
+    assert batch_landed(team, land, [(queued(tmp_path, "entry.json", entry), entry)], {"rows": []}) is True
     land.land_entry.assert_not_called()
 
 
-def test_moved_entry_is_skipped_before_landing_later_entry(tmp_path):
-    moved, later = tmp_path / "moved.json", tmp_path / "later.json"
-    entry = {"review": "land", "tips": [["a", "ta"]]}
-    moved.write_text(json.dumps(entry))
-    later.write_text(json.dumps(entry))
-    team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
+@pytest.mark.parametrize("after_refusal, expected, landed", [
+    ("held", True, ["first", "later"]),
+    ("retained", False, ["first"]),
+    ("removed", False, ["first"]),
+], ids=["moved-entry-skipped-later-lands", "refusal-stops-retained-entry", "refusal-stops-removed-entry"])
+def test_refused_entry(tmp_path, after_refusal, expected, landed):
+    first, later = queued(tmp_path, "first.json"), queued(tmp_path, "later.json")
 
     def land_entry(team_, path_):
-        if path_ == moved:
-            moved.write_text(json.dumps({**entry, "hold": True}))
-            return 5
-        return 0
-
-    land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
-                           land_entry=Mock(side_effect=land_entry), CONFLICT=2)
-    assert batch_landed(team, land, [(moved, entry), (later, entry)], {"rows": []}) is True
-    assert land.land_entry.call_args_list == [call(team, moved), call(team, later)]
-
-
-@pytest.mark.parametrize("remove_entry", [False, True], ids=["retained-entry", "removed-entry"])
-def test_landing_refusal_stops_before_later_entry(tmp_path, remove_entry):
-    refused, later = tmp_path / "refused.json", tmp_path / "later.json"
-    entry = {"review": "land", "tips": [["a", "ta"]]}
-    refused.write_text(json.dumps(entry))
-    later.write_text(json.dumps(entry))
-    team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
-
-    def land_entry(team_, path_):
-        if remove_entry:
-            path_.unlink()
+        if path_ != first:
+            return 0
+        if after_refusal == "held":
+            first.write_text(json.dumps({**ENTRY, "hold": True}))
+        elif after_refusal == "removed":
+            first.unlink()
         return 5
 
-    land = SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
-                           land_entry=Mock(side_effect=land_entry), CONFLICT=2)
-    assert batch_landed(team, land, [(refused, entry), (later, entry)], {"rows": []}) is False
-    land.land_entry.assert_called_once_with(team, refused)
+    land = fake_land(land_entry)
+    team = SimpleNamespace(wo=lambda wo: {"wo": wo}, save_wo=Mock())
+    assert batch_landed(team, land, [(first, ENTRY), (later, ENTRY)], {"rows": []}) is expected
+    assert land.land_entry.call_args_list == [call(team, tmp_path / f"{name}.json") for name in landed]

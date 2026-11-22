@@ -1,15 +1,12 @@
 """ZITs: folder sparse calls real config discovery and codeteam_jj._jj/_run."""
 
 import importlib
-from pathlib import Path
 import os
 import subprocess
 import sys
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[3]
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -28,8 +25,8 @@ def isolated_environment(monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def folder_sparse(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "share"))
+def folder_sparse(tmp_path):
+    (tmp_path / ".jj").mkdir()
     try:
         yield importlib.import_module("codeteam_jj_folder_sparse")
     finally:
@@ -37,43 +34,29 @@ def folder_sparse(monkeypatch):
             sys.modules.pop(name, None)
 
 
-@pytest.fixture
-def config(tmp_path):
-    path = tmp_path / "settings.toml"
-    path.write_text("")
-    return path
-
-
-def test_jj_folder_returns_paths_and_uses_explicit_config(folder_sparse, tmp_path, config):
-    (tmp_path / ".jj").mkdir()
-    calls = []
-
-    def run(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, "src\n", "")
-
-    assert folder_sparse.jj_folder_sparse(tmp_path, {"JJ_CONFIG": str(config)}, run=run) == ("src",)
-    assert len(calls) == 1
-    assert calls[0][1]["env"]["JJ_CONFIG"] == str(config)
-
-
-def test_jj_folder_finds_config_via_manifest(folder_sparse, tmp_path):
-    (tmp_path / ".jj").mkdir()
-    team = tmp_path / "team"
-    (team / "land").mkdir(parents=True)
-    config = team / "land" / "jj-config.toml"
+@pytest.mark.parametrize("via_manifest,output,expected", [
+    pytest.param(False, "src\n", ("src",), id="explicit-config"),
+    pytest.param(True, "docs/\n", ("docs",), id="config-via-manifest"),
+])
+def test_default_runner_reads_paths_with_the_team_config_and_30_second_deadline(
+        folder_sparse, tmp_path, monkeypatch, via_manifest, output, expected):
+    config = tmp_path / "team" / "land" / "jj-config.toml"
+    config.parent.mkdir(parents=True)
     config.write_text("")
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'worktree_root = "{team}"\n')
+    environ = {"JJ_CONFIG": str(config)}
+    if via_manifest:
+        (tmp_path / "team.toml").write_text(f'worktree_root = "{tmp_path / "team"}"\n')
+        environ = {"CODETEAM_MANIFEST": str(tmp_path / "team.toml")}
     calls = []
 
     def run(argv, **kwargs):
         calls.append(kwargs)
-        return subprocess.CompletedProcess(argv, 0, "docs/\n", "")
+        return subprocess.CompletedProcess(argv, 0, output, "")
 
-    assert folder_sparse.jj_folder_sparse(tmp_path, {"CODETEAM_MANIFEST": str(manifest)}, run=run) == ("docs",)
-    assert len(calls) == 1
-    assert calls[0]["env"]["JJ_CONFIG"] == str(config)
+    monkeypatch.setattr(subprocess, "run", run)
+    assert folder_sparse.jj_folder_sparse(tmp_path, environ) == expected
+    assert [(call["env"]["JJ_CONFIG"], call["timeout"]) for call in calls] == [(str(config), 30)]
+    assert folder_sparse.JJ_DEADLINE == 30
 
 
 @pytest.mark.parametrize("failure", [
@@ -82,8 +65,9 @@ def test_jj_folder_finds_config_via_manifest(folder_sparse, tmp_path):
     pytest.param(OSError("unavailable"), id="os-error"),
     pytest.param(FileNotFoundError("missing jj"), id="file-not-found"),
 ])
-def test_jj_folder_failure_returns_none(folder_sparse, tmp_path, config, failure):
-    (tmp_path / ".jj").mkdir()
+def test_jj_folder_failure_returns_none(folder_sparse, tmp_path, failure):
+    config = tmp_path / "settings.toml"
+    config.write_text("")
     calls = []
 
     def run(argv, **kwargs):
@@ -94,18 +78,3 @@ def test_jj_folder_failure_returns_none(folder_sparse, tmp_path, config, failure
 
     assert folder_sparse.jj_folder_sparse(tmp_path, {"JJ_CONFIG": str(config)}, run=run) is None
     assert len(calls) == 1
-
-
-def test_default_runner_has_30_second_deadline(folder_sparse, tmp_path, config, monkeypatch):
-    (tmp_path / ".jj").mkdir()
-    calls = []
-
-    def run(argv, **kwargs):
-        calls.append(kwargs)
-        return subprocess.CompletedProcess(argv, 0, "src\n", "")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    assert folder_sparse.jj_folder_sparse(tmp_path, {"JJ_CONFIG": str(config)}) == ("src",)
-    assert len(calls) == 1
-    assert calls[0]["timeout"] == 30
-    assert folder_sparse.JJ_DEADLINE == 30
