@@ -46,8 +46,8 @@ def group_ran_none(root: Path, scope: str | None, group: str, lines: list[str]) 
     """The reason a run that exited 0 is a FAIL, or None: the run proves the integration or validation group, its
     --scope DIR's package (package_of) has a Package.swift declaring a .testTarget whose path: is under that group's
     folder, and no line of the run's whole log, colour stripped, shows a test ran (the shared rule's _shows_ran, or a
-    Swift Testing count above 0). A green run that ran no test while the package has tests of its group proves nothing
-    about that group, so it must not record PASS or NO TESTS.
+    Swift Testing count above 0). A green run that ran no test while the package declares a test target of its group
+    proves nothing about that group, so it must not record PASS or NO TESTS.
 
     The manifest is read as text, with no Swift toolchain: that is the known limit. A path: computed in Swift (a
     variable, a string built at run time) is not seen, and neither is SwiftPM's default Tests/<name> for a target
