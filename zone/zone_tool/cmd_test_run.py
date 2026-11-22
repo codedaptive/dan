@@ -76,7 +76,7 @@ def cmd_test(args):
                it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
                Any other run is FAIL when it exits nonzero; else FAIL with exit 1 when its group is integration
                or validation, its --scope DIR's Package.swift declares a test target of that group and its whole
-               output counts no Swift test (group_ran_none); else NO TESTS when its whole output says no test
+               output counts no test (group_ran_none); else NO TESTS when its whole output says no test
                ran (lane_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
                --single, so it runs again.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),

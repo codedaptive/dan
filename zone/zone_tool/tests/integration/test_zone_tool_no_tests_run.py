@@ -46,6 +46,7 @@ XCTEST_ZERO = "Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000)
     pytest.param(True, "integration", "-- swift test: pkg: 0 integration tests", "FAIL", 1, id="swift-zero"),
     pytest.param(True, "integration", f"{XCTEST_ZERO}\nTest run with 10 tests in 4 suites passed after 0.025 seconds.",
                  "PASS", 0, id="swift-testing-ran"),
+    pytest.param(True, "integration", f"{XCTEST_ZERO}\n3 passed in 0.10s", "PASS", 0, id="other-tests-ran"),
     pytest.param(False, "integration", XCTEST_ZERO, "PASS", 0, id="unit-target-only"),
     pytest.param(True, "unit", f"\t {XCTEST_ZERO}\n{XCTEST_ZERO}", "PASS", 0, id="unit-group"),
 ])
