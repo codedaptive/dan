@@ -1,12 +1,9 @@
-import sys
 from collections import Counter
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_pool_admits import pool_admits  # noqa: E402
+from codeteam_pool_admits import pool_admits
 
 
 SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}

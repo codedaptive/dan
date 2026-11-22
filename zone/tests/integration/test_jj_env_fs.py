@@ -1,9 +1,8 @@
-import importlib
-from pathlib import Path
 import os
-import sys
 
 import pytest
+
+from jj_env import jj_env
 
 
 pytestmark = pytest.mark.skipif(
@@ -12,17 +11,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.fixture
-def jj_env(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share"))
-    try:
-        yield importlib.import_module("jj_env").jj_env
-    finally:
-        for name in ("jj_env", "team_jj_config", "jj_wrapper_main", "codeteam_jj"):
-            sys.modules.pop(name, None)
-
-
-def test_relative_config_keeps_relative_jj_config_and_absolute_xdg(jj_env, tmp_path, monkeypatch):
+def test_relative_config_keeps_relative_jj_config_and_absolute_xdg(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     environ = {"PATH": "/bin"}
     assert jj_env("land/jj-config.toml", environ, "jj-config-home") == {

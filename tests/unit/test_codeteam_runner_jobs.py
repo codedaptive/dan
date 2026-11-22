@@ -1,21 +1,10 @@
 """share/codeteam_runner_jobs.py alone (D544): the runner jobs whose launchd program is one checkout's
 bin/codeteam-land, wherever their manifests live. after_promote with it: tests/unit/land-v52-restart.py.
 """
-import importlib.util
 import plistlib
-import sys
-from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("codeteam_runner_jobs", ROOT / "share" / "codeteam_runner_jobs.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
+import codeteam_runner_jobs as module
 
 
 def job(agents, label, program, manifest, command):

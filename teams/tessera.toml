@@ -4,7 +4,8 @@
 # binary crate and the workspace root. Integration tests of five lanes live in crates/tessera/tests/<lane>.
 product = "tessera"
 repo = "/Users/bob/devlop/tessera"
-base = "main"
+base = "develop"   # R-32 (creator #6025, #6035): develop is the team's base; the public main is the Backporter's
+branch_keep = ["main"]   # the old base, kept as it was at the switch
 guard = "Kong"   # Bob 2026-11-02
 exchange = "exchange"
 integration = "integration"
@@ -73,46 +74,48 @@ repo = "/Users/bob/devlop/tessera"
 ref = "main"
 
 # upstream updates, and the promotions into shared code the charter gives it.
+# TS-WALLS (Bob, 2026-11-20, option a): the crates D587 left unowned go to the lane whose job covers them; each lane
+# owns its own folder under crates/tessera/tests/validation/ (the owning lane writes the test, rule 11).
 [[lanes]]
 name = "extract"
 path = "."
-owns = ["crates/source-files", "crates/extract-base", "crates/extract-preparse", "crates/extract-erlang", "crates/extract-terraform", "crates/extract-nix", "crates/extract-solidity", "crates/extract-pascal", "crates/extract-objc", "crates/extract-arkts", "crates/extract-cfml", "crates/extract"]
+owns = ["crates/source-files", "crates/extract-base", "crates/extract-preparse", "crates/extract-erlang", "crates/extract-terraform", "crates/extract-nix", "crates/extract-solidity", "crates/extract-pascal", "crates/extract-objc", "crates/extract-arkts", "crates/extract-cfml", "crates/extract", "crates/kernel", "crates/tessera/tests/validation/extract"]
 job = "Extract: turning files into symbols and references: our Rust entry point to the kernel (it replaces the kernel's Node layer), scanning and hashing files, running the parse. Ports CodeGraph's src/extraction, minus the parsing the kernel already does."
 
 [[lanes]]
 name = "store"
 path = "."
-owns = ["crates/store"]
+owns = ["crates/store", "crates/shared", "crates/fts-tokens", "crates/name-segments", "crates/tessera/tests/validation/store", "crates/tessera/tests/validation/store_perf.rs"]
 job = "Store: the SQLite database: the same schema as CodeGraph, queries, migrations, full-text search; built on PersistenceKit. Ports src/db."
 
 [[lanes]]
 name = "resolve"
 path = "."
-owns = ["crates/strip-comments", "crates/resolve-base", "crates/resolve", "crates/tessera/tests/resolve"]
+owns = ["crates/strip-comments", "crates/resolve-base", "crates/resolve", "crates/tessera/tests/resolve", "crates/tessera/tests/validation/resolve"]
 job = "Resolve: linking calls, imports and inheritance to their definitions, for every language and framework. Ports src/resolution, the biggest part (~81k lines)."
 
 [[lanes]]
 name = "sync"
 path = "."
-owns = ["crates/repo-state", "crates/watcher", "crates/index", "crates/watch-sync", "crates/builder", "crates/builder-process", "crates/tessera/tests/sync"]
+owns = ["crates/repo-state", "crates/watcher", "crates/index", "crates/watch-sync", "crates/builder", "crates/builder-process", "crates/tessera/tests/sync", "crates/vcs", "crates/tessera/tests/validation/sync"]
 job = "Sync: keeping indexes current: the watcher, incremental sync, the builder queue (QueueKit), the worktree lifecycle (copying, registering, cleanup, pins, locks). Ports src/sync plus our host additions."
 
 [[lanes]]
 name = "server"
 path = "."
-owns = ["crates/host-lock", "crates/server-core", "crates/server-host", "crates/cli-support", "crates/cli-index", "crates/cli-nav", "crates/cli-host", "crates/cli-botlink", "crates/tessera/tests/server", "crates/tessera/tests/cli"]
+owns = ["crates/host-lock", "crates/server-core", "crates/server-host", "crates/cli-support", "crates/cli-index", "crates/cli-nav", "crates/cli-host", "crates/cli-botlink", "crates/tessera/tests/server", "crates/tessera/tests/cli", "crates/cli", "crates/tessera/src", "crates/tessera/Cargo.toml", "crates/tessera/tests/validation/main.rs", "crates/tessera/tests/validation/install_check.rs", "crates/tessera/tests/validation/server"]
 job = "Server: one MCP server per computer (rebuilt from AriaMcpKit to the charter), projectPath, focus, repo anchor, the hook, and the CLI. Ports src/mcp and src/bin."
 
 [[lanes]]
 name = "tools"
 path = "."
-owns = ["crates/search", "crates/graph", "crates/tool-support", "crates/tool-explore", "crates/tool-grep", "crates/tool-node", "crates/tool-nav", "crates/tool-status", "crates/tool-blast", "crates/tool-orphans", "crates/tool-suspects", "crates/tessera/tests/tools"]
+owns = ["crates/search", "crates/graph", "crates/tool-support", "crates/tool-explore", "crates/tool-grep", "crates/tool-node", "crates/tool-nav", "crates/tool-status", "crates/tool-blast", "crates/tool-orphans", "crates/tool-suspects", "crates/tessera/tests/tools", "crates/tessera/tests/validation/tools"]
 job = "Tools: every tool's logic and output text: explore, node, search, callers, callees, impact, files, status, grep, blast, orphans, suspects, --fresh. Search uses CorpusKit. Ports src/graph, src/search, src/context and our query additions."
 
 [[lanes]]
 name = "parity"
 path = "."
-owns = ["crates/tessera/tests/parity"]
+owns = ["crates/tessera/tests/parity", "crates/tessera/tests/validation/parity"]
 job = "Parity: the Done test: both tools on mootx01-ce at a pinned commit, plus the scripted edits and worktrees on a throwaway clone, with the answers compared. Can start on day one: the harness against the TypeScript fork doesn't need Tessera yet."
 
 [[assistants]]
@@ -164,6 +167,10 @@ skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # S-66 mode (a) (Orc-Tessera #4516; tessera S-159): a zone that owns a changed file runs its integration group; every
 # other reached zone runs only the rit_ tests in its test targets (crates/tessera/tests/<lane>).
 rit_selector = "rit_"
+# Branch flow v5.5 (Bob, 2026-11-21, creator #8129; Orc-Codeteam-jj ledger/reports/tessera-v55-switch.md). root_files
+# hold the whole cargo workspace (crates) so a sparse jj folder never prunes Cargo.lock (cli #6001).
+v55 = true
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "kernel", "docs"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-tessera/design/Designer-Tessera/ledger/reports/land-contracts.md (#1959); D257.
 [land.contracts]
@@ -189,3 +196,11 @@ rit_selector = "rit_"
 "crates/kernel/**" = ["extract", "tools", "parity"]
 "kernel/**" = ["extract", "tools", "parity"]
 
+[[assistants]]
+name = "Backporter"
+permission_mode = "auto"   # it pushes to GitHub, as moot's Backporter (moot.toml:146)
+job = "Publisher: on each promote, releases a cleaned snapshot of main to the public repo's main as one commit per release (Bob's model: private line messy, public main clean), gated on open findings (rule 12), proved and reviewed by Kong"
+home = "/Users/bob/devlop/tessera-backporter"
+# Bob, 2026-11-19: "make backporters for tessera, temperare, mortar and codegraph; you also need to do the same for
+# yourself, with the same objectives". Standing orders: BACKPORTER.md in its home (roles/assistants/backporter.md
+# defers to them). Nothing is pushed public until Bob names the public repo.

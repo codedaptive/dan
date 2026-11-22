@@ -38,18 +38,7 @@ def test_rit_roots():
         assert rit_roots(W, roots, selector) == expected, case
 
 
-failed = 0
-for name, test in list(globals().items()):
-    if name.startswith("test_") and callable(test):
-        try:
-            test()
-            print(f"PASS {name}")
-        except Exception as exc:
-            failed += 1
-            print(f"FAIL {name}: {type(exc).__name__}: {exc}")
-if failed:
-    print(f"{failed} failed ({W} kept)")
-else:
-    shutil.rmtree(W)
+if __name__ == "__main__":
+    test_rit_roots()
+    shutil.rmtree(W)        # kept when the test fails, for a look at what it read
     print("all passed")
-sys.exit(bool(failed))

@@ -1,6 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
 """Unit contract for constructing a merged base from independent bases."""
-import inspect
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -87,14 +86,7 @@ def test_failed_ref_is_skipped():
 
 
 if __name__ == "__main__":
-    failed = 0
     for name, fn in list(globals().items()):
-        if name.startswith("test_") and inspect.isfunction(fn):
-            try:
-                fn()
-                print(f"  PASS {name}")
-            except Exception as ex:
-                failed += 1
-                print(f"  FAIL {name}: {type(ex).__name__}: {ex}")
-    print("all passed" if not failed else f"{failed} failed")
-    raise SystemExit(1 if failed else 0)
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print("all passed")
