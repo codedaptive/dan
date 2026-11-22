@@ -238,7 +238,7 @@ def test_promote_integration_equals_base_and_only_reached_lanes_told():
         assert writes[0][1]["env"]["CODETEAM_LAND_TOOL"] == "1"
         lanes = [call.args[0] for call in team.notify.call_args_list if call.args[0].startswith("Coord-")]
         assert lanes == ["Coord-A", "Coord-B"]
-        assert all("merge integration" in call.args[2]
+        assert all("merge integration at your next stopping point" in call.args[2]
                    for call in team.notify.call_args_list if call.args[0].startswith("Coord-"))
 
 
@@ -289,7 +289,7 @@ def test_a2_conflict_names_landed_work_orders_and_keeps_tree():
                 patch.object(cl, "merge_landing_member", return_value=(None, ["A/value"])):
             assert cl.land_entry(team, p) == 2
         text = team.notify.call_args.args[2]
-        assert all(s in text for s in ("A/value", "older", "merge integration"))
+        assert all(s in text for s in ("A/value", "older", "promoted", "merge integration", "not merge landing"))
         assert Path(rec["tree"]).is_dir()
         assert (team.dir / "wo" / "w.bounce.txt").read_text() == "A/value\n"
 
@@ -319,8 +319,8 @@ def test_a2_a_lab_conflict_merges_the_base_at_once():
                 patch.object(cl, "merge_landing_member", return_value=(None, ["A/value"])):
             assert cl.land_entry(team, p) == 2
         text = team.notify.call_args.args[2]
-        assert all(s in text for s in ("A/value", "older", "wo-pull w")), text
-        assert "landing" not in text, text
+        assert all(s in text for s in ("A/value", "older", "on main already", "merge main now (wo-pull w)")), text
+        assert "promoted" not in text and "landing" not in text, text
         assert Path(rec["tree"]).is_dir()
 
 

@@ -253,8 +253,14 @@ class LandingSet(unittest.TestCase):
         notices = {c.args[0]: c.args[2] for c in self.obj.notify.call_args_list if c.args[1] == "NOTE"}
         self.assertEqual(set(notices), {"Coord-A", "Coord-B"})
         self.assertIn("b/file", notices["Coord-B"])
+        self.assertIn("resolve", notices["Coord-B"])
+        self.assertIn("not merge landing", notices["Coord-B"])
+        self.assertIn("promoted", notices["Coord-B"])
         self.assertNotIn("b/file", notices["Coord-A"])
+        self.assertNotIn("resolve in", notices["Coord-A"])
         self.assertIn("two", notices["Coord-A"])
+        self.assertIn("set", notices["Coord-A"].lower())
+        self.assertIn("conflict", notices["Coord-A"].lower())
 
 
 if __name__ == "__main__":

@@ -53,11 +53,13 @@ def test_a_set_member_names_the_others_and_their_tips_and_how_to_file_on_any_mem
         assert docs["with"] == [{"wo": "agent-sync", "zone": "sync", "tip": "35c979dc" + "0" * 32}], docs["with"]
         saved = json.loads((team.dir / "reviews" / "docs-sync.json").read_text())
         assert saved["with"][0]["wo"] == "agent-sync"
-        assert "agent-sync (zone sync, tip 35c979dc00)" in text, text
+        assert "It lands in one step with agent-sync (zone sync, tip 35c979dc00)" in text, text
+        assert "judge what it says about their code at their tips, not at landing" in text
         whole = f"log --no-merges -p {'db598cab' + '0' * 32} {'35c979dc' + '0' * 32} --not refs/heads/landing"
         assert whole in text, text
-        for token in ("--wo", "--zone", "`reviewed docs-sync`"):
-            assert token in text, token
+        assert "A finding may name any member of the set, with that member's --wo and --zone" in text, text
+        assert "`reviewed docs-sync` then sends the whole set back" in text, text
+        assert "holds its verdict already and takes no `reviewed`" in text, text
 
 
 def test_a_lone_work_order_gets_no_set_and_judges_its_own_changes():
@@ -66,7 +68,9 @@ def test_a_lone_work_order_gets_no_set_and_judges_its_own_changes():
         team = FakeTeam(d)
         requests, text = requested(team, recs()[:1], ["refs/heads/landing"])
         assert "with" not in requests[0]
-        assert "`git diff landing...<tip>`" in text, text
+        assert "lands in one step" not in text
+        assert "`git diff landing...<tip>` (from its merge base)" in text, text
+        assert "never a two-dot diff of the tip against landing" in text, text
 
 
 if __name__ == "__main__":

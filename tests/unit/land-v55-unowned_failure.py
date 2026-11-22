@@ -46,7 +46,8 @@ def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, ad
     assert team.notify.call_count == 1
     recipient, kind, text = team.notify.call_args.args
     assert (recipient, kind) == (address, "REQUEST")
-    assert "tests/test.py:3" in text
+    assert "tests/test.py:3" in text and "no" in text and "squash" in text and "path" in text
+    assert "fixed forward" in text and "next squash" in text
     assert f"no squash in the batch lies on tests/test.py:3's path: back to zone/{shown}" in capsys.readouterr().out
 
 

@@ -1,7 +1,7 @@
 """Stage 3 security findings hold nothing while other findings still hold. Production's D552 raises a security
-finding when it is filed (cmd_finding, notify_finding); its own cases are tests/unit/land-security-findings.py. One
-work order's security and spec findings together are zone/tests/integration/test_land_stage3_security_fix_forward.py's
-test_security_and_spec_finding_still_hold."""
+finding when it is filed (cmd_finding, notify_finding); those cases, and one work order's security and spec findings
+together, are zone/tests/integration/test_land_stage3_security_fix_forward.py's. The hold rules' own cases are
+tests/unit/land-security-findings.py."""
 import importlib
 import sys
 from pathlib import Path
@@ -80,7 +80,7 @@ def test_request_explains_security_does_not_hold(setup, monkeypatch):
     team, row, _ = setup
     row["recipient"] = "Kong"
     monkeypatch.setattr(cl, "landed_refs", lambda *args: ["refs/heads/landing"])
-    assert "--kind security" in cl.stage3_request(team, [row])
+    assert "A security finding (--kind security) holds nothing" in cl.stage3_request(team, [row])
 
 
 if __name__ == "__main__":
