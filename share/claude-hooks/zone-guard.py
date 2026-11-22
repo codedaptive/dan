@@ -12,7 +12,9 @@ push/save/pop/apply/branch) inside a code package folder, or on a folder holding
 refused with the lane that should own it (orc_package_refusal.py, orc_git_refusal.py), so a
 bare `git stash` in a tree holding a package is refused; its git merge, its other git
 commands, jj, make, test and build commands are not checked, and the manifest's
-orchestrator_owns is never read for it. The check refuses what it recognises; its accepted
+orchestrator_owns is never read for it. Like every session it is refused a package manager
+(pnpm, npm, yarn, npx, bun, corepack and their runners) whose project root is not inside a git
+worktree under ~/devlop or ~/dev_docs (check_package_manager.py). The check refuses what it recognises; its accepted
 limits (`cd $VAR`, xargs, find -exec and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
@@ -33,14 +35,23 @@ event (argv[1]):
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
             a shell write, a make target, a test or a build outside the zone
             (exit 2; the reason goes back to the agent). A walled lane is not
-            refused the make, test or build; for an unwalled whole-repo lane only a
+            refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
-            add, rm or mv); its other git commands are not checked. For zoned and
+            add, rm or mv), and a package manager as below; its other git commands
+            are not checked. For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
-            For the orchestrator only an edit, a shell write or a git command that
+            Every session (zoned, walled, unwalled whole-repo lanes and the
+            orchestrator) is refused a package manager (pnpm, npm, yarn, npx, bun,
+            corepack and their runners) whose project root (the nearest
+            package.json, workspace file or node_modules walking up from the
+            working folder or its --dir, -C, --prefix or --cwd) is outside its
+            walls (the orchestrator: not in a git worktree under PROTECTED), is not
+            found, or cannot be known, and a global install
+            (check_package_manager.py).
+            For the orchestrator, besides that, only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
             one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push
             judge each pathspec by the path it names (orc_pathspec.py: `.`, `:/`,
