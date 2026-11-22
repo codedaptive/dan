@@ -31,7 +31,8 @@ def _mail_group_change(groups, order, key, mid, adding):
 
 class _MailSummary:
     """Retain non-RUNTIME rows in the SQL text window or waiting, with shared sorted epoch/group entries.
-    Sender, recipient, target and non-RUNTIME kind-only edits are not detected; Store does not make them.
+    Ride-along rows are retained and counted for the window like any other, but never counted as waiting.
+    Sender, recipient, target, ride and non-RUNTIME kind-only edits are not detected; Store does not make them.
     A change into or out of RUNTIME changes the fetched ids when the row otherwise qualifies."""
 
     def __init__(self, inode):
@@ -48,7 +49,7 @@ class _MailSummary:
         self.rulings = set()
 
     def _toggle(self, row, adding):
-        detector, sender, recipient, target, stamp, delivery = row
+        detector, sender, recipient, target, stamp, delivery, ride = row
         mid, ts, state, delivered_at = detector
         for index, entry in ((self.epochs, stamp), (self.deliveries, delivery),
                              (self.texts, (max(ts, delivered_at or ""), mid))):
@@ -63,13 +64,13 @@ class _MailSummary:
         if recipient.lower() == "all":
             _mail_change(self.all_recipients, stamp, adding)
         self._delivery_change(row, adding)
-        if state in ("queued", "held"):
+        if state in ("queued", "held") and not ride:
             self._waiting_change(mid, state, target, mid in self.rulings or recipient.lower() == "all", adding)
         if not adding:
             self.rulings.discard(mid)
 
     def _delivery_change(self, row, adding):
-        detector, _, _, target, _, delivery = row
+        detector, _, _, target, _, delivery, _ = row
         if delivery is not None and delivery[0] >= self.midnight:
             _mail_group_change(self.targets, self.delivered_order, target, detector[0], adding)
 
@@ -133,8 +134,8 @@ class _MailSummary:
         mid, ts, state, delivered_at = detector
         if mid in self.rows:
             self._toggle(self.rows[mid], False)
-        sender, kind, recipient, target = db.execute(
-            "SELECT sender, kind, recipient, target FROM messages WHERE id = ?", (mid,)).fetchone()
+        sender, kind, recipient, target, ride = db.execute(
+            "SELECT sender, kind, recipient, target, ride FROM messages WHERE id = ?", (mid,)).fetchone()
         # Repeated labels share strings; equal send/delivery times share both text and epoch entries.
         detector = (mid, ts, sys.intern(state), ts if delivered_at == ts else delivered_at)
         epoch = _epoch(ts)
@@ -143,9 +144,9 @@ class _MailSummary:
         if state == "delivered":
             delivered = (_epoch(delivered_at) if delivered_at else epoch) or 0
             delivery = stamp if delivered == epoch else (delivered, mid)
-        row = (detector, sys.intern(sender), sys.intern(recipient), sys.intern(target), stamp, delivery)
+        row = (detector, sys.intern(sender), sys.intern(recipient), sys.intern(target), stamp, delivery, bool(ride))
         self.rows[mid] = row
-        if state in ("queued", "held") and kind == "RULING":
+        if state in ("queued", "held") and kind == "RULING" and not ride:
             self.rulings.add(mid)
         self._toggle(row, True)
         return detector
@@ -167,9 +168,10 @@ class _MailSummary:
 
     def _exclude_margin(self, counts, now, midnight, since):
         # Epoch tests alone can include rows outside the SQL text margin (the text-sorted prefix below since).
-        # Only waiting rows can be below since in this fetch, so correct all groups in one waiting-bounded walk.
+        # Only queued or held rows (ride-along ones too, though not counted as waiting) can be below since in this
+        # fetch, so correct all groups in one waiting-bounded walk.
         for _, mid in self.texts[:bisect_left(self.texts, (since,))]:
-            _, sender, recipient, target, stamp, delivery = self.rows[mid]
+            _, sender, recipient, target, stamp, delivery, _ = self.rows[mid]
             if stamp is not None:
                 t = stamp[0]
                 if now - t < 86400:

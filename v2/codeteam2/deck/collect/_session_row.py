@@ -40,7 +40,7 @@ def _recent_messages(messages, index, s):
 
 def _idle_exit(tm, key, status, since, mail, now):
     """Seconds until the loop ends an idle session: only for one herdr shows idle or done, that is not kept awake,
-    with nothing waiting for it."""
+    with no mail waiting for it (ride-along mail is not counted)."""
     if status not in ("idle", "done") or key in tm.keep_awake or not tm.t2.idle_exit_min or since is None \
             or (mail and mail["waiting"]):
         return None

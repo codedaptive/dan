@@ -19,7 +19,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.parametrize("where", ["docs/design/x.md:1", "rules/x.md:1"])
+@pytest.mark.parametrize("where", [
+    "docs/design/x.md:1", "rules/x.md:1",
+    "./docs/design/x.md:1",
+    "docs/x/../design/x.md:1",
+])
 def test_spec_doc_finding_sends_separate_order(team_factory, where):
     cl, team = team_factory(True)
     _published(team)
