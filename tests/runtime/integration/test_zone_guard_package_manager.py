@@ -49,6 +49,9 @@ CASES = [
         ("nice -5 npm i -g x", "npm", "", "nice-number-npm-global"),
         ("sudo -s npm i -g x", "npm", "", "sudo-shell-npm-global"),
         ("sudo -i 'npm i -g x'", "npm", "", "sudo-login-shell-npm-global"),
+        ("sudo -s bash -c 'npm i -g x'", "npm", "", "sudo-shell-bash-script-npm-global"),
+        ("doas -s sh -c 'npm i -g x'", "npm", "", "doas-shell-sh-script-npm-global"),
+        ("sudo -i bash -c 'npm i -g x'", "npm", "", "sudo-login-bash-script-npm-global"),
     )
 ] + [
     pytest.param(command, "allowed", files, refused, token, "", id=case_id)
@@ -115,6 +118,8 @@ CASES = [
         ("sudo -D {b} npm install", (("{b}/package.json", "{}"),), True, "{b}|outside your walls", "sudo-chdir-outside-npm-local"),
         ("sudo --chdir={b} npm install", (("{b}/package.json", "{}"),), True, "{b}|outside your walls", "sudo-chdir-equals-outside-npm-local"),
         ("sudo -D {a} npm install", (), False, "", "sudo-chdir-inside-npm-local"),
+        ("sudo -D {b} env -C ../sub npm install", (("{wt}/packages/kits/AKit/sub/package.json", "{}"), ("{wt}/packages/kits/BKit/sub/package.json", "{}")), True, "{wt}/packages/kits/BKit/sub|outside your walls", "sudo-chdir-env-relative-outside"),
+        ("env -C {b} env -C ../sub npm install", (("{wt}/packages/kits/AKit/sub/package.json", "{}"), ("{wt}/packages/kits/BKit/sub/package.json", "{}")), True, "{wt}/packages/kits/BKit/sub|outside your walls", "env-chdir-env-relative-outside"),
     )
 ] + [
     pytest.param("npm_config_prefix={a} npm install", "outside-free",
