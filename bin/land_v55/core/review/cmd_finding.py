@@ -31,28 +31,17 @@ def cmd_finding(team, a):
 
 
 def _route_backlog_finding(team, a, fid, me):
-    """Spec v5.5 §9 step 7 for the v5.4 backlog review. A comment or doc finding joins the zone's docs-only work
-    order, fix-forward/docs-<zone>.json, with no message (Kong cuts and lands it); one in a spec or rule .md
-    (docs/design/, rules/) stays a fix-forward for the file's owner. A severity 3 code finding joins the zone's
-    fix-forward for the day, fix-forward/<zone>-<day>.json: the one that starts it sends one REQUEST naming the
-    record, a later one no message. Every other finding goes to notify_finding."""
-    path = a.where.split(":", 1)[0]
-    spec_doc = path.startswith(("docs/design/", "rules/")) and path.endswith(".md")
-    if a.kind == "comment" and not spec_doc:
+    """Spec v5.5 §9 step 7 for the v5.4 backlog review. Any finding on a .md under docs/design/ or rules/
+    (spec_doc) stays its own fix-forward for the file's owner (notify_finding). Otherwise a comment finding joins
+    the zone's docs-only work order, fix-forward/docs-<zone>.json, with no message (Kong cuts and lands it), and a
+    severity 3 code finding joins the zone's fix-forward for the day (daily_fix_forward): the one that starts it
+    sends one REQUEST naming the record, a later one no message. Every other finding goes to notify_finding."""
+    if spec_doc(a.where) or a.kind == "security" or (a.kind != "comment" and a.severity != 3):
+        return notify_finding(team, a, fid, me)
+    if a.kind == "comment":
         _, record = fix_batch(team, f"docs-{a.zone}", {"zone": a.zone}, fid)
         print(f"{fid}: joins the docs-only work order in {record}", file=sys.stderr)
         return
-    if a.severity != 3 or a.kind in ("security", "comment"):
-        return notify_finding(team, a, fid, me)
-    day = now()[:10]
-    starts, record = fix_batch(team, f"{a.zone}-{day}", {"zone": a.zone, "day": day}, fid)
-    if not starts:
-        print(f"{fid}: joins the fix-forward in {record}", file=sys.stderr)
-        return
     m = f"codeteam-land {team.manifest}"
-    team.notify(zone_coordinator(team, a.zone), "REQUEST",
-                f"FIX-FORWARD {fid} | zone {a.zone} | work orders {', '.join(a.wo)} | sev 3 {a.kind} | "
-                f"{a.where}: {a.what}" + (f" | belongs: {a.belongs}" if a.belongs else "") +
-                f" | from {me}. This is the zone's severity 3 fix-forward for {day}: every later severity 3 code "
-                f"finding in {a.zone} that day joins it in {record}. Route as a work order; it lands with {m} land "
-                f"<wo> --fixes <id> for each id in that record. Not real: {m} finding-drop {fid} --reason <why>.")
+    daily_fix_forward(team, a, fid, me, f"work orders {', '.join(a.wo)}",
+                      f"Route as a work order; it lands with {m} land <wo> --fixes <id> for each id in that record")

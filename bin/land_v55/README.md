@@ -76,10 +76,11 @@ them. Under [land] v55 finding, findings, reviewed and layers --change name a pu
 prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
 the coordinator: rule 12), except that a severity 3 code finding joins the zone's fix-forward for the day
-(fix_batch's record fix-forward/<zone>-<day>.json; only the finding that starts it sends a REQUEST). Under v5.4,
-cmd_finding routes the guard's v54-backlog-<zone> findings the same way (§9 step 7): a severity 3 code finding joins
-the day's record, and a comment or doc finding outside docs/design/ and rules/ joins the zone's docs-only work order
-in fix-forward/docs-<zone>.json with no message. change_reviewed records a review in REVIEWED_FILE, and
+(daily_fix_forward, fix_batch's record fix-forward/<zone>-<day>.json; only the finding that starts it sends a
+REQUEST). Under v5.4, cmd_finding routes the guard's v54-backlog-<zone> findings the same way (§9 step 7): a severity
+3 code finding joins the day's record, and a comment finding joins the zone's docs-only work order in
+fix-forward/docs-<zone>.json with no message. On both, any finding on a .md under docs/design/ or rules/ (spec_doc)
+stays its own fix-forward for the file's owner. change_reviewed records a review in REVIEWED_FILE, and
 change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
 each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
 manifest, in the repo, has no order).

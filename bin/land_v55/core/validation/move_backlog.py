@@ -19,8 +19,9 @@ def move_backlog(team: Team, base: str, old: str) -> None:
                 "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>; "
                 f"codeteam-land {team.manifest} reviewed backlog-{row['zone']}" for _, row in pending]
     team.notify(team.c("kong", team.m.get("guard", "Kong")), "REQUEST", "v5.4 backlog review per zone (SPEC v5.5 §9 step 7: "
-                "comment and doc findings join the zone's docs-only work order; severity 3 code findings join the "
-                "zone's fix-forward for the day; severity 1 and 2 are one fix-forward each): " + "; ".join(commands))
+                "comment findings join the zone's docs-only work order; severity 3 code findings join the zone's "
+                "fix-forward for the day; the rest, and any finding on a docs/design/ or rules/ .md, are one "
+                "fix-forward each): " + "; ".join(commands))
     for path, row in pending:
         row["requested"] = now()
         save_record(path, row)

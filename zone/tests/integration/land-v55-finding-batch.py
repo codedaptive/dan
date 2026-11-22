@@ -104,7 +104,8 @@ def test_severity_two_finding_sends_separate_order(team_factory):
     assert json.loads(paths[0].read_text())["fixes"] == ["changeone#1"]
 
 
-def test_backlog_comment_joins_docs_order(team_factory):
+def _backlog_team(team_factory):
+    """A v5.4 team migrated with a backlog on zone A, so Kong may file v54-backlog-A findings."""
     cl, team = team_factory(False)
     _git(team.repo, "init", "-q", "-b", "main")
     _git(team.repo, "config", "user.name", "fixture")
@@ -119,6 +120,29 @@ def test_backlog_comment_joins_docs_order(team_factory):
     _git(team.repo, "checkout", "-q", "main")
     cl.cmd_migrate_v54(team, SimpleNamespace())
     team.notify.reset_mock()
+    return cl, team
+
+
+def test_backlog_severity_three_findings_share_daily_order(team_factory):
+    cl, team = _backlog_team(team_factory)
+    cl.cmd_finding(team, _args("v54-backlog-A", zone="A"))
+    first_calls = list(team.notify.call_args_list)
+    paths = list((team.dir / "fix-forward").glob("A-*.json"))
+    cl.cmd_finding(team, _args("v54-backlog-A", zone="A"))
+
+    assert len(first_calls) == 1
+    recipient, kind, text = first_calls[0].args
+    assert (recipient, kind) == ("Coord-A", "REQUEST")
+    assert text.startswith("FIX-FORWARD v54-backlog-A#1")
+    assert len(paths) == 1
+    assert str(paths[0]) in text
+    assert "land <wo> --fixes" in text
+    assert team.notify.call_args_list == first_calls
+    assert json.loads(paths[0].read_text())["fixes"] == ["v54-backlog-A#1", "v54-backlog-A#2"]
+
+
+def test_backlog_comment_joins_docs_order(team_factory):
+    cl, team = _backlog_team(team_factory)
     cl.cmd_finding(team, _args("v54-backlog-A", kind="comment", zone="A"))
 
     rows = json.loads((team.dir / "findings" / "v54-backlog-A.json").read_text())
