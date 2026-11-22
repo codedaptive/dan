@@ -3,7 +3,6 @@ external URL. Every case needs a socket and node, so the class is integration (r
 import http.client
 import os
 import re
-import sys
 import tempfile
 import threading
 import unittest
@@ -12,8 +11,7 @@ from unittest.mock import patch
 
 from conftest import integration_only
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import WEB, needs_node, render_snapshot  # noqa: E402
+from deck_support import WEB, needs_node, render_snapshot
 
 
 class FakeCollector:
@@ -88,7 +86,3 @@ class ServedPageTests(unittest.TestCase):
             with self.subTest(path):
                 self.assertNotRegex(text, r"https?:")
                 self.assertNotRegex(text, r'(?:href|src)="//|url\(\s*["\']?//|from\s*["\']//')
-
-
-if __name__ == "__main__":
-    unittest.main()

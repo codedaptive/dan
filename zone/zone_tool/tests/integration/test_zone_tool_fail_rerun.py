@@ -1,14 +1,10 @@
 """Cached test outcomes exercised through zone-tool in a scratch repository."""
 import hashlib
 import json
-import os
+
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only",
-)
 @pytest.mark.parametrize("key,result,has_failure,unlocked,answers", [
     pytest.param("one pk/A/test_a.py", "FAIL", True, False, False, id="failing-file"),
     pytest.param("one pk/A pytest-addopts=-k x", "FAIL", True, False, False, id="failing-filter"),

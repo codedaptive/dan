@@ -2,26 +2,14 @@
 does, and runs no git. Every path is a tempdir fixture and herdr is a fake."""
 import json
 import os
-import sys
-import tempfile
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, ReadOnlyHerdr  # noqa: E402
+from deck_support import NOW, CollectReaderCase, ReadOnlyHerdr
 
 
-class NoGitTests(unittest.TestCase):
+class NoGitTests(CollectReaderCase):
     """A manifest without repo_name, a repo whose .git/config names its origin, and a lane in a linked worktree.
     collect() names the lane's folder as v1 does, and runs no git."""
-
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
 
     def test_collect_names_the_lane_folder_from_the_origin_as_v1_does_and_runs_no_git(self):
         root = self.root
@@ -68,8 +56,3 @@ class NoGitTests(unittest.TestCase):
         # v1's lane_wt: <repo name>-<short target>-<lane>, the repo name from origin (repo_name_of), target exchange.
         repo_name, short_target = "moot-ee-bench", "exchange"
         self.assertEqual(lane_row["cwd"], str(team_root / "workcrews" / "a" / f"{repo_name}-{short_target}-a"))
-
-
-
-if __name__ == "__main__":
-    unittest.main()

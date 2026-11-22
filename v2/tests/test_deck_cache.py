@@ -6,17 +6,14 @@ import copy
 import importlib
 import json
 import os
-import sys
-import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (BOUNDARY, MIN, NOW, USER_TURN, CacheRefreshCase, append_text, clear_queue_env,  # noqa: E402
-                          iso, last_records, metrics_row, write_jsonl)
-from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
-from codeteam2.deck.collect.cache import RECENT_END_S  # noqa: E402
-from codeteam2.deck.collect.recent_tools import recent_tools  # noqa: E402
+from deck_support import (BOUNDARY, MIN, NOW, USER_TURN, CacheRefreshCase, append_text, clear_queue_env,
+                          iso, last_records, metrics_row, write_jsonl, write_subagent)
+from codeteam2.deck.collect._read_new import TAIL
+from codeteam2.deck.collect.cache import RECENT_END_S
+from codeteam2.deck.collect.recent_tools import recent_tools
 
 
 class CacheRefreshTests(CacheRefreshCase):
@@ -211,7 +208,7 @@ class CacheRefreshTests(CacheRefreshCase):
 
     def test_a_subagent_added_to_the_folder_with_its_jsonl_shows_by_plus_5(self):
         self.assertEqual([a["id"] for a in self.row(self.refresh(NOW))["agents"]], ["s1"])
-        self.write_subagent("s2", finished=False, last_write=NOW + 2)
+        write_subagent(self.subs, "s2", self.wt, finished=False, last_write=NOW + 2)
         self.touch(self.subs, NOW + 2)
         self.refresh(NOW + 2)
         self.assertEqual([a["id"] for a in self.row(self.refresh(NOW + 5))["agents"]], ["s1", "s2"])
@@ -284,7 +281,3 @@ class CacheRefreshTests(CacheRefreshCase):
                          "oldest_mail_s": None},
                 "recent": {"tools": [], "trace": [], "messages": []},
                 "agents": [("s1", False, "in-turn", NOW - 13 * MIN, None)]}
-
-
-if __name__ == "__main__":
-    unittest.main()

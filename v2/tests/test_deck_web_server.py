@@ -1,36 +1,11 @@
 """Unit tests for the deck web server; all collector dependencies are fakes."""
 import json
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-
-class HostTests(unittest.TestCase):
-    def test_host_allowed_exact_loopback_and_port(self):
-        from codeteam2.deck.server.host_allowed import host_allowed
-
-        for host, expected in [("127.0.0.1:8770", True), ("localhost:8770", True),
-                               ("LOCALHOST:8770", True), (None, False),
-                               ("localhost", False), ("localhost:9000", False),
-                               ("evil.example:8770", False), ("localhost:8770.evil", False)]:
-            with self.subTest(host=host):
-                self.assertEqual(host_allowed(host, 8770), expected)
-
-    def test_same_origin_exact_http_loopback_and_port(self):
-        from codeteam2.deck.server.same_origin import same_origin
-
-        for origin, expected in [("http://127.0.0.1:8770", True), ("http://LOCALHOST:8770", True),
-                                 (None, False), ("null", False), ("https://localhost:8770", False),
-                                 ("http://evil.example:8770", False), ("http://localhost:9000", False),
-                                 ("http://localhost:8770/path", False)]:
-            with self.subTest(origin=origin):
-                self.assertEqual(same_origin(origin, 8770), expected)
 
 
 class RouteTests(unittest.TestCase):
@@ -56,7 +31,19 @@ class RouteTests(unittest.TestCase):
             ("GET", "/index.html", host, (404, "refuse", None)),
             ("GET", "/../secret", host, (404, "refuse", None)),
             ("GET", "/missing", host, (404, "refuse", None)),
-        ]
+        ] + [("GET", "/", {"Host": value}, expected) for value, expected in (
+            ("127.0.0.1:8770", (200, "page", "index.html")),
+            ("localhost:8770", (200, "page", "index.html")),
+            ("LOCALHOST:8770", (200, "page", "index.html")),
+            *((value, (403, "refuse", None)) for value in
+              (None, "localhost", "localhost:9000", "evil.example:8770", "localhost:8770.evil")),
+        )] + [("POST", "/disk-now", {**host, "Origin": value}, expected) for value, expected in (
+            ("http://127.0.0.1:8770", (204, "disk_now", None)),
+            ("http://LOCALHOST:8770", (204, "disk_now", None)),
+            *((value, (403, "refuse", None)) for value in
+              (None, "null", "https://localhost:8770", "http://evil.example:8770",
+               "http://localhost:9000", "http://localhost:8770/path")),
+        )]
         for method, path, headers, expected in cases:
             with self.subTest(method=method, path=path, headers=headers):
                 self.assertEqual(route(method, path, headers, 8770,

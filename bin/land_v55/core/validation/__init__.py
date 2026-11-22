@@ -55,6 +55,7 @@ ORDER = (
     "closing_commit",
     "ancestry",
     "promotion_stamp",
+    "leftover_promotion",
     "stage7",
     "check_promotion",
     "finish_promotion",

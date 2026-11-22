@@ -1,13 +1,9 @@
 """Tests for collect/read_queue.py: the build queue's classes, jobs, waits and runner from its folder."""
 import json
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (DIR, HOUR, NOW, QUEUE_TOML, RUNNER_KEYS, QueueReadCase, assert_same, job,  # noqa: E402
+from deck_support import (DIR, HOUR, NOW, QUEUE_TOML, RUNNER_KEYS, QueueReadCase, assert_same, job,
                           put_file, put_job, queue_class, tickets, write_runner)
-from codeteam2.deck.collect.read_queue import read_queue  # noqa: E402
+from codeteam2.deck.collect.read_queue import read_queue
 
 
 def read_queue_rows():
@@ -146,7 +142,3 @@ class QueueReadTests(QueueReadCase):
                 got = read_queue(run / "nope" if row.get("missing") else queue, run / "queue.toml",
                                         row.get("alive", frozenset({111})), NOW)
                 assert_same(self, row["get"](got), row["want"])
-
-
-if __name__ == "__main__":
-    unittest.main()

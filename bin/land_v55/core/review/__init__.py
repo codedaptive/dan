@@ -86,6 +86,7 @@ ORDER = (
     "tell_bob",
     "clean_idle",
     "halted",
+    "folder_at_once",
     "cmd_validate_suite",
     "run_with_heartbeat",
 )

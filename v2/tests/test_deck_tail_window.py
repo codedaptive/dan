@@ -11,7 +11,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
 from deck_support import NOW, USER_TURN, CacheRefreshCase, append_text, write_jsonl  # noqa: E402
@@ -119,7 +118,3 @@ class CacheRefreshTests(CacheRefreshCase):
                 with self.subTest(step=step, cache=name):
                     self.assertEqual((row["transcript_state"], row["recent"]["tools"], row["recent"]["trace"]),
                                      want[step])
-
-
-if __name__ == "__main__":
-    unittest.main()

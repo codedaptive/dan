@@ -1,11 +1,8 @@
 """Tests for collect/build_procs.py: the build processes that name a worktree."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.collect.build_procs import build_procs  # noqa: E402
-from codeteam2.deck.collect.read_ps import read_ps  # noqa: E402
+from codeteam2.deck.collect.build_procs import build_procs
+from codeteam2.deck.collect.read_ps import read_ps
 
 
 class CollectTests(unittest.TestCase):
@@ -32,7 +29,3 @@ class CollectTests(unittest.TestCase):
             with self.subTest(name):
                 procs = build_procs(read_ps(text), "/a/wt")
                 self.assertEqual({p["pid"]: p["etime_s"] for p in procs}, want)
-
-
-if __name__ == "__main__":
-    unittest.main()

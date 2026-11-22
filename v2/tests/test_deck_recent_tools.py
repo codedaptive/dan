@@ -1,11 +1,8 @@
 """Tests for collect/recent_tools.py: the last tool uses in transcript records."""
 import random
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.collect.recent_tools import recent_tools  # noqa: E402
+from codeteam2.deck.collect.recent_tools import recent_tools
 
 
 class Unvisited(dict):
@@ -77,7 +74,3 @@ class CollectTests(unittest.TestCase):
             for n in (-3, -1, 0, 1, 2, 5, 12, 50):
                 with self.subTest(n=n):
                     self.assertEqual(recent_tools(records, n), calls[-n:])
-
-
-if __name__ == "__main__":
-    unittest.main()
