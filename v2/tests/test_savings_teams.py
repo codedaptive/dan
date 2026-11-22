@@ -1,10 +1,8 @@
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.savings_teams import savings_teams
 
 

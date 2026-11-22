@@ -1,11 +1,8 @@
 """runner_teams (work order teamslot, decision 7): the per-team job counts the deck takes from queue-runner.json's
 "teams" object. Unit tests: the pure function only."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.runner_teams import runner_teams  # noqa: E402
+from codeteam2.deck.runner_teams import runner_teams
 
 
 class RunnerTeamsTests(unittest.TestCase):
@@ -44,7 +41,3 @@ class RunnerTeamsTests(unittest.TestCase):
                     self.assertIsNone(got)
                 else:
                     self.assertEqual(got, want)
-
-
-if __name__ == "__main__":
-    unittest.main()

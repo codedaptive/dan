@@ -1,4 +1,9 @@
-"""Interface extraction and its public check command against real source/config files."""
+"""Interface extraction and its public check command against real source/config files.
+
+Over 150 lines to retain the full extraction snapshot and all 15 public-command mutation rows,
+including the seven provider-scope regressions; setup remains in the folder's shared conftest.
+"""
+
 import pytest
 
 
@@ -7,8 +12,14 @@ def test_extract(interface_repo, interface_api):
     result = interface_api.extract(repo, manifest, files, teams_root, launchd_dir)
     expected = {
         "Commands": ["tool", "tool --verbose", "tool sync", "tool sync --dry-run", "tool target"],
-        "Imported by other lanes": ["libmod.helper", "libmod.other", "tool.plan", "tool.render", "tool.status",
-                                    "tool.sync_all"],
+        "Imported by other lanes": [
+            "libmod.helper",
+            "libmod.other",
+            "tool.plan",
+            "tool.render",
+            "tool.status",
+            "tool.sync_all",
+        ],
         "Fixed paths": ["bin/tool", "share/libmod.py", "share/team.py", "share/zone.py"],
         "Records and state files": ["state.json"],
         "Environment variables": ["CT_HOME"],
@@ -18,21 +29,127 @@ def test_extract(interface_repo, interface_api):
     assert list(result["b"]) == list(expected)
     assert result["a"] == expected
     assert {
-        "helper up", "helper up manifest", "helper up --resume", "helper status", "helper status manifest",
-        "helper watch --now", "helper await --now", "dispatch test-one", "dispatch job", "dispatch job submit",
+        "helper up",
+        "helper up manifest",
+        "helper up --resume",
+        "helper status",
+        "helper status manifest",
+        "helper watch --now",
+        "helper await --now",
+        "dispatch test-one",
+        "dispatch job",
+        "dispatch job submit",
     }.issubset(result["b"]["Commands"])
 
 
-@pytest.mark.parametrize("path,old,new,status,expected", [
-    (None, None, None, 0, []),
-    ("bin/tool", "sync.add_argument('--dry-run')\n", "", 1, ["MISSING a Commands: tool sync --dry-run"]),
-    ("consumer/user.py", "from libmod import helper\n", "", 1, ["MISSING a Imported by other lanes: libmod.helper"]),
-    ("consumer/user.py", "v1.render()\n", "", 1, ["MISSING a Imported by other lanes: tool.render"]),
-    ("share/libmod.py", "def helper(): pass\n", "", 1, ["MISSING a Imported by other lanes: libmod.helper"]),
-    ("zone/zone.mk", "share/zone.py", "unowned/zone.py", 1, ["MISSING a Fixed paths: share/zone.py"]),
-    ("bin/tool", "state = 'state.json'\n", "", 1, ["MISSING a Records and state files: state.json"]),
-    ("bin/tool", "home = os.getenv('CT_HOME')\n", "", 1, ["MISSING a Environment variables: CT_HOME"]),
-], ids=["unchanged", "flag", "import", "loaded-call", "definition", "fixed-path", "record", "environment"])
+@pytest.mark.parametrize(
+    "path,old,new,status,expected",
+    [
+        pytest.param(None, None, None, 0, [], id="unchanged"),
+        pytest.param(
+            "bin/tool",
+            "sync.add_argument('--dry-run')\n",
+            "",
+            1,
+            ["MISSING a Commands: tool sync --dry-run"],
+            id="flag",
+        ),
+        pytest.param(
+            "consumer/user.py",
+            "from libmod import helper\n",
+            "",
+            1,
+            ["MISSING a Imported by other lanes: libmod.helper"],
+            id="import",
+        ),
+        pytest.param(
+            "consumer/user.py",
+            "v1.render()\n",
+            "",
+            1,
+            ["MISSING a Imported by other lanes: tool.render"],
+            id="loaded-call",
+        ),
+        pytest.param(
+            "share/libmod.py",
+            "def helper(): pass\n",
+            "",
+            1,
+            ["MISSING a Imported by other lanes: libmod.helper"],
+            id="definition",
+        ),
+        pytest.param(
+            "share/libmod.py",
+            "def helper(): pass\n",
+            "def outer():\n    def helper(): pass\n",
+            1,
+            ["MISSING a Imported by other lanes: libmod.helper"],
+            id="local-definition",
+        ),
+        pytest.param(
+            "share/libmod.py",
+            "def helper(): pass\n",
+            "class View:\n    def __getattr__(self, n): pass\n",
+            1,
+            ["MISSING a Imported by other lanes: libmod.helper"],
+            id="class-getattr",
+        ),
+        pytest.param(
+            "share/libmod.py", "def helper(): pass\n", "def __getattr__(n): pass\n", 0, [], id="module-getattr"
+        ),
+        pytest.param(
+            "share/libmod.py",
+            "def helper(): pass\n",
+            "def setup():\n    global helper\n    helper = 1\n",
+            0,
+            [],
+            id="global-binding",
+        ),
+        pytest.param(
+            "share/libmod.py",
+            "def helper(): pass\n",
+            "def outer(value=(helper := 1)): pass\n",
+            0,
+            [],
+            id="walrus-default",
+        ),
+        pytest.param(
+            "share/libmod.py",
+            "def helper(): pass\n",
+            "@(helper := staticmethod)\ndef outer(): pass\n",
+            0,
+            [],
+            id="walrus-decorator",
+        ),
+        pytest.param(
+            "share/libmod.py",
+            "def helper(): pass\n",
+            "class View((helper := object)): pass\n",
+            0,
+            [],
+            id="walrus-class-base",
+        ),
+        pytest.param(
+            "zone/zone.mk",
+            "share/zone.py",
+            "unowned/zone.py",
+            1,
+            ["MISSING a Fixed paths: share/zone.py"],
+            id="fixed-path",
+        ),
+        pytest.param(
+            "bin/tool", "state = 'state.json'\n", "", 1, ["MISSING a Records and state files: state.json"], id="record"
+        ),
+        pytest.param(
+            "bin/tool",
+            "home = os.getenv('CT_HOME')\n",
+            "",
+            1,
+            ["MISSING a Environment variables: CT_HOME"],
+            id="environment",
+        ),
+    ],
+)
 def test_main(interface_repo, interface_api, capsys, path, old, new, status, expected):
     repo, manifest, files, teams_root, launchd_dir, manifest_path, docs = interface_repo
     for lane, sections in interface_api.extract(repo, manifest, files, teams_root, launchd_dir).items():
@@ -40,9 +157,20 @@ def test_main(interface_repo, interface_api, capsys, path, old, new, status, exp
     if path is not None:
         source = repo / path
         source.write_text(source.read_text().replace(old, new))
-    actual = interface_api.main([
-        "--repo", str(repo), "--manifest", str(manifest_path), "--docs", str(docs),
-        "--teams-root", str(teams_root), "--launchd-dir", str(launchd_dir),
-    ], files=files)
+    actual = interface_api.main(
+        [
+            "--repo",
+            str(repo),
+            "--manifest",
+            str(manifest_path),
+            "--docs",
+            str(docs),
+            "--teams-root",
+            str(teams_root),
+            "--launchd-dir",
+            str(launchd_dir),
+        ],
+        files=files,
+    )
     assert actual == status
     assert [line for line in capsys.readouterr().out.splitlines() if line.startswith("MISSING ")] == expected

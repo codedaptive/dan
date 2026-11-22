@@ -7,14 +7,11 @@ import io
 import json
 import os
 import subprocess
-import sys
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.herdr import HerdrError  # noqa: E402
-from deck_support import NOW, FakeDeckHerdr  # noqa: E402
+from codeteam2.herdr import HerdrError
+from deck_support import NOW, FakeDeckHerdr
 
 
 class AppTests(unittest.TestCase):
@@ -120,15 +117,6 @@ class MotionAppTests(unittest.TestCase):
         call = self.main(argv, env)
         return call.kwargs.get("motion_on", call.args[-1])
 
-    def test_no_motion_parses(self):
-        from codeteam2.deck import app
-        with contextlib.redirect_stderr(io.StringIO()):
-            try:
-                self.assertTrue(app._parse(["--no-motion", "moot"]).no_motion)
-                self.assertFalse(app._parse(["moot"]).no_motion)
-            except SystemExit as e:
-                self.fail(f"--no-motion did not parse: {e}")
-
     def test_pane_passes_no_motion_to_the_deck_it_runs(self):
         from codeteam2.deck import app
         from codeteam2.team import CODETEAM2
@@ -149,12 +137,10 @@ class MotionAppTests(unittest.TestCase):
 
     def test_motion_is_on_unless_the_flag_no_motion_or_a_dumb_terminal_turns_it_off(self):
         for argv, env, on in (([], {"TERM": "xterm-256color"}, True),
+                              (["moot"], {"TERM": "xterm-256color"}, True),
+                              (["--no-motion", "moot"], {"TERM": "xterm-256color"}, False),
                               (["--no-motion"], {"TERM": "xterm-256color"}, False),
                               ([], {"NO_MOTION": "1", "TERM": "xterm-256color"}, False),
                               ([], {"TERM": "dumb"}, False)):
             with self.subTest(argv=argv, env=env):
                 self.assertIs(self.motion_on(argv, env), on)
-
-
-if __name__ == "__main__":
-    unittest.main()

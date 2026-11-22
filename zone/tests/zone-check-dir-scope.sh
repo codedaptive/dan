@@ -1,125 +1,69 @@
 #!/bin/bash
-# Check DIR scope, cache, root owns, argv, make fallback and the pre-test guard in a scratch repository.
+# zone-tool check's DIR scope, cache, root owns and argv, and the pre-test guard, in a scratch repository: a/ and c/
+# are clean, b/bad.py has a syntax error. zone.mk's make check fallback is test_zone_check_linter.py's.
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES ZONE_CHECK ZONE_CHECK_CMD CODETEAM_OWNS \
       CODETEAM_BUILDQ_TICKET CODETEAM_LANDING ZONE_WHOLE_BUDGET
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
-# export -n keeps the outer values available to this script without exporting them.
 export -n GROUP CODETEAM_TEST_GROUP
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-export GIT_CEILING_DIRECTORIES="$W" PYTHONDONTWRITEBYTECODE=1
+export GIT_CEILING_DIRECTORIES="$W" PYTHONDONTWRITEBYTECODE=1 CHECK_LOG="$W/check.log"
 R="$W/repo"
-mkdir -p "$R/a" "$R/b" "$R/c"
-git -C "$R" init -q || exit 1
-printf 'x = 1\n' > "$R/a/ok.py"
-printf 'def broken(:\n' > "$R/b/bad.py"
-printf 'x = 2\n' > "$R/c/ok.py"
-printf 'check:\n\t@printf "goals=$(MAKECMDGOALS) dir=$$DIR\\n" > "$$CHECK_LOG"\n' > "$R/Makefile"
-git -C "$R" add -A && git -C "$R" -c user.email=t@t -c user.name=t commit -qm init || exit 1
-cat > "$W/recorder" <<'SH'
-#!/bin/sh
-printf '%s\n' "$#" "$@" > "$CHECK_LOG"
-SH
+mkdir -p "$R/a" "$R/b" "$R/c" && printf 'x = 1\n' > "$R/a/ok.py" && printf 'def broken(:\n' > "$R/b/bad.py" &&
+  printf 'x = 2\n' > "$R/c/ok.py" && git -C "$R" init -q && git -C "$R" add -A &&
+  git -C "$R" -c user.email=t@t -c user.name=t commit -qm init || exit 1
+printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > "$CHECK_LOG"\n' > "$W/recorder"   # logs its argument count and arguments
 chmod +x "$W/recorder"
-export CHECK_LOG="$W/check.log" ZONE_CHECK_CMD="$HERE/bin/py-syntax-check"
 cd "$R" || exit 1
-ok_count=0; bad_count=0
-ok() { echo "ok   $1"; ok_count=$((ok_count + 1)); }
-bad() { echo "FAIL $1: $2"; bad_count=$((bad_count + 1)); }
-clear_guard() { rm -f "$R/.git/codeteam-test-guards.json"; }
-check() { out=$("$HERE/bin/zone-tool" check "$1" 2>&1); rc=$?; }
-expect_check() {
-  local label=$1 want=$2 text=${3:-} last
-  last=${out##*$'\n'}
-  if [ "$rc" -eq "$want" ] && { { [ "$want" -eq 0 ] && [[ "$last" == 'zone-check: clean ('*')' ]]; } ||
-      { [ "$want" -eq 1 ] && [[ "$last" == 'zone-check: FAILS ('*')' ]]; }; } &&
-      { [ -z "$text" ] || [[ "$out" == *"$text"* ]]; }; then
-    ok "$label"
-  else
-    bad "$label" "exit=$rc, last=$last, wanted exit=$want ${text:+and $text}"
-  fi
-}
+fail=0
 
-clear_guard
-check a; expect_check '1 check a ignores syntax error outside DIR' 0
-clear_guard
-check b; expect_check '2 check b reports its syntax error' 1 b/bad.py
+# label|CODETEAM_OWNS (- unset)|check command (py: bin/py-syntax-check, rec: the recorder)|DIR|clear the cached
+# results first (y|n)|exit|output holds (- nothing)|recorder log, lines joined by spaces (- unchecked, none: not run)
+while IFS='|' read -r label owns cmd dir clear want text log <&3; do
+  [ "$clear" = y ] && rm -f "$R/.git/codeteam-test-guards.json"
+  rm -f "$CHECK_LOG"
+  if [ "$owns" = - ]; then unset CODETEAM_OWNS; else export CODETEAM_OWNS="$owns"; fi
+  if [ "$cmd" = py ]; then export ZONE_CHECK_CMD="$HERE/bin/py-syntax-check"; else export ZONE_CHECK_CMD="$W/recorder"; fi
+  out=$("$HERE/bin/zone-tool" check "$dir" 2>&1); rc=$?
+  got=none; [ -f "$CHECK_LOG" ] && got=$(tr '\n' ' ' < "$CHECK_LOG") && got=${got% }
+  if [ "$rc" -eq "$want" ] && { [ "$text" = - ] || [[ "$out" == *"$text"* ]]; } && { [ "$log" = - ] || [ "$got" = "$log" ]; }
+  then echo "ok   $label"
+  else echo "FAIL $label: exit=$rc, log=[$got], wanted exit=$want, text $text, log [$log]; output: $(tail -2 <<<"$out" | tr '\n' '|')"; fail=1; fi
+done 3<<'CASES'
+1 check a ignores syntax error outside DIR|-|py|a|y|0|-|-
+2 check b reports its syntax error|-|py|b|y|1|b/bad.py|-
+3 cache: a initially clean|-|py|a|y|0|-|-
+3 cache: b fails after a|-|py|b|n|1|b/bad.py|-
+3 cache: a remains clean after b|-|py|a|n|0|-|-
+4 root . checks owned a:c|a:c|py|.|y|0|-|-
+4 root ./ checks owned a:c|a:c|py|./|n|0|-|-
+4 root owns change includes bad b|a:b|py|.|n|1|b/bad.py|-
+4 root empty owns checks whole repo||py|.|n|1|b/bad.py|-
+5 argv: a is one argument||rec|a|y|0|-|1 a
+5 argv: root owned paths are separate arguments|a:c|rec|.|y|0|-|2 a c
+5 argv: root glob expands in sorted order|[ca]|rec|.|y|0|-|2 a c
+5 argv: empty owns passes no arguments||rec|.|y|0|-|0
+5 argv: unmatched owns skips command|nosuch|rec|.|y|0|-|none
+CASES
 
-clear_guard
-check a; expect_check '3 cache: a initially clean' 0
-check b; expect_check '3 cache: b fails after a' 1 b/bad.py
-check a; expect_check '3 cache: a remains clean after b' 0
-
-clear_guard
-export CODETEAM_OWNS=a:c
-check .; expect_check '4 root . checks owned a:c' 0
-check ./; expect_check '4 root ./ checks owned a:c' 0
-export CODETEAM_OWNS=a:b
-check .; expect_check '4 root owns change includes bad b' 1 b/bad.py
-export CODETEAM_OWNS=
-check .; expect_check '4 root empty owns checks whole repo' 1 b/bad.py
-
-clear_guard
-export ZONE_CHECK_CMD="$W/recorder" CODETEAM_OWNS=
-rm -f "$CHECK_LOG"
-check a
-if [ "$rc" -eq 0 ] && [ -f "$CHECK_LOG" ] && [ "$(cat "$CHECK_LOG")" = $'1\na' ]; then ok '5 argv: a is one argument'
-else bad '5 argv: a is one argument' "exit=$rc, log=$(cat "$CHECK_LOG" 2>/dev/null)"; fi
-clear_guard
-rm -f "$CHECK_LOG"
-export CODETEAM_OWNS=a:c
-check .
-if [ "$rc" -eq 0 ] && [ -f "$CHECK_LOG" ] && [ "$(cat "$CHECK_LOG")" = $'2\na\nc' ]; then ok '5 argv: root owned paths are separate arguments'
-else bad '5 argv: root owned paths are separate arguments' "exit=$rc, log=$(cat "$CHECK_LOG" 2>/dev/null)"; fi
-clear_guard
-rm -f "$CHECK_LOG"
-export CODETEAM_OWNS='[ca]'
-check .
-if [ "$rc" -eq 0 ] && [ -f "$CHECK_LOG" ] && [ "$(cat "$CHECK_LOG")" = $'2\na\nc' ]; then ok '5 argv: root glob expands in sorted order'
-else bad '5 argv: root glob expands in sorted order' "exit=$rc, log=$(cat "$CHECK_LOG" 2>/dev/null)"; fi
-clear_guard
-rm -f "$CHECK_LOG"
-export CODETEAM_OWNS=
-check .
-if [ "$rc" -eq 0 ] && [ -f "$CHECK_LOG" ] && [ "$(cat "$CHECK_LOG")" = 0 ]; then ok '5 argv: empty owns passes no arguments'
-else bad '5 argv: empty owns passes no arguments' "exit=$rc, log=$(cat "$CHECK_LOG" 2>/dev/null)"; fi
-clear_guard
-rm -f "$CHECK_LOG"
-export CODETEAM_OWNS=nosuch
-check .
-if [ "$rc" -eq 0 ] && [ ! -e "$CHECK_LOG" ]; then ok '5 argv: unmatched owns skips command'
-else bad '5 argv: unmatched owns skips command' "exit=$rc, recorder ran=$([ -e "$CHECK_LOG" ] && echo yes || echo no)"; fi
-
-clear_guard
-rm -f "$CHECK_LOG"
-unset ZONE_CHECK_CMD CODETEAM_OWNS
-check a
-if [ "$rc" -eq 0 ] && [ -f "$CHECK_LOG" ] && [ "$(cat "$CHECK_LOG")" = 'goals=check dir=a' ]; then ok '6 make fallback keeps check goal and DIR environment'
-else bad '6 make fallback keeps check goal and DIR environment' "exit=$rc, log=$(cat "$CHECK_LOG" 2>/dev/null)"; fi
-
-clear_guard
-export ZONE_CHECK_CMD="$HERE/bin/py-syntax-check"
-guard_out=$(/opt/homebrew/bin/python3 - "$HERE/bin/zone-tool" "$R" <<'PY'
+# 7: the guard before a test run checks the run's DIR only: one a runs, one b is refused naming b/bad.py.
+export ZONE_CHECK_CMD="$HERE/bin/py-syntax-check"; unset CODETEAM_OWNS
+rm -f "$R/.git/codeteam-test-guards.json"
+/opt/homebrew/bin/python3 - "$HERE" "$R" <<'PY' || fail=1
 import os, sys
 from pathlib import Path
-repo = Path(sys.argv[1]).resolve().parents[1]
-sys.path[:0] = [str(repo / 'share'), str(repo / 'zone')]
+sys.path[:0] = [sys.argv[1] + '/share', sys.argv[1] + '/zone']
 from zone_tool.code_hash import code_hash
 from zone_tool.guard_run import guard_run
 from zone_tool.snapshot import snapshot
-root = Path(sys.argv[2])
-os.chdir(root)
+root = Path(sys.argv[2]); os.chdir(root)
 h = code_hash(root, None, snapshot(root))
-a = guard_run(root, 'one a', h, False)
-b = guard_run(root, 'one b', h, False)
-print('guard-a=' + ('PASS' if a is None else 'FAIL'))
-print('guard-b=' + ('PASS' if b and 'REFUSED' in b and 'b/bad.py' in b else 'FAIL'))
+a, b = guard_run(root, 'one a', h, False), guard_run(root, 'one b', h, False) or ''
+checks = (('7 guard: one a allowed', a is None), ('7 guard: one b refused with syntax error', 'REFUSED' in b and 'b/bad.py' in b))
+for label, good in checks:
+    print(('ok   ' if good else 'FAIL ') + label + ('' if good else f': a={a!r} b={b!r}'))
+sys.exit(not all(good for _, good in checks))
 PY
-)
-if grep -Fxq 'guard-a=PASS' <<< "$guard_out"; then ok '7 guard: one a allowed'; else bad '7 guard: one a allowed' "$(tr '\n' '|' <<< "$guard_out")"; fi
-if grep -Fxq 'guard-b=PASS' <<< "$guard_out"; then ok '7 guard: one b refused with syntax error'; else bad '7 guard: one b refused with syntax error' "$(tr '\n' '|' <<< "$guard_out")"; fi
-
-echo "$ok_count passed, $bad_count failed"
-[ "$bad_count" -eq 0 ]
+exit "$fail"

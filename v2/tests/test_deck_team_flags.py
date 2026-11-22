@@ -1,11 +1,7 @@
 """Tests for collect/team_flags.py: a team's state and heartbeat age from its folder."""
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, CollectReaderCase, assert_same, put_file  # noqa: E402
-from codeteam2.deck.collect.team_flags import team_flags  # noqa: E402
+from deck_support import NOW, CollectReaderCase, assert_same, put_file
+from codeteam2.deck.collect.team_flags import team_flags
 
 
 class CollectTests(CollectReaderCase):
@@ -28,7 +24,3 @@ class CollectTests(CollectReaderCase):
                 put_file(home / rel, text)
             with self.subTest(name):
                 assert_same(self, team_flags(home, NOW)[key], want)
-
-
-if __name__ == "__main__":
-    unittest.main()

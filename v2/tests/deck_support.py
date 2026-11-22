@@ -13,7 +13,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
@@ -21,8 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.herdr import Herdr  # noqa: E402
+from codeteam2.herdr import Herdr
 
 
 # 15:00 local on 2026-11-02. "Today" in the messages fixture starts at local midnight.
@@ -796,31 +794,51 @@ def append_text(path, text):
         f.write(text)
 
 
-def silent_lane_fixture(root, wt):
-    """Team tessa with one working lane (session sid-a). Its one running subagent works in wt and last wrote 13
-    minutes before NOW. Returns the folders collect() reads."""
+LANE_A_WORKING = {"a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}
+
+
+def orc_team(root, repo_name="repo-tessa", state=None):
+    """Team tessa (lane a) with state.json holding `state`: by default the orchestrator (sid-orc, launched in
+    root/<repo_name>) and lane a (sid-a), both marked working in state.json. Returns (the folders collect() reads, the
+    team's v2 folder, the orchestrator's launch folder)."""
     folders = {name: root / name for name in ("teams", "projects", "metrics")}
     queue = root / "run" / "queue"
     for folder in (*folders.values(), queue):
         folder.mkdir(parents=True)
-    write_manifest(folders["teams"] / "tessa.toml", "tessa", root / "team-tessa", root / "repo-tessa")
+    repo = root / repo_name
+    write_manifest(folders["teams"] / "tessa.toml", "tessa", root / "team-tessa", repo)
     home = root / "team-tessa" / "team"
     (home / "v2" / "launch").mkdir(parents=True)
     (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
-    (home / "v2" / "state.json").write_text(json.dumps(
-        {"a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
-    turns = folders["projects"] / "-tessa"
-    turns.mkdir()
+    if state is None:
+        state = {"orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"}, **LANE_A_WORKING}
+    (home / "v2" / "state.json").write_text(json.dumps(state))
+    (folders["projects"] / "-tessa").mkdir()
+    return ({"teams_dir": folders["teams"], "projects_dir": folders["projects"], "metrics_dir": folders["metrics"],
+             "queue_dir": queue, "state_dir": root / "empty-state"}, home / "v2", repo)
+
+
+def write_subagent(subs, agent_id, wt, finished, last_write):
+    """Subagent agent_id's meta (working in wt) and transcript under subs, both last written at last_write."""
+    meta = subs / f"agent-{agent_id}.meta.json"
+    meta.write_text(json.dumps({"agentType": "coder", "description": "port the parser", "spawnDepth": 1,
+                                "parentAgentId": None, "finished": finished, "inheritedWorktreePath": str(wt)}))
+    os.utime(meta, (last_write, last_write))
+    jsonl = subs / f"agent-{agent_id}.jsonl"
+    write_jsonl(jsonl, [USER_TURN])
+    os.utime(jsonl, (last_write, last_write))
+
+
+def silent_lane_fixture(root, wt):
+    """Team tessa with one working lane (session sid-a). Its one running subagent works in wt and last wrote 13
+    minutes before NOW. Returns the folders collect() reads."""
+    folders, _, _ = orc_team(root, state=LANE_A_WORKING)
+    turns = folders["projects_dir"] / "-tessa"
     write_jsonl(turns / "sid-a.jsonl", [USER_TURN])
     subs = turns / "sid-a" / "subagents"
     subs.mkdir(parents=True)
-    (subs / "agent-s1.meta.json").write_text(json.dumps({
-        "agentType": "coder", "description": "port the parser", "spawnDepth": 1, "parentAgentId": None,
-        "finished": False, "inheritedWorktreePath": str(wt)}))
-    write_jsonl(subs / "agent-s1.jsonl", [USER_TURN])
-    os.utime(subs / "agent-s1.jsonl", (NOW - 13 * MIN, NOW - 13 * MIN))
-    return {"teams_dir": folders["teams"], "projects_dir": folders["projects"],
-            "metrics_dir": folders["metrics"], "queue_dir": queue, "state_dir": root / "empty-state"}
+    write_subagent(subs, "s1", wt, finished=False, last_write=NOW - 13 * MIN)
+    return folders
 
 
 class CollectEndToEndCase(unittest.TestCase):
@@ -833,35 +851,21 @@ class CollectEndToEndCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        teams_dir, projects, metrics = root / "teams", root / "projects", root / "metrics"
-        queue = root / "run" / "queue"
-        for d in (teams_dir, projects, metrics, queue):
-            d.mkdir(parents=True)
-        repo = root / "repo-tessa"
-        write_manifest(teams_dir / "tessa.toml", "tessa", root / "team-tessa", repo)
-        write_manifest(teams_dir / "bramble.toml", "bramble", root / "team-bramble", root / "repo-bramble")
-
-        home = root / "team-tessa" / "team"
-        home.mkdir(parents=True)
-        (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
-        v2 = home / "v2"
-        (v2 / "launch").mkdir(parents=True)
+        dirs, v2, repo = orc_team(root, state={
+            "orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"},
+            "a": {"status": "blocked", "state_since": NOW - 300, "sid": "sid-a"}})
+        write_manifest(dirs["teams_dir"] / "bramble.toml", "bramble", root / "team-bramble", root / "repo-bramble")
         (v2 / "up").touch()
         (v2 / "heartbeat").write_text(str(int(NOW - 5)))
-        (v2 / "state.json").write_text(json.dumps({
-            "orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"},
-            "a": {"status": "blocked", "state_since": NOW - 300, "sid": "sid-a"}}))
         store = Store(v2 / "messages.db")
         mid = store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
         store.mark(mid, "held", "agent_blocked")
         store.db.close()
-        turns = projects / "-tessa"
-        turns.mkdir()
-        write_jsonl(turns / "sid-orc.jsonl", [
+        write_jsonl(dirs["projects_dir"] / "-tessa" / "sid-orc.jsonl", [
             {"type": "user", "timestamp": iso(NOW - 700), "message": {"content": "[codeteam] hi"}},
             {"type": "assistant", "timestamp": iso(NOW - 690), "message": {"content": [{"type": "text", "text": "ok"}]}},
             {"type": "system", "subtype": "turn_duration", "timestamp": iso(NOW - 689)}])
-        write_jsonl(metrics / "repo-tessa.jsonl", [{
+        write_jsonl(dirs["metrics_dir"] / "repo-tessa.jsonl", [{
             "ts": iso(NOW - 60), "session_id": "sid-orc", "cwd": str(repo),
             "raw": {"session_id": "sid-orc", "context_window": {"used_percentage": 42.0,
                                                                "context_window_size": 1000000},
@@ -878,9 +882,7 @@ class CollectEndToEndCase(unittest.TestCase):
                     {"pane_id": "p-a", "workspace_id": "w1", "name": "tessa-a", "agent_status": "blocked"}],
             panes=[{"pane_id": "p-orc", "workspace_id": "w1", "label": "tessa-orc"},
                    {"pane_id": "p-a", "workspace_id": "w1", "label": "tessa-a"}])
-        self.snap = collect.collect(teams_dir=teams_dir, now=NOW, herdr=herdr, ps_text="", queue_dir=queue,
-                                    metrics_dir=metrics,
-                                    projects_dir=projects, state_dir=root / "empty-state")
+        self.snap = collect.collect(now=NOW, herdr=herdr, ps_text="", **dirs)
 
     def _team(self, name):
         return next(t for t in self.snap["teams"] if t["name"] == name)
@@ -986,26 +988,6 @@ def metrics_row(sid, ts, cost, cwd, pad=0):
     return {"ts": iso(ts), "session_id": sid, "cwd": str(cwd), "raw": raw}
 
 
-def orc_team(root, repo_name="repo-tessa"):
-    """Team tessa with the orchestrator (sid-orc, launched in root/<repo_name>) and lane a (sid-a), both working in
-    herdr. Returns (the folders collect() reads, the team's v2 folder, the orchestrator's launch folder)."""
-    folders = {name: root / name for name in ("teams", "projects", "metrics")}
-    queue = root / "run" / "queue"
-    for folder in (*folders.values(), queue):
-        folder.mkdir(parents=True)
-    repo = root / repo_name
-    write_manifest(folders["teams"] / "tessa.toml", "tessa", root / "team-tessa", repo)
-    home = root / "team-tessa" / "team"
-    (home / "v2" / "launch").mkdir(parents=True)
-    (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
-    (home / "v2" / "state.json").write_text(json.dumps({
-        "orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"},
-        "a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
-    (folders["projects"] / "-tessa").mkdir()
-    return ({"teams_dir": folders["teams"], "projects_dir": folders["projects"], "metrics_dir": folders["metrics"],
-             "queue_dir": queue, "state_dir": root / "empty-state"}, home / "v2", repo)
-
-
 def orc_team_snapshot(collect, dirs):
     herdr = ReadOnlyHerdr(
         agents=[{"pane_id": "p-orc", "name": "tessa-orc", "agent_status": "working"},
@@ -1081,28 +1063,19 @@ class CacheRefreshCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        self.teams, self.projects = root / "teams", root / "projects"
-        self.metrics, self.queue = root / "metrics", root / "run" / "queue"
-        for d in (self.teams, self.projects, self.metrics, self.queue):
-            d.mkdir(parents=True)
         self.wt = root / "wt-a"
-        write_manifest(self.teams / "tessa.toml", "tessa", root / "team-tessa", root / "repo-tessa")
+        folders = silent_lane_fixture(root, self.wt)
+        self.teams, self.projects = folders["teams_dir"], folders["projects_dir"]
+        self.metrics, self.queue = folders["metrics_dir"], folders["queue_dir"]
         self.home = root / "team-tessa" / "team"
-        (self.home / "v2" / "launch").mkdir(parents=True)
         self.team_json = self.home / "team.json"
+        self.touch(self.team_json, NOW - 600)
         self.state = self.home / "v2" / "state.json"
-        self.write_lanes(["a"], at=NOW - 600)
-        self.state.write_text(json.dumps({"a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
         self.touch(self.state, NOW - 600)
         self.store = Store(self.home / "v2" / "messages.db")
         self.addCleanup(self.store.db.close)
-        turns = self.projects / "-tessa"
-        turns.mkdir()
-        self.transcript = turns / "sid-a.jsonl"
-        write_jsonl(self.transcript, [USER_TURN])
-        self.subs = turns / "sid-a" / "subagents"
-        self.subs.mkdir(parents=True)
-        self.write_subagent("s1", finished=False, last_write=NOW - 13 * MIN)
+        self.transcript = self.projects / "-tessa" / "sid-a.jsonl"
+        self.subs = self.projects / "-tessa" / "sid-a" / "subagents"
         self.touch(self.subs, NOW - 13 * MIN)
         self.cache = collect.Cache()
 
@@ -1113,16 +1086,6 @@ class CacheRefreshCase(unittest.TestCase):
     def write_lanes(self, keys, at):
         self.team_json.write_text(json.dumps({"product": "tessa", "lanes": {k: {"path": "."} for k in keys}}))
         self.touch(self.team_json, at)
-
-    def write_subagent(self, agent_id, finished, last_write):
-        meta = self.subs / f"agent-{agent_id}.meta.json"
-        meta.write_text(json.dumps({"agentType": "coder", "description": "port the parser", "spawnDepth": 1,
-                                    "parentAgentId": None, "finished": finished,
-                                    "inheritedWorktreePath": str(self.wt)}))
-        self.touch(meta, last_write)
-        jsonl = self.subs / f"agent-{agent_id}.jsonl"
-        write_jsonl(jsonl, [USER_TURN])
-        self.touch(jsonl, last_write)
 
     def refresh(self, at, ps_text="", lanes=("a",)):
         """One collect() over the shared cache at time `at`; herdr shows each of `lanes` working."""
@@ -1287,3 +1250,11 @@ class Elements(HTMLParser):
 
 def classes(el):
     return (el["attrs"].get("class") or "").split()
+
+
+def rows_of(markup):
+    return sorted((el for el in Elements(markup).found if "row" in classes(el)), key=lambda el: el["start"])
+
+
+def panel(markup, name):
+    return next((el for el in Elements(markup).found if el["attrs"].get("data-panel") == name), None)

@@ -4,7 +4,6 @@ off and on. Fixtures come from deck_support; nothing here reads a file, a team o
 """
 import copy
 import curses
-import unittest
 from unittest.mock import patch
 
 from deck_support import (A3, LONG_TRACE, NOW, RenderCase, TURNS, a_session, a_team, find_box, fleet_snapshot,
@@ -146,19 +145,20 @@ class MotionTagTests(RenderCase):
         y_box, x0, _ = find_box([row_text(r) for r in rows], "BUILDS · queue")
         self.assertEqual((y, x), (y_box + 1, x0 + 2), "the strip is the box's first body row")
 
-    def test_flow_sits_on_an_unfinished_agents_lane_only(self):
-        rows = self.moving(cursor=1)
-        texts = [row_text(r) for r in rows]
-        flows = carrying(rows, "~flow")
-        self.assertEqual(len(flows), 1, flows)
-        y, x, text, _ = flows[0]
-        self.assertEqual(set(text), {"━"}, text)
-        self.assertIn("2: port", texts[y], "the running agent's row, not the finished one's")
-
-    def test_a_stalled_agent_does_not_flow(self):
-        snap = copy.deepcopy(self.snap)
-        a_session(snap, "Coord-a")["agents"][0]["flags"]["stalled"] = True
-        self.assertEqual(carrying(self.moving(snap, cursor=1), "~flow"), [])
+    def test_flow_on_an_unfinished_agents_lane(self):
+        for stalled in (False, True):
+            with self.subTest(stalled=stalled):
+                snap = copy.deepcopy(self.snap)
+                a_session(snap, "Coord-a")["agents"][0]["flags"]["stalled"] = stalled
+                rows = self.moving(snap, cursor=1)
+                flows = carrying(rows, "~flow")
+                if stalled:
+                    self.assertEqual(flows, [])
+                else:
+                    self.assertEqual(len(flows), 1, flows)
+                    y, x, text, _ = flows[0]
+                    self.assertEqual(set(text), {"━"}, text)
+                    self.assertIn("2: port", row_text(rows[y]), "the running agent's row, not the finished one's")
 
     def inner(self, rows, title, needle):
         """(y, x0 + 2, x1 - 1): the body columns of the box line holding needle."""
@@ -293,7 +293,3 @@ class WidthTests(RenderCase):
                         with self.subTest(snap=name, width=width, motion=motion, view=view):
                             for row in self.rows(snap, width, motion=motion, **view):
                                 self.assertLessEqual(sum(len(t) for t, _ in row), width, row_text(row))
-
-
-if __name__ == "__main__":
-    unittest.main()

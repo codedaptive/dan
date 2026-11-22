@@ -1,6 +1,7 @@
 #!/bin/bash
-# The zone-test-one record key carries PYTEST_ARGS and PYTEST_ADDOPTS; unset
-# preserves the existing key byte for byte, and zone-tool receives it literally.
+# The zone-test-one record key carries PYTEST_ARGS, PYTEST_ADDOPTS and the test groups (GROUP's group=,
+# CODETEAM_TEST_GROUP's test-group= when not unit); unset preserves the existing key byte for byte, and zone-tool
+# receives it literally.
 set -u
 unset MAKEFILES MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR CODETEAM_OWNS GROUP \
   CODETEAM_TEST_GROUP CODETEAM_KINDS_BY_NAME SWIFT_TEST_ARGS CARGO_TEST_ARGS PYTEST_ARGS PYTEST_ADDOPTS CLASS
@@ -55,6 +56,9 @@ run_key no-make g-no-make-unset '[one pkg owns=]' UNUSED=1
 run_key no-make h-no-make-pytest '[one pkg owns= pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=-k foo'
 run_key no-make i-no-make-whitespace '[one pkg owns= pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=  -k   foo '
 run_key no-make j-no-make-test-group '[one pkg owns= pytest=-k foo test-group=integration]' UNUSED=1 'PYTEST_ARGS=-k foo' CODETEAM_TEST_GROUP=integration
+run_key no-make j2-no-make-unit-group-env '[one pkg owns=]' CODETEAM_TEST_GROUP=unit
+run_key no-make j3-no-make-test-group-env '[one pkg owns= test-group=integration]' CODETEAM_TEST_GROUP=integration
+run_key no-make j4-no-make-both-groups '[one pkg owns= group=integration test-group=integration]' CODETEAM_TEST_GROUP=integration GROUP=integration
 run_key no-make k-no-make-addopts-env '[one pkg owns= pytest-addopts=-k bar]' 'PYTEST_ADDOPTS=-k bar'
 run_key no-make b2-no-make-empty '[one pkg owns=]' UNUSED=1 PYTEST_ARGS=
 run_key repo p-repo-addopts-empty-env '[one pkg  ]' PYTEST_ADDOPTS=

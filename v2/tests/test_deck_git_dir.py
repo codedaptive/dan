@@ -1,11 +1,8 @@
 """Tests for collect/git_dir.py: a worktree's git folder."""
-import sys
-import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import CollectReaderCase  # noqa: E402
-from codeteam2.deck.collect.git_dir import git_dir  # noqa: E402
+from deck_support import CollectReaderCase
+from codeteam2.deck.collect.git_dir import git_dir
 
 
 class CollectTests(CollectReaderCase):
@@ -30,7 +27,3 @@ class CollectTests(CollectReaderCase):
                     self.assertEqual(Path(got).resolve(), real.resolve())
                 else:
                     self.assertIsNone(got)
-
-
-if __name__ == "__main__":
-    unittest.main()

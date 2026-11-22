@@ -1,4 +1,8 @@
-"""Findings command joined to real v5.5 sent-back and approval records."""
+"""Findings command joined to real v5.5 sent-back and approval records.
+
+Over 150 lines to keep complete literal JSON outcomes for the nine format/filter/time inputs;
+setup is shared, and no last data-field proof is dropped or computed from production for size.
+"""
 
 import json
 import sys

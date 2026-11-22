@@ -1,11 +1,8 @@
 """job_strip (work order teamslot, decision 7): the BUILDS box's one cell per job. Unit tests: the pure function
 only."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.job_strip import job_strip  # noqa: E402
+from codeteam2.deck.job_strip import job_strip
 
 
 class JobStripTests(unittest.TestCase):
@@ -15,7 +12,3 @@ class JobStripTests(unittest.TestCase):
                                                (0, 2, True, [("", "green"), ("██", "faint")])):
             with self.subTest(running=running, queued=queued, motion=motion):
                 self.assertEqual(job_strip(running, queued, motion), strip)
-
-
-if __name__ == "__main__":
-    unittest.main()

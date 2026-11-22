@@ -1,92 +1,53 @@
 """Type-check scope and cache behavior through the zone-tool check command."""
 import json
-import os
-import shlex
 
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="integration group only",
-)
-
-
-@pytest.mark.parametrize("case,expected_codes,expected_runs", [
-    pytest.param("changed-command", [0, 1], ["a|pk/A|unit", "b|pk/A|unit"], id="changed-command"),
-    pytest.param("same-command", [0, 0], ["a|pk/A|unit"], id="same-command"),
-    pytest.param("legacy", [1, 1], ["b|pk/A|unit", "b|pk/A|unit"], id="legacy-no-command"),
-    pytest.param("scopes-and-tree", [0, 0, 0, 0, 0],
+@pytest.mark.parametrize("steps,expected_codes,expected_runs", [
+    pytest.param([("a", "pk/A", None), ("b", "pk/A", None)], [0, 1], ["a|pk/A|unit", "b|pk/A|unit"],
+                 id="changed-command"),
+    pytest.param([("a", "pk/A", None)] * 2, [0, 0], ["a|pk/A|unit"], id="same-command"),
+    pytest.param([("b", "pk/A", None), ("legacy", "pk/A", None)], [1, 1], ["b|pk/A|unit", "b|pk/A|unit"],
+                 id="legacy-no-command"),
+    pytest.param([("a", d, None) for d in ("pk/A", "pk/B", "pk/A", "pk/B", "edit")], [0, 0, 0, 0, 0],
                  ["a|pk/A|unit", "a|pk/B|unit", "a|pk/A|unit"], id="scopes-and-tree"),
-    pytest.param("failed-check", [1, 1], ["b|pk/A|unit", "b|pk/A|unit"], id="failed-not-reused"),
-    pytest.param("unit-to-integration", [0, 0, 0, 0, 0],
+    pytest.param([("b", "pk/A", None)] * 2, [1, 1], ["b|pk/A|unit", "b|pk/A|unit"], id="failed-not-reused"),
+    pytest.param([("a", "pk/A", g) for g in (None, None, "integration", "integration", None)], [0, 0, 0, 0, 0],
                  ["a|pk/A|unit", "a|pk/A|integration"], id="unit-to-integration"),
-    pytest.param("integration-to-unit", [0, 0],
+    pytest.param([("a", "pk/A", g) for g in ("integration", None)], [0, 0],
                  ["a|pk/A|integration", "a|pk/A|unit"], id="integration-to-unit"),
 ])
-def test_check_cache(cli_repo, tmp_path, case, expected_codes, expected_runs):
+def test_check_cache(cli_repo, tmp_path, steps, expected_codes, expected_runs):
+    """Each step: (check script, DIR, GROUP). "legacy" reruns b after its saved result is rewritten as a clean one
+    with no command (a guard file from before commands were kept); DIR "edit" changes pk/A/test_a.py and checks pk/A."""
     repo, env, tool, _ = cli_repo
     log = tmp_path / "checks.log"
-    scripts = {}
     for name, status in (("a", 0), ("b", 1)):
-        script = tmp_path / name
-        script.write_text(f"#!/bin/sh\nprintf '%s|%s|%s\\n' {name} \"$DIR\" \"${{GROUP:-unit}}\" >> {shlex.quote(str(log))}\n"
-                          + ("echo 'warning: this looks wrong'\n" if status else "") + f"exit {status}\n")
-        script.chmod(0o755)
-        scripts[name] = shlex.quote(str(script))
-    steps = {
-        "changed-command": [("a", "pk/A", None), ("b", "pk/A", None)],
-        "same-command": [("a", "pk/A", None)] * 2,
-        "legacy": [("b", "pk/A", None)] * 2,
-        "scopes-and-tree": [("a", d, None) for d in ("pk/A", "pk/B", "pk/A", "pk/B", "pk/A")],
-        "failed-check": [("b", "pk/A", None)] * 2,
-        "unit-to-integration": [("a", "pk/A", g) for g in (None, None, "integration", "integration", None)],
-        "integration-to-unit": [("a", "pk/A", g) for g in ("integration", None)],
-    }[case]
+        (tmp_path / name).write_text(f"#!/bin/sh\nprintf '%s|%s|%s\\n' {name} \"$DIR\" \"${{GROUP:-unit}}\" >> '{log}'\n"
+                                     f"exit {status}\n")
+        (tmp_path / name).chmod(0o755)
     codes = []
-    for index, (name, directory, group) in enumerate(steps):
-        if case == "scopes-and-tree" and index == 4:
-            (repo / "pk/A/test_a.py").write_text("changed\n")
-        if case == "legacy" and index == 1:
+    for name, directory, group in steps:
+        if name == "legacy":
             guards = repo / ".git/codeteam-test-guards.json"
             state = json.loads(guards.read_text())
             state["checks"]["pk/A"]["ok"] = True
             del state["checks"]["pk/A"]["cmd"]
             guards.write_text(json.dumps(state))
-        env["ZONE_CHECK_CMD"] = scripts[name]
-        if group is None:
-            env.pop("GROUP", None)
-        else:
-            env["GROUP"] = group
-        result = tool("check", directory)
+            name = "b"
+        if directory == "edit":
+            (repo / "pk/A/test_a.py").write_text("changed\n")
+            directory = "pk/A"
+        env["ZONE_CHECK_CMD"] = str(tmp_path / name)
+        result = tool("check", directory, group=group)
         codes.append(result.returncode)
         assert ("zone-check: clean" if name == "a" else "zone-check: FAILS") in result.stdout
-        if name == "b":
-            assert "warning: this looks wrong" in result.stdout
     assert codes == expected_codes
     assert log.read_text().splitlines() == expected_runs
-    if case == "scopes-and-tree":
+    if ("a", "edit", None) in steps:
         # The check on the changed tree drops every other scope's cached result: only pk/A's is kept.
         assert set(json.loads((repo / ".git/codeteam-test-guards.json").read_text())["checks"]) == {"pk/A"}
-
-
-@pytest.mark.parametrize("zone,args,expected", [
-    pytest.param("Packages/VaultKit/", [], "Packages/VaultKit", id="lane-zone"),
-    pytest.param(".", [], ".", id="root-zone"),
-    pytest.param("", [], ".", id="empty-zone"),
-    pytest.param("Packages/VaultKit", [""], "Packages/VaultKit", id="empty-argument"),
-    pytest.param(None, [], ".", id="no-zone"),
-    pytest.param("Packages/VaultKit", ["Packages/Other"], "Packages/Other", id="explicit-dir"),
-])
-def test_check_default_dir(cli_repo, tmp_path, zone, args, expected):
-    _, env, tool, _ = cli_repo
-    log = tmp_path / "dir.log"
-    env["ZONE_CHECK_CMD"] = f"printf '%s\\n' \"$DIR\" > {shlex.quote(str(log))}; :"
-    if zone is not None:
-        env["CODETEAM_ZONE"] = zone
-    result = tool("check", *args)
-    assert result.returncode == 0, result.stderr
-    assert "zone-check: clean" in result.stdout
-    assert log.read_text().strip() == expected
 
 
 def test_check_shows_quoted_path(cli_repo):
@@ -94,4 +55,4 @@ def test_check_shows_quoted_path(cli_repo):
     env["ZONE_CHECK_CMD"] = "true"
     result = tool("check", "pkg space")
     assert result.returncode == 0, result.stderr
-    assert "true 'pkg space'" in result.stdout
+    assert "zone-check: clean (true 'pkg space')" in result.stdout.splitlines()

@@ -5,14 +5,11 @@ facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen 
 (deck_support.render_snapshot) at 120 columns."""
 import re
 import subprocess
-import sys
 import unittest
-from pathlib import Path
 
 from conftest import integration_only
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import (BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, render_agent,  # noqa: E402
+from deck_support import (BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, render_agent,
                           snapshot)
 
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
@@ -263,7 +260,3 @@ class TwoColumnTests(DeckCase):
         order = [[el["attrs"]["data-panel"] for el in sorted(self.inside(els, col), key=lambda el: el["start"])
                   if "data-panel" in el["attrs"]] for col in cols]
         self.assertEqual(order, [["team:alpha", "team:beta", "halted", "builds"], ["focus", "log", "disk"]])
-
-
-if __name__ == "__main__":
-    unittest.main()
