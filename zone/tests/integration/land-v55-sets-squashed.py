@@ -3,9 +3,9 @@ a TeamSandbox with a web lane on other/, a squash each in lib, app and web, and 
 approves all three squashes as well. Both yield (box, changes), changes mapping each zone to its squash's
 (change id, commit).
 
-A test file gets it with `squashed = importlib.import_module("land-v55-sets-squashed")` and binds its fixture as
-`prepared`, with `repository_seed = sets_setup.repository_seed` beside it (land-v55-sets-setup.py): pytest finds
-fixtures only in the test module and conftest. The runners also run this file as a script, so importing it only
+A test file binds its fixture as `prepared = importlib.import_module("land-v55-sets-squashed").skip_prepared` (or
+`.landing_prepared`), with `repository_seed = sets_setup.repository_seed` beside it (land-v55-sets-setup.py): pytest
+finds fixtures only in the test module and conftest. The runners also run this file as a script, so importing it only
 defines names.
 """
 import importlib
