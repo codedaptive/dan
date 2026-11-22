@@ -13,8 +13,8 @@ from zone_tool.runner_held import runner_held
 
 def wait_job(q, ticket, max_s, runs_here=False, deadline=None):
     """Poll the job every CODETEAM_BUILDQ_TICK until it is done or broken, or until the deadline (epoch seconds)
-    when one is given, else until max_s seconds pass (0: no limit). Returns (exit code, job): 0 done (its log, then a summary line, are printed), 4 still waiting, 3 broken,
-    2 no such job. A runner found dead meanwhile is started again, so a wait never hangs on one. A runner that
+    when one is given, else until max_s seconds pass (0: no limit). Returns (exit code, job): 0 done (its log,
+    then a summary line, are printed), 4 still waiting, 3 broken, 2 no such job. A runner found dead meanwhile is started again, so a wait never hangs on one. A runner that
     holds its lock but has stopped beating (hung) while the job is still queued returns (None, job) when
     runs_here, so the submitter can try to run the test itself (run_fallback); otherwise it prints that and returns 4."""
     if deadline is None:
