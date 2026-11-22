@@ -58,5 +58,16 @@ def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsy
     cl.wait_for_verdict.assert_not_called()
 
 
+def test_one_survivor_is_published_as_single(setup):
+    team, rec, rest = setup
+    cl.failing_members.return_value = ({"A": ["app/a.py:3 bad"], "B": ["lib/b.py:9 bad"]}, [])
+    single = {"change_id": "C", "zone": "web", "base": "BASE"}
+    cl.land_batch.return_value = (Path("/integration"), single)
+    cl.fail_batch(team, None, rec, Path("/integration"), ["app/a.py:3 bad", "lib/b.py:9 bad"], Path("/cfg"))
+    cl.publish_landing.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"))
+    cl.publish_batch.assert_not_called()
+    cl.wait_for_verdict.assert_not_called()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
