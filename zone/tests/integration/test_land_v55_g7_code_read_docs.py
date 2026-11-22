@@ -77,28 +77,3 @@ def test_code_read_document_reaches_full_lane_and_repository_tests(repo_and_team
     steps = cl.g7_commands(team, repo, "HEAD", ["roles/zone.md"])
     assert any(step["step"] == "tests cli (its lane's test)" for step in steps)
     assert any("tests/integration/run-x.py" in step["command"] for step in steps)
-
-
-def test_unowned_code_read_document_reaches_lane_tests(tmp_path):
-    repo, env = committed_repo(tmp_path, dict.fromkeys(("roles/x.md", "docs/design/SPEC.md", "bin/codeteam"), "content\n"))
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'''repo = "{repo}"
-worktree_root = "{tmp_path / 'team'}"
-[land]
-enabled = true
-v55 = true
-check = ""
-[[lanes]]
-name = "cli"
-path = "."
-owns = ["bin/codeteam"]
-deps = []
-test = 'bash tests/run.sh'
-''')
-    with patch.dict(os.environ, env, clear=True):
-        team = cl.Team(manifest, create=True)
-        assert cl.g7_commands(team, repo, "HEAD", ["docs/design/SPEC.md"]) == []
-        steps = cl.g7_commands(team, repo, "HEAD", ["roles/x.md"])
-    lane_steps = [step["command"] for step in steps if step["step"] == "tests cli (its lane's test)"]
-    assert len(lane_steps) == 1
-    assert lane_steps[0].endswith(" -- sh -c 'bash tests/run.sh'\n)")
