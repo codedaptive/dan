@@ -1,5 +1,6 @@
 """Shared setup for sandbox user-config containment regressions; no real user config is written."""
 
+from contextlib import contextmanager
 import inspect
 import sys
 
@@ -33,14 +34,29 @@ def jj_user_config_case(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     # Import after HOME is contained. These are the existing exported fixture
     # functions, not fakes of TeamSandbox or its command runner.
-    from test_land_v55_real import repository_seed, sandbox
+    from test_land_v55_real import TeamSandbox, config_state, repository_seed, sandbox
 
     seed = inspect.unwrap(repository_seed)()
 
-    def exercise(event):
-        fixture = inspect.unwrap(sandbox)(seed)
-        box = next(fixture)
+    @contextmanager
+    def legacy_sandbox():
+        # This is the existing zone consumer's one-argument export contract:
+        # its TeamSandbox lives in pytest tmp_path, not the module's SEED.
+        root = tmp_path / "legacy-sandbox"
+        root.mkdir()
+        before = config_state(home / ".config" / "jj")
         try:
+            yield TeamSandbox(root, seed)
+        finally:
+            assert config_state(home / ".config" / "jj") == before, "legacy user config changed (R-27)"
+
+    def exercise(event):
+        if event == "legacy_sandbox_repo_registration":
+            fixture = legacy_sandbox()
+            event = "sandbox_repo_registration"
+        else:
+            fixture = contextmanager(inspect.unwrap(sandbox))(seed)
+        with fixture as box:
             assert box.env["HOME"] == str(home)
             box.run(
                 [
@@ -53,7 +69,5 @@ def jj_user_config_case(tmp_path, monkeypatch):
                     str(tmp_path / "unrelated-team"),
                 ]
             )
-        finally:
-            fixture.close()
 
     return exercise

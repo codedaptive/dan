@@ -17,6 +17,7 @@ pytestmark = pytest.mark.skipif(
         pytest.param("sandbox_user_config", True, id="sandbox_user_config"),
         pytest.param("sandbox_repo_registration", True, id="sandbox_repo_registration"),
         pytest.param("unrelated_repo_registration", False, id="unrelated_repo_registration"),
+        pytest.param("legacy_sandbox_repo_registration", True, id="legacy_sandbox_repo_registration"),
     ],
 )
 def test_sandbox_guard_attributes_user_config_writes(jj_user_config_case, event, rejected):

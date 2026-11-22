@@ -1,4 +1,4 @@
-"""R-27 user-config snapshots limited to one sandbox's possible writes."""
+"""R-27 config snapshots with explicit sandbox ownership or legacy full coverage."""
 
 import os
 from pathlib import Path
@@ -47,13 +47,17 @@ def _capture(root: Path, path: Path, entries: dict[str, _State]) -> None:
             _capture(root, child, entries)
 
 
-def jj_user_config_state(root: Path, sandbox_paths: Iterable[Path]) -> dict[str, _State]:
-    """Snapshot the user file and registry subtrees whose metadata names sandbox paths.
+def jj_user_config_state(root: Path, sandbox_paths: Iterable[Path] | None = None) -> dict[str, _State]:
+    """Snapshot owned entries, or the full tree for callers without an ownership scope.
 
-    Shared directory mtimes belong to every jj user on the machine, not this test.
-    Owned entries retain the original inode/mode/mtime/content and no-follow checks.
+    Explicit scopes exclude shared directory mtimes and unrelated registry entries.
+    None preserves the legacy one-argument export's full, no-follow snapshot contract.
     """
     entries: dict[str, _State] = {}
+    if sandbox_paths is None:
+        if root.exists() or root.is_symlink():
+            _capture(root, root, entries)
+        return entries
     roots = tuple(Path(path).resolve() for path in sandbox_paths)
     config = root / "config.toml"
     if config.exists() or config.is_symlink():

@@ -106,13 +106,12 @@ def repository_seed():
 
 
 def config_state(root, *, sandbox_paths=None):
-    """Snapshot the user file and this module's sandbox entries, never another team's registry.
+    """Snapshot user config, limiting ownership only when the caller supplies paths.
 
-    The one-argument export remains usable by the zone/validation fixture consumers;
-    each individual sandbox narrows that module ownership to its own case directory.
+    One-argument consumers keep their original full view, including sandboxes outside
+    this module's SEED. The shared sandbox fixture passes its precise case root.
     """
-    paths = (Path(SEED.name),) if sandbox_paths is None else sandbox_paths
-    return jj_user_config_state(root, paths)
+    return jj_user_config_state(root, sandbox_paths)
 
 
 class TeamSandbox:
