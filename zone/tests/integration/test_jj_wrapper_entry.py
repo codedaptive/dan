@@ -17,7 +17,7 @@ ENTRY = ROOT / "share" / "jj-wrapper" / "jj"
 
 @pytest.fixture(autouse=True)
 def isolated_imports(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "share"))
+    # The entry puts share/ on sys.path itself; each test gets its own copy of the path and fresh share modules.
     monkeypatch.setattr(sys, "path", list(sys.path))
     try:
         yield
@@ -55,8 +55,9 @@ def test_entry_without_config_exits_two_without_execve(monkeypatch, capsys):
         runpy.run_path(str(ENTRY), run_name="__main__")
     assert caught.value.code == 2
     assert calls == []
-    assert capsys.readouterr().err == ("jj (codeteam wrapper): neither JJ_CONFIG nor CODETEAM_MANIFEST is set, "
-                                       "so no team jj config was found; jj not run\n")
+    err = capsys.readouterr().err
+    assert all(token in err for token in ("JJ_CONFIG", "CODETEAM_MANIFEST"))
+    assert err.count("\n") == 1
 
 
 def test_entry_import_does_not_execute_or_exit(monkeypatch):

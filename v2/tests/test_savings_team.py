@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.deck.savings_team import savings_team
 
 CODETEAM_ROOTS = [("codeteam", "/x/team-codeteam"), ("codeteam-jj", "/x/team-codeteam-jj")]

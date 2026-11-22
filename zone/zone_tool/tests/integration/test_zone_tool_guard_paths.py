@@ -1,74 +1,92 @@
 """Failed-run guards exercised through zone-tool job submit."""
 import hashlib
 import json
-import os
-import shlex
 
 import pytest
 
+TAIL = "FAIL pk/A/test_a.py (exit 1)"
+CLEAR = "make zone-test-one DIR=pk/A/test_a.py"
+FILES = ["pk/A/test_a.py"]
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="integration group only",
-)
 
-
-@pytest.mark.parametrize("case,allowed", [
-    pytest.param("absolute-tail", True, id="absolute-tail-relative-pass"),
-    pytest.param("absolute-pass", True, id="relative-tail-absolute-pass"),
-    pytest.param("dot-pass", True, id="relative-tail-dot-pass"),
-    pytest.param("deleted", True, id="deleted-failure"),
-    pytest.param("existing", False, id="existing-failure"),
-    pytest.param("unnamed", True, id="unnamed-failure"),
-    pytest.param("failing-files-only", False, id="failing-files-only"),
-    pytest.param("failing-files-only-cleared", True, id="failing-files-only-cleared"),
+# files: the FAIL record's failing_files. clearing: the command a refused submit prints on a line of its own.
+@pytest.mark.parametrize("key,tail,files,passed,allowed,clearing", [
+    pytest.param("one pk/A group=unit", "FAIL {abs} (exit 1)", [], "one pk/A/test_a.py group=unit", True, None,
+                 id="absolute-tail-relative-pass"),
+    pytest.param("one pk/A", TAIL, [], "one {abs}", True, None, id="relative-tail-absolute-pass"),
+    pytest.param("one pk/A", TAIL, [], "one ./pk/A/test_a.py", True, None, id="relative-tail-dot-pass"),
+    pytest.param("one pk/A", TAIL, [], "deleted", True, None, id="deleted-failure"),
+    pytest.param("one pk/A", TAIL, [], None, False, CLEAR, id="existing-failure"),
+    # A FAIL that names no existing path under DIR does not lock: no clearing command could be printed for it.
+    pytest.param("one pk/A", "boom", [], None, True, None, id="unnamed-failure"),
+    # failing_files name paths too, and a pass of the one printed clears it.
+    pytest.param("one pk/A", "boom", FILES, None, False, CLEAR, id="failing-files-only"),
+    pytest.param("one pk/A", "boom", FILES, "one pk/A/test_a.py", True, None, id="failing-files-only-cleared"),
+    pytest.param("one pk/A group=integration test-group=integration", TAIL, [], None, False,
+                 "GROUP=integration CODETEAM_TEST_GROUP=integration " + CLEAR, id="existing-failure-groups"),
+    # D353: an env: word is not a filter, so the run is still whole, and a pass without it unlocks nothing.
+    pytest.param("one pk/A env:MOOT_X=1", TAIL, [], None, False, "MOOT_X=1 " + CLEAR, id="env-word-is-whole"),
+    pytest.param("one pk/A env:MOOT_X=1", TAIL, [], "one pk/A/test_a.py", False, "MOOT_X=1 " + CLEAR,
+                 id="env-word-off-pass"),
+    pytest.param("one pk/A --filter T env:MOOT_X=1", TAIL, [], None, True, None, id="filter-beside-env-word"),
+    # A pass of the same DIR whose only extra word is env: is whole too (no filter), so it unlocks nothing.
+    pytest.param("one pk/A env:MOOT_X=1", TAIL, [], "one pk/A   env:MOOT_X=1", False, "MOOT_X=1 " + CLEAR,
+                 id="env-word-pass-is-not-a-filter"),
+    pytest.param("one pk/A env:MOOT_X=1", TAIL, [], "one pk/A --filter T env:MOOT_X=1", True, None,
+                 id="filtered-pass-with-env-word"),
+    # The group words compare sorted: the same words in another order are the same groups.
+    pytest.param("one pk/A group=integration env:MOOT_X=1", TAIL, [], "one pk/A/test_a.py env:MOOT_X=1 group=integration",
+                 True, None, id="group-words-in-any-order"),
 ])
-def test_submit_whole_after_failure(cli_repo, case, allowed):
+def test_submit_whole_after_failure(cli_repo, key, tail, files, passed, allowed, clearing):
     repo, env, tool, _ = cli_repo
-    env["ZONE_CHECK"] = "0"
-    env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
+    env.update(ZONE_CHECK="0", CODETEAM_BUILDQ_LAUNCH="/nonexistent")
     failure = repo / "pk/A/test_a.py"
-    if case == "deleted":
-        failure.unlink()
-    key = "one pk/A group=unit" if case == "absolute-tail" else "one pk/A"
-    tail = "boom" if case in ("unnamed", "failing-files-only", "failing-files-only-cleared") else f"FAIL {failure if case == 'absolute-tail' else 'pk/A/test_a.py'} (exit 1)"
 
-    def save(record_key, result, time, lines):
+    def save(record_key, result, time):
         path = repo / (".test-record-" + hashlib.sha256(record_key.encode()).hexdigest()[:12] + ".json")
-        failing_files = ["pk/A/test_a.py"] if case.startswith("failing-files-only") and result == "FAIL" else []
+        lines = [tail.format(abs=failure)] if result == "FAIL" else []
         path.write_text(json.dumps({"key": record_key, "result": result, "time": time, "tail": lines,
-                                    **({"failing_files": failing_files} if case == "unnamed" or failing_files else {})}))
+                                    "failing_files": files if result == "FAIL" else []}))
 
-    save(key, "FAIL", "2026-11-06T10:00:00+00:00", [tail])
-    if case in ("absolute-tail", "absolute-pass", "dot-pass", "failing-files-only-cleared"):
-        narrow = str(failure) if case == "absolute-pass" else "./pk/A/test_a.py" if case == "dot-pass" else "pk/A/test_a.py"
-        pass_key = f"one {narrow}" + (" group=unit" if case == "absolute-tail" else "")
-        save(pass_key, "PASS", "2026-11-06T10:05:00+00:00", [])
+    save(key, "FAIL", "2026-11-06T10:00:00+00:00")
+    if passed == "deleted":
+        failure.unlink()
+    elif passed:
+        save(passed.format(abs=failure), "PASS", "2026-11-06T10:05:00+00:00")
     result = tool("job", "submit", "--key", key, "--", "sh", "-c", "echo command-ran")
     assert result.returncode == (0 if allowed else 5), result.stdout + result.stderr
     assert ("REFUSED" in result.stdout) != allowed
-    if case == "failing-files-only":
-        assert "make zone-test-one DIR=pk/A/test_a.py" in result.stdout
     assert ("command-ran" in result.stdout.splitlines()) == allowed
+    if clearing:
+        assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
 
 
-@pytest.mark.parametrize("zone,key,expected", [
-    pytest.param("Packages/VaultKit/", "", "Packages/VaultKit", id="zone-empty-key"),
-    pytest.param("Packages/VaultKit/", "suite test-test-times", "Packages/VaultKit", id="zone-suite-key"),
-    pytest.param(".", "", ".", id="root-empty-key"),
-    pytest.param(".", "suite test-test-times", ".", id="root-suite-key"),
-    pytest.param("", "", ".", id="unset-empty-key"),
-    pytest.param("", "suite test-test-times", ".", id="unset-suite-key"),
-    pytest.param("Packages/VaultKit", "one Packages/VaultKit/Tests/Integration group=integration",
-                 "Packages/VaultKit/Tests/Integration", id="key-dir"),
+@pytest.mark.parametrize("verb,zone,args,expected", [
+    pytest.param("check", "Packages/VaultKit/", [], "Packages/VaultKit", id="check-lane-zone"),
+    pytest.param("check", ".", [], ".", id="check-root-zone"),
+    pytest.param("check", "", [], ".", id="check-empty-zone"),
+    pytest.param("check", "Packages/VaultKit", [""], "Packages/VaultKit", id="check-empty-argument"),
+    pytest.param("check", None, [], ".", id="check-no-zone"),
+    pytest.param("check", "Packages/VaultKit", ["Packages/Other"], "Packages/Other", id="check-explicit-dir"),
+    pytest.param("submit", "Packages/VaultKit/", [""], "Packages/VaultKit", id="submit-zone-empty-key"),
+    pytest.param("submit", "Packages/VaultKit/", ["suite test-test-times"], "Packages/VaultKit", id="submit-zone-suite-key"),
+    pytest.param("submit", ".", [""], ".", id="submit-root-empty-key"),
+    pytest.param("submit", ".", ["suite test-test-times"], ".", id="submit-root-suite-key"),
+    pytest.param("submit", None, [""], ".", id="submit-unset-empty-key"),
+    pytest.param("submit", None, ["suite test-test-times"], ".", id="submit-unset-suite-key"),
+    pytest.param("submit", "Packages/VaultKit", ["one Packages/VaultKit/Tests/Integration group=integration"],
+                 "Packages/VaultKit/Tests/Integration", id="submit-key-dir"),
 ])
-def test_submit_check_dir(cli_repo, tmp_path, zone, key, expected):
+def test_check_dir(cli_repo, tmp_path, verb, zone, args, expected):
+    """The check's DIR: the argument or the key's DIR, else the lane's zone (CODETEAM_ZONE, . when it names none)."""
     _, env, tool, _ = cli_repo
     log = tmp_path / "dir.log"
-    env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
-    env["ZONE_CHECK_CMD"] = f"printf '%s\\n' \"$DIR\" > {shlex.quote(str(log))}; :"
-    if zone:
+    env.update(CODETEAM_BUILDQ_LAUNCH="/nonexistent", ZONE_CHECK_CMD=f"printf '%s\\n' \"$DIR\" > '{log}'; :")
+    if zone is not None:
         env["CODETEAM_ZONE"] = zone
-    result = tool("job", "submit", "--key", key, "--", "true")
+    command = ["check", *args] if verb == "check" else ["job", "submit", "--key", *args, "--", "true"]
+    result = tool(*command)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "REFUSED" not in result.stdout
     assert log.read_text().strip() == expected

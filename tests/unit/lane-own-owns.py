@@ -48,13 +48,6 @@ def test_lane_own_owns(path):
 
 
 if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            with tempfile.TemporaryDirectory() as tmp:
-                try:
-                    fn(Path(tmp) / "team.json")
-                except AssertionError:
-                    print(f"FAIL {name}")
-                    raise
-            print(f"PASS {name}")
+    with tempfile.TemporaryDirectory() as tmp:
+        test_lane_own_owns(Path(tmp) / "team.json")
     print("all passed")

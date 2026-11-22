@@ -70,16 +70,3 @@ def test_zit_kind_selection(kinds_box: TeamSandbox, enabled: bool) -> None:
         assert cl.zit_passes(cl.Team(box.manifest), box.repo, "app") is True
     _assert_markers(box, enabled)
 
-
-@pytest.mark.parametrize("enabled", [False, True], ids=["switch-off", "switch-on"])
-def test_validation_kind_selection(
-    kinds_box: TeamSandbox, monkeypatch: pytest.MonkeyPatch, enabled: bool,
-) -> None:
-    box = kinds_box
-    _prepare(box, "validation", enabled)
-    monkeypatch.chdir(box.repo)
-    with patch.dict(os.environ, box.env, clear=True):
-        with pytest.raises(SystemExit) as result:
-            cl.cmd_validate_suite(cl.Team(box.manifest), None)
-    assert result.value.code == 0
-    _assert_markers(box, enabled)

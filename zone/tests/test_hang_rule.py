@@ -70,77 +70,29 @@ def test_tree_cpu(hang, process_table, root, exclude, expected):
     assert (set(result) if result is not None else None) == expected
 
 
-def test_idle_tree_is_hung_after_full_window(hang):
-    watch = hang.HangWatch(100, 1, 0)
-    watch.sample(0, {10: 0.0})
-    watch.sample(100, {10: 0.0})
-    reason = watch.hung(100)
-    assert isinstance(reason, str) and reason.startswith("hung:")
-
-
-def test_idle_tree_is_not_hung_before_full_window(hang):
-    watch = hang.HangWatch(100, 1, 10)
-    watch.sample(109, {10: 0.0})
-    assert watch.hung(109) is None
-
-
-def test_recent_output_prevents_hang(hang):
-    watch = hang.HangWatch(100, 1, 0)
-    watch.sample(100, {10: 0.0})
-    watch.output(50)
-    assert watch.hung(100) is None
-
-
-def test_short_lived_busy_workers_prevent_hang(hang):
-    watch = hang.HangWatch(100, 1, 0)
-    for t in range(1, 101):
-        watch.sample(t, {1000 + t: 0.05})
-    assert watch.hung(100) is None
-
-
-@pytest.mark.parametrize("cpu, pct, is_hung", [
-    (0.9, 1, True),
-    (1.5, 1, False),
-    (1.5, 5, True),
-    (5.0, 5, False),
+@pytest.mark.parametrize("pct, start, watch_output, events, at, is_hung", [
+    pytest.param(1, 0, True, [("sample", 0, {10: 0.0}), ("sample", 100, {10: 0.0})], 100, True,
+                 id="idle-after-full-window"),
+    pytest.param(1, 10, True, [("sample", 109, {10: 0.0})], 109, False, id="idle-before-full-window"),
+    pytest.param(1, 0, True, [("sample", 100, {10: 0.0}), ("output", 50)], 100, False, id="recent-output"),
+    pytest.param(1, 0, True, [("sample", t, {1000 + t: 0.05}) for t in range(1, 101)], 100, False,
+                 id="short-lived-busy-workers"),
+    pytest.param(1, 0, True, [("sample", 100, {10: 0.9})], 100, True, id="cpu-below-1-pct"),
+    pytest.param(1, 0, True, [("sample", 100, {10: 1.5})], 100, False, id="cpu-above-1-pct"),
+    pytest.param(5, 0, True, [("sample", 100, {10: 1.5})], 100, True, id="cpu-below-5-pct"),
+    pytest.param(5, 0, True, [("sample", 100, {10: 5.0})], 100, False, id="cpu-at-5-pct-is-not-below"),
+    pytest.param(1, 0, True, [("sample", 50, None), ("sample", 100, {10: 0.0})], 100, False, id="unknown-sample"),
+    pytest.param(1, 0, True, [("sample", 1, {10: 0.0})], 250, False, id="no-sample-in-trailing-window"),
+    pytest.param(1, 0, True, [("sample", 1, None), ("sample", 101, {10: 0.0})], 101, True,
+                 id="expired-unknown-sample"),
+    pytest.param(1, 0, False, [("sample", 100, {10: 0.0}), ("output", 99)], 100, True, id="output-ignored"),
 ])
-def test_cpu_threshold_is_strict_and_uses_percentage(hang, cpu, pct, is_hung):
-    watch = hang.HangWatch(100, pct, 0)
-    watch.sample(100, {10: cpu})
-    reason = watch.hung(100)
-    if is_hung:
-        assert isinstance(reason, str) and reason.startswith("hung:")
-    else:
-        assert reason is None
-
-
-def test_unknown_sample_prevents_hang(hang):
-    watch = hang.HangWatch(100, 1, 0)
-    watch.sample(50, None)
-    watch.sample(100, {10: 0.0})
-    assert watch.hung(100) is None
-
-
-def test_no_sample_in_trailing_window_prevents_hang(hang):
-    watch = hang.HangWatch(100, 1, 0)
-    watch.sample(1, {10: 0.0})
-    assert watch.hung(250) is None
-
-
-def test_expired_unknown_sample_no_longer_prevents_hang(hang):
-    watch = hang.HangWatch(100, 1, 0)
-    watch.sample(1, None)
-    watch.sample(101, {10: 0.0})
-    reason = watch.hung(101)
-    assert isinstance(reason, str) and reason.startswith("hung:")
-
-
-def test_output_can_be_ignored(hang):
-    watch = hang.HangWatch(100, 1, 0, watch_output=False)
-    watch.sample(100, {10: 0.0})
-    watch.output(99)
-    reason = watch.hung(100)
-    assert isinstance(reason, str) and reason.startswith("hung:")
+def test_hang_watch(hang, pct, start, watch_output, events, at, is_hung):
+    watch = hang.HangWatch(100, pct, start, watch_output=watch_output)
+    for kind, *args in events:
+        getattr(watch, kind)(*args)
+    reason = watch.hung(at)
+    assert reason.startswith("hung:") if is_hung else reason is None
 
 
 class FakeProcess:

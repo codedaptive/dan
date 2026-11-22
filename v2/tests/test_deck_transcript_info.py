@@ -3,20 +3,18 @@ deciders over a plain read of the file's tail (last_records) through appends, co
 replacement."""
 import json
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import deck_support  # noqa: E402
-from deck_support import (BOUNDARY, assistant, last_records, outputs, tool_result, user,  # noqa: E402
+import deck_support
+from deck_support import (BOUNDARY, assistant, last_records, outputs, tool_result, user,
                           user_blocks, write_jsonl)
-from codeteam2.deck.collect._read_new import TAIL  # noqa: E402
-from codeteam2.deck.collect._transcript_info import _transcript_info  # noqa: E402
-from codeteam2.deck.collect.recent_trace import recent_trace  # noqa: E402
-from codeteam2.deck.collect.turn_stats import turn_stats  # noqa: E402
-from codeteam2.deck.collect.turns_left import turns_left  # noqa: E402
+from codeteam2.deck.collect._read_new import TAIL
+from codeteam2.deck.collect._transcript_info import _transcript_info
+from codeteam2.deck.collect.recent_trace import recent_trace
+from codeteam2.deck.collect.turn_stats import turn_stats
+from codeteam2.deck.collect.turns_left import turns_left
 
 
 class IncrementalTurnWindowTests(unittest.TestCase):
@@ -90,7 +88,3 @@ class IncrementalTurnWindowTests(unittest.TestCase):
             self.assertEqual(info["trace"], ["Grep", "Write"])
             self.assertEqual(outputs(info["turns"]), [8, 9])
             self.assertEqual(turns_left(info["turns"], 200000), 13)
-
-
-if __name__ == "__main__":
-    unittest.main()

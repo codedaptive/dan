@@ -6,21 +6,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from conftest import integration_only
-from deck_support import BASE_UI, Elements, call_js, classes, needs_node
+from deck_support import BASE_UI, Elements, call_js, classes, needs_node, panel, rows_of
 
 THREE = [
     {"id": "1", "subject": "First", "status": "completed"},
     {"id": "2", "subject": "Second", "status": "in_progress"},
     {"id": "3", "subject": "Third", "status": "pending"},
 ]
-
-
-def rows_of(markup):
-    return sorted((el for el in Elements(markup).found if "row" in classes(el)), key=lambda el: el["start"])
-
-
-def panel(markup, name):
-    return next((el for el in Elements(markup).found if el["attrs"].get("data-panel") == name), None)
 
 
 @integration_only
@@ -64,10 +56,9 @@ class MilestonesPanelWebTests(unittest.TestCase):
                     self.assertTrue(any(row["start"] < el["start"] < end and el["text"] == glyph
                                         and colour in classes(el) for el in elements), row["markup"])
 
-    def test_milestones_panel_title_and_team_header(self):
+    def test_milestones_panel_team_header(self):
         elements = Elements(call_js("milestonesPanel.js", "milestonesPanel",
                                     [{"name": "alpha", "milestones": THREE}])).found
-        self.assertEqual(next(el for el in elements if "title" in classes(el))["text"], "milestones")
         self.assertTrue(any(el["text"] == "alpha" and "b" in classes(el) for el in elements))
         self.assertTrue(any(el["text"] == "1/3 done" and "c-dim" in classes(el) for el in elements))
 

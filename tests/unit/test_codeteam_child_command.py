@@ -1,21 +1,12 @@
 """The child pytest command and environment, including by-name selection."""
-import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
 
+import codeteam_child_command as module
+
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-spec = importlib.util.spec_from_file_location("codeteam_child_command", ROOT / "share" / "codeteam_child_command.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
 
 KEPT = {"CODETEAM_HOME": "/ct", "CODETEAM_BUILD_JOBS": "4", "CODETEAM_BUILDQ_TICKET": "t1", "CODETEAM_LANDING": "1",
         "CODETEAM_TEST_GROUP": "integration", "CODETEAM_RIT_SELECTOR": "rit_", "HOME": "/h", "PATH": "/bin"}

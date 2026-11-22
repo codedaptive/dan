@@ -64,6 +64,7 @@ def test_names_that_are_not_python_modules_are_read_as_given(name):
     ("suite", "orc"),
     ("tests/validation", "orc"),
     ("validation tests (failed)", "orc"),
+    ("integration tests (tests/integration)", "orc"),
 ])
 def test_special_names_take_precedence_over_map_and_path(name, expected):
     team = make_team({"data": ["."], "app": ["."]}, {"data": [name]})

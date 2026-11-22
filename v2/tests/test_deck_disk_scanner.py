@@ -3,16 +3,11 @@ patched, and collect()'s disk entries. Every path is a tempdir fixture and du is
 import json
 import os
 import subprocess
-import sys
-import tempfile
 import time
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, ReadOnlyHerdr, write_manifest  # noqa: E402
-from codeteam2.deck.collect.parse_du import parse_du  # noqa: E402
+from deck_support import NOW, CollectReaderCase, ReadOnlyHerdr, write_manifest
+from codeteam2.deck.collect.parse_du import parse_du
 
 
 def du_output(root, sizes_gb):
@@ -41,15 +36,8 @@ def disk_tree(root):
             "wt-c": 4.0, "wt-d": 3.0, "wt-e": 2.0, "wt-f": 1.0, "plain": 9.0, "plain/.build": 9.0}
 
 
-class DiskScanTests(unittest.TestCase):
+class DiskScanTests(CollectReaderCase):
     """parse_du over a fixture tree, DiskScanner.scan_pass with du patched, and collect()'s disk entries."""
-
-    def setUp(self):
-        from codeteam2.deck import collect
-        self.c = collect
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
 
     def _team(self, v2):
         """A team's folder (the scanned root) and its home, with the home's v2 folder only when v2 is set."""
@@ -142,8 +130,3 @@ class DiskScanTests(unittest.TestCase):
         self.assertEqual(with_scan["tessa"]["disk"]["size_gb"], 9.0)
         self.assertEqual(alone["tessa"]["disk"]["size_gb"], 1.0)
         self.assertIsNone(alone["bramble"]["disk"])
-
-
-
-if __name__ == "__main__":
-    unittest.main()

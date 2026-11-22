@@ -1,12 +1,9 @@
 """finding_holds (share/codeteam_finding_holds.py; rule 12, D552): a security finding holds nothing, every other kind
 holds as before."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_finding_holds import finding_holds  # noqa: E402
+from codeteam_finding_holds import finding_holds
 
 
 @pytest.mark.parametrize("finding,expected", [

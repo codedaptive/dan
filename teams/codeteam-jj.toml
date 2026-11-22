@@ -558,7 +558,10 @@ owns = [
         "zone/tests/test_hang_rule.py",
         "zone/tests/test_jj_*",
         "zone/tests/test_launchd.py",
-        "zone/tests/validation/test_codeteam_jj_real.py"
+        "zone/tests/validation/test_codeteam_jj_real.py",
+        "tests/unit/conftest.py",
+        "zone/tests/conftest.py",
+        "zone/tests/integration/conftest.py"
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
 job = "Shared: the share/ modules outside the hooks (the walls rule lane_walls, the jj library and wrapper, and the codeteam_* and lane_* helpers the landing tool, zone-tool and the build queue import), and their tests."

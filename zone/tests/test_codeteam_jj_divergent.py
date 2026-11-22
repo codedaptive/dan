@@ -1,24 +1,16 @@
 """Tests for the exported divergent-change error and the parse of where a squash sits."""
 
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-
-SPEC = importlib.util.spec_from_file_location(
-    "codeteam_jj_divergent_test", Path(__file__).resolve().parents[2] / "share" / "codeteam_jj.py"
-)
-jj = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(jj)
 
 
 @pytest.mark.parametrize("change,options,retry", [
     pytest.param("nxrrlxty", {}, "squash", id="default"),
     pytest.param("ID", {"retry": "squash-withdraw"}, "squash-withdraw", id="withdraw"),
 ])
-def test_divergent_error_contract(change, options, retry):
+def test_divergent_error_contract(load_share, change, options, retry):
+    jj = load_share("codeteam_jj.py")
     error = jj.Divergent(change, ["COMMIT1", "COMMIT2"], **options)
     assert isinstance(error, jj.JjError)
     assert error.change_id == change
@@ -34,13 +26,6 @@ class _JjError(Exception):
     pass
 
 
-_PIECE_SPEC = importlib.util.spec_from_file_location(
-    "codeteam_jj_divergent_piece_test", Path(__file__).resolve().parents[2] / "share" / "codeteam_jj_divergent.py"
-)
-divergent = importlib.util.module_from_spec(_PIECE_SPEC)
-divergent.host = SimpleNamespace(JjError=_JjError, _log=None, _refuse_open_folders=None,
-                                 _LIST_COMMITS='commit_id ++ "\\n"')
-_PIECE_SPEC.loader.exec_module(divergent)
 COMMIT_A = "a" * 40
 COMMIT_B = "b" * 40
 
@@ -57,7 +42,9 @@ COMMIT_B = "b" * 40
     pytest.param("COMMIT1 current\nCOMMIT2 behind\n", "squash-withdraw", ("COMMIT1", "COMMIT2"),
                  id="divergent-withdraw"),
 ])
-def test_squash_place(output, retry, expected):
+def test_squash_place(load_share, output, retry, expected):
+    divergent = load_share("codeteam_jj_divergent.py", SimpleNamespace(
+        JjError=_JjError, _log=None, _refuse_open_folders=None, _LIST_COMMITS='commit_id ++ "\\n"'))
     if expected is _JjError:
         with pytest.raises(_JjError) as caught:
             divergent._squash_place("nxrrlxty", output, retry)

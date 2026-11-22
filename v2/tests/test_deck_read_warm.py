@@ -1,13 +1,9 @@
 """Tests for collect/read_warm.py: a worktree's warm lock."""
 import json
 import os
-import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from deck_support import NOW, CollectReaderCase  # noqa: E402
-from codeteam2.deck.collect.read_warm import read_warm  # noqa: E402
+from deck_support import NOW, CollectReaderCase
+from codeteam2.deck.collect.read_warm import read_warm
 
 
 class CollectTests(CollectReaderCase):
@@ -37,7 +33,3 @@ class CollectTests(CollectReaderCase):
                     self.assertIsNone(got)
                 else:
                     self.assertEqual({k: got[k] for k in want}, want)
-
-
-if __name__ == "__main__":
-    unittest.main()

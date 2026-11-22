@@ -4,7 +4,6 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from deck_support import NOW, changed, fleet_snapshot, grid, render_snapshot, tagged_span  # noqa: E402
 
@@ -33,7 +32,3 @@ class MotionIntegrationTests(unittest.TestCase):
                 self.assertLessEqual(changed(a, b), tagged_span(cells))
                 if label == "fleet":
                     self.assertTrue(changed(a, b), "nothing moved at 60 working sessions")
-
-
-if __name__ == "__main__":
-    unittest.main()

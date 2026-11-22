@@ -29,7 +29,5 @@ def test_drop_slow():
 
 
 if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
+    test_drop_slow()
     print("all passed")

@@ -13,6 +13,9 @@ def stage7(team: Team, C: str) -> str:
                 return current_base
             record = {"C": C, "old_integration": old_integration, "time": now()}
             save_record(path, record)
-        finish_promotion(team, record)
+        try:
+            finish_promotion(team, record)
+        except PromotionRefused as ex:
+            raise leftover_promotion(path, record, refusal=ex) from ex
         path.unlink()
         return record["C"]

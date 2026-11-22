@@ -1,10 +1,7 @@
 """Tests for collect/read_ps.py: a ps listing read into pids, elapsed seconds and arguments."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.deck.collect.read_ps import read_ps  # noqa: E402
+from codeteam2.deck.collect.read_ps import read_ps
 
 
 class CollectTests(unittest.TestCase):
@@ -21,7 +18,3 @@ class CollectTests(unittest.TestCase):
         self.assertEqual({pid: (p["etime_s"], p["args"]) for pid, p in ps.items()},
                          {1201: (330, "cargo build --manifest-path /a/wt/Cargo.toml"), 1202: (93600, "/bin/zsh -l"),
                           1203: (3723, "sleep 1"), 1204: (183845, "sleep 2")})
-
-
-if __name__ == "__main__":
-    unittest.main()

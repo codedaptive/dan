@@ -1,20 +1,8 @@
 """share/codeteam_zone_steps.py alone (D545): the reached zones' integration steps run each distinct command once.
 The step builders are fakes; reached_zone_steps is used as it is (a one-line choice between them)."""
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-spec = importlib.util.spec_from_file_location("codeteam_zone_steps", ROOT / "share" / "codeteam_zone_steps.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
+import codeteam_zone_steps as module
 
 # Moot, Orc-Moot #4590: PersistenceKit owns packages/libs/SQLCipher (D269), and the packages/libs/* glob makes that
 # folder the SQLCipher zone too, so both zones' steps name the same command.
