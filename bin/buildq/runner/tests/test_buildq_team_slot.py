@@ -34,7 +34,7 @@ def setup_runner(buildq, tmp_path, monkeypatch):
 def job(ticket, team="team-moot", state="queued", submitted=1, **fields):
     return {"ticket": ticket, "team": team, "state": state, "kind": "run", "class": "dev",
             "key": "k-" + ticket, "command": [], "submitted": submitted, "cost": 1,
-            "tool": "unused", "record": None, "env": {}, **fields}
+            "tool": "unused", "record": None, "env": {}, "worktree": f"/tmp/wt-{ticket}", **fields}
 
 
 def teamless(ticket, worktree, **fields):
@@ -64,6 +64,9 @@ START_ROWS = {
     "unpriced-team-job-waits": ([job("t", "team-tessera", cost=None)], 0.0, []),
     "port-busy-team-job-waits": ([job("m", state="running", **SAME_PORT), job("t", "team-tessera", **SAME_PORT)],
                                  0.0, []),
+    "whole-tree-job-waits-in-a-busy-worktree": (
+        [job("m", state="running", worktree="/tmp/shared-worktree"),
+         job("t", "team-tessera", worktree="/tmp/shared-worktree")], 0.0, []),
     "swap-held-team-job-waits": ([job("t", "team-tessera")], 0.95, []),
     "worktree-fallback-starts-over-budget": (
         full_moot() + [teamless("t", "/tmp/x/team-tessera/wo/a")], 0.0, [("t", "team")]),
