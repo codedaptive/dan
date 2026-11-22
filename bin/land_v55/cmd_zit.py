@@ -33,8 +33,8 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
     """G4 for a landing set member: widen the folder with each partner zone's paths, put it on a new merge of the
     zone's and each partner's newest commit, and run the ZITs there. Afterwards, pass or fail, the folder goes back on
     the zone alone and loses the paths this widen added (paths the zone's own folder already had stay), so the next
-    request's join and the zone's squash see the zone folder as before. On a pass the commits the run used go in the
-    set's "g4" record (_record_g4), which squash checks the zone and the partners against."""
+    request's join and the zone's squash see the zone folder as before. On a pass the commits the run used and the
+    zone's origin go in the set's "g4" record (_record_g4), which squash checks the partners and the origin against."""
     partners = zone_set["partners"]
     added = host.codeteam_jj.widen_folder(
         folder, [path for partner in partners for path in host.zone_folder_paths(team, partner)], config=cfg)
@@ -43,6 +43,8 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
         # partner zone moves during the run.
         commits = {name: host.codeteam_jj._log(folder, f"zone/{name}", "commit_id", cfg, None)
                    for name in (zone, *partners)}
+        origin = host.codeteam_jj._log(folder, f"heads(::zone/{zone} & ::{team.m.get('base', 'main')})",
+                                       "commit_id", cfg, None)
         host.codeteam_jj._jj(["new", *commits.values()], folder, cfg, None)
         passed = host.zit_passes(team, folder, zone)
     finally:
@@ -51,12 +53,13 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
             host.codeteam_jj._jj(["sparse", "set", *(arg for path in added for arg in ("--remove", path))], folder,
                                  cfg, None)
     if passed:
-        _record_g4(team, zone_set["name"], zone, commits)
+        _record_g4(team, zone_set["name"], zone, commits, origin)
     return passed
 
 
-def _record_g4(team: Team, name: str, zone: str, commits: dict) -> None:
-    """Write the zone's G4 pass into set name's "g4": the zone's commit, each partner's, and the time. The sets file
+def _record_g4(team: Team, name: str, zone: str, commits: dict, origin: str) -> None:
+    """Write the zone's G4 pass into set name's "g4": the zone's commit, each partner's, the zone's origin (the newest
+    base commit in its ancestry, which squash compares to tell a move onto a new origin) and the time. The sets file
     is read again here, not taken from before the run, which narrows the window in which a partner's G4 written
     meanwhile is lost; no lock covers the read-modify-write, so two partner zits writing at once can still lose one
     pass. A lost pass is safe: squash then refuses for want of it and asks for zit again. A set ended or renamed
@@ -68,5 +71,6 @@ def _record_g4(team: Team, name: str, zone: str, commits: dict) -> None:
         return
     sets[name]["g4"][zone] = {"zone": commits[zone],
                               "partners": {partner: commit for partner, commit in commits.items() if partner != zone},
+                              "origin": origin,
                               "time": host.now()}
     host.save_record(path, sets)

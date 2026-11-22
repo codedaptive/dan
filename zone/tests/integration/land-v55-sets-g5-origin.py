@@ -123,5 +123,18 @@ def test_squash_requires_g4_again_after_own_origin_moves(joined_set):
     assert box.commit_id("zone/app") == app
 
 
+def test_squash_can_relabel_after_own_squash_without_origin_or_partner_move(joined_set):
+    box = joined_set
+    assert "zit lib: PASS" in box.land("zit", "lib").stdout
+    box.land("squash", "lib", "-m", "first squash")
+    main = box.commit_id("main")
+    app = box.commit_id("zone/app")
+
+    box.land("squash", "lib", "-m", "relabel")
+    assert box.jj("log", "--no-graph", "-r", "zone/lib", "-T", "description").stdout.strip() == "relabel"
+    assert box.commit_id("main") == main
+    assert box.commit_id("zone/app") == app
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main(["-q", __file__]))
