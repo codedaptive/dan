@@ -1,3 +1,4 @@
+"""Tests for generated_key (the `[land] generated` table) and generated_crossing (which paths outside the walls may cross)."""
 import pytest
 
 from codeteam_generated_crossing import generated_crossing

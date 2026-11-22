@@ -8,8 +8,8 @@ lane's Walls with lane_walls.load_walls.
 
 Globs match as the walls do (lane_path_matches.path_matches), so one rule decides both: the exact path, a folder name
 covering everything under it (an input such as `distribution/hooks` is a folder), else fnmatchcase, case-sensitive,
-with `*` crossing "/" so `*/Name.swift` reaches any depth. Each glob is matched against the full repo-relative path:
-"wherever they lie" means past any lane's walls, not a bare file name matching in any folder.
+with `*` crossing "/" so `*/Name.swift` reaches any depth. Each glob is matched against the full repo-relative path,
+not a bare file name matching in any folder: §18's "wherever they lie" means past any lane's walls.
 Needs share on sys.path. Stdlib only.
 """
 from collections.abc import Iterable, Mapping
