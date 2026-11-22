@@ -1,4 +1,6 @@
-"""_builds: the snapshot's builds: the queue, warms, largest build folders and build processes."""
+"""_builds: the snapshot's builds: the queues, warms, largest build folders and build processes."""
+from pathlib import Path
+
 from .. import model
 from .build_procs import build_procs, BUILD_TOOLS
 from .read_queue import read_queue
@@ -19,10 +21,24 @@ def _builds(ctx, teams, ps):
         w for w in (read_warm(wt, ctx.alive, ctx.now) for wt in warm_set) if w])
     build_dirs = ({"path": w["path"], "part": p, "size_gb": gb} for w in disk_worktrees
                   for p, gb in w.get("parts", {}).items() if p in model.BUILD_PARTS)
-    # The queue and the runner's state every 5 s: the cadence of the ps their pids are checked against.
-    queue = ctx.cache.every("queue", ctx.now, 5, lambda: read_queue(ctx.queue, ctx.queue_conf, ctx.alive, ctx.now))
-    return {"queue": queue, "warms": warms, "largest": sorted(build_dirs, key=lambda b: -b["size_gb"])[:5],
+    # The queues and their runners' state every 5 s: the cadence of the ps their pids are checked against.
+    queues = ctx.cache.every("queue", ctx.now, 5, lambda: _queues(ctx))
+    return {"queues": queues, "warms": warms, "largest": sorted(build_dirs, key=lambda b: -b["size_gb"])[:5],
             "procs": _procs(ctx.cache, ps, watched)}
+
+
+def _queues(ctx):
+    """Each folder of ctx.queue_dirs() that read_queue gives a row for (it holds a job or has a live runner), in
+    order, as {"label", **read_queue}. ctx.queue_conf (the caller's or $CODETEAM_QUEUE_CONF) configures the first
+    folder only; every other folder, and the first when no config is given, reads queue.toml in its own parent,
+    since each runner reads its own."""
+    queues = []
+    for i, (label, folder) in enumerate(ctx.queue_dirs()):
+        conf = Path(ctx.queue_conf) if i == 0 and ctx.queue_conf else folder.parent / "queue.toml"
+        queue = read_queue(folder, conf, ctx.alive, ctx.now)
+        if queue is not None:
+            queues.append({"label": label, **queue})
+    return queues
 
 
 def _procs(cache, ps, watched):

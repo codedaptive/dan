@@ -60,10 +60,12 @@ publish tells the zones it reaches and moves every zone with a folder onto it (ย
 --all, lands a batch (ยง8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
 fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
-zone, and lands the rest again and publishes them at once, with no second G7. A failure in a zone with no squash in
-the batch goes to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
-Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward in
-the zone that owns the failing test; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
+zone (the member whose zone is the failing path's specific_owner), and lands the rest again and publishes them at
+once, with no second G7. A failure whose path has no specific owner, or whose owner has no squash in the batch, goes
+to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
+Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed
+forward by the failing test's fix_forward_owner; a batch pass moves base once and publishes each member
+(publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
 holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
 (a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
@@ -113,8 +115,8 @@ change_reviewed records a review in REVIEWED_FILE, and
 change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
 each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
 manifest, in the repo, has no order).
-record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, a security finding open
-and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
+record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, each for its path's
+fix_forward_owner, a security finding open and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
 rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
 git top (tm_check_run) and hands a report of exit 1, 4 or 6 to record_tool_findings under tool_check_key's key. The
@@ -133,3 +135,9 @@ the new findings go to.
 
 A failing validation test with no other owner goes to the zone the team's test
 owner map names (mapped_test_owner), else to the zone owning its path (path_owner); a tie goes to the orchestrator.
+
+A G7 failure's member rests on a path's specific owner (specific_owner): the zone whose longest owned entry holding
+the path is not the whole repo ("." or ""), none when zones tie at that length or only whole-repo entries hold it.
+The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one zone whose longest entry holds the path,
+the orchestrator when none does, and on a tie the zone the test owner map gives the path's file stem (the path as
+given when the stem has a "."), else the orchestrator.

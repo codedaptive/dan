@@ -20,15 +20,16 @@
 ╭─ milestones ───────────────────────────────────────────────────╮ ╭─ BUILDS · queue ───────────────────────── 6 jobs ─╮
 │ alpha  1/4 done                                                │ │ ██████                                            │
 │ ✓ Ship the deck panel                                          │ │ ■ 3 running   ■ 3 queued                          │
-│ ◐ Review the panel                                             │ │ budget ▕███   ▏ 3/6   swap ▕██▌  ▏ 50%            │
-│ ○ Publish the panel                                            │ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
-│ ? Archive the old box                                          │ │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
-│ beta  0/2 done                                                 │ │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
-│ ◐ Wire the guard                                               │ │ ● alpha · Coord-b  pid gone  1:00  slot  cost 1.0 │
-│ ○ Land the guard                                               │ │ #1 alpha · Coord-b  held warm  wait 3m  d-q1      │
-│ gamma  1/1 done                                                │ │ #2 alpha · Orc-Alpha  wait 1m  start ?  d-q2      │
-│ ✓ Halt cleanly                                                 │ │ #? alpha · Coord-c  wait 50s  start ?  d-q3       │
-╰────────────────────────────────────────────────────────────────╯ │ waits 24h · full · 3 · med 2m · max 10m           │
+│ ◐ Review the panel                                             │ │ codeteam                                          │
+│ ○ Publish the panel                                            │ │ budget ▕███   ▏ 3/6   swap ▕██▌  ▏ 50%            │
+│ ? Archive the old box                                          │ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
+│ beta  0/2 done                                                 │ │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
+│ ◐ Wire the guard                                               │ │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
+│ ○ Land the guard                                               │ │ ● alpha · Coord-b  pid gone  1:00  slot  cost 1.0 │
+│ gamma  1/1 done                                                │ │ #1 alpha · Coord-b  held warm  wait 3m  d-q1      │
+│ ✓ Halt cleanly                                                 │ │ #2 alpha · Orc-Alpha  wait 1m  start ?  d-q2      │
+╰────────────────────────────────────────────────────────────────╯ │ #? alpha · Coord-c  wait 50s  start ?  d-q3       │
+                                                                   │ waits 24h · full · 3 · med 2m · max 10m           │
                                                                    │ warm held 1m wt2                                  │
                                                                    ╰───────────────────────────────────────────────────╯
                                                                    ╭─ log · alpha ──────── ↓9 held 2 queued 2 bcast 1 ─╮

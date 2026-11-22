@@ -29,13 +29,15 @@ def test_unset_or_empty_map_never_reads(setting):
 @pytest.mark.parametrize("lanes,name,expected", [
     ({"training": ["tests/x.py"]}, "tests/x.py", "training"),
     ({"training": ["tests/x.py"], "data": ["tests/x.py"]}, "tests/x.py", "orc"),
+    ({"training": ["test_x"]}, "tests.test_x", "training"),
+    ({"training": ["test_x"], "data": ["test_x"]}, "tests.test_x", "orc"),
     ({"training": ["tests/x.py"]}, "tests/other.py", None),
     ({"training": ["tests/x.py"]}, "tests/x", None),
     ({"unknown": ["tests/x.py"]}, "tests/x.py", None),
     ({"training": ["tests/x.py"], "unknown": ["tests/x.py"]}, "tests/x.py", "training"),
     ({"training": ["tests/x.py", "tests/x.py"]}, "tests/x.py", "training"),
 ])
-def test_map_selects_exact_matches_in_known_zones(lanes, name, expected):
+def test_map_selects_matches_in_known_zones(lanes, name, expected):
     team = make_team({"training": ["."], "data": ["."]}, "tests/lanes.json", json.dumps({"lanes": lanes}))
     assert cl.mapped_test_owner(team, name) == expected
     team.repo.__truediv__.assert_called_once_with("tests/lanes.json")

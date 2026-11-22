@@ -83,12 +83,12 @@ The first is a write: Edit, Write, MultiEdit, NotebookEdit, and the shell writes
 or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`). The
 second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the destination are both judged). The housekeeping exceptions of any lane (classify's "own" rules, listed under
 "Not in it" below) apply to both. For the git commands, the guard skips the pathspecs it skips for every lane: `.`, `:/`,
-`-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` (the folder is unknown), and folders that hold the zone or its docs (the repo root, `docs`, the reference
+`-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
 folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
 changes such a path. Nothing else is refused for that lane but the package-manager cases below: no zone fence, no test-route, make or build refusal. The
 write and git refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers (other tools pass).
-The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix`, `--cwd` or `npm_config_prefix`); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `sudo`, is not seen.
+The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix` or `--cwd`; an `npm_config_prefix` in the command's environment does not move it, but the root found from it is judged as well, so it can only add a refusal); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `xargs` or `su -c`, is not seen.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
@@ -797,7 +797,7 @@ once the runner marks it running.
 | `record` str or null | run: absolute path of the record `zone-tool test` writes; slot: null |
 | `cost` float or null | CPU units against the budget; see build-queue.md |
 | `estimated_start` float or null | refreshed at each decision, for queued jobs |
-| `position` int or null | 1-based place among the queued jobs of the same class, in the class's start order; null once not queued. The team guarantee may start a job ahead of its place |
+| `position` int or null | 1-based place among the queued jobs of the same class, in the class's start order; null once not queued. The team guarantee and the quick lane may start a job ahead of its place |
 | `hold` str or null | why a queued job is not starting, written at each decision: `"warm"` (its `warm_lock` is flock-held) or `"swap"` (the guard holds its class); null otherwise and once not queued |
 | `warm_lock` str or null | `<git dir>/codeteam-warm.lock`; null when `CODETEAM_WARMING` is set. A held lock keeps the job queued |
 | `test_flags` [str] | run: the `zone-tool test` options (`--key`, `--salt`, `--scope`, `--timeout`, `--cached`, `--single`); slot: `[]` |
@@ -808,7 +808,7 @@ once the runner marks it running.
 | `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, or `"hung: ..."` for a run job the backstop stopped |
 | `fallback` bool | the submitter ran it itself because the queue was unavailable |
 | `answered` bool | only on a `done` run job that `zone-tool test` answered from an existing record instead of running (`--cached` or `--single` found one): true. Its `result` and `exit` are that record's, and the history gets no line |
-| `guarantee` str | only on a job the team guarantee started: `"team"`, written with its `running` mark (a team with a startable job waiting and nothing running starts its first job ahead of the classes, over the budget if need be; see build-queue.md). A job the classes started has no such key |
+| `guarantee` str | only on a job the team guarantee or the quick lane started: `"team"` or `"quick"`, written with its `running` mark (a team with a startable job waiting and nothing running starts its first job ahead of the classes, over the budget if need be; then, while fewer than 4 quick jobs run, the oldest startable queued quick job (a cargo slot job, or a run job whose median wall time over at least 3 recorded runs is under 60 s) starts outside the budget; see build-queue.md). A job the classes started has no such key |
 | `stopped` float | only after a hung run job's stop: monotonic seconds when SIGTERM was sent (SIGKILL follows on a later decision at least 10 s later) |
 
 States. A submitter writes `queued`. The runner marks `running` (a run job gets its `pid` a moment later), then `done`
@@ -855,7 +855,7 @@ What each client does with a hung or missing runner:
   at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints `QUEUED: the runner is not
   responding and a job is running in this worktree; the job stays queued for the runner` once, then the ticket, and the job
   stays queued.
-- `zone-tool job wait`: never runs the test; it starts a runner that is gone, and on a stale beat prints
+- `zone-tool job wait`: never runs the test; it starts a runner that is gone (waiting for it up to its limit at most), and on a stale beat prints
   `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 
 Each fallback is a compare-and-swap under `Q/.lock`: it marks the job `running` with `fallback: true` only while the job is
@@ -974,7 +974,7 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
-`CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10); `CODETEAM_BUILDQ_STALE` (60);
+`CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10; `zone-tool job submit --wait` and `job wait --max` stop at their limit if sooner); `CODETEAM_BUILDQ_STALE` (60);
 `CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
 `CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below).
@@ -1001,7 +1001,7 @@ means unknown. The flock is the only truth: the runner probes it (try, release a
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
 Tests: `zone/zone_tool/tests/unit/test_buildq_launch.py` (kickstart, queue guard, override and errors), `bin/buildq/runner/tests/test_buildq_team_slot.py`
-(the team guarantee and the heartbeat's `teams`), `zone/zone_tool/tests/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
+(the team guarantee, the quick lane and the heartbeat's `teams`), `zone/zone_tool/tests/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
 `tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).

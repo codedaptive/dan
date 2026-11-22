@@ -251,7 +251,7 @@ class MotionTests(unittest.TestCase):
 
     def test_a_new_key_shows_its_target_at_once(self):
         state = self.m.State()
-        state.retarget(self.m.cells([[("other", "green ~ease:builds:budget")]]))
+        state.retarget(self.m.cells([[("other", "green ~ease:builds:codeteam:budget")]]))
         rows = [[("ctx ", None), ("▰▰▰▰▰", f"salmon ~ease:{CTX_KEY}"), ("▱", f"faint ~ease:{CTX_KEY}")]]
         state.retarget(self.m.cells(rows))
         self.assertEqual(grid(self.m.frame(rows, 0.0, state)), grid(self.m.strip(rows)))
