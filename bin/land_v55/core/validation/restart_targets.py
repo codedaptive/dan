@@ -13,7 +13,8 @@ def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str,
     files = set(files)
     # bin/codeteam binds bin/land_v55/session/ at import, and the v2 loops load bin/codeteam. Once the shared lane's
     # split lands, share/codeteam_launchd.py is a facade over share/codeteam_launchd_* pieces, so a change to one piece
-    # restarts the loops too; until then the prefix matches no file.
+    # restarts the loops too; until then the prefix matches no file. The session doors import lane_walls only inside
+    # `codeteam push-up`, a process of its own, so the loops never load it and share/lane_walls* is not a loops target.
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py",
                                    "share/codeteam_detached_wo_branches.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/", "bin/land_v55/session/",
