@@ -60,12 +60,19 @@ def test_join_rebases_only_request_and_restores_partner_merge(set_with_lib_chang
     assert record["merge_parents"] == [new_app, lib]
 
 
-def test_join_refuses_staged_own_edit_in_set_member(set_with_lib_change):
+@pytest.mark.parametrize(
+    "staged_content",
+    [
+        pytest.param("later staged change\n", id="new-content"),
+        pytest.param("app seed\n", id="restored-to-seed"),
+    ],
+)
+def test_join_refuses_staged_own_edit_in_set_member(set_with_lib_change, staged_content):
     box, app, _ = set_with_lib_change
     tree = box.cut("wa")
     (tree / "app/a.txt").write_text("application change\n")
     box.jj("commit", "-m", "application change", cwd=tree)
-    (tree / "app/a.txt").write_text("later staged change\n")
+    (tree / "app/a.txt").write_text(staged_content)
     box.git("add", "app/a.txt", cwd=tree)
     result = box.land("join", "wa", expected=5)
     assert "uncommitted changes" in result.stderr
