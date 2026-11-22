@@ -17,9 +17,10 @@ WARM_S = 240                 # a session whose turn ended this recently is promp
                              # cache is still warm, so a wake is cheap and waiting only adds delay
 BUNDLE_MAX = 10              # messages in one prompt at most
 WALK_KEY_CAP = 8             # keys leave_view sends per view episode. With one footer pill showing the walk is
-                             # down, down, enter (the esc after it is screen_hold's, not the walk's); each further
-                             # pill adds a down and a keyboard left deeper in the list adds ups. 8 allows that and
-                             # stops a walk that is going nowhere
+                             # down, down, enter (the esc after it is screen_hold's, not the walk's). Each
+                             # further pill adds a down (modelled, not live-checked) and a keyboard left on a
+                             # subagent's row adds an up (live-checked for one row up; deeper rows are modelled).
+                             # 8 allows that and stops a walk that is going nowhere
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
 LEAD_TAB = "orc"             # the orchestrator and designers' tab
 STAFF_TAB = "staff"          # the other standing sessions and the loop

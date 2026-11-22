@@ -283,8 +283,8 @@ SCREEN_MAIN_VIEW = (
 class AgentListPane:
     """A pane showing request-lead's view, with an optional number of footer pills.
 
-    Live checks cover one pill: down selects it invisibly, the next down selects main, up moves toward main,
-    enter opens main with the list focused, and esc returns focus to the box. Multiple pills are modelled;
+    Live checks cover one pill: down selects it, which no reader sees; the next down selects main, up moves toward
+    main, enter opens main with the list focused, and esc returns focus to the box. Multiple pills are modelled;
     with no pills, down entering the list at the shown row is also modelled, not live-checked.
     SCREEN_DRAFTED_SUBAGENT_VIEW has the same list with unsent text in the input box."""
 
