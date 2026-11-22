@@ -4,8 +4,8 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def land_role_values(t) -> dict[str, str]:
-    """The lane, Kong and Nagatha landing roles' branch and promotion text. A landing lab has one branch and no
-    promotion, so its text names only the base (D466)."""
+    """The lane, Kong and Nagatha landing roles' branch, promotion and move-over review text. A landing lab has one
+    branch and no promotion, so its text names only the base (D466)."""
     B, L = t.base, f"{host.TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}"
     if host.lab_lands(t):
         return {
