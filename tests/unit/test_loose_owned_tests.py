@@ -1,12 +1,9 @@
 """ZUT for share/codeteam_loose_owned_tests.py (D507): the owned test files that lie in none of a lane's test roots.
 A real temp folder stands in for the tree; which file is a test is the plan's answer, faked here."""
 from pathlib import Path
-import sys
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
 
 from codeteam_loose_owned_tests import loose_owned_tests  # noqa: E402
 

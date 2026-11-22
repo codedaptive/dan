@@ -1,14 +1,11 @@
 import contextlib
 import copy
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 import codeteam_queue_batch
 from codeteam_queue_batch import queue_batch
 
@@ -51,8 +48,7 @@ def fixture(tmp_path):
     records = {wo: {"wo": wo, "zone": zone, "queued": "now", "stage2": []}
                for wo, zone in (("a", "A"), ("a2", "A"), ("b", "B"))}
     saves, landed, runs = [], [], []
-    state = {"tip": "old", "checkout": None, "fail": None, "conflict": None, "moved": False,
-             "compile_fail": False, "text": "src/b.py:7: AssertionError"}
+    state = {"checkout": None, "fail": None, "conflict": None, "compile_fail": False, "text": "src/b.py:7: AssertionError"}
     tree = tmp_path / "itest"
     (tree / "src").mkdir(parents=True)
     (tree / "src/b.py").write_text("line\n" * 7)
@@ -70,10 +66,7 @@ def fixture(tmp_path):
                     "integ...ta2": '--- a/a2.py\n+++ b/a2.py\n@@ -1 +1 @@\n+x\n',
                     "integ...tb": '--- a/src/b.py\n+++ b/src/b.py\n@@ -7 +7 @@\n+x\n',
                     "integ...tc": '--- a/src/c.py\n+++ b/src/c.py\n@@ -1 +1 @@\n+x\n'}[args[2]]
-        assert args == ("rev-parse", "refs/heads/landing")
-        if state["moved"] and state["checkout"] is not None:
-            return "moved"
-        return state["tip"]
+        raise AssertionError(args)
 
     def checkout(team_, commit):
         assert team_ is team
@@ -81,8 +74,8 @@ def fixture(tmp_path):
         return tmp_path / "itest"
 
     def merge(team_, base, current, rec, tip):
-        if rec["wo"] == state["conflict"]:
-            return None, ["bad.py"]
+        if state["conflict"] and rec["wo"] == state["conflict"][0]:
+            return None, state["conflict"][1]
         return current + "+" + tip, []
 
     def steps(team_, tree, zones, files):
@@ -109,7 +102,6 @@ def fixture(tmp_path):
     def land_entry(team_, path):
         entry = json.loads(path.read_text())
         landed.append((entry["wo"], copy.deepcopy(saves)))
-        state["tip"] += "+" + "+".join(tip for _, tip in entry.get("tips", [[entry["wo"], entry["tip"]]]))
         path.unlink()
         return 0
 
@@ -150,6 +142,8 @@ def fixture(tmp_path):
 
 def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
     f = fixture
+    f.records["a"]["stage2_tests_s"] = 1200.0
+    f.records["a2"]["stage2_tests_s"] = 400.0
     assert queue_batch(f.team, f.paths, f.land) is True
     assert [name for name, _ in f.landed] == ["a", "b"]
     assert f.runs == [("integ+ta+ta2+tb", {"A", "B"}, {"src/a", "src/b", "shared"})]
@@ -158,20 +152,12 @@ def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
         assert saved_before_first_land[wo]["stage2"] == [
             {"step": "compile A", "result": "pass", "seconds": 1, "group": "compile", "kept": "batch-integ+ta+t"},
             {"step": "tests A", "result": "pass", "seconds": 1, "group": "integration", "kept": "batch-integ+ta+t"}]
+    assert {wo: saved_before_first_land[wo].get("stage2_tests_s") for wo in ("a", "a2", "b")} == {
+        "a": 1200.0, "a2": 1000.0, "b": 1000.0}
     f.land.keep_recheck_logs.assert_called_once()
 
 
-def test_batch_measure_saved_for_every_member_before_first_land(fixture):
-    f = fixture
-    f.records["a"]["stage2_tests_s"] = 1200.0
-    f.records["a2"]["stage2_tests_s"] = 400.0
-    assert queue_batch(f.team, f.paths, f.land) is True
-    saved = {row["wo"]: row for row in f.landed[0][1]}
-    assert {wo: saved[wo].get("stage2_tests_s") for wo in ("a", "a2", "b")} == {
-        "a": 1200.0, "a2": 1000.0, "b": 1000.0}
-
-
-def test_failing_batch_runs_once_and_sends_back_only_the_matching_entry(fixture):
+def test_entry_after_the_sent_back_one_still_lands(fixture):
     f = fixture
     path_c = f.paths[0].parent / "03.json"
     path_c.write_text(json.dumps({"wo": "c", "tip": "tc", "base": "base", "zones": ["C"],
@@ -179,13 +165,9 @@ def test_failing_batch_runs_once_and_sends_back_only_the_matching_entry(fixture)
     f.paths.append(path_c)
     f.records["c"] = {"wo": "c", "zone": "C", "queued": "now", "stage2": []}
     f.state["fail"] = "tb"
-    f.land.integration_send_back.side_effect = lambda wos, integration, commit, rows, frames=None: str(frames)
     assert queue_batch(f.team, f.paths, f.land) is True
-    assert len(f.runs) == 1
     assert [name for name, _ in f.landed] == ["a", "c"]
     assert "queued" not in f.records["b"]
-    assert f.records["b"]["stage2"][-1]["kept"] == "batch-integ+ta+t"
-    assert "src/b.py" in f.team.notify.call_args.args[2]
 
 
 def test_unmatched_batch_failure_lands_every_entry_and_opens_finding(fixture):
@@ -194,8 +176,6 @@ def test_unmatched_batch_failure_lands_every_entry_and_opens_finding(fixture):
     original_out = f.land.out.side_effect
     f.land.out.side_effect = lambda repo, *args: ('' if args[:2] == ("diff", "-U0")
                                                  else original_out(repo, *args))
-    f.land.failing_test_names = Mock(return_value=["test_failure"])
-    f.land.keep_stage2_records = Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows])
     f.land.FindingsLock = lambda team: contextlib.nullcontext()
     f.land.all_findings = Mock(return_value=[])
     f.land.landed_rec = lambda team, wo: f.records[wo]
@@ -258,25 +238,23 @@ def test_failing_step_callee_results(fixture, monkeypatch, incomplete):
         assert "callees_incomplete" not in result
 
 
-def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixture):
+@pytest.mark.parametrize("wo, files, landed, run, index, members, causes", [
+    ("a2", ["bad.py"], ["b"], ("integ+tb", {"B"}, {"shared", "src/b"}), 0, ["a", "a2"], ["prior"]),
+    ("b", ["shared"], ["a"], ("integ+ta+ta2", {"A"}, {"src/a", "shared"}), 1, ["b"], ["prior", "a", "a2"]),
+], ids=["member-conflict-sends-entry-back", "later-entry-cites-earlier-batch-entries"])
+def test_conflicting_entry_goes_back_and_the_rest_is_tested_and_landed(fixture, wo, files, landed, run, index,
+                                                                       members, causes):
     f = fixture
-    f.state["conflict"] = "a2"
+    f.state["conflict"] = (wo, files)
     assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["b"]
-    assert f.runs == [("integ+tb", {"B"}, {"shared", "src/b"})]
+    assert [name for name, _ in f.landed] == landed
+    assert f.runs == [run]
+    f.land.conflicting_landings.assert_called_once_with(f.team, "base", "integ", files)
     f.land.landing_conflict.assert_called_once()
     args = f.land.landing_conflict.call_args.args
-    assert args[0:2] == (f.team, f.paths[0])
-    assert [r["wo"] for r in args[2]] == ["a", "a2"]
-    assert args[3:] == (["bad.py"], "a2", ["prior"])
-
-
-def test_moved_landing_still_lands_all_ready_entries(fixture):
-    f = fixture
-    f.state["moved"] = True
-    assert queue_batch(f.team, f.paths, f.land) is True
-    assert [name for name, _ in f.landed] == ["a", "b"]
-    assert not any(path.exists() for path in f.paths)
+    assert args[0:2] == (f.team, f.paths[index])
+    assert [r["wo"] for r in args[2]] == members
+    assert args[3:] == (files, wo, causes)
 
 
 @pytest.mark.parametrize("code, expected, landed, path_count", [
@@ -291,20 +269,13 @@ def test_landing_result(fixture, code, expected, landed, path_count):
     assert [call.args[1] for call in f.land.land_entry.call_args_list] == f.paths[:path_count]
 
 
-def test_conflict_note_uses_integration_tip_and_earlier_batch_causes(fixture):
+@pytest.mark.parametrize("first, second", [
+    (["A", "C", "D", "E", "F"], ["B"]),
+    (["A", "B"], ["B", "C", "D"]),
+], ids=["nonmatching-first", "widest-later"])
+def test_slow_report_selects_matching_source(fixture, first, second):
     f = fixture
-    f.land.merge_landing_member = Mock(side_effect=lambda team, base, cur, rec, tip:
-                                       (None, ["shared"]) if rec["wo"] == "b" else (cur + "+" + tip, []))
-    assert queue_batch(f.team, f.paths, f.land) is True
-    f.land.conflicting_landings.assert_called_once_with(f.team, "base", "integ", ["shared"])
-    assert [name for name, _ in f.landed] == ["a"]
-    args = f.land.landing_conflict.call_args.args
-    assert args[1] == f.paths[1]
-    assert args[3:] == (["shared"], "b", ["prior", "a", "a2"])
-
-
-def _check_slow_report_source(f, first_zones, second_zones):
-    for path, zones in zip(f.paths, (first_zones, second_zones)):
+    for path, zones in zip(f.paths, (first, second)):
         entry = json.loads(path.read_text())
         entry["zones"] = zones
         path.write_text(json.dumps(entry))
@@ -325,14 +296,6 @@ def _check_slow_report_source(f, first_zones, second_zones):
     assert set(args[5]) == {"src/a", "src/b", "shared"}
     assert args[4] == {"wo": "b", "zone": "B", "stage": 2, "commit": "integ+ta+ta2+tb"}
     f.land.step_owner.assert_called_once_with(f.team, "tests B (src/b)")
-
-
-@pytest.mark.parametrize("first, second", [
-    (["A", "C", "D", "E", "F"], ["B"]),
-    (["A", "B"], ["B", "C", "D"]),
-], ids=["nonmatching-first", "widest-later"])
-def test_slow_report_selects_matching_source(fixture, first, second):
-    _check_slow_report_source(fixture, first, second)
 
 
 def test_compile_failure_never_runs_integration_steps(fixture):

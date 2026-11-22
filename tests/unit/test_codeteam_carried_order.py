@@ -1,11 +1,8 @@
 """share/codeteam_carried_order.py (Orc-Codegraph #4653, D559): a work order record as the carried-commits check weighs
 it. Unit tests (rule 11): git's commit list is a fake."""
-import sys
 from datetime import datetime, timezone
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 import codeteam_carried_order
 from codeteam_carried_order import Order
 
