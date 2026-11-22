@@ -26,19 +26,29 @@ from zone_guard.tokens import tokens
 from zone_guard.walls import walls
 
 
-def _check_segment(seg, cwd):
+def _shell_vars(envs):
+    """envs without strip_prefix's env -C and -S keys (" cwd", " split"): the VAR=value pairs a command it runs
+    inherits."""
+    return {k: v for k, v in envs.items() if not k.startswith(" ")}
+
+
+def _check_segment(seg, cwd, packages_only, outer):
     words, redirs = split_redirects(seg)
-    for r in redirs:
-        check_write(r, cwd, "writing")
-    envs, words = strip_prefix(words)
+    if not packages_only:
+        for r in redirs:
+            check_write(r, cwd, "writing")
+    own, words = strip_prefix(words)
+    # outer: the VAR= of the segment that runs this one (bash -c, eval, env -C, env -S); it reaches only the package
+    # managers, while every other check gets this segment's own prefix.
+    envs = {**outer, **own}
     if " split" in envs:   # env -S 'cmd args' [more args]: check the command it runs
-        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd)
+        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd, packages_only, _shell_vars(envs))
         return cwd
     if not words:
         return cwd
     if " cwd" in envs:     # env -C DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
         here = None if "$" in envs[" cwd"] else resolve(envs[" cwd"], cwd or SWT)
-        _check_segment(words, here)
+        _check_segment(words, here, packages_only, _shell_vars(envs))
         return cwd
     cmd = os.path.basename(words[0])
     args = words[1:]
@@ -50,18 +60,25 @@ def _check_segment(seg, cwd):
     if cmd in ("bash", "sh", "zsh"):
         for j, a in enumerate(args):
             if re.fullmatch(r"-[a-z]*c[a-z]*", a) and j + 1 < len(args):
-                check_command(args[j + 1], cwd)
+                check_command(args[j + 1], cwd, packages_only, _shell_vars(envs))
                 break
         return cwd
-    if active():
+    if active() and not packages_only:
         check_test_route(words)
     if cmd in PACKAGE_MANAGERS:
-        check_package_manager(words, cwd)
-        return cwd
-    if cmd == "eval":
-        check_command(" ".join(args), cwd)
-    elif (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
-                                                  or words[0].endswith("/moot-test") or cmd.startswith("python")):
+        check_package_manager(words, cwd, envs)
+    elif cmd == "eval":
+        check_command(" ".join(args), cwd, packages_only, _shell_vars(envs))
+    elif not packages_only:
+        _check_tool(cmd, words, cwd, own)
+    return cwd
+
+
+def _check_tool(cmd, words, cwd, envs):
+    """Every check but the package managers' on one command: make, build, test runner, writes, git and jj."""
+    args = words[1:]
+    if (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
+                                                or words[0].endswith("/moot-test") or cmd.startswith("python")):
         pass        # the orchestrator and a whole-repo lane run and build anything; only their writes and package managers are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
@@ -96,14 +113,18 @@ def _check_segment(seg, cwd):
         check_git(args, cwd, envs)
     elif cmd == "jj" and (active() or walls()):
         check_jj(args, cwd)
-    return cwd
 
 
-def check_command(cmd, cwd):
+def check_command(cmd, cwd, packages_only=False, envs=None):
+    """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
+    packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
+    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, eval and the VAR= and wrapper prefix. envs is
+    the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
+    under each segment's own prefix (which wins); the other checks see a segment's own prefix alone."""
     try:
         toks = tokens(cmd)
     except ValueError:
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
     for seg in segments(toks):
-        cwd = _check_segment(seg, cwd)
+        cwd = _check_segment(seg, cwd, packages_only, envs or {})
