@@ -97,7 +97,7 @@ job = "Benchmark harness. Developer mode runs against integration; publish mode 
 [[lanes]]
 name = "tooling"
 path = "."
-owns = ["tools", "Makefile", "distribution", ".github", "scripts"]
+owns = ["tools", "Makefile", "distribution", ".github", "scripts", "apps/mootx01/Sources/MootInstallerCore/Generated/EmbeddedArtifactsV2.swift", "apps/mootx01/rust/src/embedded/install-bundle-v2.json"]   # the two generated files: one-off for tooling-carry-hook-tail-read (Bob 2026-11-22); remove once it publishes
 guide = "tools/AGENTS.md"
 job = "Tooling: owns the developer and release tooling: tools/, the Makefile, distribution/, .github/ and scripts/."
 

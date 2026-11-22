@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from buildq.repo_root import BIN, ROOT
-from buildq.watchdog.alive import alive
+from codeteam_pid_alive import pid_alive
 from buildq.watchdog.notify import notify
 from buildq.watchdog.runs import runs
 
@@ -30,7 +30,7 @@ def sweep_queue(q=None):
             jobs.append(j)
     done = []
     for j in jobs:
-        if j["state"] == "queued" and not alive(j.get("pid")):
+        if j["state"] == "queued" and not pid_alive(j.get("pid")):
             r = subprocess.run([str(BIN / "zone-tool"), "job", "cancel", j["ticket"]], capture_output=True, text=True,
                                env=dict(os.environ, CODETEAM_QUEUE_DIR=str(q)))
             if "cancelled" in r.stdout:
