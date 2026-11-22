@@ -13,15 +13,13 @@ STAYS_QUEUED = ("QUEUED: the runner is not responding and a job is running in th
                 "the job stays queued for the runner")
 
 
-def run_fallback(q, ticket, why, record, test_args, max_s, deadline=None):
+def run_fallback(q, ticket, why, record, test_args, max_s, deadline):
     """Claim the job (claim_fallback) and run it here (run_here), returning the test's exit code; with no ticket
     (the queue failed) it runs here at once. While a live job holds the worktree, print TREE_BUSY once and try
-    again every CODETEAM_BUILDQ_TICK until the deadline (epoch seconds) when one is given, else until max_s
-    seconds pass (0: no limit), then print where the job stands and return 4. The limit bounds the wait only: a
-    claimed job runs to completion. None, the job left to the runner: the runner started it first, or max_s is
-    None (no --wait) and the tree is busy, which prints STAYS_QUEUED once since nothing waits."""
-    if deadline is None:
-        deadline = time.time() + max_s if max_s else None
+    again every CODETEAM_BUILDQ_TICK until the deadline (epoch seconds; None: no limit), then print where the job
+    stands and return 4. The deadline bounds the wait only: a claimed job runs to completion. None, the job left
+    to the runner: the runner started it first, or max_s is None (no --wait given) and the tree is busy, which
+    prints STAYS_QUEUED once since nothing waits."""
     claimed = ticket is None or claim_fallback(q, ticket, why, record)
     if claimed is None:
         print(TREE_BUSY if max_s is not None else STAYS_QUEUED, flush=True)

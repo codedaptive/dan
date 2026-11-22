@@ -10,22 +10,25 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested,fake_clock", [
-    pytest.param(False, False, False, 3, 4, False, True, id="hung-at-submit"),
-    pytest.param(True, False, False, 4, 4, False, True, id="stale-after-submit"),
-    pytest.param(False, False, True, 0, 0, False, True, id="zero-wait-unlimited"),
-    pytest.param(False, False, True, 3, 0, False, False, id="busy-ends"),
-    pytest.param(False, True, False, 3, 0, False, False, id="dead-pid"),
-    pytest.param(False, False, False, None, 0, False, False, id="no-wait"),
-    pytest.param(False, False, False, 3, 0, True, False, id="nested"),
+@pytest.mark.parametrize("fresh,dead,ends,wait,exit_code,nested,fake_clock,beat_at", [
+    pytest.param(False, False, False, 3, 4, False, True, None, id="hung-at-submit"),
+    pytest.param(True, False, False, 4, 4, False, True, None, id="stale-after-submit"),
+    pytest.param(False, False, False, 4, 4, False, True, 2, id="runner-beats-after-start"),
+    pytest.param(False, False, True, 0, 0, False, True, None, id="zero-wait-unlimited"),
+    pytest.param(False, False, True, 3, 0, False, False, None, id="busy-ends"),
+    pytest.param(False, True, False, 3, 0, False, False, None, id="dead-pid"),
+    pytest.param(False, False, False, None, 0, False, False, None, id="no-wait"),
+    pytest.param(False, False, False, 3, 0, True, False, None, id="nested"),
 ])
 def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli, fresh, dead, ends, wait, exit_code,
-                                        nested, fake_clock):
+                                        nested, fake_clock, beat_at):
     repo, env, _, git = cli_repo
     queue = Path(env["CODETEAM_QUEUE_DIR"])
     queue.mkdir()
     env.update(CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_STALE="1",
                CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", PYTHONUNBUFFERED="1", ZONE_CHECK="0")
+    if beat_at is not None:
+        env.update(CODETEAM_BUILDQ_START_WAIT="5", CODETEAM_BUILDQ_STALE="100")
     pid = None
     if dead:
         child = subprocess.Popen(["/usr/bin/true"])
@@ -35,7 +38,7 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
             "key": "lane zonetool", "command": ["true"], "worktree": git("rev-parse", "--show-toplevel"),
             "test_flags": [], "record": str(tmp_path / "busy-record"), "pid": pid}
     busy_file = queue / "busy.json"
-    if not nested:
+    if not nested and beat_at is None:
         busy_file.write_text(json.dumps(busy))
     marker = tmp_path / "ran"
     tool = str(root / "bin/zone-tool")
@@ -49,11 +52,12 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
     with (queue / ".runner.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         beat = queue.parent / "queue-runner.json"
-        beat.write_text(json.dumps({"beat": time.time() - (0 if fresh else 100)}))
+        if beat_at is None:
+            beat.write_text(json.dumps({"beat": time.time() - (0 if fresh else 100)}))
         elapsed = tmp_path / "elapsed"
         if fake_clock:
             args = [sys.executable, str(fake_clock_cli), tool, str(beat), str(elapsed), str(busy_file),
-                    "0" if fresh else "100", "120" if wait == 0 else "", *args[1:]]
+                    "0" if fresh else "100", "120" if wait == 0 else "", str(beat_at or ""), *args[1:]]
         with subprocess.Popen([*args, "--", *command], cwd=repo, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
             lines = []
@@ -82,7 +86,7 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
         assert submitted[0]["state"] == "queued"
         assert stdout.splitlines()[-1] == submitted[0]["ticket"]
     else:
-        assert stdout.splitlines().count(waiting) == 1, stdout + stderr
+        assert stdout.splitlines().count(waiting) == (0 if beat_at is not None else 1), stdout + stderr
         if ends:
             assert marker.exists()
         else:
