@@ -76,7 +76,7 @@ means), and so is one whose `--into` is missing or wrong; both refusals name the
 standing worktree, a request tree without `.jj`, or a folder outside the lane's request folders is judged only by the
 rule above.
 
-For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) the pretool hook also runs when the
+For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) the pretool hook runs in full when the
 manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
 `walls.orchestrator_owned` matches, inside the lane's own worktrees under `~/devlop` or `~/dev_docs` (the folders the guard guards for every lane).
 The first is a write: Edit, Write, MultiEdit, NotebookEdit, and the shell writes the guard parses (redirects, `tee`, `sed`
@@ -86,14 +86,14 @@ second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the des
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` (the folder is unknown), and folders that hold the zone or its docs (the repo root, `docs`, the reference
 folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
-changes such a path. Nothing else is refused for that lane but a package manager that is a global install, or whose project root cannot be known, is not found or is outside its walls (`check_package_manager.py`): no zone fence, no test-route, make or build refusal. The
-write and git refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without the key makes
-the pretool hook return early for such a lane. Zoned and walled lanes are refused the same package-manager cases (`check_package_manager.py`); their other refusals are unchanged.
+changes such a path. Nothing else is refused for that lane but the package-manager cases below: no zone fence, no test-route, make or build refusal. The
+write and git refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers (other tools pass).
+The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix`, `--cwd` or `npm_config_prefix`); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `sudo`, is not seen.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
-a package manager that is a global install, or whose project root cannot be known, is not found or is not in a git
-worktree under `~/devlop` or `~/dev_docs`, is refused too (`check_package_manager.py`); `orchestrator_owns` is not read for it, and `git add` is not judged.
+the package-manager cases above are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
+worktree; `orchestrator_owns` is not read for it, and `git add` is not judged. In pretool, a designer's or Kong's session gets the package-manager cases alone.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`
