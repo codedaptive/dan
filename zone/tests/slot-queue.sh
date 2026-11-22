@@ -2,7 +2,8 @@
 # zone/tests/slot-queue.sh: bin/codeteam-slot waits for the build queue's runner (contract sections 3, 5 and
 # 6; settled S-16). buildq-lib's fake runner (never the live one) holds Q/.runner.lock, keeps a heartbeat in
 # run/queue-runner.json and grants slot jobs as the test's control file says. codeteam-slot runs from a copy
-# in a scratch folder, with share's pid_alive module beside it, so anything it writes beside itself lands in the scratch folder.
+# in a scratch folder, with share's pid_alive module beside it, so anything it writes beside itself lands in
+# the scratch folder.
 # Runner starts requested by codeteam-slot go through fake-launchctl, never the live launchd job.
 # The checks are numbered 1-7 and 10-18; each one's label (L<n>) and the comment above it say its input and outcome.
 # Validation group only (R-29, R-33 item 1): 1-6, 10, 12, 14-18; they start runner processes and wait on them (a
