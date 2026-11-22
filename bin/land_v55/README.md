@@ -79,9 +79,10 @@ the coordinator: rule 12), except that a severity 3 code finding joins the zone'
 (fix_batch's record fix-forward/<zone>-<day>.json; only the finding that starts it sends a REQUEST). Under v5.4,
 cmd_finding routes the guard's v54-backlog-<zone> findings the same way (§9 step 7): a severity 3 code finding joins
 the day's record, and a comment or doc finding outside docs/design/ and rules/ joins the zone's docs-only work order
-in fix-forward/docs-<zone>.json with no message. change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
-violations the change added, with the [layers] order from the team manifest at each commit (manifest_at; the disk
-copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order).
+in fix-forward/docs-<zone>.json with no message. change_reviewed records a review in REVIEWED_FILE, and
+change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
+each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
+manifest, in the repo, has no order).
 record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, a security finding open
 and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
 rule-file row, so findings-count counts them with the reviewers'. The
