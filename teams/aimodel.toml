@@ -89,7 +89,7 @@ name = "testing"
 test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests testing --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "."
 job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
-# No lane test here (2026-11-08): the lab's whole unittest suite (4,302 tests, 63 min) never runs in a landing check
+# The whole suite is not this lane's test (2026-11-08): the lab's whole unittest suite (4,302 tests, 63 min) never runs in a landing check
 # (Bob). It is the team's Stage 6 validation suite, run in the validation clone ([land.validate]; spec v5.2).
 
 [[lanes]]
