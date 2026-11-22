@@ -95,7 +95,8 @@ def _land_member(team: Team, change_id: str, zone: str, name: str | None, cfg: P
 
 def _set_out(team: Team, folder: Path | None, name: str | None, why: tuple[str, str], gone: dict, members: list[dict],
              rec: dict | None, base: str | None, origins: dict, cfg: Path) -> tuple[list[dict], dict | None]:
-    """Puts a skipped or conflicted set member's set in `gone`, its landed members off; members and record kept."""
+    """A member skipped or conflicted (`why`): in a set, the set goes in `gone` and its landed members come off
+    (_set_back). Returns the members and waiting record that remain (as given for no set, or a set with none landed)."""
     if name is not None:
         gone[name] = why
         if (kept := _set_back(team, folder, name, why, members, origins, cfg)) is not None:
