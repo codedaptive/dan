@@ -1,12 +1,12 @@
 """The setup the land tests in this folder share: load_entry, the one way they load bin/codeteam-land (or another
 file) as a fresh module; environment and isolated_env, a child's environment with HOME and the build queue in a test
-folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git, a git command in a repository;
-land_module, bin/codeteam-land loaded for one pytest test; and team, the Mock team of the landing-set tests.
+folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git and git_out, a git command in a
+repository; land_module, bin/codeteam-land loaded for one pytest test; team, the Mock team of the landing-set tests;
+and promote_repo, the promotion-intent repo and team.
 
-A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both
-when the file runs as `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a
-script, so importing it only defines names. It holds no state, since sys.modules keeps one copy for every file of a
-run.
+A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
+`python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
+only defines names. It holds no state, since sys.modules keeps one copy for every file of a run.
 
 tests/unit/land-v55-setup.py holds the same load_entry and team. Keep both load_entry copies the same: tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
@@ -14,6 +14,7 @@ import this module under that name.
 """
 import importlib.machinery
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -94,8 +95,7 @@ def land_module(monkeypatch, tmp_path, name):
 
 
 def team(cfg=None, env=None):
-    """A Mock team with zones A and B, cfg answering c(), env as its manifest env, and fresh queue, reviews and wo
-    folders in a new temporary folder."""
+    """A Mock team: zones A and B, cfg answering c(), env as manifest env, new queue, reviews and wo folders."""
     obj = Mock()
     obj.cfg = cfg or {}
     obj.m = {"env": env or {}}
@@ -111,3 +111,40 @@ def team(cfg=None, env=None):
     for name in ("queue", "reviews", "wo"):
         (obj.dir / name).mkdir()
     return obj
+
+
+def git_out(repo, *args):
+    """git args in repo as author t <t@t>, raising on a failure; its output, stripped."""
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                          cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def promote_repo(cl, root, divergent, fresh=False):
+    """A repo and cl.Team under root at a promotion of landing C to H: (team, promote.json path, C, old, H)."""
+    repo = root / "repo"
+    repo.mkdir()
+    manifest = root / "sample.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n[land]\n')
+    team = cl.Team(manifest)
+    team.notify = Mock()
+    git_out(repo, "init", "-q", "-b", "main")
+    git_out(repo, "commit", "-q", "--allow-empty", "-m", "base0")
+    git_out(repo, "branch", "integration")
+    if divergent:
+        git_out(repo, "checkout", "-q", "integration")
+        git_out(repo, "commit", "-q", "--allow-empty", "-m", "Bob commit")
+        git_out(repo, "checkout", "-q", "main")
+    old = git_out(repo, "rev-parse", "integration")
+    if fresh:
+        base = git_out(repo, "rev-parse", "main")
+        C = git_out(repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "landing C")
+        git_out(repo, "branch", "landing", C)
+        (team.dir / "validation-results.jsonl").write_text(json.dumps({"commit": C, "result": "pass", "tests": []}) + "\n")
+    else:
+        git_out(repo, "commit", "-q", "--allow-empty", "-m", "landing C")
+        C = git_out(repo, "rev-parse", "main")
+    H = git_out(repo, "commit-tree", f"{C}^{{tree}}", "-p", C, "-m", "landing H")
+    path = team.dir / "promote.json"
+    if not fresh:
+        path.write_text(json.dumps({"C": C, "old_integration": old, "time": "t"}))
+    return team, path, C, old, H
