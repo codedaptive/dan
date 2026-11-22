@@ -1,4 +1,4 @@
-"""The one zone that owns a path, or None when zones tie for it (moot fact 65ce5221).
+"""The one zone that owns a path, or None when zones tie for it or none holds it (moot fact 65ce5221).
 
 A path that two or more zones hold at the longest owned entry has no owner: none of them is more specific than the
 others, so picking one by manifest order would mark it changed and leave the rest running only their RITs. A path a

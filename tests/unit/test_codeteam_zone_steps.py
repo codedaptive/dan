@@ -1,5 +1,6 @@
 """share/codeteam_zone_steps.py alone (D545): the reached zones' integration steps run each distinct command once.
-The step builders are fakes; reached_zone_steps is used as it is (a one-line choice between them)."""
+The step builders are fakes (rit_steps is real in the owner-tie test); reached_zone_steps is used as it is (a one-line
+choice between them)."""
 from types import SimpleNamespace
 
 import pytest
