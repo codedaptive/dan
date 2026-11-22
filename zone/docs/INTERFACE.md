@@ -1262,7 +1262,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   was not dropped: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`. The NOTE goes to every zone `reach` names for the landing's
-  changed list from the recorded base, as G7 selects them (the zones that hold a changed file and every zone whose
+  changed list from the recorded base, by path reach over that list alone (`bin/land_v55/publish_landing.py`; it never follows the
+  `[land] test_owners` map): the reach G7 uses when `g7_owner_zones` gives None, without G7's code-read view join (the zones that hold a changed file and every zone whose
   package depends on one by path, or that names it in `deps`; by path a changed test file that a zone owns reaches
   only that zone, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
   consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
@@ -1284,6 +1285,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   or a file like `check.test.ts`, which keeps the zone whose glob matches it) is read as given (Orc ruling #6998).
   The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`).
   Under `[land] v55` a failure at a published commit still goes first to the zone whose squash made it.
+  G7 reads the same map to pick its zones (see G7's commands).
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
   steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue
@@ -1299,13 +1301,23 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches only its own zone, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
-  zones the landing reaches (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
+  landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
   `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
   and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
   `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
-  Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
-  `zone_steps` (D491, called, not copied, S-12). When a landing's files include a code-read document (a document under
-  a `[land] code_read_docs` prefix), the zones are production's reach joined with the reach of the team with no
+  Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
+  not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
+  reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
+  RITs (`share/codeteam_rit_steps.py`).
+  The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
+  sorted owners (the map's answer for the file stem as is, even a dotted one such as `check.test`) of the tests `codegraph affected` names for the non-document paths and of the
+  changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
+  document there are no tests, so the zones are those consumers alone, possibly none, not None); a
+  test the map lists under two or more zones runs every one of them. It gives None, and the zones are production's
+  reach from the base, when `test_owners` is unset or empty, a path is a code-read document, the folder has no
+  `.codegraph` index or there is no CLI, `affected` fails, outlasts `interface_timeout_s` or answers in another shape,
+  or a test has no owner or one that is not a zone of the team. When it gives None and a landing's files include a code-read document (a
+  document under a `[land] code_read_docs` prefix; one always gives None), the zones are production's reach joined with the reach of the team with no
   `docs_only_suffixes` and the files without the plain documents (`_code_read_view`), and zone_steps gets that team
   and those files (the check slot keeps the real team), so that document reaches its zone's tests as code does, and a
   plain document still feeds its docs-only zone's reach; the plain documents left out
@@ -1560,7 +1572,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`land-verdict fail`**: `failing_members` adds each failing member's set partners in the batch, and `fail_batch`
     sends them back with it, each told which member failed; they do not land again with the rest.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
-  steps with `team_env(team, "integration")`, and G9's v5.5 validation (`validate-run` on the base's tip:
+  steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
+  (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
+  `Package.swift`), so zit runs both the Swift and the Rust integration groups of such a kit; this holds for a zone the manifest
+  names, while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`): the repo's `tests/integration` in group integration and `tests/validation` in group
   validation, side by side, each one `zone-tool test` step (`folder_at_once`) that runs every top-level `.py` and
