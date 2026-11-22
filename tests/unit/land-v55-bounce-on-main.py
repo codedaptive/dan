@@ -1,12 +1,24 @@
 """Lab conflict notices and holds distinguish a running batch from landed work."""
+import contextlib
 import importlib
 import json
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_bounce_on_main")
+
+
+def queue_pass(team):
+    """One advance_queue pass that lands nothing: only its queue read and hold release run for real."""
+    with contextlib.ExitStack() as stack:
+        for name in ("prune_queue", "retry_zone_moves", "land_entry"):
+            stack.enter_context(patch.object(cl, name))
+        stack.enter_context(patch.object(cl, "queue_batch", create=True))
+        stack.enter_context(patch.object(cl, "positions_hold", return_value=False))
+        stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
+        cl.advance_queue(team)
 
 
 @pytest.mark.parametrize("cause, landed, present, absent, held", [
@@ -48,11 +60,12 @@ def test_lab_landing_conflict(tmp_path, cause, landed, present, absent, held):
         assert p.exists() and json.loads(p.read_text()).get("hold")
         assert not bounce.exists()
         assert team.wo("w").get("queued")
-        cl.release_conflict_holds({q: json.loads(q.read_text()) for q in cl.entries(team)})
+        queue_pass(team)
         assert json.loads(p.read_text()).get("hold")
         cause_path.unlink()
-        cl.release_conflict_holds({q: json.loads(q.read_text()) for q in cl.entries(team)})
-        assert not json.loads(p.read_text()).get("hold")
+        queue_pass(team)
+        released = json.loads(p.read_text())
+        assert not released.get("hold") and "held_for" not in released
     else:
         assert not p.exists()
         assert bounce.read_text() == "A/value\n"
