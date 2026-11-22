@@ -1,6 +1,8 @@
 #!/bin/bash
 # Two wrapper folders on PATH: with a real cargo behind them, it runs once and exits 7;
 # without one, the wrapper exits nonzero with the no-real-cargo message, not a loop.
+# cargo --version is ungated: codeteam-slot exits in PATH search or execs the tool before queue code,
+# so it needs no tmutil stub or runner.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
@@ -14,26 +16,18 @@ printf '#!/bin/sh\necho run >> "%s"\nexit 7\n' "$tmp/count" > "$tmp/R/cargo"
 chmod +x "$tmp/R/cargo"
 : > "$tmp/count"
 
-# The exec chain keeps one pid, so killing it bounds even the wrapper loop.
+# timeout bounds the exec chain, including a wrapper loop.
 bounded() {
-  local path=$1 end=$((SECONDS + 20)) pid
-  env -i HOME="$tmp/home" CODETEAM_QUEUE_DIR="$tmp/queue" PATH="$path" \
-    "$tmp/A/cargo" --version >"$tmp/out" 2>"$tmp/err" &
-  pid=$!
-  while kill -0 "$pid" 2>/dev/null && [ "$SECONDS" -lt "$end" ]; do sleep 0.05; done
-  if kill -0 "$pid" 2>/dev/null; then
-    kill -9 "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    return 124
-  fi
-  wait "$pid"
+  local path=$1
+  /usr/bin/timeout -k 1 20 env -i HOME="$tmp/home" CODETEAM_QUEUE_DIR="$tmp/queue" PATH="$path" \
+    "$tmp/A/cargo" --version >"$tmp/out" 2>"$tmp/err"
 }
 
 fail=0
 while IFS='|' read -r kind path label; do
   bounded "$path"
   rc=$?
-  if [ "$rc" = 124 ]; then
+  if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
     echo "FAIL $label: wrapper did not finish within 20 s"
     fail=1
   elif [ "$kind" = real ] && [ "$rc" = 7 ] && [ "$(wc -l < "$tmp/count" | tr -d ' ')" = 1 ]; then
