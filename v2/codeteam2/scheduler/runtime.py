@@ -2,13 +2,12 @@
 runtime_<method>.py file (a private helper shares its method's file) and is bound here, so Runtime.<method>, patch.object(Runtime, ...) and subclasses see one class."""
 from . import (runtime_alert, runtime_backup, runtime_backup_branches, runtime_between_turns, runtime_check_api_error,
                runtime_close_exited_pane, runtime_confirm_exit, runtime_deliver, runtime_disk_watch,
-               runtime_ensure_daemon_pane, runtime_ensure_lane_rendered, runtime_ensure_pane,
-               runtime_ingest_v1_inboxes, runtime_init, runtime_loop_alive, runtime_manifest_mtime,
-               runtime_message_text, runtime_observe, runtime_panes_by_label, runtime_patrol, runtime_prompt_ran,
+               runtime_ensure_daemon_pane, runtime_ensure_lane_rendered, runtime_ensure_pane, runtime_ingest_v1_inboxes,
+               runtime_init, runtime_leave_view, runtime_loop_alive, runtime_manifest_mtime, runtime_message_text,
+               runtime_observe, runtime_panes_by_label, runtime_patrol, runtime_prompt_ran,
                runtime_put_back_startup_mail, runtime_redeliver, runtime_refresh_idle, runtime_reload, runtime_run,
-               runtime_screen, runtime_screen_hold, runtime_show_in_herdr, runtime_start, runtime_starve,
-               runtime_stop, runtime_tab_id, runtime_tab_of, runtime_tick, runtime_transcript, runtime_waits,
-               runtime_workspace)
+               runtime_screen, runtime_screen_hold, runtime_show_in_herdr, runtime_start, runtime_starve, runtime_stop,
+               runtime_tab_id, runtime_tab_of, runtime_tick, runtime_transcript, runtime_waits, runtime_workspace)
 
 
 class Runtime:
@@ -32,6 +31,7 @@ class Runtime:
     start = runtime_start.start
     screen = runtime_screen.screen
     screen_hold = runtime_screen_hold.screen_hold
+    leave_view = runtime_leave_view.leave_view
     stop = runtime_stop.stop
     confirm_exit = runtime_confirm_exit.confirm_exit
     transcript = runtime_transcript.transcript

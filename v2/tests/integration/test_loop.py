@@ -17,6 +17,7 @@ from conftest import (  # noqa: E402
     SCREEN_SUGGESTION,
     SCREEN_TYPED,
     WRAPPED_PROMPT,
+    AgentListPane,
     FakeHerdr,
     FakeTeam,
     _jsonl,
@@ -160,24 +161,23 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(text.startswith("[codeteam] #"), text)
         self.assertIn("ANSWER Kong", text)
 
-    def test_no_typing_into_a_subagent_view(self):
-        """While the pane shows a subagent's view, a prompt would go to that agent, not the session: nothing
-        is typed, and the mail waits untouched for the main view."""
-        self.herdr.screen = SCREEN_SUBAGENT_VIEW
-        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
-        self.rt.tick()
-        self.assertEqual(self.herdr.prompts, [])
-        self.assertEqual(self.store.get(m)["state"], "queued")
-        self.assertEqual(self.store.get(m)["attempts"], 0)
-        self.assertFalse(self.team.state["a"].get("awaiting_turn"))
-        self.herdr.screen = SCREEN_MAIN_VIEW                   # someone went back to the main conversation
-        self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
-        self.assertEqual(self.store.get(m)["state"], "delivered")
-        # a subagent's view (where /exit would reach that agent, not the session): stop waits too
-        self.herdr.screen = SCREEN_SUBAGENT_VIEW
-        self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
-        self.assertNotIn(("a", "/exit"), self.herdr.prompts)
+    def test_stop_types_nothing_into_a_subagent_view(self):
+        """/exit typed into a subagent's view would reach that agent, not the session: stop sends no key and
+        no /exit, and says it did not stop. With the keyboard left in the agent list on a shown `main`, stop
+        sends Esc only to a session recorded idle or done (Esc interrupts a turn), and still types no /exit that call."""
+        in_list = SCREEN_MAIN_VIEW.replace("  ⏺ main", "❯ ⏺ main")
+        rows = [("subagent view", SCREEN_SUBAGENT_VIEW, "idle", []),
+                ("main in the list, working", in_list, "working", []),
+                ("main in the list, idle", in_list, "idle", ["esc"])]
+        for name, text, status, keys in rows:
+            with self.subTest(name):
+                self.herdr.keys.clear()
+                self.herdr.prompts.clear()
+                self.herdr.screen = text
+                self.team.state = {"a": {"status": status}}
+                self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
+                self.assertEqual(self.herdr.keys, [("a", k) for k in keys])
+                self.assertEqual(self.herdr.prompts, [])
 
     def test_hold_notifies_bob_only_with_mail_waiting(self):
         """A view or draft hold tells Bob only when real (not ride-along) mail is waiting, and then once."""
@@ -774,3 +774,42 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.team.launched[0], "b")
         self.assertIn("held across a locked release", self.team.launched[1])
         self.assertEqual(self.store.get(m)["state"], "delivered")
+
+
+@pytest.mark.parametrize("main, ended, keys, delivered", [
+    ("idle", False, ["down", "up", "enter", "esc"], True),
+    ("working", True, ["down", "up", "enter", "esc"], True),
+    ("working", False, [], False),
+], ids=["idle-main-gets-its-mail", "main-between-turns-gets-its-mail", "busy-main-holds-it"])
+def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, keys, delivered):
+    """A pane showing a subagent's view is walked back to main, one key per tick, when main is idle or between
+    turns (herdr says working, its transcript says its turn ended): down into the agent list, up to `main`, enter
+    to show it, esc back to the input box. Nothing is typed while the view shows; the mail is typed once main
+    shows. A main mid-turn gets no key and its mail waits."""
+    team = FakeTeam(tmp_path, ["a"])
+    if ended:
+        path = tmp_path / "s-a.jsonl"
+        _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", "look at this"),
+                      _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                      _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+        team.state["a"] = {"sid": "s-a", "transcript": str(path)}
+    herdr = FakeHerdr({"a": main})
+    herdr.pane = AgentListPane()
+    herdr.screen = herdr.pane.screen()
+    store = Store(tmp_path / "m.db")
+    rt = Runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+    rt.workspace = lambda create=True: "w1"
+    m = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
+    for _ in range(6):
+        in_view = herdr.pane.base is SCREEN_SUBAGENT_VIEW
+        rt.tick()
+        if in_view:
+            assert herdr.prompts == []
+    assert herdr.keys == [("a", k) for k in keys]
+    if delivered:
+        assert [(agent, "for the session, not its lead" in text) for agent, text in herdr.prompts] == [("a", True)]
+        assert store.get(m)["state"] == "delivered"
+    else:
+        assert herdr.prompts == []
+        assert (store.get(m)["state"], store.get(m)["attempts"]) == ("queued", 0)
+    store.db.close()
