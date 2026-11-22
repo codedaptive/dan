@@ -3,15 +3,14 @@ import json
 import os
 
 from codeteam_kinds_mode import kinds_mode
-from lane_whole_unlocked import lane_whole_unlocked
 
-from zone_tool._key_groups import _key_groups
 from zone_tool._key_parts import _key_parts
 from zone_tool.code_hash import code_hash
 from zone_tool.read_record import read_record
 from zone_tool.record_path import record_path
 from zone_tool.scope_dirs import scope_dirs
 from zone_tool.snapshot import snapshot
+from zone_tool.whole_rerun_clears import whole_rerun_clears
 
 
 def record_hit(root, key, salt, scope_arg, command=None):
@@ -25,7 +24,8 @@ def record_hit(root, key, salt, scope_arg, command=None):
     CODETEAM_KINDS_BY_NAME=1, one without "kinds" a run without it (kinds_mode), since the two select different
     tests under the same command.
     A FAIL of a DIR never answers a narrow run (a filter, or DIR not a folder) nor a whole run the guard lets through
-    (lane_whole_unlocked): a rerun of the same failing tests at the same tree must run, else a flake's FAIL never clears."""
+    (whole_rerun_clears is []: unlocked, or the FAIL names no existing path under DIR): a rerun of the same failing
+    tests at the same tree must run, else a flake's FAIL never clears."""
     snap = snapshot(root)
     before = code_hash(root, None, snap)
     scope = scope_dirs(root, scope_arg) if scope_arg else None
@@ -51,6 +51,6 @@ def record_hit(root, key, salt, scope_arg, command=None):
             hit = True
     _, d, filters = _key_parts(key)
     if hit and rec.get("result") == "FAIL" and d is not None and \
-            (filters or not (root / d).is_dir() or lane_whole_unlocked(root, key, d, rec, _key_parts, _key_groups)):
+            (filters or not (root / d).is_dir() or whole_rerun_clears(root, key, d, rec) == []):
         hit = False
     return (rec if hit else None), snap, before, scope, sbefore

@@ -63,6 +63,9 @@ file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`
 `zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py` checks that `run_check` reuses a clean result only for the same command: a
 changed command runs and its failure is returned, the same command is answered from the stored result, a result
 without a command is not reused, and the stored command quotes the path.
+Each test-run refusal names the command that clears it: `make zone-check DIR=<dir>` (`test_zone_check_linter.py`),
+`make zone-test-one DIR=<path>` with the key's group words (`test_zone_tool_guard_paths.py`) and `zone-tool grant`
+(`zone/tests/zone-tool-guards.sh`).
 `zone/zone_tool/tests/integration/test_zone_check_linter.py` runs the real zone.mk `make zone-check` and `make zone-test-one`
 with a stand-in stock linter taking paths: a finding fails the check, a `make zone-test-one` of that dir is refused
 with zone-tool's exit 5, the check's diagnostics printed and nothing queued, a clean dir passes, switching the command on an unchanged tree runs the new one, and with no

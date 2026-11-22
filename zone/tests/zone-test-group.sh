@@ -36,6 +36,7 @@ validation_only() {  # validation_only WHAT: outside the validation group, print
 
 A="$tmp/a"
 mkdir -p "$A/envpkg/tests" "$A/pkg" && printf 'scratch\n' > "$A/pkg/README"
+printf 'test\n' > "$A/pkg/test_x.py"  # case 6's FAIL names it; the whole-run guard locks only on a path that exists
 printf '__pycache__/\n.pytest_cache/\n' > "$A/.gitignore"
 cat > "$A/envpkg/tests/env.sh" <<'SH'
 #!/bin/bash
