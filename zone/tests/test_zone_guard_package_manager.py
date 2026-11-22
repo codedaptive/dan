@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shlex
 import sys
+import tempfile
 
 import pytest
 
@@ -68,16 +69,21 @@ def guard(tmp_path, monkeypatch, request):
         root = b
     elif scenario == "outside-protected":
         cwd = root = home / "devlop/outside/app"
-    elif scenario in ("outside-free", "no-root"):
-        cwd = home / "elsewhere"
-        if scenario == "outside-free":
-            root = cwd
+    elif scenario == "outside-free":
+        cwd = root = home / "elsewhere"
+    elif scenario == "no-root":
+        no_root = tempfile.TemporaryDirectory(prefix="zone-guard-no-root-", dir="/private/tmp")
+        request.addfinalizer(no_root.cleanup)
+        cwd = Path(no_root.name).resolve()
     cwd.mkdir(parents=True, exist_ok=True)
     if root is not None:
         root.mkdir(parents=True, exist_ok=True)
         (root / "package.json").write_text("{}")
-    if scenario == "no-root" and any((p / "package.json").exists() for p in (cwd, *cwd.parents)):
-        pytest.skip("a package.json exists above the no-root fixture")
+    if scenario == "no-root" and any(
+        (p / marker).exists() for p in (cwd, *cwd.parents)
+        for marker in ("package.json", "pnpm-workspace.yaml")
+    ):
+        pytest.skip("a project marker exists above the no-root fixture")
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
     for name in list(sys.modules):

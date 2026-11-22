@@ -10,8 +10,9 @@ from zone_guard.worktree_root import worktree_root
 
 # The flags that move where a manager starts looking for its project (npm --prefix, pnpm --dir and -C, yarn and bun --cwd).
 _START_FLAGS = ("--dir", "-C", "--prefix", "--cwd")
-# What makes a folder a project root: the managers' own markers, and node_modules, since npm's prefix rule counts one.
-_ROOT_MARKERS = ("package.json", "pnpm-workspace.yaml", "bunfig.toml", ".yarnrc.yml", "node_modules")
+# What makes a folder a project root. Only these: a node_modules folder or a config file (bunfig.toml, .yarnrc.yml)
+# would stop this walk inside the walls while pnpm, yarn and bun walk on to a package.json outside them.
+_ROOT_MARKERS = ("package.json", "pnpm-workspace.yaml")
 _GLOBAL = ("-g", "--global", "--location=global")
 _ALLOWED_FORM = "run it from a project inside your walls, or point `--dir` (npm: `--prefix`; yarn, bun: `--cwd`) at one"
 
@@ -32,6 +33,13 @@ def _start(words, cwd):
     return start, sub
 
 
+def _is_global(words, sub):
+    """-g, --global, --location=global or --location global, or yarn's `global` sub-command (yarn global add)."""
+    args = words[1:]
+    return sub == "global" or any(w in _GLOBAL or (w == "--location" and args[i + 1:i + 2] == ["global"])
+                                  for i, w in enumerate(args))
+
+
 def _value_of(value, cwd):
     return None if not cwd or "$" in value or "`" in value else resolve(value, cwd)
 
@@ -44,21 +52,22 @@ def _project_root(start):
 
 
 def check_package_manager(words, cwd):
-    """Refuses a package manager whose project root is outside the session's walls (the orchestrator: outside any
-    git worktree under PROTECTED), or cannot be known: an install there runs outside the repo."""
+    """Refuses a package manager that is a global install, or whose project root is not found, cannot be known, or is
+    outside the session's walls (the orchestrator: not in a git worktree under PROTECTED): an install there
+    would reach outside them."""
     start, sub = _start(words, cwd)
     what = " ".join(filter(None, (os.path.basename(words[0]), sub)))
     if start is None:
         deny(PKG_ROUTE + f"`{what}`: the folder it would run in is unknown (no working folder, or `$`/backtick "
              f"in its folder flag); {_ALLOWED_FORM}")
-    if any(w in _GLOBAL for w in words[1:]):
-        deny(PKG_ROUTE + f"`{what}` with a global flag installs outside any project; {_ALLOWED_FORM}")
+    if _is_global(words, sub):
+        deny(PKG_ROUTE + f"`{what}` is a global install, outside any project; {_ALLOWED_FORM}")
     root = _project_root(start)
     if root is None:
-        deny(PKG_ROUTE + f"`{what}` finds no project root (no package.json/workspace file walking up from "
+        deny(PKG_ROUTE + f"`{what}` finds no project root (no package.json or pnpm-workspace.yaml walking up from "
              f"`{start}`), so it would run with none or a global one; {_ALLOWED_FORM}")
     inside = protected(root) and worktree_root(root) is not None if ORC_ZONE else classify(root) == "zone"
     if not inside:
         where = "outside any repository" if ORC_ZONE else "outside your walls"
-        deny(PKG_ROUTE + f"`{what}` would resolve the project root `{root}` (nearest package.json/workspace file "
-             f"walking up from `{start}`), which is {where}; {_ALLOWED_FORM}")
+        deny(PKG_ROUTE + f"`{what}` would resolve the project root `{root}` (nearest package.json or "
+             f"pnpm-workspace.yaml walking up from `{start}`), which is {where}; {_ALLOWED_FORM}")

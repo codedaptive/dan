@@ -12,7 +12,7 @@ push/save/pop/apply/branch) inside a code package folder, or on a folder holding
 refused with the lane that should own it (orc_package_refusal.py, orc_git_refusal.py), so a
 bare `git stash` in a tree holding a package is refused; its git merge, its other git
 commands, jj, make, test and build commands are not checked, and the manifest's
-orchestrator_owns is never read for it. Like a lane session it is refused a package manager
+orchestrator_owns is never read for it. The orchestrator is also refused a package manager
 (pnpm, npm, yarn, npx, bun, corepack and their runners) whose project root is not inside a git
 worktree under ~/devlop or ~/dev_docs (check_package_manager.py). The check refuses what it recognises; its accepted
 limits (`cd $VAR`, xargs, find -exec and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
@@ -46,11 +46,11 @@ event (argv[1]):
             Every session that gets pretool (zoned, walled and orchestrator_owns
             whole-repo lanes, and the orchestrator) is refused a package manager (pnpm, npm, yarn, npx, bun,
             corepack and their runners) whose project root (the nearest
-            package.json, workspace file or node_modules walking up from the
+            package.json or pnpm-workspace.yaml walking up from the
             working folder or its --dir, -C, --prefix or --cwd) is outside its
             walls (the orchestrator: not in a git worktree under ~/devlop or ~/dev_docs), is not
-            found, or cannot be known, and a global install
-            (check_package_manager.py).
+            found, or cannot be known, and a global install (-g, --global,
+            --location global, yarn global) (check_package_manager.py).
             For the orchestrator, besides that, only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
             one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push
