@@ -115,6 +115,7 @@ def test_a4_open_work_order_reviews_only_commits_not_on_landing_and_backlog_per_
         text = requests[0][2]
         assert all(s in text for s in (f"{base}..{old} -- A", f"{base}..{old} -- B",
                                        "v54-backlog-A", "v54-backlog-B", "reviewed backlog-A", "reviewed backlog-B"))
+        assert "you cut and land" in text and "the file's owner" in text
         records = sorted(p.name for p in (team.dir / "reviews").glob("backlog-*.json"))
         assert records == ["backlog-A.json", "backlog-B.json"]
         for zone in ("A", "B"):

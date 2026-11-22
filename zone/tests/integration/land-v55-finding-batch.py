@@ -2,8 +2,11 @@
 import importlib.util
 import json
 import os
+import re
+import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,6 +14,7 @@ spec = importlib.util.spec_from_file_location("finding_support", Path(__file__).
 support = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(support)
 team_factory = support.team_factory
+route_team = support.route_team
 _args = support._args
 _published = support._published
 _backlog_team = support._backlog_team
@@ -74,42 +78,80 @@ def test_backlog_severity_three_findings_share_daily_order(team_factory):
 
 
 @pytest.mark.parametrize(
-    "backlog, features, zone, where, recipient, prefix, fixes",
+    "backlog, features, zone, where, filer, recipient, prefix, fixes",
     [
-        pytest.param(False, ["changeone"], "app", None, "Kong", "FIX-FORWARD changeone#1",
+        pytest.param(False, ["changeone"], "app", None, "Nagatha", "Kong", "FIX-FORWARD changeone#1",
                      ["changeone#1"], id="v55-starts"),
-        pytest.param(False, ["changeone", "changetwo"], "app", None, "Kong", "FIX-FORWARD changeone#1",
+        pytest.param(False, ["changeone", "changetwo"], "app", None, "Nagatha", "Kong", "FIX-FORWARD changeone#1",
                      ["changeone#1", "changetwo#1"], id="v55-joins"),
-        pytest.param(True, ["v54-backlog-A"], "A", None, "Kong", "FIX-FORWARD v54-backlog-A#1",
+        pytest.param(False, ["changeone"], "app", None, "Kong", None, "FIX-FORWARD changeone#1",
+                     ["changeone#1"], id="v55-kong-starts"),
+        pytest.param(True, ["v54-backlog-A"], "A", None, "Kong", None, "FIX-FORWARD v54-backlog-A#1",
                      ["v54-backlog-A#1"], id="backlog-starts"),
-        pytest.param(True, ["v54-backlog-A", "v54-backlog-A"], "A", None, "Kong", "FIX-FORWARD v54-backlog-A#1",
+        pytest.param(True, ["v54-backlog-A", "v54-backlog-A"], "A", None, "Kong", None, "FIX-FORWARD v54-backlog-A#1",
                      ["v54-backlog-A#1", "v54-backlog-A#2"], id="backlog-joins"),
-        pytest.param(False, ["changeone"], "app", "docs/design/x.md:1", "Coord-app", "FIX-FORWARD changeone#1",
+        pytest.param(False, ["changeone"], "app", "docs/design/x.md:1", "Kong", "Coord-app", "FIX-FORWARD changeone#1",
                      None, id="v55-spec-doc"),
     ],
 )
-def test_comment_finding_joins_docs_order(team_factory, backlog, features, zone, where, recipient, prefix, fixes):
+def test_comment_finding_joins_docs_order(team_factory, monkeypatch, capsys, backlog, features, zone, where,
+                                          filer, recipient, prefix, fixes):
     if backlog:
         cl, team = _backlog_team(team_factory)
     else:
         cl, team = team_factory(True)
         _published(team)
+    monkeypatch.setenv("CODETEAM_SESSION", filer)
+    capsys.readouterr()
+    stderr = []
     for feature in features:
         cl.cmd_finding(team, _args(feature, kind="comment", zone=zone, where=where))
+        stderr.append(capsys.readouterr().err)
 
     record = team.dir / "fix-forward" / f"docs-{zone}.json"
-    assert len(team.notify.call_args_list) == 1
-    actual_recipient, kind, text = team.notify.call_args_list[0].args
-    assert (actual_recipient, kind) == (recipient, "REQUEST")
-    assert text.startswith(prefix)
     if fixes is None:
         assert not record.exists()
     else:
-        assert str(record) in text
-        assert "land <wo> --fixes <id> for each id in that record" in text
         assert json.loads(record.read_text())["fixes"] == fixes
         if not backlog:
             assert not list((team.dir / "fix-forward").glob("app-*.json"))
+    if recipient is None:
+        assert not team.notify.call_args_list
+        text = stderr[0]
+        assert prefix in text
+    else:
+        assert len(team.notify.call_args_list) == 1
+        actual_recipient, kind, text = team.notify.call_args_list[0].args
+        assert (actual_recipient, kind) == (recipient, "REQUEST")
+        assert text.startswith(prefix)
+    if fixes is not None:
+        assert str(record) in text
+        if backlog:
+            assert "land <wo> --fixes <id> for each id in that record" in text
+        if len(fixes) > 1:
+            assert fixes[-1] in stderr[-1] and str(record) in stderr[-1]
+
+
+@pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
+def test_v55_docs_request_route_joins_real_folder(route_team):
+    cl, team = route_team
+    cl.cmd_finding(team, _args("changeone", kind="comment"))
+    recipient, kind, text = team.notify.call_args.args
+    assert (recipient, kind) == ("Kong", "REQUEST")
+    cut = re.search(r"\bwo-cut\s+(\S+)\s+(<wo>)", text)
+    join = re.search(r"\bjoin\s+(<wo>)", text)
+    assert cut is not None, text
+    assert join is not None, text
+    assert cut.group(1) == "app"
+    assert "squash app --fixes changeone#1" in text
+    wo = "app-comment-fixes"
+    cl.cmd_wo_cut(team, SimpleNamespace(zone=cut.group(1), wo=cut.group(2).replace("<wo>", wo)))
+    folder = Path(team.wo(wo)["tree"])
+    (folder / "app" / "x.py").write_text("# fixed comment\n")
+    subprocess.run(["/opt/homebrew/bin/jj", "commit", "-m", "fix comment"], cwd=folder,
+                   env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))), check=True, capture_output=True, text=True)
+    cl.cmd_join(team, SimpleNamespace(wo=join.group(1).replace("<wo>", wo)))
+    assert team.wo(wo)["joined"]
 
 
 if __name__ == "__main__":

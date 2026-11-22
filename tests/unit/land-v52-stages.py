@@ -55,6 +55,9 @@ case("integration environment hang overrides", lambda: {k: env_for(configured, "
 case("integration environment group keys", lambda: {k: env_for(team, "integration").get(k) for k in ("GROUP", "CODETEAM_TEST_GROUP")},
      {"GROUP": "integration", "CODETEAM_TEST_GROUP": "integration"})
 
+for pid in (0, "123"):
+    case(f"stage pid {pid!r} reads dead", lambda pid=pid: cl.stage_alive(pid), False)
+
 case("step success", lambda: outcome(0, "ok", False), "PASS")
 case("step failure", lambda: outcome(1, "bad", False), "FAIL")
 case("step nonzero passing records", lambda: outcome(1, "records", True), "PASS")
