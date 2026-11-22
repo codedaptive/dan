@@ -5,17 +5,19 @@ import shlex
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer"}
 
-# sudo's options that take a value (man sudo; -r and -t are Linux's) and doas's (its OpenBSD manual: doas is not
-# installed on this machine). Every other short option takes none; so does every other long one, --preserve-env=list
-# carrying its value after the `=`. sudoedit takes sudo's options; it, sudo -e and --edit make the words after them
-# files to edit.
+# sudo's options that take a value, from its man page source (/usr/share/man/man8/sudo.8, whose BSD-auth sections
+# -a/--auth-type and -c/--login-class the rendered page hides; -r and -t are Linux's), and doas's (its OpenBSD manual:
+# doas is not installed on this machine). Every other short option takes none; so does every other long one,
+# --preserve-env=list carrying its value after the `=`. sudoedit takes sudo's options; it, sudo -e and --edit make the
+# words after them files to edit.
 _SU = {"sudo": "sudo", "sudoedit": "sudo", "doas": "doas"}
-_TAKES_VALUE = {"sudo": "CDghpRUTurt", "doas": "uaC"}
-_SUDO_LONG = {"--close-from": "C", "--chdir": "D", "--group": "g", "--host": "h", "--prompt": "p", "--chroot": "R",
-              "--other-user": "U", "--command-timeout": "T", "--user": "u", "--role": "r", "--type": "t",
-              "--shell": "s", "--login": "i", "--edit": "e"}
+_TAKES_VALUE = {"sudo": "acCDghpRUTurt", "doas": "uaC"}
+_SUDO_LONG = {"--auth-type": "a", "--login-class": "c", "--close-from": "C", "--chdir": "D", "--group": "g",
+              "--host": "h", "--prompt": "p", "--chroot": "R", "--other-user": "U", "--command-timeout": "T",
+              "--user": "u", "--role": "r", "--type": "t", "--shell": "s", "--login": "i", "--edit": "e"}
 # sudo reads long options with getopt_long, which takes a unique prefix (--ed is --edit), so a prefix is resolved
-# against every long option sudo has; an ambiguous one makes sudo refuse to run and reads as no option.
+# against every long option sudo.8 lists; an ambiguous one (--logi: --login or --login-class) makes sudo refuse to
+# run and reads as no option.
 _SUDO_LONG_ALL = (*_SUDO_LONG, "--askpass", "--background", "--bell", "--help", "--list", "--no-update",
                   "--non-interactive", "--preserve-env", "--preserve-groups", "--remove-timestamp",
                   "--reset-timestamp", "--set-home", "--stdin", "--validate", "--version")

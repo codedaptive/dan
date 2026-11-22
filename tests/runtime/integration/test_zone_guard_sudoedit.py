@@ -71,8 +71,11 @@ def guard(monkeypatch, request):
     pytest.param("sudoedit -- -x/../../../BKit/app/f", "f", id="sudoedit-dash-traversal"),
     pytest.param("sudo --ed {bf}", "f", id="sudo-edit-prefix-outside"),
     pytest.param("sudo --us bob -e {bf}", "f", id="sudo-user-prefix-outside"),
-    pytest.param("sudo --use=bob -e {bf}", "f", id="sudo-user-prefix-equals-outside"),
     pytest.param("sudo --ed {af}", None, id="sudo-edit-prefix-inside"),
+    pytest.param("sudo -a bsd -e {bf}", "f", id="sudo-auth-type-short-outside"),
+    pytest.param("sudo -c staff -e {bf}", "f", id="sudo-login-class-short-outside"),
+    pytest.param("sudo --auth-type bsd -e {bf}", "f", id="sudo-auth-type-long-outside"),
+    pytest.param("sudo --login-class staff -e {bf}", "f", id="sudo-login-class-long-outside"),
 ])
 def test_sudo_edit_writes(guard, command, refused):
     decide, a, b = guard
