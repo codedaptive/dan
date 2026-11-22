@@ -1,7 +1,7 @@
 // One queue's part of BUILDS (render._build_rows per queue), as pieces builds.js lays out in one column or two: the
 // label row (the queue's label in teal bold), the head (label, runner line, teams row, class chips), the running and
-// queued jobs, and the 24 h wait rows. shown is whether the queue has a section at all: running or queued jobs, a
-// class with waits, or a live runner.
+// queued jobs, and the wait rows (over min(24 h, queue.toml retention_hours), printed `waits <window_h>h`). shown is
+// whether the queue has a section at all: running or queued jobs, a class with waits, or a live runner.
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 import { teamsRow } from "./teamsRow.js";

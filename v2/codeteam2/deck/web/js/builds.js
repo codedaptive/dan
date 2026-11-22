@@ -1,7 +1,7 @@
 // BUILDS · queue (render._build_box): the job strip (running green, queued grey) and the counts, both totals over
 // every queue, then each queue in list order that has a section (running or queued jobs, a class with waits, or a
 // live runner): its label row, runner line (budget and swap), teams row (a live runner with teams only), class
-// chips, running jobs, queued jobs and 24 h waits. The warms come last. The right caption is the total jobs. Empty
+// chips, running jobs, queued jobs and wait rows (24 h at most). The warms come last. The right caption is the total jobs. Empty
 // unless some queue has a section or warms exist. In a middle column at least WIDE px wide with jobs queued, the
 // body is two columns: on the left the strip, counts, each shown queue's section without its queued jobs, then the
 // warms; on the right, each queue with queued jobs as its label row then its queued jobs #1..#n. Narrower (or no

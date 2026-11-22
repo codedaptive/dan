@@ -20,7 +20,7 @@ def _discovered(manifests, home):
     """home's run/queue, then <repo>/run/queue of each manifest whose repo names a folder not already listed. A runner
     serves run/queue in the checkout it runs for: production's in the codeteam checkout (home), codeteam-jj's in its
     manifest's repo. The deck already lists both manifests, so no home folder is written into the code. A folder
-    with no runner is read too; read_queue leaves it out when it holds no job."""
+    with no runner is read too; read_queue leaves it out when it holds no job and has no live runner."""
     folders = [Path(home) / "run" / "queue"]
     seen = {folders[0].resolve()}
     for repo in filter(None, map(_repo, manifests)):
