@@ -63,7 +63,6 @@ def _published(team):
 def _git(repo, *args):
     result = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    return result.stdout.strip()
 
 
 def test_severity_three_findings_share_daily_order(team_factory):
@@ -74,7 +73,6 @@ def test_severity_three_findings_share_daily_order(team_factory):
     paths = list((team.dir / "fix-forward").glob("app-*.json"))
     first_record = json.loads(paths[0].read_text()) if len(paths) == 1 else None
     cl.cmd_finding(team, _args("changetwo"))
-
     assert len(first_calls) == 1
     recipient, kind, text = first_calls[0].args
     assert (recipient, kind) == ("Coord-app", "REQUEST")
@@ -93,7 +91,6 @@ def test_severity_two_finding_sends_separate_order(team_factory):
     _published(team)
     cl.cmd_finding(team, _args("changeone"))
     cl.cmd_finding(team, _args("changetwo", severity=2))
-
     assert len(team.notify.call_args_list) == 2
     recipient, kind, text = team.notify.call_args_list[1].args
     assert (recipient, kind) == ("Coord-app", "REQUEST")
@@ -107,9 +104,8 @@ def test_severity_two_finding_sends_separate_order(team_factory):
 def _backlog_team(team_factory):
     """A v5.4 team migrated with a backlog on zone A, so Kong may file v54-backlog-A findings."""
     cl, team = team_factory(False)
-    _git(team.repo, "init", "-q", "-b", "main")
-    _git(team.repo, "config", "user.name", "fixture")
-    _git(team.repo, "config", "user.email", "fixture@example.invalid")
+    for args in (("init", "-q", "-b", "main"), ("config", "user.name", "fixture"), ("config", "user.email", "f@x.invalid")):
+        _git(team.repo, *args)
     (team.repo / "A").mkdir()
     (team.repo / "A" / "x.py").write_text("# base\n")
     _git(team.repo, "add", "-A")
@@ -129,7 +125,6 @@ def test_backlog_severity_three_findings_share_daily_order(team_factory):
     first_calls = list(team.notify.call_args_list)
     paths = list((team.dir / "fix-forward").glob("A-*.json"))
     cl.cmd_finding(team, _args("v54-backlog-A", zone="A"))
-
     assert len(first_calls) == 1
     recipient, kind, text = first_calls[0].args
     assert (recipient, kind) == ("Coord-A", "REQUEST")
@@ -144,7 +139,6 @@ def test_backlog_severity_three_findings_share_daily_order(team_factory):
 def test_backlog_comment_joins_docs_order(team_factory):
     cl, team = _backlog_team(team_factory)
     cl.cmd_finding(team, _args("v54-backlog-A", kind="comment", zone="A"))
-
     rows = json.loads((team.dir / "findings" / "v54-backlog-A.json").read_text())
     assert [row["id"] for row in rows] == ["v54-backlog-A#1"]
     assert not [call for call in team.notify.call_args_list if call.args[:2] == ("Coord-A", "REQUEST")]
