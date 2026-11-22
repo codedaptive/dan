@@ -88,11 +88,12 @@ A manifest that loads as a v2 team (its `v2/launch` folder exists) gives:
 `name`, `manifest` (the manifest's path), `home`, `root` (the manifest's `worktree_root`, else `~/devlop/<product>-team`),
 `state` (`"HALTED"`, `"up"`, `"down"` or `"?"`, from the marker files), `heartbeat_age_s` (None when `v2/heartbeat` is
 unreadable), `cap`, `running` (sessions whose herdr status is not `"absent"` or `"?"`), `lanes_running`, `mail_waiting`
-(queued plus held), `broadcasts_waiting`, `msgs_last_hour`, `messages`, `disk`, `sessions`, `free_gb` and, only when
+(queued plus held, ride-along mail not counted), `broadcasts_waiting`, `msgs_last_hour`, `messages`, `disk`, `sessions`, `free_gb` and, only when
 present, `milestones`. `mail_waiting`, `broadcasts_waiting`, `msgs_last_hour` and `messages` are None when the team has no
 messages.db.
 
-- `messages`: the messages.db summary without its `recent` list: `hourly` (24 counts, oldest first), `last_hour`, `top_senders`
+- `messages`: the messages.db summary without its `recent` list (`queued`, `held`, `broadcasts_waiting` and the `by_target`
+  waiting fields leave out ride-along mail; the other counts include it): `hourly` (24 counts, oldest first), `last_hour`, `top_senders`
   and `top_recipients` (up to 5 `[name, count]` of today), `broadcasts_today`, `queued`, `held`, `broadcasts_waiting`,
   `delivered_today`, `last` (the newest 10 `{id, ts, sender, kind, recipient, target, text}`), `by_target` (per target
   `{waiting, held, delivered_today, oldest_waiting_ts, broadcasts, oldest_mail_ts}`) and `max_id`.
@@ -123,7 +124,7 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
 - `model` and `effort`, and `context` `{used_pct, window, compactions, compactions_partial}`, `cache`
   `{warm, hit_ratio, expires_in_s}`, `cost` `{session_usd, seat_today_usd, seat_today_partial}`: all five are None
   when the session has no status-line record.
-- `mail`: `{waiting, held, delivered_today, oldest_waiting_s, broadcasts, oldest_mail_s}`, None when the team has no messages.db.
+- `mail`: `{waiting, held, delivered_today, oldest_waiting_s, broadcasts, oldest_mail_s}` (`waiting`, `held`, `broadcasts` and the oldest ages leave out ride-along mail), None when the team has no messages.db.
 - `draft_since`, `api_error`, `idle_exit_in_s` (None unless herdr shows the session idle or done and the loop will end it).
 - `recent`: `{"tools", "trace", "messages"}`: up to 5 `{name, summary}` tool calls, up to 12 tool names, oldest first, and up
   to 5 `{ts, dir, peer, kind, text}` messages (`dir` is `in` or `out`).

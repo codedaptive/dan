@@ -3,31 +3,19 @@ import pytest
 from codeteam_clean_settled_env import clean_settled_env
 
 
-class FakeQueue:
-    def __init__(self, jobs, rejected=()):
-        self.jobs = jobs
-        self.rejected = rejected
-        self.calls = []
-
-    def all(self):
-        return self.jobs
-
-    def update(self, ticket, change, expect=None):
-        self.calls.append((ticket, change, expect))
-        return None if ticket in self.rejected else {"ticket": ticket, **change}
-
-
-def job(ticket, state, env={"JOBENV_FAKE": "x"}):
-    return {"ticket": ticket, "state": state, "env": env}
-
-
 @pytest.mark.parametrize("jobs, rejected, count, calls", [
-    ([job("D", "done"), job("B", "broken"), job("Q", "queued"), job("R", "running"), job("E", "done", {}),
+    ([{"ticket": "D", "state": "done", "env": {"JOBENV_FAKE": "x"}},
+      {"ticket": "B", "state": "broken", "env": {"JOBENV_FAKE": "x"}},
+      {"ticket": "Q", "state": "queued", "env": {"JOBENV_FAKE": "x"}},
+      {"ticket": "R", "state": "running", "env": {"JOBENV_FAKE": "x"}},
+      {"ticket": "E", "state": "done", "env": {}},
       {"ticket": "N", "state": "broken"}], (), 2, [("D", {"env": {}}, "done"), ("B", {"env": {}}, "broken")]),
-    ([job("D", "done"), job("B", "broken")], ("D",), 1, [("D", {"env": {}}, "done"), ("B", {"env": {}}, "broken")]),
+    ([{"ticket": "D", "state": "done", "env": {"JOBENV_FAKE": "x"}},
+      {"ticket": "B", "state": "broken", "env": {"JOBENV_FAKE": "x"}}], ("D",), 1,
+     [("D", {"env": {}}, "done"), ("B", {"env": {}}, "broken")]),
     ([], (), 0, []),
 ], ids=["only-nonempty-settled-envs", "rejected-update-not-counted", "empty-queue"])
-def test_clean_settled_env(jobs, rejected, count, calls):
-    queue = FakeQueue(jobs, rejected)
+def test_clean_settled_env(fake_queue, jobs, rejected, count, calls):
+    queue = fake_queue(jobs, rejected)
     assert clean_settled_env(queue) == count
     assert queue.calls == calls
