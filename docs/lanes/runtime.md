@@ -17,3 +17,9 @@ The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. RE
 ## The orc zone's guard (R-41)
 
 - The orc zone is the orchestrator's session (CODETEAM_SESSION `orc`, a manifest, no CODETEAM_SWT: `ORC_ZONE` in share/claude-hooks/zone-guard.py), and agents it starts inherit that environment, so they are refused too: a write inside a code package folder of any lane, or on a folder holding one (edits; shell writes such as redirects, tee, sed -i, cp, mv, rm and touch; git rm, mv, restore and checkout; git clean other than a dry run, reset --hard/--merge/--keep and stash pop/apply in a tree holding one) is refused with the lane that should own it (share/claude-hooks/orc_package_refusal.py), paths resolving from the cwd or `-C`, while root files, docs, manifests and scripts stay the orc's; accepted limits (S-43, S-44): interpreter writes (python -c, perl -e), a folder from a variable (`cd $VAR`, `-C "$VAR"`), xargs and find -exec, git aliases, exclude pathspecs, and git merge and add (S-43), and git's --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE are not read for the pathspecs of git rm, mv, restore and checkout (clean, reset and stash read them when set on the command), while an `export`ed GIT_DIR is never seen.
+- Every session codeteam starts (the orc, designers, Kong and every lane) is held to the package-manager rule in
+  share/claude-hooks/zone_guard/check_package_manager.py: pnpm, pnpx, npm, npx, yarn, yarnpkg, bun, bunx and corepack
+  are refused for a global install, for a project root (the nearest package.json or pnpm-workspace.yaml) that is not
+  found or is outside the session's walls, or a workspace outside them, and `corepack enable` is refused unless its
+  --install-directory is inside them; the walls are a lane's zone, or for a session with no lane worktree (the orc, a
+  designer, Kong) a git worktree under ~/devlop or ~/dev_docs (share/claude-hooks/zone_guard/inside_walls.py).
