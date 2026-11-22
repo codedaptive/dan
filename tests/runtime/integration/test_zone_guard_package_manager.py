@@ -162,7 +162,7 @@ def guard(monkeypatch, request):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content)
 
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
     for name in list(sys.modules):
         if name == "zone_guard" or name.startswith("zone_guard.") or name in (
             "lane_walls", "lane_own_owns", "zone_guard_own_name"
