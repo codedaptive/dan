@@ -19,10 +19,13 @@ def _under(p: str, d: str) -> bool:
 
 def whole_rerun_clears(root: Path, key: str, d: str, rec: dict) -> list[str]:
     """[] when a whole rerun of key (DIR d) may follow its FAIL record rec; else one clearing command per existing
-    path under d that the failure's last lines name, sorted. Those paths are the narrower DIRs whose pass
-    lane_whole_unlocked accepts, so a FAIL that names none locks nothing: no run could ever clear it."""
+    path under d that the failure's last lines or failing_files name, sorted. A FAIL that names no existing path
+    under d does not lock, since no exact clearing command can be printed for it."""
     d = lane_rel_path(d, root)
-    named = sorted(p for p in lane_tail_paths(rec.get("tail") or [], root) if _under(p, d) and (root / p).exists())
-    if not named or lane_whole_unlocked(root, key, d, rec, _key_parts, _key_groups):
+    tail = [*(rec.get("tail") or []), *(rec.get("failing_files") or [])]
+    named = sorted(p for p in lane_tail_paths(tail, root) if _under(p, d) and (root / p).exists())
+    # lane_whole_unlocked reads the narrower DIRs it accepts from "tail" alone; failing_files go in too so a pass
+    # of a printed DIR unlocks (lane_failures_gone already counts them, so twice is harmless).
+    if not named or lane_whole_unlocked(root, key, d, {**rec, "tail": tail}, _key_parts, _key_groups):
         return []
     return [f"{_key_env(key)}make zone-test-one DIR={p}" for p in named]

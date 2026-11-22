@@ -64,7 +64,8 @@ file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`
 changed command runs and its failure is returned, the same command is answered from the stored result, a result
 without a command is not reused, and the stored command quotes the path.
 `zone/zone_tool/tests/integration/test_zone_tool_job_submit_refusal.py` checks that `cmd_job_submit` refuses a submit whose check fails,
-with exit 5, printing the check's diagnostics, and queues nothing.
+with exit 5, printing the check's diagnostics, and queues nothing, and that each refusal (the type-check, a whole
+rerun after a FAIL, the whole-run budget) names the command that clears it.
 `zone/zone_tool/tests/integration/test_zone_check_linter.py` runs the real zone.mk `make zone-check` and `make zone-test-one`
 with a stand-in stock linter taking paths: a finding fails the check, a `make zone-test-one` of that dir is refused
 with zone-tool's exit 5, a clean dir passes, switching the command on an unchanged tree runs the new one, and with no

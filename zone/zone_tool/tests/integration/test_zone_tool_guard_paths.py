@@ -19,6 +19,8 @@ pytestmark = pytest.mark.skipif(
     pytest.param("deleted", True, id="deleted-failure"),
     pytest.param("existing", False, id="existing-failure"),
     pytest.param("unnamed", True, id="unnamed-failure"),
+    pytest.param("failing-files-only", False, id="failing-files-only"),
+    pytest.param("failing-files-only-cleared", True, id="failing-files-only-cleared"),
 ])
 def test_submit_whole_after_failure(cli_repo, case, allowed):
     repo, env, tool, _ = cli_repo
@@ -28,21 +30,24 @@ def test_submit_whole_after_failure(cli_repo, case, allowed):
     if case == "deleted":
         failure.unlink()
     key = "one pk/A group=unit" if case == "absolute-tail" else "one pk/A"
-    tail = "boom" if case == "unnamed" else f"FAIL {failure if case == 'absolute-tail' else 'pk/A/test_a.py'} (exit 1)"
+    tail = "boom" if case in ("unnamed", "failing-files-only", "failing-files-only-cleared") else f"FAIL {failure if case == 'absolute-tail' else 'pk/A/test_a.py'} (exit 1)"
 
     def save(record_key, result, time, lines):
         path = repo / (".test-record-" + hashlib.sha256(record_key.encode()).hexdigest()[:12] + ".json")
+        failing_files = ["pk/A/test_a.py"] if case.startswith("failing-files-only") and result == "FAIL" else []
         path.write_text(json.dumps({"key": record_key, "result": result, "time": time, "tail": lines,
-                                    **({"failing_files": []} if case == "unnamed" else {})}))
+                                    **({"failing_files": failing_files} if case == "unnamed" or failing_files else {})}))
 
     save(key, "FAIL", "2026-11-06T10:00:00+00:00", [tail])
-    if case in ("absolute-tail", "absolute-pass", "dot-pass"):
+    if case in ("absolute-tail", "absolute-pass", "dot-pass", "failing-files-only-cleared"):
         narrow = str(failure) if case == "absolute-pass" else "./pk/A/test_a.py" if case == "dot-pass" else "pk/A/test_a.py"
         pass_key = f"one {narrow}" + (" group=unit" if case == "absolute-tail" else "")
         save(pass_key, "PASS", "2026-11-06T10:05:00+00:00", [])
     result = tool("job", "submit", "--key", key, "--", "sh", "-c", "echo command-ran")
     assert result.returncode == (0 if allowed else 5), result.stdout + result.stderr
     assert ("REFUSED" in result.stdout) != allowed
+    if case == "failing-files-only":
+        assert "make zone-test-one DIR=pk/A/test_a.py" in result.stdout
     assert ("command-ran" in result.stdout.splitlines()) == allowed
 
 
