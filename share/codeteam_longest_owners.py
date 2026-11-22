@@ -1,4 +1,4 @@
-"""Every zone that owns a path, for zone_steps' test selection (moot fact 23bfaa91, SPEC v5.1:222-224).
+"""Every zone that owns a path, for zone_steps' test selection (moot fact 23bfaa91, Orc ruling #9729).
 
 A changed file two or more zones hold at the longest owned entry makes every tied zone run its ZIT group: none of them
 is more specific than the others. owning_zone keeps its first-zone-on-a-tie answer for its callers in bin/land_v55.
