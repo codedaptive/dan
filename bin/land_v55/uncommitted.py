@@ -27,7 +27,9 @@ def _partner_delta(tree, parents: list[str]) -> set[str]:
     folder sits on the merge itself; once the member commits, HEAD contains the merge and nothing staged is the
     partners'). Then each path some partner changed since its merge base with the first parent while the first
     parent did not, and whose index matches that partner. A path the own side changed is never the partners', and
-    the partner's copy of an own path is its base version, so a staged own edit back to that version still counts."""
+    the partner's copy of an own path is its base version, so a staged own edit back to that version still counts.
+    A staged change identical to a partner's own change on such a path (the same deletion, say) leaves the index
+    byte-for-byte the clean merge, so it cannot be told apart and is dropped with the partners' delta."""
     if host.git(tree, "rev-parse", "HEAD").stdout.strip() != parents[0]:
         return set()
     delta = set()
