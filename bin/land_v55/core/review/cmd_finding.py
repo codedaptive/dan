@@ -43,6 +43,7 @@ def _route_backlog_finding(team, a, fid, me):
     m = f"codeteam-land {team.manifest}"
     if a.kind == "comment":
         return docs_fix_forward(team, a, fid, me, f"work orders {', '.join(a.wo)}",
+                                "cuts it, fixes its findings with comment-integrity and lands it: "
                                 f"{m} land <wo> --fixes <id> for each id in that record")
     daily_fix_forward(team, a, fid, me, f"work orders {', '.join(a.wo)}",
                       f"Route as a work order; it lands with {m} land <wo> --fixes <id> for each id in that record")
