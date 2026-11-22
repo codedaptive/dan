@@ -1,7 +1,8 @@
 #!/bin/bash
 # codeteam test suite. Runs entirely under scratchpad/tests-$$ and scratchpad/fake-zone-$$ (this run's pid) in the repo
 # this script lives in. A run removes only its own two folders and those of runs whose pid is gone; it removes its own
-# at the end of the file or, under a selector, once its last picked case has reported (run_end).
+# at the end of the file or, under a selector whose picked names cases_start.sh can count, once its last picked case
+# has reported (run_end).
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
@@ -75,7 +76,7 @@ if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmst
 PASS=0; FAIL=0; REPORTED=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
-# run_end: the run's end. It stops this run's background jobs still running (a sleep a later step would kill holds the
+# run_end: the run's end. It stops this run's background jobs still running (a sleep a later line would kill holds the
 # caller's output pipe open), removes its two folders, prints the summary and exits non-zero when a case failed.
 run_end() {
   kill $(jobs -pr) 2>/dev/null

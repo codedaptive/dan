@@ -1,9 +1,7 @@
 """Exercise selector wiring through the real shell suite."""
-import ast
 import os
 from pathlib import Path
 import re
-import shutil
 import signal
 import subprocess
 
@@ -13,19 +11,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def _run_with_selector(selector_env, selector, extra_env=None):
-    return subprocess.run(
-        ["bash", str(ROOT / "tests" / "run.sh")],
-        env=selector_env(selector, extra_env), capture_output=True, text=True, timeout=1800,
-    )
-
-
 @pytest.mark.parametrize(
     "selector", ["zzz_nomatch_", "rit_"], ids=["no-match", "landing-rit-selector"]
 )
-def test_real_run_sh_selector_picking_no_case_exits_before_setup(selector_env, selector):
+def test_real_run_sh_selector_picking_no_case_exits_before_setup(run_with_selector, selector):
     """A selector picking no case exits before the shell suite's setup."""
-    result = _run_with_selector(selector_env, selector)
+    result = run_with_selector(selector)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.splitlines() == [
@@ -49,29 +40,6 @@ EXPECTED_PASS_LINES = [
 ]
 CONCURRENT_SELECTOR = "push-up lane"
 CONCURRENT_EXPECTED_PASS_LINES = ["  PASS push-up lane -> exchange"]
-
-
-@pytest.fixture(scope="module")
-def shared_run(selector_env, shared_run_dir, shared_run_env):
-    child = subprocess.Popen(["true"])
-    child.wait()
-    with pytest.raises(ProcessLookupError):
-        os.kill(child.pid, 0)
-    scratchpad = ROOT / "scratchpad"
-    scratchpad.mkdir(exist_ok=True)
-    dead_dirs = [scratchpad / f"{prefix}-{child.pid}" for prefix in ("tests", "fake-zone")]
-    created = []
-    try:
-        for path in dead_dirs:
-            path.mkdir()
-            created.append(path)
-        result = _run_with_selector(selector_env, SELECTOR, shared_run_env(shared_run_dir))
-        starts = [ast.literal_eval(line) for line in (shared_run_dir / "python-starts.log").read_text().splitlines()]
-        yield result, starts, dead_dirs
-    finally:
-        for path in created:
-            if path.exists():
-                shutil.rmtree(path)
 
 
 def test_real_run_sh_shared_run_removes_dead_run_folders(shared_run):
