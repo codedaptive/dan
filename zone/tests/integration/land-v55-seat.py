@@ -318,10 +318,11 @@ def test_squash_replaces_published_record_with_new_squash(seat, capsys):
 
 
 def test_show_whole_outputs_diff(seat, capsys):
-    seat.answers[("show", "X")] = ("diff line\n", "")
+    resolve(seat)
+    seat.answers[("show", "currentcommit")] = ("diff line\n", "")
     assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": False}) == 0
     assert capsys.readouterr() == ("diff line\n", "")
-    assert (("show", "X"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
+    assert (("show", "currentcommit"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
     check_calls(seat)
 
 
@@ -329,10 +330,10 @@ def test_show_since_approval_uses_recorded_commit(seat, capsys):
     resolve(seat)
     squash_out(seat)
     zone_approval(seat)
-    seat.answers[("interdiff", "--from", "oldcommit", "--to", "X")] = ("review diff\n", "")
+    seat.answers[("interdiff", "--from", "oldcommit", "--to", "currentcommit")] = ("review diff\n", "")
     assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": True}) == 0
     assert capsys.readouterr() == ("review diff\n", "")
-    assert (("interdiff", "--from", "oldcommit", "--to", "X"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
+    assert (("interdiff", "--from", "oldcommit", "--to", "currentcommit"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
     check_calls(seat)
 
 
@@ -406,20 +407,22 @@ def test_approve_without_record_refuses(seat, capsys):
 
 @pytest.mark.parametrize("conflicted", [False, True])
 def test_would_merge_abandons_trial_without_moving_bookmark(seat, capsys, conflicted):
-    seat.answers[("new", "integration", "X", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
+    resolve(seat)
+    seat.answers[("new", "integration", "currentcommit", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
     answer_log(seat, "trial", 'if(conflict, "conflicted", "clean") ++ "\\n"', "conflicted\n" if conflicted else "clean\n")
     seat.answers[("resolve", "--list", "-r", "trial")] = ("app/a.txt  2-sided conflict\n", "")
     assert invoke(cl.cmd_would_merge, seat.team, {"change": "X"}) == (2 if conflicted else 0)
     assert capsys.readouterr() == ("would-merge X: conflicted\n  app/a.txt\n" if conflicted else "would-merge X: clean\n", "")
     commands = [(a, c) for a, c, _, _ in seat.calls]
-    assert (("new", "integration", "X", "--no-edit", "-m", "would-merge check X"), str(seat.team.repo)) in commands
+    assert (("new", "integration", "currentcommit", "--no-edit", "-m", "would-merge check X"), str(seat.team.repo)) in commands
     assert (("abandon", "trial"), str(seat.team.repo)) in commands
     assert not any(a[:2] == ("bookmark", "move") or a[:2] == ("bookmark", "set") for a, _, _, _ in seat.calls)
     check_calls(seat)
 
 
 def test_would_merge_reports_jj_failure(seat, capsys):
-    args = ("new", "integration", "X", "--no-edit", "-m", "would-merge check X")
+    resolve(seat)
+    args = ("new", "integration", "currentcommit", "--no-edit", "-m", "would-merge check X")
     seat.failures[args] = 7
     seat.answers[args] = ("", "fixture failure\n")
     assert invoke(cl.cmd_would_merge, seat.team, {"change": "X"}) == 1
@@ -429,7 +432,8 @@ def test_would_merge_reports_jj_failure(seat, capsys):
 
 
 def test_main_dispatches_would_merge(seat, capsys):
-    seat.answers[("new", "integration", "X", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
+    resolve(seat)
+    seat.answers[("new", "integration", "currentcommit", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
     answer_log(seat, "trial", 'if(conflict, "conflicted", "clean") ++ "\\n"', "clean\n")
     try:
         result = cl.main([str(seat.manifest), "would-merge", "X"])

@@ -270,9 +270,10 @@ def test_orc_step_show(orc_unit, monkeypatch, capsys):
     change, _ = orc_squash(team, monkeypatch, capsys)
     show = Mock(return_value="diff line\n")
     monkeypatch.setattr(cl.codeteam_jj, "show", show)
+    monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", Mock(return_value=("chg", "cmt")))
     cl.cmd_show(team, SimpleNamespace(change=change, since_approval=False))
     assert capsys.readouterr() == ("diff line\n", "")
-    show.assert_called_once_with(team.repo, "chg", config=cfg, approved=None)
+    show.assert_called_once_with(team.repo, "cmt", config=cfg, approved=None)
 
 
 def test_orc_step_approve(orc_unit, monkeypatch, capsys):

@@ -34,22 +34,23 @@ def test_zone_squash_commit(monkeypatch, change, resolved, expected):
     assert cl.codeteam_jj.resolve_revision.call_args_list == ([] if change is None else [call(TEAM.repo, "ch", config=CFG)])
 
 
-@pytest.mark.parametrize("commit, expected, asked", [
-    pytest.param("C2", "second", ["first", "second"], id="first-match-with-folder"),
-    pytest.param("C9", None, ["first", "second", "third"], id="none-dies"),
+@pytest.mark.parametrize("commit, what, expected, asked", [
+    pytest.param("C2", "approve X", "second", ["first", "second"], id="first-match-with-folder"),
+    pytest.param("C9", "approve X", None, ["first", "second", "third"], id="none-dies"),
+    pytest.param("C9", None, None, ["first", "second", "third"], id="none-without-what-is-none"),
 ])
-def test_zone_at_commit(monkeypatch, capsys, commit, expected, asked):
+def test_zone_at_commit(monkeypatch, capsys, commit, what, expected, asked):
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["nofolder", "first", "second", "third"]))
     monkeypatch.setattr(Path, "is_dir", lambda self: self.name != "nofolder")
     commits = {"nofolder": "C2", "first": "C1", "second": "C2", "third": None}
     monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone, cfg: commits[zone]))
-    if expected is None:
+    if expected is None and what is not None:
         with pytest.raises(SystemExit) as caught:
-            cl.zone_at_commit(TEAM, commit, CFG, "approve X")
+            cl.zone_at_commit(TEAM, commit, CFG, what)
         assert caught.value.code == 5
         assert capsys.readouterr().err == "approve X: no zone's squash out is at C9\n"
     else:
-        assert cl.zone_at_commit(TEAM, commit, CFG, "approve X") == expected
+        assert cl.zone_at_commit(TEAM, commit, CFG, what) == expected
     assert cl.zone_squash_commit.call_args_list == [call(TEAM, zone, CFG) for zone in asked]
 
 

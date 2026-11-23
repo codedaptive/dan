@@ -48,5 +48,17 @@ def test_fail_then_land_all_leaves_squash_out(landing, capsys):
     assert not (landing.team.dir / "v55-landing.json").exists()
 
 
+def test_fail_then_withdraw_records_no_approval(landing):
+    squash(landing)
+    assert invoke(landing, "approve", "X", "currentcommit") == 0
+    pending(landing)
+    reset_answers(landing)
+    assert invoke(landing, "land-verdict", "fail", "--failure", "app/a.py:1 broke") == 0
+
+    assert invoke(landing, "squash-withdraw", "app", "--reason", "failed at G7") == 0
+    record = json.loads((landing.team.dir / "withdrawn" / "fullchange.json").read_text())
+    assert (record["commit_id"], record["approved"]) == ("currentcommit", None)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

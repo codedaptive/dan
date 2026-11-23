@@ -32,7 +32,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "ask_review", Mock(), raising=False)
     monkeypatch.setattr(cl, "mark_approval_published", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    team =SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"}, integration="integration", zones={"app": [], "orc": ["."]}, notify=Mock(), c=lambda key, default: default)
+    team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"}, integration="integration", zones={"app": [], "orc": ["."]}, notify=Mock(), c=lambda key, default: default)
     rec = {"change_id": "change", "zone": "app", "base": "base0", "changed": ["file"]}
     (tmp_path / cl.LANDING_FILE).write_text("{}")
     return SimpleNamespace(team=team, rec=rec)

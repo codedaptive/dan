@@ -4,19 +4,20 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_would_merge(team, a):
-    """Try the change onto integration in a throwaway merge and report its conflicts; integration never moves
-    (SPEC v5.5 §7.3). When the change is the squash out of a landing set member's zone, the merge also takes each
-    partner zone's squash out, in set order, since the members land together (SPEC v5.5 §17); a partner with none is
-    named and left out. Exit 0 clean, 2 conflicted."""
+    """Try the commit a.change resolves to (resolved once; the lines printed name it as given) onto integration in a
+    throwaway merge and report its conflicts; integration never moves (SPEC v5.5 §7.3). When that commit is the squash
+    out of a landing set member's zone, the merge also takes each partner zone's squash out, in set order, since the
+    members land together (SPEC v5.5 §17); a partner with none is named and left out. Exit 0 clean, 2 conflicted."""
     host.require_v55("would-merge", team)
     cfg = host.jj_config(team)
     with host.jj_failures(f"would-merge {a.change}"):
-        partners = _partner_squashes(team, a.change, cfg)
+        commit = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[1]
+        partners = _partner_squashes(team, a.change, commit, cfg)
         if partners is None:
-            check = host.codeteam_jj.would_merge(team.repo, team.integration, a.change,
+            check = host.codeteam_jj.would_merge(team.repo, team.integration, commit,
                                                  f"would-merge check {a.change}", config=cfg)
         else:
-            check = _set_merge(team, a.change, partners, cfg)
+            check = _set_merge(team, a.change, commit, partners, cfg)
     if check.clean:
         print(f"would-merge {a.change}: clean")
         return
@@ -26,15 +27,14 @@ def cmd_would_merge(team, a):
     host.sys.exit(host.CONFLICT)
 
 
-def _partner_squashes(team: Team, change: str, cfg: Path) -> list[str] | None:
-    """The partner zones' squash outs, in set order, when the change's current commit is the squash out of a zone in
-    a landing set (zone_squash_commit); None otherwise. Only set zones with a folder are asked (zone_squash runs jj in
-    the folder), and not zone_at_commit, which dies when no zone's squash is at the commit: a team with no set runs no
-    jj here."""
+def _partner_squashes(team: Team, change: str, commit: str, cfg: Path) -> list[str] | None:
+    """The partner zones' squash outs, in set order, when commit is the squash out of a zone in a landing set
+    (zone_squash_commit); None otherwise. Only set zones with a folder are asked (zone_squash runs jj in the folder),
+    not every zone as zone_at_commit asks: a team with no set runs no squash_out here. change names the squash in the
+    lines printed."""
     zones = [zone for zone in host.v55_zones(team) if (team.root / "zwt" / zone).is_dir() and host.zone_set(team, zone)]
     if not zones:
         return None
-    _, commit = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
     zone = next((zone for zone in zones if host.zone_squash_commit(team, zone, cfg) == commit), None)
     if zone is None:
         return None
@@ -48,12 +48,13 @@ def _partner_squashes(team: Team, change: str, cfg: Path) -> list[str] | None:
     return squashes
 
 
-def _set_merge(team: Team, change: str, partners: list[str], cfg: Path):
-    """codeteam_jj.would_merge's throwaway merge with the partner squashes as further parents: its conflict state
-    and paths, read the same way; the merge is abandoned whatever happens. A state other than clean is read as
-    conflicted, and jj resolve --list then fails on a clean commit, so an unreadable state is a jj failure."""
+def _set_merge(team: Team, change: str, commit: str, partners: list[str], cfg: Path):
+    """codeteam_jj.would_merge's throwaway merge of commit with the partner squashes as further parents (change names
+    it in the description): its conflict state and paths, read the same way; the merge is abandoned whatever happens.
+    A state other than clean is read as conflicted, and jj resolve --list then fails on a clean commit, so an
+    unreadable state is a jj failure."""
     jj = host.codeteam_jj
-    merge = jj._created(jj._jj(["new", team.integration, change, *partners, "--no-edit", "-m",
+    merge = jj._created(jj._jj(["new", team.integration, commit, *partners, "--no-edit", "-m",
                                 f"would-merge check {change}"], team.repo, cfg, None))
     try:
         clean = jj._log(team.repo, merge, 'if(conflict, "conflicted", "clean") ++ "\\n"', cfg, None).strip() == "clean"

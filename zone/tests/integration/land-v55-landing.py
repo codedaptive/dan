@@ -519,6 +519,28 @@ def test_land_change_rereads_commit_under_zit_lock(landing, monkeypatch, capsys)
     assert not any(args and args[0] in ("new", "bookmark") for args, _ in landing.calls)
 
 
+def test_land_change_refuses_another_squash_at_zit_lock(landing, monkeypatch, capsys):
+    # A withdraw and a new squash between finding the zone and the ZIT lock: the zone's squash record names another
+    # change, which must not land under fullchange's name.
+    squash(landing)
+    approve_zone(landing, "currentcommit")
+    found = cl.zone_squash_commit
+
+    def resquash(team, zone, cfg):
+        commit = found(team, zone, cfg)
+        squash(landing, change="otherchange", commit="othercommit")
+        landing.answers[("log", "--no-graph", "-r", "otherchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "otherchange othercommit\n"
+        return commit
+
+    monkeypatch.setattr(cl, "zone_squash_commit", resquash)
+    land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
+    monkeypatch.setattr(jj, "land", land)
+    assert invoke(landing, "land-change", "X") == 5
+    assert capsys.readouterr() == ("", "land-change X: no zone's squash record holds fullchange\n")
+    land.assert_not_called()
+    assert not (landing.team.dir / "v55-landing.json").exists()
+
+
 def blast_stand_in(monkeypatch, folder, stdout):
     (folder / ".codegraph").mkdir()
     monkeypatch.setattr(cl, "CG", "cg-stand-in")

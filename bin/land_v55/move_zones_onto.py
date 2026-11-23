@@ -38,8 +38,9 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
 
 
 def _commit(team: Team, change_id: str, cfg: Path) -> str | None:
-    """The squash's current commit ID, or None when it does not resolve to one (a divergent squash, which move_zones
-    reports as a failed move): it only matches an old-form approval."""
+    """The squash's current commit ID, for approved_commit to match an old-form approval, which needs its commit; or
+    None when it does not resolve to one (a divergent squash, which move_zones reports as a failed move), and then
+    only the zone's own unpublished approval matches."""
     try:
         return host.codeteam_jj.resolve_revision(team.repo, change_id, config=cfg)[1]
     except host.codeteam_jj.JjError:
