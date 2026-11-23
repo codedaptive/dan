@@ -76,4 +76,4 @@ def zone_bookmark_move(args, value_options):
     if name is None:
         return None
     return (f"jj bookmark {sub} on `{name}`: a lane may not move its zone bookmark back, delete or rename it "
-            "(history-mr-guard and own_changes read the request's base from it)")
+            "(the guard's generated-write check reads the request's base from it)")

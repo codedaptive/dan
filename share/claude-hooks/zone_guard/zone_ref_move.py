@@ -47,4 +47,4 @@ def zone_ref_move(args, folder, aliases):
     word = check(words[1:]) if check else None
     if word is not None:
         deny(f"git {words[0]} on `{word}`: a lane may not move its zone ref "
-             "(history-mr-guard reads the request's base from it)")
+             "(the guard's generated-write check reads the request's base from it)")

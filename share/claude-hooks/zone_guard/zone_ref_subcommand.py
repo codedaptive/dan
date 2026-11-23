@@ -52,7 +52,7 @@ def zone_ref_subcommand(args, folder, aliases):
         if expansion.startswith("!"):
             if _ZONE_TEXT.search(expansion):
                 deny(f"git alias `{name}` runs a shell command on a zone ref: a lane may not move its zone ref "
-                     "(history-mr-guard reads the request's base from it)")
+                     "(the guard's generated-write check reads the request's base from it)")
             return []
         try:
             expanded = shlex.split(expansion)
