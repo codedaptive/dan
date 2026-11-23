@@ -614,8 +614,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`: takes the zone's squash
   out of review (S-25): abandons the squash, moves the work made since it onto origin, sets the zone bookmark on that
   work or on origin when there is none, puts the folder's working copy on a new change and clears the S-2 record.
-  It calls `codeteam_jj.withdraw` (share/codeteam_jj_withdraw.py), which codeteam-land gives it as `host.codeteam_jj`,
-  with its own arguments; what follows is `withdraw` under jj. Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
+  It runs through codeteam_jj's own helpers, which codeteam-land gives it as `host.codeteam_jj`.
+  Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
   required")` for an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any
   call. Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`:
   reads the squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
@@ -637,8 +637,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
   change ID as recorded and its commit ID as read before the abandon and `conflicted` True when any commit of the moved work
   (`<origin>..<zone>`) is conflicted, not the squash's own state.
-- Under `[land] history = "mr"`, after the same `ValueError`s, `withdraw(repo, zone_folder, origin, zone, *, config,
-  run=None, lock=None, keep=None) -> Squash` runs: under
+- Under `[land] history = "mr"` `jj_withdraw` raises `JjError("no jj repository at <repo>")` before any call, since it
+  starts with `_jj_dir` and mr keeps no `.jj`. The mr path is `withdraw(repo, zone_folder, origin, zone, *, config, run=None,
+  lock=None, keep=None) -> Squash` of share/codeteam_jj_withdraw.py (loaded as `codeteam_jj.withdraw`): under
   `zit_lock(repo, zone)`, `git rev-parse refs/mortar/squash/<zone without "zone/">` in `repo` (failing:
   `JjError("zone <zone> has no squash to withdraw")`), `keep(<that commit>)` when given, then `mr withdraw <zone
   without "zone/">` in `repo`. Returns `Squash(<mr's change_id>, <that commit>, False)`; `zone_folder` is not
@@ -1345,8 +1346,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   naming the file, nothing written, approval kept) when the existing file is not a sent-back record. One file is read
   by `bin/land_v55/sent_back_record.py` (None when unreadable, not JSON or malformed, a malformed `earlier`
   included), its rounds by `sent_back_records.py`, which `sent_back_open` reads through: `findings` lists a round's
-  findings until an approval of the round's zone (published or not, or an old-form one of its change) is at or after
-  that round's time, a later round's non-null `previous_approval` counting as one. It
+  findings until Kong approves since that round, a later round's non-null `previous_approval` counting as one. It
   prints four lines: `findings <total>: land/findings <n>, sent-back <m>`,
   `by kind: ...`, `by Reason: ...` and `by raiser: ...`, each `<name> <count>` ordered by count descending, then name.
   Kind and raiser are a findings record's `kind` and `by` (`also` is not counted); a sent-back finding counts as kind
@@ -1511,9 +1511,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `codeteam-land <m> squash <zone> --fixes slow#N`). It is a flag, never a hold, and never raises.
 - **The approval and its recorded fix (SPEC v5.5 §7.3-7.4, S-3, S-64).**
   - **`codeteam-land <m> approve CHANGE [COMMIT]`** records Kong's approval of CHANGE at COMMIT, which must be its
-    current commit (`how` `review`). CHANGE, a change ID or a commit, is resolved once, to its change ID (used only in
-    the printed lines) and its current commit; the approval is saved under the zone whose squash out is at that commit
-    (`zone_at_commit`, exit 5 when none). Without COMMIT it re-records the approval at the current commit when it is kept
+    current commit (`how` `review`); without COMMIT it re-records the approval at the current commit when it is kept
     (below), else exits 3 with `approve <change>: changed since its approval at <commit>; review show
     --since-approval, then approve <change> <current>`.
   - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix FIX`** is run by Kong in the same review, before the
@@ -1531,10 +1529,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`codeteam-land <m> fix-folder CHANGE`** cuts the folder Kong makes his fix in, before `approve --with-fix`.
     CHANGE is a change ID or a commit ID of the squash. With the team's jj config it resolves CHANGE with
     `codeteam_jj.current_commit`, then finds the zone as `land-change` and `send-back` do, with
-    `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, cfg, what)`: the first of `v55_zones` with a
-    folder under `zwt/` whose squash out (`zone_squash_commit`) is at the current commit (only those zones are asked,
-    since `squash_out` runs jj in the zone's folder); none is refused, exit 5 as in `land-change`, with `fix-folder
-    <CHANGE>: no zone's squash out is at <commit>`. Then it reads the zone's `zone_folder_paths`, whose refusal also exits. Only then does it make the
+    `bin/land_v55/zone_for_squash.py` `zone_for_squash(team, change_id, cfg, what)`: the first of `v55_zones` with a
+    folder under `zwt/` whose `zone_squash` is the change (only those zones are asked, since `squash_out` runs jj in
+    the zone's folder); none is refused, exit 5 as in `land-change`, with `fix-folder <CHANGE>: no zone's squash record
+    holds <change>`. Then it reads the zone's `zone_folder_paths`, whose refusal also exits. Only then does it make the
     parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
     before the workspace is added leaves no fix folder; a failure after it (a failed sparse set, or the read of the
     folder's commit) leaves the folder and its workspace; and `fix_folder` can leave a parent folder this made empty.
@@ -1544,23 +1542,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     then `after the fold, remove the workspace:` and last `jj workspace remove <name>`. A library refusal or a failed
     jj call exits 1 with `fix-folder <CHANGE>: <error>`; without [land] v55 it exits with `fix-folder needs [land]
     v55`.
-  - **The record** is `approvals/<commit_id>.json`: `{commit_id, zone, approved, how, previous}` (no `change_id`),
-    plus `reviewed` and `fix` when recorded with `--with-fix`, plus `published: true` once published.
-    `bin/land_v55/approval_files.py` `approval_files(team)` lists the records with their paths (a file that is
-    unreadable or not a JSON object is left out; an old-form `approvals/<change_id>.json`, with no `zone`, is listed
-    too). `zone_approvals(team, zone, commit=None)` keeps those of the zone's squash out: each whose `zone` is the zone
-    and not `published`, and an old-form record whose `commit_id` is `commit`. `bin/land_v55/approval_record.py`
-    `approval_record(team, zone, commit=None)` returns the newest of them by `approved` (a record with a `zone` before
-    an old-form one), else None; `approved_commit(team, zone, commit=None)` is its `commit_id`.
-    `save_approval(team, zone, commit_id, how, previous, reviewed=None, fix=None)` writes the record, then removes the
-    zone's other unpublished records and the old-form record at `previous`; a re-record (`re-record`,
-    `re-record-fix`, and S-3's re-record after a zone move) carries the replaced record's `reviewed` and `fix`, and a
-    plain `review` clears them. `mark_approval_published(team, zone)` sets `published: true` on the zone's unpublished
-    records when its squash is published (`publish_landing`; `publish_batch` does it for every member zone before any
-    member's publish), so the zone's next squash needs an approval of its own. `drop_approval(team, zone,
-    commit=None)` removes the zone's unpublished records and the old-form record at `commit`; `send-back`,
-    `squash-withdraw` (through `drop_squash_review`) and `land-verdict fail` (`fail_landing`; `fail_batch`, for each
-    failing member) call it.
+  - **The record** is `approvals/<change_id>.json`, read by `bin/land_v55/approval_record.py` `approval_record(team,
+    change_id)` (None when missing, unreadable or not a JSON object): `{change_id, commit_id, approved, how,
+    previous}`, plus `reviewed` and `fix` when recorded with `--with-fix`. `save_approval` writes them; a re-record
+    (`re-record`, `re-record-fix`, and S-3's re-record after a zone move) carries the replaced record's `reviewed`
+    and `fix`, and a plain `review` clears them.
   - **The hold.** While the record has a `reviewed` and a non-empty `fix` and the change is unchanged since
     `reviewed` (`unchanged_since`: the fix is not folded in yet), `land-change`'s approval check exits 3 with
     `land-change <change>: held: the fix approved with it at <reviewed> is not folded in yet; fold it into
@@ -1568,21 +1554,21 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     refusal: `land_batch` prints `skipped <id>: it waits for the next batch`, and every later member is held (`held <id>: <skipped id> was skipped; it
     waits for the next batch`), so the batch never lands it. Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
     commit, carrying `reviewed` and `fix`, and the hold still applies.
-  - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, zone, approved, current, cfg)`, called
+  - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, change_id, approved, current, cfg)`, called
     by `land-change`'s approval check, by `approve CHANGE` and by a zone move's report (below), keeps an approval in two ways: S-3, `unchanged_since`
     from the approved commit (`re-record`); or
-    the record has a `reviewed` and a non-empty `fix` and `jj interdiff --from <reviewed> --to <current>` is still
+    the record has a `reviewed` and a non-empty `fix` and `jj interdiff --from <reviewed> --to <change>` is still
     exactly that fix (`re-record-fix`). Either way the caller re-records it at the current commit through `bin/land_v55/save_kept_approval.py`
-    `save_kept_approval(team, zone, change_id, current, kept, approved, *, moved=False)`, which saves it (`save_approval`) and
+    `save_kept_approval(team, change_id, current, kept, approved, *, moved=False)`, which saves it (`save_approval`) and
     prints `re-recorded <id> <commit> (no change since <approved>)` or `re-recorded <id> <commit> (only the recorded fix since
     <reviewed>)`; so after the fold, `land-change` or `approve
     CHANGE` re-records the approval at the folded commit. Any other change voids it as before: exit 3 with the same
     text, and Kong reviews it again.
   - **The keep after a zone move.** `bin/land_v55/report_moved_zone.py` `report_moved_zone(team, key, move, base,
-    change_id, approved, cfg)`, called by `move_zones_onto` with its `cfg`, hands a squash a move reports `"changed"`
-    to `bin/land_v55/keep_moved_approval.py` `keep_moved_approval(team, key, move, base, change_id, approved, cfg)`,
-    which calls `kept_approval(team, zone, approved, squash_commit, cfg)` when an approved commit is recorded
-    (`approved`, read before the move by `move_zones_onto` with `approved_commit`). Kept: it calls `bin/land_v55/save_kept_approval.py` `save_kept_approval(..., moved=True)`, which saves the approval
+    change_id, cfg)`, called by `move_zones_onto` with its `cfg`, hands a squash a move reports `"changed"` to
+    `bin/land_v55/keep_moved_approval.py` `keep_moved_approval(team, key, move, base, change_id, cfg)`, which calls
+    `kept_approval(team, change_id, approved, squash_commit, cfg)` when an approved commit is recorded
+    (`approved_commit`). Kept: it calls `bin/land_v55/save_kept_approval.py` `save_kept_approval(..., moved=True)`, which saves the approval
     at the moved commit (`save_approval`, how `re-record` or `re-record-fix`) and prints `re-recorded <id> <commit> (moved, no change since <approved>)` or `re-recorded <id>
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
@@ -1615,8 +1601,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before (exit 2 for a landing set's member: see Landing sets). With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
-    `batch_queue(team, cfg)` lists the squash out of each v5.5 zone with a folder that has an approval (`approval_record` of the zone, at the squash's commit for an old-form record; a zone whose
-    squash is divergent does not queue), in the order of the approval
+    `batch_queue(team, cfg)` lists the squash out of each v5.5 zone with a folder that has an approval, in the order of the approval
     record's `approved` time (ties by change ID; a landing set's members queue together, see Landing sets). None waiting prints `nothing to land: no approved squash waits`
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
@@ -1654,7 +1639,6 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`bin/land_v55/specific_owner.py`), and a failure with none (a path only `.` entries hold, or a tie) or whose zone has no
     squash in the batch to the members `unowned_failure` names; it returns those members' failures and the failures
     no member matched. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
-    drops each failing member's approval (`drop_approval`; a set partner keeps its own) and
     sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest are
     re-merged in order (`land_batch`: a member skipped there holds the later ones) and published through G8; G7 does not run again for them.
   - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
