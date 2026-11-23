@@ -9,8 +9,10 @@ def publish(cwd, base, integration, expected, *, config, run=None) -> str:
     settled S-1, S-5).
 
     Under history "mr" the base branch is read with git and `mr publish` pushes integration to origin and the base
-    ends on it locally (SPEC v5.5 §8 step 4 names a develop base with a Backporter); PublishRefused before any write
-    when the base is not at expected, and after it when the base did not end on integration."""
+    ends on it locally (SPEC v5.5 §8 step 4 names a develop base with a Backporter; moot fact a0747280, "codeteam-jj
+    mr publish push per team"): plain publish is for a develop base with a Backporter, such as mortar's; a team whose
+    published branch is itself the gated one uses `mr publish --no-push`, which a later order builds. PublishRefused
+    before any write when the base is not at expected, and after it when the base did not end on integration."""
     if not base:
         raise ValueError("a base revision is required")
     if not integration:
