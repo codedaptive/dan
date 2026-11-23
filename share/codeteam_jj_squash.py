@@ -63,9 +63,9 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
         # The squash sits beside the zone's commits, not after them, so the bookmark moves sideways.
         host._jj(["bookmark", "set", zone, "-r", squash_id, "--allow-backwards"], zone_folder, config, run)
         host._jj(["new", squash_id], zone_folder, config, run)
-        # With the zone folder on the squash, an original still under a working copy belongs to an open request
-        # folder and stays. --retain-bookmarks moves a bookmark on an abandoned original to its parent, since a
-        # request's bookmark is not the squash's to delete.
+        # With the zone folder on the squash, an original still under any working copy (an open request folder's or
+        # another workspace's) stays. --retain-bookmarks moves a bookmark on an abandoned original to its parent,
+        # since a request's bookmark is not the squash's to delete.
         host._jj(["abandon", "--retain-bookmarks", f"({origin}..{tip}) ~ ::working_copies()"], zone_folder, config,
                  run)
         return made
