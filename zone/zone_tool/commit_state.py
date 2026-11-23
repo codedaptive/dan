@@ -21,18 +21,25 @@ def commit_state(root: Path) -> tuple[str | None, bool]:
     file. In a jj workspace, clean means the same over only the paths jj's working copy sees (jj_seen_changes): files
     outside the sparse paths, which git reports deleted, and untracked cargo-target/ output do not count. jj is only
     asked for its sparse paths, never to snapshot. In both, the run's own files (the test record and names starting
-    .test-record, the ledger and its closed mark, the review mark) and .codegraph/ never count as untracked."""
+    .test-record, the ledger and its closed mark, the review mark) and .codegraph/ never count as untracked, and a
+    tracked file whose name starts .test-record, at any depth, never counts as a tracked change."""
     try:
         commit = git("rev-parse", "--verify", "HEAD^{commit}", cwd=root).strip()
     except subprocess.CalledProcessError:
         return None, False
-    tracked = git("status", "--porcelain", "--untracked-files=no", cwd=root)
+    # -z keeps each path whole after the 3-char status, as jj_seen_changes reads it.
+    tracked = [token[3:] for token in git(
+        "status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root).split("\0") if token]
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
     sparse = jj_folder_sparse(root, os.environ)
     if sparse is not None:
         tracked, untracked = jj_seen_changes(root, sparse, untracked, git)
     skip = {RECORD, LEDGER, LEDGER_CLOSED, REVIEW_MARK}
     # The CodeGraph server writes .codegraph/.gitignore into every worktree; it is no part of the code (D515).
-    return commit, not tracked and not any(
-        u and Path(u).name not in skip and not Path(u).name.startswith(".test-record")
-        and Path(u).parts[0] != ".codegraph" for u in untracked)
+    return commit, all(_run_record(t) for t in tracked) and not any(
+        u and Path(u).name not in skip and not _run_record(u) and Path(u).parts[0] != ".codegraph" for u in untracked)
+
+
+def _run_record(path: str) -> bool:
+    """A file named as a test record (`.test-record*`), at any depth."""
+    return Path(path).name.startswith(".test-record")
