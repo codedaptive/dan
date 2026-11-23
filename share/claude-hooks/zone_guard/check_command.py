@@ -8,6 +8,7 @@ from zone_guard.check_test_route import check_test_route
 from zone_guard.check_tool import check_tool
 from zone_guard.check_write import check_write
 from zone_guard.config import HOME, PACKAGE_MANAGERS, SWT
+from zone_guard.deny import deny
 from zone_guard.judge_segments import judge_segments
 from zone_guard.log import log
 from zone_guard.resolve import resolve
@@ -15,6 +16,7 @@ from zone_guard.split_redirects import split_redirects
 from zone_guard.stdin_file import stdin_file
 from zone_guard.strip_prefix import strip_prefix
 from zone_guard.tokens import tokens
+from zone_guard.trailing_comment import trailing_comment
 
 
 def _shell_vars(envs):
@@ -81,10 +83,15 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     `cmd` inherits from the segment that runs it: it reaches only the package-manager check, under each segment's own
     prefix (which wins); the other checks see a segment's own prefix alone. stdin and process are what patch and git
     apply read from the segment that runs `cmd` (_check_segment); judge_segments gives each segment the stdins it may
-    have and its other readings."""
+    have and its other readings. A line tokens() cannot read is refused when it holds a trailing `#` comment
+    (trailing_comment), outside packages_only; a line without one, or under packages_only, fails open."""
     try:
         toks = tokens(cmd)
     except ValueError:
+        if trailing_comment(cmd) and not packages_only:     # packages_only judges no writes, so nothing to refuse
+            log("parse_refused_comment", cmd[:200].replace("\n", " "))
+            deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
+                 "or quote it")
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
     judge_segments(toks, cwd, stdin, lambda seg, here, sin: _check_segment(seg, here, packages_only, envs or {}, sin, process))
