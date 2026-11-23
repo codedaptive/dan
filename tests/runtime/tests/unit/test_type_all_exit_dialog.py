@@ -1,4 +1,4 @@
-"""Pin codeteam-type-all on Claude's exit dialog: Esc on the live dialog, the command (no Esc) when it is only quoted."""
+"""Pin codeteam-type-all's handling of live and quoted exit dialogs."""
 
 import importlib.machinery
 import importlib.util
@@ -10,31 +10,47 @@ from unittest.mock import Mock, call
 import pytest
 
 
+LIVE_DIALOG = (
+    "Background work is running\n"
+    "❯ 1. Exit and stop tasks\n"
+    "  2. Move to background and exit\n"
+    "  3. Stay\n"
+    "Enter to select · Esc to cancel\n"
+)
+EMPTY_PROMPT = "────────────────────────────────────────\n❯ \n────────────────────────────────────────\n"
+COMMAND = "/mcp reconnect codegraph"
+
+
 @pytest.mark.parametrize(
-    ("status", "screen", "expected_calls"),
+    ("statuses", "screens", "state", "extra_argv", "expected_calls", "printed"),
     [
         (
-            "blocked",
-            "Background work is running\n"
-            "❯ 1. Exit and stop tasks\n"
-            "  2. Move to background and exit\n"
-            "  3. Stay\n"
-            "Enter to select · Esc to cancel\n",
-            [call.agent_send_keys("agent-1", "esc")],
+            ["blocked"], [LIVE_DIALOG], {}, ["--wait", "0"],
+            [call.agent_send_keys("agent-1", "esc")], None,
         ),
         (
-            "idle",
-            "The previous screen said Background work is running.\n"
-            "It offered 1. Exit and stop tasks.\n"
-            "────────────────────────────────────────\n"
-            "❯ \n"
-            "────────────────────────────────────────\n",
-            [call.agent_prompt("agent-1", "/mcp reconnect codegraph")],
+            ["idle"],
+            ["The previous screen said Background work is running.\n"
+             "It offered 1. Exit and stop tasks.\n" + EMPTY_PROMPT],
+            {}, ["--wait", "0"], [call.agent_prompt("agent-1", COMMAND)], None,
+        ),
+        (
+            ["blocked"], [LIVE_DIALOG], {}, ["--wait", "0", "--dry-run"],
+            [], "would press Esc",
+        ),
+        (
+            ["blocked", "idle"], [LIVE_DIALOG, EMPTY_PROMPT], {}, ["--wait", "1"],
+            [call.agent_send_keys("agent-1", "esc"), call.agent_prompt("agent-1", COMMAND)], None,
+        ),
+        (
+            ["blocked"], [LIVE_DIALOG],
+            {"session-1": {"stopping_at": 1, "exit_confirmed": True, "stop_reason": "sleep"}},
+            ["--wait", "0"], [], None,
         ),
     ],
-    ids=["live dialog", "quoted in conversation"],
+    ids=["live dialog", "quoted in conversation", "dry run", "typed on a later pass", "loop is stopping it"],
 )
-def test_type_all_exit_dialog(monkeypatch, tmp_path, status, screen, expected_calls):
+def test_type_all_exit_dialog(monkeypatch, tmp_path, capsys, statuses, screens, state, extra_argv, expected_calls, printed):
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
     monkeypatch.setattr(sys, "path", list(sys.path))
     loader = importlib.machinery.SourceFileLoader(
@@ -51,23 +67,25 @@ def test_type_all_exit_dialog(monkeypatch, tmp_path, status, screen, expected_ca
     (team_dir / "up").touch()
     session = SimpleNamespace(key="session-1", display="session-1", agent="agent-1")
     team = SimpleNamespace(dir=team_dir, halted=lambda: False, product="t1",
-                           sessions=lambda: [session], load_state=lambda: {})
+                           sessions=lambda: [session], load_state=lambda: state)
     herdr = Mock()
+    status_iter, screen_iter = iter(statuses), iter(screens)
     runtime = SimpleNamespace(
         workspace=lambda create=False: True,
-        observe=lambda ws: {session.key: (status,)},
+        observe=lambda ws: {session.key: (next(status_iter),)},
         between_turns=lambda *args: False,
-        screen=lambda s: screen,
+        screen=lambda s: next(screen_iter),
         herdr=herdr,
     )
     monkeypatch.setattr(module, "HOME", tmp_path)
     monkeypatch.setattr(module, "Team", lambda path: team)
     monkeypatch.setattr(module, "Runtime", lambda t, log: runtime)
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(sys, "argv", ["codeteam-type-all", "--teams", "t1", "--wait", "0",
-                                    "/mcp reconnect codegraph"])
+    monkeypatch.setattr(sys, "argv", ["codeteam-type-all", "--teams", "t1", *extra_argv, COMMAND])
 
     with pytest.raises(SystemExit):
         module.main()
 
     assert herdr.mock_calls == expected_calls
+    if printed is not None:
+        assert printed in capsys.readouterr().out

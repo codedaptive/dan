@@ -15,8 +15,8 @@ background agent: v2's between-turns test), its input box is empty, and it isn't
 tried again every 20 s until --wait runs out; whoever is left is listed. Each session gets it once.
 
 A session on Claude's "Background work is running" question after an /exit gets Esc (Stay) and the command on a
-later pass. Esc is sent again each pass while the question shows, since vim mode can eat a first Esc. type-all
-writes none of the loop's state, so no 10-minute hold follows. A session the loop is force-ending is left to it.
+later pass. Esc is sent again each pass while the question shows. type-all writes none of the loop's state, so no
+10-minute hold follows. A session the loop is stopping is left to the loop, which answers the question itself.
 """
 import argparse
 import importlib.util
