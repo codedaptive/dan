@@ -521,13 +521,13 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 ## bin/land_v55/jj_withdraw.py: withdrawing a squash (settled S-25)
 
 - `jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`: takes the zone's squash
-  out of review (S-25): abandons the squash, moves the work made since it onto origin, sets the zone bookmark on that
+  out of review (S-25): abandons the squash, moves the work made since it onto the squash's parent (origin when the squash sits on origin, an older base when it is behind), sets the zone bookmark on that
   work or on origin when there is none, puts the folder's working copy on a new change and clears the S-2 record.
   It calls `codeteam_jj.withdraw` (share/codeteam_jj_withdraw.py), which codeteam-land gives it as `host.codeteam_jj`,
-  with its own arguments; what follows is `withdraw` under jj. Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
+  with the same arguments; what follows is `withdraw` under jj. Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
   required")` for an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any
   call. Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`:
-  reads the squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
+  reads the squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (percent-encoded as for the lock) (missing or empty:
   `JjError("zone <zone> has no squash to withdraw")` and no further call);
   the place read `squash_out` and `rework` make, `log --no-graph -r 'change_id(<squash>)' -T 'commit_id ++ " " ++
   if(self.contained_in("::<origin>"), "published", if(self.contained_in("<origin>::"), "current", "behind")) ++
@@ -1446,7 +1446,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     jj call exits 1 with `fix-folder <CHANGE>: <error>`; without [land] v55 it exits with `fix-folder needs [land]
     v55`.
   - **The record** is `approvals/<commit_id>.json`: `{commit_id, zone, approved, how, previous}` (no `change_id`),
-    plus `reviewed` and `fix` when recorded with `--with-fix`, plus `published: true` once published.
+    plus `reviewed` and `fix` when recorded with `--with-fix` or carried by a re-record, plus `published: true` once published.
     `bin/land_v55/approval_files.py` `approval_files(team)` lists the records with their paths (a file that is
     unreadable or not a JSON object is left out; an old-form `approvals/<change_id>.json`, with no `zone`, is listed
     too). `zone_approvals(team, zone, commit=None)` keeps those of the zone's squash out: each whose `zone` is the zone
