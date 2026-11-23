@@ -95,6 +95,7 @@ def mr_generated_write_folder(tmp_path):
     pytest.param("untracked", 0, id="untracked"),
     pytest.param("unedited", 2, id="unedited"),
     pytest.param("zone-moved", 2, id="zone-moved"),
+    pytest.param("boundary-joined", 2, id="boundary-joined"),
     pytest.param("partner-merge", 2, id="partner-merge"),
     pytest.param("no-record", 2, id="no-record"),
     pytest.param("jj-team", 2, id="jj-team"),
@@ -105,6 +106,20 @@ def test_pretool_mr_generated_writes(mr_generated_write_folder, scenario, exit_c
         (repo / "zone/schema.json").write_text("zone edit\n")
         git(repo, "add", "zone/schema.json")
         git(repo, "commit", "-m", "zone edit")
+    elif scenario == "boundary-joined":
+        base = git(repo, "rev-parse", "HEAD")
+        (repo / "zone/schema.json").write_text("zone edit\n")
+        git(repo, "add", "zone/schema.json")
+        git(repo, "commit", "-m", "zone edit")
+        boundary = git(repo, "rev-parse", "HEAD")
+        git(request, "rebase", "zone/zone")
+        (request / "notes.txt").write_text("request edit\n")
+        git(request, "add", "notes.txt")
+        git(request, "commit", "-m", "request edit")
+        git(repo, "update-ref", "refs/heads/zone/zone", base)
+        data = json.loads(record.read_text())
+        data["zone_boundary"] = boundary
+        record.write_text(json.dumps(data))
     elif scenario == "partner-merge":
         git(repo, "checkout", "-b", "partner")
         (repo / "zone/schema.json").write_text("partner edit\n")
@@ -175,6 +190,8 @@ def test_pretool_generated_writes(generated_write_folder, edited, tool, path, re
     pytest.param("lone-joined", 0, id="lone-joined"),
     pytest.param("partner-joined", 2, id="partner-joined"),
     pytest.param("lone-rebased-joined", 0, id="lone-rebased-joined"),
+    pytest.param("boundary-sibling", 2, id="boundary-sibling"),
+    pytest.param("no-boundary-sibling", 0, id="no-boundary-sibling"),
 ])
 def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario, exit_code):
     home, request, env, jj, record, data = generated_write_folder
@@ -186,8 +203,14 @@ def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario,
         jj("new", data["base"], partner)
         data.update({"v55_set": "set-one", "partners": ["partner"],
                      "merge_parents": [data["base"], partner]})
+    if scenario in ("boundary-sibling", "no-boundary-sibling"):
+        (request / "zone/schema.json").write_text("sibling edit\n")
+        jj("commit", "-m", "sibling edit")
+        if scenario == "boundary-sibling":
+            data["zone_boundary"] = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
     if scenario != "partner-only":
-        own_path = "other/unlisted.txt" if scenario == "partner-joined" else "zone/schema.json"
+        own_path = ("other/unlisted.txt" if scenario in
+                    ("partner-joined", "boundary-sibling", "no-boundary-sibling") else "zone/schema.json")
         (request / own_path).write_text("own edit\n")
         jj("commit", "-m", "own edit")
         own = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")

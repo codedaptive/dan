@@ -5,18 +5,21 @@ guard lets the write through. Which files cross is codeteam_generated_crossing's
 this module only gathers its inputs: the paths the request changed itself plus the path being written.
 The team's manifest picks how the request folder is recognised and how its changes are read (history_mr):
 - jj, the default: a folder with a .jj folder, read by own_changes, which leaves out what a merge with a partner
-  brought in.
+  brought in. After a join its own commits start at the record's zone_boundary, the zone commit land re-records at
+  each join, so same-zone commits a rebase slid under it do not count.
 - mr (`[land] history = "mr"`): a Mortar request folder of this lane (mortar_request), read with git by git_changes:
   the request's changes since its merge-base with the zone branch. Mortar's join rebases the request onto the zone, so
   the zone's commits normally stay below the base; landing sets, and so partners, are unused by mr teams until G6/G7;
   a merge commit between the base and HEAD refuses, but a partner's commits copied in by rebase or cherry-pick are
   non-merge commits in base..HEAD and count as the request's own, as under the jj read.
-  Named limits of the mr read, beside jj's: the base is the live ref refs/heads/zone/<lane>, so (c) a zone rewritten
-  onto a new origin under an open folder leaves old same-zone commits under the merge-base and they count, as in (b)
-  below; (d) a zone branch moved back (git update-ref, or branch -f while no worktree holds it; the guard refuses
-  neither) moves the base back, and the zone's later changes count as own.
-Named limit of the jj read (Orc #10156, Orc #10531), the record keeps no zone commit from the moment of a rebase
-(`base` is the cut-time one), so after its join a request counts as its own:
+  When the folder's Mortar record carries a zone_boundary, the base is never below the request's merge-base with it.
+  Named limits of the mr read, beside jj's: the base follows the live ref refs/heads/zone/<lane>, so (c) a zone
+  rewritten onto a new origin under an open folder leaves old same-zone commits under the merge-base and they count,
+  as in (b) below; (d) for a record without zone_boundary, a zone branch moved back (git update-ref, or branch -f
+  while no worktree holds it; the guard refuses neither) moves the base back, and the zone's later changes count as
+  own.
+Named limit of the jj read for a joined record without zone_boundary (Orc #10156, Orc #10531): it keeps no zone
+commit from the moment of a rebase (`base` is the cut-time one), so after its join a request counts as its own:
 (a) same-zone sibling commits that a rebase slid under it, a landing-set member's included: bin/land_v55/set_join.py:32
     rebases it, and set_join.py:49 replaces merge_parents[0] with its own last commit on the join;
 (b) what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a joined folder that is still open,
