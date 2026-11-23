@@ -8,6 +8,8 @@ ORDER = (
     "entry_path",
     "check_work_order",
     "outside_walls",
+    "crossing_files",
+    "g1_outside_walls",
     "declares_doc_level",
     "work_order_files",
     "lane_test_key",
