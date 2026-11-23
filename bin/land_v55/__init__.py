@@ -22,7 +22,7 @@ FILES = (
     # folders
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
-    "retire_request", "retired_folder_record", "remove_kept_tree",
+    "retire_request", "retired_folder_record", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "cmd_zit", "zit_passes", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined",
