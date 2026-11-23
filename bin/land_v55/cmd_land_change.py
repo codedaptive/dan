@@ -16,8 +16,9 @@ def cmd_land_change(team, a):
     (wait_for_verdict does this last step).
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
-    order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named. Two or more: land_batch lands each (a member refused or
-    conflicted does not stop the rest) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any
+    order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named. Two
+    or more: land_batch lands each in turn (a conflicted member does not stop the rest; a refused one and every member
+    after it wait for the next batch) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any
     landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
     The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
