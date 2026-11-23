@@ -23,7 +23,8 @@ package-manager check alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv, the refusal of a
-git command that moves a zone ref: zone_ref_move.py),
+git command that moves a zone ref: zone_ref_move.py, which also refuses a non-builtin git subcommand run with a
+config variable set from `$` or a backtick in its VAR= prefix),
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
 own; its jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
@@ -33,9 +34,10 @@ back or sideways, delete or rename it is refused (zone_bookmark_move.py); the re
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py), no other git
-check (git restore, commit and the rest are not checked), no make, test or build check, no subagent rule. These
-checks apply only on a manifest with orchestrator_owns: one whose manifest has no
-orchestrator_owns gets, in pretool, the package-manager check alone, with no git or jj refusal. One script, one mode per hook
+check (git restore, commit and the rest are not checked), and no jj check (check_command calls check_jj only for
+zoned and walled lanes, so the jj bookmark refusal does not reach it), no make, test or build check, no subagent
+rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
+check alone: no git or jj refusal. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
@@ -47,8 +49,9 @@ event (argv[1]):
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
             add, rm or mv), and a package manager as below; its other git commands
-            are refused only when they move a zone ref (zone_ref_move.py). A lane without
-            orchestrator_owns gets the package-manager check alone. For zoned and
+            are refused only when they move a zone ref (zone_ref_move.py), and its jj is not
+            checked; an unwalled lane without orchestrator_owns gets the package-manager
+            check alone. For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
