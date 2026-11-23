@@ -223,8 +223,11 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   given order, get one `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no
   `sparse set` and returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock. Its callers:
   `zit`, `ensure_zone_folder` and `widen_request_folder` (`bin/land_v55`). Under `[land] history = "mr"`, a `folder`
-  with no `.jj` entry runs no `require_version`: `git sparse-checkout list` in `folder`, then one `mr need <path>` in
-  `folder` per missing path, in order, with no `--actor`; it returns those paths. A `folder` holding `.jj` stays jj.
+  with no `.jj` entry runs no `require_version`: `git sparse-checkout list` in `folder`; none missing returns `()` with no further read and no mr call. Otherwise
+  `git symbolic-ref HEAD` in `folder`: on a branch `refs/heads/req/...`, one `mr need <path>` in `folder` per missing
+  path, in order, with no `--actor`, and it returns those paths; on any other branch (a zone folder) `JjError("<folder>
+  is on <head>, not a request branch: a zone folder is not widened under mr until gap G1 (mr folder refresh) is
+  switched")` before any mr call; a detached HEAD gives git's `JjError`. A `folder` holding `.jj` stays jj.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
@@ -505,11 +508,11 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   `log --no-graph -r <base> -T 'commit_id ++ "\n"'`, raising `PublishRefused` with no bookmark command when that is
   not `expected`; `bookmark move <base> --from <expected> --to <target>`, which moves the base only if it is still at
   `expected`, in the same jj operation (otherwise jj prints `No bookmarks to update.` and exits 0); then the base's
-  log again, raising `PublishRefused` when it is not the target. Returns the target. It moves the base bookmark only
+  log again, raising `PublishRefused` when it is not the target. Returns the target. Under jj it moves the base bookmark only
   and pushes nothing: no `git push` and no `jj git push` (S-5, team/settled.md). Under `[land] history = "mr"`, after the
   same `ValueError`s, no `require_version`: `git rev-parse <base>` in `cwd` (`PublishRefused` before any write when that is
-  not `expected`); `mr publish --no-push` in `cwd`; then `git rev-parse <integration>` and `git rev-parse <base>` again
-  (`PublishRefused` when the base is not at integration's commit). Returns integration's commit. It pushes nothing.
+  not `expected`); `mr publish` in `cwd`, which pushes the base to origin and then moves it locally (moot fact a0747280, SPEC v5.5 §8 step 4): plain `mr publish` applies today, as for a `develop` base with a Backporter; a team whose published branch is itself the gated one, such as codeteam-jj, is to get `mr publish --no-push` when its turn to switch comes; then `git rev-parse <integration>` and `git rev-parse <base>` again
+  (`PublishRefused` when the base is not at integration's commit). Returns integration's commit.
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
   call); `"requests"` (a request folder's working copy sits on the zone's work, so the zone is not moved: this is how
