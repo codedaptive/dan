@@ -1,5 +1,7 @@
 import time
 
+from ..store.real_mail import real_mail
+
 
 def cmd_status(team, rt, a):
     ws = rt.workspace(create=False)
@@ -34,7 +36,7 @@ def cmd_status(team, rt, a):
         if rec.get("api_error"):
             notes.append(f"API ERROR: {rec['api_error'][:60]}")
         # A ride-along is delivered only with a real message, so it is not counted as waiting.
-        waiting = sum(1 for m in rt.store.pending(s.key, held=True) if not m["ride"])
+        waiting = len(real_mail(rt.store.pending(s.key, held=True)))
         print(f"  {s.display:22} {status:9} {dur:>6}  {waiting:>7} "
               f"{c.get('delivered', 0):>9}  {pane or '-'}{'  ' + '; '.join(notes) if notes else ''}")
     from ..patrol import latest
