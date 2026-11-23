@@ -2,6 +2,7 @@ import os
 import re
 import shlex
 
+from zone_guard.env_option import env_option
 from zone_guard.long_option import long_option
 
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
@@ -9,10 +10,6 @@ _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate"
 # zsh's precommand modifiers noglob and nocorrect, and the shell's `!` that negates a pipeline's status, take no
 # options, so a `-` word after one is never dropped as its option.
 _BARE = {"noglob", "nocorrect", "!"}
-# env's short options that take a value (-C dir, -S line, -u name, -P path), attached (-Cdir) or as the next word, and
-# the long ones env reads the same way.
-_ENV_VALUED = "CSuP"
-_ENV_LONG = {"--chdir": "-C", "--split-string": "-S", "--unset": "-u"}
 # The options of nice and timeout that take the next word as their value.
 _WRAPPER_VALUED = {base: {"-n", "-s", "-k", "--adjustment"} for base in ("nice", "timeout", "gtimeout")}
 
@@ -40,15 +37,6 @@ def _sudo_long(name):
     return _SUDO_LONG.get(long_option(name, _SUDO_LONG_ALL), "-")
 
 
-def _chdir(envs, new):
-    """env -C: the command's folder under " cwd". Each env starts its command at once, so a relative one is taken
-    from an earlier one in the same prefix (env -C /a env -C ../b runs in /b); an absolute one replaces it; one
-    holding `$` is never replaced."""
-    prev = envs.get(" cwd", "")
-    if "$" not in prev:
-        envs[" cwd"] = os.path.join(prev, new)
-
-
 def _sudo_cwd(seen, letter, val, envs, start):
     """sudo -D/--chdir DIR puts join(start, DIR) under " cwd", start being the folder this sudo began in. The last -D
     is the one judged, a relative one taken from start, never from an earlier -D; sudo 1.9.17 refuses a repeated -D
@@ -62,31 +50,6 @@ def _sudo_cwd(seen, letter, val, envs, start):
     if letter == "D" and val and "$" not in start:
         envs[" cwd"] = os.path.join(start, val)
     return start
-
-
-def _env_option(opt, words, i, envs):
-    """One env option from words[i - 1]; returns the index after its value. -C/--chdir moves the folder the command
-    runs in, -S/--split-string carries a command line; both go back to _check_segment under keys no shell variable
-    can have. A short option's value is the rest of its word (-Cdir, -iSline, -uNAME), a long one's what follows its
-    `=`; without one it is the next word."""
-    if opt.startswith("--"):
-        long, eq, val = opt.partition("=")
-        name = _ENV_LONG.get(long)
-    else:       # a cluster: flags up to the first letter that takes a value
-        k = next((k for k, c in enumerate(opt[1:], 1) if c in _ENV_VALUED), len(opt))
-        name, val = "-" + opt[k:k + 1] if k < len(opt) else None, opt[k + 1:]
-        eq = val
-    if name is None:
-        return i
-    if not eq:
-        if i >= len(words):
-            return i
-        val, i = words[i], i + 1
-    if name == "-C":
-        _chdir(envs, val)
-    elif name == "-S":
-        envs[" split"] = val
-    return i
 
 
 def _skip_su_options(base, words, i, envs):
@@ -155,11 +118,11 @@ def strip_prefix(words):
 
 def _skip_wrapper_options(base, words, i, envs):
     """Skips the options of the wrapper `base` from words[i] (none for _BARE's), with the values nice and timeout
-    take and timeout's duration; env's go through _env_option. Returns the index of the word after them."""
+    take and timeout's duration; env's go through env_option. Returns the index of the word after them."""
     while base not in _BARE and i < len(words) and words[i].startswith("-"):
         opt, i = words[i], i + 1
         if base == "env":
-            i = _env_option(opt, words, i, envs)
+            i = env_option(opt, words, i, envs)
         elif opt in _WRAPPER_VALUED.get(base, ()) and i < len(words):
             i += 1
     if base in ("timeout", "gtimeout") and i < len(words) and re.fullmatch(r"[0-9.]+[smhd]?", words[i]):
