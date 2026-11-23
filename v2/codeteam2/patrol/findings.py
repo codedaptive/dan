@@ -23,8 +23,8 @@ def findings(team, status, st, store, now=None):
     now = now or time.time()
     t, tj = team.t, team.team_json()
     pending = {}
-    # waiting mail neither ride-along nor broadcast, the kinds that can start an absent session (runtime_tick, plan);
-    # mail held or gated behind a no-turn episode counts too, since such a lane is stuck
+    # waiting mail neither ride-along nor broadcast: queued, it starts an absent session (runtime_tick, plan); held
+    # or behind a no-turn episode it does not, but its lane stays absent, so it counts too
     wake_mail = {}
     for m in store.pending(held=True):
         pending[m["target"]] = pending.get(m["target"], 0) + 1
