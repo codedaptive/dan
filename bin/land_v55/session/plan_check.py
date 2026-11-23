@@ -17,10 +17,11 @@ REFUSED = "refused by plan-check at G1; sent back to the lead"
 
 def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed since its zone bookmark (`jj diff
-    --name-only`) with the plan preflight-lookup recorded for that folder, print one line per finding (a Tensile
-    team's receipts under validation/tensile/ are not findings) and file each new one in land/findings/<wo>.json as
-    refused (sent back to the lead). Exit 1 with findings, 0 without, and 2, with nothing checked, off [land] v55,
-    without a good request record, or when jj diff fails or cannot start in the recorded tree."""
+    --name-only`) with the plan preflight-lookup recorded for that folder, print one line per finding (receipts under
+    validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file each new one in
+    land/findings/<wo>.json as refused (sent back to the lead). Exit 1 with findings, 0 without, and 2, with nothing
+    checked, off [land] v55, without a good request record, or when jj diff fails or cannot start in the recorded
+    tree."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2

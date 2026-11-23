@@ -6,8 +6,8 @@ import posixpath
 
 FIX = ("fix: rerun `codeteam preflight-lookup <every file the request changes> -p {tree}` on the full file set, "
        "then plan-check again")
-# tn's receipts folder (SPEC-tatertot-stage5 §5): only tn writes under it, and it is writable inside every zone's
-# walls, so a request's receipts there are not files its plan names.
+# tn's receipts folder (SPEC-tatertot-stage5 §5): by rule only tn writes under it, and it is writable inside every
+# zone's walls, so a request's receipts there are not files its plan names.
 RECEIPTS = "validation/tensile/"
 
 
