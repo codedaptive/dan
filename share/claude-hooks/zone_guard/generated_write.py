@@ -13,8 +13,8 @@ The team's manifest picks how the request folder is recognised and how its chang
   non-merge commits in base..HEAD and count as the request's own, as under the jj read.
   Named limits of the mr read, beside jj's: the base is the live ref refs/heads/zone/<lane>, so (c) a zone rewritten
   onto a new origin under an open folder leaves old same-zone commits under the merge-base and they count, as in (b)
-  below; (d) a zone branch moved back (git update-ref, branch -f; the guard does not refuse it) moves the base back, and
-  the zone's later changes count as own.
+  below; (d) a zone branch moved back (git update-ref, or branch -f while no worktree holds it; the guard refuses
+  neither) moves the base back, and the zone's later changes count as own.
 Named limit of the jj read (Orc #10156, Orc #10531), the record keeps no zone commit from the moment of a rebase
 (`base` is the cut-time one), so after its join a request counts as its own:
 (a) same-zone sibling commits that a rebase slid under it, a landing-set member's included: bin/land_v55/set_join.py:32
