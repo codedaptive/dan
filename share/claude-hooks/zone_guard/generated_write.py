@@ -21,7 +21,7 @@ The team's manifest picks how the request folder is recognised and how its chang
 Named limit of the jj read for a joined record without zone_boundary (Orc #10156, Orc #10531): it keeps no zone
 commit from the moment of a rebase (`base` is the cut-time one), so after its join a request counts as its own:
 (a) same-zone sibling commits that a rebase slid under it, a landing-set member's included: bin/land_v55/set_join.py:32
-    rebases it, and set_join.py:49 replaces merge_parents[0] with its own last commit on the join;
+    rebases it, and set_join.py:51 replaces merge_parents[0] with its own last commit on the join;
 (b) what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a joined folder that is still open,
     because `base` is then stale.
 """
