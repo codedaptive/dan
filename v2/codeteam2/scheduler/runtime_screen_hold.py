@@ -13,13 +13,16 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
     "agent view" while its pane shows a subagent's view (a prompt would reach that agent, not the session:
     Coord-model-benchmarks, 2026-10-29), "typing" while someone has unsent text in its input box (Bob,
     2026-10-25: v1 never typed where the user types; v2 holds instead), "task list" while no view is shown and
-    the keyboard is in the background-tasks list. With leave_view (deliver, which plan calls when herdr shows
+    the keyboard is in the background-tasks list, "exit dialog" while it shows Claude's "Background work is
+    running" question after an /exit (screen.exit_dialog; herdr can show such a session working, so plan may
+    never schedule confirm_exit): that read is answered by Runtime.confirm_exit and nothing else is read or
+    recorded from it, neither a draft, a view nor the task list. With leave_view (deliver, which plan calls when herdr shows
     the session idle or done, or when main's own turn has ended: between_turns) a shown view also gets the next
     key of the walk back to `main` through the agent list (Runtime.leave_view, which stops at its key cap), and
     stays "agent view" until main's conversation shows; while its input box holds a draft the walk waits,
     sending no key, whatever typing_guard says. esc_ok sends Esc to take the keyboard out of the
     background-tasks list, only while no view is shown (in a view the keyboard in that list is the walk's).
-    Each hold is said once in the log per episode. Bob gets one herdr notification per episode, sent on the
+    Each of the other holds is said once in the log per episode. Bob gets one herdr notification per episode, sent on the
     first call made once the hold has lasted draft_alert_min while real mail (not ride-along) is queued for the
     session; a hold with no such mail queued notifies nobody, and mail queued later in the same episode is
     notified then. The minutes in the notice are the hold's duration.
@@ -37,6 +40,13 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
             mail.append(bool(real_mail(self.store.pending(s.key))))
         return mail[0]
     text = self.screen(s)
+    if text and screen_mod.exit_dialog(text):
+        # The dialog's rows are not a draft; they get their answer here, as plan's confirm_exit would give.
+        try:
+            self.confirm_exit(s, st)
+        except HerdrError as e:
+            self.log(f"confirm exit {s.display}: {e}")
+        return "exit dialog"
     view = screen_mod.agent_view(text) if text else None
     listed = bool(text and screen_mod.task_list_focused(text) and not view)
     if listed and esc_ok:

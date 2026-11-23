@@ -24,6 +24,41 @@ DIALOG = """  Background work is running
 """
 
 
+@pytest.mark.parametrize("dialog", ["""  Background work is running
+  The following will stop when you exit:
+
+  agent · request-lead …
+
+    1. Exit and stop tasks
+  ❯ 2. Move to background and exit
+    3. Stay
+
+  Enter to confirm · Esc to cancel
+"""], ids=["move-to-background-selected"])
+def test_screen_hold_exit_dialog(tmp_path, dialog):
+    keys, logs, screen = [], [], [dialog]
+
+    def send(agent, key):
+        keys.append(key)
+        if key == "3":
+            screen[0] = "❯ "
+
+    rt = Runtime.__new__(Runtime)
+    rt.herdr = SimpleNamespace(agent_screen=lambda agent: screen[0],
+                               agent_read=lambda agent, lines: screen[0], agent_send_keys=send)
+    rt.team = SimpleNamespace(halted=lambda: False, dir=tmp_path, typing_guard=True, draft_alert_min=10)
+    rt.log = logs.append
+    rec = {"stop_reason": "sleep", "stopping_at": NOW - 1,
+           "exit_confirmed": False, "state_since": NOW - 120}
+    with patch("codeteam2.scheduler.ts", return_value=NOW):
+        hold = rt.screen_hold(SESSION, {"a": rec})
+    assert hold
+    assert keys == ["3"]
+    assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
+    assert rec["bg_until"] == NOW + 600
+    assert not rec.get("draft_since")
+
+
 @pytest.mark.parametrize("reason, pending, mode, halted, expected_keys, check_hold", [
     ("sleep", True, "close", False, ["3"], True),
     ("idle", True, "close", False, ["3"], True),
