@@ -37,7 +37,8 @@ def part_target(words, folder, roots, exported, unknown=False):
     line gave it, refusal.py). An `env -C D` runs the rest in D, and each line an `env -S` or `sudo -s` runs is judged
     as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D
     still holding `$` is a folder the guard cannot know (`unknown`, passed on to every part of those lines, a cd in
-    them included): any write the part makes, wherever it names, is refused, named by its path. A part that runs one
+    them included): any write the guard reads in the part, wherever it names, is refused, named by its path (the words
+    of a codeteam tool or make are never read as writes, as below). A part that runs one
     of codeteam's own tools (say, watch, push-up, watch-agent, zone-tool...) is how a team uses the harness, not a
     change to it, so its arguments (the manifest path, a message's words) are never read as writes. Any other part is
     judged by its plain words, its words apart from its redirects; a stdout write redirect (`>`, `1>`, `>>`, `&>`,
