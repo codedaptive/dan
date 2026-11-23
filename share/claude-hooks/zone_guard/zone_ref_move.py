@@ -70,8 +70,9 @@ def zone_ref_move(args, folder, aliases, envs):
     git rebase --update-refs (and the rebase.updateRefs config), refs moved by make recipes or scripts the hook does
     not see, an alias under a `-C` from a variable, which is looked up in the lane's worktree (SWT) instead of
     the folder git will run in, an alias from an `export`ed variable or a config file written earlier, read only
-    as the hook's own environment and the repository's config show it, and an alias from a prefix given through
-    `env -C` or `sudo -D`, which check_command does not pass to check_git (its _check_segment). Nor does the prefix
+    as the hook's own environment and the repository's config show it, and an alias from the prefix of an outer
+    command (`env -C`, `sudo -D`, `bash -c`, `eval`), which check_command does not pass to check_git (its
+    _check_segment). Nor does the prefix
     reach jj's bookmark check: `JJ_CONFIG=<file> jj ...` is judged without it (check_command's _check_tool). A
     forward move is refused like any other: git has no forward-only guard to lean on."""
     words = zone_ref_subcommand(args, folder, aliases, envs)

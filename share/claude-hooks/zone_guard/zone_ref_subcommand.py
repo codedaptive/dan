@@ -59,8 +59,8 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     lower-cased) and then in git's config at `folder` read under `envs` (_config_alias), up to five hops; the
     expansion's words, after any global options it carries, replace the name. Empty when there is no subcommand or
     the alias runs a shell command (`!`); a shell alias whose text names a zone ref is refused (zone_ref_shell).
-    `envs` is the VAR=value prefix check_command hands check_git: a prefix given through `env -C` or `sudo -D` does
-    not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""
+    `envs` is the VAR=value prefix check_command hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
+    `bash -c`, `eval`) does not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""
     words = args[git_globals(["git", *args])[2] - 1:]
     for _ in range(_HOPS):
         if not words or words[0] in _BUILTINS:

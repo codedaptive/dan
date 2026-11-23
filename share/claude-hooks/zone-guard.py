@@ -24,7 +24,8 @@ everything below. A whole-repo lane (zone ".") with other lanes' folders to resp
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv, the refusal of a
 git command that moves a zone ref: zone_ref_move.py, which also refuses a non-builtin git subcommand run with a
-config variable set from `$` or a backtick in its VAR= prefix),
+git config variable (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR) set from `$`, a backtick
+or `~` in its own VAR= prefix),
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
 own; its jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
