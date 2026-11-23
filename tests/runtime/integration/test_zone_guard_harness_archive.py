@@ -51,6 +51,8 @@ def harness(tmp_path):
     pytest.param("cd {R} && git archive -o x.tar abc123", "O", "deny", id="output-relative"),
     pytest.param("git -C {R} archive abc123 > {R}/x.tar", "O", "deny", id="redirect-harness"),
     pytest.param("rm {R}/teams/x.toml", "R", "deny", id="rm-harness-absolute"),
+    pytest.param("cd {R} && ln -s {S}/tip", "O", "deny", id="ln-one-target-harness"),
+    pytest.param("cd {R} && ln -s {S}/tip {S}/link", "O", "allow", id="ln-two-targets-outside"),
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness
