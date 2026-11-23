@@ -11,6 +11,7 @@ import pytest
     [
         pytest.param(True, "missing", True, None, id="v55-missing"),
         pytest.param(True, "worktree", True, None, id="v55-worktree"),
+        pytest.param(False, "missing", True, None, id="v1-missing"),
         pytest.param(False, "worktree", False, "data: removed merged unit worktree unit", id="v1-worktree"),
         pytest.param(False, "folder", True, "data: fatal:", id="v1-folder"),
     ],
@@ -60,7 +61,7 @@ def test_v55_sweep_quiet(runtime_codeteam, monkeypatch, tmp_path, capfd, v55, la
     assert unit.is_dir() is unit_kept
     if output_token is not None:
         assert output_token in captured.out
-    if v55 and lane_tree == "missing":
+    if lane_tree == "missing":
         assert "fatal:" not in captured.out + captured.err
     if v55 and lane_tree == "worktree":
         worktrees = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"],
