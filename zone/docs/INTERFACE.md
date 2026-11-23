@@ -1012,7 +1012,10 @@ default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs p
 
 **`bin/codeteam-slot`.** A gated command writes a slot job, makes sure a runner runs, waits until the job is
 `running`, sets `CODETEAM_SLOT_HELD=1` and execs the tool. A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
-`CODETEAM_BUILDQ_TICKET` (inside a job), runs at once and writes nothing. While its job is queued it says once that the
+`CODETEAM_BUILDQ_TICKET` (inside a job), runs at once and writes nothing. A call that only asks for information runs at once, ungated: xcodebuild with one of its info flags
+(`XCODEBUILD_INFO` in `bin/codeteam-slot`), and cargo with one of `--version`, `-V` or `--help` (`CARGO_INFO` in
+`bin/codeteam-slot`) before any `--`, whatever the subcommand (`cargo clippy --version` runs ungated); flags after `--`
+belong to the built program, so `cargo run -- --version` still builds. While its job is queued it says once that the
 worktree is still being warmed when `hold` is `"warm"`. Any fault on the queue path, no runner, or a stale beat while the
 job is still queued runs the build at once and says so on stderr. It writes no slot lock files and reads neither `CODETEAM_COMPILE_SLOTS` nor `CODETEAM_SLOT_DIR`. The job's class (`slot_class`) is
 `CODETEAM_SLOT_CLASS` when that is set and not empty; else, with `CODETEAM_LANDING=1`, `full` when `CODETEAM_TEST_GROUP` is `validation` and `land` otherwise; else `dev`.
@@ -1587,12 +1590,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
-    `g4`: the commits it ran on (`zone`, and `partners` by zone), the zone's `origin` (the newest base commit in its
-    ancestry) and the `time`. A set ended or renamed during the run records nothing, and it prints `zit ZONE: set
-    NAME is gone; the pass is not recorded`.
+    `g4`: the commits it ran on (`zone`, and `partners` by zone), the partners' `trees` (tree ID by zone), the zone's
+    `origin` (the newest base commit in its ancestry) and the `time`. A set ended or renamed during the run records
+    nothing, and it prints `zit ZONE: set NAME is gone; the pass is not recorded`.
   - **`squash ZONE`** for a zone in a set (`bin/land_v55/cmd_squash.py`), a first squash or a rework, exits 3 with
-    nothing made unless the zone has a `g4` entry, each partner zone's newest commit is the one recorded there, and
-    the zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
+    nothing made unless the zone has a `g4` entry, each partner zone's newest commit holds the tree recorded there (a
+    new commit with the same tree counts as unmoved; an entry without `trees` is compared by commit ID), and the
+    zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
     for the partners or a missing entry, `squash ZONE: zone/ZONE moved onto a new origin since G4; run zit again (zit
     ZONE)` for the origin). A rework or relabel on the same origin needs no new pass. Once those checks pass, still
     under its own zone's ZIT lock, each partner zone folder (`zwt/<P>`) that a G4 run left on its merge with nothing
