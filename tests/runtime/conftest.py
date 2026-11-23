@@ -1,9 +1,11 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
-test's git team fixture, and the zone guard's generated-writes request folder."""
+test's git team fixture, the zone guard's generated-writes request folder, and the manifest-history checker run."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
+from contextlib import redirect_stdout
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -13,7 +15,7 @@ import sys
 import time
 import tomllib
 from types import SimpleNamespace
-from unittest.mock import Mock, sentinel
+from unittest.mock import Mock, patch, sentinel
 
 import pytest
 
@@ -222,3 +224,48 @@ def generated_write_folder(tmp_path):
     data = {"tree": str(request), "workspace": "rwt-request-one", "bookmark": "zone/zone", "base": base}
     record.write_text(json.dumps(data))
     return home, request, env, run_jj, record, data
+
+
+@pytest.fixture(scope="module")
+def manifest_history_check(request, tmp_path_factory):
+    """Write one manifest per row of the test module's MANIFEST_HISTORY_CASES ((name, history line, bad); a None
+    history line writes `land = "x"`), run bin/codeteam-check-manifests' main once over them with a scrubbed
+    environment, and return (exit code, printed lines)."""
+    tmp_path = tmp_path_factory.mktemp("manifest_history")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    manifests = tmp_path / "manifests"
+    manifests.mkdir()
+    for name, land, _ in request.module.MANIFEST_HISTORY_CASES:
+        (manifests / f"{name}.toml").write_text(
+            'product = "scratch"\n'
+            f'repo = {json.dumps(str(repo))}\n'
+            'base = "main"\n'
+            'integration = "integration"\n'
+            f'worktree_root = {json.dumps(str(tmp_path / "team"))}\n'
+            + ('land = "x"\n' if land is None else "")
+            + '[[lanes]]\nname = "A"\npath = "A"\n'
+            + ('' if land is None else '[land]\ncheck = ""\ngates = ""\nseed_index = false\nnotify = "true"\n' + land)
+        )
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    for name in ("CT_COMPACT_HOURS", "CT_EXIT_HOURS", "CT_SWAP_IDLE_MIN", "CT_API_RESUME_PER_RUN"):
+        env.pop(name, None)
+    if "herdr" in env.get("SSH_AUTH_SOCK", ""):
+        env.pop("SSH_AUTH_SOCK")
+    env["HOME"] = str(tmp_path)
+    loader = importlib.machinery.SourceFileLoader(
+        "check_manifests_history", str(ROOT / "bin" / "codeteam-check-manifests"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    checker = importlib.util.module_from_spec(spec)
+    output = io.StringIO()
+    dont_write_bytecode = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        with patch.dict(os.environ, env, clear=True), patch.dict(sys.modules, {loader.name: checker}):
+            with redirect_stdout(output):
+                loader.exec_module(checker)
+                code = checker.main([str(manifests)])
+    finally:
+        sys.dont_write_bytecode = dont_write_bytecode
+    return code, output.getvalue().splitlines()

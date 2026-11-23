@@ -125,3 +125,78 @@ def test_sudo_edit_writes(guard, command, refused):
     else:
         assert result is not None
         assert str(b / refused) in result
+
+
+@pytest.mark.parametrize("headers,command,refused", [
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 < {d}", "f", id="stdin-outside"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch < {d}", "f", id="stdin-no-strip"),
+    pytest.param("--- f\n+++ f\n", "patch -p0 < {d}", None, id="stdin-inside"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p0 < {d}", None, id="stdin-strip-zero"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p1 < {d}", "f", id="stdin-strip-one"),
+    pytest.param("--- f\n+++ f\n", "patch -d {b} -p0 < {d}", "f", id="stdin-dir-outside"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -d ../../AKit/app -p0 < {d}", None, id="stdin-dir-inside"),
+    pytest.param("--- Cargo.lock\n+++ Cargo.lock\n", "cd {b} && patch -p0 < {d}", "Cargo.lock.orig", id="stdin-lock-backup"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 -i {d}", "f", id="stdin-input-file"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 -i - < {d}", "f", id="stdin-input-dash"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 0< {d}", "f", id="stdin-fd-zero"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | patch -p0", "", id="stdin-pipe-outside"),
+    pytest.param("--- f\n+++ f\n", "cat {d} | patch -p0", None, id="stdin-pipe-inside"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 < {a}/missing.diff", "", id="stdin-missing"),
+    pytest.param("--- f\n+++ f\n", "patch -d $VAR {af}", "variable", id="stdin-var-file"),
+    pytest.param("--- f\n+++ f\n", "patch -d $VAR -p0 < {d}", "variable", id="stdin-var-diff"),
+    pytest.param("--- f\n+++ f\n", "patch <(cat {d}) {bf}", "process", id="stdin-process"),
+    pytest.param("  --- ../../BKit/app/f\n  +++ ../../BKit/app/f\n", "patch -p0 < {d}", "f", id="stdin-indented"),
+    pytest.param("--- Cargo.lock\n+++ Cargo.lock\n", "cd {b} && patch -z /../../../AKit/app/g -p0 < {d}", "Cargo.lock.rej", id="stdin-lock-reject"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 <<EOF\n--- f\n+++ f\nEOF", "", id="stdin-heredoc"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 < $VAR", "", id="stdin-var-input"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 < {d}", "f", id="stdin-strip-separated"),
+    pytest.param("--- {b}/new\n+++ {b}/new\n", "patch -p 0 < {d}", "new", id="stdin-absolute"),
+    pytest.param("--- ../../BKit/app/f$1\n+++ ../../BKit/app/f$1\n", "patch -p0 < {d}", "dollar-name", id="stdin-dollar-name"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "bash -c 'patch -p0' < {d}", "f", id="stdin-bash"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "eval 'patch -p0' < {d}", "f", id="stdin-eval"),
+    pytest.param("--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 {af} < {d}", "f", id="stdin-file-two-listings"),
+    pytest.param("--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 {af} {d}", "f", id="stdin-patchfile-two-listings"),
+    pytest.param("--- ../../BKit/app/f Y/../../../AKit/app/z\n+++ ../../BKit/app/f Y/../../../AKit/app/z\n", "patch -p0 < {d}", "f", id="stdin-name-space"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 2>&1 < {d}", "f", id="stdin-strip-stderr-first"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 < {d} 2>&1", "f", id="stdin-strip-stderr-last"),
+    pytest.param("--- {b}/new\n+++ {b}/new\n", "patch -p 0 < {d} 2>&1", "new", id="stdin-absolute-stderr"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 < {d} 2>/dev/null", "f", id="stdin-strip-stderr-file"),
+    pytest.param("--- f\x1c/../../../BKit/app/g\n+++ f\x1c/../../../BKit/app/g\n", "patch -p0 < {d}", "g", id="stdin-name-control"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | patch -p0 {af}", "", id="stdin-file-pipe"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 {af} <<EOF\n--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\nEOF", "", id="stdin-file-heredoc"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | {{ echo; patch -p0 {af}; }}", "", id="stdin-file-pipe-group"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | ( echo; patch -p0 {af} )", "", id="stdin-file-pipe-subshell"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ patch -p0; }} < {d}", "f", id="stdin-group-redirect"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "( patch -p0 ) < {d}", "f", id="stdin-subshell-redirect"),
+    pytest.param("--- f\n+++ f\n", "{{ patch -p0; }} < {d}", None, id="stdin-group-inside"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ echo; patch -p0 {af}; }} < {d}", "f", id="stdin-group-file"),
+    pytest.param("--- {af}\n+++ {af}\n", "cd {b} && ( patch -p0 )| cat < {d}", "", id="stdin-subshell-then-pipe"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "echo }} ; {{ patch -p0; }} < {d}", "f", id="stdin-group-stray-close-before"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ patch -p0; }} < {d} ; echo }}", "f", id="stdin-group-stray-close-after"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ echo }} ; patch -p0 ; }} < {d}", "f", id="stdin-group-brace-word"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ patch -p0; }} 2>&1 < {d}", "f", id="stdin-group-stderr"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "( patch -p0 ) 2>&1 < {d}", "f", id="stdin-subshell-stderr"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", '( patch -p0 ; echo ")" ) < {d}', "f", id="stdin-subshell-quoted-close"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "if true; then {{ patch -p0; }} < {d}; fi", "f", id="stdin-then-group"),
+])
+def test_patch_reads_diff(guard, headers, command, refused):
+    decide, a, b = guard
+    diff = Path(os.environ["HOME"]) / "input.diff"
+    paths = {"a": a, "b": b, "af": a / "f", "bf": b / "f", "d": diff}
+    hunk = "  @@ -1 +1 @@\n  -old\n  +new\n" if headers.startswith("  ") else "@@ -1 +1 @@\n-old\n+new\n"
+    diff.write_text(headers.format(**paths) + hunk)
+    result = decide("Bash", {"command": command.format(
+        **{key: shlex.quote(str(path)) for key, path in paths.items()}
+    )}, str(a))
+    if refused is None:
+        assert result is None
+    else:
+        assert result is not None
+        if refused == "variable":
+            assert "unknown folder" in result
+        elif refused == "process":
+            assert "process substitution" in result
+        elif refused == "dollar-name":
+            assert "f$1" in result
+        else:
+            assert str(b / refused) in result
