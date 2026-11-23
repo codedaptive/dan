@@ -709,7 +709,7 @@ In a checkout, every `zone-tool ledger` write (add, stage, close, first) adds mi
 `/.ledger-closed` lines to the shared `info/exclude` (`git rev-parse --git-path info/exclude`), which every
 worktree reads. It never rewrites other lines. An update failure warns but does not fail the ledger write. The
 entries keep untracked ledger files out of `git add -A`, so push-up does not refuse them. A file already tracked
-stays tracked. `zone-tool`'s test-record hash skips both files. It also skips `.test-record*` files: one HEAD holds keeps HEAD's content in the hashed tree and one HEAD does not hold is left out, so writing a record never changes the hash.
+stays tracked. `zone-tool`'s test-record hash skips both files while they are untracked; a tracked one's changes count. It also skips untracked `.test-record*` files, and for a `.test-record*` file HEAD holds it uses HEAD's content (one HEAD does not hold is left out), so writing a record never changes the hash.
 
 ## bin/zone-tool test: test records
 
@@ -719,7 +719,7 @@ These fields belong to the test record, not the queue job:
 | field | meaning |
 |---|---|
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (in a colocated jj workspace, jj's `@-`, the commit landing's Stage 2 reads); null when there is no HEAD |
-| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD, and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
+| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count, in plain git and jj alike), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `CODETEAM_TEST_GROUP`, stripped; unset or empty means `unit` |
 | `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` or Swift Testing's `Test run with N tests`, each with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without a fault phrase (`BROKEN` below); or a fresh exit-0 run, recorded with exit 1 and `zone-test: FAIL: <reason>` printed, of group `integration` or `validation` whose `--scope DIR`'s package has a `Package.swift` (the worktree's own `Package.swift` when DIR is at or under the root and no package lies between) declaring a `.testTarget` with `path:` under `Tests/Integration/` (`Tests/Validation/`) and whose whole log, colour codes stripped, shows no test ran by the rule of a line showing a test ran above), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, a fault phrase: out of space (`no space left on device`, `database or disk is full` or `out of space`), package resolution (`could not resolve package dependencies`) or build database in use (`two concurrent builds running in the same filesystem location`), unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose last lines and `failing_files` name no existing path under DIR, a later passing run of the failing tests (a filter, or a narrower DIR the failure named), a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
@@ -1006,7 +1006,10 @@ default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs p
 
 **`bin/codeteam-slot`.** A gated command writes a slot job, makes sure a runner runs, waits until the job is
 `running`, sets `CODETEAM_SLOT_HELD=1` and execs the tool. A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
-`CODETEAM_BUILDQ_TICKET` (inside a job), runs at once and writes nothing. While its job is queued it says once that the
+`CODETEAM_BUILDQ_TICKET` (inside a job), runs at once and writes nothing. A call that only asks for information runs at once, ungated: xcodebuild with one of its info flags
+(`XCODEBUILD_INFO` in `bin/codeteam-slot`), and cargo with one of `--version`, `-V` or `--help` (`CARGO_INFO` in
+`bin/codeteam-slot`) before any `--`, whatever the subcommand (`cargo clippy --version` runs ungated); flags after `--`
+belong to the built program, so `cargo run -- --version` still builds. While its job is queued it says once that the
 worktree is still being warmed when `hold` is `"warm"`. Any fault on the queue path, no runner, or a stale beat while the
 job is still queued runs the build at once and says so on stderr. It writes no slot lock files and reads neither `CODETEAM_COMPILE_SLOTS` nor `CODETEAM_SLOT_DIR`. The job's class (`slot_class`) is
 `CODETEAM_SLOT_CLASS` when that is set and not empty; else, with `CODETEAM_LANDING=1`, `full` when `CODETEAM_TEST_GROUP` is `validation` and `land` otherwise; else `dev`.
@@ -1577,12 +1580,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
-    `g4`: the commits it ran on (`zone`, and `partners` by zone), the zone's `origin` (the newest base commit in its
-    ancestry) and the `time`. A set ended or renamed during the run records nothing, and it prints `zit ZONE: set
-    NAME is gone; the pass is not recorded`.
+    `g4`: the commits it ran on (`zone`, and `partners` by zone), the partners' `trees` (tree ID by zone), the zone's
+    `origin` (the newest base commit in its ancestry) and the `time`. A set ended or renamed during the run records
+    nothing, and it prints `zit ZONE: set NAME is gone; the pass is not recorded`.
   - **`squash ZONE`** for a zone in a set (`bin/land_v55/cmd_squash.py`), a first squash or a rework, exits 3 with
-    nothing made unless the zone has a `g4` entry, each partner zone's newest commit is the one recorded there, and
-    the zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
+    nothing made unless the zone has a `g4` entry, each partner zone's newest commit holds the tree recorded there (a
+    new commit with the same tree counts as unmoved; an entry without `trees` is compared by commit ID), and the
+    zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
     for the partners or a missing entry, `squash ZONE: zone/ZONE moved onto a new origin since G4; run zit again (zit
     ZONE)` for the origin). A rework or relabel on the same origin needs no new pass. Once those checks pass, still
     under its own zone's ZIT lock, each partner zone folder (`zwt/<P>`) that a G4 run left on its merge with nothing

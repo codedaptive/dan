@@ -10,12 +10,13 @@ def run_test(tool, key="k", result=0, cached=False, group=None):
     return tool("test", *(["--cached"] if cached else []), "--key", key, "--", "sh", "-c", f"exit {result}", group=group)
 
 
-@pytest.mark.parametrize("skipped,test_group", [
-    pytest.param(False, None, id="clean"),
-    pytest.param(True, None, id="untracked-evidence-files-and-codegraph"),
-    pytest.param(False, "  ", id="blank-group-is-unit"),
+@pytest.mark.parametrize("skipped,test_group,record_path", [
+    pytest.param(False, None, None, id="clean"),
+    pytest.param(True, None, None, id="untracked-evidence-files-and-codegraph"),
+    pytest.param(False, "  ", None, id="blank-group-is-unit"),
+    pytest.param(False, None, "pk/A/.test-record.json", id="tracked-nested-record-edited"),
 ])
-def test_clean_pass_commit_record(cli_repo, skipped, test_group):
+def test_clean_pass_commit_record(cli_repo, skipped, test_group, record_path):
     repo, env, tool, git = cli_repo
     if test_group is not None:
         env["CODETEAM_TEST_GROUP"] = test_group
@@ -25,6 +26,11 @@ def test_clean_pass_commit_record(cli_repo, skipped, test_group):
         # D515: the CodeGraph server writes .codegraph/.gitignore, which git lists as untracked.
         (repo / ".codegraph").mkdir()
         (repo / ".codegraph" / ".gitignore").write_text("*\n!.gitignore\n")
+    if record_path:
+        (repo / record_path).write_text("original\n")
+        git("add", "-f", record_path)
+        git("commit", "-qm", "track record")
+        (repo / record_path).write_text("edited\n")
     assert run_test(tool).returncode == 0
     record_file = next(repo.glob(".test-record-*.json"))
     record = json.loads(record_file.read_text())
@@ -53,9 +59,15 @@ def test_no_head_records_no_commit_and_not_clean(cli_repo):
     pytest.param("docs/b.txt", True, "delete", id="tracked-deletion-with-untracked-cargo"),
     pytest.param("Package.resolved", True, "write", id="tracked-hash-ignore-change"),
     pytest.param("Package.resolved", True, "stage", id="staged-hash-ignore-change"),
+    pytest.param("pk/A/test_a.py", True, "record-and-source", id="tracked-nested-record-and-source-edited"),
 ])
 def test_change_is_not_clean(cli_repo, path, tracked, change):
     repo, _, tool, git = cli_repo
+    if change == "record-and-source":
+        (repo / "pk/A/.test-record.json").write_text("original\n")
+        git("add", "-f", "pk/A/.test-record.json")
+        git("commit", "-qm", "track record")
+        (repo / "pk/A/.test-record.json").write_text("edited\n")
     if tracked:
         (repo / path).parent.mkdir(exist_ok=True)
         (repo / path).write_text("tracked\n")
@@ -146,30 +158,41 @@ def test_clean_hung_commit_record_is_failure(cli_repo):
     assert len(answer.stdout.splitlines()) == 1
 
 
-@pytest.mark.parametrize("case,clean", [
-    pytest.param("sparse-src", True, id="sparse-untouched-with-cargo-output"),
-    pytest.param("tracked-src", False, id="tracked-src"),
-    pytest.param("untracked-src", False, id="untracked-src"),
-    pytest.param("full-sparse", True, id="full-sparse-cargo-output"),
-    pytest.param("full-sparse-tracked-cargo", False, id="full-sparse-tracked-cargo"),
-    pytest.param("no-jj-config", False, id="missing-jj-config-falls-back-to-git"),
-])
+@pytest.mark.parametrize("case,clean,jj_workspace", [
+    pytest.param("sparse-src", True, (), id="sparse-untouched-with-cargo-output"),
+    pytest.param("tracked-src", False, (), id="tracked-src"),
+    pytest.param("untracked-src", False, (), id="untracked-src"),
+    pytest.param("full-sparse", True, (), id="full-sparse-cargo-output"),
+    pytest.param("full-sparse-tracked-cargo", False, (), id="full-sparse-tracked-cargo"),
+    pytest.param("no-jj-config", False, (), id="missing-jj-config-falls-back-to-git"),
+    pytest.param("full-sparse-record", True, (".test-record-8254c329a928.json",), id="tracked-root-record"),
+    pytest.param("nested-record", True, ("src/sub/.test-record.json",), id="tracked-nested-record"),
+    pytest.param("record-and-source", False, ("src/sub/.test-record.json",), id="tracked-record-and-source"),
+], indirect=["jj_workspace"])
 def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
     ws, git, jj, tool = jj_workspace
     before = git(ws, "rev-parse", "HEAD")
     if case.startswith("full-sparse"):
         jj(ws, "sparse", "set", "--add", ".")
-    edits = {"tracked-src": "src/a.txt", "untracked-src": "src/new.txt", "full-sparse-tracked-cargo": "cargo-target/x"}
+    edits = {"tracked-src": "src/a.txt", "untracked-src": "src/new.txt", "full-sparse-tracked-cargo": "cargo-target/x",
+             "record-and-source": "src/a.txt"}
     if case in edits:
         (ws / edits[case]).write_text("edited\n")
+    if case == "full-sparse-record":
+        (ws / ".test-record-8254c329a928.json").write_text('{"old": true}\n')
+    if case in ("nested-record", "record-and-source"):
+        (ws / "src/sub/.test-record.json").write_text('{"old": true}\n')
     no_config = case == "no-jj-config"
     args = ("test", "--cached", "--key", "k", "--", "sh", "-c", "exit 0")
     assert tool(*args, no_config=no_config).returncode == 0
+    if case in ("full-sparse-record", "nested-record", "record-and-source"):
+        assert json.loads((ws / ".test-record-8254c329a928.json").read_text())["clean"] == clean
     answer = tool(*args, no_config=no_config)
     assert answer.returncode == 0, answer.stderr
     assert ("not logged as unit evidence" in answer.stdout) != clean
     record = tool("commit-record", "HEAD", no_config=no_config)
     assert record.returncode == (0 if clean else 2), record.stdout + record.stderr
+    assert not clean or record.stdout.startswith("PASS ")
     head = git(ws, "rev-parse", "HEAD")
     assert head == before == jj(ws, "--ignore-working-copy", "log", "-r", "@-", "--no-graph", "-T", "commit_id")
     assert not clean or head in record.stdout

@@ -2,52 +2,62 @@
 
 A request that changes a generated file's input regenerates that file in the same request, wherever it lies, so the
 guard lets the write through. Which files cross is codeteam_generated_crossing's answer, which land's G1 is to give too;
-this module only gathers its inputs: the request's changed paths (jj diff against the zone bookmark, which snapshots
-the working copy first, so an input edited and not yet committed counts) plus the path being written.
+this module only gathers its inputs: the paths the request changed itself plus the path being written.
+The team's manifest picks how the request folder is recognised and how its changes are read (history_mr):
+- jj, the default: a folder with a .jj folder, read by own_changes, which leaves out what a merge with a partner
+  brought in.
+- mr (`[land] history = "mr"`): a Mortar request folder of this lane (mortar_request), read with git by git_changes:
+  the request's changes since its merge-base with the zone branch. Mortar's join rebases the request onto the zone, so
+  the zone's commits normally stay below the base; landing sets, and so partners, are unused by mr teams until G6/G7;
+  a merge commit between the base and HEAD refuses, but a partner's commits copied in by rebase or cherry-pick are
+  non-merge commits in base..HEAD and count as the request's own, as under the jj read.
+  Named limits of the mr read, beside jj's: the base is the live ref refs/heads/zone/<lane>, so (c) a zone rewritten
+  onto a new origin under an open folder leaves old same-zone commits under the merge-base and they count, as in (b)
+  below; (d) a zone branch moved back (git update-ref, or branch -f while no worktree holds it; the guard refuses
+  neither) moves the base back, and the zone's later changes count as own.
+Named limit of the jj read (Orc #10156, Orc #10531), the record keeps no zone commit from the moment of a rebase
+(`base` is the cut-time one), so after its join a request counts as its own:
+(a) same-zone sibling commits that a rebase slid under it, a landing-set member's included: bin/land_v55/set_join.py:32
+    rebases it, and set_join.py:49 replaces merge_parents[0] with its own last commit on the join;
+(b) what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a joined folder that is still open,
+    because `base` is then stale.
 """
-import subprocess
+import tomllib
 from pathlib import Path
 
 import zone_guard.config  # noqa: F401  (before codeteam_generated_crossing: it puts share/ on sys.path)
 from codeteam_generated_crossing import generated_crossing
 from codeteam_generated_key import generated_key
-from read_request_record import read_request_record
 from request_root import request_root
 from zone_guard.config import LANE, TEAM_ROOT
+from zone_guard.git_changes import git_changes
+from zone_guard.history_mr import history_mr
 from zone_guard.lane_rule import lane_rule
 from zone_guard.manifest import manifest
+from zone_guard.mortar_request import mortar_request
+from zone_guard.own_changes import own_changes
 from zone_guard.repo_rel import repo_rel
-
-_JJ_SECONDS = 10   # a pretool hook holds the agent's tool call while jj runs, so jj gets a bound
-
-
-def _changed(root: Path) -> list[str] | None:
-    """The repo-relative paths request folder root changed since its zone bookmark, or None when its record is bad
-    or jj diff exits non-zero. A jj that cannot start or runs past the timeout raises, and generated_write refuses."""
-    bookmark, problem = read_request_record(TEAM_ROOT / "land" / "wo" / f"{root.name}.json", root)
-    if problem:
-        return None
-    # jj prints names relative to its cwd, not to -R, so it runs in the folder to print repo-relative names.
-    # The timeout bounds a jj held on its lock; TimeoutExpired is an exception, so generated_write refuses.
-    diff = subprocess.run(["jj", "diff", "-R", str(root), "-r", f"{bookmark}..@", "--name-only"],
-                          capture_output=True, text=True, cwd=root, stdin=subprocess.DEVNULL, timeout=_JJ_SECONDS)
-    if diff.returncode != 0:
-        return None
-    return [line for line in diff.stdout.splitlines() if line]
 
 
 def _crosses(p: str) -> bool:
     if not (TEAM_ROOT and LANE):
         return False
     root = request_root(p, str(TEAM_ROOT), LANE)
-    if root is None or not (root / ".jj").is_dir():
+    if root is None:
         return False
-    key = generated_key(manifest())
-    if not key:   # nothing in this team crosses: no need to run jj
+    # Parsed once for both readers; a manifest that cannot be read raises, and generated_write refuses.
+    with open(manifest(), "rb") as f:
+        team = tomllib.load(f)
+    key = generated_key(team)
+    if not key:   # nothing in this team crosses: no need to run jj or git
+        return False
+    mr = history_mr(team)
+    if not (mortar_request(root) if mr else (root / ".jj").is_dir()):
         return False
     rel = repo_rel(p)
-    # jj's names are relative to the request root; a nested .git below it would make repo_rel answer for another root.
-    changed = _changed(root) if rel and Path(p) == root / rel else None
+    # Both reads name paths relative to the request root; a nested .git below it would make repo_rel answer for
+    # another root.
+    changed = (git_changes if mr else own_changes)(root) if rel and Path(p) == root / rel else None
     if changed is None:
         return False
     walls = lane_rule()
@@ -57,8 +67,9 @@ def _crosses(p: str) -> bool:
 
 
 def generated_write(p: str) -> bool:
-    """True when p (resolved, and outside this lane's walls by classify) is in one of this lane's v5.5 request
-    folders whose record is good, and the request's changed paths, with p, make p a generated file that crosses."""
+    """True when p (resolved, and outside this lane's walls by classify) is in one of this lane's request folders (a
+    v5.5 folder with .jj; for an mr team, a Mortar request folder) whose record is good, and
+    the paths the request changed itself, with p, make p a generated file that crosses."""
     try:
         return _crosses(p)
     except Exception:   # the guard lets a command through on its own exceptions; here one must refuse
