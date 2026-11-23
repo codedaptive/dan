@@ -24,18 +24,18 @@ FILES = (
     "wo_cut_folder", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
     "retired_folder_record", "remove_kept_tree",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "cmd_zit", "zit_passes", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined",
     # landing sets (§17)
     "zone_set", "cmd_set", "set_join",
-    "cmd_squash", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
+    "cmd_squash", "partner_folders_home", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
-    "check_slot_steps", "g7_commands", "g7_slow_tests",
+    "check_slot_steps", "g7_commands", "g7_owner_zones", "g7_slow_tests",
     "landing_members", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict",
     "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
@@ -70,7 +70,7 @@ FILES = (
     # the approval and its recorded fix (S-3, S-64)
     "approval_record", "kept_approval", "save_kept_approval",
     # request folder widened on use
-    "widen_request_folder", "cmd_folder_widen",
+    "widen_request_folder", "generated_targets", "cmd_folder_widen",
     # the docs stamp's name (v5.4 and v5.5)
     "stamp_name",
     # migrate's reland work order name

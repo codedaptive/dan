@@ -8,8 +8,9 @@ from lane_vitest_summary import lane_vitest_summary
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 # The log lines that say what ran and how it ended: cargo's "Running <binary>" and "test result:", XCTest's
-# "Executed N tests", pytest's "N passed" and "N failed"; vitest's summaries are lane_vitest_summary's.
-_SUMMARY = r"^\s*Running |test result:|Executed \d+ tests?|\b\d+ (passed|failed)\b"
+# "Executed N tests", Swift Testing's "Test run with N tests", pytest's "N passed" and "N failed"; vitest's
+# summaries are lane_vitest_summary's.
+_SUMMARY = r"^\s*Running |test result:|Executed \d+ tests?|Test run with \d+ tests?\b|\b\d+ (passed|failed)\b"
 
 
 def zit_log_lines(text: str, failed: bool) -> list[str]:
