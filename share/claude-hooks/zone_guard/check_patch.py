@@ -49,9 +49,9 @@ def _backups(backed, vals):
     both bare and with ".orig". -B v makes v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither,
     p + the suffix; both -B and -Y given, both names are judged. patch backs up on -b and, by default, when a hunk
     fails or needs fuzz (patch.1, --backup-if-mismatch), which the guard cannot know, so a backup is judged on
-    every run. With no -r in `vals`, patch
-    writes rejects to p + ".rej" (patch.1), judged after the backups. With no file named, patch takes names from
-    the diff's headers, so the -B or -Y value alone is judged, the best the guard can see."""
+    every run. With no -r in `vals`, patch writes rejects to p + ".rej" (patch.1), judged after the backups. With
+    no file named, patch takes names from the diff's headers, so the -B or -Y value alone is judged, the best the
+    guard can see."""
     b, y, z = (vals.get(c, [None])[-1] for c in "BYz")
     if not backed:
         return [as_file(v) for v in (b, y) if v is not None]
@@ -73,8 +73,8 @@ def check_patch(args, cwd):
     as_file (getopt takes the next word as a value even when it starts with "-"), and the backup and reject files
     of the FILE operands and -o values (_backups). patch changes into each -d/--directory DIR in turn before anything
     else, so each DIR is taken from the folder the one before set and a relative path is judged inside the final
-    folder.
-    That folder is judged too: with no FILE operand, patch takes the files it writes there from the diff's headers."""
+    folder. That folder is judged too: with no FILE operand, patch takes the files it writes there from the
+    diff's headers."""
     files, vals, folder, i = [], {}, "", 0
     while i < len(args):
         w = args[i]
