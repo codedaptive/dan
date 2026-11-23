@@ -8,8 +8,10 @@ PASSED, FAILED = 0, 3
 
 def cmd_g7_run(team: Team, a: object) -> None:
     """Run the waiting landing's G7 steps (its record's "g7" list of {"step", "command"}) concurrently through
-    step_results in team.root / INTEGRATION_FOLDER, with the integration group's team_env, and print each step's
-    step_lines as it ends. Each command is run as stored: it already exports GROUP=integration in its own subshell,
+    step_results in team.root / INTEGRATION_FOLDER, with the integration group's team_env, and print each step as it
+    ends: a "PASS" step's step_lines; any other step's outcome line, then every line of its output prefixed "  | ",
+    since a check step's <path>:<line> findings, all of which land-verdict fail --failure needs, can sit before the
+    last 30 lines step_lines prints. Each command is run as stored: it already exports GROUP=integration in its own subshell,
     and its make zone-test-one submits to the build queue.
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
@@ -25,13 +27,17 @@ def cmd_g7_run(team: Team, a: object) -> None:
         print("g7-run: no G7 steps wait")
         host.sys.exit(PASSED)
     results = host.step_results(team.root / host.INTEGRATION_FOLDER, steps, host.team_env(team, "integration"),
-                                concurrent=True, on_result=_print_result)
+                                concurrent=True, on_result=_print_result, keep_text=True)
     passed = sum(r["outcome"] == "PASS" for r in results)
     print(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
     host.sys.exit(PASSED if passed == len(results) else FAILED)
 
 
 def _print_result(result: dict) -> None:
-    """Print one finished step's lines at once, so a run of hours shows each step as it ends."""
-    for line in host.step_lines(result):
+    """Print one finished step's lines at once, so a run of hours shows each step as it ends: a step that did not
+    pass with its whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
+    lines = host.step_lines(result)
+    if result["outcome"] != "PASS":
+        lines = lines[:1] + [f"  | {line}" for line in result["text"].splitlines()]
+    for line in lines:
         print(line, flush=True)
