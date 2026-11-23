@@ -87,6 +87,14 @@ def test_join_judges_each_partner_delta(sandbox):
     assert first.stdout.startswith("moved wa:")
     assert box.commit_id("zone/app") == app
 
+    (tree / "app/a.txt").write_text("later staged change\n")
+    box.git("add", "app/a.txt", cwd=tree)
+    refused = box.land("join", "wa", expected=5)
+    assert "uncommitted changes" in refused.stderr
+    assert box.commit_id("zone/app") == app
+    (tree / "app/a.txt").write_text("application change\n")
+    box.git("add", "app/a.txt", cwd=tree)
+
     joined = box.land("join", "wa")
     assert joined.returncode == 0
     assert joined.stdout == "joined wa: zone/app\n"

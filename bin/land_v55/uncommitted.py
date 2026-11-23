@@ -42,7 +42,7 @@ def _partner_delta(tree, parents: list[str]) -> set[str]:
 
 def _names(tree, *revs: str) -> set[str]:
     """The paths `git diff` lists for revs, renames as a delete and an add."""
-    return set(host.git(tree, "diff", "--name-only", "-z", "--no-renames", *revs).stdout.split("\0"))
+    return set(host.git(tree, "diff", "--name-only", "-z", "--no-renames", *revs).stdout.split("\0")) - {""}
 
 
 def _status(tree) -> list[tuple[str, list[str]]]:
