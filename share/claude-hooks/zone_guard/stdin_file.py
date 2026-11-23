@@ -2,15 +2,20 @@ import os
 
 from zone_guard.resolve import resolve
 
+# What a segment has on stdin when it is a source the guard cannot read: a here-doc, a here-string, `<&`, `<>`, a
+# process substitution, a target it cannot know (stdin_file), or a pipe (check_command, piped_segments). It differs
+# from None, which says nothing is known about stdin, and is falsy like it, so neither is read as a file.
+UNREAD = ""
+
 
 def stdin_file(seg, cwd, inherited=None):
-    """The absolute path of the file the segment `seg` (its tokens, redirects included) opens on stdin with its last
-    `<` or `0<` redirect, read against `cwd`; `inherited` (the stdin of the shell running it, None when unknown) when
-    it has none. None when its last stdin redirect is not a plain `<` (a here-doc `<<`, here-string `<<<`, `<&`, `<>`
-    or a process substitution `<(`), or when the target is not a plain word (`$`, a backtick, or a leading
-    `;&|<>()`), or is relative with cwd None. The tokens do not tell `-p 1 < f` from `-p 1< f`, so a digit word
-    other than 0 before the `<` is read here as the descriptor it redirects, not stdin; other_readings gives
-    check_command the reading where it is an argument."""
+    """What the segment `seg` (its tokens, redirects included), run from `cwd`, has on stdin, from its last stdin
+    redirect, the last `<` or `0<`: the absolute path of the file a plain `<` opens when its target is a plain word
+    (no `$` or backtick, no leading `;&|<>()`) that is absolute or read against a known `cwd`; else UNREAD (a here-doc
+    `<<`, a here-string `<<<`, `<&`, `<>`, a process substitution `<(`, or a target it cannot know). With no stdin
+    redirect, `inherited`: the stdin of the shell running it, a path, UNREAD, or None when nothing is known. A digit
+    word other than 0 right before a `<` is read as the descriptor that `<` redirects, so it is not stdin;
+    other_readings gives check_command the reading where the digit is an argument and that `<` is stdin."""
     path = inherited
     for i, t in enumerate(seg):
         if not t.startswith("<") or (i and seg[i - 1].isdigit() and seg[i - 1] != "0"):
@@ -18,5 +23,5 @@ def stdin_file(seg, cwd, inherited=None):
         target = seg[i + 1] if t == "<" and i + 1 < len(seg) else ""
         plain = target and "$" not in target and "`" not in target and target[0] not in ";&|<>()"
         known = plain and (cwd is not None or os.path.isabs(os.path.expanduser(target)))
-        path = resolve(target, cwd) if known else None
+        path = resolve(target, cwd) if known else UNREAD
     return path

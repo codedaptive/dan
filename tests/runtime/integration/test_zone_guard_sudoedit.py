@@ -157,6 +157,13 @@ def test_sudo_edit_writes(guard, command, refused):
     pytest.param("--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 {af} < {d}", "f", id="stdin-file-two-listings"),
     pytest.param("--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 {af} {d}", "f", id="stdin-patchfile-two-listings"),
     pytest.param("--- ../../BKit/app/f Y/../../../AKit/app/z\n+++ ../../BKit/app/f Y/../../../AKit/app/z\n", "patch -p0 < {d}", "f", id="stdin-name-space"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 2>&1 < {d}", "f", id="stdin-strip-stderr-first"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 < {d} 2>&1", "f", id="stdin-strip-stderr-last"),
+    pytest.param("--- {b}/new\n+++ {b}/new\n", "patch -p 0 < {d} 2>&1", "new", id="stdin-absolute-stderr"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 < {d} 2>/dev/null", "f", id="stdin-strip-stderr-file"),
+    pytest.param("--- f\x1c/../../../BKit/app/g\n+++ f\x1c/../../../BKit/app/g\n", "patch -p0 < {d}", "g", id="stdin-name-control"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | patch -p0 {af}", "", id="stdin-file-pipe"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 {af} <<EOF\n--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\nEOF", "", id="stdin-file-heredoc"),
 ])
 def test_patch_reads_diff(guard, headers, command, refused):
     decide, a, b = guard

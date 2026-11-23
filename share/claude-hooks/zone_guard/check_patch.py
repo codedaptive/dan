@@ -98,33 +98,35 @@ def _parse(args):
 
 
 def _diff_names(files, vals, folder, cwd, stdin):
-    """The names patch takes from its diffs' headers (patch_diff_names, under the last -p), and whether a diff that
-    counts could not be read. The diffs are each -i value but "-", read in `folder`; with no -i, the second FILE
-    operand (the patchfile); and stdin (the file `stdin` names, None when the guard cannot read it: a pipe, a
-    here-doc) when there is neither or one is "-". An unread stdin does not count beside a FILE operand: patch
-    then patches that file, and a bare `patch FILE` would otherwise judge the folder it runs in."""
+    """Every name patch_diff_names reads (under the last -p) from the diffs patch reads, for the guard to judge
+    whichever listing it comes from, and whether a source that counts could not be read. The sources are each -i
+    value but "-", read in `folder`; with no -i, the second FILE operand (the patchfile); and `stdin` (stdin_file's
+    answer) when there is neither or one is "-". An unread source counts when it is stdin_file's UNREAD or a path
+    that cannot be read, or with no FILE operand, whatever it is; stdin None (nothing known about it) beside a FILE
+    operand does not, so a bare `patch FILE` does not judge the folder it runs in."""
     given = vals.get("i", []) or files[1:2]
     sources = [resolve(os.path.join(folder, v), cwd) for v in given if v != "-"]
     if not given or "-" in given:
         sources.append(stdin)
     p = vals.get("p", [None])[-1]
     strip = int(p) if p is not None and p.isdigit() else None
-    found = [None if s is None else patch_diff_names(s, strip) for s in sources]
-    unread = [s for s, names in zip(sources, found) if names is None]
-    return [n for names in found if names for n in names], any(s is not None or not files for s in unread)
+    found = [patch_diff_names(s, strip) if s else None for s in sources]      # s: a path, UNREAD or None
+    unread = any(names is None and (s is not None or not files) for s, names in zip(sources, found))
+    return [n for names in found if names for n in names], unread
 
 
 def check_patch(args, cwd, stdin=None, process=False):
-    """Judges, with check_write, each file the patch command line `args` (run from `cwd`, its stdin the file `stdin`,
-    None when the guard cannot read it) writes or reads. A process substitution in its segment (`process`) hides
-    its operands and is refused; so is a -d folder the guard cannot know, which hides where it writes, unless patch
-    only prints its help or version. patch writes each FILE operand and, a FILE operand or not, each file its diffs'
-    headers name, so both are judged alike: with the values of -o/--output and -r/--reject-file, each through
-    as_file (getopt takes the next word as a value even when it starts with "-"), and the backup and reject files
-    of the files patched and the -o values (_backups), in the final -d folder, and then each -i/--input value. A
-    name patch would write that holds `$` or a backtick is refused, since patch never expands a header name and
-    check_write skips a path holding `$`. The final -d folder is judged after them, and so is the folder patch runs in
-    when a diff it reads cannot be read (_diff_names)."""
+    """Judges, with check_write, each file the patch command line `args` (run from `cwd`, `stdin` its stdin as
+    stdin_file gives it) writes or reads. A process substitution in its segment (`process`) hides its operands and
+    is refused; so is a -d folder the guard cannot know, which hides where it writes, unless patch only prints its
+    help or version. patch writes each FILE operand; the guard also judges each name its diffs' headers give, a FILE
+    operand or not (with a FILE the first listing goes to the FILE, later listings to their own names). Both are
+    judged alike: with the values of -o/--output and -r/--reject-file, each through as_file (getopt takes the next
+    word as a value even when it starts with "-"), and the backup and reject files of those names and the -o values
+    (_backups), in the final -d folder, and then each -i/--input value. A name patch would write that holds `$` or a
+    backtick is refused, since patch never expands a header name and check_write skips a path holding `$`. The final
+    -d folder is judged after them, and so is the folder patch runs in when a source that counts cannot be read
+    (_diff_names)."""
     if process:
         deny("patch with a process substitution: the guard cannot see what it reads or writes")
     if args and all(w == "-v" or long_option(w, _LONG_ALL) in ("--help", "--version") for w in args):

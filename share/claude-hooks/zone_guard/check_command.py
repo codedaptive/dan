@@ -20,10 +20,11 @@ from zone_guard.log import log
 from zone_guard.orc_only import orc_only
 from zone_guard.other_readings import other_readings
 from zone_guard.path_args import path_args
+from zone_guard.piped_segments import piped_segments
 from zone_guard.resolve import resolve
 from zone_guard.segments import segments
 from zone_guard.split_redirects import split_redirects
-from zone_guard.stdin_file import stdin_file
+from zone_guard.stdin_file import UNREAD, stdin_file
 from zone_guard.strip_prefix import strip_prefix
 from zone_guard.tokens import tokens
 from zone_guard.walls import walls
@@ -134,15 +135,15 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper
     prefix. envs is the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
     under each segment's own prefix (which wins); the other checks see a segment's own prefix alone. stdin and
-    process are what patch reads from the segment that runs `cmd` (_check_segment); each segment is also judged under
-    its other_readings."""
+    process are what patch reads from the segment that runs `cmd` (_check_segment), stdin UNREAD for a segment a pipe
+    feeds (piped_segments); each segment is also judged under its other_readings."""
     try:
         toks = tokens(cmd)
     except ValueError:
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
-    segs = segments(toks)
-    for seg in segs:
-        for other, sin in other_readings(seg, stdin, len(segs) > 1):
+    for seg, piped in zip(segments(toks), piped_segments(toks)):
+        sin = UNREAD if piped else stdin
+        for other in other_readings(seg):
             _check_segment(other, cwd, packages_only, envs or {}, sin, process)
-        cwd = _check_segment(seg, cwd, packages_only, envs or {}, stdin, process)
+        cwd = _check_segment(seg, cwd, packages_only, envs or {}, sin, process)
