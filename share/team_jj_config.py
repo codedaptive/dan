@@ -3,7 +3,6 @@
 from collections.abc import Mapping
 import os
 from pathlib import Path
-import tomllib
 
 import codeteam_jj
 
@@ -22,10 +21,7 @@ def team_jj_config(environ: Mapping[str, str]) -> Path:
     if "CODETEAM_MANIFEST" not in environ:
         raise codeteam_jj.JjError("neither JJ_CONFIG nor CODETEAM_MANIFEST is set, so no team jj config was found")
     manifest = Path(environ["CODETEAM_MANIFEST"]).resolve()
-    try:
-        m = tomllib.loads(manifest.read_text())
-    except (OSError, tomllib.TOMLDecodeError) as error:
-        raise codeteam_jj.JjError(f"cannot read the manifest CODETEAM_MANIFEST={manifest}: {error}") from error
+    m = codeteam_jj.codeteam_jj_manifest(manifest)
     # The team folder as bin/codeteam-land's Team.root computes it; its land/ folder holds the jj config.
     root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{manifest.stem}")).resolve()
     config = root / "land" / "jj-config.toml"

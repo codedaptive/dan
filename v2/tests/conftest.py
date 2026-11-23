@@ -218,7 +218,7 @@ class FakeTeam:
     def _read_state(self):
         return self.state
 
-    def save_state(self, st):
+    def save_state(self, st, base=None):
         self.state = st
 
     def state_lock(self):

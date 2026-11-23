@@ -1,11 +1,13 @@
 #!/opt/homebrew/bin/python3 -u
-"""wo-hold marks an open work order as held on purpose, with its ruling, and lifts the mark (moot #3921, 2026-11-12:
-v2-SubstrateTypes, kept on its branch by R-340 item 2, was reported as stalled every patrol round)."""
+"""wo-hold marks an open work order as held on purpose, with its ruling, and lifts the mark and a land-hold on its
+queue entry (moot #3921, 2026-11-12: v2-SubstrateTypes, kept on its branch by R-340 item 2,
+was reported as stalled every patrol round)."""
 import contextlib
 import importlib
 import io
 import json
 import tempfile
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,7 +19,9 @@ cl = setup.load_entry("cl_hold")
 class FakeTeam:
     def __init__(self, d):
         self.dir = Path(d)
+        self.repo = Path(d)
         (self.dir / "wo").mkdir()
+        (self.dir / "queue").mkdir()
 
     wo_file = cl.Team.wo_file
     wo = cl.Team.wo
@@ -78,8 +82,41 @@ def test_release_of_an_unheld_work_order_is_refused():
             raise AssertionError("released a work order that was not held")
 
 
+class QueueHoldTests(unittest.TestCase):
+    def test_held_queue_actions(self):
+        for action in ("release", "next"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as d:
+                team = FakeTeam(d)
+                team.save_wo({"wo": "w", "zone": "Z", "tree": "/x", "base": "b"})
+                entry = team.dir / "queue" / "2026-w.json"
+                queued = {"wos": ["w"], "queued": "2026", "tips": [["w", "0123456789abcdef0123456789abcdef01234567"]]}
+                entry.write_text(json.dumps(queued))
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    cl.cmd_land_hold(team, args("w"))
+                    assert json.loads(entry.read_text())["hold"] is True
+                    exit_code = None
+                    try:
+                        if action == "release":
+                            cl.cmd_wo_hold(team, args("w", release=True))
+                        else:
+                            cl.cmd_land_next(team, args("w"))
+                    except SystemExit as e:
+                        exit_code = e.code
+                if action == "release":
+                    assert exit_code is None, f"release exited {exit_code}: {stderr.getvalue()}"
+                    assert json.loads(entry.read_text()) == queued
+                else:
+                    assert exit_code not in (None, 0), f"next succeeded: {stdout.getvalue()}"
+                    assert "is held" in stderr.getvalue()
+                    assert entry.exists()
+                    assert list((team.dir / "queue").iterdir()) == [entry]
+                    assert json.loads(entry.read_text())["hold"] is True
+
+
 if __name__ == "__main__":
-    test_hold_list_release()
-    test_hold_needs_a_reason()
-    test_release_of_an_unheld_work_order_is_refused()
-    print("all passed")
+    suite = unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_hold_list_release, test_hold_needs_a_reason, test_release_of_an_unheld_work_order_is_refused))
+    suite.addTest(QueueHoldTests("test_held_queue_actions"))
+    if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+        raise SystemExit(1)
