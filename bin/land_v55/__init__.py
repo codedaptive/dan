@@ -63,6 +63,8 @@ FILES = (
     "path_owner", "specific_owner", "fix_forward_owner", "mapped_test_owner", "is_module_name",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
+    # the [land.contracts] consumers a set of paths reaches (spec v5 §4)
+    "contract_consumers",
     # folder index seed (S-59)
     "seed_folder",
     # findings store

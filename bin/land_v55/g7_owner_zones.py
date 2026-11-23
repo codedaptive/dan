@@ -7,9 +7,9 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
     """The zones G7 tests for paths by the team's test owner map (S-85), or None, and the caller keeps path reach.
 
     The zones are the sorted owners of the tests `codegraph affected` names for the paths that are not documents
-    (docs_only_suffixes) and of the changed test files among paths (is_test_file with test_globs), joined with the
-    team's consumers of each [land.contracts] pattern a path matches, exactly or by fnmatch: a contract file adds its
-    consumers' kits (D615). A test's owners are mapped_test_owner's zone for its file stem; for a test the map lists
+    (docs_only_suffixes) and of the changed test files among paths (is_test_file with test_globs), joined with
+    contract_consumers' zones, the team's consumers of each [land.contracts] pattern a path matches: a contract file
+    adds its consumers' kits (D615). A test's owners are mapped_test_owner's zone for its file stem; for a test the map lists
     under two or more zones ("orc"), every one of those zones, since a tie runs every tied zone (Orc #9730). No path
     that is code or a test: no CodeGraph call, and the contract consumers alone. None, so that every doubt runs more:
     test_owners unset or empty; a path is a code-read document (code_read_docs), whose reach g7_commands joins; no
@@ -27,7 +27,7 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
     owners = set().union(*(_owners(team, host.Path(test).stem) for test in tests))
     if not owners <= set(team.zones):
         return None
-    return sorted(owners | _contract_consumers(team, paths))
+    return sorted(owners | host.contract_consumers(team, paths))
 
 
 def _owners(team: Team, name: str) -> set[str | None]:
@@ -65,10 +65,3 @@ def _affected(team: Team, folder: Path, code: list[str]) -> list[str] | None:
     if not isinstance(tests, list) or not all(isinstance(test, str) for test in tests):
         return None
     return tests
-
-
-def _contract_consumers(team: Team, paths: list[str]) -> set[str]:
-    """The team's zones that consume a [land.contracts] pattern one of paths matches, exactly or by fnmatch."""
-    return {zone for pattern, consumers in (team.cfg.get("contracts") or {}).items()
-            if any(path == pattern or host.fnmatch.fnmatch(path, pattern) for path in paths)
-            for zone in consumers if zone in team.zones}

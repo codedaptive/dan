@@ -27,6 +27,14 @@ def test_glob_test_owner_excludes_other_scopes():
         assert cl.reach(team(), "/tree", ["tests/unit/land-x.py"]) == ["owner"]
 
 
+def test_tied_test_owner_reaches_every_tied_zone():
+    tm = team()
+    tm.zones["caller"].append("tests/unit/land-*.py")
+    zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["tests/unit", root])
+    with patch.object(cl, "zone_tool", return_value=zt), patch.object(Path, "exists", return_value=True):
+        assert cl.reach(tm, "/tree", ["tests/unit/land-x.py"]) == ["caller", "owner"]
+
+
 def test_test_owner_still_reaches_contract_consumer():
     tm = team()
     tm.cfg["contracts"] = {"tests/unit/land-x.py": ["caller"]}

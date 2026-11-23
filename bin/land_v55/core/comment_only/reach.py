@@ -8,9 +8,9 @@ def reach(team, tree, files, base: str | None = None):
     file, or a folder of nothing else, empty included), which is its own scope (D589), or its lane declares `deps`
     (D422, Orc-Codeteam-jj #4183): then such a folder or owned file is its own scope, an owned glob matches what it
     matches, and the folders of the zones it names join its scope (theirs too, through them, under reach = "chain").
-    A test file (is_test_file, plus the team's [land] test_globs) that a zone owns reaches that zone only, the zone
-    with the most specific owned entry holding it (owning_zone): its own test target reads it, not every package
-    whose scope covers its folder (D491).
+    A test file (is_test_file, plus the team's [land] test_globs) that a zone owns reaches every zone holding it at
+    the longest owned entry (longest_owners), so every tied zone runs its tests (moot fact 23bfaa91): their own test
+    targets read it, not every package whose scope covers its folder (D491).
     A file in no zone's scope reaches no zone (D486, D615, unscoped_reach), except a Cargo.lock: it reaches the zones
     holding the crates it changes since `base`, and every zone when that is not known. A contract file
     ([land.contracts]) reaches its consumers whatever else it reaches, test file or not. [land] reach = "chain" follows
@@ -61,19 +61,16 @@ def reach(team, tree, files, base: str | None = None):
             own += [d] if sc == ["."] else [s.split("!")[0] for s in sc]
         return own + [x for dep in deps_of(z) for x in team.zones[dep]]
     closures = {z: closure(z, dirs) for z, dirs in team.zones.items()}
-    hit = set()
     # Contract files (spec v5 §4): a schema, file format, config key or wire protocol listed in [land.contracts] with
     # its consumers; a diff touching one runs every consumer's tests, whatever the path reach finds.
-    for pat, consumers in (team.cfg.get("contracts") or {}).items():
-        if any(f == pat or fnmatch.fnmatch(f, pat) for f in files):
-            hit.update(z for z in consumers if z in team.zones)
+    hit = contract_consumers(team, files)
     def owners(f):
         return {z for z, cl in closures.items() if any(in_scope(f, c) for c in cl)}
     test_globs = team.c("test_globs", [])
     for f in files:
-        owner = owning_zone(team.zones, f, in_scope) if is_test_file(f, test_globs) else None
-        if owner is not None:
-            hit.add(owner)
+        tied = longest_owners(team.zones, f, in_scope) if is_test_file(f, test_globs) else set()
+        if tied:
+            hit |= tied
             continue
         found = owners(f) or unscoped_reach(tree, f, base, docs, owners)
         if found is None:
