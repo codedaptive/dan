@@ -11,7 +11,7 @@ pytestmark = sets_setup.pytestmark
 set_with_lib_change = sets_setup.set_with_lib_change
 
 
-def test_join_untracks_partner_records_on_g1_merge(set_with_lib_change):
+def test_join_leaves_partner_record_on_g1_merge(set_with_lib_change):
     box, app, _ = set_with_lib_change
     box.jj("new", "zone/lib")
     (box.repo / ".test-record-legacy.json").write_text('{"legacy": true}\n')
