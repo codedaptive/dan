@@ -67,9 +67,9 @@ def is_slot_wrapper(p):
 
 
 # A run that only asks for information builds nothing, so it takes no turn. xcodebuild has no subcommand: a run
-# builds or tests unless it carries one of these (2026-10-28). cargo's gated subcommands answer --version, -V and
-# --help without building; only the arguments before `--` are cargo's, the rest go to the built program, so
-# `cargo run -- --version` still builds.
+# builds or tests unless it carries one of these (2026-10-28). No cargo run with --version, -V or --help builds: a
+# built-in subcommand prints help or rejects the flag, an external one such as clippy answers it. Only the arguments
+# before `--` are cargo's, the rest go to the built program, so `cargo run -- --version` still builds.
 XCODEBUILD_INFO = {"-list", "-version", "-showsdks", "-showBuildSettings", "-showdestinations", "-showTestPlans",
                    "-resolvePackageDependencies", "-help", "-usage", "-license", "-checkFirstLaunchStatus",
                    "-runFirstLaunch", "-find-executable", "-find-library", "-showBuildTimingSummary"}

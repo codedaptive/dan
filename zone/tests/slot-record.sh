@@ -2,11 +2,11 @@
 # zone/tests/slot-record.sh: bin/codeteam-slot submits a slot job (kind "slot", class "dev") to the build
 # queue (contract section 5; settled S-16). The job file is the record the deck reads: its pid is the tool's (execv
 # keeps it), its worktree, team and session come from the build's folder and CODETEAM_SESSION. Setup: buildq-lib.
-# Checks 1-4 are validation-only (R-29, R-33 item 1): each starts a fresh queue and buildq-lib's fake runner, which
-# grants the job on its first tick, and polls until it does. Any runner start requested by codeteam-slot goes through
-# fake-launchctl, never the live launchd job.
+# Checks 1-4 and 16 are validation-only (R-29, R-33 item 1): each starts a fresh queue and buildq-lib's fake runner;
+# in 1-4 it grants the job on its first tick, and the check polls until it does; in 16 it holds every job. Any runner
+# start requested by codeteam-slot goes through fake-launchctl, never the live launchd job.
 # Checks 5-15 run in the unit group too. Run with CODETEAM_TEST_GROUP=validation make zone-test-one
-# DIR=zone/tests/slot-record.sh for all fifteen.
+# DIR=zone/tests/slot-record.sh for all sixteen.
 #  1. A gated `cargo build` from a team-x worktree writes Q/<ticket>.json: kind "slot", class "dev", pid
 #     the tool's, team "team-x", session "s1", worktree the git top level, tool "cargo", command
 #     ["cargo","build"], key "slot cargo", env {} (written at submit, and kept once the fake runner grants
@@ -25,6 +25,7 @@
 # 13. `cargo +nightly clippy --version` runs, writes no job file and exits 7.
 # 14. `cargo run -- --version` writes a job file and exits 7.
 # 15. `cargo test -- --help` writes a job file and exits 7.
+# 16. With the runner holding every job, `cargo clippy --version` runs at once: no job file, exit 7.
 # Checks 5 to 15 run with no runner (CODETEAM_BUILDQ=/nonexistent): 5 to 7 and 10 to 13 guard that a call which
 # needs no turn writes no job, since an unexpected submission falls back at once but leaves a job file; in 8 and 9
 # the build falls back at once, and only Q's creation is under test; 14 and 15 must leave a job file.
@@ -95,9 +96,18 @@ gated 2 "CODETEAM_SESSION unset: session is null" "$proj" "$path" "session=null"
 gated 3 "cwd outside git: worktree and team null, exit 7" "$plain" "$path" $'worktree=null\nteam=null' CODETEAM_SESSION=s1
 gated 4 "failing git: worktree and team null, exit 7" "$proj" "$tmp/gitstub:$path" $'worktree=null\nteam=null' \
   CODETEAM_SESSION=s1
+# 16: the runner holds every job, so a submission would wait; the 60 s timeout turns that wait into exit 124.
+fresh_q
+start_runner '{"hold":["*"],"delay":0}' 120
+slotenv "$proj" "$path" /usr/bin/timeout 60 env CODETEAM_SESSION=s1 "$slot" cargo clippy --version >"$tmp/c16.out" 2>"$tmp/c16.err"
+rc=$?
+if [ "$rc" = 7 ] && no_job && grep -q '^pid=' "$tmp/c16.out"; then ok "held queue: cargo clippy --version runs at once without a job, exit 7"
+else bad "held queue: cargo clippy --version runs at once without a job, exit 7" "exit $rc, jobs [$(ls "$Q")], stdout [$(cat "$tmp/c16.out")], stderr [$(cat "$tmp/c16.err")]"; fi
+stop_runner
 else
   for l in "1 gated cargo build writes a slot job file and exits 7" "2 CODETEAM_SESSION unset: session is null" \
-           "3 cwd outside git: worktree and team null, exit 7" "4 failing git: worktree and team null, exit 7"; do
+           "3 cwd outside git: worktree and team null, exit 7" "4 failing git: worktree and team null, exit 7" \
+           "16 held queue: cargo clippy --version runs at once without a job, exit 7"; do
     echo "skip $l: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh"
   done
 fi
