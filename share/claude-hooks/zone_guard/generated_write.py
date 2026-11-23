@@ -3,7 +3,7 @@
 A request that changes a generated file's input regenerates that file in the same request, wherever it lies, so the
 guard lets the write through. Which files cross is codeteam_generated_crossing's answer, which land's G1 is to give too;
 this module only gathers its inputs: the paths the request changed itself (own_changes, which leaves out what a merge
-with a partner or a newer base brought in) plus the path being written.
+with a partner brought in) plus the path being written.
 Named limit (Orc #10156): same-zone sibling commits that a rebase slid under a lone request before its join count as
 the request's own, because the record keeps no zone commit from before that rebase.
 """
