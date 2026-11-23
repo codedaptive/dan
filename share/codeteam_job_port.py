@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 _PORTS: dict = {}  # Cache only Cargo.toml/Package.swift walk results; recheck misses as folders and packages can appear.
+_LANE_PORT = "lane tests"  # One port for every lane key; the space keeps it apart from folder ports, "*" and "slot ..." keys.
 
 
 def job_port(j: dict) -> str:
@@ -15,12 +16,20 @@ def job_port(j: dict) -> str:
     A zone-test-one job (key "one <DIR> ..."): a DIR containing "/rust" is rust; DIR is then normalized, so "v2",
     "./v2" and "v2/" are one port; a missing worktree or DIR is swift; else walk up to the worktree root for
     Cargo.toml or Package.swift and return rust or swift for the first found, or DIR itself when there is none.
-    A slot job (key "slot <name>") is its key. Any other job is "*".
+    A repo job (key "repo <DIR> test-group=<g> ...") runs the scripts in one folder, so it gets the port a
+    zone-test-one job on that DIR gets. A lane job (key "lane ...") runs its lane's own test command, which may touch
+    anything, so every lane key gets _LANE_PORT and lane jobs take turns with each other. That lets land's Stage 2
+    lane and repo steps run side by side in one tree. A slot job (key "slot <name>") is its key. Any other job is "*".
+
+    Known collision: a lane job does not hold the whole tree, so a one or repo job on a folder the lane's own test
+    reads can run beside it; land never queues one, since a zone gets either its lane key or its one-keys.
     """
     key = j.get("key") or ""
     if key.startswith("slot "):
         return key
-    if not key.startswith("one "):
+    if key.startswith("lane "):
+        return _LANE_PORT
+    if not key.startswith(("one ", "repo ")):
         return "*"
     d = key.split()[1] if len(key.split()) > 1 else ""
     if "/rust" in d:
