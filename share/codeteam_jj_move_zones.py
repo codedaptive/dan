@@ -31,7 +31,8 @@ def _squash_after_move(repo, folder, origin, zone, approved, config, run):
         return None, None
     if len(fields) != 2 or fields[1] not in ("conflicted", "clean"):
         raise host.JjError(f"cannot read the squash {squash_id} from {line!r}")
-    # The move rewrote the squash out, clean or conflicted, so its commit record follows it.
+    # The squash is still out, clean or conflicted, and the move may have rewritten it, so the commit record takes the
+    # commit read now.
     host._record_commit(repo, zone, squash_id, fields[0])
     if fields[1] == "conflicted":
         return "conflicted", fields[0]
