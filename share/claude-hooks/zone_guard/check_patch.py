@@ -123,7 +123,7 @@ def check_patch(args, cwd, stdin=None, process=False):
     as_file (getopt takes the next word as a value even when it starts with "-"), and the backup and reject files
     of the files patched and the -o values (_backups), in the final -d folder, and then each -i/--input value. A
     name patch would write that holds `$` or a backtick is refused, since patch never expands a header name and
-    check_write skips such a path. The final -d folder is judged after them, and so is the folder patch runs in
+    check_write skips a path holding `$`. The final -d folder is judged after them, and so is the folder patch runs in
     when a diff it reads cannot be read (_diff_names)."""
     if process:
         deny("patch with a process substitution: the guard cannot see what it reads or writes")
