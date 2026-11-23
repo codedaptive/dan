@@ -192,6 +192,7 @@ def test_squash_jj(jj_case):
     repo, config, calls, answers, run = jj_case
     folder = repo / "zone"
     answers[("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"')] = ("c0ffee\n", "")
+    answers[("log", "--no-graph", "-r", "team/zone-a", "-T", 'commit_id ++ "\\n"')] = ("beef01\n", "")
     answers[("new", "origin", "--no-edit", "-m", "squash")] = ("", "Created new commit wuoxstor 9c557ab6 (empty) squash\n")
     answers[("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"')] = ("wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6 clean\n", "")
     assert layer.squash(repo, folder, "origin", "team/zone-a", "squash", config=config, run=run) == \
@@ -199,11 +200,13 @@ def test_squash_jj(jj_case):
     assert calls == [(command, folder) for command in [
         ("--version",),
         ("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
-        ("log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
+        ("log", "--no-graph", "-r", "team/zone-a", "-T", 'commit_id ++ "\\n"'),
         ("new", "origin", "--no-edit", "-m", "squash"),
-        ("squash", "--from", "origin..team/zone-a", "--into", "wuoxstor", "-u"),
+        ("duplicate", "origin..team/zone-a", "--onto", "wuoxstor"),
+        ("squash", "--from", "wuoxstor+::", "--into", "wuoxstor", "-u"),
         ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
-        ("bookmark", "set", "team/zone-a", "-r", "wuoxstor"), ("new", "wuoxstor")]]
+        ("bookmark", "set", "team/zone-a", "-r", "wuoxstor", "--allow-backwards"), ("new", "wuoxstor"),
+        ("abandon", "--retain-bookmarks", "(origin..beef01) ~ ::working_copies()")]]
 
 
 @pytest.mark.parametrize("history,source", [("jj", None), ("absent", None), ("jj", "abc123")],
