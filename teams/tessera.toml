@@ -170,7 +170,8 @@ rit_selector = "rit_"
 # Branch flow v5.5 (Bob, 2026-11-21, creator #8129; Orc-Codeteam-jj ledger/reports/tessera-v55-switch.md). root_files
 # hold the whole cargo workspace (crates) so a sparse jj folder never prunes Cargo.lock (cli #6001).
 v55 = true
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "kernel", "docs"]
+# temperare.toml and rules: tessera's rule file and its ast-grep rules (plan 27 §4.1 item 1; Orc-Tessera #10483).
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "kernel", "docs", "temperare.toml", "rules"]
 # The vendored kernel trees are upstream and unchanged (R-41), so the orc zone's ZIT leaves their tests out
 # (Orc-Tessera #8391; land tessera-orc-zit).
 zit_skip = ["kernel", "kernel-grammars"]

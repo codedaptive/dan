@@ -2,8 +2,10 @@
 
 All repositories, remotes, workspaces, JJ_CONFIG files and the XDG_CONFIG_HOME
 folder jj keeps per-repo config in are request-owned children of the team's
-sandbox. The real HOME stays visible so the before/after check catches a leak
-into ~/.config/jj rather than hiding it with a fake home. These are validation
+sandbox. The real HOME stays visible so a leak into ~/.config/jj shows rather
+than hiding behind a fake home. The check compares ~/.config/jj/config.toml and
+the repos entries naming the sandbox, not the whole folder: other teams' jj
+writes its own registry entries there while a test runs. These are validation
 tests: they drive real jj and real Git (the sandbox fixture inits and pushes
 real repos), a full drive (R-29).
 """
@@ -34,30 +36,23 @@ SOURCE = Path(__file__).resolve().parents[3] / "share" / "codeteam_jj.py"
 SPEC = importlib.util.spec_from_file_location("codeteam_jj_real_tests", SOURCE)
 jj_folders = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(jj_folders)
+STATE_SOURCE = Path(__file__).resolve().parents[3] / "tests" / "integration" / "jj_user_config_state.py"
+STATE_SPEC = importlib.util.spec_from_file_location("jj_user_config_state_real_tests", STATE_SOURCE)
+jj_state = importlib.util.module_from_spec(STATE_SPEC)
+STATE_SPEC.loader.exec_module(jj_state)
 
 
-def _config_state(root):
-    """Read entries without following symlinks or comparing read-induced atimes."""
-    entries = {}
-
-    def visit(path):
-        info = path.lstat()
-        if stat.S_ISLNK(info.st_mode):
-            value = os.readlink(path)
-        elif stat.S_ISREG(info.st_mode):
-            value = path.read_bytes()
-        else:
-            value = None
-        entries[str(path.relative_to(root))] = (
-            info.st_mode, info.st_ino, info.st_mtime_ns, value,
+@contextmanager
+def _user_config_kept(user_config, sandbox_root):
+    """Fail if the block changes config.toml or a repos entry naming the sandbox."""
+    before = jj_state.jj_user_config_state(user_config, [sandbox_root])
+    try:
+        yield
+    finally:
+        assert jj_state.jj_user_config_state(user_config, [sandbox_root]) == before, (
+            f"real-jj integration changed {user_config / 'config.toml'} or its repos "
+            f"entries for {sandbox_root} (R-27)"
         )
-        if stat.S_ISDIR(info.st_mode):
-            for child in sorted(path.iterdir()):
-                visit(child)
-
-    if root.exists() or root.is_symlink():
-        visit(root)
-    return entries
 
 
 class Sandbox:
@@ -117,13 +112,12 @@ class Sandbox:
 
 @pytest.fixture
 def sandbox(monkeypatch):
-    user_config = Path.home() / ".config" / "jj"
-    before = _config_state(user_config)
-    try:
-        with tempfile.TemporaryDirectory(
-            dir=TEAM_ROOT / "sandbox", prefix="jj-folders-integration-",
-        ) as folder:
-            box = Sandbox(Path(folder).resolve())
+    with tempfile.TemporaryDirectory(
+        dir=TEAM_ROOT / "sandbox", prefix="jj-folders-integration-",
+    ) as folder:
+        root = Path(folder).resolve()
+        with _user_config_kept(Path.home() / ".config" / "jj", root):
+            box = Sandbox(root)
             # Do not inherit a live team's repository/config overrides. HOME is
             # deliberately untouched; only Git's global config and jj's
             # per-repo config folder are isolated.
@@ -163,10 +157,6 @@ def sandbox(monkeypatch):
             box.git("push", "-u", "origin", "main")
             box.seed = box.git("rev-parse", "HEAD")
             yield box
-    finally:
-        assert _config_state(user_config) == before, (
-            "real-jj integration changed ~/.config/jj (R-27)"
-        )
 
 
 def test_setup_repo_joins_real_jj_git_and_bare_remote_and_reruns_safely(sandbox):
@@ -228,6 +218,21 @@ def test_write_config_is_consumed_by_real_jj_and_controls_snapshot_tracking(sand
     options["user_email"] = "changed@example.invalid"
     assert jj_folders.write_config(box.config, **options) is True
     assert box.jj("config", "get", "user.email") == "changed@example.invalid"
+
+
+@pytest.mark.parametrize("auto_track", [(), ("*.json",)], ids=["no-globs", "json-glob"])
+def test_write_config_excludes_test_records_from_real_jj_tracking(sandbox, auto_track):
+    box = sandbox
+    jj_folders.write_config(
+        box.config, user_name='Integration "JJ" Tester', user_email="jj-integration@example.invalid",
+        base_bookmark="main", auto_track=auto_track,
+    )
+    box.initialize()
+    for name in (".test-record.json", ".test-record-0a1b.json", "keep.json"):
+        (box.repo / name).write_text("{}\n")
+    tracked = set(box.jj("file", "list").splitlines())
+    assert "keep.json" in tracked
+    assert not {".test-record.json", ".test-record-0a1b.json"} & tracked
 
 
 def test_write_config_joins_real_git_remote_bookmarks_to_jj_immutable_heads(sandbox) -> None:
@@ -1005,3 +1010,37 @@ def test_put_folder_on_joins_real_jj_new_parent_and_materialized_sparse_workspac
     assert box.commit_id() == repo_before
     assert box.commit_id(cwd=request) == request_before
     assert (request / "zone/src/widget.py").read_text() == "VALUE = 'seed'\n"
+
+
+@pytest.mark.parametrize(
+    ("repo_location", "raises"),
+    [("outside-repo", False), ("sandbox-repo", True)],
+    ids=["outside-repo", "sandbox-repo"],
+)
+def test_user_config_kept(tmp_path, repo_location, raises):
+    user_config = tmp_path / "config-home" / "jj"
+    user_config.mkdir(parents=True)
+    (user_config / "config.toml").write_text("")
+    jj_config = tmp_path / "jj.toml"
+    jj_config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
+    sandbox_root = (tmp_path / "sandbox").resolve()
+    sandbox_root.mkdir()
+    repo = sandbox_root / "repo" if repo_location == "sandbox-repo" else tmp_path / "other-repo"
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("JJ_", "GIT_"))}
+    env.update(XDG_CONFIG_HOME=str(user_config.parent), JJ_CONFIG=str(jj_config))
+    completed = False
+
+    with pytest.raises(AssertionError) if raises else nullcontext():
+        with _user_config_kept(user_config, sandbox_root):
+            for args in ([JJ, "git", "init", str(repo)],
+                         [JJ, "--repository", str(repo), "config", "set", "--repo", "user.name", "Test"]):
+                result = subprocess.run(
+                    args, cwd=tmp_path, env=env, capture_output=True, text=True,
+                    stdin=subprocess.DEVNULL, timeout=RUN_BOUND,
+                )
+                assert result.returncode == 0, (args, result.stdout, result.stderr)
+            metadata = list((user_config / "repos").glob("*/metadata.binpb"))
+            assert len(metadata) == 1
+            assert os.fsencode(repo.resolve()) in metadata[0].read_bytes()
+            completed = True
+    assert completed

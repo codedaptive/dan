@@ -52,6 +52,12 @@ owns = [
     "src/db/wal-valve.ts",
     "src/extensions/host",
     "__tests__/extensions/host",
+    "__tests__/cli-affected-cross-tier.test.ts",
+    "__tests__/cpp-declaration-only-headers.test.ts",
+    "__tests__/daemon-proof.test.ts",
+    "__tests__/elysia-routes.test.ts",
+    "__tests__/fake-daemon.ts",
+    "__tests__/fake-release-server.ts",
     "__tests__/helpers",
     "__tests__/fixtures",
     # flat __tests__ files: the lane that owns the code each tests (creator #4708 for Bob; Orc-Codegraph's flat-tests-owners.txt, #4712)
@@ -304,6 +310,7 @@ owns = [
     "__tests__/js-braceless-statement-call.test.ts",
     "__tests__/js-class-expressions.test.ts",
     "__tests__/js-default-binding-members.test.ts",
+    "__tests__/js-default-export-object-members.test.ts",
     "__tests__/js-function-local-binding.test.ts",
     "__tests__/js-imports-ts-modules.test.ts",
     "__tests__/js-local-binding-backtracking.test.ts",
@@ -360,6 +367,7 @@ owns = [
     "__tests__/mcp-index-version-warning.test.ts",
     "__tests__/mcp-initialize.test.ts",
     "__tests__/mcp-nested-repo-projectpath.test.ts",
+    "__tests__/mcp-opencode-tool-names.test.ts",
     "__tests__/mcp-ppid-watchdog.test.ts",
     "__tests__/mcp-projectpath-file.test.ts",
     "__tests__/mcp-projectpath-lifecycle.test.ts",
@@ -886,6 +894,7 @@ owns = [
     "__tests__/pascal-parenless-calls.test.ts",
     "__tests__/pascal-system-calls.test.ts",
     "__tests__/path-alias-overlap.test.ts",
+    "__tests__/php-dir-includes.test.ts",
     "__tests__/php-import-alias-static-resolution.test.ts",
     "__tests__/php-property-receiver-resolution.test.ts",
     "__tests__/pinia-store-synthesizer.test.ts",
@@ -981,8 +990,19 @@ job = "Fleet, outside the fork's code: packaging and the pinned version (1.6.2-s
 [[lanes]]
 name = "upstream-prs"
 path = "."
-owns = ["docs/upstream"]
+owns = ["docs/upstream", "docs/hub"]   # docs/hub from the backporter lane (Bob, 2026-11-20)
 job = "Upstream: (1) coordinates our pull requests to colbymchenry/codegraph: cuts pr/<feature> branches from upstream, cherry-picks each feature's squashes, does restacks with their tree and patch-id proofs, pushes, keeps PR bodies and replies current; a code change inside a PR is a REQUEST to the lane that owns that code (host, queries, resolution), whose commit this lane stacks; (2) analyzes new upstream commits: what changed, what conflicts with ours, what we need, and reports to Orc-Codegraph for the daily merge through integration. Its PR worktrees live under workcrews/upstream-prs/ (the _base checkout there is its). Reports go in docs/upstream/."
+
+
+
+[[assistants]]
+name = "Backporter"
+permission_mode = "auto"   # it pushes to GitHub, as moot's Backporter (moot.toml:146)
+home = "/Users/bob/devlop/team-codegraph/workcrews/backporter"
+job = "Backporter (R-56, Bob 2026-11-19): keeps the public hub codedaptive/codegraph-hub's stable main. Runs develop -> candidate -> main (R-58). develop is ours pushed as is, with no scrubbing and its history unguarded; nothing holds it for a security finding (Bob, 2026-11-20: develop has no promises and no social contract; the push to main is the only gate). candidate is cut from main and cleaned (§4's exclusions plus §6 item 1's docs/SPEC*.md, R-19, the README per §7 item 3); it is done when its tree equals develop's cleaned the same way and the whole suite passes. Upstream ancestry is kept on candidate and main (R-57). Owns the hub's GitHub settings, public status and security (R-59). Builds each batch on a candidate branch cut from hub main: upstream merged as a real parent, one Feature:-trailer squash per feature, SPEC-upstream §4's exclusions, R-19's rules, the README per §7 item 3; runs the whole-suite gate on the candidate, merges it into main (never a force push) and pushes main itself, refusing any change that carries an open security finding (rule 12). Releases come from main only, tagged v<build version>. Its trees are hub checkouts under workcrews/backporter/ (as upstream-prs' _base); in the fork its scripts and reports under docs/hub/ belong to the upstream-prs lane; it asks that lane, or keeps its reports in its own ledger."
+# Bob, 2026-11-20: a single Backporter session on the staff, not a lane (it was the backporter lane from R-56,
+# 2026-11-19). Same job; no coordinator, request leads or per-landing Kong round. Its home keeps the lane's hub
+# checkouts and ledger.
 
 [[assistants]]
 name = "Nagatha"
@@ -1022,6 +1042,24 @@ herdr_session = "codeteam"
 # this Mac (`validate-run`), the default tier (spec v5.2).
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
+# Branch flow v5.5 (Bob, 2026-11-22: "forge, bench, and fulcrum and codegraph can all be converted to 5.5"; creator).
+# root_files go into every zone and request folder: the build files a zone needs beside its own paths.
+# - src whole: the landing check is tsc -p . over src/**; plus the npm, TypeScript and vitest files.
+# - the files vitest.config.mts loads on every run: its globalSetup and setupFiles, the lazy-module shims it aliases,
+#   and the UI project's svelte config (Nagatha, v55-four-manifests#1).
+# - the viewer build that global-setup-dist.ts runs (npm run build:ui: cd ui && npm run build, which is vite build, then
+#   node scripts/check-ui-build.mjs): ui/package.json (without it
+#   npm ci skips the ui workspace and npm run build in ui/ runs the root build, which calls build:ui again without end),
+#   ui/index.html, ui/vite.config.ts, ui/tsconfig.json (vite's esbuild reads it) and ui/src. Every ui path but its
+#   README. The engine side (tsc over src, copy-assets from src/db and src/extraction/wasm) needs nothing beyond src,
+#   tsconfig.json and package.json (Nagatha, codegraph-vitest-root-files#1).
+v55 = true
+root_files = [".gitignore", "Makefile", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.tests.json",
+              "vitest.config.mts", "test-groups.json", "test-groups.mts", "scripts", "src",
+              "__tests__/global-setup-dist.ts", "__tests__/global-setup-home-sandbox.ts",
+              "__tests__/setup-home-sandbox.ts", "__tests__/lazy-engine-eager.ts",
+              "__tests__/lazy-frameworks-eager.ts", "ui/svelte.config.js", "ui/package.json", "ui/index.html",
+              "ui/vite.config.ts", "ui/tsconfig.json", "ui/src"]
 check = "npx --no-install tsc --noEmit -p ."
 prepare = "npm ci --prefer-offline --no-audit --no-fund"   # node_modules in the landing tree and new trees (v2 symlinked a lane's)
 
