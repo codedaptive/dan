@@ -17,6 +17,18 @@ def git_globals(words, envs):
     with no git directory (--git-dir or GIT_DIR), which git takes from the git directory it discovers from where it
     runs, so the caller places them; and each `--config-env=core.worktree=VAR` whose VAR `envs` does not assign, a
     worktree that cannot be known here."""
+    seen, i = _options(words)
+    trees = [envs[name] for name in ("GIT_DIR", "GIT_WORK_TREE") if name in envs]
+    trees += [value for option, value in seen if option in ("--git-dir", "--work-tree")]
+    git_dir = next((value for option, value in reversed(seen) if option == "--git-dir"), envs.get("GIT_DIR"))
+    configs, blind = _configs(seen, envs)
+    placed, discovered = _core_worktrees(configs, git_dir)
+    return [value for option, value in seen if option == "-C"], trees + placed, i, discovered, blind
+
+
+def _options(words):
+    """The global options with a value among `words` as (option, value) pairs in order, and the index of the first
+    word after them."""
     seen = []
     i = 1
     while i < len(words) and words[i].startswith("-"):
@@ -28,12 +40,7 @@ def git_globals(words, envs):
         if glued:
             seen.append((option, value))
         i += 1
-    trees = [envs[name] for name in ("GIT_DIR", "GIT_WORK_TREE") if name in envs]
-    trees += [value for option, value in seen if option in ("--git-dir", "--work-tree")]
-    git_dir = next((value for option, value in reversed(seen) if option == "--git-dir"), envs.get("GIT_DIR"))
-    configs, blind = _configs(seen, envs)
-    placed, discovered = _core_worktrees(configs, git_dir)
-    return [value for option, value in seen if option == "-C"], trees + placed, i, discovered, blind
+    return seen, i
 
 
 def _configs(seen, envs):

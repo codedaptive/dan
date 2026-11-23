@@ -86,7 +86,7 @@ def harness(tmp_path):
                  "O", "deny", id="global-opts-work-tree-commit"),
     pytest.param("/usr/bin/git -C {R} commit -m x",
                  "O", "deny", id="global-opts-absolute-git-commit"),
-    pytest.param("echo ok\nrm {R}/x", "O", "deny", id="newline-rm-harness"),
+    pytest.param("cd {S}\nrm {R}/x", "O", "deny", id="newline-rm-harness"),
     pytest.param("echo ok\nrm {S}/x", "O", "allow", id="newline-rm-outside"),
     pytest.param("cd {R}\ngit commit -m x", "O", "deny", id="newline-cd-commit"),
     pytest.param("echo x>{R}/f", "O", "deny", id="redirect-glued-harness"),
@@ -130,6 +130,17 @@ def harness(tmp_path):
                  "O", "deny", id="git-dir-config-worktree-harness"),
     pytest.param("GIT_DIR=../S/repo/.git git commit -m x", "O", "allow", id="git-dir-relative-outside"),
     pytest.param("X={S} git --config-env core.worktree=X commit -m x", "O", "allow", id="git-config-env-outside"),
+    pytest.param("noglob git archive -o {R}/x.tar HEAD", "O", "deny", id="noglob-archive-harness"),
+    pytest.param("! git archive -o {R}/x.tar HEAD", "O", "deny", id="negated-archive-harness"),
+    pytest.param("nocorrect tar -xf t -C {R}", "O", "deny", id="nocorrect-tar-harness"),
+    pytest.param("env -S'git archive -o {R}/x.tar HEAD'", "O", "deny", id="env-split-glued"),
+    pytest.param("env -C{R} tar -xf t", "O", "deny", id="env-cd-glued"),
+    pytest.param('env -C "$NOPE_UNSET_VAR/x" tar -xf t', "O", "deny", id="env-cd-unknown"),
+    pytest.param('env -C "$HOME/x" tar -xf t', "O", "allow", id="env-cd-home-outside"),
+    pytest.param("tar --extr -f t --dir={R}", "O", "deny", id="tar-long-prefix-harness"),
+    pytest.param("export GIT_DIR={R}/.git && git commit -m x", "O", "deny", id="export-git-dir-harness"),
+    pytest.param("export GIT_WORK_TREE=../R; git commit -m x", "O", "deny", id="export-git-work-tree-harness"),
+    pytest.param("export GIT_DIR={S}/repo/.git && git commit -m x", "O", "allow", id="export-git-dir-outside"),
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness
