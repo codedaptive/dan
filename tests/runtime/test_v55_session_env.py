@@ -1,3 +1,4 @@
+import json
 import subprocess
 from types import SimpleNamespace
 
@@ -7,6 +8,15 @@ import pytest
 ON = {"land": {"v55": True}}
 OFF = [{}, {"land": {"v55": False}}, {"land": {"v55": "true"}}, {"land": {"v55": 1}}]
 OFF_IDS = ["absent", "false", "string", "integer"]
+
+
+def set_manifest(team, manifest):
+    team.m = manifest
+    land = manifest.get("land")
+    text = "" if land is None else "[land]\n" + "".join(
+        f"{key} = {json.dumps(value)}\n" for key, value in land.items()
+    )
+    team.manifest.write_text(text)
 
 
 @pytest.fixture
@@ -53,13 +63,13 @@ def jj_calls(calls):
     ids=["mr", "jj-absent", "jj-explicit"],
 )
 def test_session_path_head_v55_on(runtime_codeteam, team, manifest, expected):
-    team.m = manifest
+    set_manifest(team, manifest)
     assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/{part}" for part in expected]
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
 def test_session_path_head_v55_off(runtime_codeteam, team, manifest):
-    team.m = manifest
+    set_manifest(team, manifest)
     assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/bin"]
 
 
@@ -129,7 +139,7 @@ def test_ensure_jj_config_nonzero_names_command(runtime_codeteam, team, monkeypa
     ids=["default", "jj-config", "mr"],
 )
 def test_launch_v55(runtime_codeteam, team, calls, manifest, with_jj_config, path_head):
-    team.m = manifest
+    set_manifest(team, manifest)
     if with_jj_config:
         team.env = {"JJ_CONFIG": "/x/jj.toml"}
     lines = launch(runtime_codeteam, team).splitlines()
@@ -149,7 +159,7 @@ def test_launch_v55(runtime_codeteam, team, calls, manifest, with_jj_config, pat
 
 
 def test_launch_v55_config_failure_raises(runtime_codeteam, team, monkeypatch):
-    team.m = ON
+    set_manifest(team, ON)
 
     def run(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 1 if argv[-1] == "jj-config" else 0, stdout="", stderr="")
@@ -161,7 +171,7 @@ def test_launch_v55_config_failure_raises(runtime_codeteam, team, monkeypatch):
 
 @pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True}}], ids=["absent", "landing"])
 def test_launch_off_preserves_path_and_jj_config(runtime_codeteam, team, calls, manifest):
-    team.m = manifest
+    set_manifest(team, manifest)
     team.env = {"JJ_CONFIG": "/x/jj.toml"}
     script = launch(runtime_codeteam, team)
     assert f'export PATH="{runtime_codeteam.TOOL_DIR}/bin:$PATH"' in script.splitlines()
@@ -173,7 +183,7 @@ def test_launch_off_preserves_path_and_jj_config(runtime_codeteam, team, calls, 
 
 @pytest.mark.parametrize("manifest", [ON, {}, {"land": {"enabled": True}}], ids=["on", "off", "landing"])
 def test_launch_always_includes_homebrew_path(runtime_codeteam, team, calls, manifest):
-    team.m = manifest
+    set_manifest(team, manifest)
     assert 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"' in launch(runtime_codeteam, team).splitlines()
 
 
