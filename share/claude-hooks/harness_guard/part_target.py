@@ -31,24 +31,25 @@ _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", 
 
 def part_target(words, folder, roots, exported, unknown=False):
     """The harness path one part of a Bash command writes to, or None. Its redirects come first: each file a redirect
-    writes is checked against `folder`, the folder the part runs in (the session's cwd, or that of a `cd` before it,
-    as part_folders follows them), whatever the part runs. Its VAR=value prefixes and wrappers are dropped
+    writes is checked against `folder`, the folder the part runs in (the session's cwd, or that of a `cd` before it, as
+    part_folders follows them), whatever the part runs. Its VAR=value prefixes and wrappers are dropped
     (command_words); its variables are those, over `exported` (what an earlier assignment or `export` on the command
     line gave it, refusal.py). An `env -C D` runs the rest in D, and each line an `env -S` or `sudo -s` runs is judged
     as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D
     still holding `$` is a folder the guard cannot know (`unknown`, passed on to every part of those lines, a cd in
-    them included): any write the part makes, wherever it names, is refused, named by its path. A part that runs one of codeteam's own tools (say, watch, push-up, watch-agent,
-    zone-tool...) is how a team uses the harness, not a change to it, so its arguments (the manifest path, a
-    message's words) are never read as writes. Any other part is judged by its plain words, its
-    words apart from its redirects; a stdout write redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued to its file or
-    standing alone) makes the whole part a write, while one on another descriptor (`2>/dev/null`) or a descriptor move
-    (`>&2`) does not. A write runs in `folder`, or a git `-C <dir>` in its place; a tar extracting writes in its -C
-    folders (tar_targets). git is judged by its own outputs alone, so a redirect never makes its words or folder
-    write targets: a `git archive` writes the file its -o/--output names, resolved against where it runs, and a git
-    write (commit, add, push...) lands in the folder it runs in and in the trees git_globals finds (--git-dir,
-    --work-tree, GIT_DIR, GIT_WORK_TREE, core.worktree); one whose `--config-env=core.worktree=VAR` names a variable
-    it is not given is refused as that word, its worktree being unknown. The program a part runs is not what it
-    writes either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644)."""
+    them included): any write the part makes, wherever it names, is refused, named by its path. A part that runs one
+    of codeteam's own tools (say, watch, push-up, watch-agent, zone-tool...) is how a team uses the harness, not a
+    change to it, so its arguments (the manifest path, a message's words) are never read as writes. Any other part is
+    judged by its plain words, its words apart from its redirects; a stdout write redirect (`>`, `1>`, `>>`, `&>`,
+    `&>>`, `>|`, glued to its file or standing alone) makes the whole part a write, while one on another descriptor
+    (`2>/dev/null`) or a descriptor move (`>&2`) does not. A write runs in `folder`, or a git `-C <dir>` in its place;
+    a tar extracting writes in its -C folders (tar_targets). git is judged by its own outputs alone, so a redirect
+    never makes its words or folder write targets: a `git archive` writes the file its -o/--output names, resolved
+    against where it runs, and a git write (commit, add, push...) lands in the folder it runs in and in the trees
+    git_globals finds (--git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, core.worktree); one whose
+    `--config-env=core.worktree=VAR` names a variable it is not given is refused as that word, its worktree being
+    unknown. The program a part runs is not what it writes either: `~/.local/bin/uv pip install --python
+    <venv>/bin/python` writes into the venv (aimodel #4644)."""
     plain, targets = redirects(words)
     envs, plain, cwd, lines = command_words(plain)
     here, blind = _run_folder(cwd, folder, exported, unknown)

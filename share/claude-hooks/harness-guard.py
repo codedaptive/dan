@@ -13,23 +13,22 @@ Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that w
 a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln, sed -i... naming a harness path (a relative one
 resolved where the command runs); a git commit/add/push/checkout/reset... run in a harness folder or given one as its
 --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE or core.worktree (from `-c`, or `--config-env` naming a variable the
-command assigns; one naming any other variable is refused, its value unknown; a relative core.worktree taken from
-the git directory, as git does: the --git-dir or GIT_DIR value, or the one git discovers walking up from where it
-runs), whatever global options (-c, --namespace, --no-pager...) come before the verb; a one-target ln run in a
-harness folder; a tar extracting into a harness folder (its -C / --directory, else where it runs; not with -O); and
-any part but git's with a stdout redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued or standalone; not `2>` or a
-descriptor move such as `>&2`), which makes the whole part a write: a harness path among its words, or a harness
-folder it runs in (unzip, curl -o). VAR=value prefixes and wrappers (env, nohup, timeout, nice, noglob, `!`,
-sudo...) are dropped first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D` runs the
-command in D (its variables expanded from the names set before it, else the hook's environment; a D still holding
-`$` is unknown, even where a `..` after it would normalise it away, and any write the command makes, or a line it
-hands on makes, is refused), and a line `env -S` or `sudo -s` hands on is judged as a
-command of its own. An `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE words,
-gives NAME to the parts after it, under their own prefixes: to their git variables and to an env -C folder's
-expansion, not to a `cd $NAME`, which part_folders does not expand. A write runs in its git command's `-C <dir>`
-when given, else in the folder part_folders follows the command's `cd`s to (each cd
-taken to succeed; one in a pipeline, a background list or after `cd X ||` moves nothing, and only assignments may
-come before a cd it follows: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the
+command assigns; one naming any other variable is refused, its value unknown; a relative core.worktree taken from the
+git directory, as git does: the --git-dir or GIT_DIR value, or the one git discovers walking up from where it runs),
+whatever global options (-c, --namespace, --no-pager...) come before the verb; a one-target ln run in a harness
+folder; a tar extracting into a harness folder (its -C / --directory, else where it runs; not with -O); and any part
+but git's with a stdout redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued or standalone; not `2>` or a descriptor
+move such as `>&2`), which makes the whole part a write: a harness path among its words, or a harness folder it runs
+in (unzip, curl -o). VAR=value prefixes and wrappers (env, nohup, timeout, nice, noglob, `!`, sudo...) are dropped
+first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D` runs the command in D (its variables
+expanded from the names set before it, else the hook's environment; a D still holding `$` is unknown, even where a
+`..` after it would normalise it away, and any write the command makes, or a line it hands on makes, is refused), and
+a line `env -S` or `sudo -s` hands on is judged as a command of its own. An `export` (or `declare -x`, `typeset -x`)
+NAME=VALUE, or a part made only of NAME=VALUE words, gives NAME to the parts after it, under their own prefixes: to
+their git variables and to an env -C folder's expansion, not to a `cd $NAME`, which part_folders does not expand. A
+write runs in its git command's `-C <dir>` when given, else in the folder part_folders follows the command's `cd`s to
+(each cd taken to succeed; one in a pipeline, a background list or after `cd X ||` moves nothing, and only assignments
+may come before a cd it follows: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the
 session's cwd. A redirect's write target is checked in every part, one running codeteam's own tools included, whose
 other words are never read as writes; git is judged by its own outputs.
 
