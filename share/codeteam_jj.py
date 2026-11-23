@@ -60,7 +60,8 @@ _UNION_MERGE_ARGS = (
 
 
 class JjError(Exception):
-    # mr's parsed answer when the error is an mr refusal (codeteam_mr), so a caller can read its outcome; else None.
+    # mr's parsed answer when the error is an mr refusal (codeteam_mr) or rework's nothing-to-squash, so a caller can
+    # read its outcome; else None.
     answer = None
 
 
