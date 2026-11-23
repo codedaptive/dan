@@ -1,4 +1,5 @@
-"""A new set member refreshes existing requests and invalidates G4."""
+"""A set's membership changes refresh its requests: a new member invalidates G4, and a departed partner's commits
+stay out of the own zone."""
 import importlib
 import json
 import shlex
@@ -61,6 +62,36 @@ def test_add_member_refreshes_joined_request_and_g4(sandbox):
     parents = box.jj("log", "--no-graph", "-r", "@", "-T",
                      'parents.map(|c| c.commit_id()).join(" ")', cwd=tree).stdout.split()
     assert parents == [request, lib, other]
+
+
+def test_join_after_partner_departure_excludes_its_commits(sandbox):
+    box = sandbox
+    box.manifest.write_text(box.manifest.read_text().replace(
+        '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
+    ))
+    box.cut("bootstrap")
+    box.land("folder-remove", "bootstrap")
+    box.land("wo-cut", "lib", "lib-bootstrap")
+    box.land("folder-remove", "lib-bootstrap")
+    box.land("wo-cut", "other", "other-change")
+    other_tree = box.team / "wo/other/other-change"
+    (other_tree / "other/hidden.txt").write_text("other zone change\n")
+    box.jj("commit", "-m", "other zone change", cwd=other_tree)
+    box.land("join", "other-change")
+    other = box.commit_id("zone/other")
+    assert box.jj("log", "--no-graph", "-r", f"{other} & ::zone/app").stdout == ""
+
+    box.land("set", "S", "lib:wl", "app:wa", "other:wo")
+    tree = box.cut("wa")
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    box.land("set", "S", "lib:wl", "app:wa")
+    box.land("join", "wa", expected=3)
+    box.land("join", "wa")
+
+    assert box.jj("log", "--no-graph", "-r", f"{other} & ::zone/app").stdout == ""
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+    assert box.commit_id("zone/other") == other
 
 
 if __name__ == "__main__":

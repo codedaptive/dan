@@ -18,6 +18,9 @@ class FakeHost:
         self.error = error
         self.calls = []
 
+    def history(self):
+        return "jj"
+
     def _jj(self, args, folder, config, run):
         self.calls.append((args, folder, config, run))
         if self.error is not None:

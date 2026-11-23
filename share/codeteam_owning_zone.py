@@ -1,9 +1,10 @@
 """The zone that owns a path (D491, creator #4379 Q-stage2-reach2).
 
-A changed test file reaches only its owner, and in mode (a) a changed file's owners (codeteam_longest_owners: every zone
-tied at the longest entry) run their ZIT group. The owner is the zone with the most specific owned entry that holds the
-path: a lane owning `tests/unit/land-*.py` owns that file over a lane owning `tests` or the whole repo. The caller
-passes its own matcher, which matches globs (codeteam-land's in_scope); a prefix-only match misses glob owners.
+A changed test file reaches every zone tied at the longest owned entry that holds it, and in mode (a) a changed file's
+owners (codeteam_longest_owners: every zone tied at the longest entry) run their ZIT group. The owner is the zone with
+the most specific owned entry that holds the path: a lane owning `tests/unit/land-*.py` owns that file over a lane
+owning `tests` or the whole repo. The caller passes its own matcher, which matches globs (codeteam-land's in_scope); a
+prefix-only match misses glob owners.
 """
 from collections.abc import Callable
 

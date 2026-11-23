@@ -1,37 +1,15 @@
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
-import tempfile
 import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import DiskTeam, FakeHerdr, integration_only  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
-from codeteam2.store import Store  # noqa: E402
+from conftest import KilledStartSetup, integration_only  # noqa: E402
 
 
 # integration: setUp builds a real DiskTeam state file in a temp folder and a real SQLite Store
 @integration_only
-class KilledStartTests(unittest.TestCase):
-    def setUp(self):
-        from codeteam2 import cli
-        self.d = tempfile.TemporaryDirectory()
-        self.addCleanup(self.d.cleanup)
-        self.team = DiskTeam(self.d.name, ["a", "b"])
-        self.team.render_roles = lambda: None
-        self.team.approve_dirs = lambda: 0
-        self.team.halted = lambda: False
-        for s in self.team.sessions():
-            s.kind = "staff"
-        self.herdr = FakeHerdr({"a": "absent", "b": "absent"})
-        self.herdr.ensure_server = lambda _: False
-        self.store = Store(Path(self.d.name) / "m.db")
-        self.addCleanup(self.store.db.close)
-        self.logs = []
-        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
-        self.cmd_up = cli.cmd_up
-        self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
+class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
     def test_killed_start_reader_sees_complete_record(self):
         import threading
