@@ -575,7 +575,7 @@ Under `[land] history = "mr"` these functions start no jj:
   manager that yields True when taken and False when another holder has it; the default is a non-blocking
   exclusive `fcntl.flock` that never waits. Not taken: `"later"` and no command for the zone. Taken, held for all of
   the zone's steps, every jj command in the zone's folder (so jj saves its unsaved edits before rewriting anything):
-  when `<repo>/.jj/codeteam-squash-<zone>` holds a change ID, first the place read as `squash_out` runs it, on that
+  when `<repo>/.jj/codeteam-squash-<zone>` (percent-encoded as for the lock) holds a change ID, first the place read as `squash_out` runs it, on that
   ID, where only a divergent squash matters: it raises `Divergent`, so the zone is `"failed"` with its message and
   nothing moved; then
   `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @' -T 'commit_id ++ "\n"'` (not empty:
@@ -585,7 +585,7 @@ Under `[land] history = "mr"` these functions start no jj:
   the union step on it (resolving a parent can clear its descendants, so each is checked again); only when that
   listed any, `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, commit_id ++ "\n")'` and
   `resolve --list -r <commit>` per commit for `conflicts`; `log --no-graph -r <origin>..<zone> -T 'commit_id ++
-  "\n"'`, and when empty `bookmark move <zone> --to <origin>`; then, when `<repo>/.jj/codeteam-squash-<zone>` holds a
+  "\n"'`, and when empty `bookmark move <zone> --to <origin>`; then, when `<repo>/.jj/codeteam-squash-<zone>` (the same file) holds a
   change ID, `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'commit_id ++ " " ++ if(conflict, "conflicted",
   "clean") ++ "\n"'` (empty: `squash` None), and for a clean squash of a zone in `approved`,
   `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`; this compares from the approved
