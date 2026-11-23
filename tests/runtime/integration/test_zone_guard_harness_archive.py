@@ -14,6 +14,9 @@ def harness(tmp_path):
     paths = {name: base / name for name in ("R", "S", "W", "O", "home")}
     for path in paths.values():
         path.mkdir()
+    (paths["S"] / "repo" / ".git").mkdir(parents=True)
+    paths["Q"] = paths["S"] / "repo" / "sub"
+    paths["Q"].mkdir()
     manifest = base / "moot.toml"
     manifest.write_text(f'product = "moot"\nworktree_root = "{paths["W"]}"\n')
     env = {key: value for key, value in os.environ.items()
@@ -61,6 +64,8 @@ def harness(tmp_path):
                  "O", "deny", id="global-opts-config-commit"),
     pytest.param("git -c core.worktree=../../R -C {S} checkout -- .",
                  "O", "deny", id="global-opts-config-worktree-checkout"),
+    pytest.param("git -c core.worktree=../../../R checkout -- .",
+                 "Q", "deny", id="global-opts-config-worktree-discovered"),
     pytest.param("git -c k=v -C {R} archive -o x.tar HEAD",
                  "O", "deny", id="global-opts-config-archive-relative"),
     pytest.param("git -c k=v -C {R} archive -o {S}/x.tar HEAD",

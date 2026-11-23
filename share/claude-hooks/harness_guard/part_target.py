@@ -4,6 +4,7 @@ import re
 from command_words import command_words
 from git_folder import git_folder
 from git_globals import git_globals
+from harness_guard.discovered_git_dir import discovered_git_dir
 from harness_guard.in_harness import in_harness
 from harness_guard.resolve import resolve
 from redirects import redirects
@@ -57,10 +58,10 @@ def _written(plain, where, redirected):
     and its relative words that are not options (resolved against `where`) are its targets. The folder it runs in is
     one too when the write lands there whatever the arguments: a redirected part, whose program may write anywhere it
     runs (tar -x, curl -o), a git write, or an `ln` given one target, which links into it. A git write's trees (its
-    --git-dir, --work-tree and `-c core.worktree` values, as git_globals gives them) are targets as well, since git
+    --git-dir, --work-tree and `-c core.worktree` values, as _git_writes places them) are targets as well, since git
     writes in them."""
     writes = list(_WRITES.finditer(" ".join(plain)))
-    gits = _git_writes(plain)
+    gits = _git_writes(plain, where)
     if not (writes or gits or redirected):
         return []
     args = [w for w in plain[1:] if not w.startswith("-")]
@@ -70,15 +71,17 @@ def _written(plain, where, redirected):
     return named + [tree for trees in gits for tree in trees] + args
 
 
-def _git_writes(plain):
-    """The trees (git_globals) of each git write among `plain`, one list per write: a word
-    whose basename is `git` followed by global options and a subcommand in _GIT_WRITES. [] when there is none."""
+def _git_writes(plain, where):
+    """The trees (git_globals) of each git write among `plain`, one list per write: a word whose basename is `git`
+    followed by global options and a subcommand in _GIT_WRITES. A relative core.worktree given without --git-dir is
+    joined onto the git directory git discovers from `where` (discovered_git_dir). [] when there is no git write."""
     writes = []
     for start in (i for i, word in enumerate(plain) if os.path.basename(word) == "git"):
         rest = plain[start:]
-        _, trees, verb = git_globals(rest)
+        _, trees, verb, loose = git_globals(rest)
         if verb < len(rest) and rest[verb] in _GIT_WRITES:
-            writes.append(trees)
+            base = discovered_git_dir(resolve(".", where)) if loose else ""
+            writes.append(trees + [os.path.join(base, path) for path in loose])
     return writes
 
 
