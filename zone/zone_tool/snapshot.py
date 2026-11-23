@@ -12,8 +12,9 @@ from zone_tool.record_path import RECORD
 
 def snapshot(root):
     """The code as it stands: the tree that HEAD plus every staged and unstaged change makes, and the
-    untracked files (it is the content, not the commit: 2026-10-23). A tracked `.test-record*` file keeps HEAD's
-    content in the tree and an untracked one is not listed: writing a record must not change the code it records."""
+    untracked files (it is the content, not the commit: 2026-10-23). A `.test-record*` file that HEAD holds keeps
+    HEAD's content in the tree, one HEAD does not hold is left out, and an untracked one is not listed: writing a
+    record must not change the code it records."""
     import tempfile, shutil
     ignore = os.environ.get("ZONE_HASH_IGNORE", "Package.resolved").split()
     globs = [f":(glob)**/{g}" for g in [*ignore, ".test-record*"]]

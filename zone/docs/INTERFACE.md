@@ -684,7 +684,7 @@ In a checkout, every `zone-tool ledger` write (add, stage, close, first) adds mi
 `/.ledger-closed` lines to the shared `info/exclude` (`git rev-parse --git-path info/exclude`), which every
 worktree reads. It never rewrites other lines. An update failure warns but does not fail the ledger write. The
 entries keep untracked ledger files out of `git add -A`, so push-up does not refuse them. A file already tracked
-stays tracked. `zone-tool`'s test-record hash skips both files. It also skips `.test-record*` files: a tracked one keeps HEAD's content in the hashed tree, so writing a record never changes the hash.
+stays tracked. `zone-tool`'s test-record hash skips both files. It also skips `.test-record*` files: one HEAD holds keeps HEAD's content in the hashed tree and one HEAD does not hold is left out, so writing a record never changes the hash.
 
 ## bin/zone-tool test: test records
 
