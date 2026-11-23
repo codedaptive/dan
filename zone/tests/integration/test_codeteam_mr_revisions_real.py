@@ -135,14 +135,13 @@ def test_fix_diff(mortar, fix_kind):
     assert "+request work" in text
 
 
-@pytest.mark.parametrize("paths", [["a"]], ids=["squashed-change"])
-def test_fix_folder(mortar, paths):
+def test_fix_folder(mortar):
     repo, _, config, git, mr = mortar
     change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
                  "refs/mortar/squash/a")
     parent = repo.parent / "fixes"
     parent.mkdir()
-    result_change, commit, folder, name = layer.fix_folder(repo, parent, change, paths, config=config)
+    result_change, commit, folder, name = layer.fix_folder(repo, parent, change, ["a"], config=config)
     assert result_change == change
     assert name == "fix-" + change[:12]
     assert folder == parent / name
