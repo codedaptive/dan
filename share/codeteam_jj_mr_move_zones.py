@@ -1,10 +1,9 @@
 """_mr_move_zones: move_zones under history "mr", one `mr after-publish` for the published zone and every free zone,
 for codeteam_jj.move_zones.
 
-A squash out is stale when the commit at refs/mortar/squash/<z> exists and its parent is not origin's commit: mr
-makes a squash as a child of origin, and after-publish leaves it there. A zone answered moved or current whose squash
-out is stale is re-squashed, so a re-squash that failed on one pass is made on the next, where mr answers current; a
-zone whose squash already sits on origin is not, and a conflicted zone never is."""
+A zone's squash out is the commit at refs/mortar/squash/<z> when origin does not hold it, read before the mr call.
+after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered
+current has nothing moved and is not, and a conflicted zone never is."""
 
 import contextlib
 import re
@@ -59,15 +58,14 @@ def _bare(key):
 
 
 def _squash_out(repo, origin, key, config, run):
-    # The stale squash out's commit, else None; rev-parse exits 1 for a missing ref. Read before the mr call: the
-    # published base does not move during after-publish.
+    # The commit at mr's squash ref when origin does not hold it, else None; rev-parse exits 1 for a missing ref.
     try:
         commit = host._git(["rev-parse", "--verify", "--quiet", f"refs/mortar/squash/{_bare(key)}^{{commit}}"],
                            repo, config, run).stdout.strip()
     except host.JjError:
         return None
-    parent, base = host._git(["rev-parse", f"{commit}^", f"{origin}^{{commit}}"], repo, config, run).stdout.split()
-    return commit if parent != base else None
+    # rev-list answers exit 0 either way, where merge-base --is-ancestor's "no" is exit 1, which _git raises.
+    return commit if host._git(["rev-list", "-n", "1", f"{origin}..{commit}"], repo, config, run).stdout.strip() else None
 
 
 def _after_publish(repo, published, movers, config, run):
@@ -105,13 +103,13 @@ def _zone_move(repo, origin, key, folder, answer, error, conflicts, out, approve
     if bare not in (*answer.get("moved", ()), *answer.get("current", ())):
         return host.ZoneMove("failed", {}, None, None, "; ".join(
             filter(None, (f"mr after-publish did not move zone {bare}", error and str(error)))))
-    if out is None:
+    if out is None or bare not in answer.get("moved", ()):
         return host.ZoneMove("moved", {}, None, None, None)
     return _resquash(repo, origin, key, folder, out, approved, config, run)
 
 
 def _resquash(repo, origin, key, folder, out, approved, config, run):
-    # The stale squash stays on an old origin; rework's mr squash remakes it on the zone with the same change ID.
+    # The squash out stays on the old origin; rework's mr squash remakes it on the moved zone with the same change ID.
     # The lock is a no-op because move_zones already holds the zone's ZIT lock and flock is not re-entrant.
     try:
         made = host.rework(repo, folder, origin, key, config=config, run=run,
@@ -119,6 +117,9 @@ def _resquash(repo, origin, key, folder, out, approved, config, run):
     except host.JjError as error:
         if error.answer is not None and error.answer.get("outcome") == "conflict":
             return host.ZoneMove("moved", {out: tuple(error.answer.get("files", ()))}, "conflicted", out, None)
+        if error.answer is not None and error.answer.get("outcome") == "nothing-to-squash":
+            # The moved zone holds nothing beyond origin, so there is no squash to remake.
+            return host.ZoneMove("moved", {}, None, None, None)
         return host.ZoneMove("failed", {}, None, None, str(error))
     if approved is None:
         return host.ZoneMove("moved", {}, "pending", made.commit_id, None)

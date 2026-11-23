@@ -11,7 +11,7 @@ import codeteam_jj as layer
 
 
 @pytest.mark.parametrize("scenario", ["missing-published", "published-locked", "other-locked", "folder-refused", "argv",
-                                      "current-stale"])
+                                      "current-with-squash-out", "nothing-to-squash"])
 def test_move_zones(mr_case, scenario):
     repo, config, calls, answers, run = mr_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
@@ -28,22 +28,23 @@ def test_move_zones(mr_case, scenario):
     moves = [] if scenario == "other-locked" else ["--move", "b"]
     args = ("after-publish", "a", *moves, "--json", "--actor", "codeteam-land")
     refused = scenario == "folder-refused"
-    stale = scenario == "current-stale"
+    current = scenario == "current-with-squash-out"
+    resquashed = scenario == "nothing-to-squash"
     answers[args] = (1 if refused else 0, json.dumps({
         "verb": "after-publish", "ok": not refused, "outcome": "refused" if refused else "moved",
-        "lines": [], "moved": ["a"] if refused or stale or not moves else ["a", "b"], "current": ["b"] if stale else [],
-        "conflicted": [], "rebase": [], "folders_moved": [],
+        "lines": [], "moved": ["a"] if refused or current or not moves else ["a", "b"],
+        "current": ["b"] if current else [], "conflicted": [], "rebase": [], "folders_moved": [],
         "folders_refused": [str(folders["zone/b"])] if refused else [], "folders_failed": [],
     }))
     squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
-    if stale:
-        # b's squash sits on the old base, not on main: a re-squash that failed on an earlier pass.
+    if current or resquashed:
+        # b has a squash out: its ref's commit is not in main.
         answers[("rev-parse", "--verify", "--quiet", "refs/mortar/squash/b^{commit}")] = (0, "c0ffee\n")
-        answers[("rev-parse", "c0ffee^", "main^{commit}")] = (0, "0ldba5e\nn3wba5e\n")
+        answers[("rev-list", "-n", "1", "main..c0ffee")] = (0, "c0ffee\n")
         answers[("for-each-ref", "--format=%(contents)", "refs/mortar/squash/b")] = (
             0, "review b\n\n- r2: b work\n\nMortar-Change-Id: kchange\n")
-        answers[squash] = (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed", "lines": [],
-                                          "change_id": "kchange", "commit": "5ca1ab1e"}))
+        answers[squash] = (0, json.dumps({"verb": "squash", "ok": True, "outcome": "nothing-to-squash",
+                                          "zone": "b", "source": "zone/b"}))
     def run_with_absent_refs(argv, **kwargs):
         if argv[0] == layer.GIT and tuple(argv[1:]) not in answers:
             calls.append((list(argv), Path(kwargs["cwd"])))
@@ -60,7 +61,7 @@ def test_move_zones(mr_case, scenario):
     assert result["zone/b"].status == {"other-locked": "later", "folder-refused": "failed"}.get(scenario, "moved")
     if refused:
         assert result["zone/b"].error
-    if stale:
-        assert (result["zone/b"].squash, result["zone/b"].squash_commit) == ("pending", "5ca1ab1e")
+    if current or resquashed:
+        assert (result["zone/b"].squash, result["zone/b"].squash_commit) == (None, None)
     mr_calls = [(argv, cwd) for argv, cwd in calls if argv[0] == layer.MR]
-    assert mr_calls == [([layer.MR, *args], repo), *([([layer.MR, *squash], repo)] if stale else [])]
+    assert mr_calls == [([layer.MR, *args], repo), *([([layer.MR, *squash], repo)] if resquashed else [])]

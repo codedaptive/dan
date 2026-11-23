@@ -68,10 +68,10 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
     `mr after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all locks
     held across the call; while published's lock is held every zone is "later" and mr does not run. A zone mr left in
     place is "conflicted" with the commit whose replay conflicts and its files; a zone whose folder mr refused or
-    failed is "failed"; a zone answered moved or current whose squash out is stale (the commit at
-    refs/mortar/squash/<z> is not a child of origin's commit) is re-squashed with rework, its squash "pending" without
-    an approval, else "unchanged" or "changed" by `mr rereview`, or "conflicted" with the old squash commit and the
-    files mr names. Under jj, published is not used."""
+    failed is "failed"; a zone answered moved with a squash out (the commit at refs/mortar/squash/<z>, when origin
+    does not hold it) is re-squashed with rework, its squash "pending" without an approval, else "unchanged" or
+    "changed" by `mr rereview`, or "conflicted" with the old squash commit and the files mr names, and None when mr
+    has nothing to squash; a zone answered current is not re-squashed. Under jj, published is not used."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not all(folders):
