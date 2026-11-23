@@ -55,5 +55,46 @@ def test_join_refuses_staged_own_edit_in_set_member(set_with_lib_change, staged_
     assert box.commit_id("zone/app") == app
 
 
+@pytest.mark.parametrize("missing_fields", [False, True], ids=["named-after-cut", "record-missing-fields"])
+def test_join_named_after_cut(sandbox, missing_fields):
+    box = sandbox
+    box.cut("bootstrap")
+    box.land("folder-remove", "bootstrap")
+    box.land("wo-cut", "lib", "lib-change")
+    lib_tree = box.team / "wo/lib/lib-change"
+    (lib_tree / "lib/l.txt").write_text("updated library\n")
+    box.jj("commit", "-m", "library change", cwd=lib_tree)
+    box.land("join", "lib-change")
+    app, lib = box.commit_id("zone/app"), box.commit_id("zone/lib")
+    tree = box.cut("wa")
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    box.land("set", "S", "lib:wl", "app:wa")
+    if missing_fields:
+        path = box.land_dir / "wo/wa.json"
+        record = json.loads(path.read_text())
+        for key in ("v55_set", "partners", "merge_parents"):
+            record.pop(key, None)
+        path.write_text(json.dumps(record))
+
+    moved = box.land("join", "wa", expected=3)
+    assert moved.stdout.startswith("moved wa:")
+    assert box.commit_id("zone/app") == app
+    record = box.record("wa")
+    assert record["v55_set"] == "S"
+    assert record["partners"] == ["lib"]
+    request = box.commit_id('description(substring:"application change") & ::@', cwd=tree)
+    assert record["merge_parents"] == [app, lib]
+    parents = box.jj("log", "--no-graph", "-r", "@", "-T",
+                     'parents.map(|c| c.commit_id()).join(" ")', cwd=tree).stdout.split()
+    assert parents == [request, lib]
+    assert (tree / "app/a.txt").read_text() == "application change\n"
+    assert (tree / "lib/l.txt").read_text() == "updated library\n"
+    joined = box.land("join", "wa")
+    assert joined.stdout == "joined wa: zone/app\n"
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+    assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
