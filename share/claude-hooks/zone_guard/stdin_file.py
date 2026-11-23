@@ -30,10 +30,10 @@ def stdin_file(seg, cwd, inherited=None):
     redirect, the last `<` or `0<`: the absolute path of the file a plain `<` opens when its target is a plain word
     (no `$` or backtick, no leading `;&|<>()`) that is absolute or read against a known `cwd`; else UNREAD (a here-doc
     `<<`, a here-string `<<<`, `<&`, `<>`, a process substitution `<(`, or a target it cannot know). With no stdin
-    redirect, `inherited`: the stdin of the shell running it, a path, UNREAD, PIPED, or None when nothing is known. A digit
-    word other than 0 right before a `<` is read as the descriptor that `<` redirects, so it is not stdin, unless a
-    redirect operator stands before the digit, whose target it is (the `1` of `2>&1 < d`); other_readings gives
-    judge_segments the reading where the digit is an argument and that `<` is stdin."""
+    redirect, `inherited`: the stdin of the shell running it, a path, UNREAD, PIPED, or None when nothing is
+    known. A digit word other than 0 right before a `<` is read as the descriptor that `<` redirects, so it is not
+    stdin, unless a redirect operator stands before the digit, whose target it is (the `1` of `2>&1 < d`);
+    other_readings gives judge_segments the reading where the digit is an argument and that `<` is stdin."""
     path = inherited
     for i, t in enumerate(seg):
         if not t.startswith("<") or _descriptor(seg, i - 1):

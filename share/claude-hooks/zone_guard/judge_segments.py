@@ -28,8 +28,8 @@ def judge_segments(toks, cwd, stdin, judge):
       redirect, read from the folder the shell was in when the group started; an inner group's wins over an outer's;
     - else `stdin`;
     - and, when a pipe feeds it or may (piped_segments), each stdin pipe_stdins gives for the pipe's source (the
-      files of a plain `cat FILE...`, read from the folder that segment started in, else PIPED): alone in place of
-      `stdin`, beside a group's stdin;
+      files of a plain `cat FILE...` whose files but the last end in a newline, read from the folder that segment
+      started in, else PIPED): alone in place of `stdin`, beside a group's stdin;
     - and, as a net under group_redirects, which matches brackets on quote-stripped tokens (`echo ")"` closes a
       subshell early), each stdin closer_stdins finds after any
       closing bracket on the line, read from the folder the line starts in. Only patch and git apply read stdin, and
