@@ -8,15 +8,16 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    "history,committed_planned,untracked_planned,expected_unplanned",
+    "history,committed_planned,untracked_planned,expected_exit,expected_unplanned",
     [
-        ("mr", [], [], {"committed.txt", "working.txt", "new.txt"}),
-        ("jj", [], [], {"committed.txt", "working.txt", "new.txt"}),
-        ("mr", ["café.txt"], ["naïve.txt"], {"committed.txt", "working.txt", "new.txt"}),
+        ("mr", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
+        ("jj", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
+        ("mr", ["café.txt"], ["naïve.txt"], 1, {"committed.txt", "working.txt", "new.txt"}),
+        ("git", [], [], 2, None),
     ],
-    ids=["mr", "jj", "mr-non-ascii"],
+    ids=["mr", "jj", "mr-non-ascii", "invalid-history"],
 )
-def test_plan_check_history(tmp_path, history, committed_planned, untracked_planned, expected_unplanned):
+def test_plan_check_history(tmp_path, history, committed_planned, untracked_planned, expected_exit, expected_unplanned):
     tree = tmp_path / "repo"
     tree.mkdir()
     home = tmp_path / "home"
@@ -36,14 +37,14 @@ def test_plan_check_history(tmp_path, history, committed_planned, untracked_plan
     def run(*args):
         subprocess.run(args, cwd=tree, env=env, check=True, capture_output=True, text=True)
 
-    if history == "mr":
+    if history != "jj":
         run("git", "init", "-b", "zone/cli")
     else:
         run("jj", "git", "init")
     (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
     for name in ["planned.txt", "committed.txt", "working.txt", *committed_planned]:
         (tree / name).write_text("base\n")
-    if history == "mr":
+    if history != "jj":
         run("git", "add", ".")
         run("git", "commit", "-m", "base")
         run("git", "switch", "-c", "request")
@@ -52,7 +53,7 @@ def test_plan_check_history(tmp_path, history, committed_planned, untracked_plan
         run("jj", "bookmark", "create", "base", "-r", "@-")
     for name in ["planned.txt", "committed.txt", *committed_planned]:
         (tree / name).write_text("changed\n")
-    if history == "mr":
+    if history != "jj":
         run("git", "add", "planned.txt", "committed.txt", *committed_planned)
         run("git", "commit", "-m", "request change")
     else:
@@ -76,7 +77,7 @@ def test_plan_check_history(tmp_path, history, committed_planned, untracked_plan
     manifest.write_text(
         f'product = "test"\nrepo = {json.dumps(str(tree))}\nbase = "base"\n'
         f'worktree_root = {json.dumps(str(team))}\n[land]\nv55 = true\n'
-        + ('history = "mr"\n' if history == "mr" else "")
+        + (f'history = "{history}"\n' if history != "jj" else "")
     )
     coordinator = tmp_path / "coordinator"
     coordinator.mkdir()
@@ -85,6 +86,11 @@ def test_plan_check_history(tmp_path, history, committed_planned, untracked_plan
          "plan-check", str(manifest), "job"],
         cwd=coordinator, env=env, capture_output=True, text=True,
     )
-    assert result.returncode == 1, (result.stdout, result.stderr)
-    assert {line.removeprefix("unplanned-file ").split(":", 1)[0]
-            for line in result.stdout.splitlines() if line.startswith("unplanned-file ")} == expected_unplanned
+    assert result.returncode == expected_exit, (result.stdout, result.stderr)
+    if expected_exit == 2:
+        assert any(line.startswith("plan-check: ") and "history" in line for line in result.stderr.splitlines())
+        assert "Traceback" not in result.stderr
+        assert not (team / "land/findings").exists()
+    else:
+        assert {line.removeprefix("unplanned-file ").split(":", 1)[0]
+                for line in result.stdout.splitlines() if line.startswith("unplanned-file ")} == expected_unplanned
