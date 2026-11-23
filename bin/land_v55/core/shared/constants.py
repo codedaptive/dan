@@ -10,7 +10,8 @@ LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 # land/itest's (tessera #3905, 2026-11-12: the disk filled).
 WARM_DIRS = ("cargo-target", ".build", "node_modules")
 # The build output a request folder's cut clones from its zone folder: where codeteam's tools build at a tree's root
-# (swift-test-xcode's DerivedData, codeteam-slot's CARGO_TARGET_DIR=<tree>/cargo-target).
+# (swift-test-xcode's DerivedData; cargo-target, which codeteam-slot sets as CARGO_TARGET_DIR only in a
+# CODETEAM_CARGO_TARGET=1 team).
 FOLDER_WARM_DIRS = ("DerivedData", "cargo-target")
 BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
