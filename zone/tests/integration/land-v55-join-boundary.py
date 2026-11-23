@@ -38,6 +38,18 @@ def test_join_records_rebased_zone_boundary(sandbox):
     assert box.land("join", "T").stdout == "joined T: zone/app\n"
     assert box.land("join", "R", expected=3).stdout.startswith("moved R:")
     assert box.record("R").get("zone_boundary") == s_tip
+    commits = box.jj("log", "--no-graph", "-r", f"{s_tip}..@-", "-T",
+                     'commit_id ++ "\\t" ++ description.first_line() ++ "\\n"', cwd=r).stdout.splitlines()
+    assert commits == [f"{r_tip}\tA"]
+    t_tip = box.commit_id("zone/app")
+    (r / "app/d.txt").write_text("request R rework\n")
+    box.jj("commit", "-m", "D", cwd=r)
+    assert box.land("join", "R", expected=3).stdout.startswith("moved R:")
+    assert box.land("join", "R").stdout == "joined R: zone/app\n"
+    assert box.record("R").get("zone_boundary") == t_tip
+    commits = box.jj("log", "--no-graph", "-r", f"{t_tip}..zone/app", "-T",
+                     'description.first_line() ++ "\\n"', cwd=r).stdout.splitlines()
+    assert commits == ["D"]
 
 
 if __name__ == "__main__":
