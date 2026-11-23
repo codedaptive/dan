@@ -2,11 +2,11 @@
 
 Most checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`), plus the
 landing tool's open work-order records, read once a round, whose live trees count as a lane's running leads (D590),
-and the land checks read codeteam-land's records; STALLED WAIT (patrol_stalled_waits) is v2's own. A session's state
-comes from herdr, not v1's guesses. Findings are recorded in team/v2/patrol.json, shown by `codeteam2 status` and the
-board; the new ones ride along with the orchestrator's next prompt, and only those whose kind is in WAKES wake it
-(spend analysis, 2026-10-25: Opus request leads waited 276 h in total; report stalls without waking the orchestrator
-each time).
+and the land checks read codeteam-land's records; STALLED WAIT (patrol_stalled_waits) and ABSENT WITH MAIL
+(lane_lines, from the loop's store) are v2's own. A session's state comes from herdr, not v1's guesses. Findings
+are recorded in team/v2/patrol.json, shown by `codeteam2 status` and the board; the new ones ride along with the
+orchestrator's next prompt, and only those whose kind is in WAKES wake it (spend analysis, 2026-10-25: Opus request
+leads waited 276 h in total; report stalls without waking the orchestrator each time).
 
 One function per file here. The checks findings and stalled_work_orders call are names on this package, which
 they read at call time, so tests patch them here (findings.py names the tests).
