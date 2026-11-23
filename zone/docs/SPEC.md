@@ -21,8 +21,9 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
   worktree and port, a job submitted with --wait waits for it, up to --wait, and then runs where asked (exit 4, still queued, if --wait runs out first); without --wait it stays queued
   for the runner and says so (moot fact 23be531d, `codeteam-jj build queue fallback beside a running job`, Orc-Codeteam-jj
   2026-11-22). The fallback scans the queue outside its lock, so a job submitted after that scan and started by
-  the runner before the lock can share the worktree and port for about one scan (~3 s), the mirror of the runner's
-  own gap (Orc #13947). The live-queue runner starts through launchd outside the client's process tree,
+  the runner before the lock is not seen: the fallback can start beside it, and both run in that worktree and port
+  until one ends. The window for such a start is about one scan (~3 s), the mirror of the runner's own gap
+  (Orc #13947). The live-queue runner starts through launchd outside the client's process tree,
   so killing a build's process tree cannot kill it.
 - A repeat on unchanged code is answered from its record without queueing.
 - Interface: `INTERFACE.md`. How the queue works: `build-queue.md`. Its decisions are 134-160 in

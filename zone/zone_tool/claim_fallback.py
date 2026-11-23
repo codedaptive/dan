@@ -49,11 +49,11 @@ def _live_running(q, tickets):
 
 def claim_fallback(q, ticket, why, record):
     """Mark the job running here (fallback: true, this process's pid, the record's mtime before the run) so the
-    runner leaves it alone, but only while it is still queued and no live running job holds its worktree and port
-    (tree_busy; a running job with no pid counts as live). True: claimed, the test runs here, also when the queue
-    cannot be reached. False: the runner started it first, and that run is the job's. None: the tree is busy, so the
-    job stays queued. A claim rewrites Q/.fallback-claims to the claims still live plus its own, so the file stays
-    small."""
+    runner leaves it alone, but only while it is still queued and no live running job it sees (its scan and
+    Q/.fallback-claims) holds its worktree and port (tree_busy; a running job with no pid counts as live). True:
+    claimed, the test runs here, also when the queue cannot be reached. False: the runner started it first, and
+    that run is the job's. None: the tree is busy, so the job stays queued. A claim rewrites Q/.fallback-claims to
+    the claims still live plus its own, so the file stays small."""
     try:
         candidates = _same_tree(q, ticket)
         with queue_lock(q):
