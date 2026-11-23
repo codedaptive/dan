@@ -2,7 +2,7 @@ import os
 import sys
 
 from zone_guard import state
-from zone_guard.config import JJ_ROUTE, LANE, ORC, ORC_ZONE, PKG_ROUTE, TEST_ROUTE, ZONE
+from zone_guard.config import GIT_ROUTE, JJ_ROUTE, LANE, ORC, ORC_ZONE, PKG_ROUTE, TEST_ROUTE, ZONE
 from zone_guard.decide import decide
 from zone_guard.log import log
 from zone_guard.orc_only import orc_only
@@ -25,6 +25,10 @@ def mode_pretool(d):
     if why and why.startswith(PKG_ROUTE):
         log("block", why)
         print(f"Zone guard: {why[len(PKG_ROUTE):]}", file=sys.stderr)
+        sys.exit(2)
+    if why and why.startswith(GIT_ROUTE):
+        log("block", why)
+        print(f"Zone guard: {why[len(GIT_ROUTE):]}", file=sys.stderr)
         sys.exit(2)
     if why:
         log("block", why)

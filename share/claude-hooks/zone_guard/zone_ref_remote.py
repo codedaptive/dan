@@ -25,9 +25,11 @@ def zone_ref_remote(sub, rest):
     """The first zone ref (zone_ref) that `git push` or `git fetch` (`sub`) with the words `rest` would write, else
     None. The first name is the remote. A push writes each refspec's destination (the word itself when it has no
     `:`), and with --delete or -d deletes each name, the same words; a fetch writes only a refspec with a `:`
-    destination (`git fetch origin zone/x` only reads zone/x), and fetch --stdin is returned as `--stdin`."""
+    destination (`git fetch origin zone/x` only reads zone/x), or a word holding `$` or a backtick, which may expand
+    to one; fetch --stdin is returned as `--stdin`."""
     opts, names = zone_ref_words(rest, *_OPTIONS[sub])
     if sub == "fetch" and ("--stdin", None) in opts:
         return "--stdin"   # its refspecs come from where the hook cannot see them
     names = names[1:]
-    return next((name for name in names if (sub == "push" or ":" in name) and zone_ref(name)), None)
+    return next((name for name in names
+                 if (sub == "push" or ":" in name or "$" in name or "`" in name) and zone_ref(name)), None)

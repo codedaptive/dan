@@ -1,5 +1,6 @@
 import shlex
 
+from zone_guard.config import GIT_ROUTE
 from zone_guard.deny import deny
 from zone_guard.zone_ref import zone_ref
 from zone_guard.zone_ref_branch import zone_ref_branch
@@ -56,24 +57,25 @@ def zone_ref_move(args, folder, aliases, envs):
     """Refuses (deny) the git command `args` (the words after `git`) in a lane session when it moves, deletes or
     repoints a zone ref (zone_ref): git_changes reads a request's base from refs/heads/zone/<x>, so a lane that
     moved it could hide its own commits from that check. The subcommand comes through its aliases
-    (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else git's config at `folder` read under `envs`, the
-    VAR=value prefix check_git was given; a non-builtin subcommand whose prefix sets a config variable holding `$`,
-    a backtick or `~` is refused, its alias unreadable). Refused:
-    update-ref on a zone ref, symbolic-ref naming one, branch -f/-d/-D/-m/-M/-c/-C on one, checkout -B, switch -C
-    and worktree add -B onto one, a push refspec or --delete naming one, a fetch refspec whose `:` destination is
-    one (a glob destination that can match one counts: zone_ref), a shell alias whose text names one, and
-    `git config` setting an alias that would do any of these. update-ref --stdin and fetch --stdin are refused
-    whatever refs they name: the hook cannot read them. Returns without refusing otherwise.
+    (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else git's config at `folder` read with the command's
+    global options and under `envs`, the VAR=value prefix check_git was given; a non-builtin subcommand is refused
+    when a prefix config variable or a global option that says where git reads config is set from `$`, a backtick
+    or `~`, its alias unreadable). Refused: update-ref on a zone ref, symbolic-ref naming one,
+    branch -f/-d/-D/-m/-M/-c/-C on one, checkout -B, switch -C and worktree add -B onto one, a push refspec or
+    --delete naming one, a fetch refspec whose `:` destination is one (a glob destination that can match one
+    counts: zone_ref), a shell alias whose text names one, and `git config` setting an alias that would do any of
+    these. A ref word in those places that the shell expands (`$`, a backtick, a leading `~`: zone_ref) is refused
+    the same way, its ref unknown. update-ref --stdin and fetch --stdin are refused whatever refs they name: the
+    hook cannot read them. Returns without refusing otherwise.
 
     Not refused (named limits): moves of a checked-out zone branch (reset, commit, merge, rebase, pull while HEAD
     is zone/<x>), a bare `git push` with HEAD on zone/<x>, git replace, git filter-branch, git fast-import,
     git rebase --update-refs (and the rebase.updateRefs config), refs moved by make recipes or scripts the hook does
-    not see, an alias under a `-C` from a variable, which is looked up in the lane's worktree (SWT) instead of
-    the folder git will run in, an alias from an `export`ed variable or a config file written earlier, read only
+    not see, an alias run after `cd` to a folder from a variable, which is looked up in the lane's worktree (SWT)
+    instead of the folder git will run in, an alias from an `export`ed variable or a config file written earlier, read only
     as the hook's own environment and the repository's config show it, and an alias from the prefix of an outer
     command (`env -C`, `sudo -D`, `bash -c`, `eval`), which check_command does not pass to check_git (its
-    _check_segment). Nor does the prefix
-    reach jj's bookmark check: `JJ_CONFIG=<file> jj ...` is judged without it (check_command's _check_tool). A
+    _check_segment). Nor does the prefix reach jj's bookmark check: `JJ_CONFIG=<file> jj ...` is judged without it (check_command's _check_tool). A
     forward move is refused like any other: git has no forward-only guard to lean on."""
     words = zone_ref_subcommand(args, folder, aliases, envs)
     if words[:1] == ["config"]:
@@ -82,5 +84,5 @@ def zone_ref_move(args, folder, aliases, envs):
     check = _CHECKS.get(words[0]) if words else None
     word = check(words[1:]) if check else None
     if word is not None:
-        deny(f"git {words[0]} on `{word}`: a lane may not move its zone ref "
+        deny(GIT_ROUTE + f"git {words[0]} on `{word}`: a lane may not move its zone ref "
              "(the guard's generated-write check reads the request's base from it)")
