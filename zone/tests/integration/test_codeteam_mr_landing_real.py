@@ -83,13 +83,17 @@ def test_join(mortar, scenario):
         assert git(repo, "git", "rev-parse", "zone/a") == before
 
 
-def test_squash(mortar):
+@pytest.mark.parametrize("message", [pytest.param("review a", id="ordinary"), pytest.param("--json", id="json-flag")])
+def test_squash(mortar, message):
     repo, request, config, git, mr = mortar
     mr(request, "join")
-    result = layer.squash(repo, request, "main", "zone/a", "review a", config=config)
+    result = layer.squash(repo, request, "main", "zone/a", message, config=config)
     assert result.conflicted is False
     assert result.commit_id == git(repo, "git", "rev-parse", "refs/mortar/squash/a")
-    assert result.change_id in git(repo, "git", "show", "-s", "--format=%B", result.commit_id)
+    assert git(repo, "git", "log", "-1", "--format=%s", "refs/mortar/squash/a") == message
+    assert result.change_id
+    assert result.change_id == git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
+                                   "refs/mortar/squash/a")
     assert git(repo, "git", "show", f"{result.commit_id}:a/file") == "request work"
 
 
@@ -120,14 +124,43 @@ def test_land(mortar, scenario):
         assert git(repo, "git", "show", "integration:a/file") == "request work"
 
 
-def test_move_zones(mortar):
+@pytest.mark.parametrize("scenario", ["published", "resquash-unchanged", "conflicted"])
+def test_move_zones(mortar, scenario):
     repo, request, config, git, mr = mortar
+    folders = {"zone/a": repo.parent / "zone-a"}
+    mr(repo, "folder", "zone", "a", str(folders["zone/a"]), "--actor", "test")
+    approved = {}
+    if scenario != "published":
+        folders["zone/b"] = repo.parent / "zone-b"
+        mr(repo, "folder", "zone", "b", str(folders["zone/b"]), "--actor", "test")
+        other = repo.parent / "b-request"
+        path = "a" if scenario == "conflicted" else "b"
+        mr(repo, "folder", "request", "b", "r2", str(other), "--paths", path, "--actor", "test")
+        (other / path / "file").write_text("b work\n")
+        mr(other, "save", "b work")
+        b_commit = git(other, "git", "rev-parse", "HEAD")
+        mr(other, "join")
+        if scenario == "resquash-unchanged":
+            b_squash = mr(repo, "squash", "b", "--message", "review b", "--actor", "test")
+            approved["zone/b"] = b_squash["commit"]
     mr(request, "join")
-    before = git(repo, "git", "rev-parse", "zone/a")
-    # move_zones has no mr path: it refuses at _jj_dir before any jj starts.
-    with pytest.raises(layer.JjError, match="no jj repository"):
-        layer.move_zones(repo, "main", {"zone/a": repo}, config=config)
-    assert git(repo, "git", "rev-parse", "zone/a") == before
+    squash = mr(repo, "squash", "a", "--message", "review a", "--actor", "test")
+    mr(repo, "land", squash["commit"], "--actor", "test")
+    mr(repo, "publish", "--no-push", "--actor", "test")
+    result = layer.move_zones(repo, "main", folders, config=config, approved=approved, published="zone/a")
+    assert result["zone/a"].status == "moved"
+    assert result["zone/a"].squash is None
+    if scenario == "resquash-unchanged":
+        assert result["zone/b"].status == "moved"
+        assert result["zone/b"].squash == "unchanged"
+        assert result["zone/b"].squash_commit == git(repo, "git", "rev-parse", "refs/mortar/squash/b")
+        assert git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
+                   "refs/mortar/squash/b") == b_squash["change_id"]
+        assert git(repo, "git", "show", "-s", "--format=%s", "refs/mortar/squash/b") == "review b"
+    if scenario == "conflicted":
+        assert result["zone/b"].status == "conflicted"
+        assert result["zone/b"].conflicts == {b_commit: ("a/file",)}
+        assert result["zone/b"].squash is None
 
 
 def test_publish(mortar):

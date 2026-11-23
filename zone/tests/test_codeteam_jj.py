@@ -584,6 +584,8 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
     assert jj.squash(tmp_path, folder, "origin", "team/zone-a", "squash", **opts(tmp_path, fake, lock=fake_lock(events))) == \
         jj.Squash("wuoxstorqmysrksmzztlsyskztssszqq", "9c557ab6", word == "conflicted")
     assert state.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq\n"
+    commit_record = tmp_path / ".jj" / "codeteam-commit-team%2Fzone-a"
+    assert commit_record.exists() and commit_record.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6\n"
     assert events == steps(folder, zit(tmp_path, "team%2Fzone-a"), ("--version",), "enter",
                            *([place_read("oldchange", "origin")] if stale else []), work, open_folders, new,
                            ("squash", "--from", "origin..team/zone-a", "--into", "wuoxstor", "-u"), log("wuoxstor", DETAILS),
@@ -736,6 +738,9 @@ def test_rework_message_describes(jj, tmp_path, fail):
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone-a"
     record.write_text("nxrrlxty\n")
+    os.utime(record, ns=(1_000_000_000, 1_000_000_000))
+    commit_record = tmp_path / ".jj" / "codeteam-commit-zone-a"
+    commit_record.write_text("nxrrlxty c0ffee\n")
     folder = tmp_path / "zone"
     events = []
     message = "land wo-x" if fail else "-x relabel"
@@ -758,6 +763,9 @@ def test_rework_message_describes(jj, tmp_path, fail):
         calls += [("new", "nxrrlxty"), describe, log("nxrrlxty", DETAILS)]
     assert events == steps(folder, zit(tmp_path, "zone-a"), *calls, "exit")
     assert record.read_text() == "nxrrlxty\n"
+    assert record.stat().st_mtime_ns == 1_000_000_000
+    if not fail:
+        assert commit_record.read_text() == "nxrrlxty 3c3883ea\n"
 
 
 LAND_NEW = ("new", "integration", "squash", "--no-edit", "-m", "land b")
@@ -839,6 +847,9 @@ def test_move_zones_squash_states(jj, tmp_path, case):
                                                                          try_lock=fake_lock(events)))
     state = {"pending": "pending", "unchanged": "unchanged"}.get(case)
     assert result == {"zone/a": jj.ZoneMove("moved", {}, state, "63066422" if state else None, None)}
+    if state:
+        commit_record = tmp_path / ".jj" / "codeteam-commit-zone%2Fa"
+        assert commit_record.exists() and commit_record.read_text() == "zvkzwmto 63066422\n"
     calls = [*([place_read("zvkzwmto", "main")] if case != "no-record" else []), *move_reads("zone/a"),
              ("bookmark", "move", "zone/a", "--to", "main") if case == "no-record" else read_squash,
              *([("interdiff", "--from", "f61cd845", "--to", "zvkzwmto")] if case == "unchanged" else [])]
