@@ -11,7 +11,8 @@ _LANE_PORT = "lane tests"  # One port for every lane key; the space keeps it apa
 
 def job_port(j: dict) -> str:
     """Return the port the build queue compares: two running jobs in one worktree with the same port take turns, so
-    they never share a build database, a target folder or a test folder; "*" holds the whole tree and matches every port.
+    they never share a build database, a target folder or a test folder (bar the known collision below); "*" holds
+    the whole tree and matches every port.
 
     A zone-test-one job (key "one <DIR> ..."): a DIR containing "/rust" is rust; DIR is then normalized, so "v2",
     "./v2" and "v2/" are one port; a missing worktree or DIR is swift; else walk up to the worktree root for
@@ -22,7 +23,9 @@ def job_port(j: dict) -> str:
     lane and repo steps run side by side in one tree. A slot job (key "slot <name>") is its key. Any other job is "*".
 
     Known collision: a lane job does not hold the whole tree, so a one or repo job on a folder the lane's own test
-    reads can run beside it; land never queues one, since a zone gets either its lane key or its one-keys.
+    reads can run beside it. Land never queues a one job beside its zone's lane key (a zone gets either its lane key
+    or its one-keys); the repo jobs it queues beside one (its unit and integration test folders) are the overlap
+    this port is for.
     """
     key = j.get("key") or ""
     if key.startswith("slot "):
