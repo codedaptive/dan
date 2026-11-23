@@ -40,10 +40,10 @@ _EXPANDED = ("$", "`", "~")
 def _config_alias(name, folder, args, envs):
     """alias.NAME as the git command `args` reads it: `git -C <folder> <its global options> config --get alias.NAME`,
     its own -C pairs dropped (`folder` already places them), with `envs` (the command's VAR=value prefix as check_git
-    was given it) laid over the hook's environment; None when it is not set. Refused when a word that says where git
-    reads config is one the shell expands, so the alias is one the guard cannot read: a config variable in `envs`
-    whose value holds `$`, a backtick or `~`, a global option word holding `$` or a backtick (`-c include.path=$F`
-    too), or a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`."""
+    was given it) laid over the hook's environment; None when it is not set. Refused, since the alias is then one the
+    guard cannot read: a config variable in `envs` (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR)
+    whose value holds `$`, a backtick or `~`; any global option word holding `$` or a backtick (`-c include.path=$F`
+    too); a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`."""
     folders, trees, start, _ = git_globals(["git", *args])
     given = args[:start - 1]
     unknown = sorted(k for k, v in envs.items()
@@ -66,7 +66,8 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     a name with no alias is left; the expansion's words, after any global options it carries, replace the name. A
     name met twice in one chain is an alias loop, which git refuses to run: the words are returned as they are then.
     Empty when there is no subcommand or the alias runs a shell command (`!`); a shell alias whose text names a zone
-    ref is refused (zone_ref_shell).
+    ref is refused (zone_ref_shell), and so is a subcommand word (or alias expansion word) holding `$` or a backtick:
+    the shell makes it, so the hook cannot know what runs.
     `envs` is the VAR=value prefix check_command hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
     `bash -c`, `eval`) does not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""
     words = args[git_globals(["git", *args])[2] - 1:]

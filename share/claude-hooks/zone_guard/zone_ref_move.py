@@ -59,8 +59,9 @@ def zone_ref_move(args, folder, aliases, envs):
     moved it could hide its own commits from that check. The subcommand comes through its aliases
     (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else git's config at `folder` read with the command's
     global options and under `envs`, the VAR=value prefix check_git was given; a non-builtin subcommand is refused
-    when a prefix config variable or a global option that says where git reads config is set from `$`, a backtick
-    or `~`, its alias unreadable). Refused: update-ref on a zone ref, symbolic-ref naming one,
+    when its alias is unreadable: a prefix config variable holding `$`, a backtick or `~`, any global option word
+    holding `$` or a backtick, or a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`; one
+    holding `$` or a backtick itself is refused too). Refused: update-ref on a zone ref, symbolic-ref naming one,
     branch -f/-d/-D/-m/-M/-c/-C on one, checkout -B, switch -C and worktree add -B onto one, a push refspec or
     --delete naming one, a fetch refspec whose `:` destination is one (a glob destination that can match one
     counts: zone_ref), a shell alias whose text names one, and `git config` setting an alias that would do any of
