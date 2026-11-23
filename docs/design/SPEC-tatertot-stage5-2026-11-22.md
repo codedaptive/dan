@@ -62,15 +62,22 @@ before the squash is made, and a G7 receipts commit sits on integration after it
 v5.5 §8 step 3 stands as Bob wrote it: the failing squash goes back, integration returns to origin, the rest of the
 batch is merged again, and "the rest lands through G8". There is no second G7.
 
-The first G7 run's receipts were made for the whole batch's tree. A receipt still answers wherever the smaller tree's
-covered code is the same, and the store still holds it (Tensile §7).
+The first G7 run's receipts were made for the whole batch's tree, and the store still holds them (Tensile §7). A G7
+receipt is of one of two kinds, and only the first kind answers a `tn run` (Tensile §8 and §13).
+- **Whole-run receipts.** These come from a check that G7 ran whole, as `--reach` does when it cannot narrow (Tensile
+  §13). One still answers a `tn run` wherever the smaller tree's covered code is the same.
+- **Reach receipts.** These never answer a `tn run`. They count only through `tn proven --reach-ok` at G8, and only
+  while the covered code is unchanged and the receipt is in the commit (Tensile §13).
 
-1. After the merge again, the script asks `tn status --level integration --json` in the integration folder.
-2. For each check that a store receipt answers for the new tree, the script runs `tn run <check>`. That writes the
-   receipt into `validation/tensile/` without running the check: Tensile §7 says `tn run` "writes that file into
-   the directory before it answers".
-3. It never calls `tn run` on a check that no receipt answers. That would be a second G7.
-4. Checks left unproven are named in the landing record at G8, and G9 runs them (section 2).
+1. After the merge again, the script asks `tn status --level integration --json` in the integration folder. Whether
+   that answer marks the checks a store receipt answers is still open (section 7, item 2).
+2. For each check that a stored whole-run receipt answers for the new tree, the script runs `tn run <check>`. That
+   writes the receipt into `validation/tensile/` without running the check: Tensile §7 says `tn run` "writes that
+   file into the directory before it answers".
+3. A reach receipt reaches the smaller tree's commit only through a Tensile operation that writes it without running
+   anything (section 7, item 2). Until Tensile has one, the checks those receipts proved are unproven at G8.
+4. The script never calls `tn run` on a check that no whole-run receipt answers. That would be a second G7.
+5. Every check left unproven is named in the landing record at G8, and G9 runs it (section 2).
 
 ## 4. The items
 
@@ -167,9 +174,12 @@ receipt survived a move; `tn status` says.
    It is built after Mortar 0.3.0. Until it is, a team on Mortar cannot take Tensile's records; that cannot happen
    before milestone 7 in any case.
 2. **Tensile's map** (Designer-Tensile, plan section 5, Tensile item 3). It has to confirm each row of section 2. It
-   also has to answer section 3: does `tn status --json` mark a check that a store receipt answers (Tensile §7: it
-   "says a run will bring the receipt back")? If it does not, Tensile needs a verb that writes such receipts into the
-   directory without running anything.
+   also has to answer two questions from section 3:
+   - Does `tn status --json` mark a check that a stored whole-run receipt answers (Tensile §7: it "says a run will
+     bring the receipt back")? If it does not, Tensile needs a verb that writes such receipts into the directory
+     without running anything.
+   - Can Tensile write a stored reach receipt into the directory without running anything, where the covered code is
+     unchanged? `tn run` cannot do it, because a reach receipt never answers a run (Tensile §13).
 3. **Signing** (Tensile item 6). Which step runs the checks marked `signed`, and where the key sits outside every
    agent's process tree.
 4. **The starter check file for Python with pytest** (Tensile item 5), for codeteam-jj's own repository.
@@ -192,6 +202,7 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
    - Not chosen: a publish of their own. It adds a publish with no code in it.
    - Not chosen: keeping them on the host. They would be lost to every other clone.
 4. **Reach counts only at the integration level** (D615). Unit and zone checks are proven by whole runs.
-5. **A smaller batch carries the receipts that still answer** (section 3).
-   - Not chosen: dropping them, which costs a G9 run for each.
+5. **A smaller batch carries the whole-run receipts that still answer** (section 3). Reach receipts carry only once
+   Tensile can write them without running (section 7, item 2). Until then, their checks run at G9.
+   - Not chosen: dropping the whole-run receipts, which costs a G9 run for each.
    - Not chosen: a second G7, which Bob's words rule out.
