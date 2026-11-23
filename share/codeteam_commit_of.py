@@ -8,11 +8,11 @@ import codeteam_jj
 
 def commit_of(repo, revision, *, config=None, run=None) -> str:
     """Return the full commit ID revision names in repo; "" means it names no single commit (unknown, ambiguous or
-    divergent), or, under history "mr" on the layer route, that the layer's git call failed (git missing, not a
-    repository).
+    divergent), or, under history "mr" on the layer route, that the layer's git call failed (not a repository; git
+    missing too, except for a bare word, whose git-ref retry then raises FileNotFoundError).
 
     With a team's jj config, a jj-style revision (a change ID or prefix, one starting with "@", or one ending in jj's
-    parent "-") goes through codeteam_jj.resolve_revision, which under history "mr" reads mr's squash refs with git
+    parent "-") goes through codeteam_jj.resolve_revision, which under history "mr" reads git and mr's squash refs
     and starts no jj. The layer's refusals raise JjError: a config that is not a file, a refused [land] history, and
     under jj a missing or too-old jj. A bare change-ID-shaped word the layer cannot resolve may still be a bookmark
     (such as `sky`), so it is tried once as a git ref. Without a config, a bare "@" is "": git reads it as HEAD, not
