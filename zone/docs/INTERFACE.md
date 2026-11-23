@@ -4,10 +4,11 @@ The public surface other zones may use.
 
 ## share/lane_walls.py: what a lane may edit
 
-The one rule for "what may this lane edit". `share/claude-hooks/zone-guard.py` uses it for every edit by a zoned or walled
+The one rule for "what may this lane edit", with one exception, SPEC v5.5 §18 item 2: a generated file the lane's v5.5
+request may carry (see the `refused_by` bullet). `share/claude-hooks/zone-guard.py` uses it for every edit by a zoned or walled
 lane (an unwalled `.` lane is checked only for orchestrator-owned paths, see the guard paragraph below).
-`codeteam push-up` uses it too (`walls_refusals` in bin/codeteam, ruling R-3), listing each refused path with its
-owner, so the hook and the push give one answer. Import it by path: put
+`codeteam push-up` uses it too (`walls_refusals` in `bin/land_v55/session/doors/walls_refusals.py`, ruling R-3), listing each refused path with its
+owner; push-up takes no generated-file exception, so it lists such a file as refused. Import it by path: put
 `<CODETEAM_HOME>/share` on `sys.path` and `import lane_walls`. Pure stdlib, Python 3.11. Importing it reads no environment and no file.
 
 - `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
@@ -43,6 +44,14 @@ owner, so the hook and the push give one answer. Import it by path: put
   lane; else the first lane in team.json order whose area (zone folder and `owns`) matches,
   else the same match with case folded, else `ORCHESTRATOR` (no lane owns it). A walled lane is never its own
   owner. The guard needs only `None` against not `None`.
+  One exception, in the guard and not in `refused_by` (SPEC v5.5 §18 item 2,
+  `share/claude-hooks/zone_guard/generated_write.py`): a write (the Write and Edit tools, or a shell write) the walls
+  refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`,
+  holding `.jj`) whose record `land/wo/<name>.json` is good, the manifest's `[land] generated` table is not empty,
+  `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
+  (`jj diff` from the zone bookmark to `@`) plus the path, and the path is not orchestrator-owned. A bad record, a jj
+  failure or its 10-second bound refuses. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
+  the Write and Edit tools.
 - Constants: `ORCHESTRATOR` (`"orchestrator"`), `LOCKFILES`, `OWNED_DOC_DIRS`
   (`("docs/reference", "docs/_public/reference", "docs/internal/reference")`): the folders where a zone's SPEC and
   INTERFACE and their copies live, named for the zone.
@@ -199,8 +208,11 @@ importing it runs no command.
   `ValueError`.
 - `write_config(path, *, user_name, user_email, base_bookmark, auto_track=()) -> bool`: writes the team's jj
   config at `path`, the text `config_text` returns for the same arguments: `[user]` with `name` and `email`;
-  `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs joined as `glob:"<glob>" | ...`) only
-  when `auto_track` is given; `[ui]` with
+  `[snapshot]` with `auto-update-stale = true`, and `auto-track`, always written: `all() ~ root-glob:".test-record*"`
+  when `auto_track` is empty, otherwise `(glob:"<glob>" | ...) ~ root-glob:".test-record*"`; auto-track never starts tracking
+  zone-tool's `.test-record*` files at the workspace root (one in a subfolder is not excluded), and one it already
+  tracks stays tracked: `codeteam-land join` untracks those, taking them out of the request change before it joins
+  (`bin/land_v55/untrack_test_records.py`); then `[ui]` with
   `editor = "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"`, so a jj
   command that would open an editor, such as `jj describe` or `jj commit` without `-m`, prints that codeteam line
   and exits 1 (the library's own calls override it with `NO_EDITOR`); `[revset-aliases]` with
@@ -1561,7 +1573,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     nothing made unless the zone has a `g4` entry, each partner zone's newest commit is the one recorded there, and
     the zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
     for the partners or a missing entry, `squash ZONE: zone/ZONE moved onto a new origin since G4; run zit again (zit
-    ZONE)` for the origin). A rework or relabel on the same origin needs no new pass.
+    ZONE)` for the origin). A rework or relabel on the same origin needs no new pass. Once those checks pass, still
+    under its own zone's ZIT lock, each partner zone folder (`zwt/<P>`) that a G4 run left on its merge with nothing
+    in it (an empty working copy with two or more parents) goes back on a new change on `zone/<P>`, as the G4 run's own restore would have
+    (SPEC v5.5 §17 step 4; `bin/land_v55/partner_folders_home.py`); only when that partner's ZIT lock is free (tried,
+    never waited on); a folder with changes, or on a single commit, is left.
   - **`would-merge CHANGE`** (G5, `bin/land_v55/cmd_would_merge.py`): when CHANGE is the squash out of a zone in a
     set, the throwaway merge also takes each partner zone's squash out, in set order; a partner with none is named
     (`would-merge CHANGE: zone/<P> has no squash out; checked without it`) and left out. Exit 0 clean, 2 conflicted;
