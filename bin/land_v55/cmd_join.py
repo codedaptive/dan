@@ -6,24 +6,30 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_join(team, a):
     """Bring a request folder's last committed change onto its zone (SPEC v5.5 §5.2-5.3). Exit 0 joined; 3 rebased
     onto the moved zone, so the request's tests run again first; 2 conflicted. A landing set member's request
-    (set_join, §17 step 3) joins onto the moved zone too, and its folder goes back on a merge with its partner zones,
-    where G1 runs again."""
+    (set_join, §17 step 3) exits 3 when it was rebased or its folder was not on a merge with each partner zone's
+    newest commit, the folder now on that merge where G1 runs before it joins again, and 0 when G1 had passed on
+    that merge and the zone moved to it."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         host.die(f"{a.wo} is not a request folder")
-    dirty = host.uncommitted(rec)
+    cfg = host.jj_config(team)
+    with host.jj_failures(f"join {a.wo}"):
+        host.untrack_test_records(rec, cfg)
+    dirty = host.uncommitted(rec, except_records=True)
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n{dirty[:800]}")
-    cfg = host.jj_config(team)
     bookmark = rec["bookmark"]
     if "v55_set" in rec:
-        conflicts = host.set_join(team, rec, cfg)
-        if conflicts:
-            _conflicted(f"conflicted {a.wo}: resolve, test, join again", conflicts)
-        print(f"joined {a.wo}: {bookmark}; G1 runs again on the merge with "
-              f"{' '.join(f'zone/{p}' for p in rec['partners'])}")
-        return
+        result = host.set_join(team, rec, cfg)
+        if result.status == "conflicted":
+            _conflicted(f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
+        if result.status == "joined":
+            print(f"joined {a.wo}: {bookmark}")
+            return
+        print(f"moved {a.wo}: run G1 on the merge with "
+              f"{' '.join(f'zone/{p}' for p in rec['partners'])}, then join again")
+        host.sys.exit(host.GATE)
     with host.jj_failures(f"join {a.wo}"):
         # `@-`: after `jj commit` the folder's `@` is an empty change on top of the request's work.
         result = host.codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark, config=cfg)

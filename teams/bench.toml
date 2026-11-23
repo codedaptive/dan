@@ -1,9 +1,11 @@
 # codeteam manifest: the benchmark lab (moot-ee-bench), a lab supporting the Moot factory.
 # Folder layout and links are documented in ~/devlop/team-bench/README.md.
 product = "bench"
-mode = "lab"
+# Branch flow v5.5 (2026-11-22): no longer a lab team. main stays the base, and integration is its own branch,
+# cut from main at the switch (accept-positions); lanes are cut from integration.
 repo = "/Users/bob/devlop/team-bench/design/moot-ee-bench-main"
 base = "main"
+integration = "integration"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/team-bench"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
@@ -121,6 +123,12 @@ herdr_session = "codeteam"
 # this Mac (`validate-run`), the default tier (spec v5.2).
 [land]
 enabled = true   # switched on 2026-11-08 at the move-over
+# Branch flow v5.5 (Bob, 2026-11-22: "forge, bench, and fulcrum and codegraph can all be converted to 5.5"; creator).
+# root_files go into every zone and request folder: the build files a zone needs beside its own paths.
+# - the folders harness-public's Makefile, CLI and runners read (scripts, readers, tools, configs, release);
+#   artifactMaintenance and benchmarking are whole-repo zones (path ".").
+v55 = true
+root_files = [".gitignore", "Makefile", "scripts", "readers", "tools", "configs", "release"]
 # check: the default (a Python syntax check of the repo; cargo check where a Cargo.toml is at the root): every landing
 # compiles, also in a zone with no test folder (spec-vs-built review, 2026-11-08)
 

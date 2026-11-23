@@ -1,7 +1,7 @@
 """The setup the land-v55-sets-* tests share: helpers, tests/integration/test_land_v55_real.py loaded once (its
 TeamSandbox, config_state, JJ and cl); its repository_seed, sandbox and pytestmark; and the fixtures
-set_with_lib_change (stage12: set S over a joined lib change), g4_sandbox (g4: a ZIT probe in the manifest and both
-members of S joined), origin_sandbox (g5-origin: a TeamSandbox in tmp_path) and joined_set (g5-origin: an end-set
+set_with_lib_change (stage12, join-g1: set S over a joined lib change), g4_sandbox (g4: a ZIT probe in the manifest
+and both members of S joined), origin_sandbox (g5-origin: a TeamSandbox in tmp_path) and joined_set (g5-origin: an end-set
 probe in the manifest and both members of S joined). land-v55-sets-squashed.py holds skip's and landing's prepared.
 
 A test file gets it with `sets_setup = importlib.import_module("land-v55-sets-setup")`, as it gets land-v55-setup,
@@ -71,12 +71,14 @@ sys.exit(7 if fail.exists() else 0)
         app = box.team / "wo/app/wa"
         (app / "app/a.txt").write_text("app change\n")
         box.jj("commit", "-m", "app change", cwd=app)
+        box.land("join", "wa", expected=3)
         box.land("join", "wa")
         box.land("folder-remove", "wa")
         box.land("wo-cut", "lib", "wl")
         lib = box.team / "wo/lib/wl"
         (lib / "lib/l.txt").write_text("lib change\n")
         box.jj("commit", "-m", "lib change", cwd=lib)
+        box.land("join", "wl", expected=3)
         box.land("join", "wl")
         yield box
     finally:
@@ -116,6 +118,7 @@ if marker.exists():
         tree = box.team / "wo" / zone / wo
         (tree / path).write_text(content)
         box.jj("commit", "-m", wo, cwd=tree)
+        box.land("join", wo, expected=3)
         box.land("join", wo)
         box.land("folder-remove", wo)
     return box
