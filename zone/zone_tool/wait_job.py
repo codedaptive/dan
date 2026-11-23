@@ -5,6 +5,7 @@ import time
 from zone_tool.beat_age import beat_age
 from zone_tool.ensure_runner import ensure_runner
 from zone_tool.env_seconds import env_seconds
+from zone_tool.pause_until import pause_until
 from zone_tool.print_done import print_done
 from zone_tool.print_waiting import print_waiting
 from zone_tool.read_job import read_job
@@ -13,11 +14,12 @@ from zone_tool.runner_held import runner_held
 
 def wait_job(q, ticket, max_s, runs_here=False, deadline=None):
     """Poll the job every CODETEAM_BUILDQ_TICK until it is done or broken, or until the deadline (epoch seconds)
-    when one is given, else until max_s seconds pass (0: no limit). Returns (exit code, job): 0 done (its log,
-    then a summary line, are printed), 4 still waiting, 3 broken, 2 no such job. A runner found dead meanwhile is
-    started again, and the wait for it to come up stops at the same deadline. A runner that holds its lock but has
-    stopped beating (hung) while the job is still queued returns (None, job) when runs_here, so the submitter can
-    try to run the test itself (run_fallback); otherwise it prints that and returns 4."""
+    when one is given, else until max_s seconds pass (0: no limit); no sleep between polls runs past that limit.
+    Returns (exit code, job): 0 done (its log, then a summary line, are printed), 4 still waiting, 3 broken, 2 no
+    such job. A runner found dead meanwhile is started again, and the wait for it to come up stops at the same
+    deadline. A runner that holds its lock but has stopped beating (hung) while the job is still queued returns
+    (None, job) when runs_here, so the submitter can try to run the test itself (run_fallback); otherwise it prints
+    that and returns 4."""
     if deadline is None:
         deadline = time.time() + max_s if max_s else None
     stale = env_seconds("CODETEAM_BUILDQ_STALE", 60)
@@ -44,4 +46,4 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None):
             return 4, job
         if not runner_held(q):
             ensure_runner(q, deadline=deadline)
-        time.sleep(env_seconds("CODETEAM_BUILDQ_TICK", 1))
+        pause_until(deadline)

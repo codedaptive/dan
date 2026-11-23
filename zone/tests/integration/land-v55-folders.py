@@ -84,6 +84,13 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
                     if not Path(argv[5]).parent.is_dir():
                         return SimpleNamespace(returncode=1, stdout="", stderr=f"Error: Cannot access {argv[5]}")
                     (Path(argv[5]) / ".jj").mkdir(parents=True)
+                if argv[3:5] == ["workspace", "remove"]:
+                    # Real jj deletes the workspace's folder and its git worktree; a missing folder has no worktree.
+                    wo = argv[5].removeprefix("rwt-")
+                    for line in git(team.repo, "worktree", "list", "--porcelain").splitlines():
+                        tree = line.removeprefix("worktree ")
+                        if line.startswith("worktree ") and tree.endswith(f"/{wo}") and Path(tree).is_dir():
+                            git(team.repo, "worktree", "remove", "--force", tree)
                 return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if argv[3:] == ["--version"] else "", stderr="")
 
             with patch.object(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL)), \

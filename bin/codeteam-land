@@ -36,13 +36,14 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST zit ZONE               [land] v55: the zone's integration tests under its ZIT lock; on a
                                              pass, remove its joined request folders; a landing set member's ZITs
                                              run on a merge with its partner zones (their paths added for the run,
-                                             then removed), and the pass records the partner commits and its own
-                                             origin in its set
+                                             then removed), and the pass records the partner commits, their trees and
+                                             its own origin in its set
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              fold new work into its squash still out (exit 2: conflicted; 3: folders
                                              open, join them first, or a set member with no zit pass, or whose
-                                             partners or own zone (onto a new origin) moved since its last zit pass:
-                                             run zit again); -m names the first squash, or on a rework
+                                             partners' trees or its own origin changed since its last zit pass, a
+                                             partner's new commit with the same tree counting as unmoved: run zit
+                                             again); -m names the first squash, or on a rework
                                              replaces its description; --fixes: the open findings and slow-tests
                                              follow-ups it fixes, closed when it publishes (exit 1: not an open
                                              finding or follow-up)
@@ -178,6 +179,7 @@ import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
+from codeteam_longest_owners import longest_owners
 from codeteam_codegraph_complete import codegraph_complete
 from codeteam_documents_only import documents_only
 from codeteam_carried_check import carried_check
