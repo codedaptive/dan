@@ -46,8 +46,9 @@ def _references(record: dict) -> list[str] | str:
         # (bin/land_v55/restamp_set_member.py), and leaving it out would count zone files as own. It costs nothing
         # when the bookmark already reaches it.
         return [record["bookmark"], *parents]
-    # After a join the bookmark is moved to the request's last commit (bin/land_v55/set_join.py), so it cannot bound
-    # the request. zone_boundary is land's boundary: written as base at cut; at each join bin/land_v55/zone_boundary.py
+    # After a join that leaves the request on the partner merge (status "joined" in bin/land_v55/set_join.py),
+    # the bookmark is moved to the request's last commit, so it cannot bound the request.
+    # zone_boundary is land's boundary: written as base at cut; at each join bin/land_v55/zone_boundary.py
     # keeps the recorded one when the zone commit is one of the request's own commits, or when the request has own
     # commits and every one is already on the zone, and moves it to the zone commit otherwise (a request with no own
     # commits included). Using the record's boundary as land does counts the
