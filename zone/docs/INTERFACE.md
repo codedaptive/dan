@@ -173,7 +173,8 @@ importing it runs no command.
   repository's config under `<XDG_CONFIG_HOME>/jj/repos/<id>/`, and writes it for a repository that has one, on
   every command in it; `JJ_CONFIG` does not move it; settled S-6). The jj wrapper (`share/jj-wrapper/jj`, below)
   uses the same folder (ruling R-28 item 4, docs/RULINGS.md).
-- `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
+- `JjError(Exception)`: every failure of a jj call, and a missing jj repository. It has an optional `answer` attribute
+  (None unless set): mr's answer, set when an mr verb refuses and by `rework`'s nothing-to-squash.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
 - `setup_repo(repo, *, config, base, remote="origin", run=None) -> bool`: runs `require_version` in `repo`; when
@@ -342,11 +343,13 @@ importing it runs no command.
   `(change, commit, folder, name)` with the full change ID, `name` `fix-<first 12 letters of the change>` and
   `folder` `<parent>/<name>`. It resolves `revision` with `current_commit` (default `retry`, `fix-folder`), whose
   refusals pass through; an existing `folder` then raises `JjError` naming it; none of them adds anything.
-  Otherwise it makes the folder with the add functions' steps (above), in `repo`, with `-r change_id(<change>)` and
+  Under history "jj" it makes the folder with the add functions' steps (above), in `repo`, with `-r change_id(<change>)` and
   `paths` as its sparse set, so their refusals (empty `paths` among them) and lock apply, and returns the commit read
   as the folder's `@-` after the add. A failure after `workspace add` (the sparse set, or that read) leaves the
   folder and its workspace in place. A commit ID is never handed to `workspace add`: it would make a hidden
-  pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Defined in
+  pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Under history "mr"
+  the folder is an mr request folder of the zone whose squash carries the change (a refusal unless exactly one does),
+  on that zone's tip, the returned commit is the folder's HEAD, and `lock` is not used. Defined in
   share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
   commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
@@ -406,7 +409,9 @@ importing it runs no command.
   message goes to jj as the one argument `--message=<message>` (jj 0.47.1 reads `-m -x...` as an unknown flag), never
   through a shell. With no `message`, no `describe` runs. Returns `Squash`
   with the same change ID and a new commit ID (`describe` rewrites the squash when nothing folds, unless the text is
-  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten.
+  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten. Under history "mr",
+  mr's nothing-to-squash answer raises `JjError("zone <zone> has nothing to squash since its origin")` with that
+  answer on its `answer`.
 - `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
   integration bookmark's commit ID after a landing, else None; `conflicts: tuple`, the paths left conflicted;
   `resolved: tuple`, the paths the union step resolved.
@@ -461,7 +466,8 @@ importing it runs no command.
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
   call); `"requests"` (a request folder's working copy sits on the zone's work, so the zone is not moved: this is how
   §9.4 is kept, and whether such a zone should move is an open question for Bob); or `"failed"` (a `JjError` in
-  this zone; the next zones still run). `conflicts` maps each commit ID still conflicted after the union step to a
+  this zone; the next zones still run); or, under history "mr" only, `"conflicted"` (mr left the zone in place: its
+  replay conflicts). `conflicts` maps each commit ID still conflicted after the union step to a
   tuple of its paths, oldest commit first. `squash` is None (no squash out), `"unchanged"` (S-3 holds: the caller
   re-records the approval against `squash_commit`), `"changed"` (the interdiff is not empty: Kong reviews it
   unless `kept_approval` keeps the approval, which it does when the only change since the commit he reviewed is his
@@ -469,13 +475,24 @@ importing it runs no command.
   `"conflicted"` (the move left the squash conflicted: back to the zone) or `"pending"` (a squash is out but no
   approved commit was given for the zone). `squash_commit` is the squash's commit ID after the move, or None.
   `error` is the `JjError` text when `status` is `"failed"`, else None.
-- `move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None) -> dict`: moves every zone
+- `move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None) -> dict`: moves every zone
   onto origin after a publish (§9.2, §9.3, S-2, S-3). `folders` maps each zone name to its folder; `approved` maps a
-  zone name to the commit ID Kong approved for its pending squash. Returns a dict of zone name to `ZoneMove`, in
-  `folders` order. The publishing zone is handled like every other: its published squash is in `::<origin>`, so it
+  zone name to the commit ID Kong approved for its pending squash; `published` is used only under history "mr", where
+  it is required (the zone the landing published, as `zone/<z>`; a missing one raises
+  `ValueError("the published zone is required")` after the two ValueErrors below, with no `repo/.jj` check and no
+  `require_version`) and one `mr after-publish` moves every free zone;
+  under mr a zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is), a
+  zone mr did not move or whose folder was refused or failed is `"failed"` with mr's text, and while the published
+  zone's ZIT lock is held every zone is `"later"`. Under mr a zone answered moved whose squash is out
+  (refs/mortar/squash/<z> not in origin) is re-squashed with `rework` (same change ID; `squash` `"pending"` without an
+  approved commit, else `"unchanged"` or `"changed"` by `mr rereview`'s same_patch, `"conflicted"` when the re-squash
+  conflicts, None when mr has nothing to squash); a zone answered current is re-squashed the same way, with the same
+  `--message`, only when its squash's parent (refs/mortar/squash/<z>^) is not origin's commit, else its squash is left
+  alone. Under jj `published` is not used. Returns a dict of zone name to `ZoneMove`, in
+  `folders` order. Under jj the publishing zone is handled like every other: its published squash is in `::<origin>`, so it
   has no squash out. Raises `ValueError("an origin revision is required")` for an empty `origin`,
-  `ValueError("a zone name is required")` for an empty zone name, and `JjError` for a missing `repo/.jj`, before any
-  call; then runs `require_version` in `repo` once. Per zone, in order: `try_lock` on
+  `ValueError("a zone name is required")` for an empty zone name; under jj it also raises `JjError` for a missing `repo/.jj`, before any
+  call, then runs `require_version` in `repo` once. Per zone under jj, in order: `try_lock` on
   `<repo>/.jj/codeteam-zit-<zone>.lock` (the `zit_lock` path), a callable taking that path and returning a context
   manager that yields True when taken and False when another holder has it; the default is a non-blocking
   exclusive `fcntl.flock` that never waits. Not taken: `"later"` and no command for the zone. Taken, held for all of
