@@ -59,6 +59,8 @@ def harness(tmp_path):
     pytest.param("cd {R} && ln -s {S}/tip {S}/link", "O", "allow", id="ln-two-targets-outside"),
     pytest.param("git -c color.ui=false -C {R} commit -m x > {S}/out",
                  "O", "deny", id="global-opts-config-commit"),
+    pytest.param("git -c core.worktree=../../R -C {S} checkout -- .",
+                 "O", "deny", id="global-opts-config-worktree-checkout"),
     pytest.param("git -c k=v -C {R} archive -o x.tar HEAD",
                  "O", "deny", id="global-opts-config-archive-relative"),
     pytest.param("git -c k=v -C {R} archive -o {S}/x.tar HEAD",

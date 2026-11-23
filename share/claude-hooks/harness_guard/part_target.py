@@ -36,9 +36,9 @@ def part_target(words, folder, roots):
     part a write, while a glued one (`2>/dev/null`, `>f`) or an fd move does not. A write runs in `folder`, or a git
     `-C <dir>` in its place. git is judged by its own outputs alone, so a redirect never makes its words or folder
     write targets: a `git archive` writes the file its -o/--output names, resolved against where it runs, and a git
-    write (commit, add, push...) lands in the folder it runs in and in its --git-dir and --work-tree. The program a
-    part runs is not what it writes either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the
-    venv (aimodel #4644)."""
+    write (commit, add, push...) lands in the folder it runs in and in its --git-dir, --work-tree and
+    `-c core.worktree`. The program a part runs is not what it writes either: `~/.local/bin/uv pip install --python
+    <venv>/bin/python` writes into the venv (aimodel #4644)."""
     plain, targets = redirects(words)
     hit = next((t for t in targets if in_harness(resolve(t, folder), roots)), None)
     plain = command_words(plain)
@@ -56,8 +56,9 @@ def _written(plain, where, redirected):
     when _WRITES matches its plain words, or when it holds a git write (_git_writes). Then its absolute or `~` paths
     and its relative words that are not options (resolved against `where`) are its targets. The folder it runs in is
     one too when the write lands there whatever the arguments: a redirected part, whose program may write anywhere it
-    runs (tar -x, curl -o), a git write, or an `ln` given one target, which links into it. A git write's --git-dir and
-    --work-tree values are targets as well, since git writes in them."""
+    runs (tar -x, curl -o), a git write, or an `ln` given one target, which links into it. A git write's trees (its
+    --git-dir, --work-tree and `-c core.worktree` values, as git_globals gives them) are targets as well, since git
+    writes in them."""
     writes = list(_WRITES.finditer(" ".join(plain)))
     gits = _git_writes(plain)
     if not (writes or gits or redirected):
@@ -70,7 +71,7 @@ def _written(plain, where, redirected):
 
 
 def _git_writes(plain):
-    """The --git-dir and --work-tree values (git_globals) of each git write among `plain`, one list per write: a word
+    """The trees (git_globals) of each git write among `plain`, one list per write: a word
     whose basename is `git` followed by global options and a subcommand in _GIT_WRITES. [] when there is none."""
     writes = []
     for start in (i for i, word in enumerate(plain) if os.path.basename(word) == "git"):
