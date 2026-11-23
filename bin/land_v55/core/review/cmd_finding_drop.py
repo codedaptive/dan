@@ -2,7 +2,7 @@
 
 def cmd_finding_drop(team, a):
     """Drop an open finding (or a slow-tests follow-up, slow#N), and withdraw the finding's FIX-FORWARD requests
-    v2 has not delivered yet."""
+    whose turn v2 has not run yet."""
     if re.fullmatch(r"slow#\d+", a.id):
         # R-26: a slow-tests follow-up judged not real is dropped like a finding, in slow-tests.json (D476).
         with FindingsLock(team):
@@ -21,7 +21,7 @@ def cmd_finding_drop(team, a):
 
 def _withdraw_fix_forward(team, fid):
     """One `codeteam2 drop` of the message ids Team.notify logged for this finding's FIX-FORWARD posts; v2 reports a
-    message already delivered as not dropped and leaves it. The trailing " |" keeps X#1 from matching X#10. say
+    message delivered and past its turn as not dropped and leaves it. The trailing " |" keeps X#1 from matching X#10. say
     prints one id (#42) or, for several targets, #44,45; a broadcast's range (#1..#9) has no ids to take."""
     try:
         lines = (team.dir / "fix-forward-sent.log").read_text().splitlines()
