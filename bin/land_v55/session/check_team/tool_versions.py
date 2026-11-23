@@ -1,7 +1,8 @@
 """The fleet tools' installed versions against each tool's newest release tag, machine-wide (not per team).
 
-It reports and never refuses (Bob, forge-design/27-PLAN-tools-in-use-2026-11-22.md §8 decision 7): INFO or PASS
-lines only, never FIX, so it never changes the exit code. It writes nothing and runs nothing but `<tool> --version` and `git tag --list`.
+It reports and never refuses (forge-design/27-PLAN-tools-in-use-2026-11-22.md §8 item 7): INFO or PASS
+lines only, never FIX, so it never changes the exit code. It writes nothing and runs nothing but `<tool> --version` and
+`git tag --list`.
 """
 import re
 import shutil
