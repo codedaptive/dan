@@ -69,6 +69,7 @@ def guard(monkeypatch, request):
     pytest.param('echo `echo "a"`; rm {bf} # it\'s', "message:drop the comment", id="a-unparsed-comment-backtick"),
     pytest.param("echo ${{x:-$(date)}}; rm {bf} # it's", "message:drop the comment", id="a-unparsed-comment-brace"),
     pytest.param("rm {bf} <<< x # it's", "message:drop the comment", id="a-unparsed-comment-herestring"),
+    pytest.param("echo $'a\\'b' ; rm {bf} # x", "message:drop the comment", id="a-unparsed-comment-ansi-c"),
     pytest.param('echo $(echo "a"); rm {af} # it\'s a note', "message:drop the comment", id="a-unparsed-comment-inside"),
     pytest.param("echo `date`; rm {bf} # it's", "f", id="a-comment-after-backtick"),
     pytest.param("echo $(date); rm {bf} # it's", "f", id="a-comment-after-dollar-paren"),
