@@ -77,6 +77,11 @@ def seat(case_path, monkeypatch):
         stdout, stderr = answers.get(args, ("", ""))
         if args == ("--version",):
             stdout = "jj 0.47.1\n"
+        if args[:2] == ("workspace", "remove") and args[-1].startswith("rwt-") and not failures.get(args):
+            # As jj does: the request folder request() made goes from disk, not only from the workspace list.
+            tree = team.root / "wo" / "app" / args[-1].removeprefix("rwt-")
+            if tree.is_dir():
+                git(team.repo, "worktree", "remove", "--force", str(tree))
         return SimpleNamespace(returncode=failures.get(args, 0), stdout=stdout, stderr=stderr)
 
     monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
