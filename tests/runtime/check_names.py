@@ -33,7 +33,9 @@ class _Text(NamedTuple):
 
 def check_names(text: str) -> list[str | None]:
     """Every name each `check` or `step` line (its first word, after indentation, outside a comment) can give, in
-    line order. `step() {`, the definition, is not such a line.
+    line order. `step() {`, the definition, is not such a line. A line gives each of its names once per line-start
+    call of its function, or once when outside a function or in one never called at a line start; two lines or two
+    calls that give the same name list it twice.
 
     A literal name is itself. A name that is exactly one `$(cmd "a" "b")` gives each literal argument, and an
     unresolved argument, or no literal argument at all, adds one unknown name, None. Inside a function, `$N` and
@@ -50,7 +52,7 @@ def check_names(text: str) -> list[str | None]:
         if rest is None:
             continue
         try:
-            names += dict.fromkeys(_expand(next(shell_words(rest), ()), _enclosing(runner, n), runner))
+            names += _expand(next(shell_words(rest), ()), _enclosing(runner, n), runner)
         except ValueError:
             names.append(None)
     return names
@@ -82,26 +84,26 @@ def _command(line: str, name: str) -> str | None:
 
 
 def _expand(word: _Word, function: str | None, runner: _Text) -> list[str | None]:
+    """The names `word` gives, once for each line-start call of `function` with that call's repeats folded, or once
+    when it is outside a function or never called at a line start. A call's words are parsed only when `word` reads
+    `$N`, so a call line that cannot be parsed leaves a name that does not read `$N` known."""
+    calls = (_calls(function, runner) if function else []) or [None]
     if len(word) == 1 and word[0][0] == "cmd":
-        args = list(shell_words(word[0][1]))[1:]
-        literal = [_render(arg) for arg in args if _is_literal(arg)]
-        return literal + [None] if len(literal) < len(args) or not literal else literal
-    if function is None or not any(_positional(part) for part in word):
-        return _products(word, None, function, runner)
+        cmd_args = list(shell_words(word[0][1]))[1:]
+        literal = [_render(arg) for arg in cmd_args if _is_literal(arg)]
+        row = literal + [None] if len(literal) < len(cmd_args) or not literal else literal
+        return list(dict.fromkeys(row)) * len(calls)
+    positional = any(_positional(part) for part in word)
     names: list[str | None] = []
-    for args in _calls(function, runner) or [None]:
-        names += _products(word, args, function, runner)
+    for rest in calls:
+        args = list(shell_words(rest)) if positional and rest is not None else None
+        names += dict.fromkeys(_products(word, args, function, runner))
     return names
 
 
-def _calls(function: str, runner: _Text) -> list[list[_Word]]:
-    """The words of each line-start call of `function`."""
-    calls = []
-    for line in runner.lines:
-        rest = _command(line, function)
-        if rest is not None:
-            calls.append(list(shell_words(rest)))
-    return calls
+def _calls(function: str, runner: _Text) -> list[str]:
+    """What follows `function` on each line-start call of it."""
+    return [rest for rest in (_command(line, function) for line in runner.lines) if rest is not None]
 
 
 def _products(word: _Word, args: list[_Word] | None, function: str | None, runner: _Text) -> list[str | None]:

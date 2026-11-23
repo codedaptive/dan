@@ -143,9 +143,10 @@ def caller_tmp(cli_repo, tmp_path):
 
 
 @pytest.fixture
-def jj_workspace(tmp_path):
+def jj_workspace(tmp_path, request):
     """(ws, git, jj, tool): a colocated jj repo's second workspace, sparse to src/, with docs/ outside it and
-    untracked cargo-target/ output; tool(no_config=True) runs without JJ_CONFIG and CODETEAM_MANIFEST."""
+    untracked cargo-target/ output; tool(no_config=True) runs without JJ_CONFIG and CODETEAM_MANIFEST. An indirect
+    parameter (request.param) lists extra files, relative to the repo root, tracked in the initial commit."""
     if not os.access(JJ, os.X_OK):
         pytest.skip("jj is not executable")
     config = tmp_path / "jj-config.toml"
@@ -163,6 +164,9 @@ def jj_workspace(tmp_path):
     for rel, text in (("src/a.txt", "source\n"), ("docs/b.txt", "docs\n"), ("cargo-target/x", "tracked build file\n")):
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text)
+    for rel in getattr(request, "param", ()):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("{}\n")
     git(repo, "init", "-q", "-b", "main")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "initial")

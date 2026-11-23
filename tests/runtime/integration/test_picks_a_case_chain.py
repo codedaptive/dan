@@ -1,6 +1,8 @@
 """Exercise selection through the real shell case-name reader chain."""
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -57,3 +59,16 @@ def test_unresolved_global_in_name_picks_conservatively():
 
 def test_mixed_command_substitution_picks_unresolved_case_conservatively():
     assert picks_a_case("zzz", 'check "$(list "a" "$x")" true\n') is True
+
+
+@pytest.mark.parametrize(
+    "selector,text,expected",
+    [("same name", 'fc() {\n  check "row $1" true\n  check "same name" true\n}\nfc a\nfc b\nfc c\n', "3")],
+    ids=["repeated-name"],
+)
+def test_cli_counts_selected_cases(tmp_path, selector, text, expected):
+    runner = tmp_path / "runner.sh"
+    runner.write_text(text)
+    result = subprocess.run([sys.executable, str(_path), selector, str(runner)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected

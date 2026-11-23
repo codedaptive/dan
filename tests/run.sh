@@ -10,7 +10,7 @@ T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
 # with the guard's CODETEAM_HOME.
 FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone-$$"
 # CODETEAM_RIT_SELECTOR runs the cases it names plus every setup step before the last of them (see step below), and
-# ends once that case has reported when cases_start could count them; naming none ends here, before any setup.
+# ends once they have all reported when cases_start could count them; naming none ends here, before any setup.
 source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
 source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
 cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"

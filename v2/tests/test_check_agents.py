@@ -353,7 +353,8 @@ class CheckAgentsTests(unittest.TestCase):
                  ("working", {}, "working", False),
                  ("absent", {}, "absent", False),
                  ("held", {}, "idle", True),
-                 ("checked", {"agents_checked": S0}, "idle", False)]
+                 ("checked", {"agents_checked": S0}, "idle", False),
+                 ("background hold", {"bg_until": NOW + 60}, "idle", False)]
         for why, fields, status, held in cases:
             with self.subTest(why=why):
                 rec = self.started("a", ["request-lead"])

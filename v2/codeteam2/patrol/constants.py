@@ -8,4 +8,4 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
          "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD",
-         "LANDING REFUSED", "STALLED WAIT")      # findings that wake the orchestrator
+         "LANDING REFUSED", "STALLED WAIT", "ABSENT WITH MAIL", "NOT TAKEN UP")  # findings that wake the orchestrator

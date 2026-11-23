@@ -56,7 +56,7 @@ def test_checked_members_drops_stale_moves():
     assert "moved_tests" not in rec
 
 
-def queue(group, owner):
+def queue(group, owners):
     rec = record("a", group)
     team = Mock(repo=Path("/fake"), integration="integration", zones={})
     saved = []
@@ -64,7 +64,7 @@ def queue(group, owner):
         replacements = {"checked_members": [(rec, "test-move")], "out": "tip", "merge_checked_base": None,
                         "changed_files": [move(group)["path"]], "own_base": "base",
                         "check_combined_members": ([], []), "slow_tests_flag": None, "now": "now",
-                        "test_run_s": 0, "queue_notices": None, "owning_zone": owner,
+                        "test_run_s": 0, "queue_notices": None, "longest_owners": owners,
                         "queue_stage3": {}, "report_slow_tests": None}
         for name, value in replacements.items():
             stack.enter_context(patch.object(cl, name, return_value=value))
@@ -76,19 +76,20 @@ def queue(group, owner):
     return saved[0], output.getvalue()
 
 
-@pytest.mark.parametrize("group,owner,zones,label", [
-    ("integration", "B", ["B"], INTEGRATION),
-    ("integration", None, ["A"], None),
-    ("validation", None, [], VALIDATION),
-], ids=["owned", "fallback", "validation"])
-def test_move_queue(group, owner, zones, label):
-    entry, output = queue(group, owner)
+@pytest.mark.parametrize("group,owners,zones,label", [
+    ("integration", {"B"}, ["B"], INTEGRATION),
+    ("integration", {"B", "C"}, ["B", "C"], INTEGRATION),
+    ("integration", set(), ["A"], None),
+    ("validation", set(), [], VALIDATION),
+], ids=["owned", "tied", "fallback", "validation"])
+def test_move_queue(group, owners, zones, label):
+    entry, output = queue(group, owners)
     if group == "integration":
         assert entry.get("integration") == "owed"
     else:
         assert "integration" not in entry
     assert entry["zones"] == zones
-    if owner == "B":
+    if owners:
         assert entry["files"] == ["A/tests/integration/test_x.py"]
     if label is not None:
         assert f"Stage 2 passed ({label})" in output
