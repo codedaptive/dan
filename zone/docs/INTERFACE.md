@@ -168,15 +168,15 @@ importing it runs no command.
 A team whose manifest (`CODETEAM_MANIFEST`) has `[land] history = "mr"` runs the functions below that say so through mr
 (Mortar) instead of jj; `history()` (in `share/codeteam_jj.py`) returns `codeteam_jj_history(os.environ)`
 (`share/codeteam_jj_history.py`), read on each call: `"jj"` when the variable is
-unset or empty, the key is absent or the manifest cannot be read; any other value than `"jj"` or `"mr"`, or a `land` that
+unset or empty or the key is absent; a manifest that cannot be read or decoded (`JjError("cannot read the manifest
+CODETEAM_MANIFEST=<path>: <reason>")`), any other value than `"jj"` or `"mr"`, or a `land` that
 is not a table, raises `JjError`. `codeteam_jj_history(environ)` and `codeteam_jj_manifest(path)`
 (`share/codeteam_jj_manifest.py`: reads the manifest; `JjError` naming it when it cannot be read or parsed) are loaded
 onto `codeteam_jj`. Constants for mr: `MR = "/Users/bob/.local/bin/mr"`, `MR_MIN_VERSION = (0, 3, 0)`,
 `ACTOR = "codeteam-land"`, `STATE_FOLDER = {"jj": ".jj", "mr": ".git"}`. mr runs through
 `codeteam_mr(args, cwd, *, config, actor=ACTOR, key=None, run=None)`
 (`share/codeteam_mr.py`): `MR <args> --json --actor codeteam-land` (no `--actor` when `actor` is
-None), `config` taken and not used. An mr answer with `ok` false raises `JjError` with the answer on its `answer`
-attribute; output that is not a JSON object raises `JjError("mr <first argument> exited <code>: <stderr>")`; a missing mr
+None), `config` taken and not used. An mr answer with `ok` false raises `JjError` (its `answer` attribute, see `JjError`); output that is not a JSON object raises `JjError("mr <first argument> exited <code>: <stderr>")`; a missing mr
 `JjError("mr not found")`, a missing `cwd` `JjError("no folder at <cwd>")`. `mr_require_version(cwd, *, config, run=None)`
 runs `mr --version --json` (no `--actor`) and refuses a version below `MR_MIN_VERSION`. Under mr the ZIT lock files live
 in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`.
@@ -196,7 +196,8 @@ Under `[land] history = "mr"` these functions start no jj:
 - `sparse_list`: `git sparse-checkout list`.
 - `remove_folder`: an unknown name is a no-op.
 - `resolve_revision` returns (change, commit): a Mortar change ID, or a unique prefix of one, names the squash at
-  `refs/mortar/squash/*`; `@-` reads as HEAD and `<rev>-` as `<rev>^`, and a bare `@` raises `JjError` before any git call; anything else goes to `git rev-parse`; change is
+  `refs/mortar/squash/*` (exactly one squash must match, else `JjError("change <prefix> names <n> squashes at
+  refs/mortar/squash/, not one")`); `@-` reads as HEAD and `<rev>-` as `<rev>^`, and a bare `@` raises `JjError` before any git call; anything else goes to `git rev-parse`; change is
   the commit's `Mortar-Change-Id` trailer, or the commit ID when it has none; it never raises `Divergent`.
   `current_commit` answers the same way, for a change ID, a prefix or a commit ID only (anything else is a
   `ValueError`, as under jj).
@@ -206,8 +207,7 @@ Under `[land] history = "mr"` these functions start no jj:
 - `would_merge`: `mr would-merge`; a conflict returns `MergeCheck(False, files)`.
 - `squash_out`: the `Mortar-Change-Id` trailer of `refs/mortar/squash/<z>`, or None.
 - `rework`: `mr squash <z> --message=<text>` (one argument; same change ID); `lock` is passed on to `zit_lock`.
-- `move_zones`: `JjError("no jj repository at <repo>")` before any process starts. `fix_folder`: the same, after
-  `current_commit` has answered through git.
+- `move_zones` and `fix_folder`: see their bullets below.
 
 - Constants: `JJ = "/opt/homebrew/bin/jj"`, `MIN_VERSION = (0, 47, 1)`,
   `NO_EDITOR = ("--config", 'ui.editor="false"')` (a TOML string, so a command that would open an editor fails
@@ -365,8 +365,8 @@ Under `[land] history = "mr"` these functions start no jj:
   failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call. Under `[land] history = "mr"`, after the
-  `ValueError`s, with no `require_version`, `FoldersOpen` check or S-2 record: under `zit_lock(repo, zone)`,
-  `mr squash <zone without "zone/"> --message <message>` in `repo` (mr keeps the squash at
+  `ValueError`s, with no `repo/.jj` check, `require_version`, `FoldersOpen` check or S-2 record: under `zit_lock(repo, zone)`,
+  `mr squash <zone without "zone/"> --message=<message>` in `repo` (mr keeps the squash at
   `refs/mortar/squash/<zone without "zone/">`); `zone_folder` is not used and `origin` only checked non-empty. mr's
   outcome `"nothing-to-squash"` raises `JjError("zone <zone> has nothing to squash since its origin")`; any mr refusal
   raises `JjError`. Returns `Squash(<mr's change_id>, <mr's commit>, False)`.
@@ -413,11 +413,14 @@ Under `[land] history = "mr"` these functions start no jj:
 - `current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> tuple[str, str]`: the full change ID
   `revision` names and that change's one visible commit, as `(change, commit)`. `revision` is a change ID or a
   prefix of one (letters k-z only) or a commit ID (hex only); anything else, the empty string included, raises
-  `ValueError` before any call. Then `JjError("no jj repository at <repo>")` when `repo/.jj` is not a folder, and
+  `ValueError` before any call. Under history "jj", then `JjError("no jj repository at <repo>")` when `repo/.jj` is not a folder, and
   `require_version` in `repo`. A commit ID is first read to its change with `log -r <commit> -T 'change_id ++
   "\n"'`, which reads a hidden commit too; then the change's visible commits come from `log -r
   change_id(<change>)` with change and commit ID together, so a prefix gives the full change ID. No visible commit
-  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. It rewrites
+  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. Under history "mr" it
+  answers as `resolve_revision` does (`_mr_commit`, with no `repo/.jj` check and no `require_version`): a change ID or
+  prefix must match exactly one squash at `refs/mortar/squash/*`, else `JjError("change <prefix> names <n> squashes at
+  refs/mortar/squash/, not one")`, and it never raises `Divergent`. It rewrites
   no change and no workspace; its `jj log` calls omit `--ignore-working-copy`, so jj may still snapshot a dirty
   working copy of `repo`.
   Defined in share/codeteam_jj_current_commit.py, loaded by codeteam_jj like `fix_diff`.
@@ -437,11 +440,13 @@ Under `[land] history = "mr"` these functions start no jj:
   by `mr rereview` and `show` by `git show` (`mr rereview`'s lines given `approved`). Defined in
   share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
-  commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
+  commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Under history "jj" it runs `require_version`
   in `cwd`, then `log --no-graph -r <revision> -T 'change_id ++ " " ++ commit_id ++ "\n"'` in `cwd`. Returns
   `(change_id, commit_id)` when the output is exactly one line of two fields; otherwise (the revision names no
   change, or several) raises `JjError("cannot resolve <revision> to one change: <output, stripped, repr>")`. A
-  revision jj does not know fails as any jj call does.
+  revision jj does not know fails as any jj call does. Under history "mr" it runs no `require_version` and no jj
+  (`_mr_commit`): a change ID or prefix must match exactly one squash at `refs/mortar/squash/*`, else `JjError("change
+  <prefix> names <n> squashes at refs/mortar/squash/, not one")`.
 - `put_folder_on(folder, revision, *, config, run=None) -> None`: puts the folder's working copy on a new empty
   change on top of `revision`. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs
   `require_version` in `folder`, then `new <revision>` in `folder`. Takes no lock.
@@ -469,7 +474,7 @@ Under `[land] history = "mr"` these functions start no jj:
   work since its squash into the squash (§7.4, S-2) and, given a `message`, sets it as the squash's description.
   Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
   required")` for an empty `zone`, `ValueError("a rework message must not be empty")` for a `message` that is empty
-  or only whitespace, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
+  or only whitespace, and, under history "jj", `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Under jj it runs
   `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`: reads the
   squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock; missing
   or empty: `JjError("zone <zone> has no squash to rework")`);
@@ -494,7 +499,7 @@ Under `[land] history = "mr"` these functions start no jj:
   message goes to jj as the one argument `--message=<message>` (jj 0.47.1 reads `-m -x...` as an unknown flag), never
   through a shell. With no `message`, no `describe` runs. Returns `Squash`
   with the same change ID and a new commit ID (`describe` rewrites the squash when nothing folds, unless the text is
-  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten. Under history "mr",
+  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten. Under history "mr", after the `ValueError`s, with no `repo/.jj` check and no `require_version`,
   mr's nothing-to-squash answer raises `JjError("zone <zone> has nothing to squash since its origin")` with that
   answer on its `answer`.
 - `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
@@ -584,11 +589,11 @@ Under `[land] history = "mr"` these functions start no jj:
   zone mr did not move is `"failed"` with `mr after-publish did not move zone <z>` (mr's refusal appended when mr
   refused), a zone whose folder mr refused or failed is `"failed"` with mr's refusal text, and while the published
   zone's ZIT lock is held every zone is `"later"`. Under mr a zone answered moved whose squash is out
-  (refs/mortar/squash/<z> not in origin) is re-squashed with `rework` (same change ID; `squash` `"pending"` without an
+  (refs/mortar/squash/<z> not in origin) is re-squashed with `rework` (same change ID and message text; `squash` `"pending"` without an
   approved commit, else `"unchanged"` or `"changed"` by `mr rereview`'s same_patch, `"conflicted"` when the re-squash
-  conflicts, None when mr has nothing to squash); a zone answered current is re-squashed the same way, with the same
-  `--message`, only when its squash's parent (refs/mortar/squash/<z>^) is not origin's commit, else its squash is left
-  alone. Under jj `published` is not used. `closed` maps a zone of `folders` to the jj
+  conflicts, None when mr has nothing to squash); a zone answered current is re-squashed the same way
+  only when its squash's parent (refs/mortar/squash/<z>^) is not origin's commit, else its squash is left alone
+  (`squash` None: a squash made on origin's commit keeps its approval). Under jj `published` is not used. `closed` maps a zone of `folders` to the jj
   workspace names to treat as closed (a missing or empty entry, or no `closed`: the commands and results are as
   without it). Under jj, a named workspace holding no non-empty commit the zone lacks, its working copy included, as
   jj last recorded it (read from the zone folder, so the named folder is not snapshotted: edits on its disk since its
@@ -623,8 +628,7 @@ Under `[land] history = "mr"` these functions start no jj:
   move gives `"unchanged"` and its re-record carries `reviewed` and `fix`; after the fold a move gives `"changed"`,
   and the move's report (`report_moved_zone`, through `keep_moved_approval`), like `land-change`, keeps an approval whose interdiff from its
   reviewed commit is exactly its recorded fix). A `JjError` in these steps gives
-  `"failed"`, releases the lock and goes on to the next zone. `move_zones` is not switched for `[land] history = "mr"`:
-  it checks `repo/.jj` first, so under mr (no `.jj`) it raises `JjError` before any call.
+  `"failed"`, releases the lock and goes on to the next zone.
 
 Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=jj_env(config, os.environ, CONFIG_HOME),
 capture_output=True, text=True, stdin=subprocess.DEVNULL)`: an `os.environ` copy with `JJ_CONFIG=str(config)` and
