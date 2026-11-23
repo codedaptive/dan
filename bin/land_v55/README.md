@@ -76,8 +76,9 @@ at its latest approval's place, each member with its zone, so a member withdrawn
 (member_set); land_batch marks members "v55_set" and, on a member's conflict or skip, resets
 integration to before the set's first member and drops the set from the waiting record; failing_members and fail_batch
 send a G7-failed member's set partners back with it; land-change CHANGE refuses a set member (exit 2); zit runs a set
-member's ZITs on the merge with its partners and records their commits and the zone's origin, and squash waits for a
-zit pass at the partners' current commits and the zone's current origin.
+member's ZITs on the merge with its partners and records their commits, their trees and the zone's origin, and squash
+waits for a zit pass at the partners' current trees and the zone's current origin (a partner's new commit with the same
+tree, such as its own squash, counts as unmoved).
 
 ## Orc
 
