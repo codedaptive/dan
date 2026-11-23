@@ -25,20 +25,16 @@ def uncommitted(rec: dict) -> str:
 
 def _partner_delta(tree, parents: list[str]) -> set[str]:
     """The paths whose index holds the merge's partner side, given merge_parents (the zone commit, then the partner
-    commits). The own side is git HEAD. None unless no partner commit is an ancestor of HEAD (the folder sits on its
-    merge, whose first parent is HEAD; once the member commits on the merge, HEAD contains the partners and nothing
-    staged is theirs). Then each path some partner changed since its merge base with HEAD while HEAD did not, and
+    commits). The own side is git HEAD. Each partner is judged on its own: one that is an ancestor of HEAD is its own
+    merge base and adds nothing (once the member commits on the merge, HEAD contains every partner and nothing staged
+    is theirs); for the others, each path the partner changed since its merge base with HEAD while HEAD did not, and
     whose index matches that partner. A path the own side changed is never the partners', and
     the partner's copy of an own path is its base version, so a staged own edit back to that version still counts.
     A staged change identical to a partner's own change on such a path (the same deletion, say) leaves the index
     byte-for-byte the clean merge, so it cannot be told apart and is dropped with the partners' delta."""
     head = host.git(tree, "rev-parse", "HEAD").stdout.strip()
-    partners = parents[1:]
-    if any(not host.git(tree, "merge-base", "--is-ancestor", partner, head, check=False).returncode
-           for partner in partners):
-        return set()
     delta = set()
-    for partner in partners:
+    for partner in parents[1:]:
         base = host.git(tree, "merge-base", head, partner).stdout.strip()
         delta |= _names(tree, base, partner) - _names(tree, base, head) - _names(tree, "--cached", partner)
     return delta
@@ -46,7 +42,7 @@ def _partner_delta(tree, parents: list[str]) -> set[str]:
 
 def _names(tree, *revs: str) -> set[str]:
     """The paths `git diff` lists for revs, renames as a delete and an add."""
-    return set(host.git(tree, "diff", "--name-only", "-z", "--no-renames", *revs).stdout.split("\0"))
+    return set(host.git(tree, "diff", "--name-only", "-z", "--no-renames", *revs).stdout.split("\0")) - {""}
 
 
 def _status(tree) -> list[tuple[str, list[str]]]:
