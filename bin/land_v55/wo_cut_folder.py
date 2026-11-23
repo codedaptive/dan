@@ -7,9 +7,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
     where the volume cannot clone, it starts without them. No index at creation (the index is seeded lazily:
-    SPEC §3); the manifest's [land] prepare runs in it. A landing set's member
-    (zone_set) is cut on a merge of its zone with each partner zone's newest commit (§17 step 2), holding the partners'
-    paths too."""
+    SPEC §3); the manifest's [land] prepare runs in it. A landing set's member (zone_set) is cut on a merge of its
+    zone with each partner zone's newest commit (§17 step 2), holding the partners' paths too."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
