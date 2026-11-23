@@ -1443,7 +1443,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
   `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
   and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
-  `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
+  `[land] check` is `""`. When the zones are `g7_owner_zones`' (not None), the check slot gets them joined with `reach`
+  from base over the changed paths that are not documents (`docs_only_suffixes`, default `.md`): the zones holding such
+  a path and every zone whose package depends on one, directly unless `[land] reach` is `"chain"`; `reach` runs only
+  then, and only when such a path exists, else the slot gets the zones as they are. The integration steps below use
+  the zones unjoined. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
   Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
