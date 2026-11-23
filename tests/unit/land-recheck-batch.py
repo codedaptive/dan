@@ -25,7 +25,7 @@ ROWS = [
 
 
 def setup(root):
-    team = SimpleNamespace(dir=root, repo=root / "repo", manifest="team.toml", landing="landing",
+    team = SimpleNamespace(dir=root, repo=root / "repo", manifest="team.toml", landing="landing", v55=True,
                            notify=Mock(), log=Mock(), c=lambda key, default: "Orchestrator")
     (root / "recheck.jsonl").write_text("".join(json.dumps(row) + "\n" for row in ROWS))
     return team
