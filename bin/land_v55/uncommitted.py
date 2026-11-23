@@ -3,24 +3,32 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def uncommitted(rec: dict) -> str:
-    """The `git status --porcelain` lines of a request folder's uncommitted changes inside its sparse paths; "" when
-    it has none or the folder is gone. A new file never added is work too. Git sees every file outside the sparse
-    paths as deleted, so only changes inside them count. Both status columns count, except for the partner-merge delta
-    in a landing set member's folder (its record has "v55_set"; SPEC v5.5 §17 step 2): sitting on its merge, its git
-    HEAD is only the merge's first parent (the zone, or the request's last commit), so the partners' changes show as
-    staged. A line changed in the index column
-    alone is dropped there only when every one of its paths is in _partner_delta; a staged edit of the member's own
-    still counts. Paths are read NUL-separated, so they are compared unquoted, and a rename's line shows
-    "<from> -> <to>". Unstripped: a line starts with its two status columns."""
+def uncommitted(rec: dict, *, except_records: bool = False) -> str:
+    """The `git status --porcelain` lines of a request folder's uncommitted changes inside its sparse paths; "" when it
+    has none or the folder is gone. A new file never added is work too; with except_records (join) a test record the
+    zone tool wrote at the folder's root (an untracked root-level `.test-record*`, which the team's jj config keeps
+    untracked) is not; without it (folder removal) such a record still counts, so its folder stays. Git sees every file
+    outside the sparse paths as deleted, so only changes inside them count. Both status columns count, except for
+    the partner-merge delta in a landing set member's folder (its record has "v55_set"; SPEC v5.5 §17 step 2): sitting
+    on its merge, its git HEAD is only the merge's first parent (the zone, or the request's last commit), so the
+    partners' changes show as staged. A line changed in the index column alone is dropped there only when every one of
+    its paths is in _partner_delta; a staged edit of the member's own still counts. Paths are read NUL-separated, so
+    they are compared unquoted, and a rename's line shows "<from> -> <to>". Unstripped: a line starts with its two
+    status columns."""
     tree = host.Path(rec["tree"])
     if not tree.is_dir():
         return ""
-    entries = [(xy, paths) for xy, paths in _status(tree) if host.in_sparse(paths[0], rec.get("paths") or ["."])]
+    entries = [(xy, paths) for xy, paths in _status(tree) if host.in_sparse(paths[0], rec.get("paths") or ["."])
+               and not (except_records and _test_record(xy, paths[0]))]
     delta = _partner_delta(tree, rec["merge_parents"]) \
         if rec.get("v55_set") and any(xy[1] == " " for xy, _ in entries) else set()
     return "\n".join(f"{xy} {' -> '.join(reversed(paths))}" for xy, paths in entries
                      if not (xy[1] == " " and set(paths) <= delta))
+
+
+def _test_record(xy: str, path: str) -> bool:
+    """Whether a status entry is an untracked test record at the folder's root."""
+    return xy == "??" and path.startswith(".test-record") and "/" not in path
 
 
 def _partner_delta(tree, parents: list[str]) -> set[str]:
