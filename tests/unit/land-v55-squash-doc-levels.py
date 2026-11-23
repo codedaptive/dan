@@ -5,7 +5,7 @@ import sys
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
-cl = setup.load_entry("cl_squash_doc_levels", run=None)
+cl = setup.load_entry("cl_squash_doc_levels")
 
 
 @pytest.mark.parametrize(
