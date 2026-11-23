@@ -6,7 +6,7 @@ from ..herdr import HerdrError
 from ..team import Session
 
 
-BG_HOLD_S = 600              # a session whose /exit was cancelled for its background work is not ended again for
+BG_HOLD_S = 600              # a session whose /exit was cancelled or withheld for its background work is not ended again for
                              # this long (D436, Orc-Tessera #4220: a lane's own land runs in the background, and an
                              # hour's hold kept its slot long after the land ended while lanes with mail waited)
 

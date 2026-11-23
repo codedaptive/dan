@@ -1,6 +1,6 @@
 """A lane starved at the lane cap (D550, Orc-Tessera #4616).
 
-At the cap the swap ends an idle lane to make room, but it leaves a lane whose /exit was cancelled for background work
+At the cap the swap ends an idle lane to make room, but it leaves a lane whose /exit was cancelled or withheld for background work
 (Runtime.confirm_exit: a run, a build or its own land matters more than its slot). A stuck background command looks the
 same as real work, so tessera's Coord-sync waited 17 hours behind a two-day-old `rg` in Coord-tools with nobody told.
 This names that case to the team's orchestrator, which can have the lane stop stale work.
@@ -16,7 +16,7 @@ def starving_lane(waiting, acts, awake, st, now, swapping=False, alert_min=STARV
     waiting: [(since, key)] oldest first, the lanes waiting to start; acts: plan's actions so far (a lane it starts is
     not waiting); awake: the lanes holding slots; st: key -> state record; swapping: plan is ending a lane to make room
     this tick, so a slot is coming. It fires when the oldest waiting lane has waited alert_min and at least one awake
-    lane is in its hold after a cancelled exit (bg_until), and once per wait: the lane's start clears starve_alerted.
+    lane is in its hold after a cancelled or withheld exit (bg_until), and once per wait: the lane's start clears starve_alerted.
     holders are those awake lanes, sorted."""
     if swapping or not waiting:
         return []
