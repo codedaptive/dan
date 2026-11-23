@@ -387,6 +387,13 @@ Under `[land] history = "mr"` these functions start no jj:
   flock is not re-entrant. Under `[land] history = "mr"`, after the `ValueError`s: `git for-each-ref` of
   `refs/mortar/squash/<zone without "zone/">` in `repo`, returning that commit's `Mortar-Change-Id` trailer, or None
   when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty), and no `require_version`.
+- `withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`
+  (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it runs the steps
+  described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below). Under `[land] history = "mr"`, after the
+  `ValueError`s for an empty `origin` or `zone`: under `zit_lock(repo, zone)`, `git rev-parse
+  refs/mortar/squash/<zone without "zone/">` in `repo` (failing: `JjError("zone <zone> has no squash to withdraw")`),
+  `keep(<that commit>)` when given, then `mr withdraw <zone without "zone/">` in `repo`. Returns `Squash(<mr's
+  change_id>, <that commit>, False)`; `zone_folder` is not used and `origin` only checked non-empty.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
   then `show <change_id>`, or with `approved` (the commit ID Kong approved)
   `interdiff --from <approved> --to <change_id>`: only what changed since. Returns jj's output unchanged. Empty
