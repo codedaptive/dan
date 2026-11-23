@@ -34,8 +34,8 @@ class _Text(NamedTuple):
 def check_names(text: str) -> list[str | None]:
     """Every name each `check` or `step` line (its first word, after indentation, outside a comment) can give, in
     line order. `step() {`, the definition, is not such a line. A line gives each of its names once per line-start
-    call of its function, or once when outside a function; two lines or two calls that give the same name list it
-    twice.
+    call of its function, or once when outside a function or in one never called at a line start; two lines or two
+    calls that give the same name list it twice.
 
     A literal name is itself. A name that is exactly one `$(cmd "a" "b")` gives each literal argument, and an
     unresolved argument, or no literal argument at all, adds one unknown name, None. Inside a function, `$N` and
