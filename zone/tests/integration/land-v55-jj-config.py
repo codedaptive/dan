@@ -100,7 +100,7 @@ def test_jj_config_writes_identity(capsys, identity, expected_user):
         assert written["user"] == expected_user
         assert case.calls == []
         if not identity:
-            assert "auto-track" not in written["snapshot"]
+            assert written["snapshot"]["auto-track"] == 'all() ~ root-glob:".test-record*"'
             assert not (case.repo / ".jj").exists()
             assert not (case.root / "team" / "land" / "jj-setup.json").exists()
 

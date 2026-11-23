@@ -37,7 +37,10 @@ event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
             a shell write, a make target, a test or a build outside the zone
-            (exit 2; the reason goes back to the agent). A walled lane is not
+            (exit 2; the reason goes back to the agent); an edit or shell write (including shell rm, unlink
+            and mv) of a generated file whose input the v5.5 request already changes is let through
+            (generated_write.py, SPEC v5.5 §18); git add, rm and mv of it stay refused.
+            A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
             add, rm or mv), and a package manager as below; its other git commands

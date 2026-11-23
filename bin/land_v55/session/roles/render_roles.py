@@ -96,4 +96,4 @@ def render_roles(t, team):
         for f in outd.glob("*.md"):
             f.write_text(f.read_text() + note)
     host.say_line(f"roles: rendered for orc, {len(t.assistants)} assistants, {len(lanes)} lanes")
-    host.relink_claude(t, team)     # last: the loop's reload and `codeteam2 up` render through here, so this is where old session folders get new claude-home entries
+    host.relink_claude(t, team)     # last: the loop's reload and `codeteam2 up` render through here, so this is where existing session and zone folders get new claude-home entries

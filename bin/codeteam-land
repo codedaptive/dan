@@ -135,6 +135,7 @@ and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_i
 # (share/codeteam_program_modules.py, D558), so every share import stays here. The rest of the program is in
 # bin/land_v55/core/, run in this file's namespace by core's load.
 import copy
+import ctypes
 import datetime as dt
 import fcntl
 import fnmatch
@@ -201,6 +202,8 @@ from codeteam_batch_row import batch_row
 from codeteam_batch_owner import batch_owner
 from codeteam_itest_lock import itest_lock
 from codeteam_open_test_findings import open_test_findings
+from codeteam_generated_key import generated_key
+from codeteam_generated_crossing import generated_crossing
 from codeteam_add_recheck_commit import add_recheck_commit
 from codeteam_step_zone import step_zone
 from codeteam_recheck_owner import recheck_owner

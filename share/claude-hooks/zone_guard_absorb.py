@@ -1,8 +1,8 @@
 """The zone guard's rule for `jj absorb` in a v5.5 request folder (S-21).
 
-A request folder (`<team>/wo/<lane>/<name>` with a `.jj` directory) absorbs only into its own
+A request folder (`<team>/wo/<lane>/<name>` with a `.jj` directory, request_root) absorbs only into its own
 commits: `jj absorb --into '<zone bookmark>..@'`, the bookmark read from the folder's record at
-`<team>/land/wo/<name>.json` (written by bin/land_v55/wo_cut_folder.py; read here, never written).
+`<team>/land/wo/<name>.json` (read_request_record).
 Absorb in a folder that is neither a request folder nor below one, in a git-only request folder,
 or with `-h`/`--help` is not judged by this rule. A judged absorb whose record is good is refused
 when it carries `--config` or `--config-file`, since a revset alias set that way can change what
@@ -14,26 +14,22 @@ value). The values of other options (`-f`/`--from`, `--tool`, `-R`, jj's global 
 words after `--` are not --into values. Pure stdlib; a bad record is refused here rather than raised, because the guard
 lets a command through on its own exceptions.
 """
-import json
-import os
-import re
+import sys
 from pathlib import Path
 
-_BOOKMARK = re.compile(r"[A-Za-z0-9._/-]+")
+# request_root and read_request_record sit beside this file; appended, so a loader that does not put this folder on
+# sys.path (a test loading this file by its path) still imports them, and the entry's own path order still wins.
+_HOOKS = str(Path(__file__).resolve().parent)
+if _HOOKS not in sys.path:
+    sys.path.append(_HOOKS)
+
+from read_request_record import read_request_record
+from request_root import request_root
+
 _INTO = ("--into", "--to")
 _OTHER_VALUED = {"--from", "--tool", "--repository"}
 _CONFIG = ("--config", "--config-file")
 _SHORT_VALUED = "tfR"   # in a short cluster these take the rest of the word, or the next word
-
-
-def _request_root(folder: str, team_root: str, lane: str) -> Path | None:
-    """The request folder `folder` equals or is below, or None outside `<team>/wo/<lane>/`."""
-    base = Path(os.path.realpath(team_root)) / "wo" / lane
-    try:
-        rel = Path(folder).relative_to(base)
-    except ValueError:
-        return None
-    return base / rel.parts[0] if rel.parts else None
 
 
 def _short_cluster(word: str, nxt: str | None) -> tuple[list[str], bool, int]:
@@ -84,28 +80,6 @@ def _scan(args: list[str], value_options: set[str]) -> tuple[list[str], bool, bo
     return intos, False, configured
 
 
-def _read_record(record: Path, root: Path) -> tuple[str | None, str | None]:
-    """(the bookmark, None) from a good record, else (None, what is wrong with it)."""
-    try:
-        data = json.loads(record.read_text())
-    except OSError as e:
-        return None, f"it cannot be read ({e.strerror or e})"
-    except ValueError:
-        return None, "it is not JSON"
-    if not isinstance(data, dict):
-        return None, "it is not a JSON object"
-    if "workspace" not in data:
-        return None, "it has no `workspace`"
-    bookmark, tree = data.get("bookmark"), data.get("tree")
-    # A trailing `-` or a `..` would make `<bookmark>..@` a different revset (`zone/x-..@`).
-    if (not isinstance(bookmark, str) or not _BOOKMARK.fullmatch(bookmark)
-            or bookmark.startswith("-") or bookmark.endswith("-") or ".." in bookmark):
-        return None, f"its `bookmark` ({bookmark!r}) is not a bookmark name"
-    if not isinstance(tree, str) or Path(os.path.realpath(tree)) != root:
-        return None, f"its `tree` ({tree!r}) is not this folder"
-    return bookmark, None
-
-
 def _given(intos: list[str]) -> str:
     if not intos:
         return "it was given no --into"
@@ -119,14 +93,14 @@ def absorb_refusal(args: list[str], folder: str, team_root: str, lane: str,
     """The refusal text for `jj <args>` (an absorb) run in `folder`, or None when it is allowed
     or not judged. `folder` is a realpath; `value_options` are jj's global options that take a
     value."""
-    root = _request_root(folder, team_root, lane)
+    root = request_root(folder, team_root, lane)
     if root is None or not (root / ".jj").is_dir():
         return None
     intos, helped, configured = _scan(args, value_options)
     if helped:
         return None
     record = Path(team_root) / "land" / "wo" / f"{root.name}.json"
-    bookmark, problem = _read_record(record, root)
+    bookmark, problem = read_request_record(record, root)
     if problem:
         return (f"jj absorb in request folder `{root}` is refused until its record `{record}` names its "
                 f"zone bookmark (S-21): {problem}")

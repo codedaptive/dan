@@ -3,12 +3,15 @@ import os
 from orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
 from zone_guard.config import CT_HOME, ORC_ZONE
 from zone_guard.deny import deny
+from zone_guard.generated_write import generated_write
 from zone_guard.manifest import manifest
 from zone_guard.refuses_write import refuses_write
 from zone_guard.resolve import resolve
 
 
 def check_write(path, cwd, how):
+    """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A lane is refused a path
+    refuses_write refuses, except a generated file its v5.5 request may carry (generated_write, SPEC v5.5 §18)."""
     if not path or path.startswith("-") or "$" in path or path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
         return
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
@@ -18,5 +21,5 @@ def check_write(path, cwd, how):
         why = orc_package_refusal(p, manifest(), str(CT_HOME))
         if why:
             deny(f"{how} `{p}`: {why}")
-    elif refuses_write(p):
+    elif refuses_write(p) and not generated_write(p):
         deny(f"{how} `{p}`")

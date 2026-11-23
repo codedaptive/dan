@@ -23,6 +23,7 @@ from zone_tool.answer_from_record import answer_from_record
 from zone_tool.append_commit_record import append_commit_record
 from zone_tool.commit_state import commit_state
 from zone_tool.git_dir import git_dir
+from zone_tool.group_ran_none import group_ran_none
 from zone_tool.hang_wait import hang_wait
 from zone_tool.kill_tree import kill_tree
 from zone_tool.now import now
@@ -73,7 +74,9 @@ def cmd_test(args):
                HUNG: no output and tree CPU below the threshold over a whole window. There is
                no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE, package-resolution or build-database phrase is BROKEN unless
                it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
-               Any other run is FAIL when it exits nonzero, else NO TESTS when its whole output says no test
+               Any other run is FAIL when it exits nonzero; else FAIL with exit 1 when its group is integration
+               or validation, its --scope DIR's Package.swift (the worktree's own when no package lies between) declares a test target of that group and its whole
+               output counts no test (group_ran_none); else NO TESTS when its whole output says no test
                ran (lane_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
                --single, so it runs again.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
@@ -170,7 +173,12 @@ def cmd_test(args):
         if rc != 0:
             return rc, "FAIL", None
         # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
-        return rc, "NO TESTS" if lane_ran_no_tests(log_path.read_text(errors="replace").splitlines()) else "PASS", None
+        lines = log_path.read_text(errors="replace").splitlines()
+        # Exit 1, not 0: the run's exit is what a landing's step reads (bin/land_v55/zit_passes.py).
+        if ran_none := group_ran_none(root, scope_arg, group, lines):
+            print(f"zone-test: FAIL: {ran_none}", flush=True)
+            return 1, "FAIL", ran_none
+        return rc, "NO TESTS" if lane_ran_no_tests(lines) else "PASS", None
 
     rc, result, reason = run_result()
     ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
