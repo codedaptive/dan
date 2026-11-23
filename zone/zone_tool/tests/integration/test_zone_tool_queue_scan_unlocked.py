@@ -11,15 +11,19 @@ from zone_tool.claim_fallback import claim_fallback
 from zone_tool.enqueue import enqueue
 
 
-@pytest.mark.parametrize("operation", ["enqueue", "claim_fallback"])
-def test_queue_scan_does_not_hold_lock(tmp_path, operation):
+@pytest.mark.parametrize("operation,rival", [
+    ("enqueue", False),
+    ("claim_fallback", False),
+    ("claim_fallback", True),
+])
+def test_queue_scan_does_not_hold_lock(tmp_path, operation, rival):
     q = tmp_path / "queue"
     q.mkdir()
     job = {"ticket": "queued", "kind": "run", "class": "dev", "state": "queued", "submitted": 1,
            "key": "slot python", "command": ["true"], "worktree": str(tmp_path),
            "test_flags": ["--salt", "same"], "record": str(tmp_path / "record")}
     (q / "queued.json").write_text(json.dumps(job))
-    if operation == "claim_fallback":
+    if operation == "claim_fallback" and not rival:
         running = dict(job, ticket="running", state="running", pid=os.getpid())
         (q / "running.json").write_text(json.dumps(running))
     fifo = q / "zz-hold.json"
@@ -49,6 +53,10 @@ def test_queue_scan_does_not_hold_lock(tmp_path, operation):
             finally:
                 os.close(fd)
             assert acquired, "queue lock was held while scanning"
+            if rival:
+                fifo.unlink()
+                (q / "other.json").write_text(json.dumps(dict(job, ticket="other")))
+                assert claim_fallback(q, "other", "test", tmp_path / "record") is True
         finally:
             os.write(writer, b"{}")
             os.close(writer)

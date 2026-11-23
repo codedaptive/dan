@@ -1,4 +1,5 @@
 """Mark a queued job running here so the runner leaves it alone."""
+import json
 import os
 import time
 
@@ -10,15 +11,34 @@ from zone_tool.read_job import read_job
 from zone_tool.read_jobs import read_jobs
 from zone_tool.write_job import write_job
 
+# The tickets of zone-tool's fallback claims, read and written only under Q/.lock. No .json suffix: buildq's readers
+# glob Q/*.json with pathlib, which matches dot-names too.
+_CLAIMS = ".fallback-claims"
+
 
 def _same_tree(q, ticket):
-    """Tickets of the other queued or running jobs in the job's worktree, scanned outside Q/.lock. Queued ones count
-    too: one the runner starts between this scan and the lock is then still re-read under it."""
+    """Tickets of the other queued or running jobs in the job's worktree, scanned outside Q/.lock; a queued one may
+    start before the lock. A job another fallback claims after the scan is seen through Q/.fallback-claims. One
+    submitted after the scan and started by the runner before the lock is not: the mirror of the runner's own window
+    (it judges tree_busy from a snapshot outside the lock), open only while the runner is unresponsive."""
     job = read_job(q, ticket)
     if job is None:
         return []
     return [j["ticket"] for j in read_jobs(q)
             if j["ticket"] != ticket and j["state"] in ("queued", "running") and j["worktree"] == job["worktree"]]
+
+
+def _claimed(q):
+    try:
+        return json.loads((q / _CLAIMS).read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def _record_claims(q, tickets):
+    tmp = q / f"{_CLAIMS}.tmp"
+    tmp.write_text(json.dumps(tickets))
+    os.replace(tmp, q / _CLAIMS)
 
 
 def _live_running(q, tickets):
@@ -31,7 +51,8 @@ def claim_fallback(q, ticket, why, record):
     runner leaves it alone, but only while it is still queued and no live running job holds its worktree and port
     (tree_busy; a running job with no pid counts as live). True: claimed, the test runs here, also when the queue
     cannot be reached. False: the runner started it first, and that run is the job's. None: the tree is busy, so the
-    job stays queued."""
+    job stays queued. A claim rewrites Q/.fallback-claims to the claims still live plus its own, so the file stays
+    small."""
     try:
         candidates = _same_tree(q, ticket)
         with queue_lock(q):
@@ -40,11 +61,14 @@ def claim_fallback(q, ticket, why, record):
                 return True
             if job["state"] != "queued":
                 return False
-            if tree_busy(_live_running(q, candidates), job, job_port):
+            claims = _claimed(q)
+            live = _live_running(q, {*candidates, *claims})
+            if tree_busy(live, job, job_port):
                 return None
             job.update(state="running", fallback=True, reason=f"fallback: {why}", pid=os.getpid(),
                        started=time.time(), record_mtime=os.path.getmtime(record) if os.path.exists(record) else None)
             write_job(q, job)
+            _record_claims(q, [*(j["ticket"] for j in live if j["ticket"] in claims), ticket])
     except Exception:
         pass
     return True
