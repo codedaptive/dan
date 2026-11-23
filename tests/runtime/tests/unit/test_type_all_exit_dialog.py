@@ -1,4 +1,5 @@
-"""Pin codeteam-type-all's handling of live and quoted exit dialogs."""
+"""Pin codeteam-type-all on Claude's exit dialog: Esc when it is live and the loop has no stop in hand, no Esc when it
+is only quoted or the loop's stop record (pending, or forced) owns it."""
 
 import importlib.machinery
 import importlib.util
