@@ -128,7 +128,9 @@ def cmd_test(args):
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
     logf = open(log_path, "w")
-    out = sys.stdout  # Fixed for the whole run: a caller that swaps sys.stdout for the run still gets late lines.
+    # The sink bound at the run's start: the pump writes to it, not to whatever sys.stdout is later. A line after the
+    # join (below) still reaches it once; logf is closed by then, so the pump stops at that line's logf.write.
+    out = sys.stdout
     out_of_space = None
     def pump():
         nonlocal out_of_space
