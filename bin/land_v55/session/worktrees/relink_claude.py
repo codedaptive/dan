@@ -13,8 +13,10 @@ def relink_claude(t, team):
 
     Order, the first of a folder wins: tier checkouts (design, then integration and exchange for non-lab
     teams); managed assistants in manifest order, using their own homes unless those hold another product's
-    .claude, or their v5 session folders when different from their tier checkout; then lane start folders.
-    Init's own provisioning loops skip own-home assistants. External assistants are never touched."""
+    .claude, or their v5 session folders when different from their tier checkout; then lane start folders;
+    then, on a v5.5 team only, each lane's existing zone folder (zwt/<lane>), skipped when its .claude exists and
+    is not codeteam's. Init's own provisioning loops skip own-home assistants. External assistants are never
+    touched."""
     seen, changed = set(), []
 
     def run(d: Path, memory: Path, *, create=False):
@@ -44,5 +46,12 @@ def relink_claude(t, team):
             run(t.assistant_cwd(n), t.tier_dir(t.tier_of(n)) / "agent-memory", create=True)
     for n, r in team["lanes"].items():
         run(host.lane_cwd(t, n, r), t.ledger(n) / "memory")
+    if host.land_v55(t):
+        for n in team["lanes"]:
+            zone = t.root / "zwt" / n
+            # A lane's zone folder that checks out the repo's own tracked .claude is skipped: jj would
+            # snapshot links added there, and provision_claude keeps only t.repo's own .claude.
+            if not (zone / ".claude").exists() or host.ours(zone / ".claude"):
+                run(zone, t.ledger(n) / "memory")
     if changed:
         host.say_line("claude links: updated in " + ", ".join(changed))

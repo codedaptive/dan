@@ -8,6 +8,8 @@ here="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/A" "$tmp/B" "$tmp/R" "$tmp/home" "$tmp/queue"
+mkdir -p "$tmp/share"
+cp "$here/share/codeteam_pid_alive.py" "$tmp/share/"
 for dir in A B; do
   cp "$here/bin/cargo" "$here/bin/swift" "$here/bin/xcodebuild" "$here/bin/codeteam-slot" "$tmp/$dir/"
   chmod +x "$tmp/$dir/"{cargo,swift,xcodebuild,codeteam-slot}
