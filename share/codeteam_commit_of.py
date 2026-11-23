@@ -14,7 +14,7 @@ def commit_of(repo, revision, *, config=None, run=None) -> str:
     With a team's jj config, a jj-style revision (a change ID or prefix, one starting with "@", or one ending in jj's
     parent "-") goes through codeteam_jj.resolve_revision, which under history "mr" reads git and mr's squash refs
     and starts no jj. The layer's refusals raise JjError: a config that is not a file, a refused [land] history, and
-    under jj a missing or too-old jj. A bare change-ID-shaped word the layer cannot resolve may still be a bookmark
+    under jj a folder that is not a jj repository or a missing or too-old jj. A bare change-ID-shaped word the layer cannot resolve may still be a bookmark
     (such as `sky`), so it is tried once as a git ref. Without a config, a bare "@" is "": git reads it as HEAD, not
     jj's working copy. Everything else is one `git rev-parse`: it reads no jj config and never touches
     jj's operation log, which init relies on before the team's jj config exists."""
@@ -42,8 +42,10 @@ def _jj_style(revision) -> bool:
 def _require_layer(repo, config, run) -> None:
     # Raise the layer's refusals here, because resolve_revision raises them as the same JjError that means "no
     # single commit". resolve_revision checks jj's version again; that second `jj --version` is the price of telling
-    # the two apart without changing the layer. Under mr nothing starts jj, so its version is not asked (S-94).
+    # the two apart without changing the layer. Under mr nothing starts jj and no .jj is kept, so neither the .jj
+    # folder nor jj's version is asked (S-94).
     if not Path(config).is_file():
         raise codeteam_jj.JjError(f"no jj config at {config}")
     if codeteam_jj.history() == "jj":
+        codeteam_jj._jj_dir(repo)
         codeteam_jj.require_version(repo, config=config, run=run)
