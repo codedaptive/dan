@@ -9,7 +9,7 @@ def cmd_join(team, a):
     onto the moved zone, so the request's tests run again first; 2 conflicted. A landing set member's request
     (set_join, §17 step 3) exits 3 when it was rebased or its folder was not on a merge with each partner zone's
     newest commit, the folder now on that merge where G1 runs before it joins again, and 0 when G1 had passed on
-    that merge and the zone moved to it."""
+    that merge and the zone moved to it; a member's record is restamped first (restamp_set_member)."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -22,6 +22,8 @@ def cmd_join(team, a):
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n{dirty[:800]}")
     bookmark = rec["bookmark"]
+    with host.jj_failures(f"join {a.wo}"):
+        host.restamp_set_member(team, rec, cfg)
     if "v55_set" in rec:
         result = host.set_join(team, rec, cfg)
         if result.status == "conflicted":
