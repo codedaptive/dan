@@ -5,21 +5,22 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, published: str | None = None) -> None:
     """§9.2-9.3: move each of these zones that has a folder onto base and act on each result. `published` is the bare
-    name of the zone just published (None when none is known); every move_zones call names it as "zone/<published>"
-    and passes the zones' closed workspaces (closed_folders).
+    name of the zone just published (None when none is known); the main move_zones call names it as
+    "zone/<published>" (None for None), and every call passes the zones' closed workspaces (closed_folders).
     A zone other than `published` that the previous record marks as published and not moved (unmoved_published) is
     moved first, alone, in a call that names it as the published zone; the main call holds every other zone with a
-    folder. Zones the library puts off (a held ZIT lock, a request folder on the work) and zones whose move failed
-    (a divergent squash included, kept as "failed: <error>") stay in MOVES_FILE for the next queue-run pass that gets
-    past its restart and position checks; a conflicted zone is printed and its conflicts go to its coordinator as a
-    REQUEST (report_moved_zone). A published zone that has not moved is kept with PUBLISHED_MARK before the value it
-    would otherwise have, or as "<mark>conflicted"; one that moved leaves the record. A failure, and a published zone's
-    conflict, is reported only when the record does not already hold that same value for the zone. A zone with no
-    folder that these zones name, whose record value is a failure or carries the mark, keeps that value with no print
-    and no NOTE (folderless_failures); a zone these zones omit, and a put-off zone with no folder, leave the record.
-    Which zones have a folder is decided once, by the snapshot taken before the moves. The record is read through
-    moves_record, so one that is missing or not a JSON object counts as empty and is replaced, or removed when nothing
-    is kept. Each zone's squash out and its approval are read before the moves."""
+    folder. Zones the library puts off (a held ZIT lock, a request folder on the work that is not a closed workspace)
+    and zones whose move failed (a divergent squash included, kept as "failed: <error>") stay in MOVES_FILE for the
+    next queue-run pass that gets past its restart and position checks; a conflicted zone is printed and its
+    conflicts go to its coordinator as a REQUEST (report_moved_zone). A published zone that has not moved is kept
+    with PUBLISHED_MARK before the value it would otherwise have, or as "<mark>conflicted"; one that moved leaves the
+    record. A failure, and a published zone's conflict, is reported only when the record does not already hold that
+    same value for the zone. A zone with no folder that these zones name, whose record value is a failure or carries
+    the mark, keeps that value with no print and no NOTE (folderless_failures); a zone these zones
+    omit, and a put-off zone with no folder, leave the record. Which zones have a folder is decided once, by the
+    snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
+    object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
+    are read before the moves."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {z: team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
