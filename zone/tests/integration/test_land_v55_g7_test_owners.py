@@ -39,6 +39,9 @@ LANES = {
                      ["lab/check.test.ts"], {"tests data (its lane's test)"}, True, id="dotted-stem"),
         pytest.param(["source.py"], LANES, ["tests/test_train_b.py"],
                      {"tests training (its lane's test)"}, False, id="repo-index"),
+        pytest.param(["tests/conftest.py", "tests/test_train_b.py"], LANES, ["tests/test_train_b.py"],
+                     {"tests data (its lane's test)", "tests training (its lane's test)",
+                      "tests testing (its lane's test)"}, True, id="tied-fallback"),
     ],
 )
 def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected, expected, folder_is_repo):
@@ -48,6 +51,7 @@ def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected
         path = repo / "tests" / f"test_{name}.py"
         path.parent.mkdir(exist_ok=True)
         path.write_text("def test_example(): pass\n")
+    (repo / "tests" / "conftest.py").write_text("# shared setup\n")
     (repo / "source.py").write_text("value = 1\n")
     (repo / "finders").mkdir()
     (repo / "finders" / "model.py").write_text("value = 1\n")
