@@ -3,6 +3,7 @@ import time
 
 from zone_tool.beat_age import beat_age
 from zone_tool.env_seconds import env_seconds
+from zone_tool.pause_until import pause_until
 from zone_tool.runner_held import runner_held
 from zone_tool.start_runner import start_runner
 
@@ -23,4 +24,4 @@ def ensure_runner(q, deadline=None):
             return None
         if time.time() >= until:
             return "the runner is not alive"
-        time.sleep(env_seconds("CODETEAM_BUILDQ_TICK", 1))
+        pause_until(until)

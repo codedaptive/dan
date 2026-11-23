@@ -1,21 +1,26 @@
 """The patrol's lines for one lane, from v1's reading of its ledger (`lane_work`), the lane's open work-order trees
 (D590) and the lane's herdr state."""
+from datetime import datetime
+
 from .open_work_order_leads import open_work_order_leads
 
 READY = ("idle", "done")
 
 
-def lane_lines(t, n, r, status, st, pending, now, idle_min, records=()) -> list[str]:
-    """Lane n's patrol lines, in order: IDLE WITH WORK, DEAD LEAD, SERIAL, parked rows, ASLEEP WITH WORK. t: v1's team;
-    r: the lane's manifest entry; status: key -> herdr state; st: the loop's state per session; pending: mail waiting
-    per key; idle_min: minutes idle before a lane with work is named; records: the team's open work-order records
-    (work_order_records). Running leads, which IDLE WITH WORK and SERIAL judge, are the ledger-active rows plus the
-    lane's live work-order trees no active row names (open_work_order_leads, D590); those trees are measured only for
-    an awake lane given records, the only case either line can fire."""
+def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mail=None) -> list[str]:
+    """Lane n's patrol lines, in order: IDLE WITH WORK, DEAD LEAD, SERIAL, parked rows, ASLEEP WITH WORK, ABSENT WITH
+    MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the loop's state per session;
+    pending: mail waiting per key; idle_min: minutes idle before a lane with work is named; records: the team's open
+    work-order records (work_order_records); wake_mail: key -> the store ts of its waiting mail that is neither
+    ride-along nor broadcast, oldest first. Running leads, which IDLE WITH WORK and SERIAL judge, are the ledger-active
+    rows plus the lane's live work-order trees no active row names (open_work_order_leads, D590); those trees are
+    measured only for an awake lane given records, the only case either line can fire. ABSENT WITH MAIL (an absent lane
+    whose oldest such mail has waited over idle_min) is the one line a lane with no ledger rows can get."""
     from .team import v1
     rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
+    stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
     if not rows:
-        return []
+        return stuck
     awake, quiet = _state(n, status, st, now)
     mailed = bool(pending.get(n))
     running = len(active)
@@ -28,7 +33,7 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=()) -> list[
     if parked:
         out.append(_parked(n, parked, v1.landing(t)))
     out += _asleep(n, awake, queued, mailed)
-    return out
+    return out + stuck
 
 
 def _ledger_trees(t, n, rows, active) -> set:
@@ -70,3 +75,10 @@ def _asleep(n, awake, queued, mailed) -> list[str]:
     if not awake and queued and not mailed:
         return [f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it"]
     return []
+
+
+def _absent_with_mail(n, status, waiting, now, idle_min) -> list[str]:
+    if status.get(n, "absent") != "absent" or not waiting \
+            or now - datetime.fromisoformat(waiting[0]).timestamp() <= idle_min * 60:
+        return []
+    return [f"{n}: ABSENT WITH MAIL, waiting since {waiting[0][:16].replace('T', ' ')}, not started"]

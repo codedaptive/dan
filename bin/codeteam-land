@@ -179,6 +179,7 @@ import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
+from codeteam_longest_owners import longest_owners
 from codeteam_codegraph_complete import codegraph_complete
 from codeteam_documents_only import documents_only
 from codeteam_carried_check import carried_check
