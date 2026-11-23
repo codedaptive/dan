@@ -11,11 +11,13 @@ from .runtime_confirm_exit import BG_HOLD_S
 
 def stop(self, s: Session, st, reason="asked"):
     """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
-    that agent, not the session): then False, with no key sent (the walk back to main is deliver's). With the
-    keyboard in the background-tasks list it sends Esc back to the input box only when the session's recorded
-    herdr status is idle or done (Esc would interrupt a turn), otherwise no key; either way False. plan
-    passes over a lane recorded in a subagent's view or with a draft until the tick clears the record (its screen
-    read, or the session no longer running; DECISIONS 104).
+    that agent, not the session): then False, with no key sent (the walk back to main is deliver's). While it
+    shows Claude's "Background work is running" question, stop sends no /exit: False (screen_hold answers the
+    dialog through confirm_exit when plan would: a pending stop, or once per episode). With the keyboard in
+    the background-tasks list it sends Esc back to the input box only when the session's recorded herdr
+    status is idle or done (Esc would interrupt a turn), otherwise no key; either way False. plan passes over
+    a lane recorded in a subagent's view or with a draft until the tick clears the record (its screen read,
+    or the session no longer running; DECISIONS 104).
     reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle", "swap" and "agents"
     (the missing-agent check's resume) leave a session whose background work runs (see confirm_exit).
     Those four first check for that work and send no key at all while its hold (bg_until) runs or its
