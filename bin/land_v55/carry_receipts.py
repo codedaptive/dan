@@ -2,7 +2,7 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# tn writes its receipts under validation/tensile/ (SPEC-tatertot-stage5 §5, §2 G5); root: names that folder at the repo root.
+# tn writes its receipts under validation/tensile/ (SPEC-tatertot-stage5 §5, §2 G1); root: names that folder at the repo root.
 _RECEIPTS = 'root:"validation/tensile"'
 
 
