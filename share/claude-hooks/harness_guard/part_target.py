@@ -36,8 +36,8 @@ def part_target(words, folder, roots, exported, unknown=False):
     (command_words); its variables are those, over `exported` (what an earlier assignment or `export` on the command
     line gave it, refusal.py). An `env -C D` runs the rest in D, and each line an `env -S` or `sudo -s` runs is judged
     as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D
-    still holding `$` is a folder the guard cannot know (`unknown`, passed on to those lines): any write landing in it
-    is refused, named by its path. A part that runs one of codeteam's own tools (say, watch, push-up, watch-agent,
+    still holding `$` is a folder the guard cannot know (`unknown`, passed on to every part of those lines, a cd in
+    them included): any write the part makes, wherever it names, is refused, named by its path. A part that runs one of codeteam's own tools (say, watch, push-up, watch-agent,
     zone-tool...) is how a team uses the harness, not a change to it, so its arguments (the manifest path, a
     message's words) are never read as writes. Any other part is judged by its plain words, its
     words apart from its redirects; a stdout write redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued to its file or
@@ -62,17 +62,18 @@ def _run_folder(cwd, folder, exported, unknown):
     """The folder a part runs in and whether the guard cannot know it: `folder`, or its env -C / sudo -D folder `cwd`
     resolved against it. cwd's $NAME and ${NAME} are expanded from the names `exported` sets, else the hook's
     environment; the part's own VAR=value prefixes are not used, since the shell expands a command's words before
-    they apply. A folder still holding `$` after that, or a relative one placed in an `unknown` folder, is unknown."""
+    they apply. The folder is unknown when the part runs inside an `unknown` one, or when the expanded word still
+    holds `$`, judged before resolving it, since `$X/..` would normalise the unknown part away."""
     if cwd is None:
-        return folder, unknown and "$" in folder
+        return folder, unknown
     cwd = Template(cwd).safe_substitute({**os.environ, **exported})
-    here = resolve(cwd, folder)
-    return here, (unknown or "$" in cwd) and "$" in here
+    return resolve(cwd, folder), unknown or "$" in cwd
 
 
 def _lands(path, roots, unknown):
-    """Whether a write to the resolved `path` is refused: it is in the harness, or it lies in an `unknown` folder."""
-    return in_harness(path, roots) or (unknown and "$" in path)
+    """Whether a write to the resolved `path` is refused: it is in the harness, or the part writing it runs in an
+    `unknown` folder, where no write can be placed."""
+    return in_harness(path, roots) or unknown
 
 
 def _line_target(lines, folder, roots, envs, unknown):

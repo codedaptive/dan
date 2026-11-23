@@ -22,7 +22,8 @@ descriptor move such as `>&2`), which makes the whole part a write: a harness pa
 folder it runs in (unzip, curl -o). VAR=value prefixes and wrappers (env, nohup, timeout, nice, noglob, `!`,
 sudo...) are dropped first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D` runs the
 command in D (its variables expanded from the names set before it, else the hook's environment; a D still holding
-`$` is unknown, and any write landing in it is refused), and a line `env -S` or `sudo -s` hands on is judged as a
+`$` is unknown, even where a `..` after it would normalise it away, and any write the command makes, or a line it
+hands on makes, is refused), and a line `env -S` or `sudo -s` hands on is judged as a
 command of its own. An `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE words,
 gives NAME to the parts after it, under their own prefixes: to their git variables and to an env -C folder's
 expansion, not to a `cd $NAME`, which part_folders does not expand. A write runs in its git command's `-C <dir>`

@@ -136,6 +136,7 @@ def harness(tmp_path):
     pytest.param("env -S'git archive -o {R}/x.tar HEAD'", "O", "deny", id="env-split-glued"),
     pytest.param("env -C{R} tar -xf t", "O", "deny", id="env-cd-glued"),
     pytest.param('env -C "$NOPE_UNSET_VAR/x" tar -xf t', "O", "deny", id="env-cd-unknown"),
+    pytest.param('env -C "$NOPE_UNSET_VAR/../..{R}" tar -xf t', "O", "deny", id="env-cd-unset-dotdot"),
     pytest.param('env -C "$HOME/x" tar -xf t', "O", "allow", id="env-cd-home-outside"),
     pytest.param("tar --extr -f t --dir={R}", "O", "deny", id="tar-long-prefix-harness"),
     pytest.param("export GIT_DIR={R}/.git && git commit -m x", "O", "deny", id="export-git-dir-harness"),

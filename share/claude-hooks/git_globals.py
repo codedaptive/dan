@@ -9,14 +9,16 @@ _VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"
 
 
 def git_globals(words, envs):
-    """git's global options in `words`, words[0] being the git program, and the variables `envs` the part assigns in
-    front of it (VAR=value, or through env): the `-C` values in order; the trees git works on that need no folder to
-    place: GIT_DIR and GIT_WORK_TREE from `envs`, the --git-dir and --work-tree values in order (`--git-dir D` or
-    `--git-dir=D`), then the core.worktree values _core_worktrees places; the index of the subcommand, len(words) when
-    there is none (a bare `git`, or a value-taking option as the last word); the relative core.worktree values given
-    with no git directory (--git-dir or GIT_DIR), which git takes from the git directory it discovers from where it
-    runs, so the caller places them; and each `--config-env=core.worktree=VAR` whose VAR `envs` does not assign, a
-    worktree that cannot be known here."""
+    """git's global options in `words`, words[0] being the git program, and the variables `envs` the part runs with
+    (its VAR=value prefixes, env's, and those set earlier on the command line): the `-C` values in order; the trees
+    git works on that need no folder to place: GIT_DIR and GIT_WORK_TREE from `envs`, the --git-dir and --work-tree
+    values in order (`--git-dir D` or `--git-dir=D`), then the core.worktree values _core_worktrees places; the index
+    of the subcommand, len(words) when there is none (a bare `git`, or a value-taking option as the last word); the
+    relative core.worktree values given with no git directory (--git-dir or GIT_DIR), which git takes from the git
+    directory it discovers from where it runs, so the caller places them; and each `--config-env=core.worktree=VAR` whose VAR `envs` does not assign, a
+    worktree that cannot be known here. Every value is used as written: a `$VAR` in GIT_DIR, GIT_WORK_TREE, an
+    exported value, --git-dir, --work-tree or -C is not expanded (the one variable rule is the fix-forward order
+    guard-path-variables)."""
     seen, i = _options(words)
     trees = [envs[name] for name in ("GIT_DIR", "GIT_WORK_TREE") if name in envs]
     trees += [value for option, value in seen if option in ("--git-dir", "--work-tree")]

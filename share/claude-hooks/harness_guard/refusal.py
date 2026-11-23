@@ -37,12 +37,20 @@ def _exports(words):
     over-refuse), and the NAME=VALUE words of an `export`, `declare -x` or `typeset -x` part (an `x` in any short
     option cluster, `-gx` included); {} for any other part. A NAME given without a value exports what the shell
     already holds, which the guard cannot see."""
-    pairs = [w.partition("=") for w in words]
-    if words and all(eq and name.isidentifier() for name, eq, _ in pairs):
-        return {name: value for name, _, value in pairs}
+    if assigned := _assignments(words):
+        return assigned
     if not _exporting(words):
         return {}
-    return {name: value for name, eq, value in pairs[1:] if eq and name.isidentifier()}
+    pairs = (w.partition("=") for w in words[1:])
+    return {name: value for name, eq, value in pairs if eq and name.isidentifier()}
+
+
+def _assignments(words):
+    """The NAME=VALUE pairs of a part made only of such words; {} for any other part."""
+    pairs = [w.partition("=") for w in words]
+    if not all(eq and name.isidentifier() for name, eq, _ in pairs):
+        return {}
+    return {name: value for name, _, value in pairs}
 
 
 def _exporting(words):
