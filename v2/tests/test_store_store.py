@@ -22,6 +22,15 @@ class StoreTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(real_mail(rows), expected)
 
+    def test_recent_matches_unicode_sender_case(self):
+        cases = [("coord-équipe", "Coord-Équipe", [1])]
+        for sender, target, expected in cases:
+            with self.subTest(sender=sender, target=target):
+                with tempfile.TemporaryDirectory() as d:
+                    store = Store(Path(d) / "m.db")
+                    store.add("general", sender, "NOTE", "Other", "other", "message")
+                    self.assertEqual([row["id"] for row in store.recent(target=target, limit=20)], expected)
+
     def test_lifecycle(self):
         with tempfile.TemporaryDirectory() as d:
             s = Store(Path(d) / "m.db")
