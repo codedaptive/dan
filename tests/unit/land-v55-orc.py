@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 import pytest
 
@@ -217,10 +217,12 @@ def test_orc_step_join(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "now", Mock(return_value="joined-time"))
     join = Mock(return_value=SimpleNamespace(status="joined", conflicts={}))
     monkeypatch.setattr(cl.codeteam_jj, "join", join)
+    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value="zone-commit"))
     cl.cmd_join(team, SimpleNamespace(wo="w"))
     assert capsys.readouterr() == ("joined w: zone/orc\n", "")
-    join.assert_called_once_with(team.repo, "team/wo/orc/w", "@-", "zone/orc", config=cfg)
-    assert team.save_wo.call_args.args[0]["joined"] == "joined-time"
+    join.assert_called_once_with(team.repo, "team/wo/orc/w", "@-", "zone/orc", config=cfg, lock=ANY)
+    saved = team.save_wo.call_args.args[0]
+    assert (saved["joined"], saved["zone_boundary"]) == ("joined-time", "zone-commit")
 
 
 def test_orc_step_zit(orc_unit, monkeypatch, capsys):
