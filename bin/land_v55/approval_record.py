@@ -6,7 +6,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def approval_record(team: Team, zone: str, commit: str | None = None) -> dict | None:
     """The approval of the zone's squash out: of its records (zone_approvals), the newest by "approved" among those
     with the zone; else the old-form record whose "commit_id" is commit; else None. An "approved" that is not an ISO
-    time sorts last, so an unreadable time never hides a readable record."""
+    time sorts last among records of its kind, so an unreadable time never hides a readable record of that kind."""
     records = [record for _, record in host.zone_approvals(team, zone, commit)]
     return max(records, key=_newest, default=None)
 

@@ -386,7 +386,7 @@ def test_approve_refuses_nonempty_interdiff_without_writing(seat, capsys):
 def test_approve_unchanged_commit_does_not_write(seat, capsys):
     resolve(seat)
     squash_out(seat)
-    # An approval written by change ID before approvals moved to the commit still holds at its commit.
+    # An old-form approval (keyed by change ID, no zone) still holds at its own commit.
     path = approval(seat, "currentcommit")
     before = path.read_bytes()
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 0
