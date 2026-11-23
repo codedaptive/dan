@@ -47,7 +47,7 @@ def setup(monkeypatch):
     add = Mock(side_effect=lambda *args, **kw: events.append("add"))
     monkeypatch.setattr(cl.codeteam_jj, "add_request_folder", add)
     clone_build_output = Mock(side_effect=lambda *args: events.append("clone_build_output"))
-    monkeypatch.setattr(cl, "clone_build_output", clone_build_output, raising=False)
+    monkeypatch.setattr(cl, "clone_build_output", clone_build_output)
     prepare = Mock(side_effect=lambda *args: events.append("prepare"))
     monkeypatch.setattr(cl, "prepare", prepare)
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]),
