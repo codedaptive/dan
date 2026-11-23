@@ -97,7 +97,7 @@ job = "Benchmark harness. Developer mode runs against integration; publish mode 
 [[lanes]]
 name = "tooling"
 path = "."
-owns = ["tools", "Makefile", "distribution", ".github", "scripts", "apps/mootx01/Sources/MootInstallerCore/Generated/EmbeddedArtifactsV2.swift", "apps/mootx01/rust/src/embedded/install-bundle-v2.json"]   # the two generated files: one-off for tooling-carry-hook-tail-read (Bob 2026-11-22); remove once it publishes
+owns = ["tools", "Makefile", "distribution", ".github", "scripts"]
 guide = "tools/AGENTS.md"
 job = "Tooling: owns the developer and release tooling: tools/, the Makefile, distribution/, .github/ and scripts/."
 
@@ -231,6 +231,17 @@ v55 = true
 root_files = [".gitignore", "Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
               "tools/encoder-models", "docs/reference", "docs/internal/reference", "docs/validation", "docs/engineering",
               ".githooks", "tools/temperare"]
+
+# Generated files cross the walls with their inputs (SPEC v5.5 §18; Bob 2026-11-22, creator #9478 (1)). All three are
+# made by tools/moot-packager/regen.sh (make packager-regen) from the same inputs: Data/canonical (its hooks/ is the hook
+# source whose hash they embed; capability.json carries the version), AriaMcpKit's selected release, and the
+# packager's own sources (Orc-Moot #10291). It replaces tooling's one-off owns of the two mootx01 files.
+# distribution/plugin/[!t]* is distribution/plugin minus its tests/: the globs have no exclusion, and no other top-level
+# name there starts with t, so a new one would be refused, never admitted.
+[land.generated]
+"apps/mootx01/Sources/MootInstallerCore/Generated/EmbeddedArtifactsV2.swift" = ["tools/moot-packager/Data/canonical", "packages/kits/AriaMcpKit/Registry/aria-v2-selected-release.json", "tools/moot-packager/Sources", "tools/moot-packager/Package.swift", "tools/moot-packager/embed-bundle.py", "tools/moot-packager/regen.sh"]
+"apps/mootx01/rust/src/embedded/install-bundle-v2.json" = ["tools/moot-packager/Data/canonical", "packages/kits/AriaMcpKit/Registry/aria-v2-selected-release.json", "tools/moot-packager/Sources", "tools/moot-packager/Package.swift", "tools/moot-packager/embed-bundle.py", "tools/moot-packager/regen.sh"]
+"distribution/plugin/[!t]*" = ["tools/moot-packager/Data/canonical", "packages/kits/AriaMcpKit/Registry/aria-v2-selected-release.json", "tools/moot-packager/Sources", "tools/moot-packager/Package.swift", "tools/moot-packager/embed-bundle.py", "tools/moot-packager/regen.sh"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-moot/design/Designer-Moot/ledger/reports/contracts-moot.md (#1966); D257.
 [land.contracts]
