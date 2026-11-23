@@ -48,15 +48,19 @@ owner; push-up takes no generated-file exception, so it lists such a file as ref
   owner. The guard needs only `None` against not `None`.
   One exception, in the guard and not in `refused_by` (SPEC v5.5 §18 item 2,
   `share/claude-hooks/zone_guard/generated_write.py`): a write (the Write and Edit tools, or a shell write) the walls
-  refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`,
-  holding `.jj`) whose record `land/wo/<name>.json` is good, the manifest's `[land] generated` table is not empty,
+  refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`;
+  the manifest's `[land] history` picks the kind: `"mr"`, a Mortar request folder of this lane, or else a folder holding
+  `.jj` whose record `land/wo/<name>.json` is good), the manifest's `[land] generated` table is not empty,
   `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
-  (`jj diff` from the zone bookmark to `@`) plus the path, and the path is not orchestrator-owned. A bad record, a jj
-  failure or its 10-second bound refuses. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
+  plus the path, and the path is not orchestrator-owned. The changed paths: under mr, git's working tree against the
+  merge-base with `refs/heads/zone/<lane>`, plus untracked files; under jj, `jj log` of the commits no reference commit
+  reaches (the zone bookmark, after a join the record's cut commit `base`, and partner commits). Under jj, a bad
+  record, a jj failure or its 10-second bound refuses; under mr, a git failure, a merge commit between the base and
+  HEAD, or the 10-second bound refuses. Under mr, a zone ref
+  moved back is not detected yet: the base moves with it and the zone's later changes count as the request's own. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
   the Write and Edit tools. Because a regenerator may replace a file by `mv` or remove it first (Orc #10273), shell `rm`, `unlink`
   and `mv` count as writes under §18 item 2: the guard lets them through only for generated globs whose inputs the request
   changes, and G1 (§18 item 3) checks the same rule at landing.
-  `git add`, `git rm` and `git mv` stay refused because a jj request folder snapshots the working copy and needs no staging.
 - Constants: `ORCHESTRATOR` (`"orchestrator"`), `LOCKFILES`, `OWNED_DOC_DIRS`
   (`("docs/reference", "docs/_public/reference", "docs/internal/reference")`): the folders where a zone's SPEC and
   INTERFACE and their copies live, named for the zone.
