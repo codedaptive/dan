@@ -53,10 +53,11 @@ owner; push-up takes no generated-file exception, so it lists such a file as ref
   `.jj` whose record `land/wo/<name>.json` is good), the manifest's `[land] generated` table is not empty,
   `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
   plus the path, and the path is not orchestrator-owned. The changed paths: under mr, git's working tree against the
-  merge-base with `refs/heads/zone/<lane>`, plus untracked files; under jj, `jj log` of the commits no reference commit
+  merge-base with `refs/heads/zone/<lane>` (when the Mortar record carries `zone_boundary`, the newer of that and the
+  boundary's merge-base), plus untracked files; under jj, `jj log` of the commits no reference commit
   reaches (the zone bookmark, after a join the record's `zone_boundary` or, without one, its cut commit `base`, and partner commits). Under jj, a bad
   record, a jj failure or its 10-second bound refuses; under mr, a git failure, a merge commit between the base and
-  HEAD, or the 10-second bound refuses. Under mr, a zone ref
+  HEAD, a zone and a boundary merge-base with HEAD not in line, or the 10-second bound refuses. Under mr, a zone ref
   moved back is not detected yet: the base moves with it and the zone's later changes count as the request's own, unless the folder's Mortar record carries a `zone_boundary`, below which the base never falls. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
   the Write and Edit tools. Because a regenerator may replace a file by `mv` or remove it first (Orc #10273), shell `rm`, `unlink`
   and `mv` count as writes under §18 item 2: the guard lets them through only for generated globs whose inputs the request
