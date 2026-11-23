@@ -15,7 +15,7 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
     ride-along nor broadcast, oldest first. Running leads, which IDLE WITH WORK and SERIAL judge, are the ledger-active
     rows plus the lane's live work-order trees no active row names (open_work_order_leads, D590); those trees are
     measured only for an awake lane given records, the only case either line can fire. ABSENT WITH MAIL (an absent lane
-    whose oldest such mail has waited over idle_min) is the one line a lane with no ledger rows can get."""
+    whose oldest such mail has waited over idle_min) is the one line here a lane with no ledger rows can get."""
     from .team import v1
     rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)

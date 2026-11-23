@@ -71,6 +71,28 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                     lines = patrol.findings(self.team, {}, {}, store, NOW)
                     self.assertEqual([line for line in lines if "ABSENT WITH MAIL" in line], expected)
 
+    def test_findings_unanswered_requests_skip_held_and_display_name_reply(self):
+        team = SimpleNamespace(t=self.team.t, dir=self.team.dir, manifest=self.team.manifest,
+                               team_json=lambda: {"lanes": {k: {} for k in ("alpha", "beta", "gamma")}},
+                               held=lambda k: k == "beta",
+                               session=lambda k: SimpleNamespace(key=k, display=f"Coord-{k}", agent=f"agent-{k}"))
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "messages.db")
+            with closing(store.db), patch("codeteam2.patrol.queue_refusals", return_value=[]):
+                ids = {}
+                for lane in ("alpha", "beta", "gamma"):
+                    ids[lane] = store.add("team", "Orc-X", "REQUEST", f"Coord-{lane}", lane, "Take this up")
+                    store.mark(ids[lane], "delivered")
+                    store.db.execute("UPDATE messages SET delivered_at=? WHERE id=?",
+                                     ("2033-05-18T02:33:20+00:00", ids[lane]))
+                reply = store.add("team", "Coord-gamma", "STATUS", "orc", "orc", f"Working on #{ids['gamma']}")
+                store.mark(reply, "delivered")
+                lines = patrol.findings(team, {}, {}, store, NOW)
+                unanswered = [line for line in lines if "NOT TAKEN UP" in line]
+                self.assertEqual(unanswered, [f"alpha: REQUEST #{ids['alpha']} NOT TAKEN UP, delivered "
+                                              "2033-05-18 02:33, no ledger row, no lead, no reply"])
+                self.assertTrue(any(w in unanswered[0] for w in patrol.WAKES))
+
 
 if __name__ == "__main__":
     unittest.main()

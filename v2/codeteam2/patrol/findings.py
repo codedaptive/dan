@@ -16,7 +16,8 @@ def findings(team, status, st, store, now=None):
     Each check is read off the package at call time (`_patrol.<check>`), so a patch of codeteam2.patrol's name
     reaches it: test_team_idle_patrol.py patches stalled_work_orders and team_idle, test_patrol_stalled_waits.py
     those two and waiting_reviews, work_order_records, lane_lines and patrol_squash_held,
-    integration/test_patrol_queue_refusals_findings.py queue_refusals.
+    integration/test_patrol_queue_refusals_findings.py queue_refusals, and it runs unanswered_requests unpatched
+    (test_findings_unanswered_requests_skip_held_and_display_name_reply).
     running_lands is read the same way, in patrol_landing."""
     from ..team import v1
     v1._CWDS = None        # v1 caches its lsof listing per process and the loop lives for days: one listing a round
@@ -45,6 +46,13 @@ def findings(team, status, st, store, now=None):
             continue
         flags += _patrol.lane_lines(t, n, r, status, st, pending, now, idle_min, records=records,
                                     wake_mail=wake_mail)
+    for n, r in sorted(tj["lanes"].items()):
+        if n in held:
+            continue
+        try:
+            flags += _unanswered(team, store, n, r, status, st, records, now, idle_min)
+        except Exception:  # a patrol never fails on one check
+            pass
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += _patrol.stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
@@ -79,3 +87,15 @@ def findings(team, status, st, store, now=None):
     except Exception:      # the branch audit needs git and the network; a patrol never fails on it
         pass
     return flags
+
+
+def _unanswered(team, store, n, r, status, st, records, now, idle_min) -> list[str]:
+    """Lane n's NOT TAKEN UP line. The store keeps a sender as the session's display name (cli/cmd_say.py) and
+    recent(target=x) matches target or sender, so the rows are read once per name the lane sends as, joined by id."""
+    from ..team import v1
+    s = team.session(n)
+    names = {n} | ({s.display, s.agent} if s else set())
+    rows = {m["id"]: m for x in names for m in store.recent(target=x, limit=200)}
+    has_work = bool(v1.lane_work(team.t, n, r, now)[0]) or any(rec["zone"] == n for rec in records)
+    return _patrol.unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
+                                       st.get(n, {}).get("state_since"), has_work, now, idle_min)
