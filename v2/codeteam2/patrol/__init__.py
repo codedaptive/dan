@@ -2,8 +2,9 @@
 
 Most checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`), plus the
 landing tool's open work-order records, read once a round, whose live trees count as a lane's running leads (D590),
-and the land checks read codeteam-land's records; STALLED WAIT (patrol_stalled_waits) and ABSENT WITH MAIL
-(lane_lines, from the loop's store) are v2's own. A session's state comes from herdr, not v1's guesses. Findings
+and the land checks read codeteam-land's records; STALLED WAIT (patrol_stalled_waits), ABSENT WITH MAIL
+(lane_lines, from the loop's store) and NOT TAKEN UP (unanswered_requests, from the store's recent rows) are v2's
+own. A session's state comes from herdr, not v1's guesses. Findings
 are recorded in team/v2/patrol.json, shown by `codeteam2 status` and the board; the new ones ride along with the
 orchestrator's next prompt, and only those whose kind is in WAKES wake it (spend analysis, 2026-10-25: Opus request
 leads waited 276 h in total; report stalls without waking the orchestrator each time).
@@ -30,5 +31,6 @@ from .latest import latest  # noqa: F401
 from .record import record  # noqa: F401
 from .running_lands import running_lands  # noqa: F401
 from .stalled_work_orders import STALL_MIN, stalled_work_orders  # noqa: F401
+from .unanswered_requests import unanswered_requests  # noqa: F401
 from .waiting_reviews import REVIEW_WAIT_H, waiting_reviews  # noqa: F401
 from .findings import findings  # noqa: F401
