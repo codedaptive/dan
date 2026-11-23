@@ -15,15 +15,16 @@ _TAKES_VALUE = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config
 def _git_folder(args, cwd):
     """The folder git runs in after the global options at the head of `args`, run from `cwd`: each -C DIR is read
     from the folder before it, and one holding `$`, or relative to an unknown folder, makes it unknown (None). Also
-    the index of the subcommand, len(args) when there is none."""
-    folder, i = cwd, 0
+    the index of the subcommand (len(args) when there is none) and the last -C value holding `$` ("" when none)."""
+    folder, i, hidden = cwd, 0, ""
     while i < len(args) and args[i].startswith("-"):
         if args[i] == "-C" and i + 1 < len(args):
             d = args[i + 1]
+            hidden = d if "$" in d else hidden
             known = "$" not in d and (folder is not None or os.path.isabs(os.path.expanduser(d)))
             folder = resolve(d, folder) if known else None
         i += 2 if args[i] in _TAKES_VALUE else 1
-    return folder, i
+    return folder, i, hidden
 
 
 def _apply_args(args):
@@ -65,21 +66,24 @@ def check_git_apply(args, cwd, stdin=None, process=False):
     """Judges, with check_write, each file `git apply` writes or deletes, when the git command line `args` (run from
     `cwd`, `stdin` its stdin as stdin_file gives it) runs apply; any other subcommand is left to check_git. git runs
     in the folder its -C options give (_git_folder). A process substitution in its segment (`process`) hides what it
-    reads and is refused. apply reads each patch file, resolved from the git folder, and stdin when there is none or
-    one is "-"; a stdin that is stdin_file's PIPED (a pipe from anything but `cat FILE...`) is refused, since git would
-    write what the guard cannot read. Each name git_diff_names reads from them under -p (_strip) is joined under the
-    --directory root and judged from the git folder; a name holding `$` or a backtick is refused, since git takes a
-    name as written and check_write skips a path holding `$`. When a source cannot be read (stdin_file's UNREAD, a
-    missing file, or stdin None with no patch file), the git folder joined with the root is judged, after the names,
-    as check_patch judges patch's."""
-    folder, i = _git_folder(args, cwd)
+    reads and is refused. So is a git folder the guard cannot know (a -C value holding `$`, or `cwd` None), as
+    check_patch refuses patch's: every patch it reads, from a file or stdin, can name any file there. apply reads each
+    patch file, resolved from the git folder, and stdin when there is none or one is "-"; a stdin that is stdin_file's
+    PIPED (a pipe from anything but `cat FILE...`) is refused, since git would write what the guard cannot read. Each
+    name git_diff_names reads from them under -p (_strip) is joined under the --directory root and judged from the
+    git folder; a name holding `$` or a backtick is refused, since git takes a name as written and check_write skips
+    a path holding `$`. When a source cannot be read (stdin_file's UNREAD, a missing file, or stdin None with no patch
+    file), the git folder joined with the root is judged, after the names, as check_patch judges patch's."""
+    folder, i, hidden_c = _git_folder(args, cwd)
     if i >= len(args) or args[i] != "apply":
         return
     if process:
         deny("git apply with a process substitution: the guard cannot see what it reads or writes")
+    if folder is None:
+        deny("git apply in an unknown folder" + (f" `{hidden_c}`" if hidden_c else ""))
     files, p, root = _apply_args(args[i + 1:])
     strip, paths = _strip(p), [f for f in files if f != "-"]
-    sources = [resolve(f, folder) if folder is not None or os.path.isabs(f) else None for f in paths]
+    sources = [resolve(f, folder) for f in paths]
     if not paths or "-" in files:
         if stdin is PIPED:
             deny("git apply reading a pipe the guard cannot read: use git apply FILE")

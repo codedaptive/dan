@@ -60,8 +60,15 @@ def guard(monkeypatch, request):
     pytest.param("# it's a note\nrm {bf}", "f", id="a-comment-line"),
     pytest.param("echo '#' > {bf}", "f", id="a-quoted-hash"),
     pytest.param("echo a#b > {bf}", "f", id="a-word-hash"),
+    pytest.param("echo ${{x:- #}}; cp {af} {bf}", "f", id="a-comment-in-brace-expansion"),
     pytest.param("if true; then cp {af} {bf}; fi", "f", id="b-then-cp"),
     pytest.param("do cp {af} {bf}", "f", id="b-do-cp"),
+    pytest.param("if true; then time cp {af} {bf}; fi", "f", id="b-then-time"),
+    pytest.param("do time -p cp {af} {bf}", "f", id="b-do-time"),
+    pytest.param("coproc cp {af} {bf}", "f", id="b-coproc"),
+    pytest.param("nocorrect cp {af} {bf}", "f", id="b-nocorrect"),
+    pytest.param("noglob cp {af} {bf}", "f", id="b-noglob"),
+    pytest.param("repeat 1 cp {af} {bf}", "f", id="b-repeat"),
     pytest.param("if true; then rm {bf}; fi", "f", id="b-then-rm"),
     pytest.param("if false; then :; else rm {bf}; fi", "f", id="b-else"),
     pytest.param("if false; then :; elif rm {bf}; then :; fi", "f", id="b-elif"),
@@ -73,7 +80,7 @@ def guard(monkeypatch, request):
     pytest.param("echo x > >(tee {bf})", "f", id="b-process-out"),
     pytest.param("diff {af} <(cp {af} {bf})", "f", id="b-process-in"),
     pytest.param("echo x | patch -p0", "message:patch -i", id="c-pipe-other"),
-    pytest.param("echo x | git apply", True, id="c-git-apply-pipe"),
+    pytest.param("echo x | git apply", "message:git apply reading a pipe", id="c-git-apply-pipe"),
     pytest.param("cd {b} && patch -r /dev/null -V t -z /../../../AKit/app/g Cargo.lock", "Cargo.lock.~1~", id="c-patch-numbered"),
 ])
 def test_shell_lines(guard, command, refused):
@@ -86,8 +93,7 @@ def test_shell_lines(guard, command, refused):
         assert result is None
     else:
         assert result is not None
-        if refused is not True:
-            assert (refused[8:] if refused.startswith("message:") else str(b / refused)) in result
+        assert (refused[8:] if refused.startswith("message:") else str(b / refused)) in result
 
 
 @pytest.mark.parametrize("diff,command,refused", [
@@ -95,6 +101,8 @@ def test_shell_lines(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "if true; then patch -p0 < {d}; fi", "f", id="b-then-patch"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | patch -p0", "f", id="b-cat-pipe"),
     pytest.param("--- f\n+++ f\n", "cat {d} | patch -p0", None, id="b-cat-pipe-inside"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | patch -p0", "f", id="b-cat-pipe-cd-outside"),
+    pytest.param("", "cat {p1} {p2} | patch -p0", "message:patch -i", id="b-cat-split-header"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {di} {d} | patch -p0", "f", id="b-cat-two"),
     pytest.param("--- f\n+++ f\n", "{{ echo; cat {di}; }} | patch -p0", "message:patch -i", id="c-pipe-group"),
     pytest.param("--- a/f\n+++ b/f\n", "cd {b} && git apply {d}", "f", id="c-git-apply-outside"),
@@ -102,6 +110,8 @@ def test_shell_lines(guard, command, refused):
     pytest.param("--- a/f\n+++ b/f\n", "cd {b} && git apply < {d}", "f", id="c-git-apply-stdin"),
     pytest.param("--- a/f\n+++ b/f\n", "git apply --directory=../../BKit/app {d}", "f", id="c-git-apply-directory"),
     pytest.param("--- a/f\n+++ b/f\n", "git -C {b} apply {d}", "f", id="c-git-apply-C"),
+    pytest.param("--- a/f\n+++ b/f\n", 'git -C "$D" apply {d}', "message:git apply in an unknown folder", id="c-git-apply-unknown-folder"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "git -C '' apply -p0 {d}", "f", id="c-git-apply-empty-C"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "git apply -p0 {d}", "f", id="c-git-apply-p0"),
     pytest.param("--- a/f\n+++ b/f\n", "cd {b} && cat {d} | git apply", "f", id="c-git-apply-cat"),
     pytest.param("diff --git a/../../BKit/app/f b/x\nsimilarity index 100%\nrename from ../../BKit/app/f\nrename to x\n", "git apply {d}", "f", id="c-git-rename-from"),
@@ -116,9 +126,12 @@ def test_diff_lines(guard, diff, command, refused):
     hunk = "@@ -1 +1 @@\n-old\n+new\n"
     d.write_text(diff + ("" if diff.startswith("diff --git") else hunk))
     di.write_text("--- f\n+++ f\n" + hunk)
+    p1, p2 = Path(os.environ["HOME"]) / "part1.diff", Path(os.environ["HOME"]) / "part2.diff"
+    p1.write_text("--- ../")
+    p2.write_text("../BKit/app/f\n+++ ../BKit/app/f\n" + hunk)
     (a / "sub").mkdir()
     (a / "sub/dd").write_text(diff + hunk)
-    paths = {"a": a, "b": b, "af": a / "f", "d": d, "di": di}
+    paths = {"a": a, "b": b, "af": a / "f", "d": d, "di": di, "p1": p1, "p2": p2}
     result = decide("Bash", {"command": command.format(
         **{key: shlex.quote(str(path)) for key, path in paths.items()}
     )}, str(a))
@@ -126,5 +139,4 @@ def test_diff_lines(guard, diff, command, refused):
         assert result is None
     else:
         assert result is not None
-        if refused is not True:
-            assert (refused[8:] if refused.startswith("message:") else str(b / refused)) in result
+        assert (refused[8:] if refused.startswith("message:") else str(b / refused)) in result

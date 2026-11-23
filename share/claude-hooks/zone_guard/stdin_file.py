@@ -15,8 +15,7 @@ class _Piped:
 
 
 # What a segment has on stdin when a pipe feeds it from anything but `cat FILE...` (judge_segments): a writer reading
-# it is refused, never judged by its folder (Orc ruling with finding agent-a0adb6a67f589556a#4). Falsy like UNREAD
-# and None, and differs from both.
+# it is refused, never judged by its folder. Falsy like UNREAD and None, and differs from both.
 PIPED = _Piped()
 
 

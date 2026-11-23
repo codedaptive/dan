@@ -1,4 +1,5 @@
-# The words bash reads before a command without being the command: its reserved words that a command may follow
-# (bash(1), SHELL GRAMMAR and Compound Commands), `time` (a reserved word in bash), and the `{` and `(` that open a
-# group. A command after one of them in command position is the command that runs.
-KEYWORDS = frozenset({"if", "then", "else", "elif", "do", "while", "until", "time", "!", "{", "("})
+# The words the shell (bash, and zsh, which the Bash tool runs) reads before a command without being the command:
+# bash's reserved words that a command may follow (bash(1), SHELL GRAMMAR and Compound Commands), `time`, `coproc`
+# (bash), and zsh's precommand modifiers `nocorrect` and `noglob`. A command after one of them in command position is
+# the command that runs. `!`, `{` and `(` are not listed: segments() splits at them, so they never lead a segment.
+KEYWORDS = frozenset({"if", "then", "else", "elif", "do", "while", "until", "time", "coproc", "nocorrect", "noglob"})
