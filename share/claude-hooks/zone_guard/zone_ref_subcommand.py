@@ -44,7 +44,7 @@ def _config_alias(name, folder, args, envs):
     guard cannot read: a config variable in `envs` (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR)
     whose value holds `$`, a backtick or `~`; any global option word holding `$` or a backtick (`-c include.path=$F`
     too); a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`."""
-    folders, trees, start, _ = git_globals(["git", *args])
+    folders, trees, start, _, _ = git_globals(["git", *args], envs)
     given = args[:start - 1]
     unknown = sorted(k for k, v in envs.items()
                      if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
@@ -70,7 +70,7 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     the shell makes it, so the hook cannot know what runs.
     `envs` is the VAR=value prefix check_command hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
     `bash -c`, `eval`) does not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""
-    words = args[git_globals(["git", *args])[2] - 1:]
+    words = args[git_globals(["git", *args], envs)[2] - 1:]
     seen = set()
     while words and words[0] not in _BUILTINS and words[0].lower() not in seen:
         name = words[0]
@@ -91,5 +91,5 @@ def zone_ref_subcommand(args, folder, aliases, envs):
             expanded = shlex.split(expansion)
         except ValueError:
             break
-        words = expanded[git_globals(["git", *expanded])[2] - 1:] + words[1:]
+        words = expanded[git_globals(["git", *expanded], envs)[2] - 1:] + words[1:]
     return words
