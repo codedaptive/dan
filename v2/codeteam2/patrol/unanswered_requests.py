@@ -12,10 +12,10 @@ def unanswered_requests(lane, names, rows, state, state_since, has_work, now, id
     ledger row, starts no lead and then idles or exits (Coord-folders, 2026-11-22): no other line names it, since
     lane_lines needs a ledger row and ABSENT WITH MAIL needs mail still waiting.
 
-    It names the oldest (lowest id) REQUEST whose target is lane and recipient not "all" (an orchestrator broadcast
-    asks nothing of this lane), delivered more than idle_min minutes and under a day ago, while the lane is absent or
-    idle/done for idle_min minutes or more, has no work (has_work: a ledger row or an open work-order record), and no
-    later row sent as one of names (case-insensitive) carries `#<id>`. The text holds no counts, so the line stays the
+    It names the oldest (lowest id) REQUEST whose target is lane, delivered more than idle_min minutes and under a
+    day ago, while the lane is absent or idle/done for idle_min minutes or more, has no work (has_work: a ledger row
+    or an open work-order tree), and no later row sent as one of names (case-insensitive) carries `#<id>`. A
+    broadcast (recipient "all") is not counted: it names no one lane. The text holds no counts, so the line stays the
     same while the oldest stands and wakes the orchestrator once (D520).
 
     names: the names the lane's session sends as (key, display, agent); rows: message mappings, each id once, any

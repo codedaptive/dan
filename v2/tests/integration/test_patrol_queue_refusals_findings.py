@@ -4,6 +4,7 @@ stalled_work_orders and team_idle are faked; lane_lines, unanswered_requests and
 find nothing for this team (but for the absent-mail and not-taken-up tests' own lines), and patrol.findings probes the
 real filesystem at /nonexistent-root/land, which does not exist. The absent-mail and not-taken-up tests use a real
 SQLite message store and also fake queue_refusals."""
+import json
 import os
 import sys
 import tempfile
@@ -72,26 +73,45 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                     self.assertEqual([line for line in lines if "ABSENT WITH MAIL" in line], expected)
 
     def test_findings_unanswered_requests_skip_held_and_display_name_reply(self):
-        team = SimpleNamespace(t=self.team.t, dir=self.team.dir, manifest=self.team.manifest,
-                               team_json=lambda: {"lanes": {k: {} for k in ("alpha", "beta", "gamma")}},
-                               held=lambda k: k == "beta",
-                               session=lambda k: SimpleNamespace(key=k, display=f"Coord-{k}", agent=f"agent-{k}"))
+        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta")
         with tempfile.TemporaryDirectory() as tmp:
-            store = Store(Path(tmp) / "messages.db")
-            with closing(store.db), patch("codeteam2.patrol.queue_refusals", return_value=[]):
+            root = Path(tmp)
+            wo_dir = root / "land" / "wo"
+            wo_dir.mkdir(parents=True)
+            tree = root / "existing-tree"
+            tree.mkdir()
+            for wo, lane, path in (("wo-live", "zeta", tree), ("wo-missing", "eta", root / "missing-tree")):
+                (wo_dir / f"{wo}.json").write_text(json.dumps({"wo": wo, "zone": lane, "tree": str(path)}))
+            team = SimpleNamespace(t=SimpleNamespace(root=root, lab=False, m={}), dir=root,
+                                   manifest=self.team.manifest, team_json=lambda: {"lanes": {k: {} for k in lanes}},
+                                   held=lambda k: k == "beta",
+                                   session=lambda k: SimpleNamespace(key=k, display=f"Coord-{k}", agent=f"agent-{k}"))
+            store = Store(root / "messages.db")
+            with closing(store.db), patch("codeteam2.patrol.queue_refusals", return_value=[]), \
+                    patch("codeteam2.patrol.patrol_squash_held", return_value=[]), \
+                    patch("codeteam2.team.v1.lane_work") as lane_work:
+                lane_work.side_effect = lambda t, n, r, now: (
+                    [["wo-x", "working", "-"]] if n == "epsilon" else [], [], [], 0, [])
                 ids = {}
-                for lane in ("alpha", "beta", "gamma"):
+                for lane in lanes:
                     ids[lane] = store.add("team", "Orc-X", "REQUEST", f"Coord-{lane}", lane, "Take this up")
                     store.mark(ids[lane], "delivered")
                     store.db.execute("UPDATE messages SET delivered_at=? WHERE id=?",
                                      ("2033-05-18T02:33:20+00:00", ids[lane]))
-                reply = store.add("team", "Coord-gamma", "STATUS", "orc", "orc", f"Working on #{ids['gamma']}")
-                store.mark(reply, "delivered")
+                for sender, lane in (("Coord-gamma", "gamma"), ("coord-delta", "delta")):
+                    reply = store.add("team", sender, "STATUS", "orc", "orc", f"Working on #{ids[lane]}")
+                    store.mark(reply, "delivered")
                 lines = patrol.findings(team, {}, {}, store, NOW)
                 unanswered = [line for line in lines if "NOT TAKEN UP" in line]
-                self.assertEqual(unanswered, [f"alpha: REQUEST #{ids['alpha']} NOT TAKEN UP, delivered "
-                                              "2033-05-18 02:33, no ledger row, no lead, no reply"])
-                self.assertTrue(any(w in unanswered[0] for w in patrol.WAKES))
+                original = [line for line in unanswered if line.startswith(("alpha:", "beta:", "gamma:"))]
+                self.assertEqual(original, [f"alpha: REQUEST #{ids['alpha']} NOT TAKEN UP, delivered "
+                                            "2033-05-18 02:33, no ledger row, no lead, no reply"])
+                self.assertTrue(any(w in original[0] for w in patrol.WAKES))
+                for lane, expected in (("delta", []), ("epsilon", []), ("zeta", []),
+                                       ("eta", [f"eta: REQUEST #{ids['eta']} NOT TAKEN UP, delivered "
+                                                "2033-05-18 02:33, no ledger row, no lead, no reply"])):
+                    with self.subTest(lane=lane):
+                        self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ class UnansweredRequestsTest(unittest.TestCase):
         line = ["folders: REQUEST #9001 NOT TAKEN UP, delivered 2026-11-22 07:25, no ledger row, no lead, no reply"]
         cases = (
             ("replay", [request, status], "absent", None, False, line),
+            ("broadcast", [{**request, "recipient": "all"}, status], "absent", None, False, []),
             ("reply", [request, status, reply], "absent", None, False, []),
             ("work exists", [request, status], "absent", None, True, []),
             ("working", [request, status], "working", now - 3600, False, []),
