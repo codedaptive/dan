@@ -800,16 +800,17 @@ submitter's whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODET
 every decision, and a missing or unreadable file means the defaults.
 
 **What is in Q.** `Q/<ticket>.json` is a job; `Q/<ticket>.log` is a run job's output; every name starting with `.` is
-private (`.lock`, `.runner.lock`, `.<ticket>.json.tmp`). A reader of Q (the deck, `zone-tool job status`, a waiter)
+private (`.lock`, `.runner.lock`, `.<ticket>.json.tmp`, `.fallback-claims`: the tickets of zone-tool's fallback
+claims). A reader of Q (the deck, `zone-tool job status`, a waiter)
 reads only `*.json` and skips names starting with `.` and `*.tmp`. The ticket is `YYYYmmdd-HHMMSS-` plus 6 hex digits.
 Beside Q: `queue.toml` (config), `queue-runner.json` (the runner's state, below), `queue-history.jsonl` (one line per
 finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `hkey` is the job's `key`, or
 `"suite " + " ".join(command)` when the key is empty), `buildq.log` (the runner log).
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
-read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait or a build. Readers take
-no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q: a free lock means no runner serves it. At an idle
-exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
+read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait, a build or a scan of Q.
+Readers take no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q: a free lock means no runner serves it.
+At an idle exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
 
 **Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
 once the runner marks it running.
@@ -884,7 +885,7 @@ What each client does with a hung or missing runner:
 
 - `codeteam-slot`: runs the build itself on any exception on the queue path, with no runner (none alive within
   `CODETEAM_BUILDQ_START_WAIT`), or with a stale beat while its job is still queued.
-- `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued. While a live running job
+- `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued. While a live running job it sees
   holds the worktree and port, it does not run the test: it prints `WAITING: the runner is not responding and a job is
   running in this worktree; waiting for it before running here` once and retries every tick, up to `--wait` seconds from the submit, counting all its waiting (0: no limit;
   at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints `QUEUED: the runner is not
@@ -894,7 +895,8 @@ What each client does with a hung or missing runner:
   `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 
 Each fallback is a compare-and-swap under `Q/.lock`: it marks the job `running` with `fallback: true` only while the job is
-still `queued`, and a job the runner already started is the runner's (it is never run twice).
+still `queued` (`zone-tool`'s also only while no live running job it sees holds its worktree and port; SPEC.md names
+the one start it can miss), and a job the runner already started is the runner's (it is never run twice).
 
 **Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue,
 `zone-tool` and `codeteam-slot` run `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the
@@ -934,13 +936,15 @@ decision is seen at the next (one tick later).
   Without `--wait` it prints the ticket alone on one line and exits 0. With `--cached` or `--single`, a record that
   answers is printed as `zone-tool test --cached` prints it, and no job is written (exit 0 without `--wait`; with it, 0 for
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
-  with its ticket. `--wait S` then waits like `job wait`: exit 0 when the test passed, 1 when it ran and did not (never 3 or
+  with its ticket; a submit racing an identical one may write its own job (tree_busy serializes the two, and
+  `--single` answers the second from the first's record). `--wait S` then waits like `job wait`: exit 0 when the test
+  passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a fallback run here, which sets it to its ticket for the run) it runs `zone-tool test` in-process, with no job file. Otherwise
   a jj request folder is first widened (`jj_widen_request`, below). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
-  the test itself (once no live running job holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
+  the test itself (once no live running job it sees holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
   `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,

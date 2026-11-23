@@ -13,6 +13,6 @@ def git_folder(words, folder, resolve):
     runs in `folder`."""
     if not words or os.path.basename(words[0]) != "git":
         return folder
-    for chdir in git_globals(words)[0]:
+    for chdir in git_globals(words, {})[0]:
         folder = resolve(chdir, folder)
     return folder
