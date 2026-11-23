@@ -8,8 +8,8 @@ def publish(cwd, base, integration, expected, *, config, run=None) -> str:
     """Move the base bookmark to integration only if it is still at expected; with jj push nothing (SPEC v5.5 §8.4,
     settled S-1, S-5).
 
-    Under history "mr" the base branch is read with git and `mr publish` pushes it to origin, then moves it locally
-    (Orc ruling #10890; SPEC v5.5 §8 step 4 names a develop base with a Backporter); PublishRefused before any write
+    Under history "mr" the base branch is read with git and `mr publish` pushes integration to origin and the base
+    ends on it locally (SPEC v5.5 §8 step 4 names a develop base with a Backporter); PublishRefused before any write
     when the base is not at expected, and after it when the base did not end on integration."""
     if not base:
         raise ValueError("a base revision is required")
