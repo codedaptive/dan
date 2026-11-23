@@ -24,10 +24,10 @@ class TeamMergeSaveTests(unittest.TestCase):
         base = team.load_state()
         st = {"a": {**base["a"], "first_turn_seen": True, "startup_mids": [], "status": "working"}}
         team.save_state({"a": {"sid": "new", "starting_at": 200, "first_turn_seen": False,
-                               "startup_mids": [7], "awaiting_turn": False, "last_mids": [],
-                               "wake_requested": None, "status": "starting"}})
+                               "startup_mids": [7], "awaiting_turn": True, "last_mids": [9],
+                               "wake_requested": 300, "status": "starting"}})
         team.save_state(st, base)
         rec = team.load_state()["a"]
         self.assertEqual((rec["sid"], rec["starting_at"], rec["first_turn_seen"], rec["startup_mids"],
                           rec["awaiting_turn"], rec["last_mids"], rec["wake_requested"]),
-                         ("new", 200, False, [7], False, [], None))
+                         ("new", 200, False, [7], True, [9], 300))
