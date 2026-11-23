@@ -9,7 +9,9 @@ def cmd_join(team, a):
     onto the moved zone, so the request's tests run again first; 2 conflicted. A landing set member's request
     (set_join, §17 step 3) exits 3 when it was rebased or its folder was not on a merge with each partner zone's
     newest commit, the folder now on that merge where G1 runs before it joins again, and 0 when G1 had passed on
-    that merge and the zone moved to it."""
+    that merge and the zone moved to it; a member's record is restamped first (restamp_set_member). Every outcome
+    saves the record with zone_boundary: the zone commit read under the ZIT lock, or the boundary already recorded
+    where zone_boundary.py keeps it."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -22,6 +24,8 @@ def cmd_join(team, a):
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n{dirty[:800]}")
     bookmark = rec["bookmark"]
+    with host.jj_failures(f"join {a.wo}"):
+        host.restamp_set_member(team, rec, cfg)
     if "v55_set" in rec:
         result = host.set_join(team, rec, cfg)
         if result.status == "conflicted":
@@ -32,12 +36,17 @@ def cmd_join(team, a):
         print(f"moved {a.wo}: run G1 on the merge with "
               f"{' '.join(f'zone/{p}' for p in rec['partners'])}, then join again")
         host.sys.exit(host.GATE)
-    with host.jj_failures(f"join {a.wo}"):
-        # `@-`: after `jj commit` the folder's `@` is an empty change on top of the request's work.
-        result = host.codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark, config=cfg)
+    jj = host.codeteam_jj
+    with host.jj_failures(f"join {a.wo}"), jj.zit_lock(team.repo, bookmark):
+        # Under the lock the zone cannot move, so this is the commit the request is rebased onto or already sits on.
+        rec["zone_boundary"] = host.zone_boundary(rec, jj._log(rec["tree"], bookmark, "commit_id", cfg, None), cfg)
+        # `@-`: after `jj commit` the folder's `@` is an empty change on top of the request's work. The ZIT lock is
+        # held here and is not re-entrant, so join is told not to take it again.
+        result = jj.join(team.repo, rec["tree"], "@-", bookmark, config=cfg, lock=lambda _path: host.nullcontext())
     if result.status == "joined":
         rec["joined"] = host.now()
-        team.save_wo(rec)
+    team.save_wo(rec)
+    if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
         return
     if result.status == "moved" and not result.conflicts:

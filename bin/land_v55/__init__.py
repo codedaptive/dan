@@ -25,9 +25,9 @@ FILES = (
     "retire_request", "retired_folder_record", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "cmd_zit", "zit_passes", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
-    "remove_joined",
+    "remove_joined", "zone_boundary",
     # landing sets (§17)
-    "zone_set", "cmd_set", "set_join",
+    "zone_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
     "cmd_squash", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
