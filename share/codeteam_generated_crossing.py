@@ -7,11 +7,11 @@ For land's G1 (bin/land_v55) and the hooks' zone guard to call, so both give one
 lane's Walls with lane_walls.load_walls.
 
 Generated and input globs match alike. A glob with no "/" is compared with the path's file name only, so it matches
-that file name in any folder: §18 writes moot's entry as the bare `EmbeddedArtifactsV2.swift` and says "wherever they
-lie". Unlike gitignore, a bare name is not a folder name: a bare `hooks` does not cover `tooling/hooks/a.sh`, so a
-folder input needs a "/" (as `distribution/hooks` has). A glob with "/" matches the full repo-relative path as the
-walls do (lane_path_matches.path_matches), so one rule decides both: the exact path, a folder name covering everything
-under it, else fnmatchcase, case-sensitive, with `*` crossing "/" so `*/Name.swift` reaches any depth.
+that file name in any folder. Unlike gitignore, a bare name is not a folder name: a bare `hooks` does not cover
+`tooling/hooks/a.sh`, so a folder input needs a "/" (as `distribution/hooks` would). A glob with "/"
+matches the full repo-relative path as the walls do (lane_path_matches.path_matches), so one rule decides both: the
+exact path, a folder name covering everything under it, else fnmatchcase, case-sensitive, with `*` crossing "/" so
+`*/Name.swift` reaches any depth.
 Needs share on sys.path. Stdlib only.
 """
 from collections.abc import Iterable, Mapping
