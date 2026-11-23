@@ -4,7 +4,7 @@
     codeteam-type-all "/mcp reconnect codegraph"            every team that is up and not HALTED
     codeteam-type-all --teams moot,tessera "/mcp reconnect codegraph"
     codeteam-type-all --wait 30 "..."                        keep trying busy sessions for up to 30 min (default 20)
-    codeteam-type-all --dry-run "..."                        say who would get it, type nothing
+    codeteam-type-all --dry-run "..."                        say who would get it (or an Esc), send nothing
 
 Made for CodeGraph installs: a running session's codegraph helper keeps the old version until it reconnects, and
 `/mcp reconnect codegraph` (checked on a scratch session: "Successfully reconnected to codegraph") does that without
@@ -13,6 +13,10 @@ restarting the session. Subagents share their session's MCP connection, so the s
 A session gets the command only when its own turn has ended (herdr idle or done, or working only because of a
 background agent: v2's between-turns test), its input box is empty, and it isn't on a dialog. A busy session is
 tried again every 20 s until --wait runs out; whoever is left is listed. Each session gets it once.
+
+A session on Claude's "Background work is running" question after an /exit gets Esc (Stay) and the command on a
+later pass. Esc is sent again each pass while the question shows, since vim mode can eat a first Esc. type-all
+writes none of the loop's state, so no 10-minute hold follows. A session the loop is force-ending is left to it.
 """
 import argparse
 import importlib.util
@@ -33,7 +37,7 @@ from codeteam2.team import Team                   # noqa: E402
 _SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
 _spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
 _spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
-_tool._tool_load(globals(), _SESSION / "type_all", "type_all", ("team_list",))
+_tool._tool_load(globals(), _SESSION / "type_all", "type_all", ("team_list", "answer_exit_dialog"))
 
 
 def main():
@@ -68,7 +72,11 @@ def main():
                 rec = st.get(s.key, {})
                 ready = status in READY or (not a.idle_only and status == "working"
                                             and rt.between_turns(s.key, dict(rec), time.time()))
-                text = rt.screen(s) if ready else None
+                text = rt.screen(s)
+                # Before the draft test: the dialog's choice rows read as a draft.
+                if text and screen_mod.exit_dialog(text):
+                    left.append(answer_exit_dialog(rt, t, s, rec, a.dry_run))
+                    continue
                 hold = text and (screen_mod.agent_view(text) or screen_mod.draft(text))   # a subagent's view, or typing
                 if not ready or hold:
                     left.append(f"{t.product}/{s.display} ({status})")
