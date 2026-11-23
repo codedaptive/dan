@@ -20,7 +20,9 @@ owner; push-up takes no generated-file exception, so it lists such a file as ref
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
   case folded on both sides; `in_area(rel)`; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
   and `orchestrator_owned(rel)` is false: a lock file every lane may edit, anywhere. `refused_by` and the landing tool's
-  wall check (`bin/codeteam-land` `check_work_order`) both ask it (R-3, D540).
+  wall check (`check_work_order`, `bin/land_v55/core/queue/check_work_order.py`) both ask it (R-3, D540). That wall check
+  also lets through a generated file outside the zone whose input the same change edits, unless `orchestrator_owns` names it
+  (`g1_outside_walls`, SPEC v5.5 §18 item 3).
 - `load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls`: strips whitespace and `/` from `zone` and
   each `owns` entry (empties dropped), reads `team_json` (a path, or `None`) for the lanes and
   `<codeteam_home>/zone/zone-docs.json`. A team.json that is missing, unreadable, not JSON or without a `"lanes"`
@@ -51,7 +53,10 @@ owner; push-up takes no generated-file exception, so it lists such a file as ref
   `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
   (`jj diff` from the zone bookmark to `@`) plus the path, and the path is not orchestrator-owned. A bad record, a jj
   failure or its 10-second bound refuses. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
-  the Write and Edit tools.
+  the Write and Edit tools. Because a regenerator may replace a file by `mv` or remove it first (Orc #10273), shell `rm`, `unlink`
+  and `mv` count as writes under §18 item 2: the guard lets them through only for generated globs whose inputs the request
+  changes, and G1 (§18 item 3) checks the same rule at landing.
+  `git add`, `git rm` and `git mv` stay refused because a jj request folder snapshots the working copy and needs no staging.
 - Constants: `ORCHESTRATOR` (`"orchestrator"`), `LOCKFILES`, `OWNED_DOC_DIRS`
   (`("docs/reference", "docs/_public/reference", "docs/internal/reference")`): the folders where a zone's SPEC and
   INTERFACE and their copies live, named for the zone.
@@ -588,9 +593,11 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `<wo>: folder widened: <path>, ...` when paths were added; a jj failure is `folder-widen <wo>: <error>` on stderr,
   exit 1. It makes no `land/` folders and takes no lock (the folder is its lead's own, and the widen only adds).
 - **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
-  `rec["tree"]` to `zone_folder_paths(team, rec["zone"], rec["paths"])`: the record's own paths plus the zone's
-  current deps' paths and root_files (orc: its own as given), so a request folder never gains more than root_files
-  and deps entries added since its cut. It returns the paths added. When those paths differ from `rec["paths"]`,
+  `rec["tree"]` to `zone_folder_paths(team, rec["zone"], rec["paths"])` plus `generated_targets(team, rec)`: the record's own paths plus the zone's
+  current deps' paths and root_files (orc: its own as given), so a request folder gains only root_files and deps
+  entries added since its cut, and the generated files its changed inputs give: `generated_targets`
+  (`bin/land_v55/generated_targets.py`) lists the repo files outside its paths that a changed input of the manifest's
+  `[land] generated` table makes, past the zone's walls and not owned by the orchestrator (SPEC v5.5 §18 item 2). It returns the paths added. When the widened paths differ from `rec["paths"]`,
   the record takes them and is saved after the widen returns; a failed widen saves nothing.
 
 ## bin/codeteam-land keep-sync: fast-forward a branch_keep branch to origin (v5.5)
