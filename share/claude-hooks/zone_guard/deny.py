@@ -1,5 +1,5 @@
 from zone_guard.denied import Denied
 
 
-def deny(what):
-    raise Denied(what)
+def deny(what, ask=None):
+    raise Denied(what, ask)

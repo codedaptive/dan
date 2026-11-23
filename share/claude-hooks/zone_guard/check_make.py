@@ -3,13 +3,14 @@ import os
 from pathlib import Path
 
 from make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
-from zone_guard.classify import classify
 from zone_guard.config import CT_HOME, ZONE
 from zone_guard.deny import deny
+from zone_guard.guard_allow import guard_allowed
 from zone_guard.in_zone_rel import in_zone_rel
 from zone_guard.lane_copy import lane_copy
 from zone_guard.parse_make_args import parse_make_args
 from zone_guard.protected import protected
+from zone_guard.refuses_run import refuses_run
 from zone_guard.repo_rel import repo_rel
 from zone_guard.resolve import resolve
 from zone_guard.worktree_root import worktree_root
@@ -54,8 +55,9 @@ def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: s
         if "$" in d:
             return True
         if os.path.isabs(os.path.expanduser(d)):
-            if classify(resolve(d, root)) == "outside":
-                deny(f"make DIR={d}")
+            p = resolve(d, root)
+            if refuses_run(p):
+                deny(f"make DIR={d}", ask=(p, "run"))
         else:
             base = mdir if (rel_m and in_zone_rel(rel_m)) else root
             item = make_dir_refusal(d, base, root, in_zone_rel)
@@ -71,8 +73,8 @@ def check_make(args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
     mdir, vars_, targets = parsed
     if not protected(mdir):
         return
-    if not lane_copy(mdir):
-        deny(f"make in `{mdir}` (not one of this lane's worktrees)")
+    if not lane_copy(mdir) and not guard_allowed(mdir, "run"):   # a listed folder goes on through the checks below
+        deny(f"make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
     _check_make_vars(vars_)
     root = str(worktree_root(mdir) or mdir)
     rel_m = repo_rel(mdir)

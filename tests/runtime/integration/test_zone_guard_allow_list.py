@@ -1,0 +1,134 @@
+import importlib
+import json
+import os
+from pathlib import Path
+import shlex
+import sys
+import tempfile
+
+import pytest
+
+
+@pytest.fixture
+def guard(monkeypatch, request):
+    base = tempfile.TemporaryDirectory(prefix="zone-guard-allow-", dir="/private/tmp")
+    request.addfinalizer(base.cleanup)
+    home = Path(base.name).resolve()
+    for key in list(os.environ):
+        if key.startswith(("CODETEAM_", "GIT_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("HOME", str(home))
+    team = home / "devlop/team-x"
+    wt = team / "workcrews/AKit/repo-AKit"
+    team_file = team / "team/team.json"
+    team_file.parent.mkdir(parents=True)
+    team_file.write_text(json.dumps({"lanes": {
+        "AKit": {"path": "packages/kits/AKit"},
+        "BKit": {"path": "packages/kits/BKit"},
+    }}))
+    cwd = wt / "packages/kits/AKit/app"
+    other = wt / "packages/kits/BKit/app"
+    outside = home / "devlop/outside"
+    for folder in (cwd, other, outside / "w", outside / "r"):
+        folder.mkdir(parents=True)
+    (outside / "r/package.json").write_text("{}")
+    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
+    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
+    monkeypatch.setenv("CODETEAM_SWT", str(wt))
+    monkeypatch.setenv("CODETEAM_HOME", str(wt))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
+    for name in list(sys.modules):
+        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
+            "lane_walls", "lane_own_owns", "zone_guard_own_name"
+        ):
+            monkeypatch.delitem(sys.modules, name)
+    decide = importlib.import_module("zone_guard.decide").decide
+    mode_pretool = importlib.import_module("zone_guard.mode_pretool").mode_pretool
+    yield decide, mode_pretool, home, team / "team/guard-allow.toml", cwd, other, outside
+    for name in list(sys.modules):
+        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
+            "lane_walls", "lane_own_owns", "zone_guard_own_name"
+        ):
+            sys.modules.pop(name, None)
+
+
+@pytest.mark.parametrize("table,kind,entry,operation,allowed", [
+    pytest.param("AKit", "write", "w", "edit", True, id="write-edit"),
+    pytest.param("AKit", "write", "w", "shell", True, id="write-shell"),
+    pytest.param("AKit", "write", "w", "make", False, id="write-not-make"),
+    pytest.param("AKit", "run", "r", "make", True, id="run-make"),
+    pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
+    pytest.param("AKit", "run", "r", "npm", True, id="run-npm-root"),
+    pytest.param("AKit", "run", "r", "write", False, id="run-not-write"),
+    pytest.param("*", "write", "~/devlop/outside/w", "edit", True, id="wildcard-tilde"),
+    pytest.param("BKit", "write", "w", "edit", False, id="other-lane"),
+])
+def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
+    decide, _, _, allow_file, cwd, _, outside = guard
+    folder = outside / ("w" if entry.endswith("w") else "r")
+    listed = entry if entry.startswith("~") else str(folder)
+    allow_file.write_text(f'[{json.dumps(table)}]\n{kind} = [{json.dumps(listed)}]\n')
+    file_path = folder / "nested/f.txt"
+    quoted_folder = shlex.quote(str(folder))
+    calls = {
+        "edit": ("Edit", {"file_path": str(file_path)}, cwd),
+        "write": ("Write", {"file_path": str(file_path)}, cwd),
+        "shell": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
+        "make": ("Bash", {"command": f"make zone-test-one DIR={quoted_folder}"}, cwd),
+        "cargo": ("Bash", {"command": f"cargo build --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
+        "npm": ("Bash", {"command": "npm install"}, folder),
+    }
+    tool, tool_input, call_cwd = calls[operation]
+    result = decide(tool, tool_input, str(call_cwd))
+    if allowed:
+        assert result is None
+    else:
+        assert isinstance(result, str)
+
+
+def test_decide_reads_allow_list_on_every_call(guard):
+    decide, _, _, allow_file, cwd, _, outside = guard
+    folder = outside / "w"
+    file_path = folder / "nested/f.txt"
+    allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(folder))}]\n')
+    assert decide("Edit", {"file_path": str(file_path)}, str(cwd)) is None
+    allow_file.write_text('[AKit]\nwrite = []\n')
+    assert isinstance(decide("Edit", {"file_path": str(file_path)}, str(cwd)), str)
+
+
+@pytest.mark.parametrize("case", [
+    pytest.param("outside-edit", id="outside-edit-sentence"),
+    pytest.param("outside-make", id="outside-make-sentence"),
+    pytest.param("other-lane", id="in-repo-no-sentence"),
+    pytest.param("allowed-edit", id="allowed-edit-audit"),
+])
+def test_mode_pretool_allow_list(guard, capsys, case):
+    _, mode_pretool, home, allow_file, cwd, other, outside = guard
+    path = other / "f.txt" if case == "other-lane" else outside / "w/nested/f.txt"
+    kind = "write"
+    tool, tool_input = "Edit", {"file_path": str(path)}
+    if case == "outside-make":
+        path = outside / "r"
+        kind = "run"
+        tool, tool_input = "Bash", {"command": f"make zone-test-one DIR={shlex.quote(str(path))}"}
+    if case == "allowed-edit":
+        allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(outside / "w"))}]\n')
+        try:
+            result = mode_pretool({"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
+        except SystemExit as exc:
+            result = exc.code
+        assert result is None
+        lines = (home / ".claude/audit/hook-events.log").read_text().splitlines()
+        assert any("lane=AKit" in line and str(path) in line and "kind=write" in line for line in lines)
+        return
+    with pytest.raises(SystemExit) as exc:
+        mode_pretool({"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
+    assert exc.value.code == 2
+    stderr = capsys.readouterr().err.strip()
+    if case == "other-lane":
+        assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
+    else:
+        assert stderr.endswith(
+            f"If this lane needs it, ask Orc-X to add {path} ({kind}) "
+            "to team/guard-allow.toml; it takes effect on your next call."
+        )
