@@ -10,7 +10,7 @@ Request lead for the runtime lane, work order slow-16-report (codeteam #13821). 
 No test was run for this report, and no code or test was changed. Sources: the landing record land/wo/agent-adda00a07f89619a0.landed.json (`stage2`), the two build-queue jobs design/codeteam-jj/run/queue/20261123-080239-8b48b9.json and -a8ea71.json, their zone-tool records in land/itest (`.test-record-4e7d5c66adeb.json`/`.log` and `.test-record-5cdab520777b.json`/`.log`), the runner's state file design/codeteam-jj/run/queue-runner.json, and the code at 0687a313. Times are local (-06:00).
 
 ## Short answer
-The tests did not get slower. The build queue's runner had stopped (last heartbeat 08:00:34), so both steps fell back to running inside zone-tool. In fallback the two steps took turns in the one worktree (land/itest) when they normally run side by side, and the fallback run prints no "queued N s, ran M s" line, so the landing tool counted each step's whole elapsed time, waiting included. The two runs took 431 s (runtime) and 512 s (tests/integration). With the runner up, as at every other Stage 2 that day, they would have overlapped and counted about 512 s, under the limit. tests/integration's 13.7 min is 512 s of run, 207 s before the fallback claimed the job, and 98 s after the run ended. Nothing in this asks for a rule change. The fixes belong to the zonetool and buildq lanes (sections 3 and 5).
+The tests did not get slower. The build queue's runner had stopped (last heartbeat 08:00:34), so both steps fell back to running inside zone-tool. In fallback the two steps took turns in the one worktree (land/itest) when they normally run side by side, and the fallback run prints no "queued N s, ran M s" line, so the landing tool counted each step's whole elapsed time, waiting included. The two runs took 431 s (runtime) and 512 s (tests/integration). With the runner up they would also have taken turns (the runner shares job_port, bin/buildq/runner/runner_start.py:10), so R-26 would count about 943 s (512 + 431), over the 900 s limit. tests/integration's 13.7 min is 512 s of run, 207 s before the fallback claimed the job, and 98 s after the run ended. Nothing in this asks for a rule change. The fixes belong to the zonetool and buildq lanes (sections 3 and 5).
 
 ## 1. What actually ran, and when
 The landing tool started both steps at 08:02:36.6 (`stage2` rows 881-882, zero-based; 882 and 883 counting from 1). From the job and record files:
@@ -32,7 +32,7 @@ The landing tool started both steps at 08:02:36.6 (`stage2` rows 881-882, zero-b
 
 Both records are commit a596728d1d, group integration, PASS. The runtime run started 2 min 13 s after the integration run finished: they ran one after the other.
 
-That day's other Stage 2 runs in land/itest, all run by the runner (`fallback` false), always started the two steps within seconds of each other and overlapped. The runtime lane's whole step took 444-489 s and tests/integration 517-722 s (land/wo/*.landed.json, 01:47 to 04:04). So both runs here were normal length.
+That day's other Stage 2 runs in land/itest, all run by the runner (`fallback` false), always started the two steps within seconds of each other. The runner serialises the pair too (section 3), so runs of this pair took turns. The runtime lane's whole step took 444-489 s and tests/integration 517-722 s (land/wo/*.landed.json, 01:47 to 04:04). So both runs here were normal length.
 
 ## 2. Why the landing tool counted 1390.6 s
 R-26's count is right in design and wrong in its input here:
@@ -76,7 +76,8 @@ The runtime lane's step is its whole integration group because the change is in 
 | the other timed script lines | about 48 | |
 | untimed scripts (print only PASS lines) | about 77 | |
 
-The command runs pytest over the folder, then 51 scripts one after another (record `command`). Many scripts print nothing that names them, so a timed line can't be pinned to its file name from the log. The whole folder ran: at a596728d1d the step was plain `tests/integration` with no `only=`, the slow-11/slow-12 cause (bin/land_v55 modules are named by no tracked file, so the selector returns the whole folder).
+The command runs pytest over the folder, then 51 scripts one after another (record `command`). Many scripts print nothing that names them, so a timed line can't be pinned to its file name from the log. The whole folder ran: at a596728d1d the step was plain `tests/integration` with no `only=`, the slow-11/slow-12 cause (bin/land_v55 modules are named by no tracked file, so the selector returns the whole folder). It costs about the same either way: the 07:40 run of another work order named 77 files with `only=` and took 529 s (record d2dbd005b1e1).
+
 ## 7. The lead from check-manifests-history: loading the tools from source
 `bin/codeteam` and `bin/codeteam-land` are loaded with `SourceFileLoader` under `dont_write_bytecode`, so every load compiles their code again. Timed once at load average 110 (not a test run): 1.55-2.54 s for bin/codeteam and 2.09-5.07 s for bin/codeteam-land per load. At normal load that is the 0.7-1.1 s the order quotes.
 
@@ -93,8 +94,8 @@ So the load cost is real but small next to sections 2-3. It counts for much more
 | # | Option | Owner | Effect on this landing |
 |---|---|---|---|
 | 1 | `run_here` prints the same `zone-tool: queued N s, ran M s (job T)` line as `print_done` after a fallback run (queued = claim time minus submit time) | zonetool | R-26 counts 512 s and 431 s, union about 943 s while they still take turns. Fixes the count for every fallback run. |
-| 2 | Let the two Stage 2 keys in land/itest run side by side in fallback, as the runner does (give `lane ...` and `repo ...` keys their own port in `job_port`, or match bin/buildq's port function) | zonetool (share/codeteam_job_port.py) | With option 1, about 512 s counted and about 10 min less elapsed. |
-| 3 | Find why runner pid 1840 stopped at 08:00:34 and was not restarted; it was still down at 08:36 | buildq | Stops the fallback for every team. With the runner up, this landing counts about 512 s. |
+| 2 | Let the two Stage 2 keys in land/itest run side by side in fallback and under the runner: give the `lane ...` and `repo ...` keys their own port in `job_port`, which the runner also uses. | zonetool (share/codeteam_job_port.py) | With option 1, about 512 s counted, and the runtime step no longer waits for the integration step. |
+| 3 | Find why runner pid 1840 stopped at 08:00:34 and was not restarted; it was still down at 08:36 | buildq | Stops the fallback for every team. With the runner up, the pair still takes turns and counts about 943 s until option 2 lands. |
 | 4 | Fallback runs send the test's output to the job log, not the step's pipe, or tests/run.sh's `sleep` section kills its child before it returns | zonetool / runtime (tests/run.sh) | Takes off the 98-103 s tail per step. A runtime follow-up order would cover the run.sh half. |
 | 5 | One `tool-check` call per zone with all its paths, and one compile pass per landing rather than one before queueing and one after the merge | land | About 46 min down to a few minutes of elapsed time per landing that reaches every zone. Not counted by R-26. |
 | 6 | Cache the tools' bytecode in tests (drop `dont_write_bytecode` for the tool loads, or point PYTHONPYCACHEPREFIX at a temp folder) | runtime / test owners | Saves about 10-40 s per Stage 2 run. Small. Worth doing only together with 5. |
