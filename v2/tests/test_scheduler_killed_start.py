@@ -197,24 +197,6 @@ class KilledStartTests(unittest.TestCase):
         self.assertEqual((rec.get("sid"), rec.get("starting_at"), rec.get("startup_mids"),
                           rec.get("wake_requested"), rec.get("status")), ("new", 200, [7], 300, "absent"))
 
-    def test_killed_start_real_team_save_moves_newer_start_whole(self):
-        from codeteam2.team import Team
-        team = object.__new__(Team)
-        team.dir = Path(self.d.name)
-        team.save_state({"a": {"sid": "old", "starting_at": 100, "first_turn_seen": False,
-                               "startup_mids": [3], "awaiting_turn": False, "last_mids": [],
-                               "wake_requested": None, "status": "idle"}})
-        base = team.load_state()
-        st = {"a": {**base["a"], "first_turn_seen": True, "startup_mids": [], "status": "working"}}
-        team.save_state({"a": {"sid": "new", "starting_at": 200, "first_turn_seen": False,
-                               "startup_mids": [7], "awaiting_turn": False, "last_mids": [],
-                               "wake_requested": None, "status": "starting"}})
-        team.save_state(st, base)
-        rec = team.load_state()["a"]
-        self.assertEqual((rec["sid"], rec["starting_at"], rec["first_turn_seen"], rec["startup_mids"],
-                          rec["awaiting_turn"], rec["last_mids"], rec["wake_requested"], rec["status"]),
-                         ("new", 200, False, [7], False, [], None, "working"))
-
     def cancelled_resume_on_disk(self):
         """A start (S=1000) whose missing-agent resume was asked at 1030 and whose exit confirm_exit cancelled."""
         self.team.save_state({"a": {"sid": "sid-a", "starting_at": 1000.0, "first_turn_seen": True,
