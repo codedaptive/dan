@@ -38,8 +38,8 @@ def _toml_list(entry):
 def zone_bookmark_alias(words, value_options):
     """The refusal text for `jj config set <scope> aliases.NAME <value>` (words from the command word on;
     value_options: jj's global options that take a value) whose value, a TOML array, runs jj bookmark set, move,
-    delete, forget or rename: `jj NAME` would run it later with names the guard cannot see then, so it is refused
-    whatever names the array carries. A value that is not TOML and holds `bookmark` or the word `b` is refused too.
+    delete, forget or rename, or a bare `jj bookmark` (its subcommand comes at call time): `jj NAME` would run it later
+    with names the guard cannot see then, so it is refused whatever names the array carries. A value that is not TOML and holds `bookmark` or the word `b` is refused too.
     Setting the whole `aliases` table at once judges each alias in it. Other keys and other aliases: None. Not seen: aliases already in jj's config files, or written by
     `jj config edit` or another editor."""
     found = _config_set(words)
