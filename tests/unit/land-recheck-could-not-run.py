@@ -47,6 +47,8 @@ def still_refused_keeps_batch_open(team, findings):
     [batch] = [finding for finding in findings if finding["id"] == "existing#1"]
     assert batch["state"] == "open"
     assert not batch.get("closed")
+    [refused_text] = [call.args[2] for call in team.notify.call_args_list if "test compile A (src/a)" in call.args[2]]
+    assert "--fixes" not in refused_text and "Route as a work order" not in refused_text
 
 
 def test_recheck_shared_tool_refusal():
