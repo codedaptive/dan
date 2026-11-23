@@ -43,7 +43,7 @@ R-26's count is right in design and wrong in its input here:
 So the 852 s the runtime job spent waiting for the tree, and the 207 s before the integration job was claimed, all counted as test time.
 
 ## 3. Why the two steps took turns
-The runtime job waited because of `claim_fallback` (zone/zone_tool/claim_fallback.py). It only claims a job when `tree_busy` (share/codeteam_tree_busy.py) finds no running job holding the same worktree and port. `job_port` (share/codeteam_job_port.py) gives every key that does not start with `one ` or `slot ` the port `*`, which holds the whole tree. Both Stage 2 keys (`lane runtime test-group=integration` and `repo tests/integration test-group=integration`) get `*`, and both run in land/itest. So in fallback the runtime job waited for the integration job to finish. The runner uses its own port function (bin/buildq, per tree_busy's docstring), and it ran these two side by side every time that day.
+The runtime job waited because of `claim_fallback` (zone/zone_tool/claim_fallback.py). It only claims a job when `tree_busy` (share/codeteam_tree_busy.py) finds no running job holding the same worktree and port. `job_port` (share/codeteam_job_port.py) gives every key that does not start with `one ` or `slot ` the port `*`, which holds the whole tree. Both Stage 2 keys (`lane runtime test-group=integration` and `repo tests/integration test-group=integration`) get `*`, and both run in land/itest. So in fallback the runtime job waited for the integration job to finish. The runner uses the same `job_port` (bin/buildq/runner/runner_start.py:10), so it serializes these two keys too: slow#17's record shows it (docs/reports/slow-17.md).
 
 ## 4. The waits at each end
 - **207 s before the integration job started.** Nothing else was running in land/itest at the time. The machine was crowded: many teams' jobs fell back at 08:02-08:03 when the runner stopped (375 fallback jobs with 2026-11-23 tickets by the review's count), and the record's load at start was 88.3 on 18 CPUs. Before it runs, `cmd_job_submit` hashes the tree, runs `guard_run` and waits on `ensure_runner`. The records don't say which of these took the time.
@@ -76,8 +76,7 @@ The runtime lane's step is its whole integration group because the change is in 
 | the other timed script lines | about 48 | |
 | untimed scripts (print only PASS lines) | about 77 | |
 
-The command runs pytest over the folder, then 51 scripts one after another (record `command`). Many scripts print nothing that names them, so a timed line can't be pinned to its file name from the log. The whole folder ran: at a596728d1d the step was plain `tests/integration` with no `only=`, the slow-11/slow-12 cause (bin/land_v55 modules are named by no tracked file, so the selector returns the whole folder). It costs about the same either way: the 07:40 run of another work order named 77 files with `only=` and took 529 s (record d2dbd005b1e1).
-
+The command runs pytest over the folder, then 51 scripts one after another (record `command`). Many scripts print nothing that names them, so a timed line can't be pinned to its file name from the log. The whole folder ran: at a596728d1d the step was plain `tests/integration` with no `only=`, the slow-11/slow-12 cause (bin/land_v55 modules are named by no tracked file, so the selector returns the whole folder).
 ## 7. The lead from check-manifests-history: loading the tools from source
 `bin/codeteam` and `bin/codeteam-land` are loaded with `SourceFileLoader` under `dont_write_bytecode`, so every load compiles their code again. Timed once at load average 110 (not a test run): 1.55-2.54 s for bin/codeteam and 2.09-5.07 s for bin/codeteam-land per load. At normal load that is the 0.7-1.1 s the order quotes.
 
