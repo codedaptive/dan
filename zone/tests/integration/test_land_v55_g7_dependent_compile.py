@@ -1,4 +1,4 @@
-"""G7 compiles a dependent package even when affected tests name only its dependency."""
+"""G7 compiles a dependent package even when affected tests name only its dependency, unless the change is a document."""
 import importlib
 import json
 import os
