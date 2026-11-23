@@ -21,25 +21,26 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
     joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
-    The check slot's steps for the zones come first (check_slot_steps, with the team; none when [land] check is ""
-    or the team has no slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
-    gives it, but with _code_read_view's team and paths. Each command runs in a subshell
-    that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
-    it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
-    line "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---".
-    When there are check steps, one more line says how to give their findings to land-verdict
-    fail, and that a check step that could not run names no code, so the verdict is held and the orchestrator told.
+    The check slot's steps come first (_check_steps): with owner zones, for those joined with reach (every zone that
+    depends directly on a changed zone; SPEC v5.5 §8 step 2), else for the zones. Then the integration test steps for
+    the zones, production's zone_steps with the arguments the queue run's recheck_steps gives it, but with
+    _code_read_view's team and paths. Each command runs in a subshell that exports GROUP=integration and
+    CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
+    `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
+    "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". When there are check steps, one
+    more line says how to give their findings to land-verdict fail, and that a check step that could not run names
+    no code, so the verdict is held and the orchestrator told.
     No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:
         step_team, step_paths = _code_read_view(team, paths)
         zones = host.g7_owner_zones(team, folder, paths)
-        if zones is None:
+        owned = zones is not None
+        if not owned:
             zones = host.reach(team, folder, paths, base=base)
             if step_team is not team:
                 zones = sorted(set(zones) | set(host.reach(step_team, folder, step_paths, base=base)))
-        # [land] check = "" turns the check slot off, as it does in compile_steps.
-        checks = [] if team.c("check", None) == "" else (host.check_slot_steps(team, folder, zones) or [])
+        checks = _check_steps(team, folder, base, paths, zones, owned)
         steps = checks + host.zone_steps(step_team, folder, zones, step_paths, in_scope=host.in_scope,
                                          zone_tests=host.zone_tests, test_folders=host.test_folders,
                                          rit_roots=host.rit_roots, lane_rec=host.lane_rec,
@@ -60,6 +61,17 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     if checks:
         print(_CHECK_GUIDE)
     return commands
+
+
+def _check_steps(team: Team, folder: Path, base: str, paths: list[str], zones: list[str], owned: bool) -> list:
+    """check_slot_steps for the team's check slot: none when [land] check is "" (as in compile_steps) or the team has
+    no slot. When zones are g7_owner_zones' (owned), the slot gets them joined with reach from base, every zone that
+    depends directly on a changed zone (SPEC v5.5 §8 step 2); reach runs only then. Otherwise it gets zones."""
+    if team.c("check", None) == "":
+        return []
+    if owned:
+        zones = sorted(set(zones) | set(host.reach(team, folder, paths, base=base)))
+    return host.check_slot_steps(team, folder, zones) or []
 
 
 def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:
