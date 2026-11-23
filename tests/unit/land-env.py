@@ -2,7 +2,8 @@
 """The gate's environment expands {root} and {home} in a team's [env], as v1 does for sessions (2026-11-08).
 Moved from tests/integration by rule 11 (Orc-Codeteam-jj #4163, D416): one function, a manifest in a temp folder.
 Isolated (Orc-Codeteam-jj #4193, D426): the team names its own TMPDIR, so team_env makes no folder and runs no
-tmutil; HOME is a temp folder; a command run while the case runs fails it."""
+tmutil; HOME is a temp folder; a command run while the case runs fails it.
+Every step environment's PATH includes the user's local bin directory."""
 import importlib
 import os
 import shutil
@@ -17,7 +18,7 @@ W = Path(tempfile.mkdtemp(prefix="land-env-"))
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(W / "queue")
 
-HOME = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 cl = setup.load_entry("cl", run={"stdout": "", "stderr": "", "returncode": 0})
 
 
@@ -37,6 +38,33 @@ def case():
     want = {"A": f"{team.root}/moot/current", "B": f"{team.root}/team/x", "C": f"{W / 'home'}/y"}
     got = {k: env[k] for k in want}
     return got == want and not (W / "root").exists(), got
+
+
+def test_step_env_path():
+    home = W / "home"
+    home.mkdir(exist_ok=True)
+    (W / "repo").mkdir(exist_ok=True)
+    (W / "path.toml").write_text(
+        f'repo = "{W / "repo"}"\nworktree_root = "{W / "root"}"\n'
+        f'[env]\nTMPDIR = "{W / "tmp"}/"\n')
+    cases = [("local_bin_added", "/x/bin:/usr/bin",
+              [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"),
+               "/opt/homebrew/bin", str(home / ".local" / "bin"), "/x/bin", "/usr/bin", "/bin"])]
+    failed = []
+    for name, inherited, expected in cases:
+        try:
+            with patch.dict(os.environ, {"PATH": inherited, "HOME": str(home)}):
+                fresh = setup.load_entry("cl_step_path", run={"stdout": "", "stderr": "", "returncode": 0})
+                with (patch("subprocess.run", side_effect=ran), patch("subprocess.Popen", side_effect=ran)):
+                    team = fresh.Team(str(W / "path.toml"), create=False)
+                    got = fresh.team_env(team)["PATH"].split(":")
+                assert got == expected, f"got {got!r}, expected {expected!r}"
+        except (Exception, SystemExit) as exc:
+            failed.append(name)
+            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {name}")
+    return not failed
 
 
 def test_landing_disables_incremental_for_every_group():
@@ -64,6 +92,7 @@ if sys.argv[1:] == ["incremental"]:
 else:
     ok, got = case()
     print(("  PASS" if ok else "  FAIL") + " {root}, {home} and ~ are expanded", "" if ok else got)
+    path_ok = test_step_env_path()
     if ok:
         try:
             test_landing_disables_incremental_for_every_group()
@@ -71,4 +100,4 @@ else:
             shutil.rmtree(W, ignore_errors=True)
     else:
         print(f"  ({W} kept for a look)")
-    sys.exit(0 if ok else 1)
+    sys.exit(0 if ok and path_ok else 1)

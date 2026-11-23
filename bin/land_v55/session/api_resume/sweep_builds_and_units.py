@@ -20,34 +20,61 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
     # folders are swept for build output only.
     units = not builds_only and not host.land_v55(t)
     for tr in host._worktrees(t.repo):
-        path = host.Path(tr.get("worktree", ""))
-        if not path.is_dir() or str(path.resolve()) in standing or tr.get("bare"):
+        listed = _listed(tr, standing)
+        if listed is None:
             continue
-        # A lead's worktree stays locked while the session that spawned it runs,
-        # long after the lead returns; it keeps its files, and idle build output goes.
-        locked = bool(tr.get("locked"))
-        branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
-        if branch.startswith(("snap/", "pin/")):
+        path, locked, branch = listed
+        placed = _placed(path, lane_dirs, wo_root, zwt)
+        if placed is None:
             continue
-        resolved = path.resolve()
-        rp = str(resolved)
-        lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
-        work_order = rp.startswith(wo_root)
-        zone = resolved.name if resolved.parent == zwt else None
-        if not lane and not work_order and not zone and "/.claude/worktrees/" not in rp:
-            continue        # a worktree outside the team's folders belongs to someone else
+        rp, lane, work_order, zone = placed
         try:
-            if host._someone_inside(path):
-                continue
-            if host._remove_merged_unit(t, team, path, rp, lane, branch, locked, units, cutoff, dry_run):
-                continue
-            # A zone's build output goes only under its ZIT lock, so it is never cleared under a running ZIT.
-            with host._zone_zit_free(t, zone) if zone else host.contextlib.nullcontext(True) as free:
-                if free:
-                    label = f"zone {zone}" if zone else lane or ("work order" if work_order else "request")
-                    _clear_idle_builds(path, label, dry_run)
+            _sweep_tree(t, team, path, rp, lane, work_order, zone, branch, locked, units, cutoff, dry_run)
         except (OSError, ValueError):
             continue
+
+
+def _listed(tr: dict, standing: dict) -> tuple[Path, bool, str] | None:
+    """The worktree entry's path, locked flag and branch; None when the sweep skips it: its folder is missing, it is a
+    standing worktree or bare, or its branch is a snapshot (snap/) or pin (pin/)."""
+    path = host.Path(tr.get("worktree", ""))
+    if not path.is_dir() or str(path.resolve()) in standing or tr.get("bare"):
+        return None
+    # A lead's worktree stays locked while the session that spawned it runs,
+    # long after the lead returns; it keeps its files, and idle build output goes.
+    locked = bool(tr.get("locked"))
+    branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
+    if branch.startswith(("snap/", "pin/")):
+        return None
+    return path, locked, branch
+
+
+def _placed(path: Path, lane_dirs: dict, wo_root: str, zwt: Path) -> tuple[str, str | None, bool, str | None] | None:
+    """The tree's resolved path, its lane, whether it is a work order tree, and its zone; None when it is outside the
+    team's folders."""
+    resolved = path.resolve()
+    rp = str(resolved)
+    lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
+    work_order = rp.startswith(wo_root)
+    zone = resolved.name if resolved.parent == zwt else None
+    if not lane and not work_order and not zone and "/.claude/worktrees/" not in rp:
+        return None     # a worktree outside the team's folders belongs to someone else
+    return rp, lane, work_order, zone
+
+
+def _sweep_tree(t: Team, team, path: Path, rp: str, lane, work_order: bool, zone, branch: str, locked: bool,
+                units: bool, cutoff: float, dry_run: bool) -> None:
+    """Leave the tree when a process is working in it; else remove it as a merged unit, or clear its idle build
+    output."""
+    if host._someone_inside(path):
+        return
+    if host._remove_merged_unit(t, team, path, rp, lane, branch, locked, units, cutoff, dry_run):
+        return
+    # A zone's build output goes only under its ZIT lock, so it is never cleared under a running ZIT.
+    with host._zone_zit_free(t, zone) if zone else host.contextlib.nullcontext(True) as free:
+        if free:
+            label = f"zone {zone}" if zone else lane or ("work order" if work_order else "request")
+            _clear_idle_builds(path, label, dry_run)
 
 
 def _clear_idle_builds(path: Path, label: str, dry_run: bool) -> None:
