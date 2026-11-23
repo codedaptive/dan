@@ -44,13 +44,13 @@ def _option(opt, args, i):
 
 def _backups(backed, vals):
     """The backup and reject files patch makes for `backed` (the FILE operands and -o values, as given) from the
-    last -B, -Y, -z and -r in `vals` (patch keeps one of each), each through as_file. The suffix is the -z value,
-    else patch's default ".orig"; -B makes patch ignore -z for every name (patch.1), so with -B there is none.
-    -B v makes v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither, p + the suffix. Both -B and
-    -Y given: both names are judged, the -Y one with and without ".orig". patch backs up on -b and, by default, when a hunk applies with fuzz, which
-    the guard cannot know, so a backup is judged on every run. With no -r, patch writes rejects to p + ".rej"
-    (patch.1), judged after the backups. With no file named, patch takes names from the diff's headers, so the -B
-    or -Y value alone is judged, the best the guard can see."""
+    last -B, -Y and -z in `vals` (patch keeps one of each), each through as_file. The suffix is the -z value, else
+    patch's default ".orig"; -B makes patch ignore -z for every name (patch.1), so with -B there is none. -B v makes
+    v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither, p + the suffix. Both -B and -Y given:
+    both names are judged, the -Y one with and without ".orig". patch backs up on -b and, by default, when a hunk
+    applies with fuzz, which the guard cannot know, so a backup is judged on every run. With no -r in `vals`, patch
+    writes rejects to p + ".rej" (patch.1), judged after the backups. With no file named, patch takes names from
+    the diff's headers, so the -B or -Y value alone is judged, the best the guard can see."""
     b, y, z = (vals.get(c, [None])[-1] for c in "BYz")
     if not backed:
         return [as_file(v) for v in (b, y) if v is not None]
@@ -73,8 +73,9 @@ def check_patch(args, cwd):
     """Judges, with check_write, each file the patch command line `args` (run from `cwd`) writes or reads: every
     FILE operand (after "--" every word), the values of -i/--input, -o/--output and -r/--reject-file, each through
     as_file (getopt takes the next word as a value even when it starts with "-"), and the backup and reject files
-    of the FILE operands and -o values (_backups). patch changes into each -d/--directory DIR in turn before anything else, so
-    each DIR is taken from the folder the one before set and a relative path is judged inside the final folder.
+    of the FILE operands and -o values (_backups). patch changes into each -d/--directory DIR in turn before anything
+    else, so each DIR is taken from the folder the one before set and a relative path is judged inside the final
+    folder.
     That folder is judged too: with no FILE operand, patch takes the files it writes there from the diff's headers."""
     files, vals, folder, i = [], {}, "", 0
     while i < len(args):
