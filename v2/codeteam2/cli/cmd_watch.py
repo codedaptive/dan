@@ -2,6 +2,7 @@ import sys
 import time
 
 from ..store import RUNTIME
+from ..store.real_mail import real_mail
 
 
 def cmd_watch(team, rt, a):
@@ -17,7 +18,7 @@ def cmd_watch(team, rt, a):
     deadline = time.time() + (float(a.timeout) if a.timeout else 3600)
     while True:
         pending = [m for m in rt.store.pending(s.key, held=True) if m["kind"] != RUNTIME]
-        rows = [m for m in pending if not m["ride"]]
+        rows = real_mail(pending)
         if rows or a.now or time.time() > deadline:
             break
         time.sleep(2)

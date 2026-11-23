@@ -4,6 +4,7 @@
 from .. import scheduler as _pkg
 from .. import screen as screen_mod
 from ..herdr import HerdrError
+from ..store.real_mail import real_mail
 from ..team import Session
 
 
@@ -33,7 +34,7 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
         # the hold ends. Ride-along rows are not real mail (plan skips them too): they start and wake
         # nothing, so they would not "follow".
         if not mail:
-            mail.append(any(not m["ride"] for m in self.store.pending(s.key)))
+            mail.append(bool(real_mail(self.store.pending(s.key))))
         return mail[0]
     text = self.screen(s)
     view = screen_mod.agent_view(text) if text else None
