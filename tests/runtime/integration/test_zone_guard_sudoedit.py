@@ -101,6 +101,10 @@ def guard(monkeypatch, request):
     pytest.param("patch -d {b} f", "f", id="dashfiles-patch-directory"),
     pytest.param("patch -d {b} -- -x", "-x", id="dashfiles-patch-directory-dash"),
     pytest.param("patch -d -x/../../../BKit/app f", "f", id="dashfiles-patch-directory-dash-value"),
+    pytest.param("patch -d {b} -d . f", "f", id="dashfiles-patch-directory-chain"),
+    pytest.param("patch -d ../../BKit -d app f", "f", id="dashfiles-patch-directory-relative-chain"),
+    pytest.param("patch -d {b} -p 1", "", id="dashfiles-patch-directory-no-file"),
+    pytest.param("patch -Y ../../BKit/app/ {af}", "", id="dashfiles-patch-basename-prefix"),
     pytest.param("cd {b} && patch -p 1 -- {af}", None, id="dashfiles-patch-strip"),
     pytest.param("cd {b} && patch --quoting-style shell {af}", None, id="dashfiles-patch-quoting"),
 ])

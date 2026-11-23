@@ -19,8 +19,10 @@ _LONG_ALL = (*_LONG_VALUE, "--backup", "--backup-if-mismatch", "--no-backup-if-m
              "--context", "--remove-empty-files", "--ed", "--force", "--help", "--ignore-whitespace", "--forward",
              "--normal", "--reverse", "--quiet", "--silent", "--set-time", "--batch", "--unified", "--version",
              "--set-utc", "--posix")
-# -i patchfile, -o out-file and -r rej-name name files; every other value (-p 1, -D symbol, ...) is not a path.
-_PATHS = ("i", "o", "r")
+# -i patchfile, -o out-file and -r rej-name name files, and -B backup-prefix, -Y prefix and -z backup-ext name
+# backup files: all are judged. -d's folder is judged and joined to the rest; every other value (-p 1, -D symbol,
+# ...) is not a path.
+_PATHS = ("i", "o", "r", "B", "Y", "z")
 
 
 def _option(opt, args, i):
@@ -44,9 +46,11 @@ def _option(opt, args, i):
 
 def check_patch(args, cwd):
     """Judges, with check_write, each file the patch command line `args` (run from `cwd`) names: every FILE operand
-    (after "--" by path_args' rule) and the values of -i/--input, -o/--output and -r/--reject-file. patch changes
-    into -d/--directory DIR before anything else, so a relative path is judged as DIR/path; the last -d wins. Each
-    value and DIR goes through as_file: getopt takes the next word as a value even when it starts with "-"."""
+    (after "--" by path_args' rule) and the values of -i/--input, -o/--output, -r/--reject-file, -B/--prefix,
+    -Y/--basename-prefix and -z/--suffix. patch changes into each -d/--directory DIR in turn before anything else,
+    so each DIR is taken from the folder the one before set, a relative path is judged inside the final folder, and
+    that folder is judged too: patch writes the diff's files there. Each value and DIR goes through as_file: getopt
+    takes the next word as a value even when it starts with "-"."""
     paths, folder, i = [], "", 0
     while i < len(args):
         w = args[i]
@@ -61,8 +65,10 @@ def check_patch(args, cwd):
         if val is None:
             continue
         if letter == "d":
-            folder = as_file(val)
+            folder = os.path.join(folder, as_file(val))
         elif letter in _PATHS:
             paths.append(as_file(val))
     for p in paths:
         check_write(os.path.join(folder, p), cwd, "patch")
+    if folder:      # after the files, so a refusal names the file when there is one
+        check_write(folder, cwd, "patch")
