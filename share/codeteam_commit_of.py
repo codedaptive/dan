@@ -12,7 +12,7 @@ def commit_of(repo, revision, *, config=None, run=None) -> str:
     parent "-") goes through codeteam_jj.resolve_revision, which under history "mr" reads mr's squash refs with git
     and starts no jj. A bare change-ID-shaped word the layer cannot resolve may still be a bookmark (such as `sky`),
     so it is tried once as a git ref. Everything else, and every call without a config, is one `git rev-parse`: it
-    reads no config and never touches jj's operation log, which init relies on before the team's jj config exists."""
+    reads no jj config and never touches jj's operation log, which init relies on before the team's jj config exists."""
     if config is not None and _jj_style(revision):
         try:
             return codeteam_jj.resolve_revision(repo, revision, config=config, run=run)[1]
