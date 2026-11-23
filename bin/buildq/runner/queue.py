@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-import fcntl
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import codeteam_settled_env
 
 from buildq.runner.atomic_write import atomic_write
 from buildq.runner.read_json import read_json
+from buildq.runner.wait_lock import wait_lock
 from buildq.runner.well_formed import well_formed
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class Queue:
@@ -26,12 +30,14 @@ class Queue:
         jobs = ((n[:-len(".json")], self.read(n[:-len(".json")])) for n in names)
         return [job for name, job in jobs if well_formed(job, name)]
 
-    def update(self, ticket: str, change: dict, expect: str | None = None) -> dict | None:
+    def update(self, ticket: str, change: dict, expect: str | None = None, *,
+               waiting: Callable[[], None] | None = None) -> dict | None:
         """Read the job fresh, apply change, write it, all under Q/.lock; None when the job is gone or no longer in
-        state `expect`. A job the change leaves settled is written and returned with env `{}` (D560)."""
+        state `expect`. A job the change leaves settled is written and returned with env `{}` (D560). While another
+        process holds Q/.lock, `waiting` (the runner's heartbeat) is called every CODETEAM_BUILDQ_TICK seconds."""
         fd = os.open(self.q / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            wait_lock(fd, waiting)
             job = self.read(ticket)
             if job is None or (expect and job.get("state") != expect):
                 return None
