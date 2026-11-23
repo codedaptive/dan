@@ -35,6 +35,10 @@ S-2 squash record by the zone string it is given, so zit, squash and squash-with
 bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
+For a team that runs tn (tensile.toml in its root files), join first puts the receipts the folder holds under
+validation/tensile/ into the request's commits (carry_receipts, S-92): squashed into the request's last commit (on a
+set member's partner merge too, which jj then rebases onto it), or a receipts-only commit of their own when the zone
+already holds the folder's one parent.
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
 merged with its partner zones. It first rebases each fix made on a partner merge onto its parents without the partner
 commits, then, when the request's first commit is not on the zone's current commit, has shared's join rebase the
