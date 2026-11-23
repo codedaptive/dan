@@ -75,7 +75,7 @@ def cmd_test(args):
                no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE, package-resolution or build-database phrase is BROKEN unless
                it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
                Any other run is FAIL when it exits nonzero; else FAIL with exit 1 when its group is integration
-               or validation, its --scope DIR's Package.swift declares a test target of that group and its whole
+               or validation, its --scope DIR's Package.swift (the worktree's own when no package lies between) declares a test target of that group and its whole
                output counts no test (group_ran_none); else NO TESTS when its whole output says no test
                ran (lane_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
                --single, so it runs again.
