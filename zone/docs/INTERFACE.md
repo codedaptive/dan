@@ -350,8 +350,8 @@ importing it runs no command.
   pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Under history "mr"
   the folder is an mr request folder of the zone whose squash carries the change (a refusal unless exactly one does),
   on that zone's tip, the returned commit is the folder's HEAD, and `lock` is not used; `remove_folder` removes it
-  (`mr folder remove`; it runs no `mr save`), and `rework` folds the fix back, which `unchanged_since` and `show` read
-  by `mr rereview`. Defined in
+  (`mr folder remove`; it runs no `mr save`), and `rework` folds the fix back, which `unchanged_since` reads
+  by `mr rereview` and `show` by `git show` (`mr rereview`'s lines given `approved`). Defined in
   share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
   commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
