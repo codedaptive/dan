@@ -4,6 +4,9 @@ import time
 
 from ..scheduler import READY
 
+# A fresh restart may be starting a lead; an /exit then raises Claude Code's background-work dialog.
+RESTART_GRACE_S = 300
+
 
 def cmd_sleep(team, rt, a):
     s = team.session(a.name)
@@ -12,8 +15,12 @@ def cmd_sleep(team, rt, a):
     st = team.load_state()
     base = copy.deepcopy(st)
     status = rt.observe(rt.workspace()).get(s.key, ("absent",))[0]
+    restarted_ago = time.time() - (st.get(s.key, {}).get("starting_at") or 0)
     if status == "absent":
         print(f"{s.display}: not running")
+    elif restarted_ago < RESTART_GRACE_S:
+        print(f"{s.display}: the loop restarted it {int(restarted_ago)} s ago, so it is not ended now; "
+              f"run sleep again after {RESTART_GRACE_S // 60} minutes")
     elif status in READY or a.force:
         if not rt.stop(s, st, "asked" if a.force else "sleep"):
             if not a.force and (st.get(s.key, {}).get("bg_until") or 0) > time.time():
