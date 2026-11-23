@@ -17,8 +17,8 @@ pytestmark = [
 cl = setup.load_entry("cl_folder_remove_kept_tree")
 
 
-@pytest.mark.parametrize("force", [True, False], ids=["force", "no-force"])
-def test_folder_remove_kept_tree(tmp_path, monkeypatch, force):
+@pytest.mark.parametrize("case", ["force", "no-force", "force-guard-refuses"])
+def test_folder_remove_kept_tree(tmp_path, monkeypatch, case):
     for key in list(os.environ):
         if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
             monkeypatch.delenv(key)
@@ -33,7 +33,7 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, force):
     repo.mkdir()
 
     def git(*args):
-        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
 
     git("init", "-q", "-b", "main")
     git("config", "user.name", "Fixture")
@@ -66,17 +66,30 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, force):
     assert not (tree / ".git").exists()
     original = retired.read_bytes()
 
-    if force:
+    if case == "force":
         cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=True))
         assert not tree.exists()
+        workspaces = subprocess.run([JJ, "--ignore-working-copy", "workspace", "list"], cwd=team.repo,
+                                    env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))),
+                                    check=True, capture_output=True, text=True).stdout
+        assert rec["workspace"] not in {line.split(":", 1)[0] for line in workspaces.splitlines()}
+        worktrees = git("worktree", "list", "--porcelain")
+        assert tree.resolve() not in {Path(line.removeprefix("worktree ")).resolve()
+                                      for line in worktrees.splitlines() if line.startswith("worktree ")}
         result = json.loads(retired.read_text())
         assert result["retired"] == "2026-11-22 12:00"
         assert result["retired_reason"] == "open at the v5.5 switch; its tree is kept"
         assert result["removed_by"] == "folder-remove"
         assert result["folder_removed"]
     else:
+        if case == "force-guard-refuses":
+            tree.rename(tmp_path / "aside")
+            tree.symlink_to(tmp_path / "aside", target_is_directory=True)
         with pytest.raises(SystemExit) as exc:
-            cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=False))
+            cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=case == "force-guard-refuses"))
         assert exc.value.code != 0
-        assert tree.is_dir()
+        if case == "force-guard-refuses":
+            assert tree.is_symlink()
+        else:
+            assert tree.is_dir()
         assert retired.read_bytes() == original
