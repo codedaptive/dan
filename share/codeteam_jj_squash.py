@@ -1,4 +1,5 @@
-"""squash: squash a zone's changes since origin into one new commit on origin, for codeteam_jj.squash."""
+"""squash: squash a zone's changes since origin into one new commit on origin, with jj or under history "mr" with
+mr, for codeteam_jj.squash."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -21,13 +22,19 @@ def _make_squash(zone_folder, origin, zone, message, config, run):
 
 
 def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> host.Squash:
-    """Squash the zone's changes since origin into one new commit on origin and put the zone on it (SPEC v5.5 §7.1); raises FoldersOpen while another folder's working copy sits on the commits it would rewrite."""
+    """Squash the zone's changes since origin into one new commit on origin and put the zone on it (SPEC v5.5 §7.1); raises FoldersOpen while another folder's working copy sits on the commits it would rewrite.
+
+    Under history "mr", `mr squash` makes the squash from the zone's configured origin and leaves the zone where it
+    is; zone_folder and origin are not used, no S-2 record is written (mr keeps refs/mortar/squash/<zone>), and mr's
+    refusal, or its answer that the zone has nothing to squash, raises JjError."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
         raise ValueError("a zone name is required")
     if not message:
         raise ValueError("a squash message is required")
+    if host.history() == "mr":
+        return _mr_squash(repo, zone, message, config, run, lock)
     host._jj_dir(repo)
     host.require_version(zone_folder, config=config, run=run)
     state = host._zone_file(repo, host.SQUASH_PREFIX, zone)
@@ -45,3 +52,15 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
         host._jj(["bookmark", "set", zone, "-r", squash_id], zone_folder, config, run)
         host._jj(["new", squash_id], zone_folder, config, run)
         return made
+
+
+def _mr_squash(repo, zone, message, config, run, lock):
+    with host.zit_lock(repo, zone, lock=lock):
+        # mr names a zone without the "zone/" its branch carries.
+        answer = host.codeteam_mr(["squash", zone.removeprefix("zone/"), "--message", message], repo,
+                                  config=config, run=run)
+    if answer["outcome"] == "nothing-to-squash":
+        # mr squashes from the zone's configured origin, so the origin argument is not named here.
+        raise host.JjError(f"zone {zone} has nothing to squash since its origin")
+    # A conflicted mr join moves no ref, so a zone branch never holds a conflict and neither does its squash.
+    return host.Squash(answer["change_id"], answer["commit"], False)

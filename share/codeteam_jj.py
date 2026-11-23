@@ -1,5 +1,7 @@
 """jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
-reworks, landing on integration, publishing the base and the moves of every zone after a publish.
+reworks, landing on integration, publishing the base and the moves of every zone after a publish. A team whose manifest
+says `[land] history = "mr"` has mr (Mortar) run the functions with an mr path, each of which says so in its docstring
+(history(), codeteam_mr); the rest still start jj for that team until a later order switches them.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
 $HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
@@ -25,9 +27,18 @@ _jj_env_spec.loader.exec_module(_jj_env_module)
 jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
-# The one git call (check-attr) reads the repository's merge attributes, which jj has no command for.
+# git is called for what jj has no command for: the repository's merge attributes (check-attr), and under mr the refs,
+# worktrees and sparse list that mr has no verb to read.
 GIT = "/opt/homebrew/bin/git"
 MIN_VERSION = (0, 47, 1)
+# The installed Mortar; its --json answers are what codeteam_mr reads.
+MR = "/Users/bob/.local/bin/mr"
+MR_MIN_VERSION = (0, 3, 0)
+# mr's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
+ACTOR = "codeteam-land"
+# The folder that holds the ZIT locks (and, under jj, the squash records), by history: mr keeps no .jj, so under mr the
+# locks live in .git.
+STATE_FOLDER = {"jj": ".jj", "mr": ".git"}
 # Every call passes this so a command that would open an editor fails instead of
 # waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses
 # a bare false, which TOML reads as a boolean.
@@ -35,7 +46,7 @@ NO_EDITOR = ("--config", 'ui.editor="false"')
 # Beside the team's jj config: jj keeps each repository's config in <it>/jj/repos/<id>/ (S-6, team/settled.md).
 CONFIG_HOME = "jj-config-home"
 LOCK_NAME = "codeteam-folder-add.lock"
-# Per-zone files in .jj: the ZIT lock and the change ID of the zone's last squash.
+# Per-zone files in the STATE_FOLDER: the ZIT lock and the change ID of the zone's last squash.
 ZIT_LOCK_PREFIX = "codeteam-zit-"
 SQUASH_PREFIX = "codeteam-squash-"
 
@@ -46,7 +57,8 @@ _UNION_MERGE_ARGS = (
 
 
 class JjError(Exception):
-    pass
+    # mr's parsed answer when the error is an mr refusal (codeteam_mr), so a caller can read its outcome; else None.
+    answer = None
 
 
 # One line of `jj resolve --list`: the path, then "<n>-sided conflict" (trial 2, jj-trial-2.log:242-243).
@@ -72,10 +84,19 @@ _load_spec.loader.exec_module(_load_module)
 _divergent = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name("codeteam_jj_divergent.py"), globals())
 Divergent = _divergent.Divergent
 
-# Every other name lives in a sibling codeteam_jj_<stem>.py, loaded by path the same way; each sibling reads this
-# module's names through `host`, so a name replaced on this module (_jj, _log, subprocess ...) reaches the moved code.
+
+def _take(file_name, names):
+    """Load share/<file_name> with `host` a live view of this module's namespace, and copy its listed names here."""
+    piece = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name(file_name), globals())
+    globals().update({name: getattr(piece, name) for name in names.split()})
+
+
+# Every other name lives in a sibling codeteam_jj_<stem>.py, or in codeteam_mr.py and its pieces, loaded by path the
+# same way; each sibling reads this module's names through `host`, so a name replaced on this module (_jj, _log,
+# subprocess ...) reaches the moved code.
 # Listed in load order: a class, and a function annotated with one, loads after the names it uses as it is made.
 for _stem, _names in (
+        ("manifest", "codeteam_jj_manifest"), ("history", "codeteam_jj_history"),
         ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("fix_diff", "fix_diff"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
         ("git", "_git"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
@@ -88,14 +109,19 @@ for _stem, _names in (
         ("conflicted_paths", "_conflicted_paths"), ("created", "_created"),
         ("join", "join"), ("recorded", "_recorded"), ("squash_out_id", "_squash_out"), ("squash_out", "squash_out"),
         ("refuse_open_folders", "_refuse_open_folders"), ("squash", "_refuse_squash_out _make_squash squash"),
-        ("read_squash", "_read_squash"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
+        ("withdraw", "withdraw"), ("read_squash", "_read_squash"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
         ("resolve_revision", "resolve_revision"), ("put_folder_on", "put_folder_on"), ("would_merge", "would_merge"),
         ("conflict_lines", "_conflict_lines"), ("union_paths", "union_paths"), ("union_step", "_union_step"),
         ("state", "_state"), ("landing", "Landing"), ("land", "_settle_merge land"),
         ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
         ("zone_move", "ZoneMove"), ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
         ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
-    _piece = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name(f"codeteam_jj_{_stem}.py"),
-                                                     globals())
-    globals().update({_name: getattr(_piece, _name) for _name in _names.split()})
-del _stem, _names, _piece
+    _take(f"codeteam_jj_{_stem}.py", _names)
+_take("codeteam_mr.py", "codeteam_mr")
+_take("codeteam_mr_require_version.py", "mr_require_version")
+del _stem, _names, _take
+
+
+def history() -> str:
+    """The team's history, "jj" or "mr", read from CODETEAM_MANIFEST's manifest on each call (codeteam_jj_history)."""
+    return codeteam_jj_history(os.environ)
