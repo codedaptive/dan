@@ -299,37 +299,49 @@ The batch's G8 answer (section 2) is recorded beside it.
 
 ### 5.5 Receipts for the record are signed
 
-From Designer-Tensile's `ledger/reports/M3-signing-at-landing.md` (S-104); Tensile §7, guard 4.
+From Designer-Tensile's `ledger/reports/M3-signing-at-landing.md` (S-104), with signing and the key as Bob ruled on
+2026-11-23 (tensile #1620: minisign, with the key stored the same way on Mac, Linux and Windows) and Designer-Tensile
+designed (`ledger/reports/D-signing-tn.md`, tensile #1643; creator #14206): tn signs, and no OS key store is used.
+Tensile §7, guard 4.
 
 - **Which checks:** the checks run for the record, at levels `integration` and `validation`, each marked
   `signed = true`. Unit and zone checks stay unsigned. Agents make their receipts at G1 and G4, and signing them
   would mean a second run of every one.
 - **Who signs:** the signer, a launchd-owned job outside every agent's process tree, as the build queue's runner is
   (`bin/codeteam-slot`). The landing script does not sign. It hands the signer a job file and gets back the receipts
-  written and signed. The signer is codeteam-jj's to build, and `creator` installs its program outside every agent's
-  walls.
-- **What it runs:** at G7, in the integration folder after the merges, `tn run --fresh --json <the reached zones'
-  signed checks>`. `--fresh` is needed because `tn run` answers a signed check from an agent's unsigned receipt.
-- **What it signs:** for each check in that report with `"answered": false` and a `receipt_file`,
-  `minisign -S -s <key> -m <receipt_file> -t "tensile <check> <receipt id>"`. It signs only files that run wrote,
-  never a file it is handed.
+  written and signed. The signer runs no minisign of its own: tn signs. The signer is codeteam-jj's to build (launchd
+  on this Mac; systemd or a scheduled task on another platform), and `creator` installs its program outside every
+  agent's walls.
+- **What it runs:** at G7, in the integration folder after the merges, `tn run --fresh --sign --json <the reached
+  zones' signed checks>`, with `TENSILE_SIGNING_PASSWORD` (or `TENSILE_SIGNING_PASSWORD_FILE`) set in the signer's
+  own environment and in no agent's. `--fresh` is needed because `tn run` answers a signed check from an agent's
+  unsigned receipt, and tn refuses `--sign` without it (exit 2). Designer-Tensile's design adds `--sealed`; whether
+  the signer seals is still Bob's call (decision 7).
+- **What it signs:** tn signs exactly the receipts that run wrote, each as `<file>.minisig` with the trusted comment
+  `tensile <check> <receipt id>`, never a file it is handed. tn loads and decrypts the key before it runs anything: a
+  missing key or a wrong password exits 3 and runs nothing.
 - **At G9:** the same, on the validation host, for the signed `validation` checks and any signed check left unproven.
   The `.minisig` files travel with the host's receipts (section 2, G9).
-- **The key:** a minisign key that Bob makes once, with a password. Only Bob makes it; no agent may hold it.
-  - The key file is `~/Library/Application Support/tensile-signer/landing.key`, mode 600, outside every repository
-    and every agent's folder.
-  - The password is a Keychain item whose access list names only the signer's program.
-  - The public half is pasted whole into `validation/tensile.pub`. It lands through review in the orc zone, on the
-    trusted ref, before any check is marked `signed`.
-  - Rotation: land the new key's line, sign with it from then on, and remove the old line once nothing that matters
-    is signed by it.
+- **The key:** a minisign key that Bob makes once, with a password, with `tn key new`. Only Bob makes it; no agent may
+  hold it.
+  - The key file is `signing.key` in tn's key folder, `<config>/tensile/` (`<config>` is the platform's config
+    folder: `~/Library/Application Support` on this Mac), mode 600, or the path `TENSILE_SIGNING_KEY` names. It stays
+    in minisign's password-encrypted format, outside every repository and every agent's folder; tn refuses a key path
+    inside a git or jj working copy.
+  - The password reaches tn only through the signer's environment (above). No Keychain item or other OS key store is
+    used.
+  - `tn key new` prints the public line. It is pasted whole into `validation/tensile.pub`, and lands through review in
+    the orc zone, on the trusted ref, before any check is marked `signed`.
+  - Rotation: make the new key at a new `TENSILE_SIGNING_KEY` path (`tn key new` refuses an existing key), land its
+    line, sign with it from then on, and remove the old line once nothing that matters is signed by it.
 - **Order:**
-  1. Bob makes the key.
-  2. The orc zone lands `validation/tensile.pub`.
-  3. codeteam-jj builds the signer and the G7 and G9 steps.
-  4. Each team marks its integration and validation checks `signed`, once the zone guard refuses agent writes under
+  1. Tensile releases a tn with `tn key new` and `tn run --sign` (Tensile's milestone 4; tn 0.2.0 has neither).
+  2. Bob makes the key.
+  3. The orc zone lands `validation/tensile.pub`.
+  4. codeteam-jj builds the signer and the G7 and G9 steps.
+  5. Each team marks its integration and validation checks `signed`, once the zone guard refuses agent writes under
      `validation/tensile/` (section 5, Guard).
-  5. The proof, below.
+  6. The proof, below.
 - **What it does not stop:** an agent working as the same macOS user can edit the integration folder while the
   signer's run is under way. An edit left in place changes the tree tn hashes, so the receipt does not answer the
   published commit, and G7's commit lists the edit by path. An edit made and undone during the run is not seen by
@@ -353,7 +365,7 @@ does not.
     `signed`. tn's first release reads `tn checks`' trusted keys from `main` (only `status` and `proven` take
     `--trust`), and reports every unsigned receipt of a signed check, the agents' own included, as a problem (Nagatha,
     spec-tatertot-stage5#7).
-  - So the guard's refusal is in place before a team marks any check `signed` (5.5, order step 4).
+  - So the guard's refusal is in place before a team marks any check `signed` (5.5, order step 5).
   - Not chosen: asking Tensile for `tn checks --trust`. The guard is needed in any case.
 - **A sparse folder without a covered path:** tn refuses with the fix and never runs wrong (Tensile §8). codeteam-jj
   widens the folder first, as `folder-widen` does for generated inputs (map note P).
@@ -406,8 +418,11 @@ never edited (map, "What each move does to a receipt").
      reason's text.
 
    Until both land, section 3 carries nothing. This does not block the first team.
-3. **Signing:** answered (Designer-Tensile, S-104, #10336). It is written into 5.5. Two parts are still to be done:
-   the signer, which codeteam-jj builds, and the key, which Bob makes.
+3. **Signing:** answered (Designer-Tensile, S-104, #10336), then changed by Bob's ruling of 2026-11-23 (tensile
+   #1620; Designer-Tensile's `D-signing-tn.md`, creator #14206): tn signs, and the key is a password-encrypted file in
+   the platform's config folder, not a Keychain item. It is written into 5.5. Three parts are still to be done: tn's
+   `--sign` and `tn key new` (Tensile's milestone 4), the signer, which codeteam-jj builds, and the key, which Bob
+   makes.
 4. **The starter check file for Python with pytest:** answered (Designer-Tensile's `M3-starter-check-files.md` §2,
    #10336). Section 1 has its naming rule and section 5 its settings.
 5. **`--reach`** (map note Q). Tensile builds it with Tessera, in its milestone 4. This does not block the first team.

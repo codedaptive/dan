@@ -2,9 +2,12 @@
 
 The request's own commits are those in `::@` that no reference commit reaches. The references come from the record,
 <team>/land/wo/<name>.json (written by bin/land_v55/wo_cut_folder.py, set_join.py and cmd_join.py): the partner
-commits a set member is merged with (merge_parents[1:]), plus where the request started. Before a join that is the
-zone bookmark and merge_parents[0]; after one it is the cut commit `base`, because a join moves the bookmark, and
-set_join makes merge_parents[0], the request's last commit.
+commits a set member is merged with (merge_parents[1:]), plus where the request's own commits start. Before a join
+that is the zone bookmark and merge_parents[0]. After one it is `zone_boundary`, the zone commit land re-records under
+the ZIT lock at each join, so zone commits a rebase slid under the request stay out; a record without it gives the cut
+commit `base`, because a join moves the bookmark and set_join makes merge_parents[0] the request's last commit. The
+cut-time zone_boundary is not used before a join: the bookmark still excludes a zone the folder was rebased onto by
+hand.
 """
 import json
 import re
@@ -24,13 +27,15 @@ def _is_commit(value: object) -> bool:
     return isinstance(value, str) and _COMMIT.fullmatch(value) is not None
 
 
-def _references(data: dict, bookmark: str) -> list[str] | None:
+def _references(data: dict, bookmark: str, boundary: str | None) -> list[str] | None:
     """The commits the request's own commits sit on, or None when a field they come from is missing or malformed."""
     parents = data["merge_parents"] if "merge_parents" in data else []
     if "merge_parents" in data and not (isinstance(parents, list) and parents and all(map(_is_commit, parents))):
         return None
     if "joined" not in data:
         return [bookmark, *parents]
+    if boundary is not None:
+        return [boundary, *parents[1:]]
     return [data["base"], *parents[1:]] if _is_commit(data.get("base")) else None
 
 
@@ -38,10 +43,10 @@ def own_changes(root: Path) -> list[str] | None:
     """The repo-relative paths request folder root changed itself, or None when its record is bad or jj log exits
     non-zero. A jj that cannot start or runs past the timeout raises, and the caller refuses."""
     record = TEAM_ROOT / "land" / "wo" / f"{root.name}.json"
-    bookmark, problem = read_request_record(record, root)
+    bookmark, boundary, problem = read_request_record(record, root)
     if problem:
         return None
-    references = _references(json.loads(record.read_text()), bookmark)
+    references = _references(json.loads(record.read_text()), bookmark, boundary)
     if references is None:
         return None
     # Not `jj diff -r '(R)..@'`: it diffs the whole range, so a partner's commits merged in after a join count as own.

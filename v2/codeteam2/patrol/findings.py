@@ -5,6 +5,7 @@ from pathlib import Path
 from .. import patrol as _patrol
 from ..patrol_landing import patrol_landing
 from ..patrol_stalled_waits import patrol_stalled_waits
+from .unanswered_requests import DAY_S
 
 
 def findings(team, status, st, store, now=None):
@@ -12,7 +13,9 @@ def findings(team, status, st, store, now=None):
     holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
     to every lane's lines, to the stalled check (D590) and to the stalled-wait check; a failed read gives none. Live
-    leads (the processes inside each worktree) are read fresh each round.
+    leads (the processes inside each worktree) are read fresh each round. The orchestrator's names and rows and the
+    last day's base and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed
+    read gives none.
 
     Each check is read off the package at call time (`_patrol.<check>`), so a patch of codeteam2.patrol's name
     reaches it: test_team_idle_patrol.py patches stalled_work_orders and team_idle, test_patrol_stalled_waits.py
@@ -47,11 +50,13 @@ def findings(team, status, st, store, now=None):
             continue
         flags += _patrol.lane_lines(t, n, r, status, st, pending, now, idle_min, records=records,
                                     wake_mail=wake_mail)
+    orc = _orchestrator(team, store)
+    commits = _commits(t, now)
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
         try:
-            flags += _unanswered(team, store, n, r, status, st, records, now, idle_min)
+            flags += _unanswered(team, store, n, r, status, st, records, now, idle_min, orc, commits)
         except Exception:  # a patrol never fails on one check
             pass
     try:
@@ -90,16 +95,47 @@ def findings(team, status, st, store, now=None):
     return flags
 
 
-def _unanswered(team, store, n, r, status, st, records, now, idle_min) -> list[str]:
+def _unanswered(team, store, n, r, status, st, records, now, idle_min, orc, commits) -> list[str]:
     """Lane n's NOT TAKEN UP line. sender_refusal lets a session send as its key, display or agent name, or its
     display name in any case; the store keeps the sender as typed, and recent(target=x) matches target exactly or
-    sender in any case, so the rows are fetched under each name the lane sends as, joined by id. Work is a ledger
-    row or an open work-order record of the lane whose tree exists, queued or held included."""
+    sender in any case, so the rows are fetched under each name the lane sends as, joined by id, and the
+    orchestrator's rows (orc: its names and rows, from _orchestrator) are joined to them by id. Work is a ledger
+    row or an open work-order record of the lane whose tree exists, queued or held included. commits: the pass's
+    base and landing branch commits, from _commits."""
     from ..team import v1
     s = team.session(n)
     names = {n} | ({s.display, s.agent} if s else set())
-    rows = {m["id"]: m for x in names for m in store.recent(target=x, limit=200)}
+    orc_names, orc_rows = orc
+    rows = {**orc_rows, **{m["id"]: m for x in names for m in store.recent(target=x, limit=200)}}
     has_work = bool(v1.lane_work(team.t, n, r, now)[0]) \
         or any(rec["zone"] == n and Path(rec["tree"]).is_dir() for rec in records)
     return _patrol.unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
-                                       st.get(n, {}).get("state_since"), has_work, now, idle_min)
+                                       st.get(n, {}).get("state_since"), has_work, now, idle_min,
+                                       orc_names=orc_names, commits=commits)
+
+
+def _orchestrator(team, store) -> tuple[frozenset, dict]:
+    """The names the orchestrator sends as and its recent rows by id, read once a pass; a team or store that cannot
+    answer gives none."""
+    try:
+        s = team.session("orc")
+        names = frozenset({"orc"} | ({s.display, s.agent} if s else set()))
+        return names, {m["id"]: m for x in names for m in store.recent(target=x, limit=1000)}
+    except Exception:      # a patrol never fails on one check
+        return frozenset(), {}
+
+
+def _commits(t, now) -> tuple:
+    """The last day's commits on the team's base and landing branches, as (epoch seconds, full message), read once a
+    pass with v1's git (no jj, D5539); a failed read gives none. The read touches t.repo, t.base and t.m inside the
+    try, so a team without them gives none too."""
+    from ..team import v1
+    try:
+        out = v1.git(t.repo, "log", "--ignore-missing", f"--since=@{int(now - DAY_S)}", "--format=%ct%x1f%B%x1e",
+                     t.base, v1.landing_branch(t), check=False)
+        if out.returncode:
+            return ()
+        return tuple((int(ts), msg) for ts, msg in
+                     (rec.split("\x1f", 1) for rec in out.stdout.split("\x1e") if rec.strip()))
+    except Exception:      # a patrol never fails on one check
+        return ()

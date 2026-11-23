@@ -11,6 +11,7 @@
                                             push-up of that feature sends the lane a NOTE
     codeteam2 launch <manifest> <name...>   start sessions now, one at a time (the loop also starts them for mail)
     codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle; one with background work is left running unless --force
+                                            (one the loop restarted in the last 5 minutes is refused, even with --force)
     codeteam2 status <manifest>             every session's real state and its mail
     codeteam2 tail <manifest>               follow the team's messages live
     codeteam2 compact-now <manifest> <name> [transcript]   /compact, then the resume line, when idle
