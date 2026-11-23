@@ -90,7 +90,8 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
     "changed" by `mr rereview`, or "conflicted" with the old squash commit and the files mr names, and None when mr
     has nothing to squash; a zone answered current is not re-squashed. Under jj, published is not used.
 
-    Under jj, closed maps a zone of folders to the jj workspace names to treat as closed: a named workspace that holds
+    Under jj, closed maps a zone of folders to the jj workspace names to treat as closed (a zone's value None or
+    missing: no names): a named workspace that holds
     no non-empty commit the zone lacks, as jj last recorded it, no longer puts its zone off as "requests". Under "mr",
     closed is ignored and the mr call is the same with or without it: `mr after-publish` takes no folder argument."""
     if not origin:
@@ -110,7 +111,7 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
                 continue
             try:
                 moves[zone] = _move_zone(repo, folder, origin, zone, (approved or {}).get(zone),
-                                         (closed or {}).get(zone, ()), config, run)
+                                         (closed or {}).get(zone) or (), config, run)
             except host.JjError as error:
                 # One zone's failure is reported for it alone; the next zones still move.
                 moves[zone] = host.ZoneMove("failed", {}, None, None, str(error))

@@ -848,6 +848,7 @@ def test_move_zones_squash_states(jj, tmp_path, case):
 @pytest.mark.parametrize("closed_options", [
     pytest.param({}, id="omitted"),
     pytest.param({"closed": {"zone/x": {"ws"}}}, id="other-zone"),
+    pytest.param({"closed": {"zone/b": None}}, id="none-value"),
 ])
 def test_move_zones_later_requests_failure_continues(jj, tmp_path, closed_options):
     (tmp_path / ".jj").mkdir()
