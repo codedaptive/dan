@@ -139,6 +139,8 @@ def harness(tmp_path):
     pytest.param('env -C "$NOPE_UNSET_VAR/../..{R}" tar -xf t', "O", "deny", id="env-cd-unset-dotdot"),
     pytest.param('env -C "$HOME/x" tar -xf t', "O", "allow", id="env-cd-home-outside"),
     pytest.param("tar --extr -f t --dir={R}", "O", "deny", id="tar-long-prefix-harness"),
+    pytest.param("tar --extract --file -O --directory {R}", "O", "deny", id="tar-file-option-looking-harness"),
+    pytest.param("tar --extract --file -O --directory {S}", "R", "allow", id="tar-file-option-looking-outside"),
     pytest.param("export GIT_DIR={R}/.git && git commit -m x", "O", "deny", id="export-git-dir-harness"),
     pytest.param("export GIT_WORK_TREE=../R; git commit -m x", "O", "deny", id="export-git-work-tree-harness"),
     pytest.param("export GIT_DIR={S}/repo/.git && git commit -m x", "O", "allow", id="export-git-dir-outside"),
