@@ -19,7 +19,8 @@ This file rules only what those leave open:
 - what each record carries.
 
 **When.** The preparation is now. The switch of the records waits until milestone 15 and the rest of Stage 6 are done
-(6.2, 6.1 and 6.6; of 6.1, the count of done items when an order starts is what remains). Bob, 2026-11-21, #8265,
+(6.2, 6.1 and 6.6; of 6.1, what remains is the step that cuts a work order printing its count of done items and
+marking an order that has none). Bob, 2026-11-21, #8265,
 Q-stage5-after-tessera (a). The switch also needs `tn` released and
 installed here.
 
@@ -56,9 +57,18 @@ and exits 2. What a gate names depends on the team's zones, in one of two forms.
 | Zones | Check files | Checks named | "The zone's `<level>` checks" in section 2 means |
 |---|---|---|---|
 | **Folder zones:** each zone has a folder of its own (tensile) | One `tensile.toml` per zone, in the zone's folder, with that zone's unit, zone and integration checks. The top one holds only the root's (the orc zone's) | as the team likes | `--level <level> <zone path>`. A sparse zone folder sees only its own zone's check file and the root's |
-| **Owns zones:** zones are `owns` lists over one folder (codeteam-jj: every lane at `path = "."`) | One `tensile.toml` at the top, with every zone's checks | `<zone>-<level>` | the check id `<zone>-<level>`. Never a path: with every zone at `.`, any path selects every zone's checks |
+| **Owns zones:** zones are `owns` lists over one folder (codeteam-jj: every lane at `path = "."`) | One `tensile.toml` at the top, with every zone's checks | as the team likes; each id is unique | the ids the lane lists for that level in the manifest (below), named in full: `tn run <id> <id> …`. Never a path: with every zone at `.`, any path selects every zone's checks |
 
 Sources: map note P, both forms; Designer-Tensile's `ledger/reports/M3-starter-check-files.md` §2.
+
+**An owns zone's check lists.** A zone and level can hold more than one check: the starter has `typecheck`,
+`zonetool-unit`, `land-scripts-unit` and `integration`, and tn ids are unique and matched exactly, never by prefix
+(Nagatha, spec-tatertot-stage5#6). So each lane declares, in the manifest, its check ids for each level, for example
+`tn_checks = { unit = [...], zone = [...], integration = [...] }` (the key's name is the orchestrator's, Orc #10439).
+- A gate runs the lane's whole list for its level.
+- A shared `command` check that holds the type check is listed first at `unit`, and runs first at G1 (5.1).
+- `--failed` narrows a `pytest` check only. A `command` check has no test entries, so after a failure it runs again
+  whole.
 
 A check's `covers` takes folders and files, not globs. So in an owns zone, a lane whose files are a glob list is
 covered by the folders those files sit in. Two lanes that share a folder both run again when it changes: safe, at the
@@ -80,8 +90,8 @@ by whole runs.
 **G1** (v5.5 §4 step 3)
 - **Folder:** the RWT.
 - **What runs:** `tn run <the zone's unit checks>`, in the form section 1 gives: `tn run --level unit <zone path>`
-  for a folder zone, `tn run <zone>-unit` for an owns zone. After a failure, `tn run <check> --failed`, then the
-  whole check.
+  for a folder zone, `tn run <the lane's unit ids>` for an owns zone. After a failure, `tn run <check> --failed`,
+  then the whole check, for a `pytest` check; a `command` check runs again whole.
 - **Receipts written in:** the RWT's working copy.
 - **How they reach the published commit:** they are saved into the request's commits like any edit (jj snapshots the
   working copy; under Mortar, `mr save`). The join carries them to the zone, and the squash carries them on.
@@ -97,16 +107,28 @@ by whole runs.
 - **Receipts:** as G1.
 
 **G4** (v5.5 §6)
-- **Folder:** the ZWT, at the zone's tip.
-- **What runs:** `tn run <the zone's zone checks>`: `--level zone <zone path>` for a folder zone, `<zone>-zone` for
-  an owns zone.
-- **Receipts written in:** the ZWT's working-copy commit, on top of the zone.
+- **Folder:** the ZWT, at the zone's tip. For a member of a landing set, on the merge of the zone with its partners
+  (v5.5 §17 step 4).
+- **What runs:** `tn run <the zone's zone checks>`: `--level zone <zone path>` for a folder zone, the lane's `zone`
+  ids for an owns zone.
+- **Receipts written in:** the ZWT's working copy.
 - **How they reach the published commit:** after the pass, and before the hold on G3 is lifted, the coordinator
-  commits them on the zone as one receipts-only commit.
-  - Under jj: `jj describe -m "receipts: G4"`, then `jj bookmark move <zone> --to @`.
-  - Under Mortar: `mr commit-files validation/tensile`, under the zone's join lock (section 7, item 1).
+  commits them on the zone as one receipts-only commit. All of it runs under the lock the run held (the zone's ZIT
+  lock; under Mortar, `mr commit-files` also takes the zone's join lock, section 7 item 1), and nothing runs again:
+  1. Capture the run's receipts as a file set against the commit the run tested (section 2, "A receipts file set").
+  2. Put the ZWT on a new change at the zone's tip: `jj new <zone>` (under Mortar, `mr folder refresh`). For a set
+     member this is the return to the zone that v5.5 §17 step 4 makes anyway. The zone never moves onto the partner
+     merge, so no partner's code enters the zone or its squash.
+  3. Replay the file set there.
+  4. Commit `validation/tensile/` alone on the zone.
+     - Under jj: `jj commit -m "receipts: G4" validation/tensile`, then `jj bookmark move <zone> --to @-`.
+     - Under Mortar: `mr commit-files validation/tensile` (section 7, item 1).
 
-  The zone's squash then holds them.
+  Any other difference the run left in the folder stays out of the commit. The G4 record lists it by path; it does
+  not refuse the zone. The zone's squash then holds the receipts.
+- **What `tn status` shows after a set member's G4:** at the zone's tip, a check is proven where the partners changed
+  nothing in its cover, and unproven where they did, since the receipt was made on the merged tree. G8 counts that
+  receipt on the set's merged tree in integration.
 
 **The squash** (v5.5 §7 step 1)
 - Nothing runs. A squash leaves the covered code as it was, so it stays proven and carries its receipts. Tensile §8:
@@ -125,22 +147,27 @@ by whole runs.
 **G7** (v5.5 §8 step 3)
 - **Folder:** integration, after the merges.
 - **What runs:** `tn run <each reached zone's integration checks>`: `--level integration <zone path>` for folder
-  zones, `<zone>-integration` for owns zones. The reached zones' checks marked `signed` are run
+  zones, each reached lane's `integration` ids for owns zones. The reached zones' checks marked `signed` are run
   by the signer instead (5.5).
 - **Receipts written in:** the integration folder's working copy, with the signer's `.minisig` files beside its
   receipts.
 - **How they reach the published commit:** the landing script commits them as one receipts-only commit on
-  integration before G8, with any G9 receipts that are waiting (G9 below).
-  - Under jj: `jj describe` of the folder's working-copy commit, then `jj bookmark move integration --to @`.
-  - Under Mortar: `mr commit-files validation/tensile`, under the land lock (section 7, item 1).
+  integration before G8, with any G9 receipts that are waiting (G9 below), under the land lock.
+  - Under jj: capture the run's receipts as a file set, `jj new integration`, replay it with any waiting G9 file set,
+    then `jj commit -m "receipts: G7" validation/tensile` and `jj bookmark move integration --to @-`.
+  - Under Mortar: `mr commit-files validation/tensile` (section 7, item 1).
+
+  Any other difference in the folder stays out of the commit. The landing record lists it by path; it does not
+  refuse the landing.
 
 **G8** (v5.5 §8 step 4)
 - **Folder:** integration.
 - **What runs:** `tn proven <integration> --trust <base> --json`. `<base>` is the published branch as it stood before
-  this publish, the batch's origin (`develop` for tensile, mortar and temperare). So a key added inside the batch is
-  not trusted for the batch (Tensile §7, guard 4). The default trust ref, `main`, is not used: it is the
-  Backporter's line and lags. The answer goes in the landing record, check by check, and the publish goes ahead
-  whatever it says.
+  this publish, the batch's origin: `develop` for tensile, mortar and temperare, and `main` for codeteam-jj
+  (`teams/codeteam-jj.toml`, `base = "main"`; Kong #10389, Orc's answer). So a key added inside the batch is not
+  trusted for the batch (Tensile §7, guard 4). Where `main` is the Backporter's line and lags the origin, as in the
+  three tool repos, tn's default trust ref is not used. `--trust` is always given. The answer goes in the landing
+  record, check by check, and the publish goes ahead whatever it says.
 - **How the receipts reach the published commit:** the published commit is the receipts commit, so it proves itself
   (Tensile §12, "At landing").
 
@@ -150,10 +177,10 @@ by whole runs.
   This is the rule v5.5 §10 step 3 already gives.
 - **Receipts written in:** the host's clone.
 - **How they reach the published commit:** `codeteam-land` brings back the host's whole change under
-  `validation/tensile/` against the commit it tested, removals included. In practice that is `git diff <tested
-  commit> -- validation/tensile/`, applied in the integration folder. New files alone are not enough: a run replaces
-  its check's earlier receipt, and a replaced receipt left beside its replacement can make the check `disputed` (map
-  note R).
+  `validation/tensile/` against the commit it tested, as a receipts file set (below): new receipts, test-name lists
+  and `.minisig` files, replacements and removals. Not `git diff`: tn writes its files untracked, and `git diff`
+  misses them (Nagatha, spec-tatertot-stage5#5). New files alone are not enough either: a run replaces its check's
+  earlier receipt, and a replaced receipt left beside its replacement can make the check `disputed` (map note R).
 - **Where it waits:** outside the integration folder, as a file set the landing script holds (Designer-Mortar, S-230,
   #10330). At the next landing, after the merges (G6; `mr land` under Mortar), the script applies it in the integration
   folder, and the G7 receipts commit takes it with G7's own.
@@ -172,6 +199,15 @@ changes what any check covers".
   squash is made; a G7 receipts commit sits on integration after it.
 - It holds nothing but `validation/tensile/`. A change to a `tensile.toml` would change a check's definition, and
   with it the key (map, "Why a receipts-only commit proves its parent's tree").
+
+**A receipts file set.** How receipts are carried from the folder a run made them in to the commit that holds them.
+G4, G7 and G9 use it.
+- **Capture** compares the folder's `validation/tensile/` with the tested commit's tree, untracked files included:
+  each file that is new, changed or removed. It is never `git diff`, which misses untracked files, and tn writes its
+  files untracked (map, Store at 46bb0026).
+- **Replay** writes each new or changed file, and deletes each removed file only if it is still there. A same-named
+  file is the same file, because a receipt's name is its content's hash, so a file already in place is left as it is.
+  Replaying a set twice, or onto a folder that already holds part of it, changes nothing more.
 
 ## 3. A batch made smaller at G7
 
@@ -216,7 +252,7 @@ in the tool".
 |---|---|
 | Type-check first | The lead runs the `command` check at level `unit` before the others |
 | The budget of whole runs, and the coordinator's grant | Counted from each `tn run` whose `--json` says `"answered": false` for a whole run (map row 19). An answer from a receipt is free, as now. Receipts in commits under-count, because a replaced receipt leaves the working copy before any commit |
-| The failing tests alone before the whole zone | `tn run <check> --failed`, then the whole check |
+| The failing tests alone before the whole zone | `tn run <check> --failed`, then the whole check, for a `pytest` check. A `command` check runs again whole |
 
 `.test-record*` and `zone-test-commits.jsonl` stop being written for a team on Tensile. The join's exceptions for
 records (`untrack_test_records`, and `uncommitted(except_records=True)`) go for that team, because receipts are work
@@ -291,11 +327,15 @@ From Designer-Tensile's `ledger/reports/M3-signing-at-landing.md` (S-104); Tensi
   1. Bob makes the key.
   2. The orc zone lands `validation/tensile.pub`.
   3. codeteam-jj builds the signer and the G7 and G9 steps.
-  4. Each team marks its integration and validation checks `signed`.
+  4. Each team marks its integration and validation checks `signed`, once the zone guard refuses agent writes under
+     `validation/tensile/` (section 5, Guard).
   5. The proof, below.
-- **What it does not stop:** an agent working as the same macOS user can still edit the code before the signer's run.
-  Kong's review of the squash is the guard there. The signature stops a receipt made up after the fact, which is
-  this item's case.
+- **What it does not stop:** an agent working as the same macOS user can edit the integration folder while the
+  signer's run is under way. An edit left in place changes the tree tn hashes, so the receipt does not answer the
+  published commit, and G7's commit lists the edit by path. An edit made and undone during the run is not seen by
+  tn's before and after hashes (Tensile §8), and is in no squash Kong read: the signature then vouches for a run of
+  code nobody reviewed. `--sealed` closes that case; decision 7 states why it is off. The signature stops a receipt
+  made up after the fact, which is this item's case.
 
 **Done when** (objective): `tn proven` passes at landing on a check marked `signed`, and a receipt an agent made up
 does not.
@@ -308,8 +348,13 @@ does not.
   -diff`.
 - **Walls:** `validation/tensile/` is writable inside every zone's walls.
 - **Guard:** only `tn` writes under `validation/tensile/`. Tensile leaves that rule to the harness (Tensile §7,
-  guard 3; map row 24). For a team on Tensile, the zone guard refuses an agent's Edit or Write there. Until it does,
-  `tn checks` at a gate catches a hand-made file.
+  guard 3; map row 24). For a team on Tensile, the zone guard refuses an agent's Edit or Write there.
+  - Until it does, `tn checks` at a gate catches a hand-made file, but only while none of the team's checks is marked
+    `signed`. tn's first release reads `tn checks`' trusted keys from `main` (only `status` and `proven` take
+    `--trust`), and reports every unsigned receipt of a signed check, the agents' own included, as a problem (Nagatha,
+    spec-tatertot-stage5#7).
+  - So the guard's refusal is in place before a team marks any check `signed` (5.5, order step 4).
+  - Not chosen: asking Tensile for `tn checks --trust`. The guard is needed in any case.
 - **A sparse folder without a covered path:** tn refuses with the fix and never runs wrong (Tensile §8). codeteam-jj
   widens the folder first, as `folder-widen` does for generated inputs (map note P).
 - **codeteam-jj's own checks:** they start from Designer-Tensile's Python starter (`M3-starter-check-files.md` §2).
@@ -395,7 +440,13 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
    - Not chosen: a second G7. Bob's words rule it out.
 6. **The whole-run budget counts tn's `"answered": false`, not receipts in commits** (map row 19).
    - Why: a replaced receipt leaves the working copy before any commit, so a count of committed receipts falls short.
-7. **The signer's run is not sealed.**
-   - Not chosen: `--sealed` (S-104 leaves it to the harness). It costs a copy and a cold build at every landing, which
-     is heavy for the compiled teams. What it guards against, an edit made during the run, is already Kong's to catch
-     in the squash. It can be turned on for one team later, and G8 then adds `--sealed`.
+7. **The signer's run is not sealed, for now.**
+   - Why: `--sealed` (S-104 leaves it to the harness) costs a copy and a cold build at every landing, which is heavy
+     for the compiled teams.
+   - The limit this leaves: an edit made in the integration folder and undone during the run is not seen by tn's
+     before and after hashes (Tensile §8), and is in no squash, so Kong's review does not see it either (Nagatha,
+     spec-tatertot-stage5#9). The signer would sign a run of code nobody reviewed. An edit left in place is seen
+     (5.5, "What it does not stop").
+   - Whether signed checks run `--sealed` is Bob's call, to be made before any team marks a check `signed`. Sealed
+     can be turned on for one team, and G8 then adds `--sealed`.
+   - Not chosen: claiming that Kong's review of the squash guards this case. The signer runs after that review.
