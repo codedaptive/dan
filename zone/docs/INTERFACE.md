@@ -175,7 +175,35 @@ None), `config` taken and not used. An mr answer with `ok` false raises `JjError
 attribute; output that is not a JSON object raises `JjError("mr <first argument> exited <code>: <stderr>")`; a missing mr
 `JjError("mr not found")`, a missing `cwd` `JjError("no folder at <cwd>")`. `mr_require_version(cwd, *, config, run=None)`
 runs `mr --version --json` (no `--actor`) and refuses a version below `MR_MIN_VERSION`. Under mr the ZIT lock files live
-in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr still starts jj, and fails in a repo with no `.jj`.
+in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`.
+
+Under `[land] history = "mr"` these functions start no jj:
+- `add_zone_folder`: `"zone/<z>"` runs `mr folder zone <z> <folder>` in `repo`, after `mr_require_version`; any other
+  single revision runs `git worktree add <folder> <revision>` in `repo`. `name`, `paths` and `lock` are not used.
+- `add_zone_folder` and `add_request_folder` with a list of zones, and `join` with `source`, raise `JjError` naming the
+  function and saying "landing sets wait for Mortar G6/G7", before any process starts.
+- `widen_folder`: decided by the folder's checked-out branch (`git branch --show-current`), never by `.jj`.
+  - On `zone/<z>`: `mr folder refresh <folder>` (sets the zone paths of mr's config and brings the folder to the zone's
+    tip). Returns the sparse paths gained; `paths` is not used.
+  - On `req/<z>/<name>`: one `mr need` per missing path.
+  - Any other branch, or none: `JjError`.
+- `put_folder_on`: `mr folder refresh` when `revision` is `"zone/<z>"` and the folder is on that branch; anything else
+  raises `JjError`.
+- `sparse_list`: `git sparse-checkout list`.
+- `remove_folder`: an unknown name is a no-op.
+- `resolve_revision` returns (change, commit): a Mortar change ID, or a unique prefix of one, names the squash at
+  `refs/mortar/squash/*`; `@-` reads as HEAD and `<rev>-` as `<rev>^`; anything else goes to `git rev-parse`; change is
+  the commit's `Mortar-Change-Id` trailer, or the commit ID when it has none; it never raises `Divergent`.
+  `current_commit` answers the same way, for a change ID, a prefix or a commit ID only (anything else is a
+  `ValueError`, as under jj).
+- `unchanged_since`: `mr rereview`'s `same_patch`. `show`: `git show`; with `approved`, `mr rereview`'s lines.
+  `fix_diff`: `git diff`.
+- `land`: takes a commit, a change ID or a unique prefix.
+- `would_merge`: `mr would-merge`; a conflict returns `MergeCheck(False, files)`.
+- `squash_out`: the `Mortar-Change-Id` trailer of `refs/mortar/squash/<z>`, or None.
+- `rework`: `mr squash <z> --message <text>` (same change ID); `lock` is passed on to `zit_lock`.
+- `move_zones`: `JjError("no jj repository at <repo>")` before any process starts. `fix_folder`: the same, after
+  `current_commit` has answered through git.
 
 - Constants: `JJ = "/opt/homebrew/bin/jj"`, `MIN_VERSION = (0, 47, 1)`,
   `NO_EDITOR = ("--config", 'ui.editor="false"')` (a TOML string, so a command that would open an editor fails
@@ -210,11 +238,11 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   under a blocking exclusive `fcntl.flock` on `<repo>/.jj/codeteam-folder-add.lock`, held across `workspace add`
   and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
   returning a context manager.
-- Under `[land] history = "mr"`, `add_zone_folder` is not switched: with no `.jj` it raises `JjError("no jj repository
-  at <repo>")`. `add_request_folder` with `zone` a single revision (a str) runs `mr_require_version` in `repo`, then
+- Under `[land] history = "mr"`, `add_zone_folder` is as listed above. `add_request_folder` with `zone` a single
+  revision (a str) runs `mr_require_version` in `repo`, then
   `mr folder request <zone without "zone/"> <name> <folder> --paths <path>...` in `repo`; `zone_folder` and `lock` are
   not used, the `.jj` folder-add lock is not taken, and codeteam makes none of the `ValueError` and `JjError` checks above. A list of revisions
-  still runs jj: landing sets are not switched to mr.
+  raises `JjError("add_request_folder <name>: landing sets wait for Mortar G6/G7")` before any process starts.
 - `fix_folder` (below, beside `fix_diff`) makes its folder through the same function as these two, so with the same
   two commands, refusals and lock.
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
@@ -222,12 +250,12 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   (no snapshot); both its lines and `paths` compare stripped of spaces and a trailing `/`. The missing paths, in the
   given order, get one `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no
   `sparse set` and returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock. Its callers:
-  `zit`, `ensure_zone_folder` and `widen_request_folder` (`bin/land_v55`). Under `[land] history = "mr"`, a `folder`
-  with no `.jj` entry runs no `require_version`: `git sparse-checkout list` in `folder`; none missing returns `()` with no further read and no mr call. Otherwise
-  `git symbolic-ref HEAD` in `folder`: on a branch `refs/heads/req/...`, one `mr need <path>` in `folder` per missing
-  path, in order, with no `--actor`, and it returns those paths; on any other branch (a zone folder) `JjError("<folder>
-  is on <head>, not a request branch: a zone folder is not widened under mr until gap G1 (mr folder refresh) is
-  switched")` before any mr call; a detached HEAD gives git's `JjError`. A `folder` holding `.jj` stays jj.
+  `zit`, `ensure_zone_folder` and `widen_request_folder` (`bin/land_v55`). Under `[land] history = "mr"`, with no
+  `require_version`, `git branch --show-current` in `folder` decides (not `.jj`): on `zone/<z>`, `mr folder refresh
+  <folder>` in `folder` (`paths` is not used), returning the sparse paths (as `sparse_list` lists them) the folder holds
+  after it that it did not before; on `req/...`, the missing paths are found through `sparse_list` and each gets one
+  `mr need <path>` in `folder`, in order, with no `--actor`, and are returned; on any other branch, or none,
+  `JjError("widen_folder: <folder> is on <branch or "no branch">, neither a zone nor a request folder")` before any mr call.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
@@ -241,7 +269,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   outside the sparse paths as deleted (` D`), so those lines are not unsaved work. Under `[land] history = "mr"`, after
   the empty-name `ValueError`: `git worktree list --porcelain` in `cwd`; the one worktree on a branch
   `refs/heads/req/<zone>/<name>` is removed with `mr folder remove <path>` in `cwd`, and nothing else runs. With none,
-  the jj steps above run. With more than one, `JjError("request folder <name> is held by more than one zone: <paths>")`
+  nothing is removed and no jj starts. With more than one, `JjError("request folder <name> is held by more than one zone: <paths>")`
   and nothing is removed.
 - `config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str`: the text of the team's jj config,
   as `write_config` writes it (below). Reads no file and starts no process. An empty `base_bookmark` raises
@@ -310,7 +338,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   `ValueError`s (`request` is only checked non-empty), with no `require_version`: under `zit_lock(repo, zone)`, `mr join`
   in `request_folder`, with no `--actor`. mr's outcome `"rebased"` returns `"moved"`, any other ok outcome `"joined"`;
   mr's conflicted answer returns `"conflicted"` with `{<commit>: (<files>...)}`; any other mr refusal raises `JjError`.
-  With `source` it still runs jj: landing sets are not switched to mr. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
+  With `source`, `JjError("join <zone> from <source>: landing sets wait for Mortar G6/G7")` before any process starts. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
   `fix_diff`.
 - `squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> Squash`: Stage 4's squash
   with S-2 (team/settled.md). Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every
@@ -352,9 +380,9 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   an empty one, or a squash that is published or gone; no log runs without a record). It only reads and never
   raises `Divergent`, so the moves after a publish and land-change keep working for other zones. Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
   across the check and the act, and then passes `lock=lambda path: nullcontext()` to `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py), since the
-  flock is not re-entrant. `squash_out` is not switched for `[land] history = "mr"`: it checks `repo/.jj` after the
-  `ValueError`s, so under mr (no `.jj`) it raises `JjError("no jj repository at <repo>")`; mr keeps a zone's squash at
-  `refs/mortar/squash/<zone without "zone/">`.
+  flock is not re-entrant. Under `[land] history = "mr"`, after the `ValueError`s: `git for-each-ref` of
+  `refs/mortar/squash/<zone without "zone/">` in `repo`, returning that commit's `Mortar-Change-Id` trailer, or None
+  when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty), and no `require_version`.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
   then `show <change_id>`, or with `approved` (the commit ID Kong approved)
   `interdiff --from <approved> --to <change_id>`: only what changed since. Returns jj's output unchanged. Empty
@@ -467,9 +495,9 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   then `log --no-graph -r <integration> -T 'commit_id ++ "\n"'`; returns `Landing(True, <commit id>, (), <resolved>)`.
   A `JjError` after the merge is made and before the bookmark moves runs `abandon <merge>`, then is raised; after
   the bookmark moved, nothing is abandoned. Under `[land] history = "mr"`, after the same `ValueError`s, with no
-  `require_version`: a `squash` that is a full lowercase-hex commit ID (40 or 64 digits) is used as it is; otherwise
-  `git for-each-ref` over `refs/mortar/squash/` in `cwd` finds the squash whose `Mortar-Change-Id` trailer is that change,
-  else `JjError("no squash at refs/mortar/squash/ carries change <squash>")`. Then `mr land <commit>` in `cwd`;
+  `require_version`: `squash` is resolved to a commit by `_mr_commit` (a commit, a Mortar change ID, or a unique prefix
+  of one, which names its squash at `refs/mortar/squash/*`; else `JjError("change <prefix> names <n> squashes at
+  refs/mortar/squash/, not one")`). Then `mr land <commit>` in `cwd`;
   `integration` and `message` are not used. Success returns `Landing(True, <mr's integration commit>, (), ())`; mr's
   outcome `"conflict"` returns `Landing(False, None, <mr's files>, ())` and nothing lands; any other mr refusal raises
   `JjError`. No union step runs.
@@ -486,7 +514,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   `integration` is not used beyond the empty check, and there is no `require_version`.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
-- `FoldersOpen(JjError)`: `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`squash` under `[land] history = "mr"` makes no such check),
+- `FoldersOpen(JjError)`: `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`squash` and `rework` under `[land] history = "mr"` make no such check),
   which it would move under their agents (SPEC v5.5 §9 step 4, S-26; the same test `move_zones` reports as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
@@ -511,7 +539,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr stil
   log again, raising `PublishRefused` when it is not the target. Returns the target. Under jj it moves the base bookmark only
   and pushes nothing: no `git push` and no `jj git push` (S-5, team/settled.md). Under `[land] history = "mr"`, after the
   same `ValueError`s, no `require_version`: `git rev-parse <base>` in `cwd` (`PublishRefused` before any write when that is
-  not `expected`); `mr publish` in `cwd`, which pushes the base to origin and then moves it locally (moot fact a0747280, SPEC v5.5 §8 step 4): plain `mr publish` applies today, as for a `develop` base with a Backporter; a team whose published branch is itself the gated one, such as codeteam-jj, is to get `mr publish --no-push` when its turn to switch comes; then `git rev-parse <integration>` and `git rev-parse <base>` again
+  not `expected`); `mr publish` in `cwd`, which pushes integration to origin, the base ending on it locally (moot fact a0747280, SPEC v5.5 §8 step 4): plain `mr publish` applies today, as for a `develop` base with a Backporter; a team whose published branch is itself the gated one, such as codeteam-jj, is to get `mr publish --no-push` when its turn to switch comes; then `git rev-parse <integration>` and `git rev-parse <base>` again
   (`PublishRefused` when the base is not at integration's commit). Returns integration's commit.
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
@@ -574,8 +602,8 @@ missing config file gives `"no jj config at <path>"` before any call; a missing 
 the squash's log line, a conflict line) gives `JjError`. The git call `[GIT, "check-attr", "-z", "merge", "--", <paths>...]` in `repo`, runs with the same keyword
 arguments except `env=<os.environ copy with JJ_CONFIG=str(config)>` (no `XDG_CONFIG_HOME` added, and an inherited one
 passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, with `git` in place of `jj`: `"git <first two args> exited <code>: <stderr>"` and
-`"/opt/homebrew/bin/git not found"`. `_git` also runs `worktree remove` (`remove_folder`'s forget step) and, under mr, `rev-parse`, `for-each-ref`, `worktree list --porcelain` and
-`sparse-checkout list`, with the same keyword arguments, `env` and errors.
+`"/opt/homebrew/bin/git not found"`. `_git` also runs `worktree remove` (`remove_folder`'s forget step) and, under mr, others (for example `rev-parse`, `for-each-ref`, `log`, `show`, `diff`, `branch --show-current`,
+`worktree add`, `worktree list --porcelain` and `sparse-checkout list`), with the same keyword arguments, `env` and errors.
 
 ## bin/land_v55/jj_withdraw.py: withdrawing a squash (settled S-25)
 
