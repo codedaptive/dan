@@ -56,7 +56,7 @@ def test_withdraw_joins_review_cleanup_to_land_change_and_show_refusal(sandbox: 
     # The archived commit still resolves even though its change ID is hidden;
     # these refusals must come from retired squash/review state, not failed lookup.
     refused = box.land("land-change", commit, expected=5)
-    assert f"no zone's squash record holds {change}" in refused.stderr
+    assert f"no zone's squash out is at {commit}" in refused.stderr
     refused = box.land("show", commit, "--since-approval", expected=5)
     assert "no approval recorded" in refused.stderr
     assert box.git("rev-parse", "integration").stdout == integration
