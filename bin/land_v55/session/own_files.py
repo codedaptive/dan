@@ -7,16 +7,21 @@ _FILES = 'self.diff().files().map(|e| e.path() ++ "\\n").join("")'
 
 
 def own_files(tree: str, record: dict) -> list[str] | None:
-    """The files request tree changed on jj history: since record's bookmark, by jj diff; or, for a landing-set member
-    (a record with a non-empty merge_parents), its own commits' files, sorted: those in ::@ that neither the bookmark
-    nor its merge partners (merge_parents[1:]) reach. None after printing why when jj cannot start or exits non-zero."""
+    """The files request tree changed on jj history: since its base, by jj diff; or, for a landing-set member (a record
+    with a non-empty merge_parents), its own commits' files, sorted: those in ::@ that neither the base nor its merge
+    partners (merge_parents[1:]) reach. The base is the record's zone_boundary once it is joined and carries one, else
+    its bookmark. None after printing why when jj cannot start or exits non-zero."""
+    # A join moves the bookmark onto the request's own commits, so after one zone_boundary bounds them, as in
+    # share/codeteam_own_files.py. Before a join the bookmark is used: wo-cut records zone_boundary as the cut base,
+    # and the bookmark still excludes a zone the folder was rebased onto by hand.
+    base = record["zone_boundary"] if "joined" in record and record.get("zone_boundary") else record["bookmark"]
     if not record.get("merge_parents"):
-        return _jj_diff(tree, record["bookmark"])
+        return _jj_diff(tree, base)
     # Not a range `jj diff`: across a partner merge it errors "Cannot diff revsets with gaps" or counts the partner's
-    # commits. The revset shape of share/claude-hooks/zone_guard/own_changes.py, whose references differ after a join
-    # (its cut base, not the bookmark), and the partner exclusion of bin/land_v55/set_join.py's `(<merge_parents>)..@-`.
-    # jj prints paths relative to its cwd, not to -R, so it runs in the tree.
-    references = "|".join([record["bookmark"], *record["merge_parents"][1:]])
+    # commits. The revset shape of share/claude-hooks/zone_guard/own_changes.py, and the partner exclusion of
+    # bin/land_v55/set_join.py's `(<merge_parents>)..@-`. jj prints paths relative to its cwd, not to -R, so it runs
+    # in the tree.
+    references = "|".join([base, *record["merge_parents"][1:]])
     try:
         log = host.subprocess.run(["jj", "log", "-R", tree, "--no-graph", "-r", f"::@ ~ ::({references})",
                                    "-T", _FILES], capture_output=True, text=True, cwd=tree)
@@ -30,13 +35,13 @@ def own_files(tree: str, record: dict) -> list[str] | None:
     return sorted({line for line in log.stdout.splitlines() if line})
 
 
-def _jj_diff(tree: str, bookmark: str) -> list[str] | None:
-    """The names jj diff --name-only lists for bookmark..@ in tree, or None after printing why when it cannot start or
+def _jj_diff(tree: str, base: str) -> list[str] | None:
+    """The names jj diff --name-only lists for base..@ in tree, or None after printing why when it cannot start or
     exits non-zero."""
     # jj prints names relative to its cwd, not to -R; the plan holds tree-relative names and plan-check may run from
     # another folder, so jj runs in the tree.
     try:
-        diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{bookmark}..@", "--name-only"],
+        diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{base}..@", "--name-only"],
                                    capture_output=True, text=True, cwd=tree)
     except OSError as error:
         print(f"plan-check: jj diff could not run in {tree}: {error}", file=host.sys.stderr)
