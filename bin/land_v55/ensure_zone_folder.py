@@ -6,8 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
     """The zone's bookmark and folder, made at base on first use; a folder that already exists is widened, best effort,
     to the zone's paths now (its deps' and root_files, which a manifest may have added since the folder was made). The
-    folder is then prepared (the manifest's [land] prepare, when its key changed) and seeded with an index when it has
-    none (waiting up to seed_wait_s); returns (folder, bookmark)."""
+    manifest's [root_links] are then put beside the folder, the folder is prepared (the manifest's [land] prepare, when
+    its key changed) and seeded with an index when it has none (waiting up to seed_wait_s); returns (folder, bookmark)."""
     bookmark = f"zone/{zone}"
     folder = team.root / "zwt" / zone
     made = False
@@ -26,6 +26,9 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
             host.codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, host.zone_folder_paths(team, zone),
                                         config=cfg, lock=lambda path: host.nullcontext())
             made = True
+    # The links first, on a reused folder too (existing ones stay): a ZIT in the folder, or the prepare's build, may
+    # read one (fulcrum's FulcrumKit/Package.swift reads ../../moot-pin).
+    host.root_links(team, folder)
     # Outside the folder lock, which other cuts wait on: a first npm ci can take minutes. prepare takes its own lock.
     # Before the exclude: on a made folder the exclude marks what it brings; on a reused one the hourly sweep does.
     host.prepare(team, folder)
