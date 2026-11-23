@@ -11,9 +11,9 @@ def _brackets(t, prev, after_close):
     and `after_close` whether `prev` ended by closing a group. Bash reads `{` and `}` as reserved words only where a
     command starts: a `{` token opens at the start or after a separator other than one ending in `}` or `)` (`;`,
     `&`, `&&`, `||`, `|`, `(`, `{`, the `;` tokens reads a newline as), and a `}` token closes after a separator
-    that ends a command (one ending in `;`, or a lone `&`) or right after a closing `}` or `)`; elsewhere each is a
-    word. Each `(` and `)` of a separator token (`(`, `)|`, `&&(`, ...) is a bracket, and so is the `(` of a process
-    substitution `<(` or `>(`, whose `)` closes it."""
+    that ends a command (one ending in `;`, or in `&` but not `&&` or `|&`) or right after a closing `}` or `)`;
+    elsewhere each is a word. Each `(` and `)` of a separator token (`(`, `)|`, `&&(`, ...) is a bracket, and so is
+    the `(` of a process substitution `<(` or `>(`, whose `)` closes it."""
     separator = not segments([t])
     after_separator = prev is not None and not segments([prev])
     if t == "{":
