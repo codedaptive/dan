@@ -5,7 +5,8 @@ guard lets the write through. Which files cross is codeteam_generated_crossing's
 this module only gathers its inputs: the paths the request changed itself (own_changes, which leaves out what a merge
 with a partner brought in) plus the path being written.
 Named limit (Orc #10156): same-zone sibling commits that a rebase slid under a request (lone or set member) count as
-the request's own, because the record keeps no zone commit from the moment of that rebase (`base` is the cut-time one).
+the request's own once it has joined, because the record keeps no zone commit from the moment of that rebase (`base`
+is the cut-time one).
 """
 from pathlib import Path
 
