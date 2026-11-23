@@ -12,9 +12,10 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
     adds its consumers' kits (D615). A test's owners are path_test_owner's zone for its path; for a test the map lists
     under two or more zones ("orc"), every one of those zones, since a tie runs every tied zone (Orc #9730). No path
     that is code or a test: no CodeGraph call, and the contract consumers alone. None, so that every doubt runs more:
-    test_owners unset or empty; a path is a code-read document (code_read_docs), whose reach g7_commands joins; no
-    `.codegraph` index in folder or no CLI; affected fails, outlasts interface_timeout_s or answers in a shape other
-    than an object with an "affectedTests" list of strings; or a test no zone of the team's lists."""
+    test_owners unset or empty; a path is a code-read document (code_read_docs), whose reach g7_commands joins;
+    neither folder nor team.repo has a `.codegraph` index (index_root), or no CLI; reading team.repo's index, a code
+    path team.repo lacks; affected fails, outlasts interface_timeout_s or answers in a shape other than an object
+    with an "affectedTests" list of strings; or a test no zone of the team's lists."""
     if not team.c("test_owners", None) or host.code_read_docs(team, paths):
         return None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
@@ -51,12 +52,16 @@ class _OneZone:
 
 
 def _affected(team: Team, folder: Path, code: list[str]) -> list[str] | None:
-    """The test files `codegraph affected` names for code in folder; None without an index or a CLI, or when it fails,
-    times out or answers in another shape."""
-    if not (folder / ".codegraph").exists() or not host.shutil.which(host.CG):
+    """The test files `codegraph affected` names for code, read from index_root's index (folder's, else team.repo's);
+    None without an index or a CLI, when it fails, times out or answers in another shape, or when team.repo's index
+    is read and a code path is missing from team.repo, since that index cannot name the tests of a file it lacks."""
+    root = host.index_root(team, folder)
+    if not (root / ".codegraph").exists() or not host.shutil.which(host.CG):
+        return None
+    if root != folder and not all((root / path).exists() for path in code):
         return None
     try:
-        r = host.subprocess.run([host.CG, "affected", "-p", str(folder), "-j", *code], capture_output=True,
+        r = host.subprocess.run([host.CG, "affected", "-p", str(root), "-j", *code], capture_output=True,
                                 text=True, timeout=int(team.c("interface_timeout_s", 180)))
         answer = host.json.loads(r.stdout)
     except (host.subprocess.TimeoutExpired, OSError, ValueError):
