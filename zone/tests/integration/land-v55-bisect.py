@@ -80,8 +80,9 @@ def validation(monkeypatch):
 
 def published(ctx, rows):
     (ctx.team.dir / "v55-published.jsonl").write_text("".join(
-        json.dumps({"time": "t", "commit": commit, "change_id": change, "zone": zone}) + "\n"
-        for commit, change, zone in rows))
+        json.dumps({"time": "t", "commit": commit, "change_id": change, "zone": zone,
+                    **({"landed": landed[0]} if landed else {})}) + "\n"
+        for commit, change, zone, *landed in rows))
 
 
 def passing(ctx, commit=P):
@@ -128,6 +129,18 @@ def test_nothing_skipped(validation, capsys):
     assert capsys.readouterr() == ("", "")
     finding(validation, "web", fails("web", C2), "2222222222")
     assert not (validation.team.dir / "v55-bisect.jsonl").exists()
+
+
+def test_batch_break_belongs_to_later_member(validation, capsys):
+    published(validation, [(P, "change-p", "app"), (C2, "change-one", "app", C1),
+                           (C2, "change-two", "web", C2)])
+    passing(validation)
+    validation.results.update({C2: [("fail", "web")], C1: [("pass", "")]})
+    cl.validate_one(validation.team, TIER, C2)
+    assert validation.commits == [C2, C1]
+    assert capsys.readouterr() == ("bisect pppppppppp..2222222222: 1111111111 pass\n", "")
+    finding(validation, "web", fails("web", C2) + "; bisect pppppppppp..2222222222 names 2222222222, squash change-two from zone/web",
+            "2222222222", {"from": P, "to": C2, "breaking": C2, "reason": None})
 
 
 def test_skipped_break_in_older_squash(validation, capsys):
