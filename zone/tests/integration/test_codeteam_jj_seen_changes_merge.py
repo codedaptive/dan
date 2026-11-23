@@ -72,6 +72,7 @@ def workspace(tmp_path, monkeypatch):
     pytest.param("clean", None, id="clean-two-parent-merge"),
     pytest.param("partner-disk", "src/p.txt", id="partner-file-edited-on-disk"),
     pytest.param("own-staged", "src/a.txt", id="own-staged-edit-in-merge"),
+    pytest.param("own-staged-partner", "src/p.txt", id="own-staged-edit-on-partner-path"),
     pytest.param("one-parent", "src/a.txt", id="one-parent-staged-edit"),
 ])
 def test_jj_seen_changes_merge(workspace, case, expected):
@@ -92,6 +93,9 @@ def test_jj_seen_changes_merge(workspace, case, expected):
     if case in ("own-staged", "one-parent"):
         (ws / "src/a.txt").write_text("edited own\n")
         git("add", "src/a.txt", cwd=ws)
+    if case == "own-staged-partner":
+        (ws / "src/p.txt").write_text("edited own\n")
+        git("add", "src/p.txt", cwd=ws)
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=ws).split("\0")
     tracked, untracked = seen_changes(ws, ("src",), untracked, git)
     assert untracked == []
