@@ -9,12 +9,9 @@ def g1_outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     walls = guard_walls(team, rec["zone"])
     if walls is None:
         return outside
-    # share/ is on sys.path: bin/codeteam-land puts it there.
-    from codeteam_generated_key import generated_key
     generated = generated_key(team.manifest)
     if not generated:
         return outside
-    from codeteam_generated_crossing import generated_crossing
     allowed, _ = generated_crossing(files, walls, generated)
     crossing = {f for f in allowed if not walls.orchestrator_owned(f)}
     return [f for f in outside if f not in crossing]
