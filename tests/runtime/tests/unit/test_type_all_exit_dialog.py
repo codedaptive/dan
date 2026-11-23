@@ -25,10 +25,6 @@ COMMAND = "/mcp reconnect codegraph"
     ("statuses", "screens", "state", "extra_argv", "expected_calls", "printed"),
     [
         (
-            ["blocked"], [LIVE_DIALOG], {}, ["--wait", "0"],
-            [call.agent_send_keys("agent-1", "esc")], None,
-        ),
-        (
             ["idle"],
             ["The previous screen said Background work is running.\n"
              "It offered 1. Exit and stop tasks.\n" + EMPTY_PROMPT],
@@ -44,11 +40,22 @@ COMMAND = "/mcp reconnect codegraph"
         ),
         (
             ["blocked"], [LIVE_DIALOG],
-            {"session-1": {"stopping_at": 1, "exit_confirmed": True, "stop_reason": "sleep"}},
+            {"session-1": {"stopping_at": 1, "exit_confirmed": False, "stop_reason": "sleep"}},
             ["--wait", "0"], [], None,
         ),
+        (
+            ["blocked"], [LIVE_DIALOG],
+            {"session-1": {"stopping_at": 1, "exit_confirmed": True, "stop_reason": "asked"}},
+            ["--wait", "0"], [], None,
+        ),
+        (
+            ["blocked"], [LIVE_DIALOG],
+            {"session-1": {"stopping_at": 1, "exit_confirmed": True, "stop_reason": "sleep"}},
+            ["--wait", "0"], [call.agent_send_keys("agent-1", "esc")], None,
+        ),
     ],
-    ids=["live dialog", "quoted in conversation", "dry run", "typed on a later pass", "loop is stopping it"],
+    ids=["quoted in conversation", "dry run", "typed on a later pass", "loop's pending stop",
+         "loop's forced stop", "stop record left behind"],
 )
 def test_type_all_exit_dialog(monkeypatch, tmp_path, capsys, statuses, screens, state, extra_argv, expected_calls, printed):
     monkeypatch.setattr(sys, "dont_write_bytecode", True)

@@ -16,7 +16,7 @@ tried again every 20 s until --wait runs out; whoever is left is listed. Each se
 
 A session on Claude's "Background work is running" question after an /exit gets Esc (Stay) and the command on a
 later pass. Esc is sent again each pass while the question shows. type-all writes none of the loop's state, so no
-10-minute hold follows. A session the loop is stopping is left to the loop, which answers the question itself.
+10-minute hold follows. A session whose stop the loop is still answering, or is forcing, is left to the loop.
 """
 import argparse
 import importlib.util
