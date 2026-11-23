@@ -17,11 +17,12 @@ at a time, and zone_set gives the set holding a zone, with the zone's partners (
 member's request folder is cut on a merge of its zone with each partner zone's newest commit, holding the partners'
 paths too (wo_cut_folder), and its record names the set, the partners and the merge's parents (merge_parents,
 set_member_keys), so the lead codes and runs G1 against the partners' changes while each of its commits holds only its
-own diff. A request cut before its set was named, or whose set has gained or lost a member since, takes those keys
-from restamp_set_member, which set runs for each member already cut and join runs before set_join: merge_parents
-keeps the commits the folder sits on (its first entry, else the cut's zone commit, and each known partner's), takes
-each new partner zone's newest commit, and the folder's sparse set gains the partners' paths. The folder is never
-moved then (§9 step 4); its next join puts it on the partner merge (exit 3).
+own diff. A request cut before its set was named, or whose set has gained a member or lost a partner since, takes
+those keys from restamp_set_member, which set runs for each member already cut and join runs before set_join:
+merge_parents' first entry is the zone commit the request is based on (the newest zone commit in the folder's
+ancestry; the cut's base when the folder is gone), then each partner's commit the record already holds, else the
+partner zone's newest commit, and the folder's sparse set gains the partners' paths. The folder is never moved then
+(§9 step 4); its next join puts it on the partner merge (exit 3).
 
 ## Seat commands
 

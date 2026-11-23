@@ -39,8 +39,13 @@ def test_add_member_refreshes_joined_request_and_g4(sandbox):
     box.land("zit", "app")
     assert receipt.read_text() == "passed"
     app, lib, other = (box.commit_id(f"zone/{zone}") for zone in ("app", "lib", "other"))
+    box.land("wo-cut", "other", "wo")
 
     box.land("set", "S", "lib:wl", "app:wa", "other:wo")
+    new_member = box.record("wo")
+    assert new_member["v55_set"] == "S"
+    assert new_member["partners"] == ["lib", "app"]
+    assert new_member["merge_parents"] == [other, lib, app]
     record = box.record("wa")
     assert record["partners"] == ["lib", "other"]
     assert len(record["merge_parents"]) == 3

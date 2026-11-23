@@ -55,8 +55,15 @@ def test_join_refuses_staged_own_edit_in_set_member(set_with_lib_change, staged_
     assert box.commit_id("zone/app") == app
 
 
-@pytest.mark.parametrize("missing_fields", [False, True], ids=["named-after-cut", "record-missing-fields"])
-def test_join_named_after_cut(sandbox, missing_fields):
+@pytest.mark.parametrize(
+    "missing_fields,advance_app,expected_b",
+    [
+        pytest.param(False, False, "second app file\n", id="named-after-cut"),
+        pytest.param(True, False, "second app file\n", id="record-missing-fields"),
+        pytest.param(False, True, "other app change\n", id="moved-before-naming"),
+    ],
+)
+def test_join_named_after_cut(sandbox, missing_fields, advance_app, expected_b):
     box = sandbox
     box.cut("bootstrap")
     box.land("folder-remove", "bootstrap")
@@ -69,6 +76,16 @@ def test_join_named_after_cut(sandbox, missing_fields):
     tree = box.cut("wa")
     (tree / "app/a.txt").write_text("application change\n")
     box.jj("commit", "-m", "application change", cwd=tree)
+    if advance_app:
+        other = box.cut("other-app")
+        (other / "app/b.txt").write_text("other app change\n")
+        box.jj("commit", "-m", "other app change", cwd=other)
+        box.land("join", "other-app")
+        box.land("folder-remove", "other-app")
+        app = box.commit_id("zone/app")
+        lone = box.land("join", "wa", expected=3)
+        assert lone.stdout.startswith("moved wa:")
+        assert box.commit_id("zone/app") == app
     box.land("set", "S", "lib:wl", "app:wa")
     if missing_fields:
         path = box.land_dir / "wo/wa.json"
@@ -93,6 +110,7 @@ def test_join_named_after_cut(sandbox, missing_fields):
     joined = box.land("join", "wa")
     assert joined.stdout == "joined wa: zone/app\n"
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+    assert box.jj("file", "show", "-r", "zone/app", "app/b.txt").stdout == expected_b
     assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
 
 
