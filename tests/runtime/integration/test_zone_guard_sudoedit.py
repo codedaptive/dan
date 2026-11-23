@@ -108,6 +108,8 @@ def guard(monkeypatch, request):
     pytest.param("patch -Y ../BKit/app/ ../f", "f", id="dashfiles-patch-basename-prefix-from-file"),
     pytest.param("patch -B ../../BKit/ap p/f", "f", id="dashfiles-patch-prefix-from-file"),
     pytest.param("patch -b -B x -Y ../../BKit/app/ -z /../../../AKit/app/g f", "f", id="dashfiles-patch-prefix-ignores-suffix"),
+    pytest.param("cd {b} && patch -r /dev/null -b Cargo.lock", "Cargo.lock.orig", id="dashfiles-patch-default-backup"),
+    pytest.param("cd {b} && patch -z /../../../AKit/app/g Cargo.lock", "Cargo.lock.rej", id="dashfiles-patch-default-reject"),
     pytest.param("cd {b} && patch -p 1 -- {af}", None, id="dashfiles-patch-strip"),
     pytest.param("cd {b} && patch --quoting-style shell {af}", None, id="dashfiles-patch-quoting"),
 ])
