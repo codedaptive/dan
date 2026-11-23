@@ -33,7 +33,7 @@ FORTY_FINDINGS = 'i=1; while [ $i -le 40 ]; do echo "src/a.py:$i finding"; i=$((
                  id="failing-step-whole-output"),
 ])
 def test_g7_run_starts_stored_steps_concurrently(tmp_path, monkeypatch, capsys, steps, code, starts, exact, files):
-    cl =setup.load_entry("cl_g7_run", run=None, env=setup.isolated_env(tmp_path / "home"),
+    cl = setup.load_entry("cl_g7_run", run=None, env=setup.isolated_env(tmp_path / "home"),
                           clear=True, register=True)
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "build-queue"))
     repo = tmp_path / "repo"
