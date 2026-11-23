@@ -6,9 +6,9 @@ from ..patrol_text import patrol_text
 def patrol(self, status, st, now):
     """v1's patrol checks (idle or asleep lanes with queued requests, dead leads, serial leads, branches outside
     the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work, a landing refusal in the
-    queue runner's log), plus v2's own (absent lanes with mail waiting), every patrol_min. New findings of stopped
-    work wake the orchestrator; the rest ride along with its next prompt (decision 44). A dead lead and a team idle
-    with open work tell Bob as well."""
+    queue runner's log), plus v2's own (absent lanes with mail waiting, requests not taken up), every patrol_min.
+    New findings of stopped work wake the orchestrator; the rest ride along with its next prompt (decision 44). A dead
+    lead and a team idle with open work tell Bob as well."""
     every = getattr(self.team, "patrol_min", 0)
     if not every:
         return

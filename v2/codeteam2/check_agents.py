@@ -1,8 +1,9 @@
 """The missing-agent check: after a start's first turn, the agents its transcript listed are compared with its
 agent file's Agent(...) allow-list. Claude Code can start a session without some of the agents its role allows
-(a slow start drops them). Missing ones get one resume. Still missing after it, or the resume cancelled because
-background work runs in the session: the orchestrator gets one NOTE (none when it is the session missing agents),
-and Bob one notice, and the session is left as it is."""
+(a slow start drops them). Missing ones get one resume. The resume is withheld, with no /exit, while the session's
+background work runs or its hold (bg_until) lasts. Still missing after it, or the resume cancelled by confirm_exit
+because background work runs in the session: the orchestrator gets one NOTE (none when it is the session missing
+agents), and Bob one notice, and the session is left as it is."""
 import json
 from pathlib import Path
 
@@ -95,10 +96,11 @@ def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
         rt.log(f"agent check {s.display}: missing {', '.join(missing)}; stopped to resume once")
 
 
-def _due(rec: dict, status: str | None, ready: tuple, held: bool) -> bool:
-    """A ready, unheld session whose start's first turn has shown and that is not yet checked."""
+def _due(rec: dict, status: str | None, ready: tuple, held: bool, now: float) -> bool:
+    """A ready, unheld session whose start's first turn has shown, that is not yet checked and whose background
+    hold (bg_until) has passed."""
     return bool(rec.get("starting_at") and rec.get("first_turn_seen") and status in ready and not held
-                and rec.get("agents_checked") != rec["starting_at"])
+                and rec.get("agents_checked") != rec["starting_at"] and (rec.get("bg_until") or 0) <= now)
 
 
 def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: set) -> None:
@@ -118,7 +120,7 @@ def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: s
                 # The disk copy too: save_state's merge would copy the wake on disk back into st.
                 if upto:
                     clear_wake(rt.team, k, upto)
-            elif _due(rec, status.get(k), READY, k in held):
+            elif _due(rec, status.get(k), READY, k in held, now):
                 _check(rt, s, st, now, START_GRACE_S)
         except Exception as e:          # one session's check never stops the others or the loop
             rt.log(f"agent check {s.display}: {type(e).__name__}: {e}")

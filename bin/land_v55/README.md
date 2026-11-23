@@ -35,6 +35,10 @@ S-2 squash record by the zone string it is given, so zit, squash and squash-with
 bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
+For a team that runs tn (tensile.toml in its root files), join first puts the receipts the folder holds under
+validation/tensile/ into the request's commits (carry_receipts, S-92): squashed into the request's last commit (on a
+set member's partner merge too, which jj then rebases onto it), or a receipts-only commit of their own when the zone
+already holds the folder's one parent.
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
 merged with its partner zones. It first rebases each fix made on a partner merge onto its parents without the partner
 commits, then, when the request's first commit is not on the zone's current commit, has shared's join rebase the
@@ -141,5 +145,6 @@ A G7 failure's member rests on a path's specific owner (specific_owner): the zon
 the path is not the whole repo ("." or ""), none when zones tie at that length (a tied path has no owner for blame,
 but reach runs every tied zone's tests) or only whole-repo entries hold it.
 The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one zone whose longest entry holds the path,
-the orchestrator when none does, and on a tie the zone the test owner map gives the path (path_test_owner, asked with
-the file stem, or the path as given when the stem has a "."; G7's owners use it too), else the orchestrator.
+the orchestrator when none does or when zones tie at that length (a tied path has no fix-forward owner). The test owner
+map's zone for a path (path_test_owner, asked with the file stem, or the path as given when the stem has a ".") is
+used by G7's owners (g7_owner_zones), not by fix_forward_owner.

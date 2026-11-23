@@ -12,6 +12,7 @@ import pytest
 
 @pytest.mark.parametrize("fresh,pid,ends,wait,exit_code,nested,fake_clock,beat_at,start_wait,tick,joined", [
     pytest.param(False, None, False, 3, 4, False, True, None, None, "0.2", False, id="hung-at-submit"),
+    pytest.param(False, None, False, 4, 4, False, True, None, None, "0.75", False, id="busy-uneven-tick"),
     pytest.param(True, None, False, 4, 4, False, True, None, None, "0.2", False, id="stale-after-submit"),
     pytest.param(False, None, False, 4, 4, False, True, 2, None, "0.2", False, id="runner-beats-after-start"),
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.2", False, id="start-wait-capped"),

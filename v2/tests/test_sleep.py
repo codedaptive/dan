@@ -25,7 +25,7 @@ class FakeTeam:
     def load_state(self):
         return {"coord-extract": {"sid": "s1"}}
 
-    def save_state(self, st):
+    def save_state(self, st, base=None):
         self.saved.append(st)
 
 

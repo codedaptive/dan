@@ -9,7 +9,7 @@ def service_plist(team: Team, label: str, subcommand: str, log: Path) -> str:
     <string>{sys.executable}</string><string>{Path(__file__).resolve()}</string>
     <string>{team.manifest}</string><string>{subcommand}</string></array>
   <key>EnvironmentVariables</key><dict>
-    <key>PATH</key><string>{HERE}:{HERE.parent / 'v2' / 'bin'}:{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>{HERE}:{HERE.parent / 'v2' / 'bin'}:{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:{Path.home() / '.local' / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>KeepAlive</key><true/>
   <key>RunAtLoad</key><true/>

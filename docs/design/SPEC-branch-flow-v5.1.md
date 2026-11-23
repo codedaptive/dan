@@ -346,7 +346,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | fix | `fixes-base <wo> [--off]`: the work order lands while integration is red. Its tree's builds run in build-queue class `pre`, ahead of every `dev` build: `codeteam-class` in its git dir is read by zone-tool `job submit` and codeteam-slot, and its queued dev jobs are moved (D263) |
 | base-clear | `base-clear` forgets a red recorded by mistake; the next failing batch checks integration again (D263) |
 | `--with` (A6) | a set lands together or not at all |
-| order | by file name; `land-next <wo>` moves one to the front (refused for a work order that has landed or has no record, D288), `land-hold <wo>` parks one |
+| order | by file name; `land-next <wo>` moves one to the front (refused for a work order that has landed or has no record, D288), `land-hold <wo>` parks one, and `land-next` refuses a held one; `land-hold` again, or `wo-hold <wo> --release`, releases it (land-hold-release, Coord-land #10815) |
 | bounce | back to its lead with the record; queued again, it goes to the back |
 | Kong late | past `review_timeout_min` (30) with a blocking work order unanswered, the orchestrator and Bob are told once; the queue moves on |
 | Kong down | `land-one <wo> --skip-review`, the orchestrator's identity only; the gate still runs |
