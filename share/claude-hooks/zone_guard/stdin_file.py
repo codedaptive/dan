@@ -3,7 +3,7 @@ import os
 from zone_guard.resolve import resolve
 
 # What a segment has on stdin when it is a source the guard cannot read: a here-doc, a here-string, `<&`, `<>`, a
-# process substitution, a target it cannot know (stdin_file), or a pipe (check_command, piped_segments). It differs
+# process substitution, a target it cannot know (stdin_file), or a pipe (judge_segments, piped_segments). It differs
 # from None, which says nothing is known about stdin, and is falsy like it, so neither is read as a file.
 UNREAD = ""
 
@@ -15,7 +15,7 @@ def stdin_file(seg, cwd, inherited=None):
     `<<`, a here-string `<<<`, `<&`, `<>`, a process substitution `<(`, or a target it cannot know). With no stdin
     redirect, `inherited`: the stdin of the shell running it, a path, UNREAD, or None when nothing is known. A digit
     word other than 0 right before a `<` is read as the descriptor that `<` redirects, so it is not stdin;
-    other_readings gives check_command the reading where the digit is an argument and that `<` is stdin."""
+    other_readings gives judge_segments the reading where the digit is an argument and that `<` is stdin."""
     path = inherited
     for i, t in enumerate(seg):
         if not t.startswith("<") or (i and seg[i - 1].isdigit() and seg[i - 1] != "0"):

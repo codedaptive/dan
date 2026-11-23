@@ -9,7 +9,7 @@ def _redirect(t):
 
 
 def other_readings(seg):
-    """The readings of the segment `seg` that check_command judges besides `seg` itself; a refusal under any is a
+    """The readings of the segment `seg` that judge_segments judges besides `seg` itself; a refusal under any is a
     refusal. The tokens do not tell `patch -p 1 < d` from `patch -p 1< d`, and split_redirects drops a bare digit
     before any redirect as that redirect's descriptor, which can drop -p's count and hide the stdin redirect from
     stdin_file. So a segment running patch is also read as every token that is not a redirect operator or a

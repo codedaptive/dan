@@ -36,6 +36,7 @@ def group_redirects(toks):
             kind, first = stack.pop() if stack else ("", 0)
             if kind != {")": "(", "}": "{"}[b]:
                 return [[] for _ in segments(toks)]
-            redirects = list(takewhile(lambda u: segments([u]), toks[i + 1:])) if k == len(marks) - 1 else []
+            last = k == len(marks) - 1 and t.endswith(b)    # nothing after the bracket in its token (`)|` has a pipe)
+            redirects = list(takewhile(lambda u: segments([u]), toks[i + 1:])) if last else []
             groups.append((first, count - 1, redirects))
     return [[(first, r) for first, last, r in reversed(groups) if r and first <= j <= last] for j in range(count)]
