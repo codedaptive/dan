@@ -608,7 +608,7 @@ home = "/Users/bob/devlop/codeteam-jj-backporter"
 herdr_session = "codeteam"
 
 [env]
-ZONE_CHECK_CMD = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06)
+ZONE_CHECK_CMD = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check \"$@\" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml tool-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06), then tm on the same paths (plan 27 §4.1); zone-tool appends "$@" to the end only, so py-syntax-check names it itself
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 takes the lead's unit record, runs no ZUTs (Bob, R-40 item 8, V55-25; production D494/D495)
 
