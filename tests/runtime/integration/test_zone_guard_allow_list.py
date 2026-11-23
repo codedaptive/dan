@@ -1,3 +1,4 @@
+# The work order keeps the isolated fixture and all guard interface cases in one file.
 import importlib
 import json
 import os
@@ -113,11 +114,14 @@ def test_decide_reads_allow_list_on_every_call(guard):
     pytest.param("outside-make", id="outside-make-sentence"),
     pytest.param("outside-make-relative", id="outside-make-relative-sentence"),
     pytest.param("other-lane", id="in-repo-no-sentence"),
+    pytest.param("in-repo-listed", id="in-repo-entry-skipped"),
     pytest.param("allowed-edit", id="allowed-edit-audit"),
 ])
 def test_mode_pretool_allow_list(guard, capsys, case):
     _, mode_pretool, home, allow_file, cwd, other, outside = guard
-    path = other / "f.txt" if case == "other-lane" else outside / "w/nested/f.txt"
+    path = other / "f.txt" if case in ("other-lane", "in-repo-listed") else outside / "w/nested/f.txt"
+    if case == "in-repo-listed":
+        allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(other))}]\n')
     kind = "write"
     tool, tool_input = "Edit", {"file_path": str(path)}
     if case in ("outside-make", "outside-make-relative"):
@@ -135,11 +139,15 @@ def test_mode_pretool_allow_list(guard, capsys, case):
         lines = (home / ".claude/audit/hook-events.log").read_text().splitlines()
         assert any("lane=AKit" in line and str(path) in line and "kind=write" in line for line in lines)
         return
-    with pytest.raises(SystemExit) as exc:
-        mode_pretool({"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
-    assert exc.value.code == 2
+    try:
+        result = mode_pretool({"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
+    except SystemExit as exc:
+        result = exc.code
+    assert result == 2
     stderr = capsys.readouterr().err.strip()
-    if case == "other-lane":
+    if case == "in-repo-listed":
+        assert any("guard-allow" in line and str(other) in line for line in stderr.splitlines())
+    elif case == "other-lane":
         assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
     else:
         assert stderr.endswith(

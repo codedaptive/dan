@@ -3,7 +3,8 @@
 The file is <team root>/team/guard-allow.toml. It is Orc's to edit (team/ is outside every lane's walls); the guard
 only reads it, anew on every call, so a change takes effect on the lane's next call. Each top-level table is keyed by
 a lane name, or "*" for every lane of the team; each holds `write` (edits and shell writes) and `run` (make, test,
-build and package-manager project roots), lists of absolute or `~` paths. A listed folder covers what is under it:
+build and package-manager project roots), lists of absolute or `~` paths outside the lane's worktrees. A listed
+folder covers what is under it:
 
     ["*"]
     run = ["~/devlop/shared-fixtures"]
@@ -14,17 +15,21 @@ build and package-manager project roots), lists of absolute or `~` paths. A list
 
 A missing file lists nothing. A file that cannot be read or parsed, or whose lane or "*" table is not a table, or
 whose list is not a list of strings, is logged as an error and grants nothing: a broken list never widens the walls.
+An entry inside the repository (in any of the lane's worktrees) is skipped, with a line on stderr naming it: in-repo
+walls are the manifest's owns and change only with Bob's go, so the list never widens them (Orc #14213).
 """
 import os
+import sys
 import tomllib
 
 from zone_guard.config import LANE, TEAM_ROOT
+from zone_guard.lane_copy import lane_copy
 from zone_guard.log import log
 from zone_guard.resolve import resolve
 
 
 def _listed(kind):
-    """The paths of kind listed for this lane and for "*"; empty when the file is missing or broken."""
+    """The (table, path) pairs of kind listed for this lane and for "*"; empty when the file is missing or broken."""
     file = TEAM_ROOT / "team" / "guard-allow.toml"
     try:
         data = tomllib.loads(file.read_text())
@@ -43,21 +48,33 @@ def _listed(kind):
         if not isinstance(paths, list) or not all(isinstance(x, str) for x in paths):
             log("error", f"guard-allow: {file}: [{name}] {kind} is not a list of strings")
             return []
-        listed += paths
+        listed += [(name, x) for x in paths]
     return listed
 
 
-def guard_allowed(p, kind):
-    """Whether the allow list lets this lane at the resolved path p for kind ("write" or "run"). A session with no
-    lane worktree has no team root and so no list. A listed entry that is not absolute after ~ is expanded grants
-    nothing; the rest are resolved as the guard resolves every path (realpath)."""
-    if TEAM_ROOT is None:
-        return False
-    for entry in _listed(kind):
+def _entries(kind):
+    """The listed paths of kind, resolved as the guard resolves every path (realpath). One that is not absolute after
+    ~ is expanded is dropped; one inside the repository is dropped with a line on stderr naming it (Orc #14213)."""
+    entries = []
+    for name, entry in _listed(kind):
         entry = os.path.expanduser(entry)
         if not os.path.isabs(entry):
             continue
         entry = resolve(entry, "/")
+        if lane_copy(entry):
+            print(f"guard-allow: skipped {entry} ([{name}] {kind}): inside the repository; in-repo walls are the "
+                  "manifest's owns (Orc #14213)", file=sys.stderr)
+            continue
+        entries.append(entry)
+    return entries
+
+
+def guard_allowed(p, kind):
+    """Whether the allow list lets this lane at the resolved path p for kind ("write" or "run"). A session with no
+    lane worktree has no team root and so no list."""
+    if TEAM_ROOT is None:
+        return False
+    for entry in _entries(kind):
         if p == entry or p.startswith(entry + "/"):
             log("allow", f"guard-allow lane={LANE} path={p} kind={kind}")
             return True
