@@ -26,6 +26,8 @@ def test_join_records_rebased_zone_boundary(sandbox):
     assert box.land("join", "R").stdout == "joined R: zone/app\n"
     r_tip = box.commit_id("zone/app")
     assert box.record("R").get("zone_boundary") == s_tip
+    assert box.land("join", "R").stdout == "joined R: zone/app\n"
+    assert box.record("R").get("zone_boundary") == s_tip
     assert r_tip != s_tip
     commits = box.jj("log", "--no-graph", "-r", f"{s_tip}..zone/app", "-T",
                      'commit_id ++ "\\t" ++ description.first_line() ++ "\\n"', cwd=r).stdout.splitlines()
