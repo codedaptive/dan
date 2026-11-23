@@ -18,7 +18,7 @@ def test_withdraw_joins_review_records_to_git_archive_without_jj_import(sandbox:
     change, commit = initial_squash(box)
     box.land("send-back", change, commit, "--finding", "app/a.txt:1", "2", "replace this squash")
     box.land("approve", change, commit)
-    approval = box.land_dir / "approvals" / f"{change}.json"
+    approval = box.land_dir / "approvals" / f"{commit}.json"
     sent_back = box.land_dir / "sent-back" / f"{change}.json"
     assert approval.is_file() and sent_back.is_file()
 
@@ -87,14 +87,14 @@ def test_withdraw_joins_land_change_pending_record_to_refusal_and_preserves_verd
     pending = box.land_dir / "v55-landing.json"
     waiting = pending.read_bytes()
     assert json.loads(waiting)["change_id"] == change
-    approval = (box.land_dir / "approvals" / f"{change}.json").read_bytes()
+    approval = (box.land_dir / "approvals" / f"{commit}.json").read_bytes()
     integration = box.git("rev-parse", "integration").stdout
 
     refused = box.land("squash-withdraw", "app", "--reason", "not before verdict", expected=5)
 
     assert f"{change} is on integration waiting for its verdict" in refused.stderr
     assert pending.read_bytes() == waiting
-    assert (box.land_dir / "approvals" / f"{change}.json").read_bytes() == approval
+    assert (box.land_dir / "approvals" / f"{commit}.json").read_bytes() == approval
     assert box.git("rev-parse", "integration").stdout == integration
     assert box.commit_id(change) == commit
     assert (box.repo / ".jj/codeteam-squash-zone%2Fapp").read_text() == f"{change}\n"
