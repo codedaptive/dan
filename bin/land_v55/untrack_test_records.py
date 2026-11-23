@@ -2,8 +2,8 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# The zone tool writes its test records (.json, .log, .jsonl) at a request folder's root; root-glob names those
-# root-level files only, the same pattern the team's jj config keeps out of auto-track.
+# The zone tool writes its test records (.json, .log) at a request folder's root, and the land plan one .jsonl;
+# root-glob names those root-level files only, the same pattern the team's jj config keeps out of auto-track.
 _RECORDS = 'root-glob:".test-record*"'
 
 
