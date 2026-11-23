@@ -3,10 +3,12 @@
 does (moot #3924, 2026-11-12: mootx01 is apps/* and INSTALLER_INTERFACE.md is its by zone-docs.json, but landing built
 its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
-lane_walls, both the zone lane's files, on real temp files."""
+lane_walls, both the zone lane's files, on real temp files; and g1_outside_walls' drop of a generated file whose
+input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it."""
 import importlib
 import json
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -75,6 +77,34 @@ def test_the_walls_landing_reads_allow_a_root_lock_unless_the_orchestrator_owns_
             t.manifest.write_text('orchestrator_owns = ["Cargo.lock"]\n')
             walls = cl.guard_walls(t, "mootx01")
             assert (walls.lockfile("Cargo.lock"), walls.lockfile("apps/mootx01/Cargo.lock")) == (False, True)
+
+
+@pytest.mark.parametrize(
+    "files, orchestrator_owns, expected",
+    [
+        pytest.param(["src/input.toml", "dist/output.json"], [], [], id="input-and-generated"),
+        pytest.param(["dist/output.json"], [], ["dist/output.json"], id="generated-alone"),
+        pytest.param(["src/input.toml", "dist/output.json"], ["dist/output.json"],
+                     ["dist/output.json"], id="orchestrator-owned"),
+        pytest.param(["src/input.toml", "dist/output.json", "other/file.py"], [], ["other/file.py"],
+                     id="other-outside"),
+    ],
+)
+def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns, expected):
+    root = tmp_path / "root"
+    home = tmp_path / "home"
+    root.mkdir()
+    home.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    zone_docs(home, {})
+    t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
+             {"tooling": ["src"]})
+    t.manifest.write_text(
+        f"orchestrator_owns = {json.dumps(orchestrator_owns)}\n"
+        '[land]\ngenerated = { "dist/*.json" = ["src/*.toml"] }\n'
+    )
+    with patch.object(cl, "HERE", home / "bin"):
+        assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
 
 
 if __name__ == "__main__":
