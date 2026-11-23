@@ -20,8 +20,8 @@ def picks_a_case(selector: str, runner_text: str) -> bool:
 
 
 def _picked(selector: str, runner_text: str) -> list[str | None]:
-    """The names picks_a_case's rule keeps, unknown ones (None) included, one entry for each name check_names lists,
-    repeats included."""
+    """The names picks_a_case's rule keeps, unknown ones (None) included, one entry for each name check_names lists
+    that the rule keeps, repeats included."""
     from check_names import check_names
     from picks import picks
     return [name for name in check_names(runner_text) if name is None or picks(selector, name)]
