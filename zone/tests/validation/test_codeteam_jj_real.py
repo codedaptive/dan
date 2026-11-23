@@ -220,6 +220,21 @@ def test_write_config_is_consumed_by_real_jj_and_controls_snapshot_tracking(sand
     assert box.jj("config", "get", "user.email") == "changed@example.invalid"
 
 
+@pytest.mark.parametrize("auto_track", [(), ("*.json",)], ids=["no-globs", "json-glob"])
+def test_write_config_excludes_test_records_from_real_jj_tracking(sandbox, auto_track):
+    box = sandbox
+    jj_folders.write_config(
+        box.config, user_name='Integration "JJ" Tester', user_email="jj-integration@example.invalid",
+        base_bookmark="main", auto_track=auto_track,
+    )
+    box.initialize()
+    for name in (".test-record.json", ".test-record-0a1b.json", "keep.json"):
+        (box.repo / name).write_text("{}\n")
+    tracked = set(box.jj("file", "list").splitlines())
+    assert "keep.json" in tracked
+    assert not {".test-record.json", ".test-record-0a1b.json"} & tracked
+
+
 def test_write_config_joins_real_git_remote_bookmarks_to_jj_immutable_heads(sandbox) -> None:
     box = sandbox
     base = "develop/1.1.x"
