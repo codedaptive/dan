@@ -572,8 +572,12 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `ensure_zone_folder` runs prepare in `<root>/zwt/<zone>` on every call, after its jj folder lock is released and
   before the Time Machine mark and the seed: once when the folder is made, again whenever the prepare_key file has
   changed. A failure refuses the cut before its record is written.
-- `wo_cut_folder` (v5.5's `wo-cut`) runs prepare in the new request folder after the jj add and before the Time
-  Machine mark. A failure exits 1 with the record and folder left in place;
+- `wo_cut_folder` (v5.5's `wo-cut`) calls `clone_build_output` (`bin/land_v55/clone_build_output.py`) in the new
+  request folder after the jj add, then runs prepare there, before the Time Machine mark. `clone_build_output` clones
+  the zone folder's `DerivedData` and `cargo-target` (those that are folders there and absent in the request folder)
+  with `clonefile(2)`, so that build output takes no new space until written. Where the volume cannot clone, or a
+  clone fails, the failed clone is removed and the folder starts without it. A failed prepare exits 1 with the
+  record and folder left in place;
   `codeteam-land <m> folder-remove <wo> --force` retires them. `folder-remove <wo>` with no live record also removes
   the folder of a retired record (`<wo>.retired.json`) not yet removed, and records `removed_by` and `folder_removed`
   in it.
