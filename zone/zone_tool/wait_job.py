@@ -5,6 +5,7 @@ import time
 from zone_tool.beat_age import beat_age
 from zone_tool.ensure_runner import ensure_runner
 from zone_tool.env_seconds import env_seconds
+from zone_tool.pause_until import pause_until
 from zone_tool.print_done import print_done
 from zone_tool.print_waiting import print_waiting
 from zone_tool.read_job import read_job
@@ -45,11 +46,4 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None):
             return 4, job
         if not runner_held(q):
             ensure_runner(q, deadline=deadline)
-        _pause(deadline)
-
-
-def _pause(deadline):
-    """Sleep one CODETEAM_BUILDQ_TICK, cut short at the deadline when one is given. Clamped at 0 because
-    ensure_runner can return after the deadline and time.sleep refuses a negative value."""
-    tick = env_seconds("CODETEAM_BUILDQ_TICK", 1)
-    time.sleep(max(0.0, min(tick, deadline - time.time())) if deadline else tick)
+        pause_until(deadline)

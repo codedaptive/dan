@@ -16,6 +16,7 @@ import pytest
     pytest.param(False, None, False, 4, 4, False, True, 2, None, "0.2", False, id="runner-beats-after-start"),
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.2", False, id="start-wait-capped"),
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.25", True, id="joined-restart-deadline"),
+    pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.75", True, id="joined-restart-uneven-tick"),
     pytest.param(False, None, True, 0, 0, False, True, None, None, "0.2", False, id="zero-wait-unlimited"),
     pytest.param(False, None, True, 3, 0, False, False, None, None, "0.2", False, id="busy-ends"),
     pytest.param(False, "dead", False, 3, 0, False, False, None, None, "0.2", False, id="dead-pid"),
