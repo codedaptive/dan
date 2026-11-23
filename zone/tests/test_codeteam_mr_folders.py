@@ -56,6 +56,7 @@ REQ_HEAD = "refs/heads/req/a/name"
     pytest.param("mr", False, REQ_HEAD, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="mr-missing-in-order"),
     pytest.param("mr", False, REQ_HEAD, "src/\nlib\n", ["src", "lib"], (), id="mr-nothing-missing"),
     pytest.param("mr", False, "refs/heads/zone/a", "src\n", ["src", "lib"], None, id="mr-zone-folder-g1"),
+    pytest.param("mr", False, "refs/heads/zone/a", "src\nlib\n", ["src", "lib"], (), id="mr-zone-folder-none-missing"),
 ])
 def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, head, listing, paths, added):
     manifest = tmp_path / "team.toml"
@@ -74,12 +75,14 @@ def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, head, listing,
     if added is None:
         with pytest.raises(jj.JjError, match="G1"):
             jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run)
-        assert events == [([GIT, "symbolic-ref", "HEAD"], str(tmp_path))]
+        assert events == [([GIT, "sparse-checkout", "list"], str(tmp_path)),
+                          ([GIT, "symbolic-ref", "HEAD"], str(tmp_path))]
         return
     assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run) == added
     if history == "mr" and not has_jj:
-        assert events == [([GIT, "symbolic-ref", "HEAD"], str(tmp_path)),
-                          ([GIT, "sparse-checkout", "list"], str(tmp_path)),
+        # HEAD is read only when a path is missing: nothing missing means no read beyond the listing.
+        head_read = [([GIT, "symbolic-ref", "HEAD"], str(tmp_path))] if added else []
+        assert events == [([GIT, "sparse-checkout", "list"], str(tmp_path)), *head_read,
                           *[([MR, "need", path, "--json"], str(tmp_path)) for path in added]]
     else:
         assert events == [(JJ + ["--version"], str(tmp_path)),

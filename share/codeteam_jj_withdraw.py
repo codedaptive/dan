@@ -15,8 +15,9 @@ def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, ke
     `keep` runs once, after the checks and before any write, so the squash's commit is kept before it is abandoned;
     an error it raises propagates with nothing written and the squash left in place.
 
-    Under history "mr" the squash is the commit at refs/mortar/squash/<zone> and `mr withdraw` deletes that ref and
-    moves no other; zone_folder and origin are not used, and the returned Squash is never conflicted."""
+    Under history "mr" the squash is the commit at refs/mortar/squash/<name>, where <name> is the zone without its
+    zone/ prefix, and `mr withdraw` deletes that ref and moves no other; zone_folder and origin are not used, and the
+    returned Squash is never conflicted."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
