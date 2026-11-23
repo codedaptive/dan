@@ -7,7 +7,7 @@ def cmd_land_next(team, a):
     e = json.loads(p.read_text())
     if e.get("hold"):
         # A hold set because members' branches moved is re-set by the next pass: its way out is cancel and land again.
-        die(_moved_line(team, a.wo, e, SimpleNamespace(**globals()), "is held")
+        die(moved_line(team, a.wo, e, SimpleNamespace(**globals()), "is held")
             or f"{a.wo} is held: release it with wo-hold {a.wo} --release first")
     # Queue order is filename order and stamps start with the year; "0-<decreasing>" sorts first, latest first.
     # queue-run's priority order (queue_priorities, D575) gives a "0-" entry -1, so it stays ahead of every class.
