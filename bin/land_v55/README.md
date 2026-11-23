@@ -34,8 +34,9 @@ change's current commit, holding the paths of the zone whose squash it is. An ap
 approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):
 approval_record finds the zone's newest approval not yet published (a publish marks it published,
 mark_approval_published), or an approval written before by change ID only at its own commit; a send-back, a
-withdraw and a G7 fail drop it (drop_approval). Each command resolves the change ID or commit it is given once, and
-finds the zone whose squash out is at that commit (zone_at_commit). An approval holds at a later commit of the squash while
+withdraw and a G7 fail drop it (drop_approval). Each command resolves the change ID or commit it is given once;
+land-change, approve, show, send-back and fix-folder then find the zone whose squash out is at that commit
+(zone_at_commit). An approval holds at a later commit of the squash while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
 (kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
