@@ -13,6 +13,7 @@ from zone_guard.check_sed_perl import check_sed_perl
 from zone_guard.check_test_route import check_test_route
 from zone_guard.check_write import check_write
 from zone_guard.check_package_manager import check_package_manager
+from zone_guard.check_patch import check_patch
 from zone_guard.config import DIR_HELPERS, HOME, ORC_ZONE, PACKAGE_MANAGERS, SWT
 from zone_guard.holds_zone import holds_zone
 from zone_guard.log import log
@@ -110,12 +111,11 @@ def _check_tool(cmd, words, cwd, envs):
         if cmd == "mv":
             for a in pa[:-1]:
                 check_write(a, cwd, "mv from")
-    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
-        for a in path_args(args):
+    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "sudoedit"):
+        for a in path_args(args):   # sudoedit: strip_prefix gives it "--" and then only files
             check_write(a, cwd, cmd)
-    elif cmd == "sudoedit":     # strip_prefix's words: "--", then only files, so one starting with `-` is a file too
-        for a in args[1:]:
-            check_write(f"./{a}" if a.startswith("-") else a, cwd, cmd)
+    elif cmd == "patch":
+        check_patch(args, cwd)
     elif cmd == "git":
         check_git(args, cwd, envs)
     elif cmd == "jj" and (active() or walls()):
