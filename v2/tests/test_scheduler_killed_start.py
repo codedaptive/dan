@@ -59,6 +59,22 @@ class KilledStartTests(unittest.TestCase):
         self.assertEqual(snapshots[0]["a"].get("startup_mids"), [mid])
         self.assertEqual(self.store.get(mid)["state"], "delivered")
 
+    def test_killed_start_claim_survives_stale_tick_save(self):
+        import copy
+        from unittest import mock
+
+        self.team.save_state({"a": {"sid": "sid-old", "starting_at": 1.0, "first_turn_seen": True}})
+        base = self.team.load_state()
+        st = copy.deepcopy(base)
+        with mock.patch.object(self.team, "write_launch_script", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.rt.start(self.team.session("a"), self.team.load_state())
+        self.team.save_state(st, base)
+        record = self.team.load_state()["a"]
+        self.assertGreater(record["starting_at"], 1.0)
+        self.assertIsNone(record.get("sid"))
+        self.assertIs(record.get("first_turn_seen"), False)
+
     def test_killed_start_during_pane_setup_allows_retry(self):
         from unittest import mock
         session = self.team.session("a")
