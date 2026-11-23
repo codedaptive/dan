@@ -162,15 +162,20 @@ Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_j
 importing it runs no command.
 
 A team whose manifest (`CODETEAM_MANIFEST`) has `[land] history = "mr"` runs the functions below that say so through mr
-(Mortar) instead of jj; `history()` (`share/codeteam_jj_history.py`) reads it on each call: `"jj"` when the variable is
+(Mortar) instead of jj; `history()` (in `share/codeteam_jj.py`) returns `codeteam_jj_history(os.environ)`
+(`share/codeteam_jj_history.py`), read on each call: `"jj"` when the variable is
 unset or empty, the key is absent or the manifest cannot be read; any other value than `"jj"` or `"mr"`, or a `land` that
-is not a table, raises `JjError`. mr runs through `codeteam_mr(args, cwd, *, config, actor=ACTOR, key=None, run=None)`
-(`share/codeteam_mr.py`): `/Users/bob/.local/bin/mr <args> --json --actor codeteam-land` (no `--actor` when `actor` is
+is not a table, raises `JjError`. `codeteam_jj_history(environ)` and `codeteam_jj_manifest(path)`
+(`share/codeteam_jj_manifest.py`: reads the manifest; `JjError` naming it when it cannot be read or parsed) are loaded
+onto `codeteam_jj`. Constants for mr: `MR = "/Users/bob/.local/bin/mr"`, `MR_MIN_VERSION = (0, 3, 0)`,
+`ACTOR = "codeteam-land"`, `STATE_FOLDER = {"jj": ".jj", "mr": ".git"}`. mr runs through
+`codeteam_mr(args, cwd, *, config, actor=ACTOR, key=None, run=None)`
+(`share/codeteam_mr.py`): `MR <args> --json --actor codeteam-land` (no `--actor` when `actor` is
 None), `config` taken and not used. An mr answer with `ok` false raises `JjError` with the answer on its `answer`
-attribute; output that is not JSON raises `JjError("mr <verb> exited <code>: <stderr>")`; a missing mr
+attribute; output that is not a JSON object raises `JjError("mr <first argument> exited <code>: <stderr>")`; a missing mr
 `JjError("mr not found")`, a missing `cwd` `JjError("no folder at <cwd>")`. `mr_require_version(cwd, *, config, run=None)`
-runs `mr --version --json` (no `--actor`) and refuses a version below 0.3.0. Under mr the ZIT lock files live
-in `<repo>/.git/`, not `.jj`. A function not marked for mr still starts jj, and fails in a repo with no `.jj`.
+runs `mr --version --json` (no `--actor`) and refuses a version below `MR_MIN_VERSION`. Under mr the ZIT lock files live
+in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`. A function not marked for mr still starts jj, and fails in a repo with no `.jj`.
 
 - Constants: `JJ = "/opt/homebrew/bin/jj"`, `MIN_VERSION = (0, 47, 1)`,
   `NO_EDITOR = ("--config", 'ui.editor="false"')` (a TOML string, so a command that would open an editor fails
@@ -209,7 +214,7 @@ in `<repo>/.git/`, not `.jj`. A function not marked for mr still starts jj, and 
   at <repo>")`. `add_request_folder` with `zone` a single revision (a str) runs `mr_require_version` in `repo`, then
   `mr folder request <zone without "zone/"> <name> <folder> --paths <path>...` in `repo`; `zone_folder` and `lock` are
   not used, the `.jj` folder-add lock is not taken, and codeteam makes none of the `ValueError` and `JjError` checks above. A list of revisions
-  stays jj.
+  still runs jj: landing sets are not switched to mr.
 - `fix_folder` (below, beside `fix_diff`) makes its folder through the same function as these two, so with the same
   two commands, refusals and lock.
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
@@ -302,7 +307,7 @@ in `<repo>/.git/`, not `.jj`. A function not marked for mr still starts jj, and 
   `ValueError`s (`request` is only checked non-empty), with no `require_version`: under `zit_lock(repo, zone)`, `mr join`
   in `request_folder`, with no `--actor`. mr's outcome `"rebased"` returns `"moved"`, any other ok outcome `"joined"`;
   mr's conflicted answer returns `"conflicted"` with `{<commit>: (<files>...)}`; any other mr refusal raises `JjError`.
-  With `source` it stays jj. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
+  With `source` it still runs jj: landing sets are not switched to mr. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
   `fix_diff`.
 - `squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> Squash`: Stage 4's squash
   with S-2 (team/settled.md). Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every
@@ -478,7 +483,7 @@ in `<repo>/.git/`, not `.jj`. A function not marked for mr still starts jj, and 
   `integration` is not used beyond the empty check, and there is no `require_version`.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
-- `FoldersOpen(JjError)`: `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite,
+- `FoldersOpen(JjError)`: `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`squash` under `[land] history = "mr"` makes no such check),
   which it would move under their agents (SPEC v5.5 §9 step 4, S-26; the same test `move_zones` reports as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
@@ -562,10 +567,11 @@ wrapper first on PATH (below, R-28 item 4); git calls are not. jj creates that f
 missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
 `"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"jj <first two args> exited <code>: <stderr>"` (stderr stripped); a jj output it cannot read (the new commit's line,
-the squash's log line, a conflict line) gives `JjError`. The one git call, `[GIT, "check-attr", "-z", "merge", "--", <paths>...]` in `repo`, runs with the same keyword
+the squash's log line, a conflict line) gives `JjError`. Under jj the one git call, `[GIT, "check-attr", "-z", "merge", "--", <paths>...]` in `repo`, runs with the same keyword
 arguments except `env=<os.environ copy with JJ_CONFIG=str(config)>` (no `XDG_CONFIG_HOME` added, and an inherited one
 passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, with `git` in place of `jj`: `"git <first two args> exited <code>: <stderr>"` and
-`"/opt/homebrew/bin/git not found"`.
+`"/opt/homebrew/bin/git not found"`. Under mr `_git` also runs `rev-parse`, `for-each-ref`, `worktree list --porcelain` and
+`sparse-checkout list`, with the same keyword arguments, `env` and errors.
 
 ## bin/land_v55/jj_withdraw.py: withdrawing a squash (settled S-25)
 
