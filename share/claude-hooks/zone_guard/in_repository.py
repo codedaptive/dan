@@ -19,8 +19,8 @@ def _common_dir(folder):
 
 def in_repository(p):
     """Whether the resolved path p is inside any worktree of this repository: one of this lane's copies, or a
-    worktree (worktree_root) under the team root (any lane's standing worktree, the wo/ and zwt/ trees, design/,
-    the integration tiers) or sharing the lane worktree's git common dir. A folder outside the team that is its own
+    worktree (worktree_root) under the team root (a folder with a .git entry, or a wo/<lane>/<name> or zwt/<lane>
+    tree by position) or sharing the lane worktree's git common dir. A folder outside the team that is its own
     git repository (a vendored tool's checkout) is not in it (Orc #14213)."""
     if lane_copy(p):
         return True
