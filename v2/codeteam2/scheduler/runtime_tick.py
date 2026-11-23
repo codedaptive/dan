@@ -27,7 +27,7 @@ def tick(self):
     ws = self.workspace()
     obs = self.observe(ws)
     st = self.team.load_state()
-    # What this tick loaded: save_state keeps a CLI's write in between (a sleep's stop) on fields the tick left alone.
+    # What this tick loaded: save_state keeps a stop a CLI records after this load (`codeteam2 sleep`).
     base = copy.deepcopy(st)
     now = _pkg.ts()
     status = {k: v[0] for k, v in obs.items()}
