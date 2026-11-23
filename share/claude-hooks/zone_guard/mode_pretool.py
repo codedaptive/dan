@@ -18,7 +18,7 @@ def mode_pretool(d):
         return
     log("block", why)
     ask = ask_orc(state.ASK)
-    tail = f" {ask}" if ask else ""   # a path outside the repository: how to get it on the allow list
+    tail = f" {ask}" if ask else ""   # a path outside the lane's worktrees: how to get it on the allow list
     if why.startswith(TEST_ROUTE):
         print(f"Test guard ({LANE} lane): {why[len(TEST_ROUTE):]}. Never re-run a test to be sure: "
               f"a record that matches is the answer (`make zone-test-status`).{tail}", file=sys.stderr)

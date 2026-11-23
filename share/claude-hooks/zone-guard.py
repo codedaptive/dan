@@ -40,10 +40,10 @@ event (argv[1]):
             (exit 2; the reason goes back to the agent); an edit or shell write (including shell rm, unlink
             and mv) of a generated file whose input the v5.5 request already changes is let through
             (generated_write.py, SPEC v5.5 §18); git add, rm and mv of it stay refused.
-            A lane's walls, for writes and for runs (make, test, build, package-manager
-            roots), also take in the paths <team root>/team/guard-allow.toml lists for
+            A lane's walls, for writes (not git add, rm or mv) and for runs (make, test, build,
+            package-manager roots), also take in the paths <team root>/team/guard-allow.toml lists for
             that lane or "*", read on each call (guard_allow.py); a refusal of a path
-            outside the repository ends with how to ask Orc to add one.
+            outside the lane's worktrees ends with how to ask Orc to add one.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
