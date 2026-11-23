@@ -76,9 +76,10 @@ class SquashHeldTest(unittest.TestCase):
 
     def test_approval_by_zone_excludes_only_unpublished_squash(self):
         self.record()
-        for published, expected in [(False, []), (True, [self.no_send_back_line()])]:
-            with self.subTest(published=published):
-                approval = {"commit_id": "def456", "zone": "cli",
+        for zone, published, expected in [("cli", False, []), ("cli", True, [self.no_send_back_line()]),
+                                          ("zeta", False, [self.no_send_back_line()])]:
+            with self.subTest(zone=zone, published=published):
+                approval = {"commit_id": "def456", "zone": zone,
                             "approved": "2026-11-15T05:00:00+00:00",
                             "how": "review", "previous": None}
                 if published:

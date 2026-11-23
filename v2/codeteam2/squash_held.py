@@ -32,15 +32,16 @@ def _published(land_dir):
 
 
 def _approved_zones(land_dir):
-    # The zones with an unpublished approval in approvals/*.json (keyed by commit ID); a file that cannot be read, is
-    # not JSON or is not an object is skipped. glob yields nothing for a missing folder.
+    # The zones with an unpublished approval record in approvals/*.json (keyed by commit ID, carrying its zone); a file
+    # that cannot be read, is not JSON, is not an object or has no zone (an old change-ID record) is skipped. glob
+    # yields nothing for a missing folder.
     out = set()
     for p in (land_dir / "approvals").glob("*.json"):
         try:
             rec = json.loads(p.read_text())
         except (OSError, UnicodeDecodeError, ValueError):
             continue
-        if isinstance(rec, dict) and rec.get("published") is not True:
+        if isinstance(rec, dict) and "zone" in rec and rec.get("published") is not True:
             out.add(rec.get("zone"))
     return out
 
@@ -86,7 +87,8 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
     landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Approved means an
     unpublished approval record of the squash's zone, or an approval file named by the squash's change ID; published,
-    withdrawn and landing are matched by change ID."""
+    withdrawn and landing are matched by change ID. The S-2 record holds no commit, so an approval at an earlier commit
+    of the zone's squash counts here too, though land refuses that squash at landing until Kong approves it again."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
