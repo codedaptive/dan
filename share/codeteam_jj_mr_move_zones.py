@@ -3,7 +3,8 @@ for codeteam_jj.move_zones.
 
 A zone's squash out is the commit at refs/mortar/squash/<z> when origin does not hold it, read before the mr call.
 after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered
-current has nothing moved and is not, and a conflicted zone never is."""
+current is re-squashed only when its squash's parent is not origin's commit, so a squash already on origin keeps its
+approval; a conflicted zone never is."""
 
 import contextlib
 import re
@@ -58,14 +59,26 @@ def _bare(key):
 
 
 def _squash_out(repo, origin, key, config, run):
-    # The commit at mr's squash ref when origin does not hold it, else None; rev-parse exits 1 for a missing ref.
+    # (commit, stale) for the commit at mr's squash ref when origin does not hold it, else None; rev-parse exits 1 for
+    # a missing ref.
     try:
         commit = host._git(["rev-parse", "--verify", "--quiet", f"refs/mortar/squash/{_bare(key)}^{{commit}}"],
                            repo, config, run).stdout.strip()
     except host.JjError:
         return None
     # rev-list answers exit 0 either way, where merge-base --is-ancestor's "no" is exit 1, which _git raises.
-    return commit if host._git(["rev-list", "-n", "1", f"{origin}..{commit}"], repo, config, run).stdout.strip() else None
+    if not host._git(["rev-list", "-n", "1", f"{origin}..{commit}"], repo, config, run).stdout.strip():
+        return None
+    return commit, _stale(repo, origin, commit, config, run)
+
+
+def _stale(repo, origin, commit, config, run):
+    # Whether the squash's parent is not origin's commit; one that cannot be read is not stale, so the zone is left alone.
+    try:
+        parent, base = host._git(["rev-parse", f"{commit}^", f"{origin}^{{commit}}"], repo, config, run).stdout.split()
+    except host.JjError:
+        return False
+    return parent != base
 
 
 def _after_publish(repo, published, movers, config, run):
@@ -103,9 +116,9 @@ def _zone_move(repo, origin, key, folder, answer, error, conflicts, out, approve
     if bare not in (*answer.get("moved", ()), *answer.get("current", ())):
         return host.ZoneMove("failed", {}, None, None, "; ".join(
             filter(None, (f"mr after-publish did not move zone {bare}", error and str(error)))))
-    if out is None or bare not in answer.get("moved", ()):
+    if out is None or (bare not in answer.get("moved", ()) and not out[1]):
         return host.ZoneMove("moved", {}, None, None, None)
-    return _resquash(repo, origin, key, folder, out, approved, config, run)
+    return _resquash(repo, origin, key, folder, out[0], approved, config, run)
 
 
 def _resquash(repo, origin, key, folder, out, approved, config, run):

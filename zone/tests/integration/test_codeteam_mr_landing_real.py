@@ -124,7 +124,8 @@ def test_land(mortar, scenario):
         assert git(repo, "git", "show", "integration:a/file") == "request work"
 
 
-@pytest.mark.parametrize("scenario", ["published", "resquash-unchanged", "conflicted"])
+@pytest.mark.parametrize("scenario", ["published", "resquash-unchanged", "conflicted",
+                                      "current-stale", "current-at-origin"])
 def test_move_zones(mortar, scenario):
     repo, request, config, git, mr = mortar
     folders = {"zone/a": repo.parent / "zone-a"}
@@ -140,16 +141,43 @@ def test_move_zones(mortar, scenario):
         mr(other, "save", "b work")
         b_commit = git(other, "git", "rev-parse", "HEAD")
         mr(other, "join")
-        if scenario == "resquash-unchanged":
+        if scenario in ("resquash-unchanged", "current-stale", "current-at-origin"):
             b_squash = mr(repo, "squash", "b", "--message", "review b", "--actor", "test")
-            approved["zone/b"] = b_squash["commit"]
+            if scenario == "resquash-unchanged":
+                approved["zone/b"] = b_squash["commit"]
     mr(request, "join")
     squash = mr(repo, "squash", "a", "--message", "review a", "--actor", "test")
     mr(repo, "land", squash["commit"], "--actor", "test")
     mr(repo, "publish", "--no-push", "--actor", "test")
+    if scenario in ("current-stale", "current-at-origin"):
+        answer = mr(repo, "after-publish", "a", "--move", "b", "--actor", "test")
+        print("after-publish current:", answer["current"])
+        assert git(repo, "git", "rev-parse", "refs/mortar/squash/b") == b_squash["commit"]
+        if scenario == "current-at-origin":
+            b_squash = mr(repo, "squash", "b", "--message", "review b", "--actor", "test")
+            approved["zone/b"] = b_squash["commit"]
+        answer = mr(repo, "after-publish", "a", "--move", "b", "--actor", "test")
+        print("after-publish current before layer:", answer["current"])
+        assert "b" in answer["current"]
+        assert git(repo, "git", "rev-parse", "refs/mortar/squash/b^") == git(
+            repo, "git", "rev-parse", "main" if scenario == "current-at-origin" else "main^")
     result = layer.move_zones(repo, "main", folders, config=config, approved=approved, published="zone/a")
     assert result["zone/a"].status == "moved"
     assert result["zone/a"].squash is None
+    if scenario in ("current-stale", "current-at-origin"):
+        assert result["zone/b"].status == "moved"
+        after = git(repo, "git", "rev-parse", "refs/mortar/squash/b")
+        if scenario == "current-stale":
+            assert result["zone/b"].squash == "pending"
+            assert result["zone/b"].squash_commit == after
+            assert after != b_squash["commit"]
+            assert git(repo, "git", "rev-parse", f"{after}^") == git(repo, "git", "rev-parse", "main")
+            assert git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
+                       after) == b_squash["change_id"]
+            assert git(repo, "git", "show", "-s", "--format=%s", after) == "review b"
+        else:
+            assert (result["zone/b"].squash, result["zone/b"].squash_commit) == (None, None)
+            assert after == b_squash["commit"]
     if scenario == "resquash-unchanged":
         assert result["zone/b"].status == "moved"
         assert result["zone/b"].squash == "unchanged"
