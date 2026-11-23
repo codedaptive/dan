@@ -1,4 +1,6 @@
-"""The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, and the selector run fixtures."""
+"""The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, and the v5.5 sweep
+test's git team fixture."""
+# Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 import importlib.machinery
 import importlib.util
@@ -7,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from types import SimpleNamespace
 from unittest.mock import Mock, sentinel
@@ -147,3 +150,36 @@ def shared_run(request, run_with_selector, shared_run_dir, shared_run_env):
         for path in created:
             if path.exists():
                 shutil.rmtree(path)
+
+
+@pytest.fixture
+def sweep_quiet_team(monkeypatch, tmp_path):
+    """Scrub the environment, give git a tmp HOME and commits 7 hours old, and init `repo` with one empty commit on
+    main. Return build(v55), which writes the team manifest and returns repo, root, manifest and `old`."""
+    home = tmp_path / "home"
+    home.mkdir()
+    old = time.time() - 7 * 3600
+    for key in list(os.environ):
+        if key.startswith(("CODETEAM_", "HERDR_", "GIT_")) or key == "SSH_AUTH_SOCK":
+            monkeypatch.delenv(key)
+    for key, value in {
+        "HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CEILING_DIRECTORIES": str(tmp_path),
+        "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_AUTHOR_DATE": str(int(old)), "GIT_COMMITTER_DATE": str(int(old)),
+    }.items():
+        monkeypatch.setenv(key, value)
+    repo = tmp_path / "repo"
+    root = tmp_path / "team"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+                    "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+
+    def build(v55: bool) -> SimpleNamespace:
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n'
+                            '[[lanes]]\nname = "data"\n' +
+                            ('[land]\nenabled = true\nv55 = true\n' if v55 else ''))
+        return SimpleNamespace(repo=repo, root=root, manifest=manifest, old=old)
+    return build

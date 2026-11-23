@@ -1,7 +1,6 @@
 """Sweep unit worktrees according to the team's landing mode and lane tree."""
 import os
 import subprocess
-import time
 
 import pytest
 
@@ -16,33 +15,12 @@ import pytest
         pytest.param(False, "folder", True, "data: fatal:", id="v1-folder"),
     ],
 )
-def test_v55_sweep_quiet(runtime_codeteam, monkeypatch, tmp_path, capfd, v55, lane_tree, unit_kept, output_token):
-    home = tmp_path / "home"
-    home.mkdir()
-    old = time.time() - 7 * 3600
-    for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "HERDR_", "GIT_")) or key == "SSH_AUTH_SOCK":
-            monkeypatch.delenv(key)
-    for key, value in {
-        "HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_CEILING_DIRECTORIES": str(tmp_path),
-        "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
-        "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
-        "GIT_AUTHOR_DATE": str(int(old)), "GIT_COMMITTER_DATE": str(int(old)),
-    }.items():
-        monkeypatch.setenv(key, value)
-
-    repo = tmp_path / "repo"
-    root = tmp_path / "team"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "-c", "gc.auto=0", "-c", "maintenance.auto=false",
-                    "commit", "-q", "--allow-empty", "-m", "base"], check=True)
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n'
-                        '[[lanes]]\nname = "data"\n' +
-                        ('[land]\nenabled = true\nv55 = true\n' if v55 else ''))
+def test_v55_sweep_quiet(runtime_codeteam, sweep_quiet_team, monkeypatch, capfd, v55, lane_tree, unit_kept,
+                         output_token):
+    setup = sweep_quiet_team(v55)
+    repo, root, old = setup.repo, setup.root, setup.old
     ct = runtime_codeteam
-    team = ct.Team(str(manifest))
+    team = ct.Team(str(setup.manifest))
     monkeypatch.setattr(ct, "_CWDS", [])
     lane = ct.lane_wt(team, "data", {})
     unit = root / "workcrews" / "data" / "unit"
