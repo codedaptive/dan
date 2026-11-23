@@ -33,7 +33,7 @@ def _test_record(xy: str, path: str) -> bool:
 
 def _partner_delta(tree, parents: list[str]) -> set[str]:
     """The paths whose index holds the merge's partner side, given merge_parents (the zone commit, then the partner
-    commits). The own side is git HEAD. Each partner is judged on its own: one that is an ancestor of HEAD is its own
+    commits, then any departed partner's the folder still sits on). The own side is git HEAD. Each partner is judged on its own: one that is an ancestor of HEAD is its own
     merge base and adds nothing (once the member commits on the merge, HEAD contains every partner and nothing staged
     is theirs); for the others, each path the partner changed since its merge base with HEAD while HEAD did not, and
     whose index matches that partner. A path the own side changed is never the partners', and
