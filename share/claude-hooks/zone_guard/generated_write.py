@@ -8,6 +8,7 @@ the working copy first, so an input edited and not yet committed counts) plus th
 import subprocess
 from pathlib import Path
 
+import zone_guard.config  # noqa: F401  (before codeteam_generated_crossing: it puts share/ on sys.path)
 from codeteam_generated_crossing import generated_crossing
 from codeteam_generated_key import generated_key
 from read_request_record import read_request_record
@@ -17,12 +18,12 @@ from zone_guard.lane_rule import lane_rule
 from zone_guard.manifest import manifest
 from zone_guard.repo_rel import repo_rel
 
-_JJ_SECONDS = 10   # a pretool hook holds the agent's tool call; jj diff on a request folder takes well under a second
+_JJ_SECONDS = 10   # a pretool hook holds the agent's tool call while jj runs, so jj gets a bound
 
 
 def _changed(root: Path) -> list[str] | None:
     """The repo-relative paths request folder root changed since its zone bookmark, or None when its record is bad
-    or jj diff cannot start or exits non-zero."""
+    or jj diff exits non-zero. A jj that cannot start or runs past the timeout raises, and generated_write refuses."""
     bookmark, problem = read_request_record(TEAM_ROOT / "land" / "wo" / f"{root.name}.json", root)
     if problem:
         return None
