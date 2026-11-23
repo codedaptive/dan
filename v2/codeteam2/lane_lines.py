@@ -11,11 +11,11 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
     """Lane n's patrol lines, in order: IDLE WITH WORK, DEAD LEAD, SERIAL, parked rows, ASLEEP WITH WORK, ABSENT WITH
     MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the loop's state per session;
     pending: mail waiting per key; idle_min: minutes idle before a lane with work is named; records: the team's open
-    work-order records (work_order_records); wake_mail: key -> the store ts of the waiting mail that should start that
-    session, oldest first. Running leads, which IDLE WITH WORK and SERIAL judge, are the ledger-active rows plus the
-    lane's live work-order trees no active row names (open_work_order_leads, D590); those trees are measured only for
-    an awake lane given records, the only case either line can fire. ABSENT WITH MAIL (an absent lane whose oldest such
-    mail has waited over idle_min) is the one line a lane with no ledger rows can get."""
+    work-order records (work_order_records); wake_mail: key -> the store ts of its waiting mail that is neither
+    ride-along nor broadcast, oldest first. Running leads, which IDLE WITH WORK and SERIAL judge, are the ledger-active
+    rows plus the lane's live work-order trees no active row names (open_work_order_leads, D590); those trees are
+    measured only for an awake lane given records, the only case either line can fire. ABSENT WITH MAIL (an absent lane
+    whose oldest such mail has waited over idle_min) is the one line a lane with no ledger rows can get."""
     from .team import v1
     rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
