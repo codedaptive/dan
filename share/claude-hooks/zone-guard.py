@@ -2,7 +2,8 @@
 """codeteam zone guard (2026-10-23, the user's ruling): a lane session, and every
 agent it starts, works in its own zone and nowhere else. The whole repo is in the
 lane's worktree only so its zone can build; nothing outside the zone is the lane's
-to edit, build alone, test or run.
+to edit, build alone, test or run, except the paths <team root>/team/guard-allow.toml
+lists for that lane or "*" (see pretool below).
 
 Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
 orchestrator's session (ORC_ZONE: CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT; D587:
@@ -42,8 +43,8 @@ event (argv[1]):
             (generated_write.py, SPEC v5.5 §18); git add, rm and mv of it stay refused.
             A lane's walls, for writes (not git add, rm or mv) and for runs (make, test, build,
             package-manager roots), also take in the paths <team root>/team/guard-allow.toml lists for
-            that lane or "*", read on each call (guard_allow.py); a refusal of a path
-            outside the lane's worktrees ends with how to ask Orc to add one.
+            that lane or "*", read on each call (guard_allow.py); a write or run refusal of a
+            path outside the lane's worktrees ends with how to ask Orc to add one.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git

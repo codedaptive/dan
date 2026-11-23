@@ -29,7 +29,7 @@ def guard(monkeypatch, request):
     cwd = wt / "packages/kits/AKit/app"
     other = wt / "packages/kits/BKit/app"
     outside = home / "devlop/outside"
-    for folder in (cwd, other, outside / "w", outside / "r"):
+    for folder in (cwd, other, outside / "w", outside / "r/sub"):
         folder.mkdir(parents=True)
     (outside / "r/package.json").write_text("{}")
     monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
@@ -55,10 +55,14 @@ def guard(monkeypatch, request):
 @pytest.mark.parametrize("table,kind,entry,operation,allowed", [
     pytest.param("AKit", "write", "w", "edit", True, id="write-edit"),
     pytest.param("AKit", "write", "w", "shell", True, id="write-shell"),
+    pytest.param(None, "write", "w", "shell", False, id="unlisted-write-shell"),
     pytest.param("AKit", "write", "w", "make", False, id="write-not-make"),
     pytest.param("AKit", "run", "r", "make", True, id="run-make"),
+    pytest.param("AKit", "run", "r", "make-relative", True, id="run-make-relative"),
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
+    pytest.param(None, "run", "r", "cargo", False, id="unlisted-run-cargo-build"),
     pytest.param("AKit", "run", "r", "npm", True, id="run-npm-root"),
+    pytest.param(None, "run", "r", "npm", False, id="unlisted-run-npm-root"),
     pytest.param("AKit", "run", "r", "write", False, id="run-not-write"),
     pytest.param("*", "write", "~/devlop/outside/w", "edit", True, id="wildcard-tilde"),
     pytest.param("BKit", "write", "w", "edit", False, id="other-lane"),
@@ -67,7 +71,7 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
     decide, _, _, allow_file, cwd, _, outside = guard
     folder = outside / ("w" if entry.endswith("w") else "r")
     listed = entry if entry.startswith("~") else str(folder)
-    allow_file.write_text(f'[{json.dumps(table)}]\n{kind} = [{json.dumps(listed)}]\n')
+    allow_file.write_text(f'[{json.dumps(table)}]\n{kind} = [{json.dumps(listed)}]\n' if table else "")
     file_path = folder / "nested/f.txt"
     quoted_folder = shlex.quote(str(folder))
     calls = {
@@ -75,6 +79,7 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
         "write": ("Write", {"file_path": str(file_path)}, cwd),
         "shell": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "make": ("Bash", {"command": f"make zone-test-one DIR={quoted_folder}"}, cwd),
+        "make-relative": ("Bash", {"command": "make zone-test-one DIR=sub"}, folder),
         "cargo": ("Bash", {"command": f"cargo build --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
         "npm": ("Bash", {"command": "npm install"}, folder),
     }
@@ -99,6 +104,7 @@ def test_decide_reads_allow_list_on_every_call(guard):
 @pytest.mark.parametrize("case", [
     pytest.param("outside-edit", id="outside-edit-sentence"),
     pytest.param("outside-make", id="outside-make-sentence"),
+    pytest.param("outside-make-relative", id="outside-make-relative-sentence"),
     pytest.param("other-lane", id="in-repo-no-sentence"),
     pytest.param("allowed-edit", id="allowed-edit-audit"),
 ])
@@ -107,10 +113,11 @@ def test_mode_pretool_allow_list(guard, capsys, case):
     path = other / "f.txt" if case == "other-lane" else outside / "w/nested/f.txt"
     kind = "write"
     tool, tool_input = "Edit", {"file_path": str(path)}
-    if case == "outside-make":
+    if case in ("outside-make", "outside-make-relative"):
         path = outside / "r"
         kind = "run"
-        tool, tool_input = "Bash", {"command": f"make zone-test-one DIR={shlex.quote(str(path))}"}
+        target = os.path.relpath(path, cwd) if case == "outside-make-relative" else str(path)
+        tool, tool_input = "Bash", {"command": f"make zone-test-one DIR={shlex.quote(target)}"}
     if case == "allowed-edit":
         allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(outside / "w"))}]\n')
         try:

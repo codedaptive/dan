@@ -49,6 +49,7 @@ def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: s
     True makes the caller skip the own-Makefile and target checks as well. A relative
     DIR is refused at the first item make_dir_refusal names: the DIR itself, or for a
     comma list of dotted Python names an item whose module file is missing or outside.
+    A path the allow list lists for runs (guard_allow) counts as inside, for either form of DIR.
     """
     if "DIR" in vars_:
         d = vars_["DIR"].strip().rstrip("/") or "."
@@ -59,10 +60,13 @@ def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: s
             if refuses_run(p):
                 deny(f"make DIR={d}", ask=(p, "run"))
         else:
-            base = mdir if (rel_m and in_zone_rel(rel_m)) else root
-            item = make_dir_refusal(d, base, root, in_zone_rel)
+            # mdir outside the lane's copies got here only by being on the allow list: DIR is read from it
+            base = mdir if (not lane_copy(mdir) or (rel_m and in_zone_rel(rel_m))) else root
+            # make_dir_refusal passes relpath(realpath(f), root), so joining it back to root gives the real path
+            item = make_dir_refusal(d, base, root, lambda rel: in_zone_rel(rel) or guard_allowed(
+                os.path.normpath(os.path.join(root, rel)), "run"))
             if item is not None:
-                deny(f"make DIR={item}")
+                deny(f"make DIR={item}", ask=(resolve(item, base), "run") if item == d else None)
     return False
 
 
