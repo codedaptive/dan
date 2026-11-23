@@ -16,7 +16,7 @@ def enqueue(q, job, single):
     """Write the job and return (ticket, True); with single, an identical job (worktree, key, salt and command)
     still queued or running answers instead: (its ticket, False). The queue is scanned outside Q/.lock and only the
     matches are re-read under it, so two identical submits that race may both write (a duplicate run, which
-    tree_busy serializes and --cached answers from the record)."""
+    tree_busy serializes and --single answers from a matching record)."""
     q.mkdir(mode=0o700, parents=True, exist_ok=True)
     matches = [j["ticket"] for j in read_jobs(q) if _identical(j, job)] if single else []
     with queue_lock(q):

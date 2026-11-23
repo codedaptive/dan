@@ -893,8 +893,8 @@ What each client does with a hung or missing runner:
   `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 
 Each fallback is a compare-and-swap under `Q/.lock`: it marks the job `running` with `fallback: true` only while the job is
-still `queued` and no live running job holds its worktree and port, and a job the runner already started is the runner's
-(it is never run twice).
+still `queued` (`zone-tool`'s also only while no live running job holds its worktree and port), and a job the runner
+already started is the runner's (it is never run twice).
 
 **Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue,
 `zone-tool` and `codeteam-slot` run `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the
