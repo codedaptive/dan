@@ -40,9 +40,12 @@ def part_folders(parts, cwd, home, resolve):
 
 
 def _cd_folder(words, folder, home, resolve):
-    """The folder a `cd` part goes to from `folder`, or None when the part is not a cd."""
-    args = command_words(redirects(words)[0])
-    if not args or args[0] != "cd":
+    """The folder a `cd` part goes to from `folder`, or None when the part is not a cd. Only assignments may come
+    before it; a cd behind a wrapper is not followed (`env cd X` and `nohup cd X` run cd as a program in a child
+    process, which moves nothing)."""
+    plain = redirects(words)[0]
+    args = command_words(plain)[1]
+    if args[:1] != ["cd"] or not all("=" in w for w in plain[:len(plain) - len(args)]):
         return None
     dirs = [a for a in args[1:] if a == "-" or not a.startswith("-")]
     if not dirs:
