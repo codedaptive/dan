@@ -8,9 +8,10 @@ def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
     them or names another set or other partners (SPEC v5.5 §17): a request cut before its set was named, or one whose
     set has gained a member or lost a partner since. Return whether the record changed.
 
-    merge_parents' first entry is the zone commit the request is based on: the newest zone commit in the folder's
-    ancestry, read without snapshotting the folder (a lone join that rebased the request leaves the cut's base
-    stale), or the cut's base when the folder is gone. Then, per partner in set order, the record's commit for that
+    merge_parents' first entry is the zone commit the request is based on: the newest commit in the folder's ancestry
+    that is in the zone's current history or the cut's (a lone join that rebased the request leaves the cut's base
+    stale; a publish that rewrote the zone commit under the folder leaves the cut's base the one it sits on), read
+    without snapshotting the folder, or the cut's base when the folder is gone. Then, per partner in set order, the record's commit for that
     partner, else the partner zone's newest. The folder's sparse set gains the partners' paths when the folder exists.
     The folder is never rebased or moved (§9 step 4: a working folder reaches the new origin when its lead joins); the
     member's next join (set_join) puts it on the partner merge."""
@@ -26,8 +27,8 @@ def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
     first = rec["base"]
     if host.Path(rec["tree"]).exists():
         first = host.codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r",
-                                      f"heads(::@ & ::{rec['bookmark']})", "-T", "commit_id"], rec["tree"], cfg,
-                                     None).stdout
+                                      f"heads(::@ & (::{rec['bookmark']} | ::{rec['base']}))", "-T", "commit_id"],
+                                     rec["tree"], cfg, None).stdout
         host.codeteam_jj.widen_folder(rec["tree"], keys["paths"], config=cfg)
     keys["merge_parents"] = [first, *(known.get(partner, newest[partner]) for partner in landing_set["partners"])]
     rec.update(keys)
