@@ -4,9 +4,10 @@ import os
 def discovered_git_dir(where):
     """The git directory git discovers when it runs in `where`, an absolute folder: walking up from `where` to `/`, the
     first folder whose `.git` is a git directory or a file decides. A `.git` directory counts only when it holds a
-    HEAD file and objects/ and refs/ directories, as git's own check asks; any other `.git` directory is passed over
-    and the walk goes on to the parent. A `.git` file reading `gitdir: X` gives X, a relative X taken from that
-    folder. With no git directory found, or a `.git` file that cannot be read as `gitdir: X`, it is `where/.git`."""
+    HEAD file and objects/ and refs/ directories (git also reads HEAD's content; this check does not); any other
+    `.git` directory is passed over and the walk goes on to the parent. A `.git` file reading `gitdir: X` gives X, a
+    relative X taken from that folder. With no git directory found, or a `.git` file that cannot be read as
+    `gitdir: X`, it is `where/.git`."""
     folder = where
     while True:
         dot_git = os.path.join(folder, ".git")
