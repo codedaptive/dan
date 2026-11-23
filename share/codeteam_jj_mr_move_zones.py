@@ -3,8 +3,8 @@ for codeteam_jj.move_zones.
 
 A zone's squash out is the commit at refs/mortar/squash/<z> when origin does not hold it, read before the mr call.
 after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered
-current is re-squashed only when its squash's parent is not origin's commit, so a squash already on origin keeps its
-approval; a conflicted zone never is."""
+current is re-squashed only when its squash's parent is not origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps
+its approval; a conflicted zone never is."""
 
 import contextlib
 import re
@@ -122,7 +122,7 @@ def _zone_move(repo, origin, key, folder, answer, error, conflicts, out, approve
 
 
 def _resquash(repo, origin, key, folder, out, approved, config, run):
-    # The squash out stays on the old origin; rework's mr squash remakes it on the moved zone with the same change ID.
+    # The squash out stays on the old origin; rework's mr squash remakes it on the zone with the same change ID.
     # The lock is a no-op because move_zones already holds the zone's ZIT lock and flock is not re-entrant.
     try:
         made = host.rework(repo, folder, origin, key, config=config, run=run,

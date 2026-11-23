@@ -72,7 +72,7 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
     does not hold it) is re-squashed with rework, its squash "pending" without an approval, else "unchanged" or
     "changed" by `mr rereview`, or "conflicted" with the old squash commit and the files mr names, and None when mr
     has nothing to squash; a zone answered current is re-squashed the same way only when its squash's parent is not
-    origin's commit, so a squash already on origin keeps its approval. Under jj, published is not used."""
+    origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps its approval. Under jj, published is not used."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not all(folders):
