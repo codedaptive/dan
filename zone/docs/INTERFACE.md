@@ -466,8 +466,8 @@ Under `[land] history = "mr"` these functions start no jj:
   required")` for an empty `zone`, `ValueError("a rework message must not be empty")` for a `message` that is empty
   or only whitespace, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
   `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`: reads the
-  squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
-  `JjError("zone <zone> has no squash to rework")`);
+  squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock; missing
+  or empty: `JjError("zone <zone> has no squash to rework")`);
   the place read as `squash_out` runs it, on `<squash>`: gone or published:
   `JjError("zone <zone> has no squash out to rework: <squash>")`, since rewriting a published squash would move the
   base with it (S-1); divergent: `Divergent`; behind: first the open-folders check below on `<squash>::`
@@ -1517,7 +1517,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix FIX`** is run by Kong in the same review, before the
     fold, while his fix is its own jj change FIX on top of the squash. REVIEWED is the squash's current commit, the
     one he reviewed. It records the approval at REVIEWED, `how` `review-fix`, with `reviewed` REVIEWED and `fix` the
-    text of `codeteam_jj.fix_diff` (`jj diff --from REVIEWED --to FIX`), and prints `approved <id> <reviewed> with
+    text of `codeteam_jj.fix_diff` (with jj `jj diff --from REVIEWED --to FIX`, under `[land] history = "mr"` `git diff REVIEWED <FIX's commit>`), and prints `approved <id> <reviewed> with
     the fix <fix>; land-change holds it until the fix is folded`. FIX's tree is the squash's tree after the fold and
     its parent is REVIEWED, so this text is what `jj interdiff --from REVIEWED --to CHANGE` prints once FIX is
     folded. The fix is stored as that text because it is exactly what the keep compares and it stays readable after
