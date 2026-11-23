@@ -8,7 +8,8 @@ import codeteam_jj
 
 def commit_of(repo, revision, *, config=None, run=None) -> str:
     """Return the full commit ID revision names in repo; "" means it names no single commit (unknown, ambiguous or
-    divergent), or, under history "mr" on the layer route, that the layer's git call failed (not a repository; git
+    divergent), or that the layer route's own call failed past the refusals below: under jj a `jj log` that fails for
+    another reason (such as a revset jj cannot parse), under history "mr" the layer's git call (not a repository; git
     missing too, except for a bare word, whose git-ref retry then raises FileNotFoundError).
 
     With a team's jj config, a jj-style revision (a change ID or prefix, one starting with "@", or one ending in jj's
