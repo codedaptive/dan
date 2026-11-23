@@ -11,8 +11,8 @@ def wait_lock(fd: int, waiting: Callable[[], None] | None) -> None:
     """Takes an exclusive flock on fd, blocking until it is free. When the lock is held elsewhere and `waiting` is
     given, a daemon thread calls `waiting` at once and then every CODETEAM_BUILDQ_TICK seconds until the flock
     returns or raises; the thread is joined before this returns, so no call outlives the wait.
-    A LOCK_NB poller can lose each release to the blocked waiters, so the wait stays a blocking flock that keeps its
-    place among them."""
+    A LOCK_NB poller can lose each release to the blocked waiters, so the wait stays a blocking flock, which is
+    among the waiters woken at each release."""
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return

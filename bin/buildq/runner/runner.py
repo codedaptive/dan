@@ -61,7 +61,8 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHeartbeat):
         """One locked write of a job file, then the snapshot follows it. When the write finds the job gone or no
         longer in `expect` (a submitter changed it), the file is read again and the snapshot takes what is there, or
         forgets the ticket, so the loop that asked never sees the stale entry again. While the write waits for Q/.lock,
-        `self.waiting` (set by tick; None before the first tick) rewrites the heartbeat. The written job, or None."""
+        `self.waiting` (set by tick; None before the first tick and in the tick after a raised one) rewrites the
+        heartbeat. The written job, or None."""
         written = self.queue.update(ticket, change, expect, waiting=self.waiting)
         current = written or self.queue.read(ticket)
         if well_formed(current, ticket):
