@@ -1444,7 +1444,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches every zone tied at the longest owned entry, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
-  landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
+  landing's zones (S-54; the zones that depend on them, Orc's g7-dependent-zones, moot fact 35235cb7; SPEC v5.5 §8 step 3 does not name the check slot):
   `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
   and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
   `[land] check` is `""`. When the zones are `g7_owner_zones`' (not None), the check slot gets them joined with `reach`
