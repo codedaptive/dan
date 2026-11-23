@@ -22,7 +22,7 @@ from codeteam_ran import JOB_RAN
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.25", True, id="joined-restart-deadline"),
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.75", True, id="joined-restart-uneven-tick"),
     pytest.param(False, None, True, 0, 0, False, True, None, None, "0.2", False, id="zero-wait-unlimited"),
-    pytest.param(False, None, True, 3, 0, False, False, None, None, "0.2", False, id="busy-ends"),
+    pytest.param(False, None, True, 30, 0, False, False, None, None, "0.2", False, id="busy-ends"),
     pytest.param(False, "dead", False, 3, 0, False, False, None, None, "0.2", False, id="dead-pid"),
     pytest.param(False, 0, False, 3, 0, False, False, None, None, "0.2", False, id="zero-pid"),
     pytest.param(False, -1, False, 3, 0, False, False, None, None, "0.2", False, id="negative-pid"),
