@@ -16,7 +16,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
     # v5.5's zone folders, <worktree_root>/zwt/<zone>, compared resolved (macOS /var is /private/var).
     zwt = (t.root / "zwt").resolve()
     cutoff = host.time.time() - host.BUILD_IDLE_HOURS * 3600
-    # On a v5.5 team a zone-folder lane has no standing worktree to cut units from or merge them into; its zone
+    # On a v5.5 team no unit is merged into a lane's standing worktree, whether or not one exists; its zone
     # folders are swept for build output only.
     units = not builds_only and not host.land_v55(t)
     for tr in host._worktrees(t.repo):
