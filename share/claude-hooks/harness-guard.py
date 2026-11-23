@@ -32,9 +32,10 @@ other words are never read as writes; git is judged by its own outputs.
 
 Its helpers live beside this hook, one per file: segments.py (the command's parts; an `&` or `|` of a redirect
 operator such as `2>&1` does not split), with command_newlines.py (the newlines that end a command) and
-shell_text.py (the command's code, its quoted strings, comments and here-document bodies blanked) under it, redirects.py (a part's words apart
-from its redirects, and the files those write), command_words.py (a part's words from its program, with its
-assignments, env -C folder and env -S / sudo -s lines, through zone_guard/strip_prefix.py), part_folders.py,
+shell_text.py (the command's code, its quoted strings, comments and here-document bodies blanked) under it,
+redirects.py (a part's words apart from its redirects, and the files those write),
+command_words.py (a part's words from its program, with its assignments, env -C folder and env -S / sudo -s
+lines, through zone_guard/strip_prefix.py), part_folders.py,
 git_globals.py (git's global options and the part's GIT_DIR, GIT_WORK_TREE and --config-env variables: its -C
 values, the trees it works on, where its verb sits, the relative core.worktree values given without a git
 directory, which harness_guard/discovered_git_dir.py places, and the --config-env worktrees it cannot know),
