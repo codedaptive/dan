@@ -572,7 +572,7 @@ Under `[land] history = "mr"` these functions start no jj:
   SPEC v5.5 §9 step 3); or `"failed"` (a `JjError` in
   this zone; the next zones still run); or, under history "mr" only, `"conflicted"` (mr left the zone in place: its
   replay conflicts). `conflicts` maps each commit ID still conflicted after the union step to a
-  tuple of its paths, oldest commit first. `squash` is None (no squash out), `"unchanged"` (S-3 holds: the caller
+  tuple of its paths, oldest commit first. `squash` is None (no squash out; under history "mr" also a zone answered current whose squash was left alone, its approval standing), `"unchanged"` (S-3 holds: the caller
   re-records the approval against `squash_commit`), `"changed"` (the interdiff is not empty: Kong reviews it
   unless `kept_approval` keeps the approval, which it does when the only change since the commit he reviewed is his
   recorded fix),
@@ -593,7 +593,7 @@ Under `[land] history = "mr"` these functions start no jj:
   approved commit, else `"unchanged"` or `"changed"` by `mr rereview`'s same_patch, `"conflicted"` when the re-squash
   conflicts, None when mr has nothing to squash); a zone answered current is re-squashed the same way
   only when its squash's parent (refs/mortar/squash/<z>^) is not origin's commit, else its squash is left alone
-  (`squash` None: a squash made on origin's commit keeps its approval). Under jj `published` is not used. `closed` maps a zone of `folders` to the jj
+  (`squash` None though the squash is still out: one made on origin's commit keeps its approval). Under jj `published` is not used. `closed` maps a zone of `folders` to the jj
   workspace names to treat as closed (a missing or empty entry, or no `closed`: the commands and results are as
   without it). Under jj, a named workspace holding no non-empty commit the zone lacks, its working copy included, as
   jj last recorded it (read from the zone folder, so the named folder is not snapshotted: edits on its disk since its
