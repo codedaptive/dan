@@ -135,8 +135,17 @@ by whole runs.
   `validation/tensile/` against the commit it tested, removals included. In practice that is `git diff <tested
   commit> -- validation/tensile/`, applied in the integration folder. New files alone are not enough: a run replaces
   its check's earlier receipt, and a replaced receipt left beside its replacement can make the check `disputed` (map
-  note R). The change waits in the integration folder and rides the next batch's receipts commit. Until a batch lands,
-  nothing needs it: it answers only a later `tn proven`.
+  note R).
+- **Where it waits:** outside the integration folder, as a file set the landing script holds (Designer-Mortar, S-230,
+  #10330). At the next landing, after the merges (G6; `mr land` under Mortar), the script applies it in the integration
+  folder, and the G7 receipts commit takes it with G7's own.
+  - Why not wait in the folder: `mr land`, `mr back-out` and `mr publish` refuse while an untracked file is in the way.
+    Squashes carry receipts too, and a `tests-<hash>.txt` can recur at the same path, so a waiting file could stall a
+    landing.
+  - The same holds under jj, where a waiting change would be snapshotted into the folder's working-copy commit and
+    moved with it.
+
+  Until a batch lands, nothing needs the change: it answers only a later `tn proven`.
 
 **Why a receipts-only commit costs nothing.** Receipts are outside every cover. Tensile §7: "Adding a receipt never
 changes what any check covers".
@@ -284,9 +293,9 @@ never edited (map, "What each move does to a receipt").
      state, through the op's own intent, so the guard allows it. `mr back-out` drops it with the rest of the landing.
    - **When:** it is built after Mortar 0.3.0. Until then a team on Mortar cannot take Tensile's records, and no team
      can be on Mortar before milestone 7 in any case.
-   - **Still open, with Designer-Mortar (map's gaps table):** G9's change waits uncommitted in the integration folder
-     until the next landing, while `mr commit-files` is refused outside the landing state. Does `mr land` accept a
-     folder with that change waiting? This is a question only for a team on Mortar.
+   - **G9's receipts** (the map's gaps table; Designer-Mortar, S-230, #10330): they wait outside the integration
+     folder, as a file set the landing script holds. They are applied after `mr land` and taken by `mr commit-files`
+     with G7's (section 2, G9).
 2. **Tensile's write-back** (map note S). Its gap is owned by tensile's receipts and cli lanes, inside Tensile's
    milestone 3. It has two parts:
    - `tn run` writes a store receipt that answers this code into `validation/tensile/`, answers from it, and runs
@@ -314,7 +323,10 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
    - Why: the published commit proves itself (Tensile §12).
    - Not chosen: a landing-tool cut after the publish. It publishes a commit without its proof, and adds a second
      publish.
-3. **G9's receipts, removals included, ride the next batch's receipts commit.**
+3. **G9's receipts, removals included, ride the next batch's receipts commit.** Until then they wait as a file set
+   outside the integration folder (S-230).
+   - Not chosen: waiting in the integration folder. An untracked file there can stall `mr land`, `back-out` and
+     `publish`.
    - Not chosen: a publish of their own. It adds a publish with no code in it.
    - Not chosen: keeping them on the host. They would be lost to every other clone.
 4. **Integration checks are picked by v5.5's own reach (D615), zone by zone.** When `--reach` comes, it may be used
