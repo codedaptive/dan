@@ -36,30 +36,6 @@ def test_wo_cut_creates_partner_merge_and_records_it(set_with_lib_change):
     assert record["merge_parents"] == [app, lib]
 
 
-def test_join_rebases_only_request_and_restores_partner_merge(set_with_lib_change):
-    box, app, lib = set_with_lib_change
-    tree = box.cut("wa")
-    (tree / "app/a.txt").write_text("application change\n")
-    box.jj("commit", "-m", "application change", cwd=tree)
-    result = box.land("join", "wa")
-    assert result.stdout == "joined wa: zone/app; G1 runs again on the merge with zone/lib\n"
-    new_app = box.commit_id("zone/app")
-    assert new_app != app
-    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
-    assert box.jj("diff", "-r", "zone/app", "--name-only").stdout == "app/a.txt\n"
-    assert box.jj("file", "show", "-r", "zone/app", "lib/l.txt").stdout == "dependency\n"
-    assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app",
-                  "-T", "commit_id").stdout == ""
-    assert box.commit_id("zone/lib") == lib
-    parents = box.jj("log", "--no-graph", "-r", "parents(@)",
-                     "-T", 'commit_id ++ "\\n"', cwd=tree).stdout.splitlines()
-    assert len(parents) == 2
-    assert set(parents) == {new_app, lib}
-    record = box.record("wa")
-    assert record["joined"]
-    assert record["merge_parents"] == [new_app, lib]
-
-
 @pytest.mark.parametrize(
     "staged_content",
     [

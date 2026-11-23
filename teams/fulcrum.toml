@@ -133,3 +133,12 @@ effort = "high"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"
+
+[land]
+enabled = true
+# Branch flow v5.5 (Bob, 2026-11-22: "forge, bench, and fulcrum and codegraph can all be converted to 5.5"; creator).
+# root_files go into every zone and request folder: the build files a zone needs beside its own paths.
+# - the workspace and every kit whole: the kits reach each other through the workspace's package references.
+v55 = true
+root_files = [".gitignore", "Makefile", "scripts", "Fulcrum.xcworkspace", "FulcrumKit", "SpineKit", "MindKit", "FulcrumAI",
+              "FulcrumIntents", "FulcrumBalanceUI", "FulcrumMacOS", "FulcrumIOS"]
