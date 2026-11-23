@@ -466,9 +466,10 @@ importing it runs no command.
   and pushes nothing: no `git push` and no `jj git push` (S-5, team/settled.md).
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
-  call); `"requests"` (a request folder's working copy sits on the zone's work, so the zone is not moved: this is how
-  §9.4 is kept, unless that folder is a clean workspace the caller names in `move_zones`' `closed`, which moves with
-  the zone: that is how a clean joined request folder moves, SPEC v5.5 §9 step 3); or `"failed"` (a `JjError` in
+  call); `"requests"` (a request folder's working copy sits on the zone's work and is not a clean workspace the caller
+  names in `move_zones`' `closed`, so the zone is not moved: this is how §9.4 is kept; a named clean workspace moves
+  with its zone, which is `"moved"` and leaves that folder stale: that is how a clean joined request folder moves,
+  SPEC v5.5 §9 step 3); or `"failed"` (a `JjError` in
   this zone; the next zones still run); or, under history "mr" only, `"conflicted"` (mr left the zone in place: its
   replay conflicts). `conflicts` maps each commit ID still conflicted after the union step to a
   tuple of its paths, oldest commit first. `squash` is None (no squash out), `"unchanged"` (S-3 holds: the caller
