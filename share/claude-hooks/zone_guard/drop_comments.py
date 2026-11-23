@@ -35,7 +35,7 @@ def drop_comments(cmd: str) -> str:
     The scan stops at `<<`, `((`, `$'` or `$[` outside quotes, and at a span above that holds an unsure form or never
     closes. There the rest of `cmd` is kept as written, a trailing comment included; if that comment holds an
     unbalanced quote, tokens() raises and, outside packages_only, the guard refuses the line (check_command). A line
-    with no trailing comment, or any line under packages_only, fails open when tokens() raises."""
+    with no `#` at a word start (trailing_comment), or any line under packages_only, fails open when tokens() raises."""
     out, quote, i, word_start = [], "", 0, True
     while i < len(cmd):
         # word_start is only ever set outside quotes, so this `#` is unquoted.

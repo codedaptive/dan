@@ -83,8 +83,8 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     `cmd` inherits from the segment that runs it: it reaches only the package-manager check, under each segment's own
     prefix (which wins); the other checks see a segment's own prefix alone. stdin and process are what patch and git
     apply read from the segment that runs `cmd` (_check_segment); judge_segments gives each segment the stdins it may
-    have and its other readings. A line tokens() cannot read is refused when it holds a trailing `#` comment
-    (trailing_comment), outside packages_only; a line without one, or under packages_only, fails open."""
+    have and its other readings. A line tokens() cannot read is refused when it holds a `#` that may start a
+    comment (trailing_comment), outside packages_only; a line without one, or under packages_only, fails open."""
     try:
         toks = tokens(cmd)
     except ValueError:
