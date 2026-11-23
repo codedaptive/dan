@@ -62,12 +62,20 @@ def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: s
         else:
             # mdir outside the lane's copies got here only by being on the allow list: DIR is read from it
             base = mdir if (not lane_copy(mdir) or (rel_m and in_zone_rel(rel_m))) else root
-            # make_dir_refusal passes relpath(realpath(f), root), so joining it back to root gives the real path
-            item = make_dir_refusal(d, base, root, lambda rel: in_zone_rel(rel) or guard_allowed(
-                os.path.normpath(os.path.join(root, rel)), "run"))
+            item = make_dir_refusal(d, base, root, lambda rel: _relative_inside(root, rel))
             if item is not None:
-                deny(f"make DIR={item}", ask=(resolve(item, base), "run") if item == d else None)
+                # only a path the list could lift gets the ask; a dotted name naming no module file never could
+                path_item = item == d and ("/" in d or os.path.exists(os.path.join(base, d)))
+                deny(f"make DIR={item}", ask=(resolve(item, base), "run") if path_item else None)
     return False
+
+
+def _relative_inside(root: str, rel: str) -> bool:
+    """Whether a relative DIR item (rel, from make_dir_refusal: relpath(realpath(f), root), so root joined with it is
+    the real path) is in the lane's zone in one of its own copies, or on the allow list for runs. root can be another
+    worktree when a listed make folder sits in one, so the zone test also asks that the path is a lane copy."""
+    real = os.path.normpath(os.path.join(root, rel))
+    return (lane_copy(real) and in_zone_rel(rel)) or guard_allowed(real, "run")
 
 
 def check_make(args: list[str], cwd: str | None, envs: dict[str, str]) -> None:

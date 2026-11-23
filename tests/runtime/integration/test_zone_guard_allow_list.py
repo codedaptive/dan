@@ -59,6 +59,7 @@ def guard(monkeypatch, request):
     pytest.param("AKit", "write", "w", "make", False, id="write-not-make"),
     pytest.param("AKit", "run", "r", "make", True, id="run-make"),
     pytest.param("AKit", "run", "r", "make-relative", True, id="run-make-relative"),
+    pytest.param("AKit", "run", "r", "make-other-worktree", False, id="run-make-other-worktree-sibling"),
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
     pytest.param(None, "run", "r", "cargo", False, id="unlisted-run-cargo-build"),
     pytest.param("AKit", "run", "r", "npm", True, id="run-npm-root"),
@@ -68,8 +69,13 @@ def guard(monkeypatch, request):
     pytest.param("BKit", "write", "w", "edit", False, id="other-lane"),
 ])
 def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
-    decide, _, _, allow_file, cwd, _, outside = guard
+    decide, _, home, allow_file, cwd, _, outside = guard
     folder = outside / ("w" if entry.endswith("w") else "r")
+    if operation == "make-other-worktree":
+        folder = home / "devlop/team-x/workcrews/BKit/repo-BKit/packages/kits/BKit"
+        (folder.parent / "AKit").mkdir(parents=True)
+        folder.mkdir()
+        (folder.parents[2] / ".git").mkdir()
     listed = entry if entry.startswith("~") else str(folder)
     allow_file.write_text(f'[{json.dumps(table)}]\n{kind} = [{json.dumps(listed)}]\n' if table else "")
     file_path = folder / "nested/f.txt"
@@ -80,6 +86,7 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
         "shell": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "make": ("Bash", {"command": f"make zone-test-one DIR={quoted_folder}"}, cwd),
         "make-relative": ("Bash", {"command": "make zone-test-one DIR=sub"}, folder),
+        "make-other-worktree": ("Bash", {"command": "make zone-test-one DIR=../AKit"}, folder),
         "cargo": ("Bash", {"command": f"cargo build --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
         "npm": ("Bash", {"command": "npm install"}, folder),
     }
