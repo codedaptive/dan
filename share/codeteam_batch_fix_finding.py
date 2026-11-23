@@ -13,7 +13,7 @@ undo a landing that already happened, so an error is logged, never raised.
 A step whose tail holds "the check could not run: <why>" failed because its check could not run, not for its code, so
 its REQUEST asks for a finding-drop, never a work order. When every failing step refuses with the same cause, they
 count as one step, "compile batch (<cause>)", whose finding is for orc: one REQUEST to the orchestrator instead of one
-per step per zone, as codeteam-land's recheck counts them (apply_recheck_findings).
+per step per zone.
 """
 
 from pathlib import Path
