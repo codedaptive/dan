@@ -5,9 +5,9 @@ The harness is what runs the teams, not any team's product: codeteam itself, the
 files, Claude home and v2 state, Claude Code's own settings, and herdr's config. Teams were spending their time
 "fixing" it, and one session changed the global model for everything. This hook refuses a write there from any
 session codeteam started (CODETEAM_MANIFEST set), except team-codeteam's, whose product the harness is.
-Reads are fine unless a stdout redirect (`>`, `>>`, `>|`, `&>`, `&>>`, glued or standalone; not `2>`) makes them write
-into the harness: a harness file or path among their words, or a harness folder they run in (Orc's ruling #10465).
-Sessions outside codeteam (Bob's own) are never touched.
+Reads are fine unless a stdout redirect (`>`, `1>`, `>>`, `>|`, `&>`, `&>>`, glued or standalone; not `2>`) makes
+them write into the harness: a harness file or path among their words, or a harness folder they run in (Orc's
+ruling #10465). Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
 a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln, sed -i... naming a harness path (a relative one

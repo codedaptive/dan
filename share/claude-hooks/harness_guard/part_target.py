@@ -42,8 +42,9 @@ def part_target(words, folder, roots):
     judged by its own outputs alone, so a redirect never makes its words or folder write targets: a `git archive`
     writes the file its -o/--output names, resolved against where it runs, and a git write (commit, add, push...)
     lands in the folder it runs in and in the trees git_globals finds (--git-dir, --work-tree, GIT_DIR,
-    GIT_WORK_TREE, core.worktree). The program a part runs is not what it writes either: `~/.local/bin/uv pip install
-    --python <venv>/bin/python` writes into the venv (aimodel #4644)."""
+    GIT_WORK_TREE, core.worktree); one whose `--config-env=core.worktree=VAR` names a variable the part does not assign
+    is refused as that word, its worktree being unknown. The program a part runs is not what it writes either:
+    `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644)."""
     plain, targets = redirects(words)
     hit = next((t for t in targets if in_harness(resolve(t, folder), roots)), None)
     envs, plain, cwd, lines = command_words(plain)
