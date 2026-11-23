@@ -7,7 +7,7 @@ def merge_stops(st: dict, base: dict, disk: dict) -> None:
     Only a stop recorded on disk after the caller loaded base, and later than any stop the caller made itself, is
     taken; a stale snapshot never rolls a stop back, and no other field is touched. base is needed because a stop
     the caller cleared (the session gone absent) is still on disk from its own last save and would come back.
-    keep_disk_writes takes disk fields the caller left alone; this takes a later disk stop over the caller's own.
+    keep_disk_writes takes the other disk fields the caller left alone; stop records move only here, whole.
     """
     for key, saved in disk.items():
         if not isinstance(saved, dict) or not isinstance(st.get(key, {}), dict):

@@ -134,6 +134,12 @@ class KilledStartTests(unittest.TestCase):
         self.assertEqual(self.team.load_state()["a"]["starting_at"], newer["starting_at"])
         self.assertEqual(self.herdr.runs, [])
 
+    def test_tick_clears_saved_stop_after_exit(self):
+        self.team.save_state({"a": {"status": "idle", "stopping_at": 1234567890.0,
+                                    "exit_confirmed": True}})
+        self.rt.tick()
+        self.assertIsNone(self.team.load_state()["a"]["stopping_at"])
+
     def test_tick_preserves_interleaved_cli_stop_record(self):
         self.herdr.status["a"] = "idle"
         self.team.save_state({"a": {"status": "idle", "stopping_at": None, "exit_confirmed": True}})
