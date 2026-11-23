@@ -13,6 +13,7 @@ import codeteam_jj as layer
 def mortar(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "mr"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -46,16 +47,32 @@ def mortar(tmp_path, monkeypatch):
     call(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
          "--zone", "a=a", "--zone", "b=b", "--actor", "test")
     call(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")
-    (request / "a/file").write_text("base\nrequest work\n")
+    (request / "a/file").write_text("request work\n")
     call(request, "save", "work")
     return repo, request, config, command, call
 
 
-def test_join(mortar):
-    repo, request, config, git, _ = mortar
+@pytest.mark.parametrize("scenario", ["joined", "moved", "conflicted"])
+def test_join(mortar, scenario):
+    repo, request, config, git, mr = mortar
     saved = git(request, "git", "rev-parse", "HEAD")
-    assert layer.join(repo, request, "@-", "zone/a", config=config) == layer.JoinResult("joined", {})
-    assert git(repo, "git", "rev-parse", "zone/a") == saved
+    if scenario != "joined":
+        other = repo.parent / "other-request"
+        mr(repo, "folder", "request", "a", "r2", str(other), "--paths", "a", "--actor", "test")
+        if scenario == "moved":
+            (other / "a/other").write_text("other work\n")
+        else:
+            (other / "a/file").write_text("other work\n")
+        mr(other, "save", "other work")
+        mr(other, "join")
+    expected = {
+        "joined": layer.JoinResult("joined", {}),
+        "moved": layer.JoinResult("moved", {}),
+        "conflicted": layer.JoinResult("conflicted", {saved: ("a/file",)}),
+    }
+    assert layer.join(repo, request, "@-", "zone/a", config=config) == expected[scenario]
+    if scenario == "joined":
+        assert git(repo, "git", "rev-parse", "zone/a") == saved
 
 
 def test_squash(mortar):
@@ -65,20 +82,34 @@ def test_squash(mortar):
     assert result.conflicted is False
     assert result.commit_id == git(repo, "git", "rev-parse", "refs/mortar/squash/a")
     assert result.change_id in git(repo, "git", "show", "-s", "--format=%B", result.commit_id)
-    assert git(repo, "git", "show", f"{result.commit_id}:a/file") == "base\nrequest work"
+    assert git(repo, "git", "show", f"{result.commit_id}:a/file") == "request work"
 
 
-@pytest.mark.parametrize("by_change_id", [False, True], ids=["commit", "change-id"])
-def test_land(mortar, by_change_id):
+@pytest.mark.parametrize("scenario", ["commit", "change-id", "conflicted"])
+def test_land(mortar, scenario):
     repo, request, config, git, mr = mortar
+    if scenario == "conflicted":
+        other = repo.parent / "other-zone-request"
+        mr(repo, "folder", "request", "b", "r2", str(other), "--paths", "a", "--actor", "test")
+        (other / "a/file").write_text("other work\n")
+        mr(other, "save", "other work")
+        mr(other, "join")
     mr(request, "join")
     squash = mr(repo, "squash", "a", "--message", "review a", "--actor", "test")
-    result = layer.land(repo, repo, "integration", squash["change_id"] if by_change_id else squash["commit"],
+    if scenario == "conflicted":
+        other_squash = mr(repo, "squash", "b", "--message", "review b", "--actor", "test")
+        mr(repo, "land", squash["commit"], "--actor", "test")
+        mr(repo, "publish", "--no-push", "--actor", "codeteam-land")
+        squash = other_squash
+    result = layer.land(repo, repo, "integration", squash["change_id"] if scenario == "change-id" else squash["commit"],
                         "land a", config=config)
-    assert result.landed is True
-    assert result.position == git(repo, "git", "rev-parse", "integration")
-    assert result.conflicts == ()
-    assert git(repo, "git", "show", "integration:a/file") == "base\nrequest work"
+    if scenario == "conflicted":
+        assert result == layer.Landing(False, None, ("a/file",), ())
+    else:
+        assert result.landed is True
+        assert result.position == git(repo, "git", "rev-parse", "integration")
+        assert result.conflicts == ()
+        assert git(repo, "git", "show", "integration:a/file") == "request work"
 
 
 def test_publish(mortar):

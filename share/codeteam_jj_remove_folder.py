@@ -18,7 +18,8 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
     not unsaved work (jj-land-publish-hand1.log:59-61).
 
     Under history "mr" the git worktree in cwd's repository on branch req/<zone>/<name> is an mr request folder and
-    is removed with `mr folder remove`; with no such worktree the name is a jj workspace and goes as above.
+    is removed with `mr folder remove`; with no such worktree the name is a jj workspace and goes as above, and with
+    more than one (two zones each holding a request of that name) JjError names their paths and nothing is removed.
     """
     if not name:
         raise ValueError("a folder name is required")
@@ -55,11 +56,14 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
 
 
 def _mr_request_folder(cwd, name, config, run):
-    """The path of the worktree on branch refs/heads/req/<zone>/<name> for any zone, or None."""
-    path = None
+    """The path of the one worktree on branch refs/heads/req/<zone>/<name> for any zone, or None; JjError naming
+    the paths when more than one zone has a request folder of that name."""
+    path, found = None, []
     for line in host._git(["worktree", "list", "--porcelain"], cwd, config, run).stdout.splitlines():
         if line.startswith("worktree "):
             path = line.removeprefix("worktree ")
         elif line.startswith("branch refs/heads/req/") and line.endswith(f"/{name}"):
-            return path
-    return None
+            found.append(path)
+    if len(found) > 1:
+        raise host.JjError(f"request folder {name} is held by more than one zone: {', '.join(found)}")
+    return found[0] if found else None

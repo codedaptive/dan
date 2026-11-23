@@ -26,7 +26,7 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
 
     Under history "mr", `mr squash` makes the squash from the zone's configured origin and leaves the zone where it
     is; zone_folder and origin are not used, no S-2 record is written (mr keeps refs/mortar/squash/<zone>), and mr's
-    refusal raises JjError."""
+    refusal, or its answer that the zone has nothing to squash, raises JjError."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -59,5 +59,8 @@ def _mr_squash(repo, zone, message, config, run, lock):
         # mr names a zone without the "zone/" its branch carries.
         answer = host.codeteam_mr(["squash", zone.removeprefix("zone/"), "--message", message], repo,
                                   config=config, run=run)
+    if answer["outcome"] == "nothing-to-squash":
+        # mr squashes from the zone's configured origin, so the origin argument is not named here.
+        raise host.JjError(f"zone {zone} has nothing to squash since its origin")
     # A conflicted mr join moves no ref, so a zone branch never holds a conflict and neither does its squash.
     return host.Squash(answer["change_id"], answer["commit"], False)

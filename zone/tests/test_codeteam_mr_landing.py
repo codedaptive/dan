@@ -32,17 +32,23 @@ def mr_case(tmp_path, monkeypatch):
     return tmp_path, config, calls, answers, run
 
 
-@pytest.mark.parametrize("ok", [True, False], ids=["squashed", "refused"])
-def test_squash(mr_case, ok):
+@pytest.mark.parametrize("code,answer,error", [
+    pytest.param(0, {"verb": "squash", "ok": True, "outcome": "squashed", "lines": [], "change_id": "change",
+                     "commit": "commit"}, None, id="squashed"),
+    pytest.param(1, {"verb": "squash", "ok": False, "outcome": "refused", "lines": [], "change_id": "change",
+                     "commit": "commit"}, "squash refused", id="refused"),
+    pytest.param(0, {"verb": "squash", "ok": True, "outcome": "nothing-to-squash", "zone": "a", "source": "zone/a"},
+                 "zone zone/a has nothing to squash", id="nothing-to-squash"),
+])
+def test_squash(mr_case, code, answer, error):
     repo, config, calls, answers, run = mr_case
     args = ("squash", "a", "--message", "review a", "--json", "--actor", "codeteam-land")
-    answers[args] = (0 if ok else 1, json.dumps({"verb": "squash", "ok": ok,
-        "outcome": "squashed" if ok else "refused", "lines": [], "change_id": "change", "commit": "commit"}))
-    if ok:
+    answers[args] = (code, json.dumps(answer))
+    if error is None:
         assert layer.squash(repo, repo / "zone", "main", "zone/a", "review a", config=config, run=run) == \
             layer.Squash("change", "commit", False)
     else:
-        with pytest.raises(layer.JjError):
+        with pytest.raises(layer.JjError, match=error):
             layer.squash(repo, repo / "zone", "main", "zone/a", "review a", config=config, run=run)
     assert calls == [([str(Path.home() / ".local/bin/mr"), *args], repo)]
 

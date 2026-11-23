@@ -1,5 +1,6 @@
 """The history facade's mr protocol and unchanged jj setup."""
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -15,6 +16,7 @@ from test_codeteam_jj import FakeRunner, load_jj, steps
     pytest.param("builder", "replay-1", '{"ok":false,"verb":"status","outcome":"refused","lines":["blocked"]}', 1,
                  None, ("status", "refused", "blocked"), id="refusal"),
     pytest.param(None, None, 'not json', 2, None, ("2", "bad output"), id="non-json"),
+    pytest.param(None, None, FileNotFoundError, None, None, ("mr not found",), id="no-mr"),
 ])
 def test_codeteam_mr(tmp_path, actor, key, output, code, expected, error):
     jj = load_jj("mr_runner_test")
@@ -22,6 +24,8 @@ def test_codeteam_mr(tmp_path, actor, key, output, code, expected, error):
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
+        if output is FileNotFoundError:
+            raise FileNotFoundError(argv[0])
         return SimpleNamespace(returncode=code, stdout=output, stderr="bad output")
 
     if error:
@@ -39,15 +43,17 @@ def test_codeteam_mr(tmp_path, actor, key, output, code, expected, error):
     assert calls[0][0] == expected_argv
 
 
-@pytest.mark.parametrize("manifest,expected", [
-    pytest.param(None, "jj", id="unset"), pytest.param("", "jj", id="empty"),
-    pytest.param("[land]\n", "jj", id="absent"),
-    pytest.param('[land]\nhistory = "jj"\n', "jj", id="jj"),
-    pytest.param('[land]\nhistory = "mr"\n', "mr", id="mr"),
-    pytest.param('[land]\nhistory = "git"\n', None, id="unknown"),
-    pytest.param("unreadable", "jj", id="unreadable"),
+@pytest.mark.parametrize("manifest,expected,error", [
+    pytest.param(None, "jj", None, id="unset"), pytest.param("", "jj", None, id="empty"),
+    pytest.param("[land]\n", "jj", None, id="absent"),
+    pytest.param('[land]\nhistory = "jj"\n', "jj", None, id="jj"),
+    pytest.param('[land]\nhistory = "mr"\n', "mr", None, id="mr"),
+    pytest.param('[land]\nhistory = "git"\n', None, "'git'", id="unknown"),
+    pytest.param('[land]\nhistory = ["mr"]\n', None, "['mr']", id="list-value"),
+    pytest.param('land = "x"\n', None, "'x'", id="land-not-table"),
+    pytest.param("unreadable", "jj", None, id="unreadable"),
 ])
-def test_history(tmp_path, monkeypatch, manifest, expected):
+def test_history(tmp_path, monkeypatch, manifest, expected, error):
     jj = load_jj("history_test")
     path = tmp_path / "team.toml"
     if manifest is None:
@@ -58,10 +64,10 @@ def test_history(tmp_path, monkeypatch, manifest, expected):
         if manifest != "unreadable":
             path.write_text(manifest)
         monkeypatch.setenv("CODETEAM_MANIFEST", str(path))
-    if expected is None:
-        with pytest.raises(jj.JjError, match="git"):
+    if error:
+        with pytest.raises(jj.JjError, match=re.escape(error)):
             jj.history()
-        with pytest.raises(jj.JjError, match="git"):
+        with pytest.raises(jj.JjError, match=re.escape(error)):
             jj.codeteam_jj_history(dict(jj.os.environ))
     else:
         assert jj.history() == expected

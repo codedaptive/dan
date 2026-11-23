@@ -3,7 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_codeteam_jj import configured_environment, fake_lock, jj
+# configured_environment is autouse: importing it writes the jj config and environment for every test here.
+from test_codeteam_jj import configured_environment, fake_lock, jj  # noqa: F401
 
 
 JJ = ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
@@ -77,8 +78,9 @@ def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, listing, paths
 
 
 @pytest.mark.parametrize("history,found", [
-    pytest.param("jj", False, id="jj"), pytest.param(None, False, id="absent"),
-    pytest.param("mr", True, id="mr-request"), pytest.param("mr", False, id="mr-jj-fallback"),
+    pytest.param("jj", 0, id="jj"), pytest.param(None, 0, id="absent"),
+    pytest.param("mr", 1, id="mr-request"), pytest.param("mr", 0, id="mr-jj-fallback"),
+    pytest.param("mr", 2, id="mr-two-zones"),
 ])
 def test_remove_folder(jj, tmp_path, monkeypatch, history, found):
     manifest = tmp_path / "team.toml"
@@ -88,6 +90,8 @@ def test_remove_folder(jj, tmp_path, monkeypatch, history, found):
     listing = f"worktree {tmp_path}\nHEAD 123\nbranch refs/heads/main\n\n"
     if found:
         listing += f"worktree {folder}\nHEAD 456\nbranch refs/heads/req/a/name\n\n"
+    if found == 2:
+        listing += f"worktree {tmp_path / 'other'}\nHEAD 789\nbranch refs/heads/req/b/name\n\n"
     events = []
 
     def run(argv, **kw):
@@ -96,8 +100,14 @@ def test_remove_folder(jj, tmp_path, monkeypatch, history, found):
                                                  if argv[0] == MR else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
-    jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=run)
     git = [([GIT, "worktree", "list", "--porcelain"], str(tmp_path))] if history == "mr" else []
+    if found == 2:
+        with pytest.raises(jj.JjError) as caught:
+            jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=run)
+        assert str(folder) in str(caught.value) and str(tmp_path / "other") in str(caught.value)
+        assert events == git
+        return
+    jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=run)
     expected = [([MR, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"], str(tmp_path))] if found else [
         (JJ + ["--version"], str(tmp_path)), (JJ + ["workspace", "remove", "name"], str(tmp_path))]
     assert events == git + expected

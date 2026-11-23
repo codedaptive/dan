@@ -12,11 +12,17 @@ def codeteam_mr(args, cwd, *, config, actor=host.ACTOR, key=None, run=None) -> d
     config is taken like the jj calls' and not used: mr reads no jj config, and its environment is the caller's,
     unchanged. mr answers one JSON object whatever its exit code; an answer with ok false raises JjError naming its
     verb, outcome and lines, with the answer on the error's `answer`; output that is not a JSON object raises JjError
-    with the exit code and stderr, and `answer` None."""
+    with the exit code and stderr, and `answer` None, as does a missing cwd or mr binary."""
     argv = [host.MR, *args, "--json", *(("--actor", actor) if actor is not None else ()),
             *(("--key", key) if key is not None else ())]
-    result = (run or host.subprocess.run)(argv, cwd=str(cwd), capture_output=True, text=True,
-                                          stdin=host.subprocess.DEVNULL)
+    try:
+        result = (run or host.subprocess.run)(argv, cwd=str(cwd), capture_output=True, text=True,
+                                              stdin=host.subprocess.DEVNULL)
+    except FileNotFoundError as error:
+        # subprocess raises the same error for a missing cwd as for a missing program.
+        if not host.Path(cwd).is_dir():
+            raise host.JjError(f"no folder at {cwd}") from error
+        raise host.JjError("mr not found") from error
     try:
         answer = json.loads(result.stdout)
     except ValueError:
