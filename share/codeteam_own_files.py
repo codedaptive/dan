@@ -4,9 +4,11 @@ input rule.
 The request's own commits are those in `::@` that no reference commit reaches; the reference commits come from the
 request's record (<team>/land/wo/<name>.json). Pure stdlib, importable by path or by name with share/ on sys.path.
 
-It reads jj only. A history "mr" request folder is a git folder with no .jj, a team on mr runs no jj (S-94), and the
-record's references are jj's, so such a folder is refused (None) rather than read by calling jj or by a guessed git
-equivalent; an mr read (`mr status --json` reports what a request changed) is not wired here.
+It reads jj only: a tree with no .jj entry is refused (None) with no jj call. Under history "mr" a request folder is a
+git folder with no .jj and a team on mr runs no jj (S-94), so that is how an mr folder is refused, not read by a
+guessed git equivalent. It keys on the folder alone; share/codeteam_jj_widen_folder.py and codeteam_jj_widen_request.py
+also read the team's `[land] history`, which this function does not. An mr read (`mr status --json` reports what a
+request changed) is not wired here.
 """
 from __future__ import annotations
 
@@ -41,24 +43,30 @@ def _references(record: dict) -> list[str] | str:
     if "merge_parents" in record and not (isinstance(parents, list) and parents and all(map(_is_commit, parents))):
         return "merge_parents is not a non-empty list of commit ids"
     if "joined" not in record:
+        # merge_parents[0] stays beside the bookmark: the zone commit can be rewritten under the folder
+        # (bin/land_v55/restamp_set_member.py), and leaving it out would count zone files as own. It costs nothing
+        # when the bookmark already reaches it.
         return [record["bookmark"], *parents]
     # After a join the bookmark is moved to the request's last commit (bin/land_v55/set_join.py), so it cannot bound
-    # the request. zone_boundary is land's own boundary: written as base at cut and moved under the ZIT lock when a
-    # join rebases onto a moved zone (bin/land_v55/zone_boundary.py), so commits other requests landed beneath are
-    # not counted as own; base is the fallback for a record without it. merge_parents[1:] are partner zones, never
-    # own; merge_parents[0] is left out: it is the request's own last commit, or the zone commit that start covers.
-    start = next((record[key] for key in ("zone_boundary", "base") if _is_commit(record.get(key))), None)
-    if start is None:
-        return "joined record has neither zone_boundary nor base as a commit id"
-    return [start, *parents[1:]]
+    # the request. zone_boundary is land's boundary: written as base at cut; at each join bin/land_v55/zone_boundary.py
+    # moves it to the zone commit when the request has work not on the zone, and keeps the recorded one otherwise
+    # (e.g. when every own commit is already on the zone). Using the record's boundary as land does counts exactly
+    # what land counts as own; base stands in only when zone_boundary is absent. merge_parents[1:] are partner
+    # zones, never own; merge_parents[0] is left out: on a joined record it is the request's own last commit
+    # (bin/land_v55/set_join.py), and the boundary bounds the request.
+    key = "zone_boundary" if "zone_boundary" in record else "base"
+    if not _is_commit(record.get(key)):
+        return f"joined record's {key} {record.get(key)!r} is not a commit id"
+    return [record[key], *parents[1:]]
 
 
 def codeteam_own_files(tree, record: dict, *, timeout: float | None = None,
                        report: Callable[[str], None] | None = None, run=subprocess.run) -> list[str] | None:
     """The sorted repo-relative paths request folder tree changed itself, by one `jj log` through run.
 
-    None, after passing report a one-line reason when report is given, when the record's bookmark, merge_parents,
-    or (after a join) zone_boundary and base cannot bound the request, or tree has no .jj; jj is not run then.
+    None, after passing report a one-line reason when report is given, when the record's bookmark or merge_parents
+    is malformed, after a join its zone_boundary (base when zone_boundary is absent) is not a commit id, or tree
+    has no .jj; jj is not run then.
     None, with jj's exit code and first stderr line passed to report when given, when jj log exits non-zero. Raises
     OSError when jj cannot start, and subprocess.TimeoutExpired when it runs past timeout (None: no bound); a caller
     holding an agent's tool call, such as a pretool hook, passes a timeout.
