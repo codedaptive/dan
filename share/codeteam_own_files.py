@@ -4,9 +4,9 @@ input rule.
 The request's own commits are those in `::@` that no reference commit reaches; the reference commits come from the
 request's record (<team>/land/wo/<name>.json). Pure stdlib, importable by path or by name with share/ on sys.path.
 
-It reads jj only. A history "mr" request folder is a git folder with no .jj, a team on mr runs no jj (S-94), and mr
-has no verb for this read, so such a folder is refused (None) rather than read by calling jj or by a guessed git
-equivalent.
+It reads jj only. A history "mr" request folder is a git folder with no .jj, a team on mr runs no jj (S-94), and the
+record's references are jj's, so such a folder is refused (None) rather than read by calling jj or by a guessed git
+equivalent; an mr read (`mr status --json` reports what a request changed) is not wired here.
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def _references(record: dict) -> list[str] | str:
     # the request. zone_boundary is land's own boundary: written as base at cut and moved under the ZIT lock when a
     # join rebases onto a moved zone (bin/land_v55/zone_boundary.py), so commits other requests landed beneath are
     # not counted as own; base is the fallback for a record without it. merge_parents[1:] are partner zones, never
-    # own; merge_parents[0] is the request's own last commit.
+    # own; merge_parents[0] is left out: it is the request's own last commit, or the zone commit that start covers.
     start = next((record[key] for key in ("zone_boundary", "base") if _is_commit(record.get(key))), None)
     if start is None:
         return "joined record has neither zone_boundary nor base as a commit id"
@@ -59,9 +59,9 @@ def codeteam_own_files(tree, record: dict, *, timeout: float | None = None,
 
     None, after passing report a one-line reason when report is given, when the record's bookmark, merge_parents,
     or (after a join) zone_boundary and base cannot bound the request, or tree has no .jj; jj is not run then.
-    None, with jj's exit code and first stderr line reported, when jj log exits non-zero. Raises OSError when jj
-    cannot start, and subprocess.TimeoutExpired when it runs past timeout (None: no bound); a caller holding an
-    agent's tool call, such as a pretool hook, passes a timeout.
+    None, with jj's exit code and first stderr line passed to report when given, when jj log exits non-zero. Raises
+    OSError when jj cannot start, and subprocess.TimeoutExpired when it runs past timeout (None: no bound); a caller
+    holding an agent's tool call, such as a pretool hook, passes a timeout.
     """
     references = _references(record)
     if isinstance(references, str):
