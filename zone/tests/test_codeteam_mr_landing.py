@@ -74,11 +74,16 @@ def test_join(mr_case, outcome, ok, fields, status, conflicts):
 def test_land(mr_case, outcome, ok, fields, expected):
     repo, config, calls, answers, run = mr_case
     commit = "a" * 40
+    verify = ("rev-parse", "--verify", commit + "^{commit}")
+    trailer = ("log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly,separator=)", commit)
+    answers[verify] = (0, commit + "\n")
+    answers[trailer] = (0, "\n")
     args = ("land", commit, "--json", "--actor", "codeteam-land")
     answers[args] = (0 if ok else 2, json.dumps({"verb": "land", "ok": ok, "outcome": outcome, "lines": [],
                                                 "commit": commit, **fields}))
     assert layer.land(repo, repo, "integration", commit, "land a", config=config, run=run) == layer.Landing(*expected)
-    assert calls == [([str(Path.home() / ".local/bin/mr"), *args], repo)]
+    assert calls == [([layer.GIT, *verify], repo), ([layer.GIT, *trailer], repo),
+                     ([str(Path.home() / ".local/bin/mr"), *args], repo)]
 
 
 @pytest.mark.parametrize("moved,lands", [(False, True), (True, True), (False, False)],
@@ -191,11 +196,12 @@ def test_squash_jj(jj_case):
         ("bookmark", "set", "team/zone-a", "-r", "wuoxstor"), ("new", "wuoxstor")]]
 
 
-@pytest.mark.parametrize("history", ["jj", "absent", "mr"], ids=["jj", "absent", "mr-source"])
-def test_join_jj(jj_case, history):
+@pytest.mark.parametrize("history,source", [("jj", None), ("absent", None), ("jj", "abc123")],
+                         ids=["jj", "absent", "jj-source"])
+def test_join_jj(jj_case, history, source):
     repo, config, calls, _, run = jj_case
     folder = repo / "request"
-    kwargs = {"source": "abc123"} if history == "mr" else {}
+    kwargs = {"source": source} if source else {}
     assert layer.join(repo, folder, "@-", "zone-a", config=config, run=run, **kwargs) == \
         layer.JoinResult("moved" if kwargs else "joined", {})
     middle = [("rebase", "-s", "abc123", "-o", "zone-a")] if kwargs else [

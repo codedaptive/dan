@@ -9,7 +9,8 @@ def fix_folder(repo, parent, revision, paths, *, config, run=None, lock=None) ->
     """Add the folder fix-<change[:12]> under parent, holding only paths, on the current commit of the change revision
     names (current_commit), and return (change, commit, folder, name). current_commit's refusals pass through; a
     folder that exists raises JjError; neither adds anything. A failure after `workspace add` (the sparse set, or the
-    read of the folder's @-) leaves the folder and its workspace in place."""
+    read of the folder's @-) leaves the folder and its workspace in place. Under history "mr" current_commit answers
+    through git, then the add raises JjError at _jj_dir ("no jj repository") before any jj starts."""
     change, _ = host.current_commit(repo, revision, config=config, run=run)
     name = "fix-" + change[:12]
     folder = Path(parent) / name

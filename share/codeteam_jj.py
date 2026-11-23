@@ -1,7 +1,8 @@
 """jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
 reworks, landing on integration, publishing the base and the moves of every zone after a publish. A team whose manifest
 says `[land] history = "mr"` has mr (Mortar) run the functions with an mr path, each of which says so in its docstring
-(history(), codeteam_mr); the rest still start jj for that team until a later order switches them.
+(history(), codeteam_mr); move_zones and fix_folder have no mr path and refuse for that team at _jj_dir ("no jj
+repository"), and landing sets (a list of zones, join's source) refuse naming the function.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
 $HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
@@ -28,7 +29,7 @@ jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
 # git is called for what jj has no command for: the repository's merge attributes (check-attr), and under mr the refs,
-# worktrees and sparse list that mr has no verb to read.
+# commits, diffs, branches, worktrees and sparse list that mr has no verb to read.
 GIT = "/opt/homebrew/bin/git"
 MIN_VERSION = (0, 47, 1)
 # The installed Mortar; its --json answers are what codeteam_mr reads.
@@ -51,6 +52,8 @@ ZIT_LOCK_PREFIX = "codeteam-zit-"
 SQUASH_PREFIX = "codeteam-squash-"
 
 _VERSION = re.compile(r"jj (\d+)\.(\d+)\.(\d+)")
+# jj and Mortar write change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
+_CHANGE_ID = re.compile(r"[k-z]+")
 _UNION_MERGE_ARGS = (
     """merge-args = ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"]"""
 )
@@ -99,7 +102,7 @@ for _stem, _names in (
         ("manifest", "codeteam_jj_manifest"), ("history", "codeteam_jj_history"),
         ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("fix_diff", "fix_diff"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
-        ("git", "_git"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
+        ("git", "_git"), ("mr_commit", "_mr_commit"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"), ("jj_dir", "_jj_dir"),
         ("add_folder", "_add_folder"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
