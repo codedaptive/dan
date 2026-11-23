@@ -44,6 +44,7 @@ class RunnerHeartbeat:
                 self.write(job["ticket"], {"position": None, "hold": None})
 
     def write_heartbeat(self, cfg: Config, guard: Guard, jobs: list[dict]) -> None:
+        """Writes Q/../queue-runner.json: this runner's pid, the time, its budget and use, the swap guard, team counts."""
         used = sum(j.get("cost") or 0 for j in jobs if j.get("state") == "running")
         beat = {"pid": os.getpid(), "beat": time.time(), "budget": cfg.budget, "used": used,
                 "swap": guard.swap, "swap_max": guard.swap_max, "swap_hold": guard.swap_hold,
