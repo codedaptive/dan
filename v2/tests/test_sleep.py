@@ -30,8 +30,9 @@ class FakeTeam:
 
 
 class FakeRuntime:
-    def __init__(self, status):
+    def __init__(self, status, background=False):
         self.status, self.stopped, self.reasons = status, [], []
+        self.background = background
 
     def workspace(self):
         return "w"
@@ -42,17 +43,22 @@ class FakeRuntime:
     def stop(self, s, st, reason="asked"):
         self.stopped.append(s.key)
         self.reasons.append(reason)
+        if self.background:
+            st[s.key]["bg_until"] = 4_000_000_000
+            return False
         return True
 
 
-@pytest.mark.parametrize("status, force, stopped, saved_count, reasons, included, excluded", [
-    pytest.param("working", False, [], 0, None, ["not ended, and nothing is queued"], ["ended once idle"],
+@pytest.mark.parametrize("status, force, background, stopped, saved_count, reasons, included, excluded", [
+    pytest.param("working", False, False, [], 0, None, ["not ended, and nothing is queued"], ["ended once idle"],
                  id="working"),
-    pytest.param("idle", False, ["coord-extract"], 1, ["sleep"], ["background work", "--force"], [], id="idle"),
-    pytest.param("working", True, ["coord-extract"], None, ["asked"], [], [], id="forced"),
+    pytest.param("idle", False, False, ["coord-extract"], 1, ["sleep"], ["background work", "--force"], [], id="idle"),
+    pytest.param("working", True, False, ["coord-extract"], None, ["asked"], [], [], id="forced"),
+    pytest.param("idle", False, True, ["coord-extract"], 1, ["sleep"],
+                 ["background work", "--force"], ["unsent text"], id="background-held"),
 ])
-def test_cmd_sleep(status, force, stopped, saved_count, reasons, included, excluded):
-    team, rt, out = FakeTeam(), FakeRuntime(status), io.StringIO()
+def test_cmd_sleep(status, force, background, stopped, saved_count, reasons, included, excluded):
+    team, rt, out = FakeTeam(), FakeRuntime(status, background), io.StringIO()
     with redirect_stdout(out):
         cli.cmd_sleep(team, rt, SimpleNamespace(name="Coord-extract", force=force))
     assert rt.stopped == stopped

@@ -46,9 +46,11 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # Sent /exit recently and still there: leaving. Not counted against the cap, never stopped twice.
     leaving = {k for k in kinds if status.get(k, "absent") != "absent" and now - (g(k, "stopping_at") or 0) < STOP_GRACE_S}
     # Claude's question whether to stop its background work is answered on the tick that sees it, however long
-    # after the /exit; the answer depends on stop_reason (confirm_exit).
+    # after the /exit; the answer depends on stop_reason (confirm_exit). Each blocked episode is also looked at
+    # once (dialog_checked), since another writer can overwrite the stop record and hide the /exit.
     for k in kinds:
-        if status.get(k) == "blocked" and g(k, "stopping_at") and not g(k, "exit_confirmed"):
+        if status.get(k) == "blocked" and (g(k, "stopping_at") and not g(k, "exit_confirmed")
+                                           or g(k, "dialog_checked") != g(k, "state_since")):
             acts.append(("confirm_exit", k))
 
     # Staff not running start without a cap when they have mail or a wake was asked for (the missing-agent check's

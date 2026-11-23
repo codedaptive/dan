@@ -1,4 +1,5 @@
 import sys
+import time
 
 from ..scheduler import READY
 
@@ -13,7 +14,10 @@ def cmd_sleep(team, rt, a):
         print(f"{s.display}: not running")
     elif status in READY or a.force:
         if not rt.stop(s, st, "asked" if a.force else "sleep"):
-            print(f"{s.display}: not ended (unsent text in its input box, its pane shows a subagent's view, or herdr refused); try again")
+            if not a.force and (st.get(s.key, {}).get("bg_until") or 0) > time.time():
+                print(f"{s.display}: left running: background work is running in it; --force ends it with its work")
+            else:
+                print(f"{s.display}: not ended (unsent text in its input box, its pane shows a subagent's view, or herdr refused); try again")
         elif a.force:
             print(f"{s.display}: /exit sent; it ends with its background work")
         else:
