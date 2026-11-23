@@ -6,7 +6,10 @@ def main(argv):
     ct, cl = host.load("ct_check", host.HERE / "codeteam"), host.load("cl_check", host.HERE / "codeteam-land")
     bad = []
     for m in sorted(teams.glob("*.toml")):
-        for what, read in (("TOML", lambda: host.tomllib.loads(m.read_text())), ("codeteam", lambda: ct.Team(str(m))),
+        # history before both Teams: codeteam-land's Team reads `land` as a table, so `land = "x"` would trip it first.
+        for what, read in (("TOML", lambda: host.tomllib.loads(m.read_text())),
+                           ("history", lambda: cl.codeteam_jj.codeteam_jj_history({"CODETEAM_MANIFEST": str(m)})),
+                           ("codeteam", lambda: ct.Team(str(m))),
                            ("codeteam-land", lambda: cl.Team(str(m), create=False))):
             try:
                 read()
