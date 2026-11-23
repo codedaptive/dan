@@ -15,8 +15,14 @@ A landing set (SPEC v5.5 §17) is for changes in several zones that compile only
 in SETS_FILE: its members, one work order in each of two or more zones, in the order they land; a zone is in one set
 at a time, and zone_set gives the set holding a zone, with the zone's partners (the set's other member zones). A
 member's request folder is cut on a merge of its zone with each partner zone's newest commit, holding the partners'
-paths too (wo_cut_folder), and its record names the set, the partners and the merge's parents (merge_parents), so the
-lead codes and runs G1 against the partners' changes while each of its commits holds only its own diff.
+paths too (wo_cut_folder), and its record names the set, the partners and the merge's parents (merge_parents,
+set_member_keys), so the lead codes and runs G1 against the partners' changes while each of its commits holds only its
+own diff. A request cut before its set was named, or whose set has gained a member or lost a partner since, takes
+those keys from restamp_set_member, which set runs for each member already cut and join runs before set_join:
+merge_parents' first entry is the newest commit in the folder's ancestry that is in the zone's current history or the
+cut's, usually the zone commit the request is based on (the cut's base when the folder is gone), then each partner's
+commit the record already holds, else the partner zone's newest commit, and the folder's sparse set gains the
+partners' paths. The folder is never moved then (§9 step 4); its next join puts it on the partner merge (exit 3).
 
 ## Seat commands
 
@@ -35,6 +41,8 @@ S-2 squash record by the zone string it is given, so zit, squash and squash-with
 bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
+wo-cut records the zone commit as zone_boundary (= base); each join, set member's too, records it again as the zone commit
+read under the ZIT lock, or keeps the recorded one where bin/land_v55/zone_boundary.py says to.
 For a team that runs tn (tensile.toml in its root files), join first puts the receipts the folder holds under
 validation/tensile/ into the request's commits (carry_receipts, S-92): squashed into the request's last commit (on a
 set member's partner merge too, which jj then rebases onto it), or a receipts-only commit of their own when the zone

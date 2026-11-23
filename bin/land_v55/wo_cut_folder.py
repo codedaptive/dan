@@ -8,7 +8,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
     where the volume cannot clone, it starts without them. No index at creation (the index is seeded lazily:
     SPEC §3); the manifest's [land] prepare runs in it. A landing set's member (zone_set) is cut on a merge of its
-    zone with each partner zone's newest commit (§17 step 2), holding the partners' paths too."""
+    zone with each partner zone's newest commit (§17 step 2), holding the partners' paths too, its record taking
+    set_member_keys; a request cut before its set names it gets those keys from restamp_set_member instead."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
@@ -16,12 +17,12 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
     host.root_links(team, path)
     paths = host.zone_folder_paths(team, zone, paths)
+    base = host.out(team.repo, "rev-parse", bookmark)
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
-           "bookmark": bookmark, "paths": paths, "cut": host.now(),
-           "base": host.out(team.repo, "rev-parse", bookmark), "v55": True}
+           "bookmark": bookmark, "paths": paths, "cut": host.now(), "base": base, "zone_boundary": base, "v55": True}
     landing_set = host.zone_set(team, zone)
     if landing_set and {"zone": zone, "wo": wo} in landing_set["members"]:
-        rec.update(_set_member(team, landing_set, zone_folder, rec, cfg))
+        rec.update(host.set_member_keys(team, landing_set, zone_folder, rec, cfg))
     # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
     # can retire; one that made nothing leaves no record.
     team.save_wo(rec)
@@ -43,18 +44,3 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=host.sys.stderr)
     return path
-
-
-def _set_member(team: Team, landing_set: dict, zone_folder: Path, rec: dict, cfg: Path) -> dict:
-    """A set member's record keys: the set's name, its partners, the merge's parents (the zone's newest commit, then
-    each partner zone's, each partner's zone folder and bookmark ensured first) and the paths widened with each
-    partner's zone folder paths. The parents are read from jj, whose bookmarks a join in another folder moves, and
-    with --ignore-working-copy, so the zone folder, which may be running its ZITs, is never snapshotted."""
-    partners = landing_set["partners"]
-    for partner in partners:
-        host.ensure_zone_folder(team, partner, cfg)
-    paths = [*rec["paths"], *(p for partner in partners for p in host.zone_folder_paths(team, partner))]
-    return {"v55_set": landing_set["name"], "partners": partners, "paths": list(dict.fromkeys(paths)),
-            "merge_parents": [host.codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", bookmark,
-                                                    "-T", "commit_id"], zone_folder, cfg, None).stdout
-                              for bookmark in (rec["bookmark"], *(f"zone/{p}" for p in partners))]}
