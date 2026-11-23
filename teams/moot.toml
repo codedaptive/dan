@@ -226,11 +226,13 @@ gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # B
 #   validation-app's cookbook_audit reads the cookbook (Kong #8608);
 # - .githooks and tools/temperare: scripts/repo_sync's tests copy .githooks/pre-push, pre-commit and
 #   tools/temperare/temperare.toml (Orc-Moot #9313);
+# - .github/workflows: MootInstallerCoreIntegrationTests' DistributionReleaseParityTests reads release.yml (Orc-Moot
+#   #10448);
 # - never docs/start-here or docs/_public, which hold the LFS audio and video (.gitattributes: *.m4a, *.mp4).
 v55 = true
 root_files = [".gitignore", "Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
               "tools/encoder-models", "docs/reference", "docs/internal/reference", "docs/validation", "docs/engineering",
-              ".githooks", "tools/temperare"]
+              ".githooks", "tools/temperare", ".github/workflows"]
 
 # Generated files cross the walls with their inputs (SPEC v5.5 §18; Bob 2026-11-22, creator #9478 (1)). All are
 # made by tools/moot-packager/regen.sh (make packager-regen) from the same inputs: Data/canonical (its hooks/ is the hook
