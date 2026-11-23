@@ -62,9 +62,9 @@ def _crosses(p: str) -> bool:
 
 
 def generated_write(p: str) -> bool:
-    """True when p (resolved, and outside this lane's walls by classify) is in one of this lane's v5.5 request
-    folders whose record is good, and the paths the request changed itself, with p, make p a generated file that
-    crosses."""
+    """True when p (resolved, and outside this lane's walls by classify) is in one of this lane's request folders (a
+    v5.5 folder with .jj; for an mr team, a Mortar request folder) whose record is good, and
+    the paths the request changed itself, with p, make p a generated file that crosses."""
     try:
         return _crosses(p)
     except Exception:   # the guard lets a command through on its own exceptions; here one must refuse
