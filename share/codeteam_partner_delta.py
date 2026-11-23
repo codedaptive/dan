@@ -1,5 +1,6 @@
 """partner_delta: the paths a folder sitting on a merge holds in its index from the merge's partner side, for
-jj_seen_changes and, in the same form, land's uncommitted check (bin/land_v55/uncommitted.py)."""
+jj_seen_changes. Land's uncommitted check (bin/land_v55/uncommitted.py) does not call it; it has its own
+_partner_delta with the same rule."""
 
 
 def partner_delta(git, root, head: str, partners: list[str]) -> set[str]:
