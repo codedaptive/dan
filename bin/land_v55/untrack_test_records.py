@@ -23,8 +23,8 @@ def untrack_test_records(rec: dict, cfg: Path) -> None:
     if not tree.is_dir() or not any(tree.glob(".test-record*")):
         return
     own = f"heads(@- ~ ::({'|'.join(rec['merge_parents'][1:])}))" if "v55_set" in rec else "@-"
-    tracked = own if "v55_set" in rec else "@"
-    if not host.codeteam_jj._jj(["file", "list", "-r", tracked, _RECORDS], tree, cfg, None).stdout.strip():
+    if not host.codeteam_jj._jj(["file", "list", "-r", own if "v55_set" in rec else "@", _RECORDS], tree, cfg,
+                                None).stdout.strip():
         return
     host.codeteam_jj._jj(["file", "untrack", _RECORDS], tree, cfg, None)
     host.codeteam_jj._jj(["squash", "--from", "@", "--into", own, "--use-destination-message", _RECORDS], tree, cfg,
