@@ -11,27 +11,36 @@ class UnansweredRequestsTest(unittest.TestCase):
         request = {"id": 9001, "sender": "Orc-Codeteam-jj", "kind": "REQUEST",
                    "recipient": "Coord-folders", "target": "folders", "body": "Please take this up",
                    "state": "delivered", "delivered_at": "2026-11-22T07:25:00-06:00"}
-        status = {"id": 9002, "sender": "Coord-folders", "kind": "STATUS", "recipient": "orc",
+        status = {"id": 8998, "sender": "Coord-folders", "kind": "STATUS", "recipient": "orc",
                   "target": "orc", "body": "Finished #8990", "state": "delivered",
-                  "delivered_at": "2026-11-22T13:42:00-06:00"}
-        reply = {**status, "id": 9003, "body": "Working on #9001"}
+                  "delivered_at": "2026-11-22T05:42:00-06:00"}
         older = {**request, "id": 8999, "delivered_at": "2026-11-22T06:10:00-06:00"}
-        line = ["folders: REQUEST #9001 NOT TAKEN UP, delivered 2026-11-22 07:25, no ledger row, no lead, no reply"]
+        line = ["folders: REQUEST #9001 NOT TAKEN UP, delivered 2026-11-22 07:25, no ledger row, no lead, no landing, no lane message, no orchestrator answer"]
+        landed = datetime.fromisoformat("2026-11-22T08:25:00-06:00").timestamp()
         cases = (
-            ("replay", [request, status], "absent", None, False, line),
-            ("broadcast", [{**request, "recipient": "all"}, status], "absent", None, False, []),
-            ("reply", [request, status, reply], "absent", None, False, []),
-            ("work exists", [request, status], "absent", None, True, []),
-            ("working", [request, status], "working", now - 3600, False, []),
+            ("replay", [request, status], "absent", None, False, (), line),
+            ("broadcast", [{**request, "recipient": "all"}, status], "absent", None, False, (), []),
+            ("v5.4 landing", [request, status], "absent", None, False,
+             ((landed, "folder-work (folders)\n\nlog text\n\nWork-Order: folder-work\nZone: folders\n"),), []),
+            ("v5.5 publish", [request, status], "absent", None, False,
+             ((landed, "land kqzvxyop (zone/folders)"),), []),
+            ("later lane message", [request, status, {**status, "id": 9003, "sender": "COORD-FOLDERS"}],
+             "absent", None, False, (), []),
+            ("orchestrator answer", [request, status, {**status, "id": 9003, "sender": "Orc-Codeteam-jj",
+                                                        "body": "Cancelled #9001"}], "absent", None, False, (), []),
+            ("work exists", [request, status], "absent", None, True, (), []),
+            ("working", [request, status], "working", now - 3600, False, (), []),
             ("recent delivery", [{**request, "delivered_at": "2026-11-22T14:20:00-06:00"}],
-             "absent", None, False, []),
+             "absent", None, False, (), []),
             ("over 24 hours", [{**request, "delivered_at": "2026-11-21T14:29:00-06:00"}],
-             "absent", None, False, []),
-            ("oldest", [request, status, older], "absent", None, False,
-             ["folders: REQUEST #8999 NOT TAKEN UP, delivered 2026-11-22 06:10, no ledger row, no lead, no reply"]),
-            ("idle", [request, status], "idle", now - 1200, False, line),
+             "absent", None, False, (), []),
+            ("oldest", [request, status, older], "absent", None, False, (),
+             ["folders: REQUEST #8999 NOT TAKEN UP, delivered 2026-11-22 06:10, no ledger row, no lead, no landing, no lane message, no orchestrator answer"]),
+            ("idle", [request, status], "idle", now - 1200, False, (), line),
         )
-        for name, rows, state, since, has_work, expected in cases:
+        for name, rows, state, since, has_work, commits, expected in cases:
             with self.subTest(case=name):
                 self.assertEqual(unanswered_requests("folders", ("folders", "Coord-folders", "agent-folders"),
-                                                     rows, state, since, has_work, now, 20), expected)
+                                                     rows, state, since, has_work, now, 20,
+                                                     orc_names=("orc", "Orc-Codeteam-jj", "agent-orc"),
+                                                     commits=commits), expected)

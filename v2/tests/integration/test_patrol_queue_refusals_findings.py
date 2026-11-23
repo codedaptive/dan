@@ -106,11 +106,11 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 unanswered = [line for line in lines if "NOT TAKEN UP" in line]
                 original = [line for line in unanswered if line.startswith(("alpha:", "beta:", "gamma:"))]
                 self.assertEqual(original, [f"alpha: REQUEST #{ids['alpha']} NOT TAKEN UP, delivered "
-                                            "2033-05-18 02:33, no ledger row, no lead, no reply"])
+                                            "2033-05-18 02:33, no ledger row, no lead, no landing, no lane message, no orchestrator answer"])
                 self.assertTrue(any(w in original[0] for w in patrol.WAKES))
                 for lane, expected in (("delta", []), ("epsilon", []), ("zeta", []),
                                        ("eta", [f"eta: REQUEST #{ids['eta']} NOT TAKEN UP, delivered "
-                                                "2033-05-18 02:33, no ledger row, no lead, no reply"]),
+                                                "2033-05-18 02:33, no ledger row, no lead, no landing, no lane message, no orchestrator answer"]),
                                        ("theta", [])):
                     with self.subTest(lane=lane):
                         self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
