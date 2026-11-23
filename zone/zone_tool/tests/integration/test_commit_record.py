@@ -146,30 +146,41 @@ def test_clean_hung_commit_record_is_failure(cli_repo):
     assert len(answer.stdout.splitlines()) == 1
 
 
-@pytest.mark.parametrize("case,clean", [
-    pytest.param("sparse-src", True, id="sparse-untouched-with-cargo-output"),
-    pytest.param("tracked-src", False, id="tracked-src"),
-    pytest.param("untracked-src", False, id="untracked-src"),
-    pytest.param("full-sparse", True, id="full-sparse-cargo-output"),
-    pytest.param("full-sparse-tracked-cargo", False, id="full-sparse-tracked-cargo"),
-    pytest.param("no-jj-config", False, id="missing-jj-config-falls-back-to-git"),
-])
+@pytest.mark.parametrize("case,clean,jj_workspace", [
+    pytest.param("sparse-src", True, (), id="sparse-untouched-with-cargo-output"),
+    pytest.param("tracked-src", False, (), id="tracked-src"),
+    pytest.param("untracked-src", False, (), id="untracked-src"),
+    pytest.param("full-sparse", True, (), id="full-sparse-cargo-output"),
+    pytest.param("full-sparse-tracked-cargo", False, (), id="full-sparse-tracked-cargo"),
+    pytest.param("no-jj-config", False, (), id="missing-jj-config-falls-back-to-git"),
+    pytest.param("full-sparse-record", True, (".test-record-8254c329a928.json",), id="tracked-root-record"),
+    pytest.param("nested-record", True, ("src/sub/.test-record.json",), id="tracked-nested-record"),
+    pytest.param("record-and-source", False, ("src/sub/.test-record.json",), id="tracked-record-and-source"),
+], indirect=["jj_workspace"])
 def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
     ws, git, jj, tool = jj_workspace
     before = git(ws, "rev-parse", "HEAD")
     if case.startswith("full-sparse"):
         jj(ws, "sparse", "set", "--add", ".")
-    edits = {"tracked-src": "src/a.txt", "untracked-src": "src/new.txt", "full-sparse-tracked-cargo": "cargo-target/x"}
+    edits = {"tracked-src": "src/a.txt", "untracked-src": "src/new.txt", "full-sparse-tracked-cargo": "cargo-target/x",
+             "record-and-source": "src/a.txt"}
     if case in edits:
         (ws / edits[case]).write_text("edited\n")
+    if case == "full-sparse-record":
+        (ws / ".test-record-8254c329a928.json").write_text('{"old": true}\n')
+    if case in ("nested-record", "record-and-source"):
+        (ws / "src/sub/.test-record.json").write_text('{"old": true}\n')
     no_config = case == "no-jj-config"
     args = ("test", "--cached", "--key", "k", "--", "sh", "-c", "exit 0")
     assert tool(*args, no_config=no_config).returncode == 0
+    if case in ("full-sparse-record", "nested-record", "record-and-source"):
+        assert json.loads((ws / ".test-record-8254c329a928.json").read_text())["clean"] == clean
     answer = tool(*args, no_config=no_config)
     assert answer.returncode == 0, answer.stderr
     assert ("not logged as unit evidence" in answer.stdout) != clean
     record = tool("commit-record", "HEAD", no_config=no_config)
     assert record.returncode == (0 if clean else 2), record.stdout + record.stderr
+    assert not clean or record.stdout.startswith("PASS ")
     head = git(ws, "rev-parse", "HEAD")
     assert head == before == jj(ws, "--ignore-working-copy", "log", "-r", "@-", "--no-graph", "-T", "commit_id")
     assert not clean or head in record.stdout
