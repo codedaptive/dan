@@ -45,10 +45,11 @@ def _option(opt, args, i):
 def _backups(backed, vals):
     """The backup files patch builds for `backed` (the FILE operands and -o values, as given) from the last -B, -Y
     and -z in `vals` (patch keeps one of each), each through as_file. -B v makes v + p; -Y v makes v + basename(p)
-    + the -z suffix, beside p; -z s with neither makes p + s (-B wins over -z). Both -B and -Y given: both names
-    are judged. With no file named, patch takes names from the diff's headers, so the -B or -Y value alone is
-    judged, the best the guard can see."""
+    + the -z suffix, beside p; -z s with neither makes p + s. -B makes patch ignore -z for every name (patch.1), so
+    with -B the -Y name has no suffix. Both -B and -Y given: both names are judged. With no file named, patch takes
+    names from the diff's headers, so the -B or -Y value alone is judged, the best the guard can see."""
     b, y, z = (vals.get(c, [None])[-1] for c in "BYz")
+    z = None if b is not None else z
     if not backed:
         return [as_file(v) for v in (b, y) if v is not None]
     names = []
@@ -57,7 +58,7 @@ def _backups(backed, vals):
             names.append(b + p)
         if y is not None:
             names.append(os.path.join(os.path.dirname(p), y + os.path.basename(p) + (z or "")))
-        if z is not None and b is None and y is None:
+        if z is not None and y is None:
             names.append(p + z)
     return [as_file(n) for n in names]
 
