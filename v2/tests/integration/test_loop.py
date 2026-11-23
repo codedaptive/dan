@@ -225,6 +225,37 @@ class LoopTests(unittest.TestCase):
         self.rt.tick()
         self.assertFalse(self.team.state["a"].get("draft_since"))
 
+    def test_pending_stop_screen_is_read_when_working(self):
+        dialog = (
+            "  Background work is running\n"
+            "  The following will stop when you exit:\n\n"
+            "  agent · request-lead …\n\n"
+            "  ❯ 1. Exit and stop tasks\n"
+            "    2. Move to background and exit\n"
+            "    3. Stay\n\n"
+            "  Enter to confirm · Esc to cancel\n"
+        )
+        self.herdr.status["a"] = "working"
+        self.herdr.agent_read = self.herdr.agent_screen
+        for name, screen in (("dialog", dialog), ("no dialog", SCREEN_MAIN_VIEW)):
+            with self.subTest(name=name):
+                now = time.time()
+                self.team.state = {"a": {"stopping_at": now - 5, "exit_confirmed": False,
+                                         "stop_reason": "sleep", "state_since": now - 60}}
+                self.herdr.keys.clear()
+                self.herdr.screen = screen
+                self.rt.tick()
+                keys = [key for agent, key in self.herdr.keys if agent == "a"]
+                rec = self.team.state["a"]
+                if name == "dialog":
+                    self.assertTrue(keys and keys[0] == "3", keys)
+                    self.assertGreater(rec["bg_until"], now)
+                    self.assertIsNone(rec["stopping_at"])
+                    self.assertFalse(rec.get("draft_since"))
+                else:
+                    self.assertEqual(keys, [])
+                    self.assertEqual(rec["stopping_at"], now - 5)
+
     def test_hold_clears_when_the_session_exits(self):
         """A session not running holds nothing: its view and draft records clear on every tick (a state file that
         already says absent too), and herdr's sidebar shows no hold for it."""
