@@ -6,7 +6,6 @@ files, Claude home and v2 state, Claude Code's own settings, and herdr's config.
 "fixing" it, and one session changed the global model for everything. This hook refuses a write there from any
 session codeteam started (CODETEAM_MANIFEST set), except team-codeteam's, whose product the harness is.
 Reads are fine unless a standalone `>`, `>>`, `&>` or `&>>` sends their output somewhere (Orc's ruling #10465).
-Bob's 2026-10-30 line, "Reads are always fine", awaits his answer; Coord-hooks routes the question through Orc.
 Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
