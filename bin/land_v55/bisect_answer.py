@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def bisect_answer(rows: list[dict], P: str | None, C: str, B: str | None, reason: str | None) -> dict:
     """bisect_blame's answer: rows are the published rows whose land is B, or C's rows when the bisect is undecided.
     One row: its zone, and a note naming its squash. Several (members the bisect can't split): zone None and a note
-    naming every member, so the order goes to the zone that owns the failing code (§8 step 3)."""
+    naming every member, so open_validation_finding sends the order to validation_zone, the zone that owns the failing
+    code."""
     bisect = {"from": P, "to": C, "breaking": B, "reason": reason}
     if len(rows) == 1:
         entry = rows[0]
