@@ -157,7 +157,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 ## 11. Settings
 
-These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. Every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. No session sets JJ_CONFIG in its environment.
+These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. On a team with jj history, every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "mr"` runs no jj and its sessions get no wrapper (milestone 7, Bob's fact 2372fc3b; Orc #10765). No session sets JJ_CONFIG in its environment.
 
 ```toml
 [snapshot]
