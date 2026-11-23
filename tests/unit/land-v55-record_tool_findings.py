@@ -157,12 +157,13 @@ def test_ids_count_existing_rows_and_return_report_order(recorder):
 
 @pytest.mark.parametrize("kind, zones, lanes, path, expected", [
     pytest.param("finding", {"app": ["app"], "cli": ["cli"]}, {}, "other.py", "orc", id="unowned"),
-    pytest.param("finding", {"data": ["."], "training": ["."]}, {"training": ["test_x"]},
-                 "tests/test_x.py", "training", id="dot-finding-mapped"),
+    pytest.param("finding", {"data": ["."], "training": ["."], "testing": ["."]},
+                 {"data": ["test_data_a"], "training": ["test_train_b"], "testing": ["test_test_c"]},
+                 "tests/test_train_b.py", "orc", id="tie-finding-orc"),
     pytest.param("rule", {"data": ["."], "training": ["."]}, {},
                  "temperare.toml", "orc", id="dot-rule-unmapped"),
 ])
-def test_finding_zone_is_owner_else_map_on_tie_else_orchestrator(recorder, kind, zones, lanes, path, expected):
+def test_finding_zone_is_owner_else_orchestrator(recorder, kind, zones, lanes, path, expected):
     recorder.team.zones = zones
     recorder.team.repo = MagicMock()
     recorder.team.repo.__truediv__.return_value.read_text.return_value = json.dumps({"lanes": lanes})
