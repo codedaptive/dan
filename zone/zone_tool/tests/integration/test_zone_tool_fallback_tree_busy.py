@@ -10,26 +10,27 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("fresh,pid,ends,wait,exit_code,nested,fake_clock,beat_at,start_wait", [
-    pytest.param(False, None, False, 3, 4, False, True, None, None, id="hung-at-submit"),
-    pytest.param(True, None, False, 4, 4, False, True, None, None, id="stale-after-submit"),
-    pytest.param(False, None, False, 4, 4, False, True, 2, None, id="runner-beats-after-start"),
-    pytest.param(False, None, False, 4, 4, False, True, None, "5", id="start-wait-capped"),
-    pytest.param(False, None, True, 0, 0, False, True, None, None, id="zero-wait-unlimited"),
-    pytest.param(False, None, True, 3, 0, False, False, None, None, id="busy-ends"),
-    pytest.param(False, "dead", False, 3, 0, False, False, None, None, id="dead-pid"),
-    pytest.param(False, 0, False, 3, 0, False, False, None, None, id="zero-pid"),
-    pytest.param(False, -1, False, 3, 0, False, False, None, None, id="negative-pid"),
-    pytest.param(False, "123", False, 3, 0, False, False, None, None, id="non-int-pid"),
-    pytest.param(False, None, False, None, 0, False, False, None, None, id="no-wait"),
-    pytest.param(False, None, False, 3, 0, True, False, None, None, id="nested"),
+@pytest.mark.parametrize("fresh,pid,ends,wait,exit_code,nested,fake_clock,beat_at,start_wait,tick,joined", [
+    pytest.param(False, None, False, 3, 4, False, True, None, None, "0.2", False, id="hung-at-submit"),
+    pytest.param(True, None, False, 4, 4, False, True, None, None, "0.2", False, id="stale-after-submit"),
+    pytest.param(False, None, False, 4, 4, False, True, 2, None, "0.2", False, id="runner-beats-after-start"),
+    pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.2", False, id="start-wait-capped"),
+    pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.25", True, id="joined-restart-deadline"),
+    pytest.param(False, None, True, 0, 0, False, True, None, None, "0.2", False, id="zero-wait-unlimited"),
+    pytest.param(False, None, True, 3, 0, False, False, None, None, "0.2", False, id="busy-ends"),
+    pytest.param(False, "dead", False, 3, 0, False, False, None, None, "0.2", False, id="dead-pid"),
+    pytest.param(False, 0, False, 3, 0, False, False, None, None, "0.2", False, id="zero-pid"),
+    pytest.param(False, -1, False, 3, 0, False, False, None, None, "0.2", False, id="negative-pid"),
+    pytest.param(False, "123", False, 3, 0, False, False, None, None, "0.2", False, id="non-int-pid"),
+    pytest.param(False, None, False, None, 0, False, False, None, None, "0.2", False, id="no-wait"),
+    pytest.param(False, None, False, 3, 0, True, False, None, None, "0.2", False, id="nested"),
 ])
 def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli, fresh, pid, ends, wait, exit_code,
-                                        nested, fake_clock, beat_at, start_wait):
+                                        nested, fake_clock, beat_at, start_wait, tick, joined):
     repo, env, _, git = cli_repo
     queue = Path(env["CODETEAM_QUEUE_DIR"])
     queue.mkdir()
-    env.update(CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_STALE="1",
+    env.update(CODETEAM_BUILDQ_TICK=tick, CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_STALE="1",
                CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", PYTHONUNBUFFERED="1", ZONE_CHECK="0")
     if beat_at is not None:
         env.update(CODETEAM_BUILDQ_START_WAIT="5", CODETEAM_BUILDQ_STALE="100")
@@ -42,19 +43,25 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
             "key": "lane zonetool", "command": ["true"], "worktree": git("rev-parse", "--show-toplevel"),
             "test_flags": [], "record": str(tmp_path / "busy-record"), "pid": pid}
     busy_file = queue / "busy.json"
-    if not nested and beat_at is None:
+    if not nested and beat_at is None and not joined:
         busy_file.write_text(json.dumps(busy))
     marker = tmp_path / "ran"
     tool = str(root / "bin/zone-tool")
     command = ["/usr/bin/touch", str(marker)]
+    if joined:
+        busy.update(state="queued", key="", command=command)
+        busy_file.write_text(json.dumps(busy))
     if nested:
         command = ["sh", "-c", shlex.join([tool, "job", "submit", "--class", "dev", "--wait", "3", "--", *command])]
     args = [tool, "job", "submit", "--class", "dev"]
     if wait is not None:
         args += ["--wait", str(wait)]
+    if joined:
+        args += ["--single"]
     waiting = "WAITING: the runner is not responding and a job is running in this worktree; waiting for it before running here"
     with (queue / ".runner.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not joined:
+            fcntl.flock(lock, fcntl.LOCK_EX)
         beat = queue.parent / "queue-runner.json"
         if beat_at is None:
             beat.write_text(json.dumps({"beat": time.time() - (0 if fresh else 100)}))
@@ -93,13 +100,16 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
         assert submitted[0]["state"] == "queued"
         assert stdout.splitlines()[-1] == submitted[0]["ticket"]
     else:
-        assert stdout.splitlines().count(waiting) == (0 if beat_at is not None else 1), stdout + stderr
+        assert stdout.splitlines().count(waiting) == (0 if beat_at is not None or joined else 1), stdout + stderr
         if ends:
             assert marker.exists()
         else:
             assert "WAITING: zone-tool job wait " in stdout
             assert not marker.exists()
             submitted = [json.loads(p.read_text()) for p in queue.glob("*.json") if p.name != "busy.json"]
+            if joined:
+                assert not submitted
+                submitted = [json.loads(busy_file.read_text())]
             assert len(submitted) == 1
             assert submitted[0]["state"] == "queued"
             assert f"WAITING: zone-tool job wait {submitted[0]['ticket']}" in stdout.splitlines()
