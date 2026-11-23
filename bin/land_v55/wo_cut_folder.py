@@ -4,9 +4,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
-    """A request folder from the zone's folder, and its record. No warm clone or index at creation (the index is seeded
-    lazily: SPEC §3); the manifest's [land] prepare runs in it. A landing set's member (zone_set) is cut on a merge of
-    its zone with each partner zone's newest commit (§17 step 2), holding the partners' paths too."""
+    """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
+    of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
+    where the volume cannot clone, it starts without them. No index at creation (the index is seeded lazily:
+    SPEC §3); the manifest's [land] prepare runs in it. A landing set's member (zone_set) is cut on a merge of its
+    zone with each partner zone's newest commit (§17 step 2), holding the partners' paths too."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
@@ -30,8 +32,9 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
         if not path.exists():
             team.wo_file(wo).unlink()
         raise
-    # Before the exclude, as the git cut does, so the build output prepare brings is marked. A failed prepare exits
-    # through die and leaves the folder and its record, which folder-remove --force retires.
+    # The clone and prepare come before the exclude, as the git cut does, so the build output they bring is marked. A
+    # failed prepare exits through die and leaves the folder and its record, which folder-remove --force retires.
+    host.clone_build_output(zone_folder, path)
     host.prepare(team, path)
     # Q-58, S-11: marks, best effort, the request folder's build output that exists now;
     # the hourly sweep marks what builds make later.

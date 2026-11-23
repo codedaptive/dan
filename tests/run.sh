@@ -450,9 +450,11 @@ rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-clo
 # --- the fake zone side. Push-ups (CTF) run a copy of bin/codeteam in $FZ, so their TOOL_DIR is $FZ: lane_walls and
 #     zone-tool there are fakes this suite writes, and these cases test cli's own code. Zone's real lane_walls and zone-tool
 #     behind push-up are covered by tests/integration/test_push_up_zone_interfaces.py. The copy carries bin/land_v55/session/
-#     (loaded at import), share/claude-hooks ($FZW: zone-guard.py with zone_guard_absorb.py, for the walls table) and
-#     share/lane_own_owns.py. The fake lane_walls lives in $FZ/share ($FZS), where push-up's walls_refusals and
-#     zone-guard.py (which appends share/ to its path after its own folder) both find it. $FZ is set at the top.
+#     (loaded at import), share/claude-hooks ($FZW: zone-guard.py and its modules, for the walls table) and every
+#     share/*.py but the real lane_walls.py and its lane_walls_*.py helpers, so each share/ module the guard imports is
+#     there. The real lane_walls is left out so that `import lane_walls` finds only the fake below, in $FZ/share ($FZS),
+#     where push-up's walls_refusals and zone-guard.py (whose zone_guard/config.py appends share/ to sys.path after
+#     the hooks folder) both find it. $FZ is set at the top.
 FZS=$FZ/share
 FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
@@ -462,7 +464,9 @@ cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
   [ "${f##*/}" != lane_walls.py ] && [ "${f##*/}" != __pycache__ ] && cp -pR "$f" "$FZW/"
 done
-cp -p "$(dirname "$CT")/../share/lane_own_owns.py" "$FZS/"
+for f in "$(dirname "$CT")/../share/"*.py; do
+  [ "${f##*/}" != lane_walls.py ] && [[ "${f##*/}" != lane_walls_*.py ]] && cp -p "$f" "$FZS/"
+done
 # The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call, and the Walls attributes they
 # read (owns, the owns load_walls got; orchestrator_owns). Every verdict comes from
 # walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends

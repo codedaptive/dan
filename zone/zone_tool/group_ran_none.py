@@ -43,6 +43,8 @@ def group_ran_none(root: Path, scope: str | None, group: str, lines: list[str]) 
     """The reason a run that exited 0 is a FAIL, or None: the run proves the integration or validation group, its
     --scope DIR's package (package_of) has a Package.swift declaring a .testTarget whose path: is under that group's
     folder, and no line of the run's whole log, colour stripped, shows a test ran (the shared rule, lane_shows_ran).
+    When package_of finds no package below the worktree root for a DIR at or under it, the worktree's own
+    Package.swift counts: package_of gives None for the root itself, which scope_dirs reads as the whole tree.
     A green run that ran no test while the package declares a test target of its group proves nothing about that
     group, so it must not record PASS or NO TESTS.
 
@@ -52,7 +54,8 @@ def group_ran_none(root: Path, scope: str | None, group: str, lines: list[str]) 
     folder = GROUP_FOLDERS.get(group)
     if folder is None or not scope:
         return None
-    package = package_of(root, scope)
+    rroot, target = root.resolve(), (root / scope).resolve()
+    package = package_of(root, scope) or (rroot if target == rroot or rroot in target.parents else None)
     if package is None or not (package / "Package.swift").is_file():
         return None
     manifest = package / "Package.swift"
@@ -60,5 +63,5 @@ def group_ran_none(root: Path, scope: str | None, group: str, lines: list[str]) 
         return None
     if any(lane_shows_ran(plain) for plain in map(lane_strip_colour, lines)):
         return None
-    return (f"{manifest.relative_to(root.resolve())} declares {group} test targets under {folder}/ "
+    return (f"{manifest.relative_to(rroot)} declares {group} test targets under {folder}/ "
             f"but the run executed no test")
