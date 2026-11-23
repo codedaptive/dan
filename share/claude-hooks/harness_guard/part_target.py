@@ -23,31 +23,40 @@ _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", 
 def part_target(words, folder, roots):
     """The harness path one part of a Bash command writes to, or None. Its redirects come first: each file a redirect
     writes is checked against `folder`, the folder the part runs in (the session's cwd, or that of a `cd` before it,
-    as part_folders follows them), whatever the part runs. Then the part's plain words, its words apart from its
-    redirects, so a redirect never makes them write targets. A part that runs one of codeteam's own tools (say, watch,
+    as part_folders follows them), whatever the part runs. A part that runs one of codeteam's own tools (say, watch,
     push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it, so its arguments (the
-    manifest path, a message's words) are never read as writes. A write runs in `folder`, or a git `-C <dir>` in its
-    place. A `git archive` writes the file its -o/--output names, resolved against where it runs. Any other part
-    writes only when _WRITES matches its plain words, and then an argument that names a harness path is refused: an
-    absolute or `~` path, or a relative word that is not an option, resolved against where the write runs. The
-    folder it runs in is refused too when the write lands there whatever its arguments: a git write (commit, add,
-    push...), or an `ln` given one target, which links into it. The program a part runs is not what it writes
-    either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644)."""
+    manifest path, a message's words) are never read as writes. Any other part is judged by its plain words, its
+    words apart from its redirects. A write runs in `folder`, or a git `-C <dir>` in its place. git is judged by its
+    own outputs alone, so a redirect never makes its words or folder write targets: a `git archive` writes the file
+    its -o/--output names, resolved against where it runs, and a git write (commit, add, push...) lands in the folder
+    it runs in. The program a part runs is not what it writes either: `~/.local/bin/uv pip install --python
+    <venv>/bin/python` writes into the venv (aimodel #4644)."""
     plain, targets = redirects(words)
     hit = next((t for t in targets if in_harness(resolve(t, folder), roots)), None)
     plain = command_words(plain)
     if hit or not plain or os.path.basename(plain[0]) in _TOOLS:
         return hit
     where = git_folder(plain, folder, resolve)
-    writes = list(_WRITES.finditer(" ".join(plain)))
-    args = [w for w in plain[1:] if not w.startswith("-")]
-    named = _archive_outputs(plain)
-    if writes:
-        named += [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))]
-        if any(m["git"] or (m["ln"] and len(args) == 1) for m in writes):
-            named.append(where)                                  # before the plain words, so a refusal names it
-        named += args
+    redirected = bool(targets) and os.path.basename(plain[0]) != "git"
+    named = _archive_outputs(plain) + _written(plain, where, redirected)
     return next((p for p in named if in_harness(resolve(p, where), roots)), None)
+
+
+def _written(plain, where, redirected):
+    """The words a part writes to, in the order a refusal should name them; [] when it writes nothing. A part writes
+    when it has a write redirect (`redirected`: an fd move such as 2>&1 is none, and git never counts) or when
+    _WRITES matches its plain words. Then its absolute or `~` paths, the folder it runs in, and its relative words
+    that are not options (resolved against `where`) are its targets. The folder counts only when the write lands
+    there whatever the arguments: a redirected part, whose program may write anywhere it runs (tar -x, curl -o), a
+    git write, or an `ln` given one target, which links into it."""
+    writes = list(_WRITES.finditer(" ".join(plain)))
+    if not (writes or redirected):
+        return []
+    args = [w for w in plain[1:] if not w.startswith("-")]
+    named = [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))]
+    if redirected or any(m["git"] or (m["ln"] and len(args) == 1) for m in writes):
+        named.append(where)
+    return named + args
 
 
 def _archive_outputs(words):
