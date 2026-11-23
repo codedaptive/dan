@@ -32,7 +32,9 @@ these integration cases use scratch git repos, the real `bin/zone-tool` and stub
 Its table `test_jj_workspace_commit_evidence` runs the real `bin/zone-tool` and `/opt/homebrew/bin/jj` in a scratch
 sparse jj workspace with untracked `cargo-target/` output: a passing run is logged as unit evidence at git HEAD, which
 equals jj's `@-` and is unchanged by the run; an edit inside the sparse paths is not logged; with no team jj config
-(`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is not logged.
+(`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is not logged. Rows with a tracked
+`.test-record*` file, at the root or in a subfolder of the sparse paths, show that the file's change does not make the
+run unclean, while an edit to a tracked source file beside it still does.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
 fresh watches after restart, slot jobs never being killed and spawn not adding a time limit, using fake CPU samples
 and signals with no real clock waits.
