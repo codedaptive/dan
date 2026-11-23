@@ -21,7 +21,8 @@ def _stripped(name, strip):
 def patch_diff_names(path, strip):
     """The target names in the diff file at `path`, as patch reads them with -p `strip` (an int, or None for no -p):
     each `--- `, `+++ `, `*** ` and `Index: ` line's name, up to its first tab and without trailing whitespace,
-    skipping /dev/null and context hunk ranges. None when the file cannot be read."""
+    skipping /dev/null and context hunk ranges. Every line of the file is read, hunk bodies too, so a removed line
+    beginning "-- " is also taken as a name (over-judging). None when the file cannot be read."""
     try:
         with open(path, "rb") as f:
             text = f.read().decode(errors="surrogateescape")

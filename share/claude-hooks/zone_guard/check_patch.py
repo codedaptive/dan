@@ -114,8 +114,8 @@ def _diff_names(vals, folder, cwd, stdin):
 def check_patch(args, cwd, stdin=None, process=False):
     """Judges, with check_write, each file the patch command line `args` (run from `cwd`, its stdin the file `stdin`,
     None when the guard cannot read it) writes or reads. A process substitution in its segment (`process`) hides
-    its operands, and a -d folder the guard cannot know hides where it writes: both are refused, unless patch only
-    prints --help or --version. Each FILE operand, each value of -i/--input, -o/--output and -r/--reject-file, each
+    its operands and is refused; so is a -d folder the guard cannot know, which hides where it writes, unless patch
+    only prints --help or --version. Each FILE operand, each value of -i/--input, -o/--output and -r/--reject-file, each
     through as_file (getopt takes the next word as a value even when it starts with "-"), and the backup and reject
     files of the FILE operands and -o values (_backups) are judged in the final -d folder. With no FILE operand,
     patch writes the files its diffs' headers name there, so each name is judged like a FILE operand. The final
