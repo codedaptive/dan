@@ -4,8 +4,8 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = False):
-    """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
-    lane's standing worktree, and build output in request, unit, v5.4 work order and v5.5 zone trees idle for
+    """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their lane's standing worktree (not on a
+    v5.5 team), and build output in request, unit, v5.4 work order and v5.5 zone trees idle for
     REQUEST_BUILD_IDLE_HOURS; a zone tree's goes only while its ZIT lock is free, and the sweep holds that lock as it
     clears. Standing worktrees, snapshots and worktrees a process is working in are left as they are."""
     standing = {str(host.lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
@@ -16,6 +16,9 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
     # v5.5's zone folders, <worktree_root>/zwt/<zone>, compared resolved (macOS /var is /private/var).
     zwt = (t.root / "zwt").resolve()
     cutoff = host.time.time() - host.BUILD_IDLE_HOURS * 3600
+    # On a v5.5 team no unit is merged into a lane's standing worktree, whether or not one exists; its zone
+    # folders are swept for build output only.
+    units = not builds_only and not host.land_v55(t)
     for tr in host._worktrees(t.repo):
         path = host.Path(tr.get("worktree", ""))
         if not path.is_dir() or str(path.resolve()) in standing or tr.get("bare"):
@@ -36,10 +39,16 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
         try:
             if host._someone_inside(path):
                 continue
-            # A unit worktree in a lane folder whose branch is in the lane's standing worktree.
-            if not builds_only and lane and branch and not locked and "/.claude/worktrees/" not in rp and not host._unit_open(team, branch):
-                swt = str(host.lane_wt(t, lane, team["lanes"][lane]))
-                merged = host.subprocess.run(["git", "-C", swt, "merge-base", "--is-ancestor", branch, "HEAD"]).returncode == 0
+            # A unit worktree in a lane folder whose branch is in the lane's standing worktree. With that worktree
+            # absent there is nothing to merge into, and the unit is swept like any other tree, for build output only.
+            swt = host.lane_wt(t, lane, team["lanes"][lane]) if lane else None
+            if units and swt and swt.is_dir() and branch and not locked and "/.claude/worktrees/" not in rp and not host._unit_open(team, branch):
+                ancestry = host.subprocess.run(["git", "-C", str(swt), "merge-base", "--is-ancestor", branch, "HEAD"],
+                                               capture_output=True, text=True)
+                # 0 is an ancestor and 1 is not; any other code is git failing, as in a lane folder that is not a worktree.
+                if ancestry.returncode not in (0, 1):
+                    host.say_line(f"{lane}: {ancestry.stderr.strip()}")
+                merged = ancestry.returncode == 0
                 clean = not host.subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
                                            capture_output=True, text=True).stdout.strip()
                 if merged and clean and host._last_activity(path) < cutoff:

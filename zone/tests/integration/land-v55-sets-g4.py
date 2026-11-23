@@ -32,27 +32,41 @@ def test_zit_runs_on_merge_and_restores_zone_folder(sandbox, fails, exit_code):
         assert "lib" not in sets["S"]["g4"]
     else:
         assert sets["S"]["g4"]["lib"]["partners"] == {"app": partner}
+        assert sets["S"]["g4"]["lib"]["trees"] == {
+            "app": box.git("rev-parse", f"{partner}^{{tree}}").stdout.strip()
+        }
 
 
-def test_squash_requires_g4_again_after_partner_moves(sandbox):
+@pytest.mark.parametrize("changed_tree", [False, True], ids=["same-tree-new-commit", "changed-tree"])
+def test_squash_checks_partner_tree_after_move(sandbox, changed_tree):
     box = sandbox
+    if not changed_tree:
+        box.land("zit", "app")
     box.land("zit", "lib")
     before_partner = box.commit_id("zone/app")
-    box.land("wo-cut", "app", "next")
-    app = box.team / "wo/app/next"
-    (app / "app/b.txt").write_text("later app change\n")
-    box.jj("commit", "-m", "later app change", cwd=app)
-    box.land("join", "next")
-    box.land("folder-remove", "next")
-    assert box.commit_id("zone/app") != before_partner
-    before_lib = box.commit_id("zone/lib")
-    bookmarks = box.jj("bookmark", "list").stdout
-    held = box.land("squash", "lib", "-m", "lib squash", expected=3)
-    assert "a partner zone moved since G4; run zit again" in held.stderr
-    assert box.commit_id("zone/lib") == before_lib
-    assert box.jj("bookmark", "list").stdout == bookmarks
-    box.land("zit", "lib")
-    box.land("squash", "lib", "-m", "lib squash")
+    before_tree = box.git("rev-parse", f"{before_partner}^{{tree}}").stdout.strip()
+    if changed_tree:
+        box.land("wo-cut", "app", "next")
+        app = box.team / "wo/app/next"
+        (app / "app/b.txt").write_text("later app change\n")
+        box.jj("commit", "-m", "later app change", cwd=app)
+        box.land("join", "next")
+        box.land("folder-remove", "next")
+    else:
+        assert box.land("squash", "app", "-m", "app squash").returncode == 0
+    after_partner = box.commit_id("zone/app")
+    assert after_partner != before_partner
+    after_tree = box.git("rev-parse", f"{after_partner}^{{tree}}").stdout.strip()
+    assert (after_tree != before_tree) == changed_tree
+    if changed_tree:
+        before_lib = box.commit_id("zone/lib")
+        bookmarks = box.jj("bookmark", "list").stdout
+        held = box.land("squash", "lib", "-m", "lib squash", expected=3)
+        assert "a partner zone moved since G4; run zit again" in held.stderr
+        assert box.commit_id("zone/lib") == before_lib
+        assert box.jj("bookmark", "list").stdout == bookmarks
+        box.land("zit", "lib")
+    assert box.land("squash", "lib", "-m", "lib squash").returncode == 0
 
 
 if __name__ == "__main__":
