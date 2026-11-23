@@ -1,4 +1,5 @@
-"""The loop's tick tests against a fake herdr over a real SQLite store and temp dir, so they are in the integration group."""
+"""The loop's tick tests against a fake herdr over a real SQLite store and temp dir, and `Store.recent`'s sender
+matching on a real store, so they are in the integration group."""
 import datetime as dt
 import os
 import tempfile
