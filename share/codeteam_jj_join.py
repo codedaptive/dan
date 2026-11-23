@@ -15,11 +15,17 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     source None: rebase if the zone moved ("moved"), else "conflicted" or move the zone bookmark ("joined").
     source given (the request's first commit): rebase from it onto the zone with -s and return "moved" with the
     conflicts ({} when clean); the bookmark stays, for the caller to move
-    after G1 passes on the partner merge that follows (§17 step 3)."""
+    after G1 passes on the partner merge that follows (§17 step 3).
+
+    Under history "mr", source None runs `mr join` in request_folder (request is not used): "joined", "moved" when
+    mr rebased the request onto the zone, or "conflicted" with the commit that did not apply and its files. A given
+    source keeps the jj form: landing sets stay on jj."""
     if not request:
         raise ValueError("a request revision is required")
     if not zone:
         raise ValueError("a zone name is required")
+    if source is None and host.history() == "mr":
+        return _mr_join(repo, request_folder, zone, config, run, lock)
     host._jj_dir(repo)
     host.require_version(request_folder, config=config, run=run)
     with host.zit_lock(repo, zone, lock=lock):
@@ -39,3 +45,17 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
         # The request descends from the zone here, so the move is forward and needs no --allow-backwards.
         host._jj(["bookmark", "move", zone, "--to", request], request_folder, config, run)
         return host.JoinResult("joined", {})
+
+
+def _mr_join(repo, request_folder, zone, config, run, lock):
+    with host.zit_lock(repo, zone, lock=lock):
+        try:
+            # join is the request's own verb: mr takes no --actor on it.
+            answer = host.codeteam_mr(["join"], request_folder, config=config, actor=None, run=run)
+        except host.JjError as error:
+            if error.answer is None or error.answer.get("outcome") != "conflicted":
+                raise
+            return host.JoinResult("conflicted", {error.answer["commit"]: tuple(error.answer["files"])})
+    # "rebased": the request now sits on zone commits its tests never saw, as jj's "moved" (§5.2); every other
+    # outcome mr answers ok leaves the request in the zone.
+    return host.JoinResult("moved" if answer["outcome"] == "rebased" else "joined", {})

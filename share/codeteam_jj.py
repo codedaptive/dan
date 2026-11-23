@@ -106,7 +106,7 @@ for _stem, _names in (
         ("conflicted_paths", "_conflicted_paths"), ("created", "_created"),
         ("join", "join"), ("recorded", "_recorded"), ("squash_out_id", "_squash_out"), ("squash_out", "squash_out"),
         ("refuse_open_folders", "_refuse_open_folders"), ("squash", "_refuse_squash_out _make_squash squash"),
-        ("read_squash", "_read_squash"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
+        ("withdraw", "withdraw"), ("read_squash", "_read_squash"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
         ("resolve_revision", "resolve_revision"), ("put_folder_on", "put_folder_on"), ("would_merge", "would_merge"),
         ("conflict_lines", "_conflict_lines"), ("union_paths", "union_paths"), ("union_step", "_union_step"),
         ("state", "_state"), ("landing", "Landing"), ("land", "_settle_merge land"),
