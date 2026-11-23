@@ -12,7 +12,8 @@ def cmd_squash(team, a):
     is); nothing moves on these (rework's refusals; the message says what to do). Exit 3, with nothing made, for a
     landing set member whose partner zones are not at the commits its last G4 pass ran with, whose own zone has moved
     onto a new origin since that pass, or that has no G4 pass (with its origin) on record (_require_g4, SPEC v5.5 §17
-    step 4); a relabel or rework on the same origin needs no new pass.
+    step 4); a relabel or rework on the same origin needs no new pass. A set member then puts back on their own zones
+    only the partner zone folders left on a G4 merge, when their ZIT lock is free (partner_folders_home).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
     them."""
@@ -29,7 +30,9 @@ def cmd_squash(team, a):
     # It is caught inside jj_failures, which would turn it into exit 1, and reported once the lock is released.
     folders = None
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
-        _require_g4(team, a.zone, folder, cfg)
+        zone_set = host.zone_set(team, a.zone)
+        _require_g4(team, a.zone, zone_set, folder, cfg)
+        host.partner_folders_home(team, a.zone, zone_set, cfg)
         try:
             if host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
                 # A message becomes the squash's description; with nothing to fold, rework then relabels instead
@@ -53,14 +56,14 @@ def cmd_squash(team, a):
         host.sys.exit(host.CONFLICT)
 
 
-def _require_g4(team: Team, zone: str, folder: Path, cfg: Path) -> None:
+def _require_g4(team: Team, zone: str, zone_set: dict | None, folder: Path, cfg: Path) -> None:
     """For a landing set member, die (exit 3) unless each partner zone's newest commit is the one the zone's last G4
     pass ran with, and the zone's origin (the newest base commit in zone/<zone>'s ancestry) is the one that pass
     recorded: the members land together, so the squash must hold work that passed its ZITs beside the partners' work
     as it now stands, on the origin it now stands on. The origin, not the zone's own commit, tells a move (SPEC v5.5
     §6 step 5): a squash or rework replaces the zone's commits but keeps their origin, while a rebase onto a new base
-    commit changes it. A pass recorded without an origin waits the same way. A zone in no set passes."""
-    zone_set = host.zone_set(team, zone)
+    commit changes it. A pass recorded without an origin waits the same way. A zone in no set (zone_set None)
+    passes."""
     if not zone_set:
         return
     g4 = zone_set["g4"].get(zone, {})
