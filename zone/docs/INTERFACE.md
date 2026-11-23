@@ -196,7 +196,7 @@ Under `[land] history = "mr"` these functions start no jj:
 - `sparse_list`: `git sparse-checkout list`.
 - `remove_folder`: an unknown name is a no-op.
 - `resolve_revision` returns (change, commit): a Mortar change ID, or a unique prefix of one, names the squash at
-  `refs/mortar/squash/*`; `@-` reads as HEAD and `<rev>-` as `<rev>^`; anything else goes to `git rev-parse`; change is
+  `refs/mortar/squash/*`; `@-` reads as HEAD and `<rev>-` as `<rev>^`, and a bare `@` raises `JjError` before any git call; anything else goes to `git rev-parse`; change is
   the commit's `Mortar-Change-Id` trailer, or the commit ID when it has none; it never raises `Divergent`.
   `current_commit` answers the same way, for a change ID, a prefix or a commit ID only (anything else is a
   `ValueError`, as under jj).
@@ -205,7 +205,7 @@ Under `[land] history = "mr"` these functions start no jj:
 - `land`: takes a commit, a change ID or a unique prefix.
 - `would_merge`: `mr would-merge`; a conflict returns `MergeCheck(False, files)`.
 - `squash_out`: the `Mortar-Change-Id` trailer of `refs/mortar/squash/<z>`, or None.
-- `rework`: `mr squash <z> --message <text>` (same change ID); `lock` is passed on to `zit_lock`.
+- `rework`: `mr squash <z> --message=<text>` (one argument; same change ID); `lock` is passed on to `zit_lock`.
 - `move_zones`: `JjError("no jj repository at <repo>")` before any process starts. `fix_folder`: the same, after
   `current_commit` has answered through git.
 
@@ -637,13 +637,6 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
   change ID as recorded and its commit ID as read before the abandon and `conflicted` True when any commit of the moved work
   (`<origin>..<zone>`) is conflicted, not the squash's own state.
-- Under `[land] history = "mr"` `jj_withdraw` raises `JjError("no jj repository at <repo>")` before any call, since it
-  starts with `_jj_dir` and mr keeps no `.jj`. The mr path is `withdraw(repo, zone_folder, origin, zone, *, config, run=None,
-  lock=None, keep=None) -> Squash` of share/codeteam_jj_withdraw.py (loaded as `codeteam_jj.withdraw`): under
-  `zit_lock(repo, zone)`, `git rev-parse refs/mortar/squash/<zone without "zone/">` in `repo` (failing:
-  `JjError("zone <zone> has no squash to withdraw")`), `keep(<that commit>)` when given, then `mr withdraw <zone
-  without "zone/">` in `repo`. Returns `Squash(<mr's change_id>, <that commit>, False)`; `zone_folder` is not
-  used and `origin` only checked non-empty.
 - codeteam-land's `squash-withdraw` passes a `keep` that writes `refs/archive/squash/<change ID>` (`git update-ref`),
   so the squash's commit is kept before the abandon. A failed update-ref exits 1 with `squash-withdraw <zone>: could
   not keep <commit> as <ref>: <git stderr>; nothing is withdrawn: <change ID> is still out and its review stands;
