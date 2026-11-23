@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from codeteam_land_one import land_one
+from codeteam_moved_line import moved_line
 
 
 @pytest.fixture
@@ -84,10 +85,21 @@ MOVED = [("second", "1111111111aaaa", "2222222222bbbb")]
 MOVED_TOKENS = ["second 2222222222 -> 1111111111", "land-cancel first", "land first"]
 
 
+@pytest.mark.parametrize("moved, expected", [
+    (MOVED, "first is held: branches moved past their queued tips: second 2222222222 -> 1111111111; land-cancel first, then land first"),
+    ([], None),
+], ids=["members-moved", "none-moved"])
+def test_moved_line(queued, moved, expected):
+    queued.land.lane_entry_moved.return_value = moved
+    assert moved_line(queued.team, "first", queued.entry, queued.land, "is held") == expected
+    queued.land.lane_entry_moved.assert_called_once_with(
+        queued.team, queued.land.entry_members(queued.entry), queued.land.lane_branch_head)
+
+
 @pytest.mark.parametrize("change, moved, tokens, absent", [
     ({"review": "pending"}, [], [], None),
     ({"review": "send-back"}, [], [], None),
-    ({"hold": True}, [], ["land-hold first"], None),
+    ({"hold": True}, [], ["land-hold first", "wo-hold first --release"], None),
     ({"hold": True}, MOVED, MOVED_TOKENS, "land-hold"),
 ], ids=["review-pending", "review-send-back", "held", "held-and-moved"])
 def test_owed_entry_refused_before_its_batch(queued, capsys, change, moved, tokens, absent):
