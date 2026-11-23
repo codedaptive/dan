@@ -290,7 +290,9 @@ def test_publish_defers_locked_or_requested_zone_and_queue_pass_retries(sandbox,
     assert moved != before
     box.git("merge-base", "--is-ancestor", published, moved)
     assert box.jj("file", "show", "-r", library, "lib/l.txt").stdout == "waiting library change\n"
-    assert _record(box, f"approvals/{moved}.json")["zone"] == "lib"
+    record = _record(box, f"approvals/{moved}.json")
+    assert record["zone"] == "lib"
+    assert record["commit_id"] == moved
     assert not (box.land_dir / "v55-moves.json").exists()
 
 
