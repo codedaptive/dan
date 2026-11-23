@@ -16,7 +16,8 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
     # v5.5's zone folders, <worktree_root>/zwt/<zone>, compared resolved (macOS /var is /private/var).
     zwt = (t.root / "zwt").resolve()
     cutoff = host.time.time() - host.BUILD_IDLE_HOURS * 3600
-    # A v5.5 team has no lane standing worktrees to merge units into; its zone folders are swept for build output only.
+    # On a v5.5 team a zone-folder lane has no standing worktree to cut units from or merge them into; its zone
+    # folders are swept for build output only.
     units = not builds_only and not host.land_v55(t)
     for tr in host._worktrees(t.repo):
         path = host.Path(tr.get("worktree", ""))
@@ -42,8 +43,12 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
             # absent there is nothing to merge into, and the unit is swept like any other tree, for build output only.
             swt = host.lane_wt(t, lane, team["lanes"][lane]) if lane else None
             if units and swt and swt.is_dir() and branch and not locked and "/.claude/worktrees/" not in rp and not host._unit_open(team, branch):
-                merged = host.subprocess.run(["git", "-C", str(swt), "merge-base", "--is-ancestor", branch, "HEAD"],
-                                             capture_output=True).returncode == 0
+                ancestry = host.subprocess.run(["git", "-C", str(swt), "merge-base", "--is-ancestor", branch, "HEAD"],
+                                               capture_output=True, text=True)
+                # 0 is an ancestor and 1 is not; any other code is git failing, as in a lane folder that is not a worktree.
+                if ancestry.returncode not in (0, 1):
+                    host.say_line(f"{lane}: {ancestry.stderr.strip()}")
+                merged = ancestry.returncode == 0
                 clean = not host.subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
                                            capture_output=True, text=True).stdout.strip()
                 if merged and clean and host._last_activity(path) < cutoff:
