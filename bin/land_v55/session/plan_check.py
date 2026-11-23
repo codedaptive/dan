@@ -63,7 +63,7 @@ def _jj_diff(tree: str, bookmark: str) -> list[str] | None:
     """The names jj diff --name-only lists for bookmark..@ in tree, or None after printing why when it cannot start or
     exits non-zero."""
     # jj prints names relative to its cwd, not to -R, as git ls-files does; the plan holds tree-relative names and
-    # plan-check may run from another folder, so jj here and git in _git run in the tree.
+    # plan-check may run from another folder, so jj here runs with the tree as its cwd (git in _git runs with -C tree).
     try:
         diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{bookmark}..@", "--name-only"],
                                    capture_output=True, text=True, cwd=tree)
@@ -94,9 +94,10 @@ def _git_diff(tree: str, zone: str) -> list[str] | None:
 
 
 def _git(tree: str, verb: str, *args: str) -> str | None:
-    """git verb args' stdout, run in tree, or None after printing why when it cannot start or exits non-zero."""
+    """git verb args' stdout, run through the package's git (`git -C tree`, with _git_env), or None after printing
+    why when it cannot start or exits non-zero."""
     try:
-        run = host.subprocess.run(["git", verb, *args], capture_output=True, text=True, cwd=tree)
+        run = host.git(tree, verb, *args, check=False)
     except OSError as error:
         print(f"plan-check: git {verb} could not run in {tree}: {error}", file=host.sys.stderr)
         return None
