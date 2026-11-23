@@ -64,7 +64,7 @@ def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: s
             base = mdir if (not lane_copy(mdir) or (rel_m and in_zone_rel(rel_m))) else root
             item = make_dir_refusal(d, base, root, lambda rel: _relative_inside(root, rel))
             if item is not None:
-                # only a path the list could lift gets the ask; a dotted name naming no module file never could
+                # only a DIR that is itself a path gets the ask, never a dotted module name
                 path_item = item == d and ("/" in d or os.path.exists(os.path.join(base, d)))
                 deny(f"make DIR={item}", ask=(resolve(item, base), "run") if path_item else None)
     return False
