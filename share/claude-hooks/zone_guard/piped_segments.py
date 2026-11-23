@@ -8,7 +8,7 @@ UNKNOWN = "unknown"
 def piped_segments(toks):
     """For each segment segments(toks) returns, in order, what feeds it through a pipe: None when no pipe stands
     earlier in the line, else the latest such pipe's source. A pipe is a `|` or `|&` (a separator token holding a `|`
-    that is not part of `||`, as in `|(` or `)|`), so `a | ( b )` and a pipe at a line's end (tokens reads the
+    that is not part of `||`, as in `|(`), so `a | ( b )` and a pipe at a line's end (tokens reads the
     newline as `;`) count. Its source is the index of the segment the token right before the pipe belongs to, when
     that token is a word and the pipe starts its own token; else UNKNOWN (`{ a; b; } | c` and `( a )| c`). A token
     is a separator when segments() drops it (segments([t]) is empty), which keeps the two aligned, empty segments

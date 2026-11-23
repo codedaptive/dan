@@ -31,10 +31,10 @@ def judge_segments(toks, cwd, stdin, judge):
       files of a plain `cat FILE...`, read from the folder that segment started in, else PIPED): alone in place of
       `stdin`, beside a group's stdin;
     - and, as a net under group_redirects, which matches brackets on quote-stripped tokens (`echo ")"` closes a
-      subshell early) and reads a `{` after a keyword (`then {`) as a word, each stdin closer_stdins finds after any
-      closing bracket on the line, read from the folder the line starts in. Only patch reads stdin, and its own
-      redirect still wins inside stdin_file, so this over-judges only a patch with no stdin redirect of its own on
-      a line that has a group redirect it is not inside."""
+      subshell early), each stdin closer_stdins finds after any
+      closing bracket on the line, read from the folder the line starts in. Only patch and git apply read stdin, and
+      their own redirect still wins inside stdin_file, so this over-judges only a patch or git apply with no stdin
+      redirect of its own on a line that has a group redirect it is not inside."""
     extra = closer_stdins(toks, cwd)
     segs = segments(toks)
     starts = []     # the folder each segment starts in
