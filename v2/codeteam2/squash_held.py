@@ -88,7 +88,8 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Approved means an
     unpublished approval record of the squash's zone, or an approval file named by the squash's change ID; published,
     withdrawn and landing are matched by change ID. The S-2 record holds no commit, so an approval at an earlier commit
-    of the zone's squash counts here too, though land refuses that squash at landing until Kong approves it again."""
+    of the zone's squash counts here too, though land refuses that squash at landing unless it keeps that approval
+    (kept_approval)."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
