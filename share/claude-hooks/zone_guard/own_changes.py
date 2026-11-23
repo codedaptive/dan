@@ -44,7 +44,7 @@ def own_changes(root: Path) -> list[str] | None:
     references = _references(json.loads(record.read_text()), bookmark)
     if references is None:
         return None
-    # Not `jj diff -r '(R)..@'`: jj refuses a range with gaps, which a newer partner merged after a join makes.
+    # Not `jj diff -r '(R)..@'`: it diffs the whole range, so a partner's commits merged in after a join count as own.
     # jj log snapshots the working copy first, so an own edit not yet committed counts. jj prints paths relative
     # to its cwd, not to -R, so it runs in the folder to print repo-relative ones.
     log = subprocess.run(["jj", "log", "-R", str(root), "--no-graph", "-r", f"::@ ~ ::({'|'.join(references)})",
