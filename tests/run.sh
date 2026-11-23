@@ -453,8 +453,8 @@ rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-clo
 #     (loaded at import), share/claude-hooks ($FZW: zone-guard.py and its modules, for the walls table) and every
 #     share/*.py but the real lane_walls.py and its lane_walls_*.py helpers, so each share/ module the guard imports is
 #     there. The real lane_walls is left out so that `import lane_walls` finds only the fake below, in $FZ/share ($FZS),
-#     where push-up's walls_refusals and zone-guard.py (which appends share/ to its path after its own folder) both find
-#     it. $FZ is set at the top.
+#     where push-up's walls_refusals and zone-guard.py (whose zone_guard/config.py appends share/ to sys.path after
+#     the hooks folder) both find it. $FZ is set at the top.
 FZS=$FZ/share
 FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
