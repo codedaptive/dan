@@ -28,10 +28,10 @@ def cmd_tool_check(team: Team, a: object) -> None:
     covers_nothing entry as `<rule file> Reason: <rule> covers nothing (rule-file)`; then a last line naming the IDs:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
     "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tool_check_base or tm_check_run
-    raises RuntimeError, tm exits with any other code, its stdout is not a JSON object whose int (not bool) "exit" equals its exit code, an
-    exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding whose kind is not
-    "security", or the key or the recorder raises an Exception: then, after the last 12 lines of tm's stderr when tm
-    ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
+    raises RuntimeError, tm exits with any other code, its stdout is not a JSON object whose int (not bool) "exit"
+    equals its exit code, an exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding
+    whose kind is not "security", or the key or the recorder raises an Exception: then, after the last 12 lines of
+    tm's stderr when tm ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
     Nothing is recorded when tm's exit code or report is wrong."""
     top = _top()
     rules = team.c("check_rules", RULES_FILE)

@@ -19,13 +19,14 @@ def record_tool_findings(team: Team, report: str, wo: str, rules: str = RULE_FIL
     rule, in findings/<wo>.json as <wo>#<n>, by Temperare, in that order, and return the new IDs in that order;
     every other finding is dropped.
 
-    The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top, so each path is
-    relative to it; the path is used as given, to name the zone (fix_forward_owner: the one zone whose longest entry
-    holds the path, orc when none does or when zones tie) and the where, which is
-    <path>:<line>, or the path alone when the line is null.
+    The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top with rules as its
+    rule file; tm reads only the files under that file's folder, so each path is relative to that folder (the top
+    for the default rule file); the path is used as given, to name the zone (fix_forward_owner: the one zone
+    whose longest entry holds the path, orc when none does or when zones tie) and the where, which is <path>:<line>,
+    or the path alone when the line is null.
     A covers_nothing rule is recorded open as kind "rule-file" at rules, the rule file tm ran with (a path relative
-    to the repository top), its zone that file's fix_forward_owner, with no wos: the rule file is at fault, not the work order, so the row neither holds the
-    work order nor counts against its first time.
+    to the repository top), its zone that file's fix_forward_owner, with no wos: the rule file is at fault, not the
+    work order, so the row neither holds the work order nor counts against its first time.
     A row is skipped when a Temperare row of the file, one recorded earlier in this call included, has the same
     what and the same path (_row_path: the row's where without its recorded :<line>, or the where itself when its line
     is null), so the same hit on another line is recorded once.

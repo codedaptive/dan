@@ -11,8 +11,9 @@ TM_TIMEOUT = 1800
 def tm_check_run(top: Path, paths: list[str], rules: str, base: str) -> subprocess.CompletedProcess:
     """Run `tm check --json --rules <rules> --base <base> [<path>...]` in top and return the finished process whatever
     its exit code. rules is the rule file's path relative to top; base is a commit, so only findings on lines added
-    since it count (tool_check_base). Each path is resolved from the current folder and given relative to top; no
-    paths checks the whole tree.
+    since it count (tool_check_base); tm reads only the files under the rule file's folder and reports paths relative
+    to that folder. Each path is resolved from the current folder and given relative to top; no paths checks the
+    whole tree.
 
     tm is looked up on PATH, then in ~/.local/bin, where the tools live: a step printed for a person to run by hand
     may run under a PATH without it.
