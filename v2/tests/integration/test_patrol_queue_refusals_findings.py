@@ -3,7 +3,8 @@ that line wakes the orchestrator. The patrol's lane_work, branch_leftovers, runn
 stalled_work_orders and team_idle are faked; lane_lines, unanswered_requests and patrol_squash_held run unpatched and
 find nothing for this team (but for the absent-mail and not-taken-up tests' own lines), and patrol.findings probes the
 real filesystem at /nonexistent-root/land, which does not exist. The absent-mail and not-taken-up tests use a real
-SQLite message store and also fake queue_refusals."""
+SQLite message store and also fake queue_refusals. The not-taken-up test also fakes patrol_squash_held and its own
+lane_work (epsilon has a ledger row), and probes a temp root whose land/wo holds two work-order records instead."""
 import json
 import os
 import sys
