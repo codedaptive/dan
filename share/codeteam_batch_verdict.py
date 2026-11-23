@@ -6,8 +6,8 @@ the rest land. Re-running parts of the batch to find it is ruled out." Each entr
 the batch's base (integration's tip) merged; each failing step's frames come from the run (queue_batch) and are
 matched on their own, so an entry goes back with only the steps that point at it. Rule 13's "the rest of the batch
 stands": every entry no step matched lands (one land_entry holds is skipped), and
-each failing step that matched no entry becomes a fix finding for the zone that owns it (batch_fix_finding), even when
-other steps matched.
+each failing step that matched no entry becomes a fix finding for the zone that owns it, even when other steps matched;
+when every such step could not run for the same cause, they become one finding for orc (batch_fix_finding).
 """
 
 from pathlib import Path

@@ -2,6 +2,8 @@ import contextlib
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from codeteam_batch_fix_finding import batch_fix_finding
 
 
@@ -16,7 +18,8 @@ def _setup(tmp_path, existing=()):
                            landed_rec=lambda team_, wo: records[wo], feature_of=lambda rec: rec["feature"],
                            load_findings=lambda team_, feature: items,
                            save_findings=Mock(), now=lambda: "time", is_test_step=lambda name: name.startswith("tests "),
-                           step_owner=lambda team_, name: "owner", zone_session=lambda team_, zone: "Coord-" + zone)
+                           step_owner=lambda team_, name: name.removeprefix("tests "),
+                           zone_session=lambda team_, zone: "Orchestrator" if zone == "orc" else "Coord-" + zone)
     kept = [(tmp_path / "a.json", {"tips": [["a", "ta"]]}),
             (tmp_path / "b.json", {"tips": [["b", "tb"]]})]
     run = {"commit": "1234567890abcdef", "results": [
@@ -64,6 +67,73 @@ def test_incomplete_callees_are_in_finding_and_request(tmp_path):
         for token in ("CodeGraph", "incomplete", "test_a", "test_b"):
             assert token in text
         assert "not incomplete" not in text
+
+
+@pytest.mark.parametrize("results, expected", [
+    pytest.param(
+        [{"name": "tests alpha", "outcome": "FAIL", "tail": [
+             "tool-check: REFUSED: the check could not run: earlier cause",
+             "tool-check: REFUSED: the check could not run: tm is not on PATH", "end"]},
+         {"name": "tests beta", "outcome": "FAIL", "tail": [
+             "tool-check: REFUSED: the check could not run: tm is not on PATH", "end"]},
+         {"name": "tests gamma", "outcome": "FAIL", "tail": [
+             "start", "tool-check: REFUSED: the check could not run: tm is not on PATH"]}],
+        {"compile batch (the check could not run: tm is not on PATH)": ("orc", "tm is not on PATH", True)},
+        id="all_same_cause"),
+    pytest.param(
+        [{"name": "tests alpha", "outcome": "FAIL", "tail": [
+            "tool-check: REFUSED: the check could not run: tm is not on PATH"]}],
+        {"compile batch (the check could not run: tm is not on PATH)": ("orc", "tm is not on PATH", True)},
+        id="batch_of_one"),
+    pytest.param(
+        [{"name": "tests alpha", "outcome": "FAIL", "tail": [
+             "tool-check: REFUSED: the check could not run: tm is not on PATH"]},
+         {"name": "tests beta", "outcome": "FAIL", "tail": [
+             "tool-check: REFUSED: the check could not run: git rev-parse failed"]}],
+        {"tests alpha": ("alpha", "tm is not on PATH", False),
+         "tests beta": ("beta", "git rev-parse failed", False)},
+        id="two_causes"),
+    pytest.param(
+        [{"name": "tests alpha", "outcome": "FAIL", "tail": [
+             "tool-check: REFUSED: the check could not run: tm is not on PATH"]},
+         {"name": "tests beta", "outcome": "FAIL", "tail": ["FAILED test_beta"]}],
+        {"tests alpha": ("alpha", "tm is not on PATH", False), "tests beta": ("beta", None, False)},
+        id="real_among_refused"),
+    pytest.param(
+        [{"name": "tests alpha", "outcome": "FAIL", "tail": ["FAILED test_alpha"]},
+         {"name": "tests beta", "outcome": "FAIL"}],
+        {"tests alpha": ("alpha", None, False), "tests beta": ("beta", None, False)},
+        id="no_could_not_run"),
+])
+def test_could_not_run_steps(tmp_path, results, expected):
+    team, land, kept, run, items = _setup(tmp_path)
+    run["results"] = results
+    batch_fix_finding(team, land, kept, run)
+
+    assert len(items) == len(expected)
+    assert {finding["test"] for finding in items} == set(expected)
+    assert land.save_findings.call_args.args == (team, "new", items)
+    assert team.notify.call_count == len(expected)
+    for finding in items:
+        zone, cause, batch = expected[finding["test"]]
+        assert finding["zone"] == zone
+        if batch:
+            assert finding["where"] == finding["test"]
+        requests = [call.args for call in team.notify.call_args_list
+                    if call.args[2].startswith(f"FIX-FORWARD {finding['id']} ")]
+        assert len(requests) == 1
+        recipient, kind, text = requests[0]
+        assert (recipient, kind) == ("Orchestrator" if zone == "orc" else "Coord-" + zone, "REQUEST")
+        if cause:
+            assert cause in text
+            assert "no verdict on the code" in text
+            assert "--fixes" not in text
+            assert "Route as a work order" not in text
+            if batch:
+                assert f"finding-drop {finding['id']}" in text
+        else:
+            assert "Route as a work order" in text
+            assert f"--fixes {finding['id']}" in text
 
 
 def test_exception_is_logged_and_does_not_escape(tmp_path):
