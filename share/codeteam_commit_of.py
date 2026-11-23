@@ -7,15 +7,16 @@ import codeteam_jj
 
 
 def commit_of(repo, revision, *, config=None, run=None) -> str:
-    """Return the full commit ID revision names in repo; "" means only that it names no single commit (unknown,
-    ambiguous or divergent).
+    """Return the full commit ID revision names in repo; "" means it names no single commit (unknown, ambiguous or
+    divergent), or, under history "mr" on the layer route, that the layer's git call failed (git missing, not a
+    repository).
 
     With a team's jj config, a jj-style revision (a change ID or prefix, one starting with "@", or one ending in jj's
     parent "-") goes through codeteam_jj.resolve_revision, which under history "mr" reads mr's squash refs with git
     and starts no jj. The layer's refusals raise JjError: a config that is not a file, a refused [land] history, and
     under jj a missing or too-old jj. A bare change-ID-shaped word the layer cannot resolve may still be a bookmark
-    (such as `sky`), so it is tried once as a git ref. Without a config, a "@" or "-" revision is "": git reads "@"
-    as HEAD, not jj's working copy. Everything else is one `git rev-parse`: it reads no jj config and never touches
+    (such as `sky`), so it is tried once as a git ref. Without a config, a bare "@" is "": git reads it as HEAD, not
+    jj's working copy. Everything else is one `git rev-parse`: it reads no jj config and never touches
     jj's operation log, which init relies on before the team's jj config exists."""
     if config is not None and _jj_style(revision):
         _require_layer(repo, config, run)
@@ -26,7 +27,7 @@ def commit_of(repo, revision, *, config=None, run=None) -> str:
             # the layer deliberately refuses under mr.
             if not codeteam_jj._CHANGE_ID.fullmatch(revision):
                 return ""
-    elif revision.startswith("@") or revision.endswith("-"):
+    elif revision == "@":
         return ""
     found = (run or subprocess.run)([codeteam_jj.GIT, "rev-parse", "--verify", "-q", f"{revision}^{{commit}}"],
                                     cwd=str(repo), capture_output=True, text=True, stdin=subprocess.DEVNULL)
