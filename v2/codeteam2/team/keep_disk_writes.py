@@ -10,7 +10,7 @@ def keep_disk_writes(st: dict, base: dict, disk: dict) -> None:
 
     A field st changed keeps st's value; a field absent on disk is never deleted from st. STOP_FIELDS are never
     copied: a stop record moves whole, through merge_stops. START_FIELDS are not copied from a disk start newer than
-    st's, which merge_starts moves whole; under the same start they follow the rule above."""
+    st's, which merge_starts moves whole; otherwise they follow the rule above."""
     for key, saved in disk.items():
         rec = st.get(key, {})
         if not isinstance(saved, dict) or not isinstance(rec, dict):
