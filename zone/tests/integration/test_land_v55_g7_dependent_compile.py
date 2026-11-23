@@ -14,7 +14,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_g7_compiles_dependent_zone_with_test_owner_map(tmp_path):
+@pytest.mark.parametrize("changed_path,expected_present", [
+    ("crates/base/src/lib.rs", True),
+    ("crates/base/NOTES.md", False),
+])
+def test_g7_compiles_dependent_zone_with_test_owner_map(tmp_path, changed_path, expected_present):
     repo = tmp_path / "repo"
     for crate in ("base", "user"):
         folder = repo / "crates" / crate
@@ -24,6 +28,7 @@ def test_g7_compiles_dependent_zone_with_test_owner_map(tmp_path):
     changed = repo / "crates/base/src/lib.rs"
     changed.parent.mkdir(parents=True)
     changed.write_text("pub fn base() {}\n")
+    (repo / "crates/base/NOTES.md").write_text("Notes\n")
     affected = repo / "crates/base/tests/test_base.rs"
     affected.parent.mkdir(parents=True)
     affected.write_text("#[test]\nfn test_base() {}\n")
@@ -61,5 +66,5 @@ owns = ["crates/user"]
     with patch.dict(os.environ, env, clear=True):
         cl = setup.load_entry("cl_g7_dependent_compile", run=None, env=env, clear=True, register=True)
         team = cl.Team(manifest, create=True)
-        steps = cl.g7_commands(team, repo, "HEAD", ["crates/base/src/lib.rs"])
-    assert "compile user (crates/user)" in {step["step"] for step in steps}
+        steps = cl.g7_commands(team, repo, "HEAD", [changed_path])
+    assert ("compile user (crates/user)" in {step["step"] for step in steps}) is expected_present
