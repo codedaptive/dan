@@ -157,7 +157,7 @@ def test_service_plist_path_uses_checkout_and_home():
         text = cl.service_plist(team, "sample", "queue-run", Path(tmp) / "service.log")
         got = plistlib.loads(text.encode())["EnvironmentVariables"]["PATH"]
         want = (f"{ROOT / 'bin'}:{ROOT / 'v2' / 'bin'}:{Path(tmp) / '.cargo' / 'bin'}:"
-                "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+                f"/opt/homebrew/bin:{Path(tmp) / '.local' / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin")
         assert got == want, f"got {got!r}, expected {want!r}"
 
 
