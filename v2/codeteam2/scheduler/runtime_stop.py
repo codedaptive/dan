@@ -4,7 +4,9 @@
 from .. import scheduler as _pkg
 from ..herdr import HerdrError
 from ..team import Session
+from .background_tasks import background_tasks
 from .constants import READY
+from .runtime_confirm_exit import BG_HOLD_S
 
 
 def stop(self, s: Session, st, reason="asked"):
@@ -15,7 +17,12 @@ def stop(self, s: Session, st, reason="asked"):
     passes over a lane recorded in a subagent's view or with a draft until the tick clears the record (its screen
     read, or the session no longer running; DECISIONS 104).
     reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle", "swap" and "agents"
-    (the missing-agent check's resume) leave a session whose background work runs (see confirm_exit)."""
+    (the missing-agent check's resume) leave a session whose background work runs (see confirm_exit).
+    "sleep", "idle" and "swap" first check for that work and send no key at all while its hold (bg_until) runs or
+    its transcript shows a background task started since it started and not yet ended: then False, and a task
+    seen sets the hold to BG_HOLD_S, since an /exit there opens Claude's "Background work is running" dialog."""
+    if reason in ("sleep", "idle", "swap") and _background_held(self, s, st):
+        return False
     if self.screen_hold(s, st, esc_ok=st.get(s.key, {}).get("status") in READY):
         return False
     try:
@@ -26,3 +33,17 @@ def stop(self, s: Session, st, reason="asked"):
     except HerdrError as e:
         self.log(f"stop {s.display}: {e}")
         return False
+
+
+def _background_held(self, s, st):
+    rec = st.setdefault(s.key, {})
+    if (rec.get("bg_until") or 0) > _pkg.ts():
+        self.log(f"stop {s.display} skipped: held for its background work")
+        return True
+    tasks = background_tasks(self.transcript(rec), rec.get("starting_at"))
+    if not tasks:
+        return False
+    rec["bg_until"] = _pkg.ts() + BG_HOLD_S
+    self.log(f"stop {s.display} skipped: background work is running ({tasks[0]}); left alone for "
+             f"{BG_HOLD_S // 60} min")
+    return True
