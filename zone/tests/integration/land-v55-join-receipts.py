@@ -7,6 +7,7 @@ sets_setup = importlib.import_module("land-v55-sets-setup")
 repository_seed = sets_setup.repository_seed
 sandbox = sets_setup.sandbox
 pytestmark = sets_setup.pytestmark
+set_with_lib_change = sets_setup.set_with_lib_change
 
 
 @pytest.mark.parametrize(
@@ -51,6 +52,38 @@ def test_join_post_commit_tn_receipts(sandbox, root_files, expected):
     assert box.jj("file", "show", "-r", "zone/app", "validation/tensile/run.json").stdout == '{"result":"pass"}\n'
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
     assert box.jj("file", "show", "-r", "zone/app", "app/b.txt").stdout == "uncommitted work\n"
+
+    # The folder now sits on the zone's own commit: the receipts get a commit of their own, the rest stays in @.
+    receipt.write_text('{"result":"rerun"}\n')
+    (tree / "app/c.txt").write_text("more uncommitted work\n")
+    held = box.land("join", "receipt", expected=5)
+    assert held.returncode == 5
+    assert "app/c.txt" in held.stderr
+    assert "validation/tensile/run.json" not in held.stderr
+    (tree / "app/c.txt").unlink()
+    result = box.land("join", "receipt", expected=0)
+    assert result.returncode == 0
+    assert box.jj("file", "show", "-r", "zone/app", "validation/tensile/run.json").stdout == '{"result":"rerun"}\n'
+    assert "app/c.txt" not in box.jj("file", "list", "-r", "zone/app").stdout.splitlines()
+
+
+def test_join_set_member_carries_receipts(set_with_lib_change):
+    box = set_with_lib_change[0]
+    box.manifest.write_text(box.manifest.read_text().replace(
+        'root_files = ["README.md"]', 'root_files = ["README.md", "tensile.toml", "validation"]',
+    ))
+    tree = box.cut("wa")
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    moved = box.land("join", "wa", expected=3)
+    assert moved.returncode == 3
+    receipt = tree / "validation/tensile/run.json"
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text('{"result":"set pass"}\n')
+    joined = box.land("join", "wa", expected=0)
+    assert joined.returncode == 0
+    assert joined.stdout == "joined wa: zone/app\n"
+    assert box.jj("file", "show", "-r", "zone/app", "validation/tensile/run.json").stdout == '{"result":"set pass"}\n'
 
 
 if __name__ == "__main__":
