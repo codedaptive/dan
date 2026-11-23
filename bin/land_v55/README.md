@@ -19,8 +19,8 @@ paths too (wo_cut_folder), and its record names the set, the partners and the me
 set_member_keys), so the lead codes and runs G1 against the partners' changes while each of its commits holds only its
 own diff. A request cut before its set was named, or whose set has gained a member or lost a partner since, takes
 those keys from restamp_set_member, which set runs for each member already cut and join runs before set_join:
-merge_parents' first entry is the zone commit the request is based on (the newest commit in the folder's ancestry
-that is in the zone's current history or the cut's; the cut's base when the folder is gone), then each partner's
+merge_parents' first entry is the newest commit in the folder's ancestry that is in the zone's current history or the
+cut's, usually the zone commit the request is based on (the cut's base when the folder is gone), then each partner's
 commit the record already holds, else the partner zone's newest commit, and the folder's sparse set gains the
 partners' paths. The folder is never moved then (§9 step 4); its next join puts it on the partner merge (exit 3).
 

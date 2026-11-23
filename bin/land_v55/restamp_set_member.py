@@ -8,9 +8,9 @@ def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
     them or names another set or other partners (SPEC v5.5 §17): a request cut before its set was named, or one whose
     set has gained a member or lost a partner since. Return whether the record changed.
 
-    merge_parents' first entry is the zone commit the request is based on: the newest commit in the folder's ancestry
-    that is in the zone's current history or the cut's (a lone join that rebased the request leaves the cut's base
-    stale; a publish that rewrote the zone commit under the folder leaves the cut's base the one it sits on), read
+    merge_parents' first entry is the newest commit in the folder's ancestry that is in the zone's current history or
+    the cut's, usually the zone commit the request is based on (a lone join that rebased the request leaves the cut's
+    base stale; a publish that rewrote the zone commit under the folder leaves the cut's base the one it sits on), read
     without snapshotting the folder, or the cut's base when the folder is gone. Then, per partner in set order, the
     record's commit for that partner, else the partner zone's newest. The folder's sparse set gains the partners' paths
     when the folder exists. The folder is never rebased or moved (§9 step 4: a working folder reaches the new origin
