@@ -51,7 +51,7 @@ def env(load_session_module):
     append = Mock(side_effect=lambda team, wo, build: build(existing))
     land = SimpleNamespace(Team=team, append_findings=append)
     host = SimpleNamespace(
-        land_v55=Mock(return_value=True), Path=FakePath, json=json,
+        land_v55=Mock(return_value=True), history_mr=Mock(return_value=False), Path=FakePath, json=json,
         subprocess=SimpleNamespace(run=run), datetime=Clock,
         plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),

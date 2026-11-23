@@ -1,0 +1,81 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+
+@pytest.mark.parametrize("history", ["mr", "jj"], ids=["mr", "jj"])
+def test_plan_check_history(tmp_path, history):
+    tree = tmp_path / "repo"
+    tree.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    config = tmp_path / "jj.toml"
+    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_"))}
+    env.update(
+        HOME=str(home), CODETEAM_HOME=str(home / "codeteam"), JJ_CONFIG=str(config),
+        JJ_USER="Test User", JJ_EMAIL="test@example.invalid", SSH_AUTH_SOCK=str(tmp_path / "dummy.sock"),
+        GIT_SSH_COMMAND="codeteam-own timeout -o BatchMode=yes", GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Test User", GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test User", GIT_COMMITTER_EMAIL="test@example.invalid",
+    )
+
+    def run(*args):
+        subprocess.run(args, cwd=tree, env=env, check=True, capture_output=True, text=True)
+
+    if history == "mr":
+        run("git", "init", "-b", "zone/cli")
+    else:
+        run("jj", "git", "init")
+    (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
+    for name in ("planned.txt", "committed.txt", "working.txt"):
+        (tree / name).write_text("base\n")
+    if history == "mr":
+        run("git", "add", ".")
+        run("git", "commit", "-m", "base")
+        run("git", "switch", "-c", "request")
+    else:
+        run("jj", "commit", "-m", "base")
+        run("jj", "bookmark", "create", "base", "-r", "@-")
+    for name in ("planned.txt", "committed.txt"):
+        (tree / name).write_text("changed\n")
+    if history == "mr":
+        run("git", "add", "planned.txt", "committed.txt")
+        run("git", "commit", "-m", "request change")
+    else:
+        run("jj", "commit", "-m", "request change")
+    (tree / "working.txt").write_text("changed\n")
+    (tree / "new.txt").write_text("untracked\n")
+    (tree / ".test-record-preflight-plan.jsonl").write_text(
+        json.dumps({"time": "2026-01-02T03:04:05+00:00", "files": ["planned.txt"]}) + "\n"
+    )
+    team = tmp_path / "team"
+    wo_dir = team / "land/wo"
+    wo_dir.mkdir(parents=True)
+    record = {"tree": str(tree), "zone": "cli"}
+    if history == "jj":
+        record["bookmark"] = "base"
+    (wo_dir / "job.json").write_text(json.dumps(record))
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        f'product = "test"\nrepo = {json.dumps(str(tree))}\nbase = "base"\n'
+        f'worktree_root = {json.dumps(str(team))}\n[land]\nv55 = true\n'
+        + ('history = "mr"\n' if history == "mr" else "")
+    )
+    coordinator = tmp_path / "coordinator"
+    coordinator.mkdir()
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[3] / "bin/codeteam"),
+         "plan-check", str(manifest), "job"],
+        cwd=coordinator, env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert {line.removeprefix("unplanned-file ").split(":", 1)[0]
+            for line in result.stdout.splitlines() if line.startswith("unplanned-file ")} == {
+                "committed.txt", "working.txt", "new.txt",
+            }

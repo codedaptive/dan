@@ -1,4 +1,5 @@
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -43,9 +44,18 @@ def jj_calls(calls):
     return [argv for argv in calls if len(argv) >= 3 and argv[-1] == "jj-config"]
 
 
-def test_session_path_head_v55_on(runtime_codeteam, team):
-    team.m = ON
-    assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/share/jj-wrapper", f"{runtime_codeteam.TOOL_DIR}/bin"]
+@pytest.mark.parametrize(
+    "manifest,expected",
+    [
+        ({"land": {"v55": True, "history": "mr"}}, [f"{Path(__file__).resolve().parents[2]}/bin"]),
+        ({"land": {"v55": True}}, [f"{Path(__file__).resolve().parents[2]}/share/jj-wrapper", f"{Path(__file__).resolve().parents[2]}/bin"]),
+        ({"land": {"v55": True, "history": "jj"}}, [f"{Path(__file__).resolve().parents[2]}/share/jj-wrapper", f"{Path(__file__).resolve().parents[2]}/bin"]),
+    ],
+    ids=["mr", "jj-absent", "jj-explicit"],
+)
+def test_session_path_head_v55_on(runtime_codeteam, team, manifest, expected):
+    team.m = manifest
+    assert runtime_codeteam.session_path_head(team) == expected
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
