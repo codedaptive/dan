@@ -6,11 +6,11 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> host.Squash:
     """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); refuses, before any write, a squash gone, in origin or behind it (origin moved and the zone has not been moved onto it), and raises Divergent for a squash whose change has more than one visible commit; raises FoldersOpen while another folder's working copy sits on the squash or its descendants; given a message, also sets it as the squash's description (with nothing to fold, without a fold, but with the same bookmark and @ steps), and raises ValueError for an empty or blank one.
 
-    Under history "mr", under zit_lock(repo, zone, lock=lock), `mr squash <zone> --message <text>` in repo remakes the
-    squash at refs/mortar/squash/<zone> from the zone's tip (same change ID, new commit when the zone or text changed);
-    text is message, or with message None the caller's text of the current squash's message (its paragraphs before
-    mr's request lines and trailers); zone_folder and origin are not used, a zone with no squash out raises JjError,
-    and mr's refusal raises JjError."""
+    Under history "mr", under zit_lock(repo, zone, lock=lock), `mr squash <z> --message <text>` in repo (z is zone
+    without its "zone/") remakes the squash at refs/mortar/squash/<z> from the zone's tip (same change ID, new commit
+    when the zone or text changed); text is message, or with message None the caller's text of the current squash's
+    message (its paragraphs before mr's request lines and trailers); zone_folder and origin are not used, a zone with
+    no squash out raises JjError, and mr's refusal raises JjError. FoldersOpen and Divergent are not raised."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:

@@ -1,7 +1,8 @@
 """jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
 reworks, landing on integration, publishing the base and the moves of every zone after a publish. A team whose manifest
 says `[land] history = "mr"` has mr (Mortar) run the functions with an mr path, each of which says so in its docstring
-(history(), codeteam_mr); the rest still start jj for that team until a later order switches them.
+(history(), codeteam_mr); move_zones and fix_folder have no mr path and refuse for that team at _jj_dir ("no jj
+repository"), and landing sets (a list of zones, join's source) refuse naming the function.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
 $HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
@@ -28,7 +29,7 @@ jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
 # git is called for what jj has no command for: the repository's merge attributes (check-attr), and under mr the refs,
-# worktrees and sparse list that mr has no verb to read.
+# commits, diffs, branches, worktrees and sparse list that mr has no verb to read.
 GIT = "/opt/homebrew/bin/git"
 MIN_VERSION = (0, 47, 1)
 # The installed Mortar; its --json answers are what codeteam_mr reads.

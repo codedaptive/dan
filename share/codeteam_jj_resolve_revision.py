@@ -7,7 +7,7 @@ def resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]:
     """Return the revision's full change ID and current commit ID; JjError for a revision naming no change or several.
 
     Under history "mr" git and mr's squash refs answer it (_mr_commit): the change is the commit's Mortar-Change-Id,
-    or the commit ID when it carries none."""
+    or the commit ID when it carries none; JjError when no squash, several squashes or no commit match."""
     if not revision:
         raise ValueError("a revision is required")
     if host.history() == "mr":

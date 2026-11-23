@@ -4,7 +4,8 @@ Two forms. The default joins a lone request: rebase it if the zone moved, else m
 source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on a merge with its partner zones, so
 `request..zone` can be empty and `rebase -b` would carry the partners' commits onto the zone too. It always rebases
 the request's commits from `source` on with `rebase -s` and never moves the bookmark; the caller moves it once G1
-passes on the merge of the zone's new tip with its partners' newest commits that follows the rebase."""
+passes on the merge of the zone's new tip with its partners' newest commits that follows the rebase. Under history
+"mr" only the default form exists: the source form raises JjError."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -19,7 +20,7 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
 
     Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty): "joined", "moved" when
     mr rebased the request onto the zone, or "conflicted" with the commit that did not apply and its files. A given
-    source raises JjError before any process starts: landing sets wait for Mortar."""
+    source raises JjError before any process starts: landing sets wait for Mortar G6/G7."""
     if not request:
         raise ValueError("a request revision is required")
     if not zone:

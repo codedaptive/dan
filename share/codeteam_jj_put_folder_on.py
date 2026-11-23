@@ -5,7 +5,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def put_folder_on(folder, revision, *, config, run=None) -> None:
-    """Put the folder's working copy on a new empty change on top of the revision; takes no lock.
+    """With jj, put the folder's working copy on a new empty change on top of the revision; takes no lock.
 
     Under history "mr" mr moves a zone folder only to its own zone's tip: a folder on branch zone/<z> with revision
     "zone/<z>" is brought there by `mr folder refresh`; any other revision raises JjError naming the folder and
