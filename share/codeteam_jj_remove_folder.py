@@ -15,9 +15,17 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
 
     In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so those lines are
     not unsaved work (jj-land-publish-hand1.log:59-61).
+
+    Under history "mr" the git worktree in cwd's repository on branch req/<zone>/<name> is an mr request folder and
+    is removed with `mr folder remove`; with no such worktree the name is a jj workspace and goes as above.
     """
     if not name:
         raise ValueError("a folder name is required")
+    if host.history() == "mr":
+        path = _mr_request_folder(cwd, name, config, run)
+        if path is not None:
+            host.codeteam_mr(["folder", "remove", path], cwd, config=config, run=run)
+            return
     host.require_version(cwd, config=config, run=run)
     try:
         host._jj(["workspace", "remove", name], cwd, config, run)
@@ -43,3 +51,14 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
         host._git(["worktree", "remove", root], cwd, config, run)
     except host.JjError as error:
         raise host.JjError(f"jj forgot workspace {name}, but git worktree remove failed: {error}") from error
+
+
+def _mr_request_folder(cwd, name, config, run):
+    """The path of the worktree on branch refs/heads/req/<zone>/<name> for any zone, or None."""
+    path = None
+    for line in host._git(["worktree", "list", "--porcelain"], cwd, config, run).stdout.splitlines():
+        if line.startswith("worktree "):
+            path = line.removeprefix("worktree ")
+        elif line.startswith("branch refs/heads/req/") and line.endswith(f"/{name}"):
+            return path
+    return None
