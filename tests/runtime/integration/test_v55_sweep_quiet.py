@@ -25,7 +25,6 @@ def test_v55_sweep_missing_lane_tree_is_quiet(runtime_codeteam, monkeypatch, tmp
                     "commit", "-q", "--allow-empty", "-m", "base"], check=True)
     subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", "lane/data",
                     str(lane / "other"), "main"], check=True)
-    (repo / ".jj").mkdir()
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n'
                         '[[lanes]]\nname = "data"\n[land]\nenabled = true\nv55 = true\n')
