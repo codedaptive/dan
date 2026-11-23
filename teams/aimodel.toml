@@ -34,7 +34,9 @@ links = ["moot", "bench"]
 
 # Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
 [env]
-ZONE_CHECK_CMD = "/Users/bob/devlop/codeteam/bin/py-syntax-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06)
+# The type-check zone-tool runs before a test run (Bob, 2026-11-06), then tool-check: tm with the repo's temperare.toml
+# (plan 27 §4.1; Orc-Aimodel #10524). The slot runs sh -c '<cmd> "$@"', so py-syntax-check gets "$@" itself.
+ZONE_CHECK_CMD = "/Users/bob/devlop/codeteam/bin/py-syntax-check \"$@\" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/aimodel.toml tool-check"
 ZONE_PYTHON = "/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python"   # zone-tool test runs use the lab venv (numpy, pytest) (Bob Q-33 "Fix it", S-46); Apple's venv-coreai-1.0.0 since S-271
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # 2026-10-30: nothing in this team may fall back to a Claude model (quota out).
@@ -240,7 +242,8 @@ v55 = true
 # beside the walled Model-* lanes (S-84, fact 6b440929). The repo tracks about 4,000 files, so every zone and request
 # folder carries the whole tree: the Model-* code imports shared/, lab/ and each other's folders.
 root_files = [".gitignore", ".ignore", "CLAUDE.md", "Makefile", "README.md", "bin", "docs", "extractor", "finders",
-              "judge", "lab", "lab.py", "mini", "ncm", "oracle", "records", "retired", "shared", "tests"]
+              "judge", "lab", "lab.py", "mini", "ncm", "oracle", "records", "retired", "shared", "tests",
+              "temperare.toml"]   # tool-check's rule file (plan 27 §4.1; Orc-Aimodel #10524)
 
 # Stage 6 validation (spec v5.2), in a clone on this Mac, under the lab's interpreter.
 # One process per test file, as the lab runs them (`python -m unittest tests.test_x`): in one process the job packages'
