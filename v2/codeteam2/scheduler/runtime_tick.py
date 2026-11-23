@@ -1,6 +1,6 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 197 lines, and cutting it would move logic, so it
+Over 150 lines: tick is one function of 198 lines, and cutting it would move logic, so it
 stays whole in this file."""
 import copy
 import datetime as dt
@@ -28,7 +28,8 @@ def tick(self):
     obs = self.observe(ws)
     st = self.team.load_state()
     # A CLI write after this load survives save_state unless the tick changed the same field; then the tick's change
-    # wins, except a later start, wake or stop.
+    # wins, except a later start, wake or stop. A stop record is never merged field by field: it is taken whole, and
+    # only if later than both the stop this tick loaded and its own.
     base = copy.deepcopy(st)
     now = _pkg.ts()
     status = {k: v[0] for k, v in obs.items()}
