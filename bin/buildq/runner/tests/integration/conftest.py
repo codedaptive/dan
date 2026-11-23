@@ -1,4 +1,5 @@
-"""The integration tests' scratch queue: an idle load file, the Q folder under tmp_path, and a queued slot job."""
+"""The integration tests' scratch queue: an idle load file, the Q folder under tmp_path, and a writer of a queued
+slot job."""
 import json
 import os
 
