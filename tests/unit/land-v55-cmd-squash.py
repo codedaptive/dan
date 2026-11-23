@@ -66,16 +66,25 @@ def test_rework_omits_absent_message(unit, message):
     unit.fake.squash.assert_not_called()
 
 
-@pytest.mark.parametrize("history", ["jj", "mr"])
-def test_first_squash_receives_message_positionally(unit, history):
+@pytest.mark.parametrize(
+    "history, members, expected",
+    [
+        pytest.param("jj", "", "m", id="jj-no-level"),
+        pytest.param("jj", "w\n\nDoc-Level: docs/A.md major\n",
+                     "m\n\nDoc-Level: docs/A.md major", id="jj-carries-level"),
+        pytest.param("mr", "w\n\nDoc-Level: docs/A.md major\n", "m", id="mr-no-carry"),
+    ],
+)
+def test_first_squash_receives_message_positionally(unit, history, members, expected):
     unit.fake.history.return_value = history
+    unit.fake._log.side_effect = lambda folder, revset, *args: members if ".." in revset else ""
     unit.fake.squash_out.return_value = None
     unit.args.message = "m"
     cl.cmd_squash(unit.team, unit.args)
     unit.fake.rework.assert_not_called()
     unit.fake.squash.assert_called_once()
     args, kwargs = unit.fake.squash.call_args
-    assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app", "m")
+    assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app", expected)
     assert callable(kwargs.pop("lock"))
     assert kwargs == {"config": unit.config}
     if history == "mr":
