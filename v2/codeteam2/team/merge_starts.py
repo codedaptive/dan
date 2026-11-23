@@ -1,3 +1,5 @@
+from .start_is_newer import start_is_newer
+
 START_FIELDS = ("sid", "starting_at", "awaiting_turn", "alerted", "wake_requested", "first_turn_seen",
                 "last_mid", "last_mids", "startup_mids", "start_completion", "start_term",
                 "agents_checked", "agents_resumed", "agents_resume", "agents_missing")
@@ -14,7 +16,7 @@ def merge_starts(st: dict, disk: dict) -> list[str]:
             continue
         rec = st.get(key, {})
         changed = False
-        if (saved.get("starting_at") or 0) > (rec.get("starting_at") or 0):
+        if start_is_newer(saved, rec):
             rec = st.setdefault(key, {})
             rec.update({field: saved[field] for field in START_FIELDS if field in saved})
             changed = True

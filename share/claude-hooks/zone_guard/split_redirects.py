@@ -1,8 +1,10 @@
 import re
 
+from zone_guard.redirect_operator import OUTPUT_OPERATOR
+
 
 def _is_redirect(t):
-    return bool(re.fullmatch(r"&?>{1,2}[|&]?", t))
+    return bool(OUTPUT_OPERATOR.fullmatch(t))
 
 
 def split_redirects(seg):
