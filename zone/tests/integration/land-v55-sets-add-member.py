@@ -1,0 +1,67 @@
+"""A new set member refreshes existing requests and invalidates G4."""
+import importlib
+import json
+import shlex
+
+import pytest
+
+sets_setup = importlib.import_module("land-v55-sets-setup")
+repository_seed = sets_setup.repository_seed
+sandbox = sets_setup.sandbox
+pytestmark = sets_setup.pytestmark
+
+
+def test_add_member_refreshes_joined_request_and_g4(sandbox):
+    box = sandbox
+    box.manifest.write_text(box.manifest.read_text().replace(
+        '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
+    ))
+    probe, receipt = box.root / "zit-probe.py", box.root / "zit-ran"
+    probe.write_text("import pathlib, sys\npathlib.Path(sys.argv[1]).write_text('passed')\n")
+    with box.manifest.open("a") as manifest:
+        manifest.write(f"test = {json.dumps(shlex.join(['python3', str(probe), str(receipt)]))}\n")
+    box.cut("bootstrap")
+    box.land("folder-remove", "bootstrap")
+    box.land("wo-cut", "other", "other-bootstrap")
+    box.land("folder-remove", "other-bootstrap")
+    box.land("wo-cut", "lib", "lib-change")
+    lib_tree = box.team / "wo/lib/lib-change"
+    (lib_tree / "lib/l.txt").write_text("updated library\n")
+    box.jj("commit", "-m", "library change", cwd=lib_tree)
+    box.land("join", "lib-change")
+    box.land("set", "S", "lib:wl", "app:wa")
+    tree = box.cut("wa")
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    box.land("join", "wa", expected=3)
+    box.land("join", "wa")
+    (tree / "app/b.txt").write_text("later application change\n")
+    box.land("zit", "app")
+    assert receipt.read_text() == "passed"
+    app, lib, other = (box.commit_id(f"zone/{zone}") for zone in ("app", "lib", "other"))
+    box.land("wo-cut", "other", "wo")
+
+    box.land("set", "S", "lib:wl", "app:wa", "other:wo")
+    new_member = box.record("wo")
+    assert new_member["v55_set"] == "S"
+    assert new_member["partners"] == ["lib", "app"]
+    assert new_member["merge_parents"] == [other, lib, app]
+    record = box.record("wa")
+    assert record["partners"] == ["lib", "other"]
+    assert len(record["merge_parents"]) == 3
+    assert record["merge_parents"][-1] == other
+    held = box.land("squash", "app", "-m", "x", expected=3)
+    assert "a partner zone moved since G4" in held.stderr
+    assert box.commit_id("zone/app") == app
+
+    box.jj("commit", "-m", "later application change", cwd=tree)
+    moved = box.land("join", "wa", expected=3)
+    assert moved.stdout.startswith("moved wa:")
+    request = box.commit_id('description(substring:"later application change") & ::@', cwd=tree)
+    parents = box.jj("log", "--no-graph", "-r", "@", "-T",
+                     'parents.map(|c| c.commit_id()).join(" ")', cwd=tree).stdout.split()
+    assert parents == [request, lib, other]
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
