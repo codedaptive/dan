@@ -6,6 +6,7 @@ import importlib
 import io
 import json
 import tempfile
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,6 +19,7 @@ class FakeTeam:
     def __init__(self, d):
         self.dir = Path(d)
         (self.dir / "wo").mkdir()
+        (self.dir / "queue").mkdir()
 
     wo_file = cl.Team.wo_file
     wo = cl.Team.wo
@@ -78,8 +80,39 @@ def test_release_of_an_unheld_work_order_is_refused():
             raise AssertionError("released a work order that was not held")
 
 
+class QueueHoldTests(unittest.TestCase):
+    def test_held_queue_actions(self):
+        for action in ("release", "next"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as d:
+                team = FakeTeam(d)
+                team.save_wo({"wo": "w", "zone": "Z", "tree": "/x", "base": "b"})
+                entry = team.dir / "queue" / "2026-w.json"
+                entry.write_text(json.dumps({"wos": ["w"], "queued": "2026"}))
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    cl.cmd_land_hold(team, args("w"))
+                    assert json.loads(entry.read_text())["hold"] is True
+                    exit_code = None
+                    try:
+                        if action == "release":
+                            cl.cmd_wo_hold(team, args("w", release=True))
+                        else:
+                            cl.cmd_land_next(team, args("w"))
+                    except SystemExit as e:
+                        exit_code = e.code
+                if action == "release":
+                    assert exit_code is None, f"release exited {exit_code}: {stderr.getvalue()}"
+                    assert json.loads(entry.read_text()).get("hold") is not True
+                else:
+                    assert exit_code not in (None, 0), f"next succeeded: {stdout.getvalue()}"
+                    assert "is held" in stderr.getvalue()
+                    assert entry.exists()
+                    assert list((team.dir / "queue").iterdir()) == [entry]
+
+
 if __name__ == "__main__":
-    test_hold_list_release()
-    test_hold_needs_a_reason()
-    test_release_of_an_unheld_work_order_is_refused()
-    print("all passed")
+    suite = unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_hold_list_release, test_hold_needs_a_reason, test_release_of_an_unheld_work_order_is_refused))
+    suite.addTest(QueueHoldTests("test_held_queue_actions"))
+    if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+        raise SystemExit(1)
