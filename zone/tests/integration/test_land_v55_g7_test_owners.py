@@ -2,6 +2,8 @@
 import importlib
 import json
 import os
+import shlex
+import shutil
 import subprocess
 from unittest.mock import patch
 
@@ -21,27 +23,35 @@ LANES = {
 
 
 @pytest.mark.parametrize(
-    ("paths", "lanes", "affected", "expected"),
+    ("paths", "lanes", "affected", "expected", "folder_is_repo"),
     [
         pytest.param(["source.py"], LANES, ["tests/test_train_b.py"],
-                     {"tests training (its lane's test)"}, id="training"),
+                     {"tests training (its lane's test)"}, True, id="training"),
         pytest.param(["source.py"], LANES, ["tests/test_data_a.py", "tests/test_finder_d.py"],
-                     {"tests data (its lane's test)", "tests Model-Finder (its lane's test)"}, id="two-lanes"),
+                     {"tests data (its lane's test)", "tests Model-Finder (its lane's test)"}, True, id="two-lanes"),
         pytest.param(["roles/x.md"], LANES, ["tests/test_train_b.py"],
                      {"tests data (its lane's test)", "tests training (its lane's test)",
-                      "tests testing (its lane's test)", "tests Model-Finder (its lane's test)"}, id="code-read-doc"),
+                      "tests testing (its lane's test)", "tests Model-Finder (its lane's test)"}, True, id="code-read-doc"),
         pytest.param(["source.py"], {**LANES, "testing": ["test_test_c", "test_train_b"]},
                      ["tests/test_train_b.py"],
-                     {"tests training (its lane's test)", "tests testing (its lane's test)"}, id="map-tie"),
+                     {"tests training (its lane's test)", "tests testing (its lane's test)"}, True, id="map-tie"),
+        pytest.param(["source.py"], {**LANES, "testing": ["test"], "data": ["test_data_a", "lab/check.test.ts"]},
+                     ["lab/check.test.ts"], {"tests data (its lane's test)"}, True, id="dotted-stem"),
+        pytest.param(["source.py"], LANES, ["tests/test_train_b.py"],
+                     {"tests training (its lane's test)"}, False, id="repo-index"),
+        pytest.param(["tests/conftest.py", "tests/test_train_b.py"], LANES, ["tests/test_train_b.py"],
+                     {"tests data (its lane's test)", "tests training (its lane's test)",
+                      "tests testing (its lane's test)"}, True, id="tied-fallback"),
     ],
 )
-def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected, expected):
+def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected, expected, folder_is_repo):
     repo = tmp_path / "repo"
     repo.mkdir()
     for name in ("data_a", "train_b", "test_c", "finder_d"):
         path = repo / "tests" / f"test_{name}.py"
         path.parent.mkdir(exist_ok=True)
         path.write_text("def test_example(): pass\n")
+    (repo / "tests" / "conftest.py").write_text("# shared setup\n")
     (repo / "source.py").write_text("value = 1\n")
     (repo / "finders").mkdir()
     (repo / "finders" / "model.py").write_text("value = 1\n")
@@ -55,8 +65,13 @@ def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected
     subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.invalid", "-c", "user.name=Test",
                     "commit", "-qm", "initial"], check=True, env=env)
     (repo / ".codegraph").mkdir()
+    folder = repo if folder_is_repo else tmp_path / "integration"
+    if not folder_is_repo:
+        shutil.copytree(repo, folder, ignore=shutil.ignore_patterns(".codegraph", ".git"))
     codegraph = tmp_path / "codegraph"
-    codegraph.write_text("#!/bin/sh\nprintf '%s\\n' '" + json.dumps({"affectedTests": affected}) + "'\n")
+    codegraph.write_text("#!/bin/sh\n"
+                         f"[ \"$2\" = -p ] && [ \"$3\" = {shlex.quote(str(repo))} ] || exit 1\n"
+                         "printf '%s\\n' '" + json.dumps({"affectedTests": affected}) + "'\n")
     codegraph.chmod(0o755)
     env["CODETEAM_CODEGRAPH"] = str(codegraph)
     manifest = tmp_path / "team.toml"
@@ -88,5 +103,5 @@ test = 'echo LANE Model-Finder'
     with patch.dict(os.environ, env, clear=True):
         cl = setup.load_entry("cl_g7_test_owners", run=None, env=env, clear=True, register=True)
         team = cl.Team(manifest, create=True)
-        steps = cl.g7_commands(team, repo, "HEAD", paths)
+        steps = cl.g7_commands(team, folder, "HEAD", paths)
     assert {step["step"] for step in steps if step["step"].endswith("(its lane's test)")} == expected

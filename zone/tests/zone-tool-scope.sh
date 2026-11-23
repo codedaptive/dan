@@ -26,7 +26,8 @@ t() {  # label, want (ran|cached), scope-or-empty
   local label=$1 want=$2 sc=$3; : > "$MARK"
   if [ -n "$sc" ]; then "$PY" "$ZT" test --cached --key "k $sc" --scope "$sc" -- sh -c 'echo x >> "$MARK"' >/dev/null 2>&1
   else "$PY" "$ZT" test --cached --key "k whole" -- sh -c 'echo x >> "$MARK"' >/dev/null 2>&1; fi
-  local got=cached; [ -s "$MARK" ] && got=ran
+  local rc=$? got=cached; [ -s "$MARK" ] && got=ran
+  [ "$rc" -eq 0 ] || got="exit $rc"
   if [ "$got" = "$want" ]; then echo "  PASS $label"; else echo "  FAIL $label: want $want, got $got"; fail=1; fi
 }
 t "first run runs" ran pk/A
@@ -63,8 +64,11 @@ t "no manifest: whole worktree (first)" ran nomanifest
 echo c4 > pk/C/c.swift;           t "no manifest: any change runs" ran nomanifest
 mkdir -p sub/deep; echo r1 > .test-record-t.json; echo r1 > sub/deep/.test-record.json
 git add -f .test-record-t.json sub/deep/.test-record.json && git -c user.email=t@t -c user.name=t commit -qm records
-t "tracked records committed: whole-worktree (first)" ran ""
+t "tracked records committed: whole-worktree (after the commit)" ran ""
 echo r2 > .test-record-t.json;          t "a tracked record at the root rewritten: not run again" cached ""
 echo r2 > sub/deep/.test-record.json;   t "a tracked record at depth rewritten: not run again" cached ""
+echo r1 > sub/deep/.test-record-new.json; git add -f sub/deep/.test-record-new.json
+git diff --cached --name-only | grep -Fxq 'sub/deep/.test-record-new.json' || { echo "  FAIL a new record at depth staged: not run again: not staged"; fail=1; }
+t "a new record at depth staged: not run again" cached ""
 "$PY" "$ZT" test-status >/dev/null 2>&1; rc=$?; [ $rc -le 1 ] && echo "  PASS test-status runs ($rc)" || { echo "  FAIL test-status exit $rc"; fail=1; }
 exit $fail
