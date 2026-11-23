@@ -196,7 +196,7 @@ def test_mr_reader_contract_squash_out(mortar, scenario):
     assert layer.squash_out(repo, request, "main", "zone/a", config=config) == expected
 
 
-@pytest.mark.parametrize("scenario", ["more-work", "relabel", "absent"])
+@pytest.mark.parametrize("scenario", ["more-work", "relabel", "dash-message", "absent"])
 def test_mr_reader_contract_rework(mortar, scenario):
     repo, request, config, git, mr = mortar
     if scenario == "absent":
@@ -215,14 +215,21 @@ def test_mr_reader_contract_rework(mortar, scenario):
         (other / "a/new-file").write_text("new work\n")
         mr(other, "save", "more work")
         mr(other, "join")
-    result = layer.rework(repo, request, "main", "zone/a", config=config,
-                          message="a: relabel" if scenario == "relabel" else None,
+    message = {"relabel": "a: relabel", "dash-message": "-x relabel"}.get(scenario)
+    result = layer.rework(repo, request, "main", "zone/a", config=config, message=message,
                           lock=lambda path: contextlib.nullcontext())
     after = git(repo, "git", "rev-parse", ref)
     assert result == layer.Squash(change, after, False)
     assert git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", ref) == change
-    assert git(repo, "git", "log", "-1", "--format=%s", ref) == (
-        "a: relabel" if scenario == "relabel" else "a: first")
+    assert git(repo, "git", "log", "-1", "--format=%s", ref) == (message or "a: first")
     if scenario == "more-work":
         assert after != before
         assert git(repo, "git", "show", f"{after}:a/new-file") == "new work"
+        # mr writes its request lines and trailers after the caller's text; a rework that carried the old squash's
+        # into the caller's text would stack a second request paragraph and a second trailer block.
+        full = git(repo, "git", "log", "-1", "--format=%B", ref)
+        paragraphs = full.split("\n\n")
+        assert paragraphs[0] == "a: first"
+        assert [p for p in paragraphs if p and all(line.startswith("- ") for line in p.splitlines())] == [
+            "- r1: work\n- r2: more work"]
+        assert full.count("Mortar-Change-Id:") == 1

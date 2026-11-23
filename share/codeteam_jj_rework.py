@@ -6,7 +6,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> host.Squash:
     """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); refuses, before any write, a squash gone, in origin or behind it (origin moved and the zone has not been moved onto it), and raises Divergent for a squash whose change has more than one visible commit; raises FoldersOpen while another folder's working copy sits on the squash or its descendants; given a message, also sets it as the squash's description (with nothing to fold, without a fold, but with the same bookmark and @ steps), and raises ValueError for an empty or blank one.
 
-    Under history "mr", under zit_lock(repo, zone, lock=lock), `mr squash <z> --message <text>` in repo (z is zone
+    Under history "mr", under zit_lock(repo, zone, lock=lock), `mr squash <z> --message=<text>` in repo (z is zone
     without its "zone/") remakes the squash at refs/mortar/squash/<z> from the zone's tip (same change ID, new commit
     when the zone or text changed); text is message, or with message None the caller's text of the current squash's
     message (its paragraphs before mr's request lines and trailers); zone_folder and origin are not used, a zone with
@@ -62,7 +62,8 @@ def _mr_rework(repo, zone, message, config, run, lock):
         if not current.strip():
             raise host.JjError(f"zone {zone} has no squash to rework")
         text = _caller_text(current) if message is None else message
-        answer = host.codeteam_mr(["squash", name, "--message", text], repo, config=config, run=run)
+        # One argv item, as on the jj path, so a text starting with "-" is never read as a flag.
+        answer = host.codeteam_mr(["squash", name, f"--message={text}"], repo, config=config, run=run)
     # A conflicted mr join moves no ref, so a zone branch never holds a conflict and neither does its squash.
     return host.Squash(answer["change_id"], answer["commit"], False)
 

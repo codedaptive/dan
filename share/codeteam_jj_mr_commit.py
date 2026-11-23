@@ -24,15 +24,18 @@ def _mr_commit(cwd, revision, config, run) -> tuple[str, str]:
     """Return (change, commit) for revision: a Mortar change ID or a unique prefix of one names its squash at
     refs/mortar/squash/*; anything else is a git revision. A trailing "-" is jj's parent, so `@-` is HEAD and
     `<rev>-` is `<rev>^`. change is the commit's Mortar-Change-Id, or the commit ID when it carries none. JjError
-    when no squash, more than one, or no commit matches."""
+    when no squash, more than one, or no commit matches, and for a bare `@`, before any git call."""
     base = revision.rstrip("-") or revision
     parents = len(revision) - len(base)
+    if revision == "@":
+        # git would read @ as HEAD, but jj's @ is the working copy, which git keeps uncommitted.
+        raise host.JjError(f"revision {revision}: jj's @ (the working copy) has no commit under mr; @- is HEAD")
     if host._CHANGE_ID.fullmatch(base):
         found = _squash_by_change(cwd, base, config, run)
         if not parents:
             return found
         base = found[1]
-    elif base == "@" and parents:
+    elif base == "@":
         # jj's @ is the working copy, which git keeps uncommitted: its parent is git's HEAD.
         base, parents = "HEAD", parents - 1
     commit = host._git(["rev-parse", "--verify", f"{base}{'^' * parents}^{{commit}}"], cwd, config, run).stdout.strip()

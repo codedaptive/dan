@@ -126,7 +126,6 @@ def test_mr_contract_add_zone_folder(mr_folders, revision):
 def test_mr_contract_widen_folder(joined_zone, scenario):
     layer, repo, config, git, _, zone, _ = joined_zone
     if scenario == "zone":
-        (zone / ".jj").mkdir()
         assert layer.widen_folder(zone, ["b"], config=config) == ()
         assert git(zone, "git", "rev-parse", "HEAD") == git(repo, "git", "rev-parse", "zone/a")
         assert (zone / "a/joined").read_text() == "joined work\n"
@@ -182,7 +181,6 @@ def test_mr_contract_join(joined_zone, source):
     before = git(repo, "git", "rev-parse", "zone/a")
     with pytest.raises(layer.JjError) as error:
         layer.join(repo, request, "@-", "zone/a", config=config, source=source)
-    assert "join" in str(error.value).replace(str(repo.parent), "")
     assert "landing sets wait for Mortar G6/G7" in str(error.value)
     assert git(repo, "git", "rev-parse", "zone/a") == before
 

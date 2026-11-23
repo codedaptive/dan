@@ -58,9 +58,15 @@ def mortar(tmp_path, monkeypatch):
     return repo, request, config, command, mr
 
 
-@pytest.mark.parametrize("revision_kind", ["change", "change-prefix", "commit", "commit-prefix", "request-head"])
+@pytest.mark.parametrize("revision_kind",
+                         ["change", "change-prefix", "commit", "commit-prefix", "request-head", "bare-at"])
 def test_resolve_revision(mortar, revision_kind):
     repo, request, config, git, _ = mortar
+    if revision_kind == "bare-at":
+        # jj's @ is the working copy, which git never commits: under mr it names no commit, so it is refused.
+        with pytest.raises(layer.JjError):
+            layer.resolve_revision(request, "@", config=config)
+        return
     commit = git(repo, "git", "rev-parse", "refs/mortar/squash/a")
     change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", commit)
     revisions = {"change": change, "change-prefix": change[:8], "commit": commit,
