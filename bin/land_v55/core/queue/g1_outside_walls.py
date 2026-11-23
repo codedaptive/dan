@@ -12,6 +12,5 @@ def g1_outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     generated = generated_key(team.manifest)
     if not generated:
         return outside
-    allowed, _ = generated_crossing(files, walls, generated)
-    crossing = {f for f in allowed if not walls.orchestrator_owned(f)}
+    crossing = crossing_files(files, walls, generated)
     return [f for f in outside if f not in crossing]

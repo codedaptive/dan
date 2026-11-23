@@ -51,9 +51,10 @@ def sandbox(tmp_path, monkeypatch):
     git("branch", "landing")
     manifest = tmp_path / "team.toml"
 
-    def configure(roots, generated=False):
+    def configure(roots, generated=False, orchestrator_owns=None):
         manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
-                            f'[land]\nv55 = true\nseed_index = false\nroot_files = {json.dumps(roots)}\n'
+                            + (f'orchestrator_owns = {json.dumps(orchestrator_owns)}\n' if orchestrator_owns else '')
+                            + f'[land]\nv55 = true\nseed_index = false\nroot_files = {json.dumps(roots)}\n'
                             + ('generated = { "gen/out.json" = ["app/a.txt"] }\n' if generated else '')
                             + '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\ndeps = ["lib"]\n'
                             '[[lanes]]\nname = "lib"\npath = "lib"\n')
@@ -114,18 +115,22 @@ def test_request_widen_adds_new_root_without_other_zone_paths(sandbox):
 
 
 @pytest.mark.parametrize(
-    ("input_changed", "expected"),
+    ("paths", "edited", "orchestrator_owns", "expected"),
     [
-        pytest.param(True, {"app/a.txt", "lib", "README.md", "gen/out.json"}, id="input-changed"),
-        pytest.param(False, {"app/a.txt", "lib", "README.md"}, id="no-input-change"),
+        pytest.param(["app/a.txt", "README.md"], "app/a.txt", [], {"app/a.txt", "lib", "README.md", "gen/out.json"},
+                     id="input-changed"),
+        pytest.param(["app/a.txt", "README.md"], None, [], {"app/a.txt", "lib", "README.md"}, id="no-input-change"),
+        pytest.param(["app/a.txt", "README.md"], "app/a.txt", ["gen/out.json"], {"app/a.txt", "lib", "README.md"},
+                     id="orchestrator-owned"),
+        pytest.param(["README.md"], "README.md", [], {"README.md", "lib"}, id="input-outside-folder-unchanged"),
     ],
 )
-def test_request_widen_adds_generated_files_for_changed_inputs(sandbox, input_changed, expected):
-    team = sandbox.configure(["README.md"], generated=True)
-    sandbox.cut(team, "generated", paths=["app/a.txt", "README.md"])
+def test_request_widen_adds_generated_files_for_changed_inputs(sandbox, paths, edited, orchestrator_owns, expected):
+    team = sandbox.configure(["README.md"], generated=True, orchestrator_owns=orchestrator_owns)
+    sandbox.cut(team, "generated", paths=paths)
     folder = Path(team.wo("generated")["tree"])
-    if input_changed:
-        (folder / "app/a.txt").write_text("changed input\n")
+    if edited:
+        (folder / edited).write_text("changed\n")
     cl.widen_request_folder(team, team.wo("generated"), cl.jj_config(team))
     assert set(sandbox.jj(team, folder, "sparse", "list").splitlines()) == expected
     assert set(team.wo("generated")["paths"]) == expected
