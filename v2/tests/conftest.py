@@ -32,8 +32,9 @@ integration_module = pytest.mark.skipif(not INTEGRATION, reason=WHY)
 def isolated_git(root: Path):
     """A git repository at root, made and read with none of the user's git setup.
 
-    For the block's duration the process environment has no GIT_* variables, HOME and XDG_CONFIG_HOME point at a
-    throwaway folder outside root, the global config is an empty file there, the system config is off and new
+    For the block's duration the process environment has none of the caller's GIT_* variables (it sets only
+    GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM and GIT_TEMPLATE_DIR), HOME and XDG_CONFIG_HOME point at a throwaway
+    folder outside root, the global config is an empty file there, the system config is off and new
     repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) runs under
     the same isolation, so signing, hooks and log settings in the user's config cannot change or break a test."""
     with tempfile.TemporaryDirectory() as home:
