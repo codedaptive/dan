@@ -16,7 +16,9 @@ import pytest
     (['noise', 'Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds', 'Test run with 10 tests in 4 suites passed after 0.025 seconds.'],
      ['Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds', 'Test run with 10 tests in 4 suites passed after 0.025 seconds.']),
     (['Test run with 0 tests passed after 0.001 seconds.'], ['Test run with 0 tests passed after 0.001 seconds.']),
-], ids=['pass', 'fail', 'skipped', 'cargo-pytest', 'last-six', 'swift-moot', 'swift-zero'])
+    (['  3 passed in 0.1s', 'ok   tests/a.sh (0.1 s)', 'test-one: 2 legs ok, 0 failed'],
+     ['  3 passed in 0.1s', 'test-one: 2 legs ok, 0 failed']),
+], ids=['pass', 'fail', 'skipped', 'cargo-pytest', 'last-six', 'swift-moot', 'swift-zero', 'test-one-legs'])
 def test_vitest_count_lines(lines, expected):
     from lane_count_lines import lane_count_lines
     assert lane_count_lines(lines) == expected

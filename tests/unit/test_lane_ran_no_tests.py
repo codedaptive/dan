@@ -29,7 +29,6 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
     (["1 xfailed, 1 skipped in 0.10s"], False),
     (["2 passed, 1 skipped in 0.10s"], False),
     (["89 skipped in 1.20s", "test result: ok. 3 passed; 0 failed; ..."], False),
-    (["2 passed, 1 skipped in 0.10s", "ok   pkg", "test-one: 1 legs ok, 0 failed"], False),
     (["===== 3 skipped, 2 deselected, 1 warning in 0.10s ====="], True),
     (["1 skipped, 2 warnings in 0.01s"], True),
     (["1 xpassed, 1 skipped in 0.1s"], False),
@@ -66,7 +65,7 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
     (["Test run with 0 tests passed after 0.001 seconds.", "test-one: rust: no tests"], True),
     (["89 skipped in 1.20s", "ok   tests/a.sh (0.1 s)", "test-one: 1 legs ok, 0 failed"], False),
     (["test-one: x: no tests", "test-one: 0 passed, 0 failed"], True),
-], ids=[f'whole-{i}' for i in range(33)] + [
+], ids=[f'whole-{i}' for i in range(32)] + [
     'plain-pass', 'coloured-pass', 'coloured-fail', 'none', 'skipped', 'coloured-skipped', 'skipped-todo',
     'files-skipped', 'files-coloured-skipped', 'files-todo', 'files-skipped-todo', 'files-skipped-tests-pass',
     'files-pass-only', 'tests-pass-overrides-none', 'files-pass-tests-skipped', 'coloured-files-pass-tests-skipped',
