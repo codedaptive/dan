@@ -150,14 +150,12 @@ def test_move_zones(mortar, scenario):
     mr(repo, "land", squash["commit"], "--actor", "test")
     mr(repo, "publish", "--no-push", "--actor", "test")
     if scenario in ("current-stale", "current-at-origin"):
-        answer = mr(repo, "after-publish", "a", "--move", "b", "--actor", "test")
-        print("after-publish current:", answer["current"])
+        mr(repo, "after-publish", "a", "--move", "b", "--actor", "test")
         assert git(repo, "git", "rev-parse", "refs/mortar/squash/b") == b_squash["commit"]
         if scenario == "current-at-origin":
             b_squash = mr(repo, "squash", "b", "--message", "review b", "--actor", "test")
             approved["zone/b"] = b_squash["commit"]
         answer = mr(repo, "after-publish", "a", "--move", "b", "--actor", "test")
-        print("after-publish current before layer:", answer["current"])
         assert "b" in answer["current"]
         assert git(repo, "git", "rev-parse", "refs/mortar/squash/b^") == git(
             repo, "git", "rev-parse", "main" if scenario == "current-at-origin" else "main^")
