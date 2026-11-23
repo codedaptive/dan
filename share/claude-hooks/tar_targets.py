@@ -26,9 +26,8 @@ def tar_targets(words, folder, resolve):
     """The folders a tar among `words` extracts into: each -C / --directory / --cd folder (`-C D`, `-CD`,
     `--directory D`, `--directory=D`, or a unique prefix such as `--dir=D`), resolved with the caller's
     `resolve(path, cwd)` against the one before it as tar changes into each in turn, else `folder`, where it runs.
-    [] when it is not tar, not
-    extracting (an `x` in a short cluster or in an old-style first word such as `xf`, `--extract`, `--get`), or
-    extracting to stdout (-O, --to-stdout)."""
+    [] when it is not tar, not extracting (an `x` in a short cluster or in an old-style first word such as `xf`,
+    `--extract`, `--get`), or extracting to stdout (-O, --to-stdout)."""
     if not words or os.path.basename(words[0]) != "tar":
         return []
     flags, dirs = _options(_old_style(words[1:]))
