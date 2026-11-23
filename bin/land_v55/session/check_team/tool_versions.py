@@ -1,8 +1,9 @@
 """The fleet tools' installed versions against each tool's newest release tag, machine-wide (not per team).
 
-It reports and never refuses (forge-design/27-PLAN-tools-in-use-2026-11-22.md §8 item 7): INFO or PASS
-lines only, never FIX, so it never changes the exit code. It writes nothing and runs nothing but `<tool> --version` and
-`git tag --list`.
+Each tool's repo comes from its team manifest, `teams/<team>.toml` in the checkout this command runs from. It reports
+and never refuses (forge-design/27-PLAN-tools-in-use-2026-11-22.md §8 item 7): INFO or PASS lines only, never FIX, so
+it never changes the exit code. A version the tool does not print, or a repo with no release tag, reads "unknown".
+It writes nothing and runs nothing but `<tool> --version` and `git tag --list`.
 """
 import re
 import shutil
@@ -31,16 +32,19 @@ def _newest_tag(repo) -> tuple[tuple[int, ...], str] | None:
 
 
 def _report(cmd: str, team: str) -> None:
-    mpath = host.CT / "teams" / f"{team}.toml"
+    # _SESSION is <checkout>/bin/land_v55/session, so the manifests are those of the checkout the tool runs from.
+    mpath = host._SESSION.parents[2] / "teams" / f"{team}.toml"
     if not mpath.exists():
         return host.say(None, f"{cmd}: no manifest {mpath}")
     repo = host.Path(host.tomllib.loads(mpath.read_text())["repo"]).expanduser()
     if (path := shutil.which(cmd)) is None:
         return host.say(None, f"{cmd} not installed")
-    if (installed := _installed(path)) is None:
-        return host.say(None, f"{cmd} gives no version ({path} --version)")
-    if (newest := _newest_tag(repo)) is None:
-        return host.say(None, f"{cmd} has no release tag in {repo}")
+    installed = _installed(path)
+    newest = _newest_tag(repo)
+    if installed is None:
+        return host.say(None, f"{cmd} installed unknown, newest {newest[1] if newest else 'release unknown'}")
+    if newest is None:
+        return host.say(None, f"{cmd} {installed}, newest release unknown")
     numbers, tag = newest
     if tuple(map(int, installed.split("."))) < numbers:
         return host.say(None, f"{cmd} {installed} is behind {tag}")

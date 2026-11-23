@@ -1,8 +1,4 @@
-import importlib.machinery
-import importlib.util
 import os
-from pathlib import Path
-import sys
 
 import pytest
 
@@ -12,29 +8,26 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
 
 
 @pytest.mark.parametrize(
-    "expected,exact,absent",
+    "tool_module,expected,check_checkout",
     [
-        pytest.param("  INFO tm 0.3.0 is behind v0.10.0", True, None, id="behind-tm"),
-        pytest.param("  PASS mr 0.2.0 is current (v0.2.0)", True, "  INFO mr ", id="current-mr"),
-        pytest.param("  INFO tn not installed", True, None, id="not-installed-tn"),
-        pytest.param("  INFO ts has no release tag", False, None, id="no-release-tag-ts"),
+        pytest.param("not-installed", "  INFO tm 0.3.0 is behind v0.10.0", False, id="behind-tm"),
+        pytest.param("not-installed", "  PASS mr 0.2.0 is current (v0.2.0)", False, id="current-mr"),
+        pytest.param("not-installed", "  INFO tn not installed", False, id="not-installed-tn"),
+        pytest.param("no-version", "  INFO tn installed unknown, newest v0.1.0", False, id="no-version-tn"),
+        pytest.param("version-read", "  PASS tn 0.1.0 is current (v0.1.0)", False, id="version-read-tn"),
+        pytest.param("not-installed", "  INFO ts 0.1.0, newest release unknown", False, id="no-release-tag-ts"),
+        pytest.param("not-installed", "  PASS mr 0.2.0 is current (v0.2.0)", True, id="manifest-from-checkout"),
     ],
+    indirect=["tool_module"],
 )
-def test_tool_versions(tool_environment, monkeypatch, capsys, expected, exact, absent):
-    home, tools = tool_environment
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    script = Path(__file__).resolve().parents[4] / "bin" / "codeteam-check-team"
-    loader = importlib.machinery.SourceFileLoader("check_team_under_test", str(script))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-
+def test_tool_versions(tool_module, capsys, expected, check_checkout):
+    module, decoy_repo = tool_module
     module.tool_versions()
 
     lines = capsys.readouterr().out.splitlines()
     assert module.bad == 0
-    assert any(line == expected if exact else line.startswith(expected) for line in lines)
-    if absent:
-        assert not any(line.startswith(absent) for line in lines)
+    assert len(lines) == 5
+    assert {line.split(maxsplit=2)[1] for line in lines[1:]} == {"ts", "tm", "mr", "tn"}
+    assert lines.count(expected) == 1
+    if check_checkout:
+        assert all("v9.9.9" not in line and str(decoy_repo) not in line for line in lines)
