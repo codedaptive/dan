@@ -1,9 +1,8 @@
-import re
 import shlex
 import subprocess
 
 from git_globals import git_globals
-from zone_guard.deny import deny
+from zone_guard.zone_ref_shell import zone_ref_shell
 
 # git's builtins (`git --list-cmds=builtins`, git 2.56): git runs a builtin before it looks for an alias of the
 # same name, so a builtin's name is never resolved as an alias (and costs no `git config` call).
@@ -24,10 +23,6 @@ update-server-info upload-archive upload-archive--writer upload-pack url-parse v
 verify-tag version whatchanged worktree write-tree
 """.split())
 
-# A zone ref in a shell alias's text: `zone/` (any case) starting a word or a refspec part, after an optional
-# refs/heads/ or heads/.
-_ZONE_TEXT = re.compile(r"(?<![\w/.-])(?:refs/heads/|heads/)?zone/", re.IGNORECASE)
-
 _HOPS = 5   # an alias may name another alias
 
 
@@ -36,7 +31,8 @@ def zone_ref_subcommand(args, folder, aliases):
     a name that is not a builtin is looked up in `aliases` (the command's own `-c alias.NAME=VALUE`, NAME
     lower-cased) and then in the repository at `folder` (`git -C <folder> config --get alias.NAME`), up to five
     hops; the expansion's words, after any global options it carries, replace the name. Empty when there is no
-    subcommand or the alias runs a shell command (`!`); a shell alias whose text names a zone ref is refused."""
+    subcommand or the alias runs a shell command (`!`); a shell alias whose text names a zone ref is refused
+    (zone_ref_shell)."""
     words = args[git_globals(["git", *args])[2] - 1:]
     for _ in range(_HOPS):
         if not words or words[0] in _BUILTINS:
@@ -50,9 +46,7 @@ def zone_ref_subcommand(args, folder, aliases):
         if not expansion:
             break
         if expansion.startswith("!"):
-            if _ZONE_TEXT.search(expansion):
-                deny(f"git alias `{name}` runs a shell command on a zone ref: a lane may not move its zone ref "
-                     "(the guard's generated-write check reads the request's base from it)")
+            zone_ref_shell(name, expansion)
             return []
         try:
             expanded = shlex.split(expansion)

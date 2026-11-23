@@ -1,12 +1,11 @@
 import re
 
 from zone_guard.long_option import long_option
+from zone_guard.zone_bookmark_alias import zone_bookmark_alias
+from zone_guard.zone_bookmark_sub import zone_bookmark_sub
 from zone_guard.zone_bookmark_words import zone_bookmark_words
 
-# jj 0.47.1's bookmark subcommands (and their aliases) that can move a bookmark back or sideways, delete or rename it,
-# with each one's long options.
-_SUBS = {"set": "set", "s": "set", "move": "move", "m": "move", "delete": "delete", "d": "delete",
-         "forget": "forget", "f": "forget", "rename": "rename", "r": "rename"}
+# The long options of each jj 0.47.1 bookmark subcommand zone_bookmark_sub names.
 _LONGS = {"set": ("--revision", "--to", "--allow-backwards", "--help"),
           "move": ("--from", "--to", "--allow-backwards", "--help"),
           "delete": ("--help",), "forget": ("--include-remotes", "--help"), "rename": ("--overwrite-existing", "--help")}
@@ -51,22 +50,19 @@ def zone_bookmark_move(args, value_options):
     that can move a zone bookmark back or sideways, delete it or rename it; None for any other command.
     Refused: set or move with -B/--allow-backwards and a zone name, move with no names (--from alone moves every
     bookmark at those revisions), delete and forget with a zone name, rename from or to one. A zone name is any name
-    _dangerous judges may match zone/<x>.
+    _dangerous judges may match zone/<x>. `jj config set` of an alias that runs one of these subcommands is refused
+    too (zone_bookmark_alias).
     Forward moves stay allowed: jj 0.47.1's set and move refuse a backwards or sideways move without -B, and a
     forward move only shrinks own_changes (`::@ ~ ::zone`), so it cannot widen what counts as the request's own; the
     coordinator's `jj bookmark move <zone> --to @-` (SPEC-tatertot-stage5 G4) needs it.
     Not judged: jj undo, op restore and op revert, jj git fetch and git import, rewrites that carry a bookmark along
-    (rebase, abandon), and aliases from jj's config files."""
+    (rebase, abandon), and aliases already in jj's config files or written by `jj config edit`."""
     words = zone_bookmark_words(args, value_options)
-    if words is None:
-        return "jj --config aliases.<name> that names bookmark and cannot be read: the guard cannot tell what it runs"
-    if not words or words[0] not in ("bookmark", "b"):
-        return None
-    i = next((n for n, w in enumerate(words) if n and not w.startswith("-")), len(words))
-    sub = _SUBS.get(words[i]) if i < len(words) else None
-    if sub is None:
-        return None
-    names, backwards = _sub_args(words[i + 1:], _LONGS[sub])
+    run = zone_bookmark_sub(words)
+    if run is None:
+        return zone_bookmark_alias(words, value_options)
+    sub, rest = run
+    names, backwards = _sub_args(rest, _LONGS[sub])
     if sub == "move" and not names:
         return ("jj bookmark move with no names: --from moves every bookmark at those revisions, the zone bookmark "
                 "too; name the bookmarks to move")
