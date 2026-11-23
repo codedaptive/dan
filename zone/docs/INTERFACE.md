@@ -1220,6 +1220,24 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
   the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
   findings is refused. It prints `<id>: <name> agrees (no new request)`.
+- **`codeteam-land <m> finding-drop <id> --reason <why>`** marks the finding `dropped` (`state`, `reason`, `closed`,
+  `dropped_by`: `CODETEAM_SESSION`, else `?`), prints `<id>: dropped`, and withdraws that finding's FIX-FORWARD messages
+  whose turn v2 has not run (queued, held, or delivered with the turn not yet seen) (`bin/land_v55/core/review/cmd_finding_drop.py`). `Team.notify` (`bin/land_v55/core/shared/team.py`)
+  appends the output of its notify command (`codeteam2 say` prints the message ids) to `fix-forward-sent.log` in the
+  tool's `land/` folder for any message whose text starts with `FIX-FORWARD ` (the finding, daily, docs, security, recheck and
+  validation requests). `finding-drop` takes the ids logged on lines holding `FIX-FORWARD <id> |` and runs one `codeteam2 drop
+  <m> <ids> --note "finding <id> dropped"` (the command is `[land].withdraw` when set); v2 leaves a message already delivered and
+  past its turn. With no log or no ids nothing runs. A `slow#N` follow-up is dropped in `slow-tests.json` and withdraws nothing.
+  Three limits: posts made before `notify` logged them are not withdrawn; a drop within seconds of a post can miss its id, since
+  the `say` runs in the background; the log is never trimmed.
+- **A recheck whose failing steps all could not run** files one finding, not one per step (`apply_recheck_findings`,
+  `bin/land_v55/core/recheck/apply_recheck_findings.py`). When every non-passing step's tail holds the same `the check could
+  not run: <why>` line, they count as one failing test, `compile batch (<cause>)`, opened against the first failing step's owner
+  with zone `orc`, so one FIX-FORWARD REQUEST goes to the orchestrator. It says `Its check did not complete (<cause>), so this is
+  no verdict on the code`, gives the `finding-drop` way out and asks for no work order. The finding stays open while any step of
+  a later recheck still refuses with that cause, and closes (reason `no longer refused at M <first 10 of M>`) on a recheck where none
+  does. In a recheck where other steps fail for other reasons, a step with that refusal keeps its own zone's finding, with the
+  same no-work-order text (`open_recheck_finding.py`).
 - **Security findings (rule 12, Bob 2026-11-17).** A security finding never holds work: it is recorded with
   severity, location and owner, raised to the orchestrator, and fixed forward by an order in the owning zone.
   Findings of other kinds hold.
