@@ -1577,12 +1577,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
-    `g4`: the commits it ran on (`zone`, and `partners` by zone), the zone's `origin` (the newest base commit in its
-    ancestry) and the `time`. A set ended or renamed during the run records nothing, and it prints `zit ZONE: set
-    NAME is gone; the pass is not recorded`.
+    `g4`: the commits it ran on (`zone`, and `partners` by zone), the partners' `trees` (tree ID by zone), the zone's
+    `origin` (the newest base commit in its ancestry) and the `time`. A set ended or renamed during the run records
+    nothing, and it prints `zit ZONE: set NAME is gone; the pass is not recorded`.
   - **`squash ZONE`** for a zone in a set (`bin/land_v55/cmd_squash.py`), a first squash or a rework, exits 3 with
-    nothing made unless the zone has a `g4` entry, each partner zone's newest commit is the one recorded there, and
-    the zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
+    nothing made unless the zone has a `g4` entry, each partner zone's newest commit holds the tree recorded there (a
+    new commit with the same tree counts as unmoved; an entry without `trees` is compared by commit ID), and the
+    zone's origin is the one recorded (`squash ZONE: a partner zone moved since G4; run zit again (zit ZONE); ...`
     for the partners or a missing entry, `squash ZONE: zone/ZONE moved onto a new origin since G4; run zit again (zit
     ZONE)` for the origin). A rework or relabel on the same origin needs no new pass. Once those checks pass, still
     under its own zone's ZIT lock, each partner zone folder (`zwt/<P>`) that a G4 run left on its merge with nothing
