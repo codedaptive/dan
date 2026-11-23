@@ -550,7 +550,7 @@ Under `[land] history = "mr"` these functions start no jj:
   log again, raising `PublishRefused` when it is not the target. Returns the target. Under jj it moves the base bookmark only
   and pushes nothing: no `git push` and no `jj git push` (S-5, team/settled.md). Under `[land] history = "mr"`, after the
   same `ValueError`s, no `require_version`: `git rev-parse <base>` in `cwd` (`PublishRefused` before any write when that is
-  not `expected`); `mr publish` in `cwd`, which pushes integration to origin, the base ending on it locally (moot fact a0747280, SPEC v5.5 §8 step 4): plain `mr publish` applies today, as for a `develop` base with a Backporter; a team whose published branch is itself the gated one, such as codeteam-jj, is to get `mr publish --no-push` when its turn to switch comes; then `git rev-parse <integration>` and `git rev-parse <base>` again
+  not `expected`); `mr publish` in `cwd`, which pushes the base to origin, then moves the local base onto integration (moot fact a0747280, SPEC v5.5 §8 step 4): plain `mr publish` applies today, as for a `develop` base with a Backporter; a team whose published branch is itself the gated one, such as codeteam-jj, is to get `mr publish --no-push` when its turn to switch comes; then `git rev-parse <integration>` and `git rev-parse <base>` again
   (`PublishRefused` when the base is not at integration's commit). Returns integration's commit.
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
@@ -1443,10 +1443,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
   `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
   and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
-  `[land] check` is `""`. When the zones are `g7_owner_zones`' (not None), the check slot gets them joined with `reach`
-  from base over the changed paths that are not documents (`docs_only_suffixes`, default `.md`): the zones holding such
-  a path and every zone whose package depends on one, directly unless `[land] reach` is `"chain"`; `reach` runs only
-  then, and only when such a path exists, else the slot gets the zones as they are. The integration steps below use
+  `[land] check` is `""`. The check slot gets the zones as they are; joining them with `reach`
+  from base over the changed paths that are not documents (`docs_only_suffixes`, default `.md`), the zones holding such
+  a path and every zone whose package depends on one, directly unless `[land] reach` is `"chain"`, is held for Bob's
+  ruling (SPEC v5.5 §8 step 3). The integration steps below use
   the zones unjoined. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
   Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
