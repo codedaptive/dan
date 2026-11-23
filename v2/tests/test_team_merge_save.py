@@ -1,4 +1,4 @@
-"""Tests for saving a newer start as a whole."""
+"""Tests for saving a newer start's fields together."""
 import tempfile
 import unittest
 from pathlib import Path

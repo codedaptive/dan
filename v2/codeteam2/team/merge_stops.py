@@ -16,8 +16,8 @@ def merge_stops(st: dict, base: dict, disk: dict) -> None:
     caller cleared (the session gone absent) is still on disk from its own last save and would come back. (b) keeps
     another writer's change the caller left alone: a start clears the stop the caller loaded (runtime_start.py),
     and without (b) the caller's save would write that old stop back. No other field is touched; keep_disk_writes
-    takes the other disk fields the caller left alone (merge_starts moves a newer start's), and stop records move
-    only here, whole.
+    takes the other disk fields the caller left alone (except a newer start's START_FIELDS, which merge_starts
+    copies), and stop records move only here, whole.
     """
     for key, saved in disk.items():
         if not isinstance(saved, dict) or not isinstance(st.get(key, {}), dict):
