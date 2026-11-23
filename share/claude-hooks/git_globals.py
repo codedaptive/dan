@@ -1,7 +1,7 @@
 """git's global options, the words between `git` and its subcommand; git_folder.py and harness_guard/part_target.py
 use it."""
 
-# The global options that take the next word as their value (`man git`, SYNOPSIS). Any other word starting with `-`
+# The global options that take the next word as their value (`man git`, SYNOPSIS and OPTIONS). Any other word starting with `-`
 # is one word: a flag (--no-pager, --bare, --exec-path...) or a long option with its value after `=`.
 _VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"}
 
