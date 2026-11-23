@@ -9,16 +9,20 @@ from zone_guard.long_option import long_option
 # GNU tar's short options that take a value (tar --help). In a cluster the letters after one of these are its value
 # (`-fx` names the archive `x`), not more options.
 _TAKES = set("bCfFgHIKLNTVX")
-# The long options judged here, by the short letter each stands for; --cd is bsdtar's alias of --directory.
+# The long options judged here, by the short letter each stands for. --cd is bsdtar's alias of --directory; --get is
+# GNU tar's alias of --extract, which bsdtar refuses, kept so a GNU tar's extract is judged too.
 _LONG = {"--extract": "x", "--get": "x", "--to-stdout": "O", "--directory": "C", "--cd": "C"}
-# bsdtar's long options that take a value (man bsdtar): written without `=value`, each takes the next word whatever
-# it looks like (`--file -O` names the archive `-O`).
-_VALUED = {"--block-size", "--cd", "--directory", "--file", "--files-from", "--exclude-from", "--exclude", "--include",
-           "--format", "--gid", "--gname", "--group", "--uid", "--uname", "--owner", "--newer", "--newer-mtime",
-           "--newer-than", "--newer-mtime-than", "--older", "--older-mtime", "--older-than", "--older-mtime-than",
+# The long options the installed bsdtar (3.5.3, /usr/bin/tar) takes a value for: those its man page lists, plus
+# --blocking-factor and the four ctime ones it takes undocumented. Written without `=value`, each takes the next word
+# whatever it looks like (`--file -O` names the archive `-O`).
+_VALUED = {"--block-size", "--blocking-factor", "--cd", "--directory", "--file", "--files-from", "--exclude-from",
+           "--exclude", "--include", "--format", "--gid", "--gname", "--group", "--uid", "--uname", "--owner",
+           "--newer", "--newer-ctime", "--newer-mtime", "--newer-than", "--newer-ctime-than", "--newer-mtime-than",
+           "--older", "--older-ctime", "--older-mtime", "--older-than", "--older-ctime-than", "--older-mtime-than",
            "--options", "--passphrase", "--strip-components", "--use-compress-program"}
-# tar takes a unique prefix of a long option (--extr, --dir=D). Resolving one against these names, all tar's own,
-# can only name an option tar would take too or refuse as ambiguous among its full list.
+# tar takes a unique prefix of a long option (--extr, --dir=D). These names are bsdtar's, plus GNU's --get, so
+# resolving one against them can only name an option tar would take too, or a word bsdtar refuses: a prefix
+# ambiguous among its full list, or --get, which it does not have.
 _NAMES = set(_LONG) | _VALUED
 
 
@@ -27,7 +31,7 @@ def tar_targets(words, folder, resolve):
     `--directory D`, `--directory=D`, or a unique prefix such as `--dir=D`), resolved with the caller's
     `resolve(path, cwd)` against the one before it as tar changes into each in turn, else `folder`, where it runs.
     [] when it is not tar, not extracting (an `x` in a short cluster or in an old-style first word such as `xf`,
-    `--extract`, `--get`), or extracting to stdout (-O, --to-stdout)."""
+    `--extract`, GNU tar's `--get`), or extracting to stdout (-O, --to-stdout)."""
     if not words or os.path.basename(words[0]) != "tar":
         return []
     flags, dirs = _options(_old_style(words[1:]))
