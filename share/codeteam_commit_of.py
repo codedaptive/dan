@@ -14,10 +14,10 @@ def commit_of(repo, revision, *, config=None, run=None) -> str:
     With a team's jj config, a jj-style revision (a change ID or prefix, one starting with "@", or one ending in jj's
     parent "-") goes through codeteam_jj.resolve_revision, which under history "mr" reads git and mr's squash refs
     and starts no jj. The layer's refusals raise JjError: a config that is not a file, a refused [land] history, and
-    under jj a folder that is not a jj repository or a missing or too-old jj. A bare change-ID-shaped word the layer cannot resolve may still be a bookmark
-    (such as `sky`), so it is tried once as a git ref. Without a config, a bare "@" is "": git reads it as HEAD, not
-    jj's working copy. Everything else is one `git rev-parse`: it reads no jj config and never touches
-    jj's operation log, which init relies on before the team's jj config exists."""
+    under jj a folder that is not a jj repository or a missing or too-old jj. A bare change-ID-shaped word the layer
+    cannot resolve may still be a bookmark (such as `sky`), so it is tried once as a git ref. Without a config, a bare
+    "@" is "": git reads it as HEAD, not jj's working copy. Everything else is one `git rev-parse`: it reads no jj
+    config and never touches jj's operation log, which init relies on before the team's jj config exists."""
     if config is not None and _jj_style(revision):
         _require_layer(repo, config, run)
         try:
