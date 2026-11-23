@@ -5,9 +5,11 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 def fix_diff(cwd, reviewed, fix, *, config, run=None) -> str:
     """Return `jj diff --from reviewed --to fix`. With fix a change on top of reviewed, this is the text
-    `jj interdiff --from reviewed --to <change>` prints once fix is folded into the change. A failing jj raises
-    JjError."""
+    `jj interdiff --from reviewed --to <change>` prints once fix is folded into the change. Under history "mr" it is
+    `git diff reviewed <commit>`, with fix's commit from _mr_commit. A failing jj or git raises JjError."""
     if not reviewed or not fix:
         raise ValueError("a reviewed commit and a fix revision are required")
+    if host.history() == "mr":
+        return host._git(["diff", reviewed, host._mr_commit(cwd, fix, config, run)[1]], cwd, config, run).stdout
     host.require_version(cwd, config=config, run=run)
     return host._jj(["diff", "--from", reviewed, "--to", fix], cwd, config, run).stdout

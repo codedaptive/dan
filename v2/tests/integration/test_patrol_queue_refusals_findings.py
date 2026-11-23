@@ -74,7 +74,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                     self.assertEqual([line for line in lines if "ABSENT WITH MAIL" in line], expected)
 
     def test_findings_unanswered_requests_skip_held_and_display_name_reply(self):
-        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta")
+        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             wo_dir = root / "land" / "wo"
@@ -99,7 +99,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                     store.mark(ids[lane], "delivered")
                     store.db.execute("UPDATE messages SET delivered_at=? WHERE id=?",
                                      ("2033-05-18T02:33:20+00:00", ids[lane]))
-                for sender, lane in (("Coord-gamma", "gamma"), ("coord-delta", "delta")):
+                for sender, lane in (("Coord-gamma", "gamma"), ("coord-delta", "delta"), ("COORD-THETA", "theta")):
                     reply = store.add("team", sender, "STATUS", "orc", "orc", f"Working on #{ids[lane]}")
                     store.mark(reply, "delivered")
                 lines = patrol.findings(team, {}, {}, store, NOW)
@@ -110,7 +110,8 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 self.assertTrue(any(w in original[0] for w in patrol.WAKES))
                 for lane, expected in (("delta", []), ("epsilon", []), ("zeta", []),
                                        ("eta", [f"eta: REQUEST #{ids['eta']} NOT TAKEN UP, delivered "
-                                                "2033-05-18 02:33, no ledger row, no lead, no reply"])):
+                                                "2033-05-18 02:33, no ledger row, no lead, no reply"]),
+                                       ("theta", [])):
                     with self.subTest(lane=lane):
                         self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
 

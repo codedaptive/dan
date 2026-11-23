@@ -18,8 +18,9 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
     not unsaved work (jj-land-publish-hand1.log:59-61).
 
     Under history "mr" the git worktree in cwd's repository on branch req/<zone>/<name> is an mr request folder and
-    is removed with `mr folder remove`; with no such worktree the name is a jj workspace and goes as above, and with
-    more than one (two zones each holding a request of that name) JjError names their paths and nothing is removed.
+    is removed with `mr folder remove`; with no such worktree nothing is removed and no jj starts (as jj's no-op on
+    an unknown name), and with more than one (two zones each holding a request of that name) JjError names their
+    paths and nothing is removed.
     """
     if not name:
         raise ValueError("a folder name is required")
@@ -27,7 +28,7 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
         path = _mr_request_folder(cwd, name, config, run)
         if path is not None:
             host.codeteam_mr(["folder", "remove", path], cwd, config=config, run=run)
-            return
+        return
     host.require_version(cwd, config=config, run=run)
     try:
         host._jj(["workspace", "remove", name], cwd, config, run)
