@@ -1,4 +1,5 @@
 """Unit contracts for resolving a change to its sole visible commit."""
+import re
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -26,8 +27,9 @@ class Divergent(JjError):
 @pytest.fixture
 def unit(tmp_path, load_share):
     module = load_share("codeteam_jj_current_commit.py", SimpleNamespace(
-        _jj_dir=Mock(), require_version=Mock(), _log=Mock(), _jj=Mock(), JjError=JjError, Divergent=Divergent,
-        _LIST_COMMITS='commit_id ++ "\\n"'))
+        history=Mock(return_value="jj"), _jj_dir=Mock(), require_version=Mock(), _log=Mock(), _jj=Mock(),
+        JjError=JjError, Divergent=Divergent,
+        _LIST_COMMITS='commit_id ++ "\\n"', _CHANGE_ID=re.compile(r"[k-z]+")))
     return SimpleNamespace(module=module, host=module.host, repo=tmp_path / "repo", config=object(), run=object())
 
 

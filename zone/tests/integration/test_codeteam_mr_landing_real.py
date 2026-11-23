@@ -1,5 +1,6 @@
 """Landing operations against an isolated Mortar repository."""
 
+import contextlib
 import json
 from pathlib import Path
 import subprocess
@@ -14,6 +15,10 @@ def mortar(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    # Any jj start fails the row: under mr no jj runs.
+    monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "mr"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -70,9 +75,12 @@ def test_join(mortar, scenario):
         "moved": layer.JoinResult("moved", {}),
         "conflicted": layer.JoinResult("conflicted", {saved: ("a/file",)}),
     }
+    before = git(repo, "git", "rev-parse", "zone/a")
     assert layer.join(repo, request, "@-", "zone/a", config=config) == expected[scenario]
     if scenario == "joined":
         assert git(repo, "git", "rev-parse", "zone/a") == saved
+    if scenario == "conflicted":
+        assert git(repo, "git", "rev-parse", "zone/a") == before
 
 
 def test_squash(mortar):
@@ -85,7 +93,7 @@ def test_squash(mortar):
     assert git(repo, "git", "show", f"{result.commit_id}:a/file") == "request work"
 
 
-@pytest.mark.parametrize("scenario", ["commit", "change-id", "conflicted"])
+@pytest.mark.parametrize("scenario", ["commit", "change-id", "change-prefix", "conflicted"])
 def test_land(mortar, scenario):
     repo, request, config, git, mr = mortar
     if scenario == "conflicted":
@@ -101,8 +109,8 @@ def test_land(mortar, scenario):
         mr(repo, "land", squash["commit"], "--actor", "test")
         mr(repo, "publish", "--no-push", "--actor", "codeteam-land")
         squash = other_squash
-    result = layer.land(repo, repo, "integration", squash["change_id"] if scenario == "change-id" else squash["commit"],
-                        "land a", config=config)
+    revisions = {"change-id": squash["change_id"], "change-prefix": squash["change_id"][:8]}
+    result = layer.land(repo, repo, "integration", revisions.get(scenario, squash["commit"]), "land a", config=config)
     if scenario == "conflicted":
         assert result == layer.Landing(False, None, ("a/file",), ())
     else:
@@ -110,6 +118,16 @@ def test_land(mortar, scenario):
         assert result.position == git(repo, "git", "rev-parse", "integration")
         assert result.conflicts == ()
         assert git(repo, "git", "show", "integration:a/file") == "request work"
+
+
+def test_move_zones(mortar):
+    repo, request, config, git, mr = mortar
+    mr(request, "join")
+    before = git(repo, "git", "rev-parse", "zone/a")
+    # move_zones has no mr path: it refuses at _jj_dir before any jj starts.
+    with pytest.raises(layer.JjError, match="no jj repository"):
+        layer.move_zones(repo, "main", {"zone/a": repo}, config=config)
+    assert git(repo, "git", "rev-parse", "zone/a") == before
 
 
 def test_publish(mortar):
@@ -143,3 +161,75 @@ def test_withdraw(mortar):
     assert result == layer.Squash(squash["change_id"], squash["commit"], False)
     assert kept == [squash["commit"]]
     assert git(repo, "git", "for-each-ref", "--format=%(refname)", "refs/mortar/squash/a") == ""
+
+
+@pytest.mark.parametrize("scenario", ["clean", "conflict"])
+def test_mr_reader_contract_would_merge(mortar, scenario):
+    repo, request, config, git, mr = mortar
+    if scenario == "conflict":
+        other = repo.parent / "other-zone-request"
+        mr(repo, "folder", "request", "b", "r2", str(other), "--paths", "a", "--actor", "test")
+        (other / "a/file").write_text("other work\n")
+        mr(other, "save", "other work")
+        mr(other, "join")
+    mr(request, "join")
+    mr(repo, "squash", "a", "--message", "review a", "--actor", "test")
+    if scenario == "conflict":
+        mr(repo, "squash", "b", "--message", "review b", "--actor", "test")
+        mr(repo, "land", git(repo, "git", "rev-parse", "refs/mortar/squash/b"), "--actor", "test")
+        mr(repo, "publish", "--no-push", "--actor", "codeteam-land")
+    commit = git(repo, "git", "rev-parse", "refs/mortar/squash/a")
+    expected = {"clean": layer.MergeCheck(True, ()), "conflict": layer.MergeCheck(False, ("a/file",))}
+    assert layer.would_merge(repo, "integration", commit, "review a", config=config) == expected[scenario]
+
+
+@pytest.mark.parametrize("scenario", ["squashed", "absent"])
+def test_mr_reader_contract_squash_out(mortar, scenario):
+    repo, request, config, git, mr = mortar
+    expected = None
+    if scenario == "squashed":
+        mr(request, "join")
+        mr(repo, "squash", "a", "--message", "a: first", "--actor", "test")
+        expected = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
+                       "refs/mortar/squash/a")
+        assert expected
+    assert layer.squash_out(repo, request, "main", "zone/a", config=config) == expected
+
+
+@pytest.mark.parametrize("scenario", ["more-work", "relabel", "dash-message", "absent"])
+def test_mr_reader_contract_rework(mortar, scenario):
+    repo, request, config, git, mr = mortar
+    if scenario == "absent":
+        with pytest.raises(layer.JjError, match="zone zone/a has no squash to rework"):
+            layer.rework(repo, request, "main", "zone/a", config=config)
+        return
+    mr(request, "join")
+    mr(repo, "squash", "a", "--message", "a: first", "--actor", "test")
+    ref = "refs/mortar/squash/a"
+    before = git(repo, "git", "rev-parse", ref)
+    change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", ref)
+    assert change
+    if scenario == "more-work":
+        other = repo.parent / "more-work"
+        mr(repo, "folder", "request", "a", "r2", str(other), "--paths", "a", "--actor", "test")
+        (other / "a/new-file").write_text("new work\n")
+        mr(other, "save", "more work")
+        mr(other, "join")
+    message = {"relabel": "a: relabel", "dash-message": "-x relabel"}.get(scenario)
+    result = layer.rework(repo, request, "main", "zone/a", config=config, message=message,
+                          lock=lambda path: contextlib.nullcontext())
+    after = git(repo, "git", "rev-parse", ref)
+    assert result == layer.Squash(change, after, False)
+    assert git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", ref) == change
+    assert git(repo, "git", "log", "-1", "--format=%s", ref) == (message or "a: first")
+    if scenario == "more-work":
+        assert after != before
+        assert git(repo, "git", "show", f"{after}:a/new-file") == "new work"
+        # mr writes its request lines and trailers after the caller's text; a rework that carried the old squash's
+        # into the caller's text would stack a second request paragraph and a second trailer block.
+        full = git(repo, "git", "log", "-1", "--format=%B", ref)
+        paragraphs = full.split("\n\n")
+        assert paragraphs[0] == "a: first"
+        assert [p for p in paragraphs if p and all(line.startswith("- ") for line in p.splitlines())] == [
+            "- r1: work\n- r2: more work"]
+        assert full.count("Mortar-Change-Id:") == 1

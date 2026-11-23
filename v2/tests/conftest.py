@@ -371,3 +371,29 @@ class DiskTeam(Team, FakeTeam):
 
     def keep_awake(self):
         return set()
+
+
+class KilledStartSetup:
+    def setUp(self):
+        import tempfile
+        from codeteam2 import cli
+        from codeteam2.scheduler import Runtime
+        from codeteam2.store import Store
+
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.team = DiskTeam(self.d.name, ["a", "b"])
+        self.team.render_roles = lambda: None
+        self.team.approve_dirs = lambda: 0
+        self.team.halted = lambda: False
+        for s in self.team.sessions():
+            s.kind = "staff"
+        self.herdr = FakeHerdr({"a": "absent", "b": "absent"})
+        self.herdr.ensure_server = lambda _: False
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.addCleanup(self.store.db.close)
+        self.logs = []
+        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
+        self.rt.workspace = lambda create=True: "w1"
+        self.cmd_up = cli.cmd_up
+        self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)

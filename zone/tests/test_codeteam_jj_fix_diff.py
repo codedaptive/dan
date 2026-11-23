@@ -7,7 +7,8 @@ import pytest
 @pytest.fixture
 def fix_diff(load_share):
     return load_share("codeteam_jj_fix_diff.py", SimpleNamespace(
-        require_version=Mock(), _jj=Mock(return_value=SimpleNamespace(stdout="diff\n \n"))))
+        history=Mock(return_value="jj"), require_version=Mock(),
+        _jj=Mock(return_value=SimpleNamespace(stdout="diff\n \n"))))
 
 
 @pytest.mark.parametrize("explicit_run", [True, False], ids=["explicit-run", "default-run"])
