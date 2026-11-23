@@ -8,7 +8,8 @@ def _remove_merged_unit(t: Team, team, path: Path, rp: str, lane, branch: str, l
     changes, idle since cutoff) with its branch, or say it would on a dry run. False when the tree is not such a unit;
     the caller then clears its idle build output, a zone tree's only while its ZIT lock is free. True otherwise, so the
     caller moves on: after the dry-run line, or after clearing the unit's build output and asking git to remove it,
-    even when git refuses (the unit then stays, without its build output, and nothing is said)."""
+    even when git refuses (the unit then stays, its build output cleared as far as rmtree could clear it, and nothing is
+    said)."""
     if not host._merged_idle_unit(t, team, path, rp, lane, branch, locked, units, cutoff):
         return False
     if dry_run:

@@ -4,8 +4,9 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def _merged_idle_unit(t: Team, team, path: Path, rp: str, lane, branch: str, locked: bool, units: bool, cutoff: float) -> bool:
-    """True when the tree is a unit worktree whose branch is merged into its lane's standing worktree, with no tracked
-    changes and idle since cutoff."""
+    """True when units are swept and the tree is an unlocked, closed unit outside .claude/worktrees on a branch whose
+    lane's standing worktree is present (_unit_candidate), that branch is merged into the standing worktree's HEAD, and
+    the tree has no tracked changes and has been idle since cutoff."""
     # A unit worktree in a lane folder whose branch is in the lane's standing worktree. With that worktree
     # absent there is nothing to merge into, and the unit is swept like any other tree, for build output only.
     swt = host.lane_wt(t, lane, team["lanes"][lane]) if lane else None
