@@ -56,6 +56,7 @@ def env(load_session_module):
         plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
+    host.own_files = load_session_module("own_files", host).own_files
     module = load_session_module("plan_check", host)
     return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
