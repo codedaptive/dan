@@ -90,6 +90,9 @@ def _check_pretool(tmp_path, session, command, refused):
     pytest.param("lane", "GIT_CONFIG_PARAMETERS=\"'alias.zz=update-ref refs/heads/zone/x HEAD'\" git zz", True, id="env-config-parameters"),
     pytest.param("lane", "GIT_CONFIG_GLOBAL={alias_config} git zz", True, id="env-config-global"),
     pytest.param("lane", "HOME={alias_home} git zz", True, id="env-home"),
+    pytest.param("lane", "GIT_COMMON_DIR=$x git zz", True, id="env-common-dir-variable"),
+    pytest.param("lane", "HOME=~/x git zz", True, id="env-home-tilde"),
+    pytest.param("lane", "GIT_COMMON_DIR={common_dir} git status", False, id="allow-env-common-dir-literal"),
     pytest.param("lane", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0=status git zz", False, id="allow-env-config-other"),
     pytest.param("lane", "git update-ref refs/heads/mine HEAD", False, id="allow-update-ref-other"),
     pytest.param("lane", "git update-ref refs/heads/mine zone/x", False, id="allow-update-ref-zone-value"),
@@ -119,6 +122,11 @@ def test_git_ref_moves(tmp_path, session, command, refused):
         alias_config.write_text("[alias]\n    zz = update-ref refs/heads/zone/x HEAD\n")
         command = command.replace("{alias_config}", shlex.quote(str(alias_config)))
         command = command.replace("{alias_home}", shlex.quote(str(alias_home)))
+    if "{common_dir}" in command:
+        common_dir = tmp_path / "common"
+        common_dir.mkdir()
+        (common_dir / "config").write_text("[core]\n    repositoryformatversion = 0\n")
+        command = command.replace("{common_dir}", shlex.quote(str(common_dir)))
     _check_pretool(tmp_path, session, command, refused)
 
 

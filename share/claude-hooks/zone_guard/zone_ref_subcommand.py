@@ -29,17 +29,22 @@ _HOPS = 5   # an alias may name another alias
 
 # The prefix variables that change which config git reads (`git help config`, ENVIRONMENT; `git help git`):
 # GIT_CONFIG_COUNT/KEY_n/VALUE_n, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM, GIT_CONFIG_NOSYSTEM
-# (all under GIT_CONFIG), the global file's folders and the repository whose config is read.
+# (all under GIT_CONFIG), the global file's folders, the repository whose config is read and the common folder
+# whose config a linked worktree shares.
 _CONFIG_PREFIX = "GIT_CONFIG"
-_CONFIG_NAMES = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_DIR"})
+_CONFIG_NAMES = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_COMMON_DIR"})
+# Text the shell expands in an assignment's value before git sees it ($ and ` substitute; ~ is a home folder),
+# which the hook reads unexpanded.
+_EXPANDED = ("$", "`", "~")
 
 
 def _config_alias(name, folder, envs):
-    """alias.NAME as the command's git reads it: `git -C <folder> config --get alias.NAME` with the command's own
-    prefix `envs` laid over the hook's environment; None when it is not set. A config variable in `envs` whose value
-    holds `$` or a backtick names config the hook cannot know, so the alias is one the guard cannot read: refused."""
+    """alias.NAME as the command's git reads it: `git -C <folder> config --get alias.NAME` with `envs` (the
+    command's VAR=value prefix as check_git was given it) laid over the hook's environment; None when it is not set.
+    A config variable in `envs` whose value holds `$`, a backtick or `~` names config the hook cannot know, so the
+    alias is one the guard cannot read: refused."""
     unknown = sorted(k for k, v in envs.items()
-                     if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and ("$" in v or "`" in v))
+                     if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
     if unknown:
         deny(f"git `{name}` with {', '.join(unknown)} from a variable: the guard cannot read the alias, and a lane "
              "may not move its zone ref (the guard's generated-write check reads the request's base from it)")
@@ -51,10 +56,11 @@ def _config_alias(name, folder, envs):
 def zone_ref_subcommand(args, folder, aliases, envs):
     """The words of the git command `args` (the words after `git`) from its subcommand on, with aliases expanded:
     a name that is not a builtin is looked up in `aliases` (the command's own `-c alias.NAME=VALUE`, NAME
-    lower-cased) and then as the command's git would read it, at `folder`
-    under the command's own VAR=value prefix `envs` (_config_alias), up to five hops; the expansion's words, after
-    any global options it carries, replace the name. Empty when there is no subcommand or the alias runs a shell
-    command (`!`); a shell alias whose text names a zone ref is refused (zone_ref_shell)."""
+    lower-cased) and then in git's config at `folder` read under `envs` (_config_alias), up to five hops; the
+    expansion's words, after any global options it carries, replace the name. Empty when there is no subcommand or
+    the alias runs a shell command (`!`); a shell alias whose text names a zone ref is refused (zone_ref_shell).
+    `envs` is the VAR=value prefix check_command hands check_git: a prefix given through `env -C` or `sudo -D` does
+    not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""
     words = args[git_globals(["git", *args])[2] - 1:]
     for _ in range(_HOPS):
         if not words or words[0] in _BUILTINS:
