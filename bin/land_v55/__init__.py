@@ -60,9 +60,11 @@ FILES = (
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
     # validation finding owner, G7 failure owner, fix-forward owner
-    "path_owner", "specific_owner", "fix_forward_owner", "mapped_test_owner", "is_module_name",
+    "path_owner", "specific_owner", "fix_forward_owner", "path_test_owner", "mapped_test_owner", "is_module_name",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
+    # the [land.contracts] consumers a set of paths reaches (spec v5 §4)
+    "contract_consumers",
     # folder index seed (S-59)
     "seed_folder",
     # findings store
