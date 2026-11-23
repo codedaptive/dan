@@ -4,7 +4,8 @@ zone-tool records such a run as NO TESTS rather than PASS, and test-one's lane_l
 same rule. One run holds several legs (zone.mk's ZONE_TEST runs test-one on $(ZONE), then on $(ZONE)/rust, which
 usually finds no tests), so one empty leg never outweighs another that ran. Each line is judged with its colour codes
 stripped (lane_strip_colour): vitest writes them between the tokens of its summaries. lane_shows_ran decides whether
-a line shows a test ran: a count above 0 from pytest, cargo, vitest's Tests summary, XCTest or Swift Testing.
+a line shows a test ran: a count above 0 from pytest, cargo, vitest's Tests summary, XCTest or Swift Testing,
+or a test-one summary.
 """
 import re
 
