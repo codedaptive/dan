@@ -47,7 +47,9 @@ def _backups(backed, vals):
     and -z in `vals` (patch keeps one of each), each through as_file. -B v makes v + p; -Y v makes v + basename(p)
     + the -z suffix, beside p; -z s with neither makes p + s. -B makes patch ignore -z for every name (patch.1), so
     with -B the -Y name has no suffix. Both -B and -Y given: both names are judged. With no file named, patch takes
-    names from the diff's headers, so the -B or -Y value alone is judged, the best the guard can see."""
+    names from the diff's headers, so the -B or -Y value alone is judged, the best the guard can see. Without -z
+    the names lack patch's default ".orig" suffix, and the default backup p.orig is not judged: ".orig" has no "/",
+    so that file sits in the same folder as the name judged, and the wall decision is the same."""
     b, y, z = (vals.get(c, [None])[-1] for c in "BYz")
     z = None if b is not None else z
     if not backed:
