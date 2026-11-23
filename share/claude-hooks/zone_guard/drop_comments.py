@@ -1,30 +1,66 @@
-# The characters after which an unquoted `#` starts a comment: whitespace and the shell's operator characters.
-_BREAKS = frozenset(" \t\n;&|()<>")
+# Where the scan stops, by quote state: each opens text (command substitution, arithmetic, ANSI-C quoting, a
+# here-doc) in which bash and zsh may read a `#` differently from a plain word, and which the scan does not model.
+_STOPS = {"": ("`", "$(", "((", "$'", "$[", "<<"), '"': ("`", "$("), "'": ()}
+# Inside `${...}` these change where the two shells find the closing `}`, so a span holding one stops the scan.
+_UNSURE_IN_BRACE = ("'", '"', "`", "\\", "$(", "$'")
+# An unquoted, unescaped one of these puts the next character at a word start. `| ( ) < >` are left out: right
+# after them zsh's extendedglob reads `#` as glob syntax, not as a comment.
+_WORD_BREAKS = frozenset(" \t\n;&")
 
 
 def drop_comments(cmd: str) -> str:
-    """`cmd` without its comments. A `#` starts a comment at the start of the text or of a line, or after whitespace
-    or one of ; & | ( ) < >, when it is outside single and double quotes, outside every `${...}` parameter expansion
-    and not escaped. A backslash escapes the next character outside quotes and inside double quotes; nothing escapes
-    inside single quotes. Outside single quotes each `${` opens one level of expansion and a `}` closes one while a
-    level is open, so `${x:- #}` is text. The comment runs to the end of its line and the newline stays, so the next
-    line is still a command. `$#`, `${#x}`, `${x:- #}`, `a#b`, `'#'` and `"#"` are not comments."""
-    out, quote, i, boundary, depth = [], "", 0, True, 0
+    """`cmd` without the comments that both bash and zsh read as comments. When the scan reaches anything it does not
+    model, it stops dropping and returns the rest of `cmd` unchanged: a comment kept only makes the guard judge more
+    of the line (or fail open in tokens), while a command dropped as a comment would let a write go unjudged.
+
+    A `#` starts a comment outside quotes at a word start: the start of the text, or right after an unquoted,
+    unescaped space, tab, newline, `;` or `&`. It runs to the end of its line and the newline stays, so the next line
+    is still a command. A backslash outside single quotes is copied with the next character. The scan stops at a
+    backtick, `$(` (so `$((`), `((`, `$'`, `$[` or `<<` outside quotes, and at a backtick or `$(` inside double
+    quotes. A `${` outside single quotes is copied whole up to its matching `}` (nested `${` counted), unless the span
+    holds a quote, a backtick, a backslash, `$(` or `$'`, or never closes: then the scan stops. So `$#`, `${#x}`,
+    `${x:- #}`, `a#b`, `'#'`, `"#"` and `x|#y` are not comments."""
+    out, quote, i, word_start = [], "", 0, True
     while i < len(cmd):
-        c = cmd[i]
-        if c == "#" and boundary and not depth:
+        # word_start is only ever set outside quotes, so this `#` is unquoted.
+        if word_start and cmd[i] == "#":
             end = cmd.find("\n", i)
-            i = len(cmd) if end < 0 else end
+            i = end if end >= 0 else len(cmd)
             continue
-        if c == "\\" and quote != "'":
-            out.append(cmd[i:i + 2])
-            i, boundary = i + 2, False
-            continue
-        if c in "'\"" and quote in ("", c):
-            quote = "" if quote else c
-        elif quote != "'":
-            depth += cmd.startswith("${", i) - (c == "}" and depth > 0)
-        out.append(c)
-        boundary = not quote and c in _BREAKS
-        i += 1
-    return "".join(out)
+        end = _piece_end(cmd, i, quote)
+        if end < 0:
+            break
+        piece = cmd[i:end]
+        if piece in ("'", '"') and quote in ("", piece):
+            quote = "" if quote else piece
+        out.append(piece)
+        word_start = not quote and piece in _WORD_BREAKS
+        i = end
+    return "".join(out) + cmd[i:]
+
+
+def _piece_end(cmd, i, quote):
+    """The end of the piece of `cmd` at i that the scan copies as text (an escaped pair, a whole `${...}` or one
+    character), read in the quote state `quote`; -1 where the scan stops."""
+    if cmd[i] == "\\" and quote != "'":
+        return i + 2
+    if cmd.startswith(_STOPS[quote], i):
+        return -1
+    if quote != "'" and cmd.startswith("${", i):
+        return _brace_end(cmd, i)
+    return i + 1
+
+
+def _brace_end(cmd, i):
+    """The index just past the `}` that closes the `${` at i, counting nested `${`; -1 when the span holds one of
+    _UNSURE_IN_BRACE or never closes."""
+    depth = 0
+    for j in range(i, len(cmd)):
+        if cmd.startswith(_UNSURE_IN_BRACE, j):
+            return -1
+        depth += cmd.startswith("${", j)
+        if cmd[j] == "}":
+            depth -= 1
+            if not depth:
+                return j + 1
+    return -1

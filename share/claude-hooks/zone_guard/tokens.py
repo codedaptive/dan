@@ -5,7 +5,11 @@ from zone_guard.drop_comments import drop_comments
 
 # ---------------------------------------------------------------- shell parsing
 
-_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+# A here-doc: `<<` or `<<-`, its delimiter bare, quoted or after a backslash (`<<\EOF`), the rest of that line, then
+# the body up to the line holding the delimiter alone. The lookahead keeps `<<\'EOF'` out: there the quote is a word.
+_HEREDOC = re.compile(
+    r"<<-?\s*(?:\\(?=[A-Za-z_]))?(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S
+)
 
 
 def _strip_heredocs(cmd):
