@@ -1,8 +1,9 @@
 """Integration: patrol.findings carries queue_refusals' line, asked for the team's land folder at the patrol's time, and
 that line wakes the orchestrator. The patrol's lane_work, branch_leftovers, running_lands, waiting_reviews,
 stalled_work_orders and team_idle are faked; lane_lines and patrol_squash_held run unpatched and find nothing for this
-team, and patrol.findings probes the real filesystem at /nonexistent-root/land, which does not exist. The absent-mail
-case uses a real SQLite message store and also fakes queue_refusals."""
+team (but for the absent-mail test's own line), and patrol.findings probes the real filesystem at
+/nonexistent-root/land, which does not exist. The absent-mail test uses a real SQLite message store and also fakes
+queue_refusals."""
 import os
 import sys
 import tempfile
