@@ -562,7 +562,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   changed. A failure refuses the cut before its record is written.
 - `wo_cut_folder` (v5.5's `wo-cut`) runs prepare in the new request folder after the jj add and before the Time
   Machine mark. A failure exits 1 with the record and folder left in place;
-  `codeteam-land <m> folder-remove <wo> --force` retires them.
+  `codeteam-land <m> folder-remove <wo> --force` retires them. `folder-remove <wo>` with no live record also removes
+  the folder of a retired record (`<wo>.retired.json`) not yet removed, and records `removed_by` and `folder_removed`
+  in it.
 - Not run by `widen_request_folder` (zone-tool's folder-widen is cut off after 60 s) or `integration_folder`.
   `wo-cut`'s git path calls prepare as before.
 
@@ -1537,12 +1539,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     request folder is cut on a new merge of `zone/ZONE`'s newest commit with each partner's `zone/<P>`, holding the
     partners' zone folder paths too, and its record adds `v55_set`, `partners` and `merge_parents` (those commits, the
     zone's first).
-  - **`join WO`** for such a folder (`bin/land_v55/set_join.py` `set_join`, under the zone's ZIT lock) rebases the
-    request's commits, from its first one, onto the zone with `jj rebase -s`, so the partners' commits stay out; it
-    does so even when the zone has moved, so it never exits 3. Clean: the zone bookmark moves to the request's last
-    commit, the folder goes on a new merge of the zone with each partner zone's newest commit, and it prints
-    `joined WO: zone/ZONE; G1 runs again on the merge with zone/<P> ...`. Conflicted: exit 2, and the zone does not
-    move.
+  - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the zone's
+    ZIT lock) moves the zone bookmark only on the join that follows G1 on the request merged with its partner zones,
+    when the folder is already on that merge with nothing new. It first rebases each fix made on a partner merge onto
+    its parents without the partner commits. When the request's first commit is not on the zone's current commit,
+    shared's join rebases the request from that commit onto the zone with `jj rebase -s`, so the partners' commits stay
+    out. A conflicted commit of the request on the zone, left by this join or an earlier one: exit 2, the zone does not
+    move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's join that leaves
+    no conflict, or when the folder is not on a merge of the request's last commit with each partner zone's newest
+    commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone bookmark stays, and
+    it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. On the join with nothing
+    new, the bookmark moves to the request's last commit, the folder goes on a new merge of the zone with each partner
+    zone's newest commit, and it prints `joined WO: zone/ZONE` (exit 0).
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
