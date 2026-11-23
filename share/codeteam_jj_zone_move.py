@@ -5,7 +5,8 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 @host.dataclass(frozen=True)
 class ZoneMove:
-    status: str  # "moved", "later" (ZIT lock held), "requests" (a request folder sits on the work) or "failed"
+    status: str  # "moved", "later" (ZIT lock held), "requests" (a request folder sits on the work), "conflicted"
+    # (mr: the zone left in place) or "failed"
     conflicts: dict  # commit ID -> paths still conflicted after the union step, oldest commit first
     squash: str | None  # None, "unchanged", "changed", "conflicted" or "pending"
     squash_commit: str | None

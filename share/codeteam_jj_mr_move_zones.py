@@ -1,0 +1,118 @@
+"""_mr_move_zones: move_zones under history "mr", one `mr after-publish` for the published zone and every free zone,
+for codeteam_jj.move_zones."""
+
+import contextlib
+import re
+
+host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
+
+# mr's line for a zone it left in place; one line per conflicted file follows, up to the next line starting _ENDS.
+_CONFLICTED = re.compile(r"^zone (?P<zone>\S+) left in place at \S+: replaying (?P<commit>\S+) onto origin conflicts in:$")
+_ENDS = ("zone ", "the zone folder ", "brought the zone folder ", "request ")
+
+
+def _mr_move_zones(repo, origin, folders, published, approved, *, config, run, try_lock) -> dict:
+    if not published:
+        raise ValueError("the published zone is required")
+    moves = dict.fromkeys(folders, host.ZoneMove("later", {}, None, None, None))
+    # Every lock taken is held across the one mr call and the re-squashes after it.
+    with contextlib.ExitStack() as stack:
+        def free(zone):
+            return stack.enter_context((try_lock or host._try_exclusive)(
+                host._zone_file(repo, host.ZIT_LOCK_PREFIX, zone, ".lock")))
+        # mr has no after-publish without the published zone, so while it is held no zone moves.
+        if not free(published):
+            return moves
+        # The published zone is never a --move: replayed as a plain zone, its published commits would be replayed again.
+        outs = {key: _squash_out(repo, origin, key, config, run) for key in folders if key != published and free(key)}
+        called = [key for key in folders if key == published or key in outs]
+        try:
+            answer, error = _after_publish(repo, published, outs, config, run)
+        except host.JjError as failure:
+            return {**moves, **dict.fromkeys(called, host.ZoneMove("failed", {}, None, None, str(failure)))}
+        stopped = {host.Path(path).resolve()
+                   for path in (*answer.get("folders_refused", ()), *answer.get("folders_failed", ()))}
+        conflicts = _conflicts(answer.get("lines", ()))
+        for key in called:
+            move = _zone_move(repo, origin, key, folders[key], answer, conflicts, outs.get(key),
+                              (approved or {}).get(key), config, run)
+            if host.Path(folders[key]).resolve() in stopped:
+                # The zone itself may have moved and been re-squashed; its folder did not follow.
+                move = host.ZoneMove("failed", move.conflicts, move.squash, move.squash_commit,
+                                     "; ".join(filter(None, (str(error), move.error))))
+            moves[key] = move
+    return moves
+
+
+def _bare(key):
+    # mr names a zone without the "zone/" its branch carries.
+    return key.removeprefix("zone/")
+
+
+def _squash_out(repo, origin, key, config, run):
+    # The commit at mr's squash ref when origin does not hold it, else None; rev-parse exits 1 for a missing ref.
+    try:
+        commit = host._git(["rev-parse", "--verify", "--quiet", f"refs/mortar/squash/{_bare(key)}^{{commit}}"],
+                           repo, config, run).stdout.strip()
+    except host.JjError:
+        return None
+    # rev-list answers exit 0 either way, where merge-base --is-ancestor's "no" is exit 1, which _git raises.
+    return commit if host._git(["rev-list", "-n", "1", f"{origin}..{commit}"], repo, config, run).stdout.strip() else None
+
+
+def _after_publish(repo, published, movers, config, run):
+    # Returns (answer, error); error is mr's refusal when a zone folder was refused or failed, its answer still read.
+    args = ["after-publish", _bare(published), *(part for key in movers for part in ("--move", _bare(key)))]
+    try:
+        return host.codeteam_mr(args, repo, config=config, run=run), None
+    except host.JjError as error:
+        if error.answer is None:
+            raise
+        return error.answer, error
+
+
+def _conflicts(lines):
+    # bare zone -> {commit: conflicted files}, from mr's after-publish lines.
+    found, files = {}, None
+    for line in lines:
+        head = _CONFLICTED.match(line)
+        if head:
+            files = []
+            found[head["zone"]] = (head["commit"], files)
+        elif line.startswith(_ENDS):
+            files = None
+        elif files is not None:
+            files.append(line)
+    return {zone: {commit: tuple(paths)} for zone, (commit, paths) in found.items()}
+
+
+def _zone_move(repo, origin, key, folder, answer, conflicts, out, approved, config, run):
+    bare = _bare(key)
+    if bare in answer.get("conflicted", ()):
+        # mr leaves a conflicted zone where it was, so its squash stays as it is.
+        return host.ZoneMove("conflicted", conflicts.get(bare, {}), None, None, None)
+    if bare in answer.get("current", ()) or (bare in answer.get("moved", ()) and out is None):
+        return host.ZoneMove("moved", {}, None, None, None)
+    if bare in answer.get("moved", ()):
+        return _resquash(repo, origin, key, folder, out, approved, config, run)
+    return host.ZoneMove("failed", {}, None, None, f"mr after-publish did not move zone {bare}")
+
+
+def _resquash(repo, origin, key, folder, out, approved, config, run):
+    # The squash out stays on the old origin; rework's mr squash remakes it on the moved zone with the same change ID.
+    # The lock is a no-op because move_zones already holds the zone's ZIT lock and flock is not re-entrant.
+    try:
+        made = host.rework(repo, folder, origin, key, config=config, run=run,
+                           lock=lambda path: contextlib.nullcontext())
+    except host.JjError as error:
+        if error.answer is not None and error.answer.get("outcome") == "conflict":
+            return host.ZoneMove("moved", {out: tuple(error.answer.get("files", ()))}, "conflicted", out, None)
+        return host.ZoneMove("failed", {}, None, None, str(error))
+    if approved is None:
+        return host.ZoneMove("moved", {}, "pending", made.commit_id, None)
+    try:
+        same = host.codeteam_mr(["rereview", approved, made.commit_id], repo, config=config, run=run)["same_patch"]
+    except host.JjError as error:
+        return host.ZoneMove("failed", {}, None, None, str(error))
+    # The same patch means the approval stands for the re-squash.
+    return host.ZoneMove("moved", {}, "unchanged" if same else "changed", made.commit_id, None)
