@@ -61,12 +61,27 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
       '\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[31m9 failed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[1m\x1b[32m3396 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[33m378 skipped\x1b[39m\x1b[90m (3783)\x1b[39m'], False),
     (['\x1b[2m Test Files \x1b[22m \x1b[1m\x1b[32m183 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[33m16 skipped\x1b[39m\x1b[90m (199)\x1b[39m',
       '\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[32m2801 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[36m3 expected fail\x1b[39m\x1b[2m | \x1b[22m\x1b[33m371 skipped\x1b[39m\x1b[90m (3175)\x1b[39m'], False),
+    (["Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds", "Test run with 10 tests in 4 suites passed after 0.025 seconds.", "test-one: rust: no tests"], False),
+    (["Test run with 3 tests failed after 0.1 seconds.", "===== no tests ran in 0.01s ====="], False),
+    (["Test run with 0 tests passed after 0.001 seconds.", "test-one: rust: no tests"], True),
 ], ids=[f'whole-{i}' for i in range(33)] + [
     'plain-pass', 'coloured-pass', 'coloured-fail', 'none', 'skipped', 'coloured-skipped', 'skipped-todo',
     'files-skipped', 'files-coloured-skipped', 'files-todo', 'files-skipped-todo', 'files-skipped-tests-pass',
     'files-pass-only', 'tests-pass-overrides-none', 'files-pass-tests-skipped', 'coloured-files-pass-tests-skipped',
-    'recorded-fail', 'recorded-pass',
+    'recorded-fail', 'recorded-pass', 'swift-moot', 'swift-failed', 'swift-zero',
 ])
 def test_whole_output_no_tests(lines, expected):
     assert module.lane_ran_no_tests(lines) is expected
+
+
+@pytest.mark.parametrize('line, expected', [
+    ('Test run with 10 tests in 4 suites passed after 0.025 seconds.', True),
+    ('Test run with 3 tests failed after 0.1 seconds.', True),
+    ('Test run with 0 tests passed after 0.001 seconds.', False),
+    ('Executed 4 tests, with 0 failures (0 unexpected) in 0.1 seconds', True),
+    (' Test Files  1 passed (1)', False),
+], ids=['swift-pass', 'swift-failed', 'swift-zero', 'xctest', 'vitest-files'])
+def test_lane_shows_ran(line, expected):
+    from lane_shows_ran import lane_shows_ran
+    assert lane_shows_ran(line) is expected
 
