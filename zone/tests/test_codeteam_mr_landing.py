@@ -81,17 +81,23 @@ def test_land(mr_case, outcome, ok, fields, expected):
     assert calls == [([str(Path.home() / ".local/bin/mr"), *args], repo)]
 
 
-@pytest.mark.parametrize("moved", [False, True], ids=["publish", "base-moved"])
-def test_publish(mr_case, moved):
+@pytest.mark.parametrize("moved,lands", [(False, True), (True, True), (False, False)],
+                         ids=["publish", "base-moved", "base-unmoved-after-publish"])
+def test_publish(mr_case, moved, lands):
     repo, config, calls, answers, run = mr_case
     answers[("rev-parse", "main")] = (0, "other\n" if moved else "old\n")
     answers[("rev-parse", "integration")] = (0, "new\n")
-    args = ("publish", "--no-push", "--json", "--actor", "codeteam-land")
+    args = ("publish", "--json", "--actor", "codeteam-land")
     answers[args] = (0, json.dumps({"verb": "publish", "ok": True, "outcome": "published", "lines": []}))
     if moved:
         with pytest.raises(layer.PublishRefused):
             layer.publish(repo, "main", "integration", "old", config=config, run=run)
         assert all(argv[0] != str(Path.home() / ".local/bin/mr") for argv, _ in calls)
+    elif not lands:
+        # mr answers ok, yet the base still reads the old commit afterwards: the read-back refuses.
+        with pytest.raises(layer.PublishRefused):
+            layer.publish(repo, "main", "integration", "old", config=config, run=run)
+        assert ([str(Path.home() / ".local/bin/mr"), *args], repo) in calls
     else:
         # Read-back must see the moved base after the publish.
         original = run

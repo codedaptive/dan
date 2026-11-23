@@ -9,9 +9,10 @@ def widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]:
     current paths are read with sparse_list, which never snapshots, so a widen that adds nothing leaves the folder
     untouched (a snapshot rewrites @ and can track new files in a lead's live folder).
 
-    Under history "mr" a folder with no .jj entry is an mr request folder: its paths are read with `git
-    sparse-checkout list` and each missing one is added with its own `mr need`, in order. A folder with .jj stays
-    on jj."""
+    Under history "mr" a folder with no .jj entry whose HEAD is a request branch (refs/heads/req/<zone>/<request>)
+    has its paths read with `git sparse-checkout list`, and each missing one is added with its own `mr need`, in
+    order. Any other folder with no .jj, such as a zone folder, raises JjError naming gap G1 before any mr call, as
+    mr refuses `need` outside a request folder. A folder with .jj stays on jj."""
     if host.history() == "mr" and not (host.Path(folder) / ".jj").exists():
         return _mr_widen(folder, paths, config, run)
     host.require_version(folder, config=config, run=run)
@@ -27,6 +28,10 @@ def _missing(paths, have):
 
 
 def _mr_widen(folder, paths, config, run):
+    head = host._git(["symbolic-ref", "HEAD"], folder, config, run).stdout.strip()
+    if not head.startswith("refs/heads/req/"):
+        raise host.JjError(f"{folder} is on {head}, not a request branch: a zone folder is not widened under mr "
+                           "until gap G1 (mr folder refresh) is switched")
     listing = host._git(["sparse-checkout", "list"], folder, config, run).stdout
     missing = _missing(paths, {line.strip().rstrip("/") for line in listing.splitlines()})
     for path in missing:

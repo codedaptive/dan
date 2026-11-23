@@ -121,7 +121,7 @@ def test_publish(mortar):
     target = git(repo, "git", "rev-parse", "integration")
     assert layer.publish(repo, "main", "integration", base, config=config) == target
     assert git(repo, "git", "rev-parse", "main") == target
-    assert git(repo, "git", "--git-dir", str(repo.parent / "remote.git"), "rev-parse", "main") == base
+    assert git(repo, "git", "--git-dir", str(repo.parent / "remote.git"), "rev-parse", "main") == target
 
 
 def test_reset_integration(mortar):

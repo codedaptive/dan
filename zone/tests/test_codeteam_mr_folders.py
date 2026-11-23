@@ -46,14 +46,18 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
                           (JJ + ["sparse", "set", "--add", "src", "--add", "lib"], str(folder))]
 
 
-@pytest.mark.parametrize("history,has_jj,listing,paths,added", [
-    pytest.param("jj", False, "src\n", ["src", "lib"], ("lib",), id="jj"),
-    pytest.param(None, False, "src\n", ["src", "lib"], ("lib",), id="absent"),
-    pytest.param("mr", True, "src\n", ["src", "lib"], ("lib",), id="mr-jj-zone"),
-    pytest.param("mr", False, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="mr-missing-in-order"),
-    pytest.param("mr", False, "src/\nlib\n", ["src", "lib"], (), id="mr-nothing-missing"),
+REQ_HEAD = "refs/heads/req/a/name"
+
+
+@pytest.mark.parametrize("history,has_jj,head,listing,paths,added", [
+    pytest.param("jj", False, None, "src\n", ["src", "lib"], ("lib",), id="jj"),
+    pytest.param(None, False, None, "src\n", ["src", "lib"], ("lib",), id="absent"),
+    pytest.param("mr", True, None, "src\n", ["src", "lib"], ("lib",), id="mr-jj-zone"),
+    pytest.param("mr", False, REQ_HEAD, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="mr-missing-in-order"),
+    pytest.param("mr", False, REQ_HEAD, "src/\nlib\n", ["src", "lib"], (), id="mr-nothing-missing"),
+    pytest.param("mr", False, "refs/heads/zone/a", "src\n", ["src", "lib"], None, id="mr-zone-folder-g1"),
 ])
-def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, listing, paths, added):
+def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, head, listing, paths, added):
     manifest = tmp_path / "team.toml"
     manifest.write_text("[land]\n" + (f'history = "{history}"\n' if history else ""))
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -63,13 +67,19 @@ def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, listing, paths
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = listing if "list" in argv else (json.dumps({"verb": "need", "ok": True, "outcome": "added"})
-                                                  if argv[0] == MR else "jj 0.47.1\n")
+        output = head + "\n" if "symbolic-ref" in argv else listing if "list" in argv else (
+            json.dumps({"verb": "need", "ok": True, "outcome": "added"}) if argv[0] == MR else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
+    if added is None:
+        with pytest.raises(jj.JjError, match="G1"):
+            jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run)
+        assert events == [([GIT, "symbolic-ref", "HEAD"], str(tmp_path))]
+        return
     assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run) == added
     if history == "mr" and not has_jj:
-        assert events == [([GIT, "sparse-checkout", "list"], str(tmp_path)),
+        assert events == [([GIT, "symbolic-ref", "HEAD"], str(tmp_path)),
+                          ([GIT, "sparse-checkout", "list"], str(tmp_path)),
                           *[([MR, "need", path, "--json"], str(tmp_path)) for path in added]]
     else:
         assert events == [(JJ + ["--version"], str(tmp_path)),

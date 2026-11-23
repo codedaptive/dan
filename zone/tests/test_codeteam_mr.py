@@ -52,6 +52,7 @@ def test_codeteam_mr(tmp_path, actor, key, output, code, expected, error):
     pytest.param('[land]\nhistory = ["mr"]\n', None, "['mr']", id="list-value"),
     pytest.param('land = "x"\n', None, "'x'", id="land-not-table"),
     pytest.param("unreadable", "jj", None, id="unreadable"),
+    pytest.param(b"\xff\xfe[land]", "jj", None, id="not-utf8"),
 ])
 def test_history(tmp_path, monkeypatch, manifest, expected, error):
     jj = load_jj("history_test")
@@ -61,7 +62,9 @@ def test_history(tmp_path, monkeypatch, manifest, expected, error):
     elif not manifest:
         monkeypatch.setenv("CODETEAM_MANIFEST", "")
     else:
-        if manifest != "unreadable":
+        if isinstance(manifest, bytes):
+            path.write_bytes(manifest)
+        elif manifest != "unreadable":
             path.write_text(manifest)
         monkeypatch.setenv("CODETEAM_MANIFEST", str(path))
     if error:

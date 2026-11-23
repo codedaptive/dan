@@ -10,5 +10,5 @@ def codeteam_jj_manifest(path) -> dict:
     JjError naming it."""
     try:
         return tomllib.loads(host.Path(path).read_text())
-    except (OSError, tomllib.TOMLDecodeError) as error:
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         raise host.JjError(f"cannot read the manifest CODETEAM_MANIFEST={path}: {error}") from error
