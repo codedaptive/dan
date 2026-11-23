@@ -23,8 +23,11 @@ def findings(team, status, st, store, now=None):
     now = now or time.time()
     t, tj = team.t, team.team_json()
     pending = {}
+    wake_mail = {}         # the queued mail that starts an absent session (runtime_tick), held behind a no-turn too
     for m in store.pending(held=True):
         pending[m["target"]] = pending.get(m["target"], 0) + 1
+        if m["state"] == "queued" and not m["ride"] and m["note"] != "broadcast":
+            wake_mail.setdefault(m["target"], []).append(m["ts"])
     idle_min = v1.PATROL_IDLE_MIN
     held = frozenset(n for n in tj["lanes"] if team.held(n))
     flags = []
@@ -38,7 +41,8 @@ def findings(team, status, st, store, now=None):
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
-        flags += _patrol.lane_lines(t, n, r, status, st, pending, now, idle_min, records=records)
+        flags += _patrol.lane_lines(t, n, r, status, st, pending, now, idle_min, records=records,
+                                    wake_mail=wake_mail)
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += _patrol.stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
