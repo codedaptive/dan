@@ -20,8 +20,8 @@ def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
         except Exception:
             if once:
                 raise
-            # No end-of-tick heartbeat, and the next tick writes no wait beat, so clients see a stale runner and run
-            # their builds themselves.
+            # No end-of-tick heartbeat, and the next tick writes no wait beat, so a runner whose ticks keep raising goes
+            # stale, and clients run their builds themselves.
             import traceback
             if (error := traceback.format_exc()) != last_error:
                 print(error, file=sys.stderr, flush=True)
