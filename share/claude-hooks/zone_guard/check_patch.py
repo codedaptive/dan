@@ -19,8 +19,9 @@ _LONG_ALL = (*_LONG_VALUE, "--backup", "--backup-if-mismatch", "--no-backup-if-m
              "--normal", "--reverse", "--quiet", "--silent", "--set-time", "--batch", "--unified", "--version",
              "--set-utc", "--posix")
 # Judged: -i patchfile, -o out-file and -r rej-name, which name files, and the backup and reject files patch
-# builds from -B backup-prefix, -Y prefix and -z backup-ext, or its defaults p.orig and p.rej (_backups). -d's
-# folder is judged and joined to the rest; every other value (-p 1, -D symbol, ...) is not a path.
+# builds from -B backup-prefix, -Y prefix and -z backup-ext, or its default ".orig" suffix, and the reject file, the
+# output name plus ".rej" (_backups). -d's folder is judged and joined to the rest; every other value (-p 1,
+# -D symbol, ...) is not a path.
 
 
 def _option(opt, args, i):
@@ -45,17 +46,19 @@ def _option(opt, args, i):
 def _backups(backed, vals):
     """The backup and reject files patch makes for `backed` (the FILE operands and -o values, as given) from the
     last -B, -Y and -z in `vals` (patch keeps one of each), each through as_file. The suffix is the -z value, else
-    patch's default ".orig"; -B makes patch ignore -z for every name (patch.1), so with -B each name is judged
-    both bare and with ".orig". -B v makes v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither,
+    patch's default ".orig"; -B makes patch ignore -z for every name (patch.1); with -B each name is judged both
+    bare and with ".orig". -B v makes v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither,
     p + the suffix; both -B and -Y given, both names are judged. patch backs up on -b and, by default, when a hunk
     fails or needs fuzz (patch.1, --backup-if-mismatch), which the guard cannot know, so a backup is judged on
-    every run. With no -r in `vals`, patch writes rejects to p + ".rej" (patch.1), judged after the backups. With
-    no file named, patch takes names from the diff's headers, so the -B or -Y value alone is judged, the best the
-    guard can see."""
+    every run. With no -r in `vals`, patch writes rejects to the output name + ".rej" (patch.1): the FILE, or the
+    -o value when given. p + ".rej" is judged for every FILE and -o value, which covers the output name and
+    over-judges FILE.rej under -o; they follow the backups. With no file named, patch takes names from the diff's
+    headers, so the -B or -Y value alone is judged, the best the guard can see."""
     b, y, z = (vals.get(c, [None])[-1] for c in "BYz")
     if not backed:
         return [as_file(v) for v in (b, y) if v is not None]
-    # With -B, patch.1 says -z is ignored but not whether ".orig" still ends the name: judge both forms.
+    # patch.1's -z entry names ".orig" as the extension -z replaces, so with -z ignored under -B the default ".orig"
+    # still applies by the page; both forms are judged in case the binary differs.
     suffixes = ("", ".orig") if b is not None else (z if z is not None else ".orig",)
     names = []
     for p in backed:
