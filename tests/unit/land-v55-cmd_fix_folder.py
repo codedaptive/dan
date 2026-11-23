@@ -1,4 +1,5 @@
 """Command contracts for Kong's fix folder."""
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import importlib
@@ -22,6 +23,35 @@ def test_parser_dispatches_fix_folder(monkeypatch):
     received_team, args = dispatch.call_args.args
     assert received_team is team
     assert args.change == CHANGE
+
+
+@pytest.mark.parametrize("history", ["mr", "jj"])
+def test_fix_folder_removal_commands(history, tmp_path, monkeypatch, capsys):
+    team = SimpleNamespace(root=tmp_path / "team", repo=tmp_path / "repo", m={"guard": "Kong"},
+                           c=Mock(return_value="GuardOverride"))
+    name = "fix-ytqvnlltkqmx"
+    folder = team.root / "exchange" / "GuardOverride" / name
+    monkeypatch.setattr(cl, "require_v55", Mock())
+    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
+    monkeypatch.setattr(cl, "guard_ledger", Mock(return_value=None))
+    monkeypatch.setattr(cl, "zone_for_squash", Mock(return_value="app"))
+    monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app/src"]))
+    monkeypatch.setattr(cl.codeteam_jj, "current_commit", Mock(return_value=(CHANGE, "a" * 40)))
+    monkeypatch.setattr(cl.codeteam_jj, "fix_folder", Mock(return_value=(CHANGE, "a" * 40, folder, name)))
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
+
+    cl.cmd_fix_folder(team, SimpleNamespace(change=CHANGE))
+    lines = capsys.readouterr().out.splitlines()
+    if history == "mr":
+        save = next((i for i, line in enumerate(lines) if "mr save" in line), None)
+        remove = next((i for i, line in enumerate(lines)
+                       if f"mr folder remove {folder} --actor GuardOverride" in line), None)
+        assert save is not None
+        assert remove is not None and save < remove
+        assert not any("jj workspace remove" in line for line in lines)
+    else:
+        assert any(f"jj workspace remove {name}" in line for line in lines)
+        assert not any("mr folder remove" in line for line in lines)
 
 
 if __name__ == "__main__":
