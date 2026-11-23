@@ -17,8 +17,9 @@ pytestmark = [
 cl = setup.load_entry("cl_folder_remove_kept_tree")
 
 
-@pytest.mark.parametrize("case", ["force", "no-force", "force-guard-refuses"])
-def test_folder_remove_kept_tree(tmp_path, monkeypatch, case):
+@pytest.mark.parametrize("case", ["force", "no-force", "force-guard-refuses",
+                                  "zit-kept", "foreign-repo", "workspace-listed"])
+def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
     for key in list(os.environ):
         if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
             monkeypatch.delenv(key)
@@ -52,18 +53,51 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, case):
     team = cl.Team(manifest)
     cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False))
     rec = team.wo("w")
-    rec["retired"] = "2026-11-22 12:00"
-    rec["retired_reason"] = "open at the v5.5 switch; its tree is kept"
     retired = team.dir / "wo" / "w.retired.json"
-    retired.write_text(json.dumps(rec))
-    team.wo_file("w").unlink()
-    subprocess.run([JJ, "workspace", "forget", rec["workspace"]], cwd=team.repo,
-                   env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))),
-                   check=True, capture_output=True, text=True)
+    if case == "zit-kept":
+        rec["joined"] = "2026-11-22 12:00"
+        team.wo_file("w").write_text(json.dumps(rec))
+    else:
+        rec["retired"] = "2026-11-22 12:00"
+        rec["retired_reason"] = "open at the v5.5 switch; its tree is kept"
+        retired.write_text(json.dumps(rec))
+        team.wo_file("w").unlink()
+    if case != "workspace-listed":
+        subprocess.run([JJ, "workspace", "forget", rec["workspace"]], cwd=team.repo,
+                       env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))),
+                       check=True, capture_output=True, text=True)
     tree = Path(rec["tree"])
     assert tree.is_dir()
     assert (tree / ".jj").is_dir()
-    assert not (tree / ".git").exists()
+    if case != "workspace-listed":
+        assert not (tree / ".git").exists()
+
+    if case == "zit-kept":
+        original = team.wo_file("w").read_bytes()
+        capsys.readouterr()
+        error = None
+        try:
+            cl.remove_joined(team, "app", cl.jj_config(team))
+        except (Exception, SystemExit) as exc:
+            error = exc
+        assert error is None, f"remove_joined raised {error!r}"
+        assert tree.is_dir()
+        assert team.wo_file("w").read_bytes() == original
+        assert not retired.exists()
+        assert "kept w" in capsys.readouterr().out
+        return
+    if case in ("foreign-repo", "workspace-listed"):
+        if case == "foreign-repo":
+            subprocess.run([JJ, "git", "init", "foreign"], cwd=tmp_path,
+                           check=True, capture_output=True, text=True)
+            (tree / ".jj" / "repo").write_text(str(tmp_path / "foreign" / ".jj" / "repo"))
+        with pytest.raises(SystemExit) as exc:
+            cl.remove_kept_tree(team, rec, cl.jj_config(team))
+        assert exc.value.code != 0
+        assert tree.is_dir()
+        assert (tree / "app" / "a.txt").read_text() == "seed\n"
+        assert (tree / ".jj" / "repo").is_file()
+        return
     original = retired.read_bytes()
 
     if case == "force":

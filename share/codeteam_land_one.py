@@ -11,23 +11,15 @@ import json
 import sys
 from pathlib import Path
 
-
-def _moved_line(team, wo: str, entry: dict, land, state: str) -> str | None:
-    """The line "<wo> <state>: ..." telling wo to cancel its entry and land again when members' branches moved past
-    their queued tips, or None when none moved."""
-    moved = land.lane_entry_moved(team, land.entry_members(entry), land.lane_branch_head)
-    if not moved:
-        return None
-    return (f"{wo} {state}: branches moved past their queued tips: "
-            + ", ".join(f"{w} {tip[:10]} -> {head[:10]}" for w, head, tip in moved)
-            + f"; land-cancel {wo}, then land {wo}")
+from codeteam_moved_line import moved_line
 
 
 def _refusal(team, wo: str, entry: dict, land) -> str | None:
     """Why queue_batch would not land this owed entry (its _still_ready test), or None. A held entry whose members
-    moved is told to cancel and land again; any other held entry, to release it with land-hold."""
+    moved is told to cancel and land again; any other held entry, to release it with land-hold or wo-hold --release."""
     if entry.get("hold"):
-        return _moved_line(team, wo, entry, land, "is held") or f"{wo} is held: release it with land-hold {wo} first"
+        return (moved_line(team, wo, entry, land, "is held")
+                or f"{wo} is held: release it with land-hold {wo} or wo-hold {wo} --release")
     if entry.get("review") != "land":
         return f"{wo}'s review is {entry.get('review')!r}, not 'land': it waits for its review"
     return None
@@ -39,7 +31,7 @@ def _outcome(team, wo: str, path: Path, entry: dict, land) -> int:
     if all(team.wo_file(member).with_suffix(".landed.json").exists() for member, _ in land.entry_members(entry)):
         return 0
     if path.exists():
-        print(_moved_line(team, wo, entry, land, "stays queued")
+        print(moved_line(team, wo, entry, land, "stays queued")
               or f"{wo} stays queued: its integration step did not run to a landing", file=sys.stderr)
         return land.REFUSED
     print(f"{wo} left the queue without every member landing: sent back", file=sys.stderr)

@@ -48,15 +48,19 @@ owner; push-up takes no generated-file exception, so it lists such a file as ref
   owner. The guard needs only `None` against not `None`.
   One exception, in the guard and not in `refused_by` (SPEC v5.5 §18 item 2,
   `share/claude-hooks/zone_guard/generated_write.py`): a write (the Write and Edit tools, or a shell write) the walls
-  refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`,
-  holding `.jj`) whose record `land/wo/<name>.json` is good, the manifest's `[land] generated` table is not empty,
+  refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`;
+  the manifest's `[land] history` picks the kind: `"mr"`, a Mortar request folder of this lane, or else a folder holding
+  `.jj` whose record `land/wo/<name>.json` is good), the manifest's `[land] generated` table is not empty,
   `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
-  (`jj diff` from the zone bookmark to `@`) plus the path, and the path is not orchestrator-owned. A bad record, a jj
-  failure or its 10-second bound refuses. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
+  plus the path, and the path is not orchestrator-owned. The changed paths: under mr, git's working tree against the
+  merge-base with `refs/heads/zone/<lane>`, plus untracked files; under jj, `jj log` of the commits no reference commit
+  reaches (the zone bookmark, after a join the record's cut commit `base`, and partner commits). Under jj, a bad
+  record, a jj failure or its 10-second bound refuses; under mr, a git failure, a merge commit between the base and
+  HEAD, or the 10-second bound refuses. Under mr, a zone ref
+  moved back is not detected yet: the base moves with it and the zone's later changes count as the request's own. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
   the Write and Edit tools. Because a regenerator may replace a file by `mv` or remove it first (Orc #10273), shell `rm`, `unlink`
   and `mv` count as writes under §18 item 2: the guard lets them through only for generated globs whose inputs the request
   changes, and G1 (§18 item 3) checks the same rule at landing.
-  `git add`, `git rm` and `git mv` stay refused because a jj request folder snapshots the working copy and needs no staging.
 - Constants: `ORCHESTRATOR` (`"orchestrator"`), `LOCKFILES`, `OWNED_DOC_DIRS`
   (`("docs/reference", "docs/_public/reference", "docs/internal/reference")`): the folders where a zone's SPEC and
   INTERFACE and their copies live, named for the zone.
@@ -558,9 +562,12 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
   waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
-  folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing zone folder is
-  first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's ZIT lock tried
-  without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on.
+  folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing
+  zone folder is first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's
+  ZIT lock tried without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on. Then,
+  on every call, made folder or reused, and after that lock is released and before prepare, the manifest's
+  `[root_links]` are put beside the folder (in `<root>/zwt/`); a link that already exists is kept, and a target's
+  `{root}`, `{home}` and `~` expand as v1's `Team.expand` (`bin/land_v55/session/manifest/_TeamPaths.py`) does.
 - Both seed on every use, not only on creation, so a folder made without an index gets one the next time it is
   used. `wo-cut`'s git path keeps its own seed in `bin/codeteam-land`.
 
@@ -651,8 +658,10 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - **queue-run (`advance_queue`):** before it picks the next entry or batch, it holds the same way every current,
   unheld entry reviewed `land` that owes the integration step and has a moved member, so it never enters a batch and
   the rest of the batch lands (`share/lane_hold_moved_owed.py`). A held entry is not picked again, so the NOTE goes
-  once. The way out is `land-cancel <wo>`, then `land <wo>`. `land-hold` releases the hold, but the next pass holds
-  the entry again. An entry that `land_entry` holds in the middle of a batch is skipped and the rest of the batch
+  once. The way out is `land-cancel <wo>`, then `land <wo>`. `land-hold` (it toggles) or `wo-hold <wo> --release` (exit 2, `<wo> is not
+  held`, when neither the record nor the queue entry is held) releases a held entry, but the next pass holds a moved
+  entry again, and `land-next <wo>` refuses a held entry (when a member's branch has moved past its queued tip it prints the `land-cancel <wo>, then land
+  <wo>` line, else `<wo> is held: release it with wo-hold <wo> --release first`). An entry that `land_entry` holds in the middle of a batch is skipped and the rest of the batch
   lands (`share/codeteam_batch_landed.py`); `land-one` on an entry whose branches moved prints
   `<wo> is held: branches moved past their queued tips: <member> <tip 10> -> <head 10>; land-cancel <wo>, then land
   <wo>` for a held entry, and `<wo> stays queued: ...` with the same tail for one still queued after its batch
@@ -1293,7 +1302,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   changed list from the recorded base, by path reach over that list alone (`bin/land_v55/publish_landing.py`; it never follows the
   `[land] test_owners` map): the reach G7 uses when `g7_owner_zones` gives None, without G7's code-read view join (the zones that hold a changed file and every zone whose
   package depends on one by path, or that names it in `deps`; by path a changed test file that a zone owns reaches
-  only that zone, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
+  every zone tied at the longest owned entry, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
   consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
   and the publish goes on.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
@@ -1326,7 +1335,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   REQUEST text.
 - **G7's commands (R-39).** `codeteam-land <m> land-change` lists the landing's files with
   `bin/land_v55/landing_list.py`: the changed files plus the CodeGraph blast dependents that are not test files
-  (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches only its own zone, and a
+  (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches every zone tied at the longest owned entry, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
   landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
@@ -1338,12 +1347,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
   RITs (`share/codeteam_rit_steps.py`).
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
-  sorted owners (the map's answer for the file stem as is, even a dotted one such as `check.test`) of the tests `codegraph affected` names for the non-document paths and of the
+  sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
   document there are no tests, so the zones are those consumers alone, possibly none, not None); a
   test the map lists under two or more zones runs every one of them. It gives None, and the zones are production's
-  reach from the base, when `test_owners` is unset or empty, a path is a code-read document, the folder has no
-  `.codegraph` index or there is no CLI, `affected` fails, outlasts `interface_timeout_s` or answers in another shape,
+  reach from the base, when `test_owners` is unset or empty, a path is a code-read document, neither the folder nor
+  `team.repo` has a `.codegraph` index (`index_root`), there is no CLI, `team.repo`'s index is read and a code path is missing from `team.repo`, `affected` fails, outlasts `interface_timeout_s` or answers in another shape,
   or a test has no owner or one that is not a zone of the team. When it gives None and a landing's files include a code-read document (a
   document under a `[land] code_read_docs` prefix; one always gives None), the zones are production's reach joined with the reach of the team with no
   `docs_only_suffixes` and the files without the plain documents (`_code_read_view`), and zone_steps gets that team
@@ -1576,7 +1585,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone bookmark stays, and
     it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. On the join with nothing
     new, the bookmark moves to the request's last commit, the folder goes on a new merge of the zone with each partner
-    zone's newest commit, and it prints `joined WO: zone/ZONE` (exit 0).
+    zone's newest commit, and it prints `joined WO: zone/ZONE` (exit 0). Every join, a set member's or not, runs
+    `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land] root_files` lists `tensile.toml` and the folder's `@` holds tn receipts
+    under `validation/tensile/` (new, changed or deleted), they are squashed into the request's last commit (the one head
+    of `(<zone> | zone/<partner>…)..@-`) or, with no such head and `@` on one parent, committed alone as `receipts`;
+    anything else is left for join's uncommitted-changes refusal.
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
