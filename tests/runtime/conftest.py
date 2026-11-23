@@ -222,3 +222,66 @@ def generated_write_folder(tmp_path):
     data = {"tree": str(request), "workspace": "rwt-request-one", "bookmark": "zone/zone", "base": base}
     record.write_text(json.dumps(data))
     return home, request, env, run_jj, record, data
+
+
+@pytest.fixture
+def set_member_plan_check(tmp_path):
+    tree = tmp_path / "repo"
+    tree.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    config = tmp_path / "jj.toml"
+    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    env = dict(
+        os.environ, HOME=str(home), CODETEAM_HOME=str(home / "codeteam"), JJ_CONFIG=str(config),
+        JJ_USER="Test User", JJ_EMAIL="test@example.invalid", SSH_AUTH_SOCK=str(tmp_path / "dummy.sock"),
+        GIT_SSH_COMMAND="codeteam-own timeout -o BatchMode=yes",
+    )
+
+    def jj(*args):
+        return subprocess.run(["jj", *args], cwd=tree, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def run(shape):
+        jj("git", "init")
+        (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
+        jj("commit", "-m", "base")
+        jj("bookmark", "create", "zone/cli", "-r", "@-")
+        zone = jj("log", "--no-graph", "-r", "zone/cli", "-T", "commit_id")
+        (tree / "partner.txt").write_text("partner\n")
+        jj("commit", "-m", "partner")
+        partner = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+        if shape == "moved":
+            jj("new", zone)
+            (tree / "own.txt").write_text("own\n")
+            jj("commit", "-m", "own")
+            own = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+            jj("new", own, partner)
+        else:
+            jj("new", zone, partner)
+            if shape == "in-merge":
+                (tree / "inmerge.txt").write_text("merge work\n")
+            jj("new")
+            (tree / "own.txt").write_text("own\n")
+        (tree / ".test-record-preflight-plan.jsonl").write_text(
+            json.dumps({"time": "2026-01-02T03:04:05+00:00", "files": ["own.txt"]}) + "\n"
+        )
+        team = tmp_path / "team"
+        wo_dir = team / "land/wo"
+        wo_dir.mkdir(parents=True)
+        (wo_dir / "job.json").write_text(json.dumps({
+            "tree": str(tree), "bookmark": "zone/cli", "zone": "cli", "merge_parents": [zone, partner],
+        }))
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(
+            f'product = "test"\nrepo = {json.dumps(str(tree))}\nbase = "base"\n'
+            f'worktree_root = {json.dumps(str(team))}\n[land]\nv55 = true\n'
+        )
+        coordinator = tmp_path / "coordinator"
+        coordinator.mkdir()
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "bin/codeteam"), "plan-check", str(manifest), "job"],
+            cwd=coordinator, env=env, capture_output=True, text=True,
+        )
+        return result, team
+
+    return run

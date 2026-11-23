@@ -17,11 +17,12 @@ REFUSED = "refused by plan-check at G1; sent back to the lead"
 
 def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed since its zone bookmark (`jj diff
-    --name-only`) with the plan preflight-lookup recorded for that folder, print one line per finding (receipts under
-    validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file each new one in
-    land/findings/<wo>.json as refused (sent back to the lead). Exit 1 with findings, 0 without, and 2, with nothing
-    checked, off [land] v55, without a good request record, or when jj diff fails or cannot start in the recorded
-    tree."""
+    --name-only`; for a landing-set member, one whose record has merge_parents, the files its own commits change, its
+    partners' excluded, from own_files) with the plan preflight-lookup recorded for that folder, print one line per
+    finding (receipts under validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file
+    each new one in land/findings/<wo>.json as refused (sent back to the lead). Exit 1 with findings, 0 without, and 2,
+    with nothing checked, off [land] v55, without a good request record, or when jj diff or jj log fails or cannot
+    start in the recorded tree."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2
@@ -31,7 +32,7 @@ def plan_check(t: Team, wo: str) -> int:
         print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
         return 2
     tree = record["tree"]
-    changed = _jj_diff(tree, record["bookmark"])
+    changed = host.own_files(tree, record) if record.get("merge_parents") else _jj_diff(tree, record["bookmark"])
     if changed is None:
         return 2
     rows = host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [])
