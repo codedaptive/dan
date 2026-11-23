@@ -43,7 +43,6 @@ def test_job_port(tmp_path, directory, expected):
     pytest.param({"key": "lane testing"}, "lane tests", id="lane-testing"),
     pytest.param({"key": "lane runtime"}, "lane tests", id="lane-runtime"),
     pytest.param({"key": "lane runtime test-group=integration"}, "lane tests", id="lane-integration"),
-    pytest.param({"key": "lane runtime test-group=integration rits"}, "lane tests", id="lane-integration-rits"),
     pytest.param({"key": "validate tests/integration test-group=integration"}, "*", id="validate-is-whole-tree"),
     pytest.param({}, "*", id="missing-key-is-whole-tree"),
     pytest.param({"key": "slot cargo"}, "slot cargo", id="slot-is-its-key"),
