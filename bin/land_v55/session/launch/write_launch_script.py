@@ -91,8 +91,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     # The model and effort the session launched with, for the effort-mode hook (2026-10-31).
     env += f"export CODETEAM_MODEL='{model or ''}'\n"
     env += f"export CODETEAM_EFFORT='{t.effort_of(name) or ''}'\n"
-    # Under [land] v55 the jj wrapper leads PATH, so every `jj` a session runs gets the team's config
-    # (SPEC v5.5 §11); JJ_CONFIG is unset after it so only the wrapper sets it (R-28 item 4).
+    # PATH starts with session_path_head's folders: under [land] v55 on jj history the jj wrapper leads, so every `jj`
+    # a session runs gets the team's config (SPEC v5.5 §11), and a Mortar team (history = "mr") gets no wrapper.
+    # JJ_CONFIG is unset under every v55 team, so on jj history only the wrapper sets it (R-28 item 4).
     env += f'export PATH="{":".join(host.session_path_head(t))}:$PATH"\n'
     if host.land_v55(t):
         env += "unset JJ_CONFIG\n"
