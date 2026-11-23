@@ -3,19 +3,28 @@ import os
 
 def discovered_git_dir(where):
     """The git directory git discovers when it runs in `where`, an absolute folder: walking up from `where` to `/`, the
-    first folder holding `.git` decides. A `.git` directory is the git directory; a `.git` file reading `gitdir: X`
-    gives X, a relative X taken from that folder. With no `.git` found, or a `.git` file that cannot be read as
-    `gitdir: X`, it is `where/.git`."""
+    first folder whose `.git` is a git directory or a file decides. A `.git` directory counts only when it holds a
+    HEAD file and objects/ and refs/ directories, as git's own check asks; any other `.git` directory is passed over
+    and the walk goes on to the parent. A `.git` file reading `gitdir: X` gives X, a relative X taken from that
+    folder. With no git directory found, or a `.git` file that cannot be read as `gitdir: X`, it is `where/.git`."""
     folder = where
     while True:
         dot_git = os.path.join(folder, ".git")
         if os.path.isdir(dot_git):
-            return dot_git
-        if os.path.lexists(dot_git):
+            if _is_git_directory(dot_git):
+                return dot_git
+        elif os.path.lexists(dot_git):
             return _gitdir_line(dot_git) or os.path.join(where, ".git")
         if os.path.dirname(folder) == folder:
             return os.path.join(where, ".git")
         folder = os.path.dirname(folder)
+
+
+def _is_git_directory(dot_git):
+    """True when `dot_git` holds a HEAD file and objects/ and refs/ directories."""
+    return (os.path.isfile(os.path.join(dot_git, "HEAD"))
+            and os.path.isdir(os.path.join(dot_git, "objects"))
+            and os.path.isdir(os.path.join(dot_git, "refs")))
 
 
 def _gitdir_line(dot_git):
