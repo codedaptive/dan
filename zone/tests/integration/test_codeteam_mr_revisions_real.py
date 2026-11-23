@@ -135,13 +135,22 @@ def test_fix_diff(mortar, fix_kind):
     assert "+request work" in text
 
 
-def test_fix_folder(mortar):
-    repo, _, config, git, _ = mortar
+@pytest.mark.parametrize("paths", [["a"]], ids=["squashed-change"])
+def test_fix_folder(mortar, paths):
+    repo, _, config, git, mr = mortar
     change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
                  "refs/mortar/squash/a")
     parent = repo.parent / "fixes"
     parent.mkdir()
-    # fix_folder has no mr path: its add refuses at _jj_dir before any jj starts.
-    with pytest.raises(layer.JjError, match="no jj repository"):
-        layer.fix_folder(repo, parent, change, ["a"], config=config)
-    assert list(parent.iterdir()) == []
+    result_change, commit, folder, name = layer.fix_folder(repo, parent, change, paths, config=config)
+    assert result_change == change
+    assert name == "fix-" + change[:12]
+    assert folder == parent / name
+    assert folder.is_dir()
+    assert commit == git(folder, "git", "rev-parse", "HEAD") == git(repo, "git", "rev-parse", "zone/a")
+    assert git(folder, "git", "branch", "--show-current") == f"req/a/{name}"
+    assert f"worktree {folder}" in git(repo, "git", "worktree", "list", "--porcelain").splitlines()
+    # mr folder remove refuses a folder with no snapshot ref; in codeteam's flow Kong saved before.
+    mr(folder, "save", "fix")
+    layer.remove_folder(repo, name, config=config)
+    assert not folder.exists()

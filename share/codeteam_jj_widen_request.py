@@ -14,7 +14,8 @@ LAND_DEADLINE = 60
 def _skipped(root, environ: Mapping[str, str]) -> bool:
     """True when no widen runs: CODETEAM_MANIFEST is missing or empty, the landing gate is running
     (CODETEAM_LANDING=1), a build job is running (CODETEAM_BUILDQ_TICKET is set, even empty), or root has no .jj
-    folder and is not a git folder (a .git entry) of a team whose `[land] history` is "mr"."""
+    folder and either the manifest cannot be read or root is not a git folder (a .git entry) of a team whose
+    `[land] history` is "mr"."""
     if (not environ.get("CODETEAM_MANIFEST") or environ.get("CODETEAM_LANDING") == "1"
             or "CODETEAM_BUILDQ_TICKET" in environ):
         return True
@@ -23,6 +24,11 @@ def _skipped(root, environ: Mapping[str, str]) -> bool:
     # Imported here, not at the top: zone-tool loads this file for every command, and codeteam_jj loads the whole
     # layer, which only a root with no .jj folder needs.
     import codeteam_jj
+    try:
+        codeteam_jj.codeteam_jj_manifest(environ["CODETEAM_MANIFEST"])
+    except codeteam_jj.JjError:
+        # The widen is best effort: an unreadable manifest names no team to widen for, so nothing runs.
+        return True
     return not (codeteam_jj.codeteam_jj_history(environ) == "mr" and (Path(root) / ".git").exists())
 
 
@@ -37,9 +43,9 @@ def _report_failure(result) -> None:
 def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     """Run `codeteam-land <manifest> folder-widen <folder name> --tree <root>` for the request folder at root.
 
-    No call for a root with no .jj folder (unless the team's history is "mr" and root holds .git), with no
-    CODETEAM_MANIFEST, under the landing gate (CODETEAM_LANDING=1) or inside a running build job
-    (CODETEAM_BUILDQ_TICKET). The child's stdout is printed as is. A failure prints one stderr line and never raises:
+    No call for a root with no .jj folder (unless the team's history is "mr" and root holds .git; a manifest that
+    cannot be read means no call), with no CODETEAM_MANIFEST, under the landing gate (CODETEAM_LANDING=1) or inside
+    a running build job (CODETEAM_BUILDQ_TICKET). The child's stdout is printed as is. A failure prints one stderr line and never raises:
     the widen only adds root_files and deps entries, so a check that would have worked without it must still run. An
     unknown `[land] history` in the manifest of a root with no .jj folder is refused with JjError, not guessed."""
     if _skipped(root, environ):
