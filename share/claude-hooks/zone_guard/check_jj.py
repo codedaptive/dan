@@ -5,8 +5,10 @@ from zone_guard.config import JJ_ROUTE, LANE, TEAM_ROOT
 from zone_guard.denied import Denied
 from zone_guard.deny import deny
 from zone_guard.lane_copy import lane_copy
+from zone_guard.lane_session import lane_session
 from zone_guard.protected import protected
 from zone_guard.resolve import resolve
+from zone_guard.zone_bookmark_move import zone_bookmark_move
 
 # jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
 _JJ_VALUE_OPTIONS = {"-R", "--repository", "--at-operation", "--at-op", "--color", "--config", "--config-file"}
@@ -34,15 +36,21 @@ def _jj_words(args):
 
 
 def check_jj(args, cwd):
-    """Refuse the lead's jj commands (diff, log, status/st, commit/ci, absorb, resolve) in a
-    folder that is not one of the lane's own. Only these are judged: the v5.5 agent files give
-    the lead these, and the seat-reserved ones (bookmark, workspace, rebase, git, squash, ...)
-    run through the seat's commands and are not checked. The folder is the -R value resolved
+    """In a lane session, first refuse a jj bookmark command that can move a zone bookmark back
+    or sideways, delete or rename it, wherever it runs (zone_bookmark_move). Then refuse the
+    lead's jj commands (diff, log, status/st, commit/ci, absorb, resolve) in a folder that is not
+    one of the lane's own. Only these are judged by folder: the v5.5 agent files give the lead
+    these, and the seat-reserved ones (bookmark, workspace, rebase, git, squash, ...) run through
+    the seat's commands and are not checked for it. The folder is the -R value resolved
     against cwd, else cwd; when it cannot be known (a variable or backtick in -R, or no cwd
     for a relative or missing -R) the command passes. Past that refusal, jj absorb in a v5.5
     request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
     (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
     without them is not judged on it."""
+    if lane_session():
+        refusal = zone_bookmark_move(args, _JJ_VALUE_OPTIONS)
+        if refusal:
+            raise Denied(JJ_ROUTE + refusal)
     sub, repo = _jj_words(args)
     if sub not in _JJ_JUDGED:
         return
