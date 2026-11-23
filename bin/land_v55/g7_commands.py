@@ -19,10 +19,10 @@ _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> .
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
-    [{"step", "command"}]. The zones are production's reach from base; when paths hold code-read documents
-    (code_read_docs), they are that reach joined with the reach of _code_read_view's team and paths. The check slot's
-    steps for the zones come first (check_slot_steps, with the team; none when [land] check is "" or the team has no
-    slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
+    [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
+    joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
+    The check slot's steps for the zones come first (check_slot_steps, with the team; none when [land] check is ""
+    or the team has no slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
     gives it, but with _code_read_view's team and paths. Each command runs in a subshell
     that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
     it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
@@ -33,9 +33,11 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     checks, steps = [], []
     if paths:
         step_team, step_paths = _code_read_view(team, paths)
-        zones = host.reach(team, folder, paths, base=base)
-        if step_team is not team:
-            zones = sorted(set(zones) | set(host.reach(step_team, folder, step_paths, base=base)))
+        zones = host.g7_owner_zones(team, folder, paths)
+        if zones is None:
+            zones = host.reach(team, folder, paths, base=base)
+            if step_team is not team:
+                zones = sorted(set(zones) | set(host.reach(step_team, folder, step_paths, base=base)))
         # [land] check = "" turns the check slot off, as it does in compile_steps.
         checks = [] if team.c("check", None) == "" else (host.check_slot_steps(team, folder, zones) or [])
         steps = checks + host.zone_steps(step_team, folder, zones, step_paths, in_scope=host.in_scope,
@@ -61,7 +63,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
 
 
 def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:
-    """The team and paths zone_steps gets, and whose reach g7_commands adds to team's: team and paths themselves when
+    """The team and paths zone_steps gets, and whose reach g7_commands adds to team's when g7_owner_zones gives None: team and paths themselves when
     no path is a code-read document, else a _DocsAsCode view of team and paths without the plain documents, in their
     order.
     share/codeteam_zone_steps.py, codeteam_reaching_tests.py and test_folders tell documents from code by suffix alone:
