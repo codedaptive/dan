@@ -998,31 +998,34 @@ def test_put_folder_on_joins_real_jj_new_parent_and_materialized_sparse_workspac
 
 
 @pytest.mark.parametrize(
-    ("change", "raises"),
-    [("outside-entry", False), ("sandbox-entry", True), ("config-toml", True)],
-    ids=["outside-entry", "sandbox-entry", "config-toml"],
+    ("repo_location", "raises"),
+    [("outside-repo", False), ("sandbox-repo", True)],
+    ids=["outside-repo", "sandbox-repo"],
 )
-def test_user_config_kept(tmp_path, change, raises):
+def test_user_config_kept(tmp_path, repo_location, raises):
     user_config = tmp_path / "config-home" / "jj"
-    repos = user_config / "repos"
-    repos.mkdir(parents=True)
-    config = user_config / "config.toml"
-    config.write_text('[user]\nname = "before"\n')
+    user_config.mkdir(parents=True)
+    (user_config / "config.toml").write_text("")
+    jj_config = tmp_path / "jj.toml"
+    jj_config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
     sandbox_root = (tmp_path / "sandbox").resolve()
     sandbox_root.mkdir()
-    changed = False
+    repo = sandbox_root / "repo" if repo_location == "sandbox-repo" else tmp_path / "other-repo"
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("JJ_", "GIT_"))}
+    env.update(XDG_CONFIG_HOME=str(user_config.parent), JJ_CONFIG=str(jj_config))
+    completed = False
 
     with pytest.raises(AssertionError) if raises else nullcontext():
         with _user_config_kept(user_config, sandbox_root):
-            if change == "config-toml":
-                config.write_text('[user]\nname = "after"\n')
-            else:
-                repo = sandbox_root / "repo" if change == "sandbox-entry" else tmp_path / "other-repo"
-                path = os.fsencode(repo)
-                size = len(path)
-                length = bytes([size]) if size < 128 else bytes([(size & 127) | 128, size >> 7])
-                entry = repos / "new-entry"
-                entry.mkdir()
-                (entry / "metadata.binpb").write_bytes(b"\n" + length + path)
-            changed = True
-    assert changed
+            for args in ([JJ, "git", "init", str(repo)],
+                         [JJ, "--repository", str(repo), "config", "set", "--repo", "user.name", "Test"]):
+                result = subprocess.run(
+                    args, cwd=tmp_path, env=env, capture_output=True, text=True,
+                    stdin=subprocess.DEVNULL, timeout=RUN_BOUND,
+                )
+                assert result.returncode == 0, (args, result.stdout, result.stderr)
+            metadata = list((user_config / "repos").glob("*/metadata.binpb"))
+            assert len(metadata) == 1
+            assert os.fsencode(repo.resolve()) in metadata[0].read_bytes()
+            completed = True
+    assert completed
