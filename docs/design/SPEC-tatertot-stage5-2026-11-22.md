@@ -45,10 +45,10 @@ whole runs.
 | G1 (v5.5 §4 step 3) | RWT | `tn run --level unit <changed paths>`, which selects the checks at or under those paths. After a failure, `tn run <check> --failed`, then the whole check | The RWT's working copy | Saved into the request's commits like any edit (jj snapshots the working copy; `mr save` under Mortar). The join carries them to the zone and the squash carries them on (Tensile §17, "With Mortar") |
 | G2 (v5.5 §4 step 4) | none | The reviewer reads `tn status` and `tn show`. A finding follows 5.3 (section 4) | none | none |
 | G3, join (v5.5 §5) | RWT | After a rebase, `tn status` names what the move left unproven. G1 runs again as `tn run`, and the checks the move left alone are answered by their receipts | As G1 | As G1 |
-| G4 (v5.5 §6) | ZWT | `tn run --level zone` | The ZWT's working-copy commit, on top of the zone | After the pass, and before the hold on G3 is lifted, the coordinator commits the receipts on the zone as one receipts-only commit. Under jj: `jj describe -m "receipts: G4"`, then `jj bookmark move <zone> --to @`. Under Mortar: section 7, item 1. The zone's squash then holds them |
+| G4 (v5.5 §6) | ZWT | `tn run --level zone` | The ZWT's working-copy commit, on top of the zone | After the pass, and before the hold on G3 is lifted, the coordinator commits the receipts on the zone as one receipts-only commit. Under jj: `jj describe -m "receipts: G4"`, then `jj bookmark move <zone> --to @`. Under Mortar: `mr commit-files` under the zone's join lock (section 7, item 1). The zone's squash then holds them |
 | The squash (v5.5 §7 step 1) | none | Nothing runs. A squash leaves the covered code as it was, so it stays proven and carries its receipts (Tensile §8, "A new commit, a rebase or a squash that leaves the covered code the same": no run) | none | Inside the squash |
 | G5 (v5.5 §7 step 3) | none | Kong reads the squash. `validation/tensile/** -diff` keeps receipts out of the diff he reads (Tensile §7, "Out of review"). His code-wrong findings follow 5.3 | none | none |
-| G6, G7 (v5.5 §8 steps 1-3) | integration | After the merges, `tn run --level integration --reach <origin>`, which runs the tests that reach the batch's changes | The integration folder's working copy | The landing script commits them, together with any G9 receipts waiting (G9 row), as one receipts-only commit on integration before G8. Under jj: `jj describe` of the folder's working-copy commit, then `jj bookmark move integration --to @`. Under Mortar: section 7, item 1 (Mortar's guard refuses a direct commit on integration) |
+| G6, G7 (v5.5 §8 steps 1-3) | integration | After the merges, `tn run --level integration --reach <origin>`, which runs the tests that reach the batch's changes | The integration folder's working copy | The landing script commits them, together with any G9 receipts waiting (G9 row), as one receipts-only commit on integration before G8. Under jj: `jj describe` of the folder's working-copy commit, then `jj bookmark move integration --to @`. Under Mortar: `mr commit-files` under the land lock (section 7, item 1) |
 | G8 (v5.5 §8 step 4) | integration | `tn proven <integration> --reach-ok --json`. The answer goes in the landing record, check by check, and the publish goes ahead whatever it says | none | The published commit is the receipts commit, so the published commit proves itself (Tensile §12, "At landing") |
 | G9 (v5.5 §10) | the validation host's clone | The validation level, plus every check that `tn proven <origin>` calls unproven or disputed. This is the rule v5.5 §10 step 3 already gives | The host's clone | `codeteam-land` fetches them as it fetches the run's result today (Tensile §17, the validation host row). They wait in the integration folder and ride the next batch's receipts commit. Until a batch lands, nothing needs them: they answer only a later `tn proven` |
 
@@ -155,9 +155,17 @@ receipt survived a move; `tn status` says.
 
 ## 7. Waiting on the maps
 
-1. **A receipts-only commit under Mortar** (Designer-Mortar, plan section 5, Mortar item 4). This needs the operation
-   that commits files written in a zone folder (G4) and in the integration folder (G7, G9) before `mr publish`.
-   Mortar's guard refuses a direct commit on integration.
+1. **A receipts-only commit under Mortar: answered, to be built.** Designer-Mortar answered on 2026-11-22 (#10317;
+   Mortar's gap G8, S-227; `team-mortar/design/Designer-Mortar/ledger/reports/M9-jj-to-mr-map.md`, "Receipts written
+   in a zone folder or the integration folder"). One harness verb does both commits. Its working name is
+   `mr commit-files <path>... [--message <text>]`, and the final name comes from Mortar's cli order.
+   - **G4:** in the zone folder, it commits the named paths onto `zone/<z>` under the zone's join lock. Off the
+     zone's tip it refuses; `mr folder refresh` comes first.
+   - **G7 and G9:** in the integration folder, it commits onto integration under the land lock, in the landing state
+     only, through the op's own intent so the guard allows it. `mr back-out` drops it with the rest of the landing.
+
+   It is built after Mortar 0.3.0. Until it is, a team on Mortar cannot take Tensile's records; that cannot happen
+   before milestone 7 in any case.
 2. **Tensile's map** (Designer-Tensile, plan section 5, Tensile item 3). It has to confirm each row of section 2. It
    also has to answer section 3: does `tn status --json` mark a check that a store receipt answers (Tensile §7: it
    "says a run will bring the receipt back")? If it does not, Tensile needs a verb that writes such receipts into the
