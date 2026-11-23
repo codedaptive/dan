@@ -46,6 +46,8 @@ S-2 squash record by the zone string it is given, so zit, squash and squash-with
 bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
+wo-cut records the zone commit as zone_boundary (= base); each join, set member's too, records it again as the zone commit
+read under the ZIT lock, or keeps the recorded one where bin/land_v55/zone_boundary.py says to.
 For a team that runs tn (tensile.toml in its root files), join first puts the receipts the folder holds under
 validation/tensile/ into the request's commits (carry_receipts, S-92): squashed into the request's last commit (on a
 set member's partner merge too, which jj then rebases onto it), or a receipts-only commit of their own when the zone
