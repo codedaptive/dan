@@ -19,7 +19,7 @@ def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
         except Exception:
             if once:
                 raise
-            # The heartbeat is not written, so clients see a stale runner and run their builds themselves.
+            # The end-of-tick heartbeat is not written, so clients see a stale runner and run their builds themselves.
             import traceback
             if (error := traceback.format_exc()) != last_error:
                 print(error, file=sys.stderr, flush=True)
