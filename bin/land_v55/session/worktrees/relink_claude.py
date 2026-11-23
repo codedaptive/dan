@@ -49,8 +49,9 @@ def relink_claude(t, team):
     if host.land_v55(t):
         for n in team["lanes"]:
             zone = t.root / "zwt" / n
-            # A zone that owns "." checks out the repo's tracked .claude; links added there would be snapshotted
-            # by jj, and provision_claude keeps only t.repo's own .claude.
+            # A zone folder that checks out the repo's own tracked .claude is skipped (the orc zone, the whole
+            # repository, is the known case): jj would snapshot links added there, and provision_claude keeps
+            # only t.repo's own .claude.
             if not (zone / ".claude").exists() or host.ours(zone / ".claude"):
                 run(zone, t.ledger(n) / "memory")
     if changed:
