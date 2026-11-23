@@ -26,6 +26,7 @@ def test_both_g4_members_squash(sandbox, squash_app_first):
         if index == 1:
             box.land("zit", zone, expected=0)
         result = box.land("squash", zone, "-m", f"{zone} squash", expected=0)
+        assert result.stdout.startswith("squash ")
         assert box.commit_id(f"zone/{zone}") == result.stdout.split()[2]
 
 
