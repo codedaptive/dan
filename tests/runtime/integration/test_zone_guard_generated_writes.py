@@ -84,10 +84,12 @@ def test_pretool_generated_writes(generated_write_folder, edited, tool, path, re
     pytest.param("partner-only", 2, id="partner-only"),
     pytest.param("set-joined", 0, id="set-joined"),
     pytest.param("lone-joined", 0, id="lone-joined"),
+    pytest.param("partner-joined", 2, id="partner-joined"),
+    pytest.param("lone-rebased-joined", 0, id="lone-rebased-joined"),
 ])
 def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario, exit_code):
     home, request, env, jj, record, data = generated_write_folder
-    if scenario != "lone-joined":
+    if scenario in ("partner-only", "set-joined", "partner-joined"):
         partner_path = "zone/schema.json" if scenario == "partner-only" else "other/unlisted.txt"
         (request / partner_path).write_text("partner\n")
         jj("commit", "-m", "partner")
@@ -96,14 +98,25 @@ def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario,
         data.update({"v55_set": "set-one", "partners": ["partner"],
                      "merge_parents": [data["base"], partner]})
     if scenario != "partner-only":
-        (request / "zone/schema.json").write_text("own edit\n")
+        own_path = "other/unlisted.txt" if scenario == "partner-joined" else "zone/schema.json"
+        (request / own_path).write_text("own edit\n")
         jj("commit", "-m", "own edit")
         own = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+        if scenario == "lone-rebased-joined":
+            change = jj("log", "--no-graph", "-r", own, "-T", "change_id")
+            jj("new", data["base"])
+            (request / "other/unlisted.txt").write_text("new zone base\n")
+            jj("commit", "-m", "new zone base")
+            newer = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+            jj("rebase", "-s", own, "-o", newer)
+            own = jj("log", "--no-graph", "-r", change, "-T", "commit_id")
+            jj("new", own)
         jj("bookmark", "set", "zone/zone", "-r", own)
         data["joined"] = "2026-11-22T00:00:00Z"
-        if scenario == "set-joined":
+        if scenario in ("set-joined", "partner-joined"):
             jj("new", partner)
-            (request / "other/partner.txt").write_text("new partner\n")
+            partner_path = "zone/schema.json" if scenario == "partner-joined" else "other/partner.txt"
+            (request / partner_path).write_text("new partner\n")
             jj("commit", "-m", "new partner")
             partner = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
             jj("new", own, partner)
