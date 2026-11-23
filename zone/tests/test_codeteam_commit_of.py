@@ -26,6 +26,8 @@ import codeteam_jj
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="mr"),
     pytest.param("HEAD", "git", 0, "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", "",
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="git-ref"),
+    pytest.param("@", "no-config-at", 0, "", "", "", id="at-no-config"),
+    pytest.param("ytqvnllt", "old-jj", 0, "", "", codeteam_jj.JjError, id="old-jj"),
 ])
 def test_commit_of(tmp_path, monkeypatch, revision, history, code, output, stderr, expected):
     from codeteam_commit_of import commit_of
@@ -48,21 +50,30 @@ def test_commit_of(tmp_path, monkeypatch, revision, history, code, output, stder
     def run(argv, **kwargs):
         calls.append(list(argv))
         if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', "--version"]:
-            return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n", stderr="")
+            return SimpleNamespace(returncode=0, stdout="jj 0.40.0\n" if history == "old-jj" else "jj 0.47.1\n", stderr="")
         if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', *log]:
             return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
         if Path(argv[0]).name == "git" and argv[1:] in (refs, verify):
             return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
         pytest.fail(f"unexpected process: {argv}")
 
-    assert commit_of(tmp_path, revision, config=None if history == "git" else config, run=run) == expected
+    selected_config = None if history in ("git", "no-config-at") else config
+    if isinstance(expected, type):
+        with pytest.raises(expected):
+            commit_of(tmp_path, revision, config=selected_config, run=run)
+    else:
+        assert commit_of(tmp_path, revision, config=selected_config, run=run) == expected
+    version_call = [codeteam_jj.JJ, "--config", 'ui.editor="false"', "--version"]
     if history == "jj":
-        assert calls[:2] == [[codeteam_jj.JJ, "--config", 'ui.editor="false"', "--version"],
-                             [codeteam_jj.JJ, "--config", 'ui.editor="false"', *log]]
+        assert calls[:3] == [version_call, version_call, [codeteam_jj.JJ, "--config", 'ui.editor="false"', *log]]
         if code:
-            assert len(calls) == 3 and Path(calls[2][0]).name == "git" and calls[2][1:] == verify
+            assert len(calls) == 4 and Path(calls[3][0]).name == "git" and calls[3][1:] == verify
         else:
-            assert len(calls) == 2
+            assert len(calls) == 3
+    elif history == "old-jj":
+        assert calls == [version_call]
+    elif history == "no-config-at":
+        assert calls == []
     elif history == "mr":
         assert len(calls) == 1 and Path(calls[0][0]).name == "git" and calls[0][1:] == refs
         assert all(Path(argv[0]).name != "jj" for argv in calls)
