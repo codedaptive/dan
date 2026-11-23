@@ -73,6 +73,10 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     seen = set()
     while words and words[0] not in _BUILTINS and words[0].lower() not in seen:
         name = words[0]
+        if "$" in name or "`" in name:   # the shell makes the subcommand: the guard cannot know what runs
+            deny(GIT_ROUTE + f"git `{name}`: a subcommand set from `$` or a backtick cannot be judged; a lane may not "
+                 "run one that could move its zone ref (the guard's generated-write check reads the request's base "
+                 "from it)")
         seen.add(name.lower())
         expansion = aliases.get(name.lower())
         if expansion is None:
