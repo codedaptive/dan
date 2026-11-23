@@ -875,7 +875,8 @@ silence under the full hang rule. A slot job settles done only when its pid is g
 (24).
 
 **The runner's state: `Q/../queue-runner.json`** (not in Q, so every `Q/*.json` is a job). Rewritten
-atomically at every decision:
+atomically at every decision, and every `CODETEAM_BUILDQ_TICK` while one of the decision's writes waits for `Q/.lock`;
+a decision that raises writes no end-of-decision beat, and the next decision writes no wait beat:
 `{"pid", "beat" (epoch), "budget", "used" (sum of running costs), "swap", "swap_max", "swap_hold", "teams"}`. `teams` is
 `{<team without its "team-" prefix>: {"running": n, "waiting": n}}` for every team with a running or queued job; jobs
 with no team count under `"-"`, and `waiting` counts every queued job, held or not. A `beat` older than `CODETEAM_BUILDQ_STALE` (60 s) while the runner lock is held means a hung runner.
