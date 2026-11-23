@@ -17,9 +17,9 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
     host.root_links(team, path)
     paths = host.zone_folder_paths(team, zone, paths)
+    base = host.out(team.repo, "rev-parse", bookmark)
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
-           "bookmark": bookmark, "paths": paths, "cut": host.now(),
-           "base": host.out(team.repo, "rev-parse", bookmark), "v55": True}
+           "bookmark": bookmark, "paths": paths, "cut": host.now(), "base": base, "zone_boundary": base, "v55": True}
     landing_set = host.zone_set(team, zone)
     if landing_set and {"zone": zone, "wo": wo} in landing_set["members"]:
         rec.update(host.set_member_keys(team, landing_set, zone_folder, rec, cfg))
