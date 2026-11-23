@@ -115,12 +115,18 @@ def test_decide_reads_allow_list_on_every_call(guard):
     pytest.param("outside-make-relative", id="outside-make-relative-sentence"),
     pytest.param("other-lane", id="in-repo-no-sentence"),
     pytest.param("in-repo-listed", id="in-repo-entry-skipped"),
+    pytest.param("other-worktree-listed", id="other-worktree-entry-skipped"),
     pytest.param("allowed-edit", id="allowed-edit-audit"),
 ])
 def test_mode_pretool_allow_list(guard, capsys, case):
     _, mode_pretool, home, allow_file, cwd, other, outside = guard
-    path = other / "f.txt" if case in ("other-lane", "in-repo-listed") else outside / "w/nested/f.txt"
-    if case == "in-repo-listed":
+    if case == "other-worktree-listed":
+        wt = home / "devlop/team-x/workcrews/BKit/repo-BKit"
+        other = wt / "packages/kits/BKit/app"
+        other.mkdir(parents=True)
+        (wt / ".git").mkdir()
+    path = other / "f.txt" if case in ("other-lane", "in-repo-listed", "other-worktree-listed") else outside / "w/nested/f.txt"
+    if case in ("in-repo-listed", "other-worktree-listed"):
         allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(other))}]\n')
     kind = "write"
     tool, tool_input = "Edit", {"file_path": str(path)}
@@ -145,8 +151,10 @@ def test_mode_pretool_allow_list(guard, capsys, case):
         result = exc.code
     assert result == 2
     stderr = capsys.readouterr().err.strip()
-    if case == "in-repo-listed":
+    if case in ("in-repo-listed", "other-worktree-listed"):
         assert any("guard-allow" in line and str(other) in line for line in stderr.splitlines())
+        if case == "other-worktree-listed":
+            assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
     elif case == "other-lane":
         assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
     else:

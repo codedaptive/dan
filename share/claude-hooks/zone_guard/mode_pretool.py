@@ -14,7 +14,7 @@ from zone_guard.walls import walls
 def _refusal_text(why):
     """The text printed for the refusal why, by its route; ends with ask_orc's sentence when it has one."""
     ask = ask_orc(state.ASK)
-    tail = f" {ask}" if ask else ""   # a path outside the lane's worktrees: how to get it on the allow list
+    tail = f" {ask}" if ask else ""   # a path outside the repository's worktrees: how to get it on the allow list
     if why.startswith(TEST_ROUTE):
         return (f"Test guard ({LANE} lane): {why[len(TEST_ROUTE):]}. Never re-run a test to be sure: "
                 f"a record that matches is the answer (`make zone-test-status`).{tail}")
