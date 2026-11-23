@@ -66,5 +66,7 @@ git add -f .test-record-t.json sub/deep/.test-record.json && git -c user.email=t
 t "tracked records committed: whole-worktree (first)" ran ""
 echo r2 > .test-record-t.json;          t "a tracked record at the root rewritten: not run again" cached ""
 echo r2 > sub/deep/.test-record.json;   t "a tracked record at depth rewritten: not run again" cached ""
+echo r1 > sub/deep/.test-record-new.json; git add -f sub/deep/.test-record-new.json
+t "a new record at depth staged: not run again" cached ""
 "$PY" "$ZT" test-status >/dev/null 2>&1; rc=$?; [ $rc -le 1 ] && echo "  PASS test-status runs ($rc)" || { echo "  FAIL test-status exit $rc"; fail=1; }
 exit $fail
