@@ -138,7 +138,8 @@ A failing validation test with no other owner goes to the zone the team's test
 owner map names (mapped_test_owner), else to the zone owning its path (path_owner); a tie goes to the orchestrator.
 
 A G7 failure's member rests on a path's specific owner (specific_owner): the zone whose longest owned entry holding
-the path is not the whole repo ("." or ""), none when zones tie at that length or only whole-repo entries hold it.
+the path is not the whole repo ("." or ""), none when zones tie at that length (a tied path has no owner for blame,
+but reach runs every tied zone's tests) or only whole-repo entries hold it.
 The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one zone whose longest entry holds the path,
-the orchestrator when none does, and on a tie the zone the test owner map gives the path's file stem (the path as
-given when the stem has a "."), else the orchestrator.
+the orchestrator when none does, and on a tie the zone the test owner map gives the path (path_test_owner, asked with
+the file stem, or the path as given when the stem has a "."; G7's owners use it too), else the orchestrator.

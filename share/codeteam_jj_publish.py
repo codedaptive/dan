@@ -5,10 +5,12 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def publish(cwd, base, integration, expected, *, config, run=None) -> str:
-    """Move the base bookmark to integration only if it is still at expected; push nothing (SPEC v5.5 §8.4, settled S-1, S-5).
+    """Move the base bookmark to integration only if it is still at expected; with jj push nothing (SPEC v5.5 §8.4,
+    settled S-1, S-5).
 
-    Under history "mr" the base branch is read with git and `mr publish --no-push` moves it; PublishRefused before
-    any write when the base is not at expected, and after it when the base did not end on integration."""
+    Under history "mr" the base branch is read with git and `mr publish` pushes it to origin, then moves it locally
+    (Orc ruling #10890; SPEC v5.5 §8 step 4 names a develop base with a Backporter); PublishRefused before any write
+    when the base is not at expected, and after it when the base did not end on integration."""
     if not base:
         raise ValueError("a base revision is required")
     if not integration:
@@ -35,7 +37,7 @@ def _mr_publish(cwd, base, integration, expected, config, run):
     position = _commit(cwd, base, config, run)
     if position != expected:
         raise host.PublishRefused(base, expected, position)
-    host.codeteam_mr(["publish", "--no-push"], cwd, config=config, run=run)
+    host.codeteam_mr(["publish"], cwd, config=config, run=run)
     target = _commit(cwd, integration, config, run)
     position = _commit(cwd, base, config, run)
     if position != target:

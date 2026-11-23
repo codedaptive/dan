@@ -6,17 +6,18 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> host.Squash:
     """Hand the squash's commit ID to `keep` (when given), then abandon the zone's squash out, move the work made since
-    it onto origin, set the zone bookmark on that work or on origin when there is none, put the folder's @ on a new
-    change and clear the S-2 record (settled S-25); raises FoldersOpen while another folder's working copy sits on the
-    squash or its descendants, and Divergent when the squash's change has more than one visible commit, before `keep`
-    and any write. The returned Squash's `conflicted` is whether any commit of the moved work (`<origin>..<zone>`) is
-    conflicted, not the squash's own state.
+    it onto origin, set the zone bookmark to origin when there is no such work (else it stays on that work), put the
+    folder's @ on a new change and clear the S-2 record (settled S-25); raises FoldersOpen while another folder's
+    working copy sits on the squash or its descendants, and Divergent when the squash's change has more than one
+    visible commit, before `keep` and any write. The returned Squash's `conflicted` is whether any commit of the moved
+    work (`<origin>..<zone>`) is conflicted, not the squash's own state.
 
     `keep` runs once, after the checks and before any write, so the squash's commit is kept before it is abandoned;
     an error it raises propagates with nothing written and the squash left in place.
 
-    Under history "mr" the squash is the commit at refs/mortar/squash/<zone> and `mr withdraw` deletes that ref and
-    moves no other; zone_folder and origin are not used, and the returned Squash is never conflicted."""
+    Under history "mr" the squash is the commit at refs/mortar/squash/<name>, where <name> is the zone without its
+    zone/ prefix, and `mr withdraw` deletes that ref and moves no other; zone_folder and origin are not used, and the
+    returned Squash is never conflicted."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
