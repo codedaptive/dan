@@ -558,9 +558,12 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
   waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
-  folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing zone folder is
-  first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's ZIT lock tried
-  without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on.
+  folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing
+  zone folder is first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's
+  ZIT lock tried without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on. Then,
+  on every call, made folder or reused, and after that lock is released and before prepare, the manifest's
+  `[root_links]` are put beside the folder (in `<root>/zwt/`); a link that already exists is kept, and a target's
+  `{root}`, `{home}` and `~` expand as v1's `Team.expand` (`bin/land_v55/session/manifest/_TeamPaths.py`) does.
 - Both seed on every use, not only on creation, so a folder made without an index gets one the next time it is
   used. `wo-cut`'s git path keeps its own seed in `bin/codeteam-land`.
 
