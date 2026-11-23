@@ -800,7 +800,8 @@ submitter's whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODET
 every decision, and a missing or unreadable file means the defaults.
 
 **What is in Q.** `Q/<ticket>.json` is a job; `Q/<ticket>.log` is a run job's output; every name starting with `.` is
-private (`.lock`, `.runner.lock`, `.<ticket>.json.tmp`, `.fallback-claims`: the tickets of zone-tool's fallback claims). A reader of Q (the deck, `zone-tool job status`, a waiter)
+private (`.lock`, `.runner.lock`, `.<ticket>.json.tmp`, `.fallback-claims`: the tickets of zone-tool's fallback
+claims). A reader of Q (the deck, `zone-tool job status`, a waiter)
 reads only `*.json` and skips names starting with `.` and `*.tmp`. The ticket is `YYYYmmdd-HHMMSS-` plus 6 hex digits.
 Beside Q: `queue.toml` (config), `queue-runner.json` (the runner's state, below), `queue-history.jsonl` (one line per
 finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `hkey` is the job's `key`, or
@@ -935,7 +936,8 @@ decision is seen at the next (one tick later).
   answers is printed as `zone-tool test --cached` prints it, and no job is written (exit 0 without `--wait`; with it, 0 for
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
   with its ticket; a submit racing an identical one may write its own job (tree_busy serializes the two, and
-  `--single` answers the second from the first's record). `--wait S` then waits like `job wait`: exit 0 when the test passed, 1 when it ran and did not (never 3 or
+  `--single` answers the second from the first's record). `--wait S` then waits like `job wait`: exit 0 when the test
+  passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a fallback run here, which sets it to its ticket for the run) it runs `zone-tool test` in-process, with no job file. Otherwise
   a jj request folder is first widened (`jj_widen_request`, below). When the
