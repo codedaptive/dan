@@ -92,8 +92,9 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
 Files: Q is `run/queue/` (0700, its files 0600); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
 heartbeat and state, with each team's running and waiting count under `teams`), `run/queue-history.jsonl`, `run/buildq.log`.
 The runner writes its heartbeat at the end of each decision, and also rewrites it every `CODETEAM_BUILDQ_TICK` while
-one of the decision's writes waits for `Q/.lock`, so a slow decision is not read as a dead runner. A decision that
-raises writes no end-of-decision heartbeat.
+one of the decision's writes waits for `Q/.lock`, so a decision slowed by that wait is not read as a dead runner (one
+slow for another reason beats only at its end). A decision that raises writes no end-of-decision heartbeat, and the
+next decision writes no wait beat, so a runner whose decisions keep raising goes stale.
 
 **Known limit.** The runner cannot see a slot job's output because `codeteam-slot` execs the tool on the caller's
 own stdout. Under the spec's rule (no output AND under 1% CPU), the runner therefore never kills a slot job. A hung

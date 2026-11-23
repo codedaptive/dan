@@ -6,11 +6,12 @@ import time
 from buildq.runner.num import num
 from buildq.runner.release_when_idle import release_when_idle
 from buildq.runner.runner import Runner
+from buildq.runner.tick_seconds import tick_seconds
 
 
 def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
     """The runner's loop: a decision each tick until --once is done or an idle runner gives up its lock."""
-    tick = num(os.environ.get("CODETEAM_BUILDQ_TICK"), 1.0)
+    tick = tick_seconds()
     idle_exit = num(os.environ.get("CODETEAM_BUILDQ_IDLE_EXIT"), 0)
     busy_at, last_error = time.monotonic(), ""
     while True:
@@ -19,7 +20,8 @@ def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
         except Exception:
             if once:
                 raise
-            # The end-of-tick heartbeat is not written, so clients see a stale runner and run their builds themselves.
+            # No end-of-tick heartbeat, and the next tick writes no wait beat, so clients see a stale runner and run
+            # their builds themselves.
             import traceback
             if (error := traceback.format_exc()) != last_error:
                 print(error, file=sys.stderr, flush=True)

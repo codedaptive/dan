@@ -32,16 +32,19 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHeartbeat):
         self.watches: dict[str, codeteam_hang.HangWatch] = {}
         self.log_sizes: dict[str, int] = {}
         self.waiting: Callable[[], None] | None = None
+        self.finished = True
 
     def tick(self) -> bool:
         """One decision: prune, settle, start, forecast, heartbeat. True while any job is queued or running.
         Q is listed and read once, into `self.jobs`; every write below updates that snapshot in place, so a decision
         costs one read of each job file however many phases it has. A job submitted meanwhile waits one tick.
         While a write waits for Q/.lock, the heartbeat is rewritten from the snapshot every CODETEAM_BUILDQ_TICK
-        seconds, so a slow tick is not read as a dead runner; a tick that raises writes no end-of-tick heartbeat."""
+        seconds, so a tick slowed by that wait is not read as a dead runner. A tick that raises writes no end-of-tick
+        heartbeat, and the tick after it writes no wait beat, so a runner whose ticks keep raising goes stale."""
+        armed, self.finished = self.finished, False
         cfg = load_config(self.conf)
         guard = Guard(read_swap(), cfg.swap_max)
-        self.waiting = lambda: self.write_heartbeat(cfg, guard, list(self.jobs.values()))
+        self.waiting = (lambda: self.write_heartbeat(cfg, guard, list(self.jobs.values()))) if armed else None
         self.history = History(self.q.parent / "queue-history.jsonl")
         self.jobs = {job["ticket"]: job for job in self.queue.all()}
         self.prune(cfg)
@@ -51,6 +54,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHeartbeat):
         self.refresh_queued(cfg, guard)
         jobs = list(self.jobs.values())
         self.write_heartbeat(cfg, guard, jobs)
+        self.finished = True
         return any(j.get("state") in ("queued", "running") for j in jobs)
 
     def write(self, ticket: str, change: dict, expect: str | None = None) -> dict | None:

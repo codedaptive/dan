@@ -24,6 +24,10 @@ def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, monkeypatch):
             while not beat.exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
             assert beat.exists(), "runner did not write a heartbeat while the queue lock was held"
+            first = json.loads(beat.read_text())["beat"]
+            while json.loads(beat.read_text())["beat"] <= first and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert json.loads(beat.read_text())["beat"] > first, "the heartbeat did not advance while the lock was held"
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
             tick.join(timeout=30)
