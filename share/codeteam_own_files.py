@@ -48,8 +48,9 @@ def _references(record: dict) -> list[str] | str:
         return [record["bookmark"], *parents]
     # After a join the bookmark is moved to the request's last commit (bin/land_v55/set_join.py), so it cannot bound
     # the request. zone_boundary is land's boundary: written as base at cut; at each join bin/land_v55/zone_boundary.py
-    # moves it to the zone commit when the request has work not on the zone, and keeps the recorded one otherwise
-    # (e.g. when every own commit is already on the zone). Using the record's boundary as land does counts the
+    # keeps the recorded one when the zone commit is one of the request's own commits, or when the request has own
+    # commits and every one is already on the zone, and moves it to the zone commit otherwise (a request with no own
+    # commits included). Using the record's boundary as land does counts the
     # commits land counts as own, plus the working copy; base stands in only when zone_boundary is absent.
     # merge_parents[1:] are partner zones, never own; merge_parents[0] is left out: on a joined record it is the
     # request's own last commit or the zone commit (bin/land_v55/set_join.py), and the boundary bounds the request.
