@@ -3,11 +3,12 @@
 does (moot #3924, 2026-11-12: mootx01 is apps/* and INSTALLER_INTERFACE.md is its by zone-docs.json, but landing built
 its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
-lane_walls, both the zone lane's files, on real temp files; and outside_walls' drop of a generated file whose input
-the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it."""
+lane_walls, both the zone lane's files, on real temp files; and g1_outside_walls' drop of a generated file whose
+input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it."""
 import importlib
 import json
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,13 +86,16 @@ def test_the_walls_landing_reads_allow_a_root_lock_unless_the_orchestrator_owns_
         pytest.param(["dist/output.json"], [], ["dist/output.json"], id="generated-alone"),
         pytest.param(["src/input.toml", "dist/output.json"], ["dist/output.json"],
                      ["dist/output.json"], id="orchestrator-owned"),
+        pytest.param(["src/input.toml", "dist/output.json", "other/file.py"], [], ["other/file.py"],
+                     id="other-outside"),
     ],
 )
-def test_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns, expected):
+def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns, expected):
     root = tmp_path / "root"
     home = tmp_path / "home"
     root.mkdir()
     home.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
              {"tooling": ["src"]})
@@ -99,8 +103,8 @@ def test_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns, ex
         f"orchestrator_owns = {json.dumps(orchestrator_owns)}\n"
         '[land]\ngenerated = { "dist/*.json" = ["src/*.toml"] }\n'
     )
-    with patch.object(cl, "HERE", home / "bin"), patch.object(cl, "zone_docs", return_value=[]):
-        assert cl.outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
+    with patch.object(cl, "HERE", home / "bin"):
+        assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
 
 
 if __name__ == "__main__":
