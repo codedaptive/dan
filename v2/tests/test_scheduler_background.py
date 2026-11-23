@@ -17,6 +17,7 @@ from codeteam2.scheduler import Runtime  # noqa: E402
     ("swap", True, False, False, False, False),
     ("asked", True, False, False, False, True),
     ("sleep", True, True, False, False, True),
+    pytest.param("sleep", True, "queue", False, False, True, id="queue-completion"),
     ("sleep", True, False, True, False, True),
     ("sleep", False, False, False, True, False),
 ])
@@ -30,9 +31,14 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
                     "command": "run tests", "description": "Run training's zone integration tests again after the doc join",
                     "run_in_background": True}}]}})
     if completed:
-        records.append({"type": "user", "timestamp": datetime.fromtimestamp(NOW - 10, timezone.utc).isoformat(),
-                        "message": {"content": "<task-notification><tool-use-id>toolu_01RW</tool-use-id>"
-                                               "<status>completed</status></task-notification>"}})
+        notification = ("<task-notification><tool-use-id>toolu_01RW</tool-use-id>"
+                        "<status>completed</status></task-notification>")
+        record = {"timestamp": datetime.fromtimestamp(NOW - 10, timezone.utc).isoformat()}
+        if completed == "queue":
+            record.update(type="queue-operation", content=notification)
+        else:
+            record.update(type="user", message={"content": notification})
+        records.append(record)
     transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
     prompts = []
     rt = SimpleNamespace(herdr=SimpleNamespace(agent_prompt=lambda agent, text: prompts.append(text)),
@@ -99,4 +105,4 @@ class BackgroundWorkTests(unittest.TestCase):
         channel, sender, kind, to, key, text = notes[0]
         self.assertEqual((channel, sender, kind, to, key), ("general", "codeteam", "NOTE", "Orc-Test", "orc"))
         self.assertIn("Coord-c has waited 61 min for one of the 4 lane slots", text)
-        self.assertIn("each /exit of Coord-a, Coord-b was cancelled for background work", text)
+        self.assertIn("each /exit of Coord-a, Coord-b was cancelled or withheld for background work", text)

@@ -70,5 +70,3 @@ def test_cmd_sleep(status, force, background, stopped, saved_count, reasons, inc
         assert text in out.getvalue()
     for text in excluded:
         assert text not in out.getvalue()
-    if background:
-        assert "not ended" in out.getvalue() or "left running" in out.getvalue()

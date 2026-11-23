@@ -8,7 +8,7 @@ def starve(self, s: Session, mins, holders, st):
     st.setdefault(s.key, {})["starve_alerted"] = True
     names = ", ".join(self.team.session(k).display for k in holders)
     text = (f"{s.display} has waited {mins} min for one of the {self.team.cap} lane slots. The swap could not free "
-            f"one: each /exit of {names} was cancelled for background work still running in its session. If that "
+            f"one: each /exit of {names} was cancelled or withheld for background work still running in its session. If that "
             f"work is stale (a stuck command, a finished lead's shell), have the lane stop it; {s.display} then "
             f"takes the next slot the swap frees.")
     self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc", text)
