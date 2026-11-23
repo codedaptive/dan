@@ -4,9 +4,20 @@ from zone_guard.redirect_operator import redirect_operator
 from zone_guard.resolve import resolve
 
 # What a segment has on stdin when it is a source the guard cannot read: a here-doc, a here-string, `<&`, `<>`, a
-# process substitution, a target it cannot know (stdin_file), or a pipe (judge_segments, piped_segments). It differs
+# process substitution or a target it cannot know (stdin_file); a pipe is PIPED below. It differs
 # from None, which says nothing is known about stdin, and is falsy like it, so neither is read as a file.
 UNREAD = ""
+
+
+class _Piped:
+    def __bool__(self):
+        return False
+
+
+# What a segment has on stdin when a pipe feeds it from anything but `cat FILE...` (judge_segments): a writer reading
+# it is refused, never judged by its folder (Orc ruling with finding agent-a0adb6a67f589556a#4). Falsy like UNREAD
+# and None, and differs from both.
+PIPED = _Piped()
 
 
 def _descriptor(seg, j):
