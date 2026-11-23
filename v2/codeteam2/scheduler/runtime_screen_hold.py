@@ -21,12 +21,12 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
     when main's own turn has ended: between_turns) a shown view also gets the next key of the walk back to
     `main` through the agent list (Runtime.leave_view, which stops at its key cap), and stays "agent view"
     until main's conversation shows; while its input box holds a draft the walk waits, sending no key,
-    whatever typing_guard says. esc_ok sends Esc to take the keyboard
-    out of the background-tasks list, only while no view is shown (in a view the keyboard in that list is the
-    walk's). Each of the other holds is said once in the log per episode. Bob gets one herdr notification per
-    episode, sent on the first call made once the hold has lasted draft_alert_min while real mail (not
-    ride-along) is queued for the session; a hold with no such mail queued notifies nobody, and mail queued
-    later in the same episode is notified then. The minutes in the notice are the hold's duration.
+    whatever typing_guard says. esc_ok sends Esc to take the keyboard out of the background-tasks list, only
+    while no view is shown (in a view the keyboard in that list is the walk's). Each of the other holds is
+    said once in the log per episode. Bob gets one herdr notification per episode, sent on the first call
+    made once the hold has lasted draft_alert_min while real mail (not ride-along) is queued for the
+    session; a hold with no such mail queued notifies nobody, and mail queued later in the same episode is
+    notified then. The minutes in the notice are the hold's duration.
     typing_guard = false turns off only the "typing" hold and its notice: the draft is still read, and still
     stops the walk; the view check always runs. A screen that cannot be read (None) holds nothing: the mail is
     typed (DECISIONS 104)."""
