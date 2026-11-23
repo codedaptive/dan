@@ -36,7 +36,7 @@ def _jj_words(args):
 
 
 def check_jj(args, cwd):
-    """In a lane session, first refuse a jj bookmark command that can move a zone bookmark back
+    """In a lane session (check_command calls this for zoned and walled lanes only), first refuse a jj bookmark command that can move a zone bookmark back
     or sideways, delete or rename it, wherever it runs (zone_bookmark_move). Then refuse the
     lead's jj commands (diff, log, status/st, commit/ci, absorb, resolve) in a folder that is not
     one of the lane's own. Only these are judged by folder: the v5.5 agent files give the lead

@@ -13,14 +13,17 @@ The team's manifest picks how the request folder is recognised and how its chang
   non-merge commits in base..HEAD and count as the request's own, as under the jj read.
   Named limits of the mr read, beside jj's: the base is the live ref refs/heads/zone/<lane>, so (c) a zone rewritten
   onto a new origin under an open folder leaves old same-zone commits under the merge-base and they count, as in (b)
-  below; (d) a zone branch moved back (git update-ref, or branch -f while no worktree holds it; the guard refuses
-  neither) moves the base back, and the zone's later changes count as own.
+  below; (d) a zone branch moved back where the guard does not look (reset or rebase while HEAD is zone/<lane>, a script;
+  a lane session is refused update-ref, branch -f and the like on a zone ref: zone_ref_move names its limits)
+  moves the base back, and the zone's later changes count as own.
 Named limit of the jj read (Orc #10156, Orc #10531), the record keeps no zone commit from the moment of a rebase
 (`base` is the cut-time one), so after its join a request counts as its own:
 (a) same-zone sibling commits that a rebase slid under it, a landing-set member's included: bin/land_v55/set_join.py:32
     rebases it, and set_join.py:49 replaces merge_parents[0] with its own last commit on the join;
 (b) what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a joined folder that is still open,
-    because `base` is then stale.
+    because `base` is then stale;
+(e) before a join the base is the live zone bookmark, so a move back by jj undo, op restore or op revert (a lane
+    session is refused a bookmark move back: zone_bookmark_move) counts the zone's later changes as own.
 """
 import tomllib
 from pathlib import Path

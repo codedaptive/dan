@@ -32,7 +32,7 @@ _CHECKS = {
 
 def zone_ref_move(args, folder, aliases):
     """Refuses (deny) the git command `args` (the words after `git`) in a lane session when it moves, deletes or
-    repoints a zone ref (zone_ref): history-mr-guard reads a request's base from refs/heads/zone/<x>, so a lane that
+    repoints a zone ref (zone_ref): git_changes reads a request's base from refs/heads/zone/<x>, so a lane that
     moved it could hide its own commits from that check. The subcommand comes through its aliases
     (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else the repository at `folder`). Refused:
     update-ref (and its --stdin) on a zone ref, symbolic-ref naming one, branch -f/-d/-D/-m/-M/-c/-C on one,
