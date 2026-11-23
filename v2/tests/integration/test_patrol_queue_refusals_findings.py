@@ -4,9 +4,11 @@ stalled_work_orders and team_idle are faked; lane_lines, unanswered_requests and
 find nothing for this team (but for the absent-mail and not-taken-up tests' own lines), and patrol.findings probes the
 real filesystem at /nonexistent-root/land, which does not exist. The absent-mail and not-taken-up tests use a real
 SQLite message store and also fake queue_refusals. The not-taken-up test also fakes patrol_squash_held and its own
-lane_work (epsilon has a ledger row), and probes a temp root whose land/wo holds two work-order records instead."""
+lane_work (epsilon has a ledger row), and probes a temp root with two work-order records and a real git repository
+whose commits provide landing and publish evidence."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -74,16 +76,23 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                     self.assertEqual([line for line in lines if "ABSENT WITH MAIL" in line], expected)
 
     def test_findings_unanswered_requests_skip_held_and_display_name_reply(self):
-        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta")
+        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main", str(root)], check=True, capture_output=True)
+            for date, message in (("2033-05-18T02:00:00+00:00", "wo-a (alpha)\n\nWork-Order: wo-a\nZone: alpha"),
+                                  ("2033-05-18T03:00:00+00:00", "wo-i (iota)\n\nWork-Order: wo-i\nZone: iota"),
+                                  ("2033-05-18T03:10:00+00:00", "land kqzvxyop (zone/kappa)")):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
+                                "--allow-empty", "-m", message], cwd=root, check=True, capture_output=True,
+                               env={**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date})
             wo_dir = root / "land" / "wo"
             wo_dir.mkdir(parents=True)
             tree = root / "existing-tree"
             tree.mkdir()
             for wo, lane, path in (("wo-live", "zeta", tree), ("wo-missing", "eta", root / "missing-tree")):
                 (wo_dir / f"{wo}.json").write_text(json.dumps({"wo": wo, "zone": lane, "tree": str(path)}))
-            team = SimpleNamespace(t=SimpleNamespace(root=root, lab=False, m={}), dir=root,
+            team = SimpleNamespace(t=SimpleNamespace(root=root, repo=root, base="main", lab=False, m={}), dir=root,
                                    manifest=self.team.manifest, team_json=lambda: {"lanes": {k: {} for k in lanes}},
                                    held=lambda k: k == "beta",
                                    session=lambda k: SimpleNamespace(key=k, display=f"Coord-{k}", agent=f"agent-{k}"))
@@ -110,7 +119,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 self.assertTrue(any(w in original[0] for w in patrol.WAKES))
                 for lane, expected in (("delta", []), ("epsilon", []), ("zeta", []),
                                        ("eta", [f"eta: REQUEST #{ids['eta']} NOT TAKEN UP, delivered {tail}"]),
-                                       ("theta", [])):
+                                       ("theta", []), ("iota", []), ("kappa", [])):
                     with self.subTest(lane=lane):
                         self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
 
