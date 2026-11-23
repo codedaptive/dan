@@ -13,7 +13,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_widen_request_fold
 @pytest.fixture
 def setup(monkeypatch):
     rec = {"zone": "app", "tree": "/request/tree", "paths": ["app", "README.md"]}
-    team = SimpleNamespace(save_wo=Mock())
+    team = SimpleNamespace(save_wo=Mock(), manifest=None)
     target = Mock(return_value=["app", "README.md", "temperare.toml"])
     calls = []
     current = ["app", "README.md"]

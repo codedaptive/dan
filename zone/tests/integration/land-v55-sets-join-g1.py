@@ -56,5 +56,53 @@ def test_join_waits_for_g1_on_partner_merge(set_with_lib_change, g1_fails):
     assert record["merge_parents"] == [new_app, lib]
 
 
+def test_join_judges_each_partner_delta(sandbox):
+    box = sandbox
+    box.manifest.write_text(box.manifest.read_text().replace(
+        '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
+    ))
+    initial = box.cut("initial")
+    (initial / "app/a.txt").write_text("initial app change\n")
+    box.jj("commit", "-m", "initial app change", cwd=initial)
+    box.land("join", "initial")
+    box.land("folder-remove", "initial")
+    box.land("wo-cut", "lib", "lib-change")
+    lib_tree = box.team / "wo/lib/lib-change"
+    (lib_tree / "lib/l.txt").write_text("updated library\n")
+    box.jj("commit", "-m", "library change", cwd=lib_tree)
+    box.land("join", "lib-change")
+    box.land("folder-remove", "lib-change")
+    box.land("set", "S", "lib:wl", "app:wa", "other:wo")
+    tree = box.cut("wa")
+    app = box.commit_id("zone/app")
+    lib = box.commit_id("zone/lib")
+    other = box.commit_id("zone/other")
+    assert other == box.seed
+    assert box.jj("log", "--no-graph", "-r", "zone/other & ::zone/app", "-T", "commit_id").stdout == other
+    assert box.jj("log", "--no-graph", "-r", "zone/lib & ::zone/app", "-T", "commit_id").stdout == ""
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    first = box.land("join", "wa", expected=3)
+    assert first.returncode == 3
+    assert first.stdout.startswith("moved wa:")
+    assert box.commit_id("zone/app") == app
+
+    (tree / "app/a.txt").write_text("later staged change\n")
+    box.git("add", "app/a.txt", cwd=tree)
+    refused = box.land("join", "wa", expected=5)
+    assert "uncommitted changes" in refused.stderr
+    assert box.commit_id("zone/app") == app
+    (tree / "app/a.txt").write_text("application change\n")
+    box.git("add", "app/a.txt", cwd=tree)
+
+    joined = box.land("join", "wa")
+    assert joined.returncode == 0
+    assert joined.stdout == "joined wa: zone/app\n"
+    assert box.commit_id("zone/app") != app
+    assert box.commit_id("zone/lib") == lib
+    assert box.commit_id("zone/other") == other
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
