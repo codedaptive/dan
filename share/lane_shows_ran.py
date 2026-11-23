@@ -13,7 +13,7 @@ from lane_vitest_summary import lane_vitest_summary
 # pytest's "error" is not here: an error exits nonzero, so FAIL decides it.
 _RAN = re.compile(r"\b[1-9]\d* (passed|failed|xfailed|xpassed)\b|\bExecuted [1-9]\d* tests?\b")
 _SWIFT_TESTING_RAN = re.compile(r"\bTest run with [1-9]\d* tests?\b")
-# test-one's summary, printed only after at least one leg ran, whatever its counts.
+# test-one's summary, printed only after at least one leg counted (ok or FAIL), whatever its counts.
 _TEST_ONE_RAN = re.compile(r"test-one: \d+ legs ok, \d+ failed\b.*")
 
 
