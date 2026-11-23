@@ -4,7 +4,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def history_mr(t) -> bool:
-    """Whether t's manifest says `[land] history = "mr"`, read by shared's codeteam_jj_history with t as its environ;
+    """Whether t's manifest says `[land] history = "mr"`, read by shared's codeteam_jj_history given t's manifest path;
     a value shared refuses (its JjError) raises ValueError with shared's message, so callers never import shared."""
     if str(host.TOOL_DIR / "share") not in host.sys.path:
         host.sys.path.insert(0, str(host.TOOL_DIR / "share"))

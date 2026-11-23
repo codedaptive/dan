@@ -20,7 +20,7 @@ def plan_check(t: Team, wo: str) -> int:
     `jj diff --name-only`; on Mortar history, `[land] history = "mr"`, since its merge base with zone/<zone>, committed,
     uncommitted and untracked, by git) with preflight-lookup's plan for it, print one line per finding (receipts under
     validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file each new one in
-    land/findings/<wo>.json as REFUSED. Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when
+    land/findings/<wo>.json as refused. Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when
     shared's reader refuses [land] history, without a good request record, or when jj or git fails or cannot start."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
