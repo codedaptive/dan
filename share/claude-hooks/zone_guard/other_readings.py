@@ -1,11 +1,6 @@
 import os
-import re
 
-
-def _redirect(t):
-    """True for a token split_redirects reads as one redirect operator, `&?>{1,2}[|&]?` or any token starting with
-    `<`; each takes the next token as its target."""
-    return bool(re.fullmatch(r"&?>{1,2}[|&]?", t)) or t.startswith("<")
+from zone_guard.redirect_operator import redirect_operator
 
 
 def other_readings(seg):
@@ -22,7 +17,7 @@ def other_readings(seg):
         return []
     args, front, i = [], [], 0
     while i < len(seg):
-        if _redirect(seg[i]):
+        if redirect_operator(seg[i]):
             front = seg[i:i + 2] if seg[i].startswith("<") else front
             i += 2
         else:

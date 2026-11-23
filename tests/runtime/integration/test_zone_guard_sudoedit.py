@@ -171,6 +171,11 @@ def test_sudo_edit_writes(guard, command, refused):
     pytest.param("--- f\n+++ f\n", "{{ patch -p0; }} < {d}", None, id="stdin-group-inside"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ echo; patch -p0 {af}; }} < {d}", "f", id="stdin-group-file"),
     pytest.param("--- {af}\n+++ {af}\n", "cd {b} && ( patch -p0 )| cat < {d}", "", id="stdin-subshell-then-pipe"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "echo }} ; {{ patch -p0; }} < {d}", "f", id="stdin-group-stray-close-before"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ patch -p0; }} < {d} ; echo }}", "f", id="stdin-group-stray-close-after"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ echo }} ; patch -p0 ; }} < {d}", "f", id="stdin-group-brace-word"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ patch -p0; }} 2>&1 < {d}", "f", id="stdin-group-stderr"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "( patch -p0 ) 2>&1 < {d}", "f", id="stdin-subshell-stderr"),
 ])
 def test_patch_reads_diff(guard, headers, command, refused):
     decide, a, b = guard
