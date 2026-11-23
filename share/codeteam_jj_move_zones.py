@@ -43,7 +43,7 @@ def _clean_closed(folder, zone, names, config, run):
     # Returns the revset suffix that drops each clean named workspace's working copy from the blocking read.
     # Clean: the workspace holds no non-empty commit the zone bookmark does not, its working copy included, as jj last
     # recorded it. The read runs in the zone folder, so the named workspace is not snapshotted: edits on its disk since
-    # its last jj command are the caller's to vouch for (land's join record).
+    # its last jj command are the caller's to vouch for (land's join checks for uncommitted changes).
     suffix = ""
     for name in sorted(names):
         ws = host._revset_string(name)
