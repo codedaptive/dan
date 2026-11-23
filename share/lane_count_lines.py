@@ -4,8 +4,9 @@ import re
 from lane_strip_colour import lane_strip_colour
 from lane_vitest_summary import lane_vitest_summary
 
-# Test-count lines from swift test (XCTest and Swift Testing) / xcodebuild / cargo test / pytest; vitest's summaries
-# are lane_vitest_summary's.
+# Test-count lines from swift test (XCTest and Swift Testing) / xcodebuild / cargo test / pytest, and test-one's summary
+# ("<n> legs ok, <m> failed", kept through "<m> failed"), which counts legs, not tests; vitest's summaries are
+# lane_vitest_summary's.
 _COUNTS = re.compile(r"Executed [0-9]+ tests?|Test run with [0-9]+ tests?|test result:|Test Suite .* (passed|failed)|[0-9]+ (passed|failed)|tests? (passed|failed)", re.I)
 # How many count lines a record keeps: the last ones, which are the run's final summaries.
 _KEEP = 6

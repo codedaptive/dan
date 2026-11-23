@@ -11,10 +11,11 @@ so one file that fails to import does not hide the rest. A "py" folder is its ow
 `<python> <path>`, anything else `bash <path>`, in planned order.
 
 Each run is one leg; a leg that counts prints one ok or FAIL line, ending with its wall seconds so a slow report can
-be put down to a leg. A pytest leg that ran no test (lane_leg_ran: exit 5, or exit 0 with output that says no test
-ran, such as every test skipped) is not a failure and not a pass. pytest's output is echoed line by line as it
-arrives, so the parent's hang watch sees it move. A batch of files is labelled by its file count, or when it fails by
-the files its FAILED and ERROR lines name (its file count when none do).
+be put down to a leg, then one summary line whose totals count legs, not tests. A pytest leg that ran no test
+(lane_leg_ran: exit 5, or exit 0 with output that says no test ran, such as every test skipped) is not a failure and
+not a pass. pytest's output is echoed line by line as it arrives, so the parent's hang watch sees it move. A batch of
+files is labelled by its file count, or when it fails by the files its FAILED and ERROR lines name (its file count
+when none do).
 """
 import os
 import shlex
@@ -88,9 +89,9 @@ def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: P
     basename its folder's batch already holds runs alone), every other run one each. The files of one folder share one
     interpreter, so sys.modules, sys.path, os.environ and module globals carry over between them, as in a plain
     `pytest <folder>` run. Prints one ok or FAIL line for each leg that counts (a pytest leg that ran no test prints
-    neither) with the leg's wall seconds, then the totals; 1 if any failed, else 0 (also when nothing ran, after
-    "no tests")."""
-    passed, failed = 0, []
+    neither) with the leg's wall seconds, then the totals of legs ok and failed; 1 if any failed, else 0 (also when
+    nothing ran, after "no tests")."""
+    ok, failed = 0, []
     for kind, paths in _legs(runs):
         cmd = _command(kind, paths, pytest, py)
         print(f"test-one: run {shlex.join(cmd)}", flush=True)
@@ -104,13 +105,13 @@ def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: P
             continue
         label = _label(paths, rc, lines)
         if rc == 0:
-            passed += 1
+            ok += 1
             print(f"ok   {label} ({seconds:.1f} s)")
         else:
             failed.append(label)
             print(f"FAIL {label} (exit {rc}, {seconds:.1f} s)")
-    if not passed and not failed:
+    if not ok and not failed:
         print(f"test-one: {target}: no tests")
         return 0
-    print(f"test-one: {passed} passed, {len(failed)} failed" + (": " + " ".join(failed) if failed else ""))
+    print(f"test-one: {ok} legs ok, {len(failed)} failed" + (": " + " ".join(failed) if failed else ""))
     return 1 if failed else 0
