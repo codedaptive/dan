@@ -43,8 +43,10 @@ def confirm_exit(self, s: Session, st):
         return
     if pending and rec.get("stop_reason") == "asked":
         self.herdr.agent_send_keys(s.agent, "1")
-        self.log(f"confirm exit {s.display}: background work stopped")
-        _close_on(self, s, "1. Exit and stop tasks")
+        if _close_on(self, s, "1. Exit and stop tasks") == "esc":
+            self.log(f"confirm exit {s.display}: Exit and stop tasks not selected; exit cancelled, left for a person")
+        else:
+            self.log(f"confirm exit {s.display}: background work stopped")
         return
     # Not a forced end: its background work (a run, a build, its own land) matters more. The hold is
     # recorded before the follow-up read, so a read that fails still leaves the session alone.
@@ -58,9 +60,12 @@ def _close_on(self, s: Session, choice: str):
     """A digit key may only move the ❯ to its choice row (choice: "1. Exit and stop tasks" or "3. Stay"):
     while the screen still shows the dialog (screen.exit_dialog), Enter confirms that choice only with the ❯
     on its row; on any other row (as "2. Move to background and exit", which would end the session and leave
-    its work running) Esc cancels the exit, so Enter never takes a choice the caller did not make."""
+    its work running) Esc cancels the exit, so Enter never takes a choice the caller did not make. Returns the
+    key sent ("enter" or "esc"), or None when the dialog is already gone."""
     screen = self.herdr.agent_read(s.agent, lines=20)
     if not exit_dialog(screen):
-        return
+        return None
     on_choice = any(line.lstrip().startswith("❯") and choice in line for line in screen.splitlines())
-    self.herdr.agent_send_keys(s.agent, "enter" if on_choice else "esc")
+    key = "enter" if on_choice else "esc"
+    self.herdr.agent_send_keys(s.agent, key)
+    return key
