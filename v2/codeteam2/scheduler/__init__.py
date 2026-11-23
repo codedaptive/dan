@@ -13,9 +13,9 @@ facts instead of guesses:
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
   lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
-  box holds unsent text, or one whose /exit was cancelled for its background work in the last BG_HOLD_S
+  box holds unsent text, or one whose /exit was cancelled or withheld for its background work in the last BG_HOLD_S
   (it keeps its slot; the next idle lane goes instead). A lane that has waited STARVE_ALERT_MIN while a lane holding
-  a slot keeps its exit cancelled for background work is named to the orchestrator once per wait (DECISIONS 550);
+  a slot keeps its exit cancelled or withheld for background work is named to the orchestrator once per wait (DECISIONS 550);
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
 - nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
