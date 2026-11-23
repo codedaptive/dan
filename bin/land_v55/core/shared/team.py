@@ -57,10 +57,15 @@ class Team:
 
     def notify(self, to, kind, text):
         """A message to a session (Kong, a zone's coordinator, the orchestrator). [land].notify is a command
-        template with {to}, {kind} and {text}; the default is codeteam2 say."""
+        template with {to}, {kind} and {text}; the default is codeteam2 say. A FIX-FORWARD request's output (say
+        prints the message ids) is appended to fix-forward-sent.log, so finding-drop can withdraw the messages not
+        yet delivered. The subshell redirects a template with `;` or `&&` whole; the newline before `)` keeps a
+        trailing `#` in the template from commenting the `)` out."""
         tmpl = self.c("notify", f"{HERE.parent / 'v2' / 'bin' / 'codeteam2'} say {shlex.quote(str(self.manifest))} "
                                 "general codeteam {kind} {to} {text}")
         cmd = tmpl.format(to=shlex.quote(to), kind=kind, text=shlex.quote(text))
+        if text.startswith("FIX-FORWARD "):
+            cmd = f"( {cmd}\n) >> {shlex.quote(str(self.dir / 'fix-forward-sent.log'))}"
         spawn(cmd)
 
     def log(self, row):
