@@ -1,8 +1,8 @@
 """`sleep` on a working session ends nothing and queues nothing, and says so (Orc-Tessera #4027, D373: the old reply,
 "it is ended once idle", read as a pending sleep that would end a coordinator, and its two background leads, between
 turns). `sleep` without --force sends /exit with the reason "sleep" (background work is spared) and --force with
-"asked", and each prints a line saying which; a session the loop restarted in the last RESTART_GRACE_S is never
-stopped. The team and the runtime are fakes."""
+"asked", and each prints a line saying which; `sleep` never stops a session the loop restarted in the last
+RESTART_GRACE_S. The team and the runtime are fakes."""
 import io
 import sys
 import time
@@ -62,6 +62,10 @@ class FakeRuntime:
     pytest.param("idle", False, True, None, ["coord-extract"], 1, ["sleep"],
                  ["background work", "--force"], ["unsent text"], id="background-held"),
     pytest.param("working", True, False, 60, [], None, None, ["restarted"], ["/exit sent"], id="recent-restart-forced"),
+    pytest.param("working", True, False, 400, ["coord-extract"], None, ["asked"], [], [],
+                 id="restart-window-passed-forced"),
+    pytest.param("idle", True, True, None, ["coord-extract"], None, ["asked"],
+                 ["left running: background work"], ["unsent text"], id="forced-dialog-answered"),
 ])
 def test_cmd_sleep(status, force, background, starting_age, stopped, saved_count, reasons, included, excluded):
     team, rt, out = FakeTeam(starting_age), FakeRuntime(status, background), io.StringIO()
