@@ -21,9 +21,8 @@ def run_here(q, ticket, why, test_args):
     environment is left alone. With a ticket the run is that job: CODETEAM_BUILDQ_TICKET is set to it for the
     run, as the runner sets it for the jobs it starts, so a `zone-tool job submit` inside the test runs in place
     instead of waiting on this job's own claim; its earlier value or absence is restored after. The test's output
-    goes to the job log, as the runner's does, so nothing the test leaves behind holds the caller's pipe; the job
-    is settled done, then print_done shows the caller the log, the queued/ran line and the summary. Returns the
-    test's exit code."""
+    goes to the job log, as the runner's does; the job is settled done, then print_done shows the caller what a
+    queued job's wait shows: the log, the queued/ran line and the summary. Returns the test's exit code."""
     print(f"zone-tool: build queue unavailable ({why}); running the test here", file=sys.stderr, flush=True)
     if not ticket:
         return cmd_test(test_args)
