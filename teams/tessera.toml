@@ -168,9 +168,11 @@ skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # other reached zone runs only the rit_ tests in its test targets (crates/tessera/tests/<lane>).
 rit_selector = "rit_"
 # Branch flow v5.5 (Bob, 2026-11-21, creator #8129; Orc-Codeteam-jj ledger/reports/tessera-v55-switch.md). root_files
-# hold the whole cargo workspace (crates) so a sparse jj folder never prunes Cargo.lock (cli #6001).
+# hold the whole cargo workspace (crates) so a sparse jj folder never prunes Cargo.lock (cli #6001). No zone builds
+# kernel/ (kernel-grammars comes from the pin path), so it stays out of zone folders (Orc-Tessera #16428; orc's
+# folder is the whole tree).
 v55 = true
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "kernel", "docs"]
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "docs"]
 # The vendored kernel trees are upstream and unchanged (R-41), so the orc zone's ZIT leaves their tests out
 # (Orc-Tessera #8391; land tessera-orc-zit).
 zit_skip = ["kernel", "kernel-grammars"]
