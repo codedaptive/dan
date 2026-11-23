@@ -4,9 +4,12 @@ A request that changes a generated file's input regenerates that file in the sam
 guard lets the write through. Which files cross is codeteam_generated_crossing's answer, which land's G1 is to give too;
 this module only gathers its inputs: the paths the request changed itself (own_changes, which leaves out what a merge
 with a partner brought in) plus the path being written.
-Named limit (Orc #10156): same-zone sibling commits that a rebase slid under a request (lone or set member) count as
-the request's own once it has joined, because the record keeps no zone commit from the moment of that rebase (`base`
-is the cut-time one).
+Named limit (Orc #10156, Orc #10531), the record keeps no zone commit from the moment of a rebase (`base` is the
+cut-time one), so after its join a request counts as its own:
+(a) same-zone sibling commits that a rebase slid under it, a landing-set member's included: bin/land_v55/set_join.py:32
+    rebases it, and set_join.py:49 replaces merge_parents[0] with its own last commit on the join;
+(b) what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a joined folder that is still open,
+    because `base` is then stale.
 """
 from pathlib import Path
 
