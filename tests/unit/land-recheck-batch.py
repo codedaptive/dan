@@ -25,7 +25,7 @@ ROWS = [
 
 
 def setup(root):
-    team = SimpleNamespace(dir=root, repo=root / "repo", manifest="team.toml", landing="landing",
+    team = SimpleNamespace(dir=root, repo=root / "repo", manifest="team.toml", landing="landing", v55=True,
                            notify=Mock(), log=Mock(), c=lambda key, default: "Orchestrator")
     (root / "recheck.jsonl").write_text("".join(json.dumps(row) + "\n" for row in ROWS))
     return team
@@ -226,6 +226,50 @@ def test_recheck_failure_attribution():
         else:
             print(f"PASS {row_id}")
     assert not failed, f"failed rows: {', '.join(failed)}"
+
+
+def test_recheck_shared_tool_refusal():
+    cases = [(
+        [
+            {"name": "compile A (src/a)", "result": "fail", "tail": [
+                "zone-check: FAILS (src/a)",
+                "tool-check: REFUSED: the check could not run: tm is not on PATH"]},
+            {"name": "compile B (src/b)", "result": "fail", "tail": [
+                "tool-check: REFUSED: the check could not run: tm is not on PATH",
+                "zone-check: FAILS (src/b)"]},
+            {"name": "compile C (src/c)", "result": "fail", "tail": [
+                "zone-check: FAILS (src/c)",
+                "tool-check: REFUSED: the check could not run: tm is not on PATH"]},
+        ],
+    )]
+    for (tests,) in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            team = setup(Path(tmp))
+            (team.dir / "findings").mkdir()
+            with environment(team) as stack:
+                rows = batch(team)
+                stack.enter_context(patch.object(cl, "itest_checkout", return_value=team.dir / "itest"))
+                stack.enter_context(patch.object(cl, "recheck_result", return_value={
+                    "time": "finished", "M": "cccccccccccc", "wo": "three", "zones": ["A", "B", "C"],
+                    "overlapping": ["prior-a", "prior-b", "prior-c"], "tests": tests}))
+                stack.enter_context(patch.object(cl, "report_slow_tests"))
+                stack.enter_context(patch.object(cl, "after_landing"))
+                cl.recheck_one(team, rows)
+            findings = list(cl.all_findings(team))
+            assert len(findings) == 1, f"expected one finding, got {len(findings)}"
+            finding = findings[0]
+            assert finding["zone"] == "orc"
+            assert "the check could not run: tm is not on PATH" in finding["test"]
+            assert "the check could not run: tm is not on PATH" in finding["where"]
+            assert finding["state"] == "open"
+            assert finding["kind"] == "test"
+            assert finding["Ms"] == ["cccccccccccc"]
+            team.notify.assert_called_once()
+            recipient, kind, text = team.notify.call_args.args
+            assert recipient == "Orchestrator"
+            assert kind == "REQUEST"
+            assert text.startswith("FIX-FORWARD ")
+            assert "tm is not on PATH" in text
 
 
 def existing_finding_after_batch(result, commits):
