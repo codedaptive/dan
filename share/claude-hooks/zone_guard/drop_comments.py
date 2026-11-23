@@ -4,7 +4,7 @@ _STOPS = {"": ("((", "$'", "$[", "<<"), '"': (), "'": ()}
 # The spans copied whole outside single quotes: (start, nested opener, closer, what makes the end unsure). A span
 # holding an unsure form, or one that never closes, stops the scan.
 _SPANS = (
-    # A backtick span ends at the next backtick; a quote, backslash, `$(` or `<<` in it changes where.
+    # A backtick span ends at the next backtick; a quote, backslash, `#`, `$(` or `<<` in it is unsure.
     ("`", "`", "`", ("'", '"', "\\", "#", "$(", "<<")),
     # The shells parse a backtick, `${` or a quote inside `$(` on their own, so a `)` in one does not close it.
     ("$(", "(", ")", ("'", '"', "\\", "#", "`", "${", "<<")),
