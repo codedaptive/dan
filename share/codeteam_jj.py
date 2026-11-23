@@ -99,7 +99,7 @@ for _stem, _names in (
         ("manifest", "codeteam_jj_manifest"), ("history", "codeteam_jj_history"),
         ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("fix_diff", "fix_diff"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
-        ("git", "_git"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
+        ("git", "_git"), ("mr_commit", "_mr_commit"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"), ("jj_dir", "_jj_dir"),
         ("add_folder", "_add_folder"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),

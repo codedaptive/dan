@@ -14,10 +14,16 @@ def current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> t
     """Return (change, commit): the full change ID revision names (a change ID or a prefix of one, or a commit ID of
     the change, hidden or not) and the change's one visible commit. Refuses with ValueError a revision that is
     neither ID, before any jj call; with JjError a change with no visible commit; with Divergent, naming retry as the
-    command to run again, a change with more than one."""
+    command to run again, a change with more than one.
+
+    Under history "mr" git and mr's squash refs answer it (_mr_commit): a change ID names the squash at
+    refs/mortar/squash/* carrying it, a commit ID that commit, whose Mortar-Change-Id (or its own ID when it carries
+    none) is the change; JjError when nothing matches, and never Divergent."""
     is_change = _CHANGE_ID.fullmatch(revision)
     if not is_change and not _COMMIT_ID.fullmatch(revision):
         raise ValueError(f"{revision!r} is neither a change ID nor a commit ID")
+    if host.history() == "mr":
+        return host._mr_commit(repo, revision, config, run)
     host._jj_dir(repo)
     host.require_version(repo, config=config, run=run)
     # jj log reads a hidden commit by its ID too, so an old commit of a moved change still names its change.
