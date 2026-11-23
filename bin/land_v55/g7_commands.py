@@ -22,7 +22,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
     joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
     The check slot's steps come first (_check_steps): with owner zones, for those joined with reach (every zone that
-    depends directly on a changed zone; SPEC v5.5 §8 step 2), else for the zones. Then the integration test steps for
+    depends on a changed zone, directly unless [land] reach is "chain"; SPEC v5.5 §8 step 2), else for the zones. Then the integration test steps for
     the zones, production's zone_steps with the arguments the queue run's recheck_steps gives it, but with
     _code_read_view's team and paths. Each command runs in a subshell that exports GROUP=integration and
     CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
@@ -66,7 +66,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
 def _check_steps(team: Team, folder: Path, base: str, paths: list[str], zones: list[str], owned: bool) -> list:
     """check_slot_steps for the team's check slot: none when [land] check is "" (as in compile_steps) or the team has
     no slot. When zones are g7_owner_zones' (owned), the slot gets them joined with reach from base, every zone that
-    depends directly on a changed zone (SPEC v5.5 §8 step 2); reach runs only then. Otherwise it gets zones."""
+    depends on a changed zone, directly unless [land] reach is "chain" (SPEC v5.5 §8 step 2); reach runs only then. Otherwise it gets zones."""
     if team.c("check", None) == "":
         return []
     if owned:
