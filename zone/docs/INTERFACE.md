@@ -855,7 +855,7 @@ What each client does with a hung or missing runner:
   at the limit it prints `WAITING: zone-tool job wait <ticket>` and exits 4); without `--wait` it prints `QUEUED: the runner is not
   responding and a job is running in this worktree; the job stays queued for the runner` once, then the ticket, and the job
   stays queued.
-- `zone-tool job wait`: never runs the test; it starts a runner that is gone, and on a stale beat prints
+- `zone-tool job wait`: never runs the test; it starts a runner that is gone (waiting for it up to its limit at most), and on a stale beat prints
   `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 
 Each fallback is a compare-and-swap under `Q/.lock`: it marks the job `running` with `fallback: true` only while the job is
@@ -974,7 +974,7 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
-`CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10); `CODETEAM_BUILDQ_STALE` (60);
+`CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10; `zone-tool job submit --wait` and `job wait --max` stop at their limit if sooner); `CODETEAM_BUILDQ_STALE` (60);
 `CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
 `CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below).
@@ -1125,8 +1125,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     finding's `line` is null, as for dependency findings), `line` (the finding's int, or null; null on rule-file
     rows), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
-    `reason`. `zone` is the zone owning the path, by `owning_zone` with the guard's matcher, as G7 and the publish
-    NOTEs pick it; `orc` when no zone owns it.
+    `reason`. `zone` is the path's fix-forward owner (`bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned
+    entry holds it, `.` counting least, so a path only one zone's `.` holds stays that zone's; `orc` when none does; on a tie the zone
+    the `test_owners` map gives the file's stem (the path as given when the stem has a `.`), else `orc`).
   - **Severity 2.** On the 1|2|3 scale a 1 is a reviewer's "exploitable now, or secrets exposed" (perkins-land), which
     a rule hit cannot judge.
   - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
@@ -1147,8 +1148,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Rules that cover nothing (`tm`'s 6).** Each entry of the report's `covers_nothing` (a repository rule whose paths
     match no file) is recorded after the error findings, in list order, as an open row against the rule file: kind
     `rule-file`, `where` `temperare.toml`, `line` null, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
-    the work order, `state` `open`, `closed` and `reason` null, `zone` the zone owning `temperare.toml` (`orc` when
-    none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
+    the work order, `state` `open`, `closed` and `reason` null, `zone` the fix-forward owner of `temperare.toml` (as above;
+    `orc` when none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
     first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`. An absent or null
     `covers_nothing` lists none. The shape is confirmed by Temperare: entries `{rule, engine}`, the key always
     present, `[]` for none; `tool-check` reads only `rule`, and a report in another shape fails closed (the check could
@@ -1192,7 +1193,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **The key** the findings are recorded on (`land/findings/<key>.json`): `--wo` when given and non-empty; else the
     work order whose `land/wo` record's tree is the top level; else, in the team's integration folder with a landing
     waiting for a verdict, the first member's change ID (the change itself for one squash); else the top folder's
-    name. Each row's `zone` is still the zone owning its path, so the FIX-FORWARD goes to that zone's coordinator.
+    name. Each row's `zone` is still its path's fix-forward owner (as above), so the FIX-FORWARD goes to that zone's coordinator.
   - On v5.2-flow teams Stage 5's recheck already runs `compile_steps` on M, so the slot runs there with no change.
 - **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
@@ -1271,7 +1272,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   zone, `tests <zone> (<dir>)` -> that zone, the suite, the validation folder and the repo folder steps
   `integration tests (<folder>)` and `validation tests (<folder>)` -> `orc`), an optional `[land] test_owners` names a repo-relative JSON file
   of shape `{"lanes": {"<zone>": ["<test name>", ...]}}` (aimodel: `tests/lanes.json`); when it is set and a zone of
-  the team lists the failing test's name exactly, that zone owns the finding (two or more such zones: `orc`), before
+  the team lists the failing test's name, or for a dotted module name its last dot-separated part (`tests.test_x`
+  matches `test_x`; `bin/land_v55/mapped_test_owner.py`), that zone owns the finding (two or more such zones: `orc`), before
   the path lookup. A missing, unreadable or malformed file is one stderr line and the path lookup decides. The path
   lookup (`bin/land_v55/path_owner.py`) takes the zone with the most specific owned entry holding the test's path
   ("." counts least, globs match as the guard matches them); when two or more zones own it equally it goes to the
@@ -1320,7 +1322,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each `<path>:<line>` finding line of a
   failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
-  `failing_members` by the zone owning the path, else `unowned_failure` (V55-BATCH-1). The same line says that a
+  `failing_members` by the zone that is the path's specific owner (`bin/land_v55/specific_owner.py`: the zone whose
+  longest owned entry holding the path is not `.`; a path held only by `.` entries, or tied between zones, has none),
+  else `unowned_failure` (V55-BATCH-1). The same line says that a
   check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
   and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
@@ -1392,8 +1396,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `reviewed` (`unchanged_since`: the fix is not folded in yet), `land-change`'s approval check exits 3 with
     `land-change <change>: held: the fix approved with it at <reviewed> is not folded in yet; fold it into
     <change_id>, then land it again`, writing nothing (the approval stays recorded). In a batch this is a member
-    refusal: `land_batch` prints `skipped <id>: it waits for the next batch` and lands the rest, so the batch never
-    lands it. Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
+    refusal: `land_batch` prints `skipped <id>: it waits for the next batch`, and every later member is held (`held <id>: <skipped id> was skipped; it
+    waits for the next batch`), so the batch never lands it. Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
     commit, carrying `reviewed` and `fix`, and the hold still applies.
   - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, change_id, approved, current, cfg)`, called
     by `land-change`'s approval check, by `approve CHANGE` and by a zone move's report (below), keeps an approval in two ways: S-3, `unchanged_since`
@@ -1448,8 +1452,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
   - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, cfg)` lands each member in order
     under its ZIT lock. A member whose ZIT lock is held or whose approval no longer holds prints `skipped <id>: it
-    waits for the next batch`; a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
-    `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skipped or conflicted landing set member also
+    waits for the next batch`, and every later member, depending on it or not, is not attempted: it prints `held <id>:
+    <skipped id> was skipped; it waits for the next batch` (members landed before the skip stay landed and waiting, except a skipped set's own: see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
+    `refuse_conflicted_landing` with `go_on=True`) and the rest go on (only a conflict lets them; a skipped or conflicted landing set member also
     takes its set's landed members off: see Landing sets); each landed member prints `landed <id> on
     <integration> at <position>` and the waiting record is saved after each, with `changed` (one landed: that member's own
     files; two or more: the landed members' own files in member order, each once). After the last
@@ -1475,11 +1480,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     batch target.
   - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, change, rec, folder, failures, cfg)`: each
     `--failure` must start `<file>:<line>` (else exit 2, nothing changes). `bin/land_v55/failing_members.py`
-    `failing_members` gives each failure to the squash of the zone owning that file, and a failure whose zone has no
+    `failing_members` gives each failure to the squash of the zone that is the file's specific owner
+    (`bin/land_v55/specific_owner.py`), and a failure with none (a path only `.` entries hold, or a tie) or whose zone has no
     squash in the batch to the members `unowned_failure` names; it returns those members' failures and the failures
     no member matched. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
     sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest are
-    re-merged in order and always published through G8; G7 does not run again for them.
+    re-merged in order (`land_batch`: a member skipped there holds the later ones) and published through G8; G7 does not run again for them.
   - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
     `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
     every `<file>:<line>` in the failure text (the test's file:line first, then its stack) plus, with a CodeGraph
@@ -1501,7 +1507,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     when a CodeGraph call cannot answer, the frames alone decide, by file, and it prints `no CodeGraph index in
     <folder>: matched on the failure's stack frames alone`. Every member on the path goes back with the failure by
     file:line. None on the path: nothing goes back for it, the coordinator of the
-    zone owning the failing file (the orchestrator when no zone owns it) gets a fix-forward REQUEST, it prints
+    file's fix-forward owner (`bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned entry holds it, `.`
+    counting least, so a path only one zone's `.` holds stays that zone's; the orchestrator when none does; on a tie
+    the zone the `test_owners` map gives the file's stem (the path as given when the stem has a `.`); the
+    orchestrator when the map gives none) gets a fix-forward REQUEST, it prints
     `no squash in the batch lies on <file:line>'s path: back to zone/<owner>`, and the batch lands.
 - **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
   - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`bin/land_v55/cmd_set.py` `cmd_set`) names a set in
@@ -1543,8 +1552,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     approved, then together and in set order, at the place of the latest of their approvals; until then none of them
     queues. `land_batch` takes each member's zone from the queue (`bin/land_v55/member_set.py` `member_set`), so a
     member withdrawn after it queued still holds its set. A member skipped or conflicted takes the set's members
-    landed so far back off integration, newest first, and the set's later members do not land; the rest of the batch
-    goes on. Skipped: it prints `skipped set NAME: it waits whole for the next batch`, and no one is told. Conflicted:
+    landed so far back off integration, newest first, and the set's later members do not land; after a conflict the rest of the batch
+    goes on, after a skip every later member is held. Skipped: it prints `skipped set NAME: it waits whole for the next batch`, and no one is told. Conflicted:
     that member goes back as any conflict does, and each other member's zone coordinator gets a REQUEST that it comes
     back with its set (`back with set NAME: <id> back to zone/<zone>`). Each landed member's entry in the waiting
     record carries `v55_set`.

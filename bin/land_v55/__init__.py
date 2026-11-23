@@ -22,6 +22,7 @@ FILES = (
     # folders
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
     "wo_cut_folder", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
+    "retired_folder_record",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "cmd_zit", "zit_passes", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined",
@@ -58,8 +59,8 @@ FILES = (
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
-    # validation finding owner
-    "path_owner", "mapped_test_owner", "is_module_name",
+    # validation finding owner, G7 failure owner, fix-forward owner
+    "path_owner", "specific_owner", "fix_forward_owner", "mapped_test_owner", "is_module_name",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
     # folder index seed (S-59)

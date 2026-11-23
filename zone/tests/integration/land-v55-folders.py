@@ -250,15 +250,26 @@ def test_staff_cut_uses_orc_full_tree_sparse_path():
             (argv, cwd) for argv, cwd, _, _ in calls]
 
 
-def test_folder_remove_calls_jj_from_repo_and_retires_record():
+@pytest.mark.parametrize("state", ["live", "switch-retired"])
+def test_folder_remove_calls_jj_from_repo_and_retires_record(state):
     with fixture() as (team, calls):
-        folder_record(team)
+        rec = folder_record(team)
+        if state == "switch-retired":
+            rec["retired"] = "2026-11-22 12:00"
+            rec["retired_reason"] = ("open at the v5.5 switch (2026-11-22 12:00); "
+                                     "its tree is kept and its work is redone in a v5.5 zone folder")
+            (team.dir / "wo" / "w.retired.json").write_text(json.dumps(rec))
+            team.wo_file("w").unlink()
         remove(team)
         assert ([JJ, *NO_EDITOR, "workspace", "remove", "rwt-w"], str(team.repo)) in [
             (argv, cwd) for argv, cwd, _, _ in calls]
         assert all(config == str(team.dir / "jj-config.toml") and existed for _, _, config, existed in calls)
         rec = json.loads((team.dir / "wo" / "w.retired.json").read_text())
         assert rec["retired"] and rec["removed_by"] == "folder-remove"
+        if state == "switch-retired":
+            assert rec["retired"] == "2026-11-22 12:00"
+            assert rec["retired_reason"] == ("open at the v5.5 switch (2026-11-22 12:00); "
+                                             "its tree is kept and its work is redone in a v5.5 zone folder")
         assert not team.wo_file("w").exists()
 
 

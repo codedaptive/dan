@@ -1,11 +1,12 @@
 """Contracts for recording tm's JSON findings."""
 import copy
+import importlib
 import importlib.util
 import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -13,14 +14,19 @@ ROOT = Path(__file__).resolve().parents[2]
 SECURITY = '{"rule":"secret2_x","kind":"security","severity":"error","path":"app/a.py","line":3,"what":"leak"}'
 QUALITY = '{"rule":"style","kind":"quality","severity":"error","path":"cli/b.py","line":8,"what":"bad"}'
 WARNING = '{"severity":"warning"}'
+# codeteam-land's namespace, loaded once for the file: the owner lookups (fix_forward_owner and what it calls) run
+# for real; each test replaces the findings store, lock, clock and sink on it.
+HOST = importlib.import_module("land-v55-setup").load_entry(
+    "cl_record_tool_findings", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
 @pytest.fixture
-def recorder():
+def recorder(tmp_path, monkeypatch):
     store = {}
     events = []
     locked = [False]
-    team = SimpleNamespace(zones={"app": ["app"], "cli": ["cli"]}, manifest="team.toml", v55=True)
+    team = SimpleNamespace(zones={"app": ["app", "a:b.py"], "cli": ["cli", "temperare.toml"]},
+                           repo=tmp_path, manifest="team.toml", v55=True, c=lambda key, default: default)
 
     class Lock:
         def __init__(self, actual_team):
@@ -49,15 +55,10 @@ def recorder():
         assert not locked[0] and events[-1] == "exit"
 
     sink = Mock(side_effect=send)
-    sentinel = object()
-    owners = {"app/a.py": "app", "cli/b.py": "cli", "a:b.py": "app", "temperare.toml": "cli"}
-    def zone(zones, path, in_scope):
-        assert zones is team.zones and in_scope is sentinel
-        return owners.get(path)
-
-    host = SimpleNamespace(FindingsLock=Lock, load_findings=load, save_findings=save,
-                           now=lambda: "2026-11-17T10:00:00Z", owning_zone=zone,
-                           in_scope=sentinel, json=json, security_fix_forward=sink)
+    host = HOST
+    for name, value in {"FindingsLock": Lock, "load_findings": load, "save_findings": save,
+                        "now": lambda: "2026-11-17T10:00:00Z", "security_fix_forward": sink}.items():
+        monkeypatch.setattr(host, name, value)
     append_spec = importlib.util.spec_from_file_location("append_findings_unit", ROOT / "bin/land_v55/append_findings.py")
     append_module = importlib.util.module_from_spec(append_spec)
     append_module.host = host
@@ -67,7 +68,7 @@ def recorder():
     module = importlib.util.module_from_spec(spec)
     module.host = host
     spec.loader.exec_module(module)
-    return SimpleNamespace(record=module.record_tool_findings, team=team, store=store, events=events, sink=sink, owners=owners)
+    return SimpleNamespace(record=module.record_tool_findings, team=team, store=store, events=events, sink=sink)
 
 
 def test_full_record_shape_and_severity_mapping(recorder):
@@ -154,10 +155,22 @@ def test_ids_count_existing_rows_and_return_report_order(recorder):
     assert [(row["id"], row["kind"]) for row in recorder.store["W1"][2:]] == [("W1#3", "security"), ("W1#4", "quality")]
 
 
-def test_unowned_path_falls_back_to_orchestrator(recorder):
-    report = '{"findings":[' + QUALITY.replace('cli/b.py', 'other.py') + ']}'
+@pytest.mark.parametrize("kind, zones, lanes, path, expected", [
+    pytest.param("finding", {"app": ["app"], "cli": ["cli"]}, {}, "other.py", "orc", id="unowned"),
+    pytest.param("finding", {"data": ["."], "training": ["."]}, {"training": ["test_x"]},
+                 "tests/test_x.py", "training", id="dot-finding-mapped"),
+    pytest.param("rule", {"data": ["."], "training": ["."]}, {},
+                 "temperare.toml", "orc", id="dot-rule-unmapped"),
+])
+def test_finding_zone_is_owner_else_map_on_tie_else_orchestrator(recorder, kind, zones, lanes, path, expected):
+    recorder.team.zones = zones
+    recorder.team.repo = MagicMock()
+    recorder.team.repo.__truediv__.return_value.read_text.return_value = json.dumps({"lanes": lanes})
+    recorder.team.c = lambda key, default: "owners.json" if key == "test_owners" else default
+    report = (json.dumps({"findings": [dict(json.loads(QUALITY), path=path)]}) if kind == "finding"
+              else json.dumps({"findings": [], "covers_nothing": [{"rule": "own-x"}]}))
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
-    assert recorder.store["W1"][0]["zone"] == "orc"
+    assert recorder.store["W1"][0]["zone"] == expected
 
 
 @pytest.mark.parametrize("report", [
@@ -260,7 +273,7 @@ def test_covers_nothing_follows_error_findings_in_list_order(recorder):
 
 
 def test_covers_nothing_unowned_rule_file_falls_back_to_orc(recorder):
-    recorder.owners.pop("temperare.toml")
+    recorder.team.zones["cli"].remove("temperare.toml")
     report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"own-x","engine":"ruff"}]}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert recorder.store["W1"][0]["zone"] == "orc"
