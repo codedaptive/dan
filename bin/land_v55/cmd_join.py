@@ -12,10 +12,12 @@ def cmd_join(team, a):
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         host.die(f"{a.wo} is not a request folder")
+    cfg = host.jj_config(team)
+    with host.jj_failures(f"join {a.wo}"):
+        host.untrack_test_records(rec, cfg)
     dirty = host.uncommitted(rec)
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n{dirty[:800]}")
-    cfg = host.jj_config(team)
     bookmark = rec["bookmark"]
     if "v55_set" in rec:
         conflicts = host.set_join(team, rec, cfg)
