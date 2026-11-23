@@ -17,7 +17,13 @@ def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str
                   "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
                   "test": test["name"], "Ms": [row["M"]]})
     save_findings(team, feature, items)
+    # A batch test (it carries "cause") or a step whose tail holds the could-not-run refusal failed because it could
+    # not run, so no work order is cut for it (Orc ruling #11841) and the fix-tree note does not apply.
+    route = (f"Its check did not complete ({test.get('cause') or _refusal_cause(test)}), so this is no verdict on the "
+             f"code; not real: codeteam-land {team.manifest} finding-drop {fid} --reason <why>."
+             if "cause" in test or _refusal_cause(test) else
+             f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}."
+             + landing_fix_note(team, row["M"]))
     team.notify(team.c("orchestrator", "orc") if rec["zone"] == "orc" else f"Coord-{rec['zone']}", "REQUEST",
                 f"FIX-FORWARD {fid} | zone {rec['zone']} | test {test['name']} | M {row['M'][:10]} | "
-                f"work orders {', '.join(wos)} | {what}. Route as a work order; it lands with "
-                f"codeteam-land {team.manifest} land <wo> --fixes {fid}." + landing_fix_note(team, row["M"]))
+                f"work orders {', '.join(wos)} | {what}. {route}")

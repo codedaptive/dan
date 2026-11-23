@@ -32,7 +32,7 @@ def cmd_job_submit(args):
     Queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
     not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here
-    (run_fallback), once no live job holds its worktree and port: with --wait it waits for that job until the
+    (run_fallback), once no live job it sees holds its worktree and port: with --wait it waits for that job until the
     call's one deadline, --wait seconds after the submit (starting the runner and waiting on it count against
     it; a job claimed to run here still runs to completion), without --wait a QUEUED line and the ticket are
     printed and the job stays queued.

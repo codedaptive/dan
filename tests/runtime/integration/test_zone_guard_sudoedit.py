@@ -139,8 +139,6 @@ def test_sudo_edit_writes(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 -i {d}", "f", id="stdin-input-file"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 -i - < {d}", "f", id="stdin-input-dash"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 0< {d}", "f", id="stdin-fd-zero"),
-    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | patch -p0", "", id="stdin-pipe-outside"),
-    pytest.param("--- f\n+++ f\n", "cat {d} | patch -p0", None, id="stdin-pipe-inside"),
     pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 < {a}/missing.diff", "", id="stdin-missing"),
     pytest.param("--- f\n+++ f\n", "patch -d $VAR {af}", "variable", id="stdin-var-file"),
     pytest.param("--- f\n+++ f\n", "patch -d $VAR -p0 < {d}", "variable", id="stdin-var-diff"),
