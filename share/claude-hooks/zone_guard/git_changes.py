@@ -3,8 +3,10 @@ rule, for a team whose history is "mr").
 
 The request started at its merge-base with the zone branch `zone/<lane>`; what it changed is its working tree against
 that base (committed and uncommitted tracked changes) plus its untracked files. Mortar's join rebases the request onto
-the zone, so the zone's commits stay below the base and never count. A merge commit between the base and HEAD brought
-in commits the request did not make, so the read refuses (None) rather than count them as its own.
+the zone, so while the zone branch only moves forward its commits stay below the base and do not count. The base is the
+live ref, so a zone rewritten onto a new origin under an open folder, or a zone branch moved back, makes zone commits
+count. A merge commit between the base and HEAD refuses (None); commits copied in by rebase or cherry-pick are not
+merges and count as the request's own.
 """
 import os
 import subprocess

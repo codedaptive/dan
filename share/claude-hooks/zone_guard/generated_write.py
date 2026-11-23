@@ -8,8 +8,13 @@ The team's manifest picks how the request folder is recognised and how its chang
   brought in.
 - mr (`[land] history = "mr"`): a Mortar request folder of this lane (mortar_request), read with git by git_changes:
   the request's changes since its merge-base with the zone branch. Mortar's join rebases the request onto the zone, so
-  the zone's commits are never its own; landing sets, and so partners, are unused by mr teams until G6/G7; and a
-  merge commit between the base and HEAD refuses, so a partner's input never counts as the request's own.
+  the zone's commits normally stay below the base; landing sets, and so partners, are unused by mr teams until G6/G7;
+  a merge commit between the base and HEAD refuses, but a partner's commits copied in by rebase or cherry-pick are
+  non-merge commits in base..HEAD and count as the request's own, as under the jj read.
+  Named limits of the mr read, beside jj's: the base is the live ref refs/heads/zone/<lane>, so (c) a zone rewritten
+  onto a new origin under an open folder leaves old same-zone commits under the merge-base and they count, as in (b)
+  below; (d) a zone branch moved back (git update-ref, branch -f; the guard does not refuse it) moves the base back, and
+  the zone's later changes count as own.
 Named limit of the jj read (Orc #10156, Orc #10531), the record keeps no zone commit from the moment of a rebase
 (`base` is the cut-time one), so after its join a request counts as its own:
 (a) same-zone sibling commits that a rebase slid under it, a landing-set member's included: bin/land_v55/set_join.py:32
