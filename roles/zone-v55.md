@@ -71,7 +71,7 @@ Run each on its own, never chained with `&&` or `;`.
 |---|---|
 | A request folder for a lead | `{{land}} wo-cut {{lane}} <wo> --paths <p> ...` |
 | G4, the zone's integration tests after a join | `{{land}} zit {{lane}}` |
-| The zone's squash | `{{land}} squash {{lane}} [-m <message>]` (exit 1: the squash out is behind `{{base}}` or divergent, nothing moved (step 5); 2: conflicted; 3: folders open, join them first) |
+| The zone's squash | `{{land}} squash {{lane}} [-m <message>]` (exit 1: the squash out is behind `{{base}}` or divergent, nothing moved (step 5); 2: conflicted; 3: a rework with folders open (a squash still out, new work to fold): join them first) |
 | Take the squash back | `{{land}} squash-withdraw {{lane}} --reason <text>` (exit 1: the commit could not be kept (nothing withdrawn, withdraw again) or a jj step failed (step 10); 2: conflicted or no reason; 3: folders open or ZIT lock held, try again later; 5: no squash out, published, or waiting on integration) |
 | A request folder given up | `{{land}} folder-remove <wo> [--force]` |
 | Findings on your zone | `{{land}} findings --open --zone {{lane}}` |
