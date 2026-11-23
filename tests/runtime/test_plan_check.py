@@ -132,11 +132,17 @@ def test_rerun_dedupes_but_still_reports(env):
     assert env.out.getvalue() == "unplanned-file x: x is unplanned\n"
 
 
-def test_all_planned_reports_count_without_filing(env):
+@pytest.mark.parametrize(("manifest", "root_files"), [
+    pytest.param({"land": {"root_files": ["Cargo.toml", "tensile.toml"]}}, ["Cargo.toml", "tensile.toml"], id="tensile"),
+    pytest.param({"land": {"root_files": ["Cargo.toml"]}}, ["Cargo.toml"], id="no-tensile"),
+    pytest.param({}, [], id="no-land"),
+])
+def test_all_planned_reports_count_without_filing(env, manifest, root_files):
+    env.t.m = manifest
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
     env.host.subprocess.run.return_value.stdout = "x\n\ny\n"
     assert env.module.plan_check(env.t, "job") == 0
-    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, "/tree", ["tensile.toml"])
+    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, "/tree", root_files)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.host.land_module.assert_not_called()
 
