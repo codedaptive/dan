@@ -81,4 +81,4 @@ def _absent_with_mail(n, status, waiting, now, idle_min) -> list[str]:
     if status.get(n, "absent") != "absent" or not waiting \
             or now - datetime.fromisoformat(waiting[0]).timestamp() <= idle_min * 60:
         return []
-    return [f"{n}: ABSENT WITH MAIL, {len(waiting)} waiting since {waiting[0][:16].replace('T', ' ')}, not started"]
+    return [f"{n}: ABSENT WITH MAIL, waiting since {waiting[0][:16].replace('T', ' ')}, not started"]

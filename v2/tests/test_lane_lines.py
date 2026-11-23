@@ -33,10 +33,10 @@ class LaneLinesTests(unittest.TestCase):
         cases = [
             ("absent without rows", ([], [], [], 0, []), {}, {"alpha": 2},
              {"alpha": ["1970-01-12T13:16:40+00:00", "1970-01-12T13:40:00+00:00"]},
-             ["alpha: ABSENT WITH MAIL, 2 waiting since 1970-01-12 13:16, not started"], True),
+             ["alpha: ABSENT WITH MAIL, waiting since 1970-01-12 13:16, not started"], True),
             ("absent with queued row", (["row"], [], [], 0, ["q1"]), {}, {"alpha": 3},
              {"alpha": ["1970-01-12T13:16:40+00:00"]},
-             ["alpha: ABSENT WITH MAIL, 1 waiting since 1970-01-12 13:16, not started"], False),
+             ["alpha: ABSENT WITH MAIL, waiting since 1970-01-12 13:16, not started"], False),
             ("absent with fresh mail", ([], [], [], 0, []), {}, {"alpha": 1},
              {"alpha": ["1970-01-12T13:41:40+00:00"]}, [], False),
             ("awake with old mail", ([], [], [], 0, []), {"alpha": "idle"}, {"alpha": 1},
