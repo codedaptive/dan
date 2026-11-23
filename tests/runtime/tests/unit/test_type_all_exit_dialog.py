@@ -1,3 +1,5 @@
+"""Pin codeteam-type-all on Claude's exit dialog: Esc on the live dialog, the command (no Esc) when it is only quoted."""
+
 import importlib.machinery
 import importlib.util
 from pathlib import Path
