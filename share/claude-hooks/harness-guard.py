@@ -5,29 +5,46 @@ The harness is what runs the teams, not any team's product: codeteam itself, the
 files, Claude home and v2 state, Claude Code's own settings, and herdr's config. Teams were spending their time
 "fixing" it, and one session changed the global model for everything. This hook refuses a write there from any
 session codeteam started (CODETEAM_MANIFEST set), except team-codeteam's, whose product the harness is.
-Reads are fine unless a standalone `>`, `>>`, `&>` or `&>>` sends their output somewhere (Orc's ruling #10465).
-Sessions outside codeteam (Bob's own) are never touched.
+Reads are fine unless a stdout redirect (`>`, `1>`, `>>`, `>|`, `&>`, `&>>`, glued or standalone; not `2>`) makes
+them write into the harness: a harness file or path among their words, or a harness folder they run in (Orc's
+ruling #10465). Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
 a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln, sed -i... naming a harness path (a relative one
 resolved where the command runs); a git commit/add/push/checkout/reset... run in a harness folder or given one as its
---git-dir, --work-tree or `-c core.worktree` (a relative core.worktree taken from the git directory, as git does:
-the --git-dir value, or the one git discovers walking up from where it runs), whatever global options (-c,
---namespace, --no-pager...) come before the verb; a one-target ln run in a harness folder; and any part but git's
-with a standalone `>` or `>>` (`&>` too; not a glued `2>` or `>file`), which makes the whole part a write: a harness
-path among its words, or a harness folder it runs in (tar -x, curl -o). A write runs in its git command's
-`-C <dir>` when given, else in the folder part_folders follows the command's `cd`s to (each cd taken to succeed;
-one in a pipeline, a background list or after `cd X ||` moves nothing), else in the session's cwd. A redirect's write
-target is checked in every part, one running codeteam's own tools included, whose other words are never read as
-writes; git is judged by its own outputs.
+--git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE or core.worktree (from `-c`, or `--config-env` naming a variable the
+command assigns; one naming any other variable is refused, its value unknown; a relative core.worktree taken from the
+git directory, as git does: the --git-dir or GIT_DIR value, or the one git discovers walking up from where it runs),
+whatever global options (-c, --namespace, --no-pager...) come before the verb; a one-target ln run in a harness
+folder; a tar extracting into a harness folder (its -C / --directory, else where it runs; not with -O); and any part
+but git's with a stdout redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued or standalone; not `2>` or a descriptor
+move such as `>&2`), which makes the whole part a write: a harness path among its words, or a harness folder it runs
+in (unzip, curl -o). VAR=value prefixes and wrappers (env, nohup, timeout, nice, noglob, `!`, sudo...) are dropped
+first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D` runs the command in D (its variables
+expanded from the names set before it, else the hook's environment; a D still holding `$` is unknown, even where a
+`..` after it would normalise it away, and any write the command makes, or a line it hands on makes, is refused), and
+a line `env -S` or `sudo -s` hands on is judged as a command of its own. An `export` (or `declare -x`, `typeset -x`)
+NAME=VALUE, or a part made only of NAME=VALUE words, gives NAME to the parts after it, under their own prefixes: to
+their git variables and to an env -C folder's expansion, not to a `cd $NAME`, which part_folders does not expand. A
+write runs in its git command's `-C <dir>` when given, else in the folder part_folders follows the command's `cd`s to
+(each cd taken to succeed; one in a pipeline, a background list or after `cd X ||` moves nothing, and only assignments
+may come before a cd it follows: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the
+session's cwd. A redirect's write target is checked in every part, one running codeteam's own tools included, whose
+other words are never read as writes; git is judged by its own outputs.
 
 Its helpers live beside this hook, one per file: segments.py (the command's parts; an `&` or `|` of a redirect
-operator such as `2>&1` does not split), redirects.py (a part's words apart from its redirects, and the files those
-write), command_words.py, part_folders.py, git_globals.py (git's global options: its -C values, the trees it works
-on from --git-dir, --work-tree and -c core.worktree, where its verb sits, and the relative core.worktree values
-given without --git-dir, which harness_guard/discovered_git_dir.py places) and git_folder.py. The helpers import
-nothing from harness_guard/, so part_folders takes its HOME folder, and both part_folders and git_folder take its cwd
-resolver, as arguments.
+operator such as `2>&1` does not split), with command_newlines.py (the newlines that end a command) and
+shell_text.py (the command's code, its quoted strings, comments and here-document bodies blanked) under it,
+redirects.py (a part's words apart from its redirects, and the files those write),
+command_words.py (a part's words from its program, with its assignments, env -C folder and env -S / sudo -s
+lines, through zone_guard/strip_prefix.py), part_folders.py,
+git_globals.py (git's global options and the part's GIT_DIR, GIT_WORK_TREE and --config-env variables: its -C
+values, the trees it works on, where its verb sits, the relative core.worktree values given without a git
+directory, which harness_guard/discovered_git_dir.py places, and the --config-env worktrees it cannot know),
+git_folder.py, archive_outputs.py (a git archive's output files) and tar_targets.py (the folders a tar extracts
+into, its long options read through zone_guard/long_option.py). The helpers import nothing from harness_guard/, so
+part_folders takes its HOME folder, and part_folders, git_folder and tar_targets take its cwd resolver, as
+arguments.
 Its own code is in harness_guard/ beside it, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it.
 """
 import os

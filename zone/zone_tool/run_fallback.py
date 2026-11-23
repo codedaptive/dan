@@ -1,4 +1,4 @@
-"""Run a job here when the runner cannot, once no live job holds its worktree and port."""
+"""Run a job here when the runner cannot, once no live job it sees holds its worktree and port (SPEC.md)."""
 import time
 
 from zone_tool.claim_fallback import claim_fallback
@@ -15,7 +15,7 @@ STAYS_QUEUED = ("QUEUED: the runner is not responding and a job is running in th
 
 def run_fallback(q, ticket, why, record, test_args, max_s, deadline):
     """Claim the job (claim_fallback) and run it here (run_here), returning the test's exit code; with no ticket
-    (the queue failed) it runs here at once. While a live job holds the worktree, print TREE_BUSY once and try
+    (the queue failed) it runs here at once. While a live job it sees holds the worktree, print TREE_BUSY once and try
     again every CODETEAM_BUILDQ_TICK, the last sleep cut at the deadline (epoch seconds; None: no limit), then
     print where the job stands and return 4. The deadline bounds the wait only: a claimed job runs to completion.
     None, the job left to the runner: the runner started it first, or max_s is None (no --wait given) and the tree

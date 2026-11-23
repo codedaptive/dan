@@ -1,6 +1,7 @@
 """Reading a Claude Code session's screen (herdr `agent read --format ansi`): is someone typing in
-its input box, does the pane show a subagent's view instead of the session's main conversation, and
-did its last turn end on an API error.
+its input box, does the pane show a subagent's view instead of the session's main conversation, does
+it show Claude's "Background work is running" question after an /exit, and did its last turn end on an
+API error.
 
 The input box is the line that starts with ❯ between two horizontal rules. Claude Code shows a
 suggested next prompt there in faint text (SGR 2) when the box is empty, so only text drawn at
@@ -26,3 +27,4 @@ from ._agent_rows import AGENT_ROW  # noqa: F401
 from .agent_view import VIEW_PLACEHOLDER, agent_view  # noqa: F401
 from .view_key import view_key  # noqa: F401
 from .api_error import API_ERROR, api_error  # noqa: F401
+from .exit_dialog import exit_dialog  # noqa: F401
