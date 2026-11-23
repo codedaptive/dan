@@ -1045,9 +1045,14 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 # Branch flow v5.5 (Bob, 2026-11-22: "forge, bench, and fulcrum and codegraph can all be converted to 5.5"; creator).
 # root_files go into every zone and request folder: the build files a zone needs beside its own paths.
 # - src whole: the landing check is tsc -p . over src/**; plus the npm, TypeScript and vitest files.
+# - the files vitest.config.mts loads on every run: its globalSetup and setupFiles, the lazy-module shims it aliases,
+#   and the UI project's svelte config (Nagatha, v55-four-manifests#1).
 v55 = true
 root_files = [".gitignore", "Makefile", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.tests.json",
-              "vitest.config.mts", "test-groups.json", "test-groups.mts", "scripts", "src"]
+              "vitest.config.mts", "test-groups.json", "test-groups.mts", "scripts", "src",
+              "__tests__/global-setup-dist.ts", "__tests__/global-setup-home-sandbox.ts",
+              "__tests__/setup-home-sandbox.ts", "__tests__/lazy-engine-eager.ts",
+              "__tests__/lazy-frameworks-eager.ts", "ui/svelte.config.js"]
 check = "npx --no-install tsc --noEmit -p ."
 prepare = "npm ci --prefer-offline --no-audit --no-fund"   # node_modules in the landing tree and new trees (v2 symlinked a lane's)
 
