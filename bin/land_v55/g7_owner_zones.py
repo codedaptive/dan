@@ -9,7 +9,7 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
     The zones are the sorted owners of the tests `codegraph affected` names for the paths that are not documents
     (docs_only_suffixes) and of the changed test files among paths (is_test_file with test_globs), joined with
     contract_consumers' zones, the team's consumers of each [land.contracts] pattern a path matches: a contract file
-    adds its consumers' kits (D615). A test's owners are mapped_test_owner's zone for its file stem; for a test the map lists
+    adds its consumers' kits (D615). A test's owners are path_test_owner's zone for its path; for a test the map lists
     under two or more zones ("orc"), every one of those zones, since a tie runs every tied zone (Orc #9730). No path
     that is code or a test: no CodeGraph call, and the contract consumers alone. None, so that every doubt runs more:
     test_owners unset or empty; a path is a code-read document (code_read_docs), whose reach g7_commands joins; no
@@ -24,19 +24,19 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
         if (affected := _affected(team, folder, code)) is None:
             return None
         tests += affected
-    owners = set().union(*(_owners(team, host.Path(test).stem) for test in tests))
+    owners = set().union(*(_owners(team, test) for test in tests))
     if not owners <= set(team.zones):
         return None
     return sorted(owners | host.contract_consumers(team, paths))
 
 
-def _owners(team: Team, name: str) -> set[str | None]:
-    """The zones the map gives test name: mapped_test_owner's answer, or on a tie ("orc") each zone whose own list
-    names it, asked of a view of team with that one zone so mapped_test_owner stays the map's one reader."""
-    owner = host.mapped_test_owner(team, name)
+def _owners(team: Team, test: str) -> set[str | None]:
+    """The zones the map gives the test at path test: path_test_owner's answer, or on a tie ("orc") each zone whose
+    own list names it, asked of a view of team with that one zone so path_test_owner stays the map's one reader."""
+    owner = host.path_test_owner(team, test)
     if owner != "orc":
         return {owner}
-    return {zone for zone in team.zones if host.mapped_test_owner(_OneZone(team, zone), name) == zone}
+    return {zone for zone in team.zones if host.path_test_owner(_OneZone(team, zone), test) == zone}
 
 
 class _OneZone:

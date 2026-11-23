@@ -33,6 +33,8 @@ LANES = {
         pytest.param(["source.py"], {**LANES, "testing": ["test_test_c", "test_train_b"]},
                      ["tests/test_train_b.py"],
                      {"tests training (its lane's test)", "tests testing (its lane's test)"}, id="map-tie"),
+        pytest.param(["source.py"], {**LANES, "testing": ["test"], "data": ["test_data_a", "lab/check.test.ts"]},
+                     ["lab/check.test.ts"], {"tests data (its lane's test)"}, id="dotted-stem"),
     ],
 )
 def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected, expected):
