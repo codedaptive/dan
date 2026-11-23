@@ -562,8 +562,9 @@ comes from `share/jj_env.py` (below), loaded by path when the module is imported
 ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULINGS.md). jj writes the config of a repository
 that has one under `<XDG_CONFIG_HOME>/jj/repos/<id>/` on every command in it, so a team whose config is
 `<team>/land/jj-config.toml` gets it under `<team>/land/jj-config-home/jj/repos/<id>/`, and no jj call made through `_jj`
-reaches `$HOME/.config/jj` (settled S-6). The jj calls an agent makes are covered too when they go through the jj
-wrapper first on PATH (below, R-28 item 4); git calls are not. jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
+reaches `$HOME/.config/jj` (settled S-6). The jj calls an agent makes on a v5.5 team with jj history are covered too, because
+the jj wrapper is first on PATH (below, R-28 item 4); a team on `[land] history = "mr"`, set only once milestone 7 has
+switched every jj start site, runs no jj; git calls are not covered. jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
 missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
 `"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"jj <first two args> exited <code>: <stderr>"` (stderr stripped); a jj output it cannot read (the new commit's line,
@@ -733,10 +734,12 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
 
-## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
+## share/jj-wrapper/jj: the one jj every session of a v5.5 team with jj history is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
-The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The
-wrapper applies that to the jj calls a session makes itself, by the same rule `codeteam_jj` uses. Four files:
+The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). On a v5.5
+team with jj history, the wrapper applies that to the jj calls a session makes itself, by the same rule `codeteam_jj`
+uses; a team is given `[land] history = "mr"` only once milestone 7 has switched every jj start site (moot fact
+7ae4d542), so it runs no jj, and it gets no wrapper (`session_path_head`). Four files:
 
 - `share/jj-wrapper/jj`, the entry point. The folder holds only this file, so putting the folder first on `PATH`
   shadows nothing else. Its shebang is `/opt/homebrew/bin/python3 -I`. It puts `share/` on `sys.path`, calls
