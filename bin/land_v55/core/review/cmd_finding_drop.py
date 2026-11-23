@@ -21,8 +21,8 @@ def cmd_finding_drop(team, a):
 
 def _withdraw_fix_forward(team, fid):
     """One `codeteam2 drop` of the message ids Team.notify logged for this finding's FIX-FORWARD posts; v2 reports a
-    message delivered and past its turn as not dropped and leaves it. The trailing " |" keeps X#1 from matching X#10. say
-    prints one id (#42) or, for several targets, #44,45; a broadcast's range (#1..#9) has no ids to take."""
+    message delivered and past its turn as not dropped and leaves it. The trailing " |" keeps X#1 from matching X#10.
+    say prints one id (#42) or, for several targets, #44,45; a broadcast's range (#1..#9) has no ids to take."""
     try:
         lines = (team.dir / "fix-forward-sent.log").read_text().splitlines()
     except FileNotFoundError:
