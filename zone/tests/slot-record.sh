@@ -5,8 +5,8 @@
 # Checks 1-4 are validation-only (R-29, R-33 item 1): each starts a fresh queue and buildq-lib's fake runner, which
 # grants the job on its first tick, and polls until it does. Any runner start requested by codeteam-slot goes through
 # fake-launchctl, never the live launchd job.
-# Checks 5-9 run in the unit group too. Run with CODETEAM_TEST_GROUP=validation make zone-test-one
-# DIR=zone/tests/slot-record.sh for all nine.
+# Checks 5-15 run in the unit group too. Run with CODETEAM_TEST_GROUP=validation make zone-test-one
+# DIR=zone/tests/slot-record.sh for all fifteen.
 #  1. A gated `cargo build` from a team-x worktree writes Q/<ticket>.json: kind "slot", class "dev", pid
 #     the tool's, team "team-x", session "s1", worktree the git top level, tool "cargo", command
 #     ["cargo","build"], key "slot cargo", env {} (written at submit, and kept once the fake runner grants
@@ -19,9 +19,15 @@
 #  7. CODETEAM_BUILDQ_TICKET=x on a gated build: no job file, exit 7, the tool runs.
 #  8. Time Machine: a gated build that creates Q (no Q before) makes no tmutil call, and Q is created 0700.
 #  9. Time Machine: a gated build on an existing Q makes no tmutil call.
-# Checks 5 to 9 run with no runner (CODETEAM_BUILDQ=/nonexistent): 5 to 7 guard that a call which needs no turn
-# (ungated, or already holding one) writes no job, since an unexpected submission falls back at once but leaves a job
-# file; in 8 and 9 the build falls back at once, and only Q's creation is under test.
+# 10. `cargo clippy --version` runs, writes no job file and exits 7.
+# 11. `cargo build --help` runs, writes no job file and exits 7.
+# 12. `cargo check -V` runs, writes no job file and exits 7.
+# 13. `cargo +nightly clippy --version` runs, writes no job file and exits 7.
+# 14. `cargo run -- --version` writes a job file and exits 7.
+# 15. `cargo test -- --help` writes a job file and exits 7.
+# Checks 5 to 15 run with no runner (CODETEAM_BUILDQ=/nonexistent): 5 to 7 and 10 to 13 guard that a call which
+# needs no turn writes no job, since an unexpected submission falls back at once but leaves a job file; in 8 and 9
+# the build falls back at once, and only Q's creation is under test; 14 and 15 must leave a job file.
 . "$(dirname "$0")/buildq-lib"
 slot="$here/bin/codeteam-slot"
 path="$tmp/stub:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -96,11 +102,11 @@ else
   done
 fi
 
-# 5-7: no runner; the call writes no job file, exits 7, and (when WANT is set) its output has the line WANT.
+# 5-7, 10-13: no runner; the call writes no job file, exits 7, and (when WANT is set) its output has the line WANT.
 # N|VAR=VALUE|ARGS|WANT|LABEL
 while IFS='|' read -r n var args want label; do
   fresh_q
-  slotenv "$proj" "$path" CODETEAM_BUILDQ=/nonexistent CODETEAM_SESSION=s1 $var "$slot" $args >"$tmp/c$n.out" 2>"$tmp/c$n.err"
+  slotenv "$proj" "$path" CODETEAM_BUILDQ=/nonexistent CODETEAM_BUILDQ_START_WAIT=0.3 CODETEAM_SESSION=s1 $var "$slot" $args >"$tmp/c$n.out" 2>"$tmp/c$n.err"
   rc=$?
   if [ "$rc" = 7 ] && no_job && { [ -z "$want" ] || grep -q "$want" "$tmp/c$n.out"; }; then ok "$label"
   else bad "$label" "exit $rc, jobs [$(ls "$Q")], stdout [$(cat "$tmp/c$n.out")]"; fi
@@ -108,6 +114,23 @@ done <<'T'
 5||cargo --version||ungated cargo --version writes no job, exit 7
 6|CODETEAM_SLOT_HELD=1|cargo build|^held=1$|CODETEAM_SLOT_HELD=1 passes straight through: no job, exit 7
 7|CODETEAM_BUILDQ_TICKET=x|cargo build|^ticket=x$|CODETEAM_BUILDQ_TICKET set passes straight through: no job, exit 7
+10||cargo clippy --version|^pid=|cargo clippy --version runs without a job, exit 7
+11||cargo build --help|^pid=|cargo build --help runs without a job, exit 7
+12||cargo check -V|^pid=|cargo check -V runs without a job, exit 7
+13||cargo +nightly clippy --version|^pid=|cargo +nightly clippy --version runs without a job, exit 7
+T
+
+# 14-15: flags after -- belong to the program; the call stays gated and leaves a job on fallback.
+while IFS='|' read -r n args label; do
+  fresh_q
+  slotenv "$proj" "$path" CODETEAM_BUILDQ=/nonexistent CODETEAM_BUILDQ_START_WAIT=0.3 CODETEAM_SESSION=s1 \
+    "$slot" $args >"$tmp/c$n.out" 2>"$tmp/c$n.err"
+  rc=$?
+  if [ "$rc" = 7 ] && ! no_job; then ok "$label"
+  else bad "$label" "exit $rc, jobs [$(ls "$Q")], stdout [$(cat "$tmp/c$n.out")]"; fi
+done <<'T'
+14|cargo run -- --version|cargo run -- --version writes a job, exit 7
+15|cargo test -- --help|cargo test -- --help writes a job, exit 7
 T
 
 # 8 and 9 (Time Machine): bare N runs a gated build that falls back at once; 8 creates Q, 9 finds it there.
