@@ -1221,7 +1221,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   findings is refused. It prints `<id>: <name> agrees (no new request)`.
 - **`codeteam-land <m> finding-drop <id> --reason <why>`** marks the finding `dropped` (`state`, `reason`, `closed`,
   `dropped_by`: `CODETEAM_SESSION`, else `?`), prints `<id>: dropped`, and withdraws that finding's FIX-FORWARD messages
-  that v2 has not yet delivered (`bin/land_v55/core/review/cmd_finding_drop.py`). `Team.notify` (`bin/land_v55/core/shared/team.py`)
+  whose turn v2 has not run (queued, held, or delivered with the turn not yet seen) (`bin/land_v55/core/review/cmd_finding_drop.py`). `Team.notify` (`bin/land_v55/core/shared/team.py`)
   appends the output of its notify command (`codeteam2 say` prints the message ids) to `fix-forward-sent.log` in the
   tool's `land/` folder for any message whose text starts with `FIX-FORWARD ` (the finding, daily, docs, security, recheck and
   validation requests). `finding-drop` takes the ids logged on lines holding `FIX-FORWARD <id> |` and runs one `codeteam2 drop
@@ -1229,7 +1229,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   past its turn. With no log or no ids nothing runs. A `slow#N` follow-up is dropped in `slow-tests.json` and withdraws nothing.
   Three limits: posts made before `notify` logged them are not withdrawn; a drop within seconds of a post can miss its id, since
   the `say` runs in the background; the log is never trimmed.
-- **A recheck whose steps all could not run** files one finding, not one per step (`apply_recheck_findings`,
+- **A recheck whose failing steps all could not run** files one finding, not one per step (`apply_recheck_findings`,
   `bin/land_v55/core/recheck/apply_recheck_findings.py`). When every non-passing step's tail holds the same `the check could
   not run: <why>` line, they count as one failing test, `compile batch (<cause>)`, opened against the first failing step's owner
   with zone `orc`, so one FIX-FORWARD REQUEST goes to the orchestrator. It says `Its check did not complete (<cause>), so this is
