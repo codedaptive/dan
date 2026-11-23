@@ -16,7 +16,7 @@ def cmd_g7_run(team: Team, a: object) -> None:
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
     exit 0. Otherwise the last line is "g7-run: <p> of <n> steps passed", and the exit is 0 when every step's outcome
-    is "PASS", 3 otherwise. No landing lock is held: the steps run for hours, and the verdict takes the lock itself.
+    is "PASS", 3 otherwise. No landing lock is held: the steps run for tens of minutes, and the verdict takes the lock itself.
     The folder is never made here (integration_folder would make it, under the lock): the landing that waits made it."""
     host.require_v55("g7-run", team)
     path = team.dir / host.LANDING_FILE
@@ -34,7 +34,7 @@ def cmd_g7_run(team: Team, a: object) -> None:
 
 
 def _print_result(result: dict) -> None:
-    """Print one finished step's lines at once, so a run of hours shows each step as it ends: a step that did not
+    """Print one finished step's lines at once, so a long run shows each step as it ends: a step that did not
     pass with its whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
     lines = host.step_lines(result)
     if result["outcome"] != "PASS":
