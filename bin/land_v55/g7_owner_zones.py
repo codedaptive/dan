@@ -33,7 +33,7 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
 
 def _owners(team: Team, test: str) -> set[str | None]:
     """The zones the map gives the test at path test: path_test_owner's answer, or on a tie ("orc") each zone whose
-    own list names it, asked of a view of team with that one zone so path_test_owner stays the map's one reader."""
+    own list names it, asked of a view of team with that one zone so mapped_test_owner stays the map's one reader."""
     owner = host.path_test_owner(team, test)
     if owner != "orc":
         return {owner}
