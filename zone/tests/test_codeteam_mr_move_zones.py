@@ -60,7 +60,7 @@ def test_move_zones(mr_case, scenario):
     assert result["zone/a"].status == "moved"
     assert result["zone/b"].status == {"other-locked": "later", "folder-refused": "failed"}.get(scenario, "moved")
     if refused:
-        assert result["zone/b"].error
+        assert "mr after-publish refused" in result["zone/b"].error
     if current or resquashed:
         assert (result["zone/b"].squash, result["zone/b"].squash_commit) == (None, None)
     mr_calls = [(argv, cwd) for argv, cwd in calls if argv[0] == layer.MR]
