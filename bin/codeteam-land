@@ -88,7 +88,7 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              a land without --fixes keeps the list
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  hold a work order on purpose: patrol's
-                                             STALLED WORK ORDER skips it
+                                             STALLED WORK ORDER skips it; --release also lifts a land-hold
   codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
@@ -215,7 +215,7 @@ from codeteam_entry_priority import entry_priority
 from codeteam_batch_tree import batch_tree
 from codeteam_integration_send_back import integration_send_back
 from codeteam_queue_batch import queue_batch
-from codeteam_land_one import land_one
+from codeteam_land_one import _moved_line, land_one
 from codeteam_warm_itest import warm_itest
 from codeteam_term_handlers import term_handlers
 from codeteam_keep_stage2_records import keep_stage2_records
