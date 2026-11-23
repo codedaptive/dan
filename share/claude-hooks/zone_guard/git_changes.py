@@ -7,9 +7,9 @@ the zone, so while the zone branch only moves forward its commits stay below the
 folder's Mortar record (mortar-folder.json in its git dir) carries a `zone_boundary` commit, the base is the newer of
 that merge-base and the request's merge-base with the boundary, and two that are not in line refuse (None); so a zone
 branch moved back below the boundary does not make zone commits count. Without it the base is the live ref alone, and
-a zone branch moved back makes zone commits count. Either way a zone rewritten onto a new origin under an open folder
-can make zone commits count. A merge commit between the base and HEAD refuses (None); commits copied in by rebase or
-cherry-pick are not merges and count as the request's own.
+a zone branch moved back, or a zone rewritten onto a new origin under an open folder, makes zone commits count. A
+merge commit between the base and HEAD refuses (None); commits copied in by rebase or cherry-pick are not merges and
+count as the request's own.
 """
 import json
 import os
