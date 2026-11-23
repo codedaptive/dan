@@ -25,7 +25,7 @@ sandbox = _real.sandbox
 jj = _real.jj_folders
 
 
-@pytest.mark.parametrize("scenario", ["originals-untouched", "edit-and-join"])
+@pytest.mark.parametrize("scenario", ["no-open-folder", "originals-untouched", "edit-and-join"])
 def test_squash_past_open_request_folder(sandbox, monkeypatch, scenario):
     monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     box = sandbox
@@ -47,20 +47,27 @@ def test_squash_past_open_request_folder(sandbox, monkeypatch, scenario):
         jj.remove_folder(zone, name, config=box.config)
 
     request = box.root / "open-request"
-    jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
-    working = box.commit_id(cwd=request)
-    change = box.jj("log", "--no-graph", "-r", "@", "-T", "change_id", cwd=request)
-    try:
-        made = jj.squash(box.repo, zone, "main", "zone-test", "joined work", config=box.config)
-    except jj.FoldersOpen:
-        made = None
-    assert made is not None, "squash must not refuse an open request folder"
+    if scenario == "no-open-folder":
+        original_changes = [
+            box.jj("log", "--no-graph", "-r", commit, "-T", "change_id", cwd=zone)
+            for commit in originals
+        ]
+    else:
+        jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
+        working = box.commit_id(cwd=request)
+        change = box.jj("log", "--no-graph", "-r", "@", "-T", "change_id", cwd=request)
+    made = jj.squash(box.repo, zone, "main", "zone-test", "joined work", config=box.config)
     assert made.conflicted is False
     assert box.commit_id("zone-test", cwd=zone) == made.commit_id
     assert box.commit_id("zone-test-", cwd=zone) == box.seed
     assert box.jj("log", "--no-graph", "-r", "zone-test", "-T", "change_id", cwd=zone) == made.change_id
     assert box.git("show", f"{made.commit_id}:zone/src/widget.py") == "VALUE = 'first joined work'"
     assert box.git("show", f"{made.commit_id}:zone/deps/helper.py") == "HELPER = 'second joined work'"
+
+    if scenario == "no-open-folder":
+        for change in original_changes:
+            assert box.jj("log", "--no-graph", "-r", f"present(change_id({change}))", "-T", "commit_id", cwd=zone) == ""
+        return
 
     if scenario == "originals-untouched":
         for commit in originals:
@@ -78,6 +85,14 @@ def test_squash_past_open_request_folder(sandbox, monkeypatch, scenario):
     assert box.jj("log", "--no-graph", "-r", "divergent()", "-T", 'commit_id ++ "\\n"') == ""
     tip = box.commit_id("zone-test", cwd=request)
     assert box.commit_id(f"{made.commit_id} & ::zone-test", cwd=request) == made.commit_id
+    assert box.jj(
+        "log", "--no-graph", "-r", f"({made.commit_id}..zone-test) ~ empty()",
+        "-T", 'description.first_line() ++ "\\n"', cwd=request,
+    ).splitlines() == ["open folder edit"]
+    assert sorted(box.jj(
+        "log", "--no-graph", "-r", f"({made.commit_id}..zone-test) & empty()",
+        "-T", 'description.first_line() ++ "\\n"', cwd=request,
+    ).splitlines()) == ["first joined work", "second joined work"]
     assert box.git("show", f"{tip}:zone/src/widget.py") == "VALUE = 'first joined work'"
     assert box.git("show", f"{tip}:zone/deps/helper.py") == "HELPER = 'second joined work'"
     assert box.git("show", f"{tip}:zone/src/requested.py") == "REQUESTED = 'open folder edit'"
