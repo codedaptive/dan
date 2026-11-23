@@ -1,4 +1,4 @@
-"""Real colocated jj workspaces expose merge index changes to the clean check."""
+"""In real colocated jj workspaces the clean check drops a merge partner's staged files and keeps the member's own changes."""
 
 import importlib
 import os
