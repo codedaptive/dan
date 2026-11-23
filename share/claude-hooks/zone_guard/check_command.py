@@ -22,6 +22,7 @@ from zone_guard.path_args import path_args
 from zone_guard.resolve import resolve
 from zone_guard.segments import segments
 from zone_guard.split_redirects import split_redirects
+from zone_guard.stdin_file import stdin_file
 from zone_guard.strip_prefix import strip_prefix
 from zone_guard.tokens import tokens
 from zone_guard.walls import walls
@@ -33,7 +34,10 @@ def _shell_vars(envs):
     return {k: v for k, v in envs.items() if not k.startswith(" ")}
 
 
-def _check_segment(seg, cwd, packages_only, outer):
+def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
+    # what patch reads, seen only in the raw segment and so passed down env -C and sudo -D: the file stdin opens, and
+    # a process substitution, whose `)` the segmenter splits at, hiding patch's operands (check_patch)
+    stdin, process = stdin_file(seg, cwd) or stdin, process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     words, redirs = split_redirects(seg)
     if not packages_only:
         for r in redirs:
@@ -53,7 +57,7 @@ def _check_segment(seg, cwd, packages_only, outer):
         return cwd
     if " cwd" in envs:     # env -C DIR cmd, sudo -D DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
         here = None if "$" in envs[" cwd"] else resolve(envs[" cwd"], cwd or SWT)
-        _check_segment(words, here, packages_only, _shell_vars(envs))
+        _check_segment(words, here, packages_only, _shell_vars(envs), stdin, process)
         return cwd
     cmd = os.path.basename(words[0])
     args = words[1:]
@@ -75,11 +79,11 @@ def _check_segment(seg, cwd, packages_only, outer):
     elif cmd == "eval":
         check_command(" ".join(args), cwd, packages_only, _shell_vars(envs))
     elif not packages_only:
-        _check_tool(cmd, words, cwd, own)
+        _check_tool(cmd, words, cwd, own, stdin, process)
     return cwd
 
 
-def _check_tool(cmd, words, cwd, envs):
+def _check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     """Every check but the package managers' on one command: make, build, test runner, writes, git and jj."""
     args = words[1:]
     if (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
@@ -115,7 +119,7 @@ def _check_tool(cmd, words, cwd, envs):
         for a in path_args(args):   # sudoedit: strip_prefix gives it "--" and then only files
             check_write(a, cwd, cmd)
     elif cmd == "patch":
-        check_patch(args, cwd)
+        check_patch(args, cwd, stdin, process)
     elif cmd == "git":
         check_git(args, cwd, envs)
     elif cmd == "jj" and (active() or walls()):

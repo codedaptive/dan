@@ -125,3 +125,40 @@ def test_sudo_edit_writes(guard, command, refused):
     else:
         assert result is not None
         assert str(b / refused) in result
+
+
+@pytest.mark.parametrize("headers,command,refused", [
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 < {d}", "f", id="stdin-outside"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch < {d}", "f", id="stdin-no-strip"),
+    pytest.param("--- f\n+++ f\n", "patch -p0 < {d}", None, id="stdin-inside"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p0 < {d}", None, id="stdin-strip-zero"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p1 < {d}", "f", id="stdin-strip-one"),
+    pytest.param("--- f\n+++ f\n", "patch -d {b} -p0 < {d}", "f", id="stdin-dir-outside"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -d ../../AKit/app -p0 < {d}", None, id="stdin-dir-inside"),
+    pytest.param("--- Cargo.lock\n+++ Cargo.lock\n", "cd {b} && patch -p0 < {d}", "Cargo.lock.orig", id="stdin-lock-backup"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 -i {d}", "f", id="stdin-input-file"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 -i - < {d}", "f", id="stdin-input-dash"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 0< {d}", "f", id="stdin-fd-zero"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | patch -p0", "", id="stdin-pipe-outside"),
+    pytest.param("--- f\n+++ f\n", "cat {d} | patch -p0", None, id="stdin-pipe-inside"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 < {a}/missing.diff", "", id="stdin-missing"),
+    pytest.param("--- f\n+++ f\n", "patch -d $VAR {af}", "variable", id="stdin-var-file"),
+    pytest.param("--- f\n+++ f\n", "patch -d $VAR -p0 < {d}", "variable", id="stdin-var-diff"),
+    pytest.param("--- f\n+++ f\n", "patch <(cat {d}) {bf}", "process", id="stdin-process"),
+])
+def test_patch_reads_diff(guard, headers, command, refused):
+    decide, a, b = guard
+    diff = Path(os.environ["HOME"]) / "input.diff"
+    diff.write_text(headers + "@@ -1 +1 @@\n-old\n+new\n")
+    paths = {"a": a, "b": b, "af": a / "f", "bf": b / "f", "d": diff}
+    result = decide("Bash", {"command": command.format(
+        **{key: shlex.quote(str(path)) for key, path in paths.items()}
+    )}, str(a))
+    if refused is None:
+        assert result is None
+    else:
+        assert result is not None
+        if refused == "variable":
+            assert "patch" in result.lower() or "$" in result
+        elif refused != "process":
+            assert str(b / refused) in result
