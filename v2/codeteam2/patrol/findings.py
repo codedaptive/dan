@@ -91,14 +91,14 @@ def findings(team, status, st, store, now=None):
 
 
 def _unanswered(team, store, n, r, status, st, records, now, idle_min) -> list[str]:
-    """Lane n's NOT TAKEN UP line. The store keeps a sender as typed (the session's key, display or agent name,
-    sender_refusal) and compares it exactly, and recent(target=x) matches target or sender, so the rows are fetched
-    under each name the lane sends as and its lower-case form, joined by id; another case variant is not seen. Work
-    is a ledger row or an open work-order record of the lane whose tree exists, queued or held included."""
+    """Lane n's NOT TAKEN UP line. sender_refusal lets a session send as its key, display or agent name, or its
+    display name in any case; the store keeps the sender as typed, and recent(target=x) matches target exactly or
+    sender in any case, so the rows are fetched under each name the lane sends as, joined by id. Work is a ledger
+    row or an open work-order record of the lane whose tree exists, queued or held included."""
     from ..team import v1
     s = team.session(n)
     names = {n} | ({s.display, s.agent} if s else set())
-    rows = {m["id"]: m for x in names | {x.lower() for x in names} for m in store.recent(target=x, limit=200)}
+    rows = {m["id"]: m for x in names for m in store.recent(target=x, limit=200)}
     has_work = bool(v1.lane_work(team.t, n, r, now)[0]) \
         or any(rec["zone"] == n and Path(rec["tree"]).is_dir() for rec in records)
     return _patrol.unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
