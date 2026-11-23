@@ -35,10 +35,10 @@ def start(self, s: Session, st, resume=False) -> bool:
         if getattr(self.team, "mail_in_first_prompt", True):
             mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
         starting_at = _pkg.ts()
-        # Clear sid and first_turn_seen in the claim: a start killed before rec is written must not pair this starting_at
-        # with the old sid or first-turn flag.
+        # The claim resets first_turn_seen so a start killed before rec lands cannot pair this starting_at with
+        # the old flag and lose its startup mail; sid stays, since the old conversation is live until rec lands.
         fresh.setdefault(s.key, {}).update({"starting_at": starting_at, "startup_mids": [m["id"] for m in mail],
-                                            "sid": None, "first_turn_seen": False})
+                                            "first_turn_seen": False})
         self.team._write_state(fresh)
         mail = [m for m in mail if self.store.mark(m["id"], "delivered", "in the first prompt", only_from="queued")]
         script, sid = self.team.write_launch_script(

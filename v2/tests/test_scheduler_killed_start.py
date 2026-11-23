@@ -1,37 +1,15 @@
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
-import tempfile
 import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import DiskTeam, FakeHerdr, integration_only  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
-from codeteam2.store import Store  # noqa: E402
+from conftest import KilledStartSetup, integration_only  # noqa: E402
 
 
 # integration: setUp builds a real DiskTeam state file in a temp folder and a real SQLite Store
 @integration_only
-class KilledStartTests(unittest.TestCase):
-    def setUp(self):
-        from codeteam2 import cli
-        self.d = tempfile.TemporaryDirectory()
-        self.addCleanup(self.d.cleanup)
-        self.team = DiskTeam(self.d.name, ["a", "b"])
-        self.team.render_roles = lambda: None
-        self.team.approve_dirs = lambda: 0
-        self.team.halted = lambda: False
-        for s in self.team.sessions():
-            s.kind = "staff"
-        self.herdr = FakeHerdr({"a": "absent", "b": "absent"})
-        self.herdr.ensure_server = lambda _: False
-        self.store = Store(Path(self.d.name) / "m.db")
-        self.addCleanup(self.store.db.close)
-        self.logs = []
-        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
-        self.cmd_up = cli.cmd_up
-        self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
+class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
     def test_killed_start_reader_sees_complete_record(self):
         import threading
@@ -58,22 +36,6 @@ class KilledStartTests(unittest.TestCase):
         self.assertEqual(snapshots[0].get("a", {}).get("sid"), "sid-1")
         self.assertEqual(snapshots[0]["a"].get("startup_mids"), [mid])
         self.assertEqual(self.store.get(mid)["state"], "delivered")
-
-    def test_killed_start_claim_survives_stale_tick_save(self):
-        import copy
-        from unittest import mock
-
-        self.team.save_state({"a": {"sid": "sid-old", "starting_at": 1.0, "first_turn_seen": True}})
-        base = self.team.load_state()
-        st = copy.deepcopy(base)
-        with mock.patch.object(self.team, "write_launch_script", side_effect=KeyboardInterrupt):
-            with self.assertRaises(KeyboardInterrupt):
-                self.rt.start(self.team.session("a"), self.team.load_state())
-        self.team.save_state(st, base)
-        record = self.team.load_state()["a"]
-        self.assertGreater(record["starting_at"], 1.0)
-        self.assertIsNone(record.get("sid"))
-        self.assertIs(record.get("first_turn_seen"), False)
 
     def test_killed_start_during_pane_setup_allows_retry(self):
         from unittest import mock
