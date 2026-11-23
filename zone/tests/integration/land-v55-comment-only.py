@@ -62,7 +62,7 @@ def published_rows(world):
 
 
 COMMENT_ONLY_ROW = {"commit": "M2", "change_id": "fullchange", "zone": "app", "landed": "M2",
-                    "no_build":"comment-only: no build, no tests"}
+                    "no_build": "comment-only: no build, no tests"}
 
 
 def assert_published_row(world, expected):

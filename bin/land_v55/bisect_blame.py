@@ -22,17 +22,38 @@ def bisect_blame(team: Team, a: dict, row: dict) -> dict | None:
     at_c = [entry for entry in log if entry["commit"] == C]
     if not at_c:
         return None
-    lands = list(dict.fromkeys(map(_landed, log)))
-    rows = host.validation_rows(team)
-    P = next((r["commit"] for r in reversed(rows) if r["commit"] != C and host.stage6_passed(rows, r["commit"])), None)
+    P = _last_pass(team, C)
     if P is None:
         return host.bisect_answer(at_c, P, C, None, f"no passing validation before C {C[:10]}")
-    # The candidates follow P's land; a pass at a commit the log does not hold leaves every land through C.
-    after = lands[lands.index(P) + 1:] if P in lands else lands
+    after = _candidates_after(log, P)
     if len(after) < 2:
-        return host.bisect_answer(at_c, P, C, None, f"{len(at_c)} squashes share C {C[:10]}") if len(at_c) > 1 else None
+        return _shared_c(at_c, P, C)
     B, reason = host.bisect_published(team, a, P, after, target)
-    return host.bisect_answer([entry for entry in log if _landed(entry) == B] if B else at_c, P, C, B, reason)
+    return host.bisect_answer(_blamed_rows(log, B, at_c), P, C, B, reason)
+
+
+def _last_pass(team: Team, C: str) -> str | None:
+    """The last validated commit other than C that passed Stage 6 (P); None when none has."""
+    rows = host.validation_rows(team)
+    return next((r["commit"] for r in reversed(rows) if r["commit"] != C and host.stage6_passed(rows, r["commit"])),
+                None)
+
+
+def _candidates_after(log: list[dict], P: str) -> list[str]:
+    """The land commits after P's land, once each in publish order; a pass at a commit the log does not hold leaves
+    every land through C."""
+    lands = list(dict.fromkeys(map(_landed, log)))
+    return lands[lands.index(P) + 1:] if P in lands else lands
+
+
+def _shared_c(at_c: list[dict], P: str, C: str) -> dict | None:
+    """With fewer than two candidates after P: undecided when several rows share C, else None (nothing skipped)."""
+    return host.bisect_answer(at_c, P, C, None, f"{len(at_c)} squashes share C {C[:10]}") if len(at_c) > 1 else None
+
+
+def _blamed_rows(log: list[dict], B: str | None, at_c: list[dict]) -> list[dict]:
+    """The rows whose land is B; C's rows when the bisect named no B."""
+    return [entry for entry in log if _landed(entry) == B] if B else at_c
 
 
 def _through_c(log: list[dict], C: str) -> list[dict]:
