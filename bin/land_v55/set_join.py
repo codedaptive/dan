@@ -20,8 +20,8 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     - "joined": the folder was on that merge with nothing new, so G1 passed there; the bookmark moves to the request's
       last commit and the folder goes on a new merge of the zone with each partner zone's newest commit; "joined" is
       recorded.
-    merge_parents is [the zone commit, those partner commits] after every outcome, and zone_boundary (zone_boundary.py)
-    the zone commit read under the lock unless that commit is one of the request's own."""
+    merge_parents is [the zone commit, those partner commits] after every outcome, and zone_boundary the zone commit
+    read under the lock, or the boundary already recorded where zone_boundary.py keeps it."""
     jj, tree, bookmark, partners = host.codeteam_jj, rec["tree"], rec["bookmark"], rec["merge_parents"][1:]
     with host.jj_failures(f"join {rec['wo']}"), jj.zit_lock(team.repo, bookmark):
         first = _first(tree, rec, cfg)
