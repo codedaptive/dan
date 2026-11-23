@@ -1,3 +1,4 @@
+import copy
 import sys
 import time
 
@@ -9,6 +10,7 @@ def cmd_sleep(team, rt, a):
     if not s:
         sys.exit(f"unknown session {a.name}")
     st = team.load_state()
+    base = copy.deepcopy(st)
     status = rt.observe(rt.workspace()).get(s.key, ("absent",))[0]
     if status == "absent":
         print(f"{s.display}: not running")
@@ -23,7 +25,7 @@ def cmd_sleep(team, rt, a):
         else:
             print(f"{s.display}: /exit sent; it ends, or is left running if background work is running "
                   f"(--force ends it with its work)")
-        team.save_state(st)
+        team.save_state(st, base)
     else:
         # Nothing is recorded: the loop ends a lane only by its swap and idle-exit rules (D373, Orc-Tessera #4027).
         print(f"{s.display} is {status}: not ended, and nothing is queued; run sleep again once it is idle, "
