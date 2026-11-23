@@ -23,5 +23,5 @@ def test_plan_check_set_member(set_member_plan_check, shape, status):
         items = json.loads(findings.read_text())
         assert [(item["kind"], item["where"]) for item in items] == [("unplanned-file", "inmerge.txt")]
     else:
-        assert "every changed file is in the plan" in result.stdout
+        assert "every changed file is in the plan (1 files)" in result.stdout
         assert not findings.exists()

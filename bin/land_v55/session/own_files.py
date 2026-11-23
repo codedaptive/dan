@@ -11,8 +11,8 @@ def own_files(tree: str, record: dict) -> list[str] | None:
     nor its merge partners (merge_parents[1:]) reach. None after printing why when jj log cannot start or exits
     non-zero."""
     # Not a range `jj diff`: across a partner merge it errors "Cannot diff revsets with gaps" or counts the partner's
-    # commits. The same rule as share/claude-hooks/zone_guard/own_changes.py, and the partner exclusion of
-    # bin/land_v55/set_join.py's `(<merge_parents>)..@-`. jj prints paths relative to its cwd, not to -R, so it runs in
+    # commits. The revset shape of share/claude-hooks/zone_guard/own_changes.py, whose references differ after a join
+    # (its cut base, not the bookmark), and the partner exclusion of bin/land_v55/set_join.py's `(<merge_parents>)..@-`. jj prints paths relative to its cwd, not to -R, so it runs in
     # the tree.
     references = "|".join([record["bookmark"], *record["merge_parents"][1:]])
     try:
