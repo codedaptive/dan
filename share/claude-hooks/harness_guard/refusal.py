@@ -12,8 +12,8 @@ def refusal(tool, inp, cwd, roots):
         p = inp.get("file_path") or inp.get("notebook_path")
         return f"{tool} of `{p}`" if p and in_harness(resolve(p, cwd), roots) else None
     if tool == "Bash":
-        hit = next((t for seg, words, folder
+        hit = next((t for _, words, folder
                     in part_folders(segments(inp.get("command") or ""), cwd, str(HOME), resolve)
-                    if (t := part_target(seg, words, folder, roots))), None)
+                    if (t := part_target(words, folder, roots))), None)
         return f"a command that writes and names `{hit}`" if hit else None
     return None
