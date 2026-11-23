@@ -35,7 +35,7 @@ def unit(tmp_path, monkeypatch):
 
     fake = SimpleNamespace(JjError=JjError, FoldersOpen=FoldersOpen, zit_lock=zit_lock,
                            squash_out=Mock(return_value=None), squash=Mock(), rework=Mock(),
-                           _log=Mock(return_value=""))
+                           _log=Mock(return_value=""), history=Mock(return_value="jj"))
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=tmp_path / "app"))

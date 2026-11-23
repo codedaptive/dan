@@ -28,7 +28,7 @@ def unit(monkeypatch):
     jj = SimpleNamespace(
         zit_lock=Mock(return_value=contextlib.nullcontext()),
         squash_out=Mock(return_value=None), squash=Mock(return_value=made),
-        rework=Mock(return_value=made), _log=Mock(return_value=""),
+        rework=Mock(return_value=made), _log=Mock(return_value=""), history=Mock(return_value="jj"),
     )
 
     class Lock(contextlib.nullcontext):
