@@ -33,7 +33,7 @@ def plan_check(t: Team, wo: str) -> int:
     changed = _jj_diff(tree, record["bookmark"])
     if changed is None:
         return 2
-    rows = host.plan_findings(changed, _plan(tree), tree)
+    rows = host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [])
     if rows:
         land = host.land_module()
         land.append_findings(land.Team(t.manifest, create=False), wo, _builder(wo, record.get("zone"), rows))
