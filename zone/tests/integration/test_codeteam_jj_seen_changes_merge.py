@@ -1,4 +1,5 @@
-"""In real colocated jj workspaces the clean check drops a merge partner's staged files and keeps the member's own changes."""
+"""In real colocated jj workspaces the clean check drops a merge partner's staged files
+and keeps the member's own changes."""
 
 import importlib
 import os
