@@ -64,15 +64,13 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
     """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
     tools/, scripts/, distribution/), the packages that hold a file the landing changed (files; changed_roots, D527).
     Creator for Bob, #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's packages ran at no landing stage, and Bob's
-    rule is to test the changed kit at landing; a landing that touches no such root runs none of them. With files, each
-    root is followed by its two-port kit's rust/ crate (nested_crate_root), and only the roots whose dependency scope
+    rule is to test the changed kit at landing; a landing that touches no such root runs none of them. Each root is
+    followed by its two-port kit's rust/ crate (nested_crate_root). With files, only the roots whose dependency scope
     (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
     #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder or a
     folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no files
-    (validation), every root."""
+    (G4's zone_tests, unit_folders' loose-test check), every root."""
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
     files = list(files)
-    roots = _owned_roots(team, tree, zone, skip, files)
-    if not files:
-        return roots
-    return _reached(team, tree, _with_rust(tree, roots, skip), files)
+    roots = _with_rust(tree, _owned_roots(team, tree, zone, skip, files), skip)
+    return _reached(team, tree, roots, files) if files else roots

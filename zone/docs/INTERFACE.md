@@ -80,7 +80,7 @@ For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) 
 manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
 `walls.orchestrator_owned` matches, inside the lane's own worktrees under `~/devlop` or `~/dev_docs` (the folders the guard guards for every lane).
 The first is a write: Edit, Write, MultiEdit, NotebookEdit, and the shell writes the guard parses (redirects, `tee`, `sed`
-or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`). The
+or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`; for `sudo -e`, `sudo --edit` and `sudoedit`, each file they name). A relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` passes, its folder unknown. The
 second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the destination are both judged). The housekeeping exceptions of any lane (classify's "own" rules, listed under
 "Not in it" below) apply to both. For the git commands, the guard skips the pathspecs it skips for every lane: `.`, `:/`,
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
@@ -562,7 +562,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   changed. A failure refuses the cut before its record is written.
 - `wo_cut_folder` (v5.5's `wo-cut`) runs prepare in the new request folder after the jj add and before the Time
   Machine mark. A failure exits 1 with the record and folder left in place;
-  `codeteam-land <m> folder-remove <wo> --force` retires them.
+  `codeteam-land <m> folder-remove <wo> --force` retires them. `folder-remove <wo>` with no live record also removes
+  the folder of a retired record (`<wo>.retired.json`) not yet removed, and records `removed_by` and `folder_removed`
+  in it.
 - Not run by `widen_request_folder` (zone-tool's folder-widen is cut off after 60 s) or `integration_folder`.
   `wo-cut`'s git path calls prepare as before.
 
@@ -696,9 +698,9 @@ These fields belong to the test record, not the queue job:
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (in a colocated jj workspace, jj's `@-`, the commit landing's Stage 2 reads); null when there is no HEAD |
 | `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD, and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `CODETEAM_TEST_GROUP`, stripped; unset or empty means `unit` |
-| `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose last lines and `failing_files` name no existing path under DIR, a later passing run of the failing tests (a filter, or a narrower DIR the failure named), a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
+| `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without an out-of-space match; or a fresh exit-0 run, recorded with exit 1 and `zone-test: FAIL: <reason>` printed, of group `integration` or `validation` whose `--scope DIR`'s package has a `Package.swift` declaring a `.testTarget` with `path:` under `Tests/Integration/` (`Tests/Validation/`) and whose whole log, colour codes stripped, shows no test ran by the rule of a line showing a test ran above or by `Test run with N tests` with N of 1 or more), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose last lines and `failing_files` name no existing path under DIR, a later passing run of the failing tests (a filter, or a narrower DIR the failure named), a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
-| `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; null for other results. This is distinct from the queue job's `reason` |
+| `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; null for other results. This is distinct from the queue job's `reason` |
 
 `share/codeteam_jj_seen_changes.py` `jj_seen_changes(root, sparse, untracked, git)` gives `clean`'s jj check its paths: one `git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root)`, and returns (tracked, untracked), the status paths and the non-empty given untracked paths that `jj_git_noise` does not call noise for `sparse`, each in input order.
 
@@ -1262,7 +1264,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   was not dropped: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`. The NOTE goes to every zone `reach` names for the landing's
-  changed list from the recorded base, as G7 selects them (the zones that hold a changed file and every zone whose
+  changed list from the recorded base, by path reach over that list alone (`bin/land_v55/publish_landing.py`; it never follows the
+  `[land] test_owners` map): the reach G7 uses when `g7_owner_zones` gives None, without G7's code-read view join (the zones that hold a changed file and every zone whose
   package depends on one by path, or that names it in `deps`; by path a changed test file that a zone owns reaches
   only that zone, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
   consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
@@ -1284,6 +1287,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   or a file like `check.test.ts`, which keeps the zone whose glob matches it) is read as given (Orc ruling #6998).
   The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`).
   Under `[land] v55` a failure at a published commit still goes first to the zone whose squash made it.
+  G7 reads the same map to pick its zones (see G7's commands).
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
   steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue
@@ -1299,13 +1303,23 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches only its own zone, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
-  zones the landing reaches (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
+  landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
   `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
   and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
   `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
-  Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
-  `zone_steps` (D491, called, not copied, S-12). When a landing's files include a code-read document (a document under
-  a `[land] code_read_docs` prefix), the zones are production's reach joined with the reach of the team with no
+  Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
+  not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
+  reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
+  RITs (`share/codeteam_rit_steps.py`).
+  The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
+  sorted owners (the map's answer for the file stem as is, even a dotted one such as `check.test`) of the tests `codegraph affected` names for the non-document paths and of the
+  changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
+  document there are no tests, so the zones are those consumers alone, possibly none, not None); a
+  test the map lists under two or more zones runs every one of them. It gives None, and the zones are production's
+  reach from the base, when `test_owners` is unset or empty, a path is a code-read document, the folder has no
+  `.codegraph` index or there is no CLI, `affected` fails, outlasts `interface_timeout_s` or answers in another shape,
+  or a test has no owner or one that is not a zone of the team. When it gives None and a landing's files include a code-read document (a
+  document under a `[land] code_read_docs` prefix; one always gives None), the zones are production's reach joined with the reach of the team with no
   `docs_only_suffixes` and the files without the plain documents (`_code_read_view`), and zone_steps gets that team
   and those files (the check slot keeps the real team), so that document reaches its zone's tests as code does, and a
   plain document still feeds its docs-only zone's reach; the plain documents left out
@@ -1525,12 +1539,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     request folder is cut on a new merge of `zone/ZONE`'s newest commit with each partner's `zone/<P>`, holding the
     partners' zone folder paths too, and its record adds `v55_set`, `partners` and `merge_parents` (those commits, the
     zone's first).
-  - **`join WO`** for such a folder (`bin/land_v55/set_join.py` `set_join`, under the zone's ZIT lock) rebases the
-    request's commits, from its first one, onto the zone with `jj rebase -s`, so the partners' commits stay out; it
-    does so even when the zone has moved, so it never exits 3. Clean: the zone bookmark moves to the request's last
-    commit, the folder goes on a new merge of the zone with each partner zone's newest commit, and it prints
-    `joined WO: zone/ZONE; G1 runs again on the merge with zone/<P> ...`. Conflicted: exit 2, and the zone does not
-    move.
+  - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the zone's
+    ZIT lock) moves the zone bookmark only on the join that follows G1 on the request merged with its partner zones,
+    when the folder is already on that merge with nothing new. It first rebases each fix made on a partner merge onto
+    its parents without the partner commits. When the request's first commit is not on the zone's current commit,
+    shared's join rebases the request from that commit onto the zone with `jj rebase -s`, so the partners' commits stay
+    out. A conflicted commit of the request on the zone, left by this join or an earlier one: exit 2, the zone does not
+    move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's join that leaves
+    no conflict, or when the folder is not on a merge of the request's last commit with each partner zone's newest
+    commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone bookmark stays, and
+    it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. On the join with nothing
+    new, the bookmark moves to the request's last commit, the folder goes on a new merge of the zone with each partner
+    zone's newest commit, and it prints `joined WO: zone/ZONE` (exit 0).
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
@@ -1560,7 +1580,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`land-verdict fail`**: `failing_members` adds each failing member's set partners in the batch, and `fail_batch`
     sends them back with it, each told which member failed; they do not land again with the rest.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
-  steps with `team_env(team, "integration")`, and G9's v5.5 validation (`validate-run` on the base's tip:
+  steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
+  (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
+  `Package.swift`), so zit runs both the Swift and the Rust integration groups of such a kit; this holds for a zone the manifest
+  names, while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`): the repo's `tests/integration` in group integration and `tests/validation` in group
   validation, side by side, each one `zone-tool test` step (`folder_at_once`) that runs every top-level `.py` and
