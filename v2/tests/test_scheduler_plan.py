@@ -215,6 +215,7 @@ class PlanTests(unittest.TestCase):
         self.assertIn(("confirm_exit", "a"), acts)
         self.assertFalse([x for x in acts if x[0] == "alert"])
         st["a"]["exit_confirmed"] = True
+        st["a"]["dialog_checked"] = st["a"]["state_since"]
         self.assertNotIn(("confirm_exit", "a"), P(status={"a": "blocked", "b": "idle"}, st=st, cap=1))
 
     def test_blocked_alert_cases(self):
