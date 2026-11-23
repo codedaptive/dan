@@ -2,6 +2,8 @@ import os
 import re
 import shlex
 
+from zone_guard.long_option import long_option
+
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer"}
 
@@ -15,9 +17,7 @@ _TAKES_VALUE = {"sudo": "acCDghpRUTurt", "doas": "uaC"}
 _SUDO_LONG = {"--auth-type": "a", "--login-class": "c", "--close-from": "C", "--chdir": "D", "--group": "g",
               "--host": "h", "--prompt": "p", "--chroot": "R", "--other-user": "U", "--command-timeout": "T",
               "--user": "u", "--role": "r", "--type": "t", "--shell": "s", "--login": "i", "--edit": "e"}
-# sudo reads long options with getopt_long, which takes a unique prefix (--ed is --edit), so a prefix is resolved
-# against every long option sudo.8 lists; an ambiguous one (--logi: --login or --login-class) makes sudo refuse to
-# run and reads as no option.
+# Every long option sudo.8 lists, which _sudo_long resolves a prefix against.
 _SUDO_LONG_ALL = (*_SUDO_LONG, "--askpass", "--background", "--bell", "--help", "--list", "--no-update",
                   "--non-interactive", "--preserve-env", "--preserve-groups", "--remove-timestamp",
                   "--reset-timestamp", "--set-home", "--stdin", "--validate", "--version")
@@ -25,9 +25,10 @@ _SHELL = {"sudo": "si", "doas": "s"}
 
 
 def _sudo_long(name):
-    """The letter of sudo's long option `name`, given whole or as a unique prefix; "-" for any other."""
-    hits = [name] if name in _SUDO_LONG_ALL else [o for o in _SUDO_LONG_ALL if o.startswith(name)]
-    return _SUDO_LONG.get(hits[0], "-") if len(hits) == 1 else "-"
+    """The letter of sudo's long option `name`, given whole or as a unique prefix; "-" for any other. sudo reads long
+    options with getopt_long, which takes a unique prefix (--ed is --edit); an ambiguous one (--logi: --login or
+    --login-class) makes sudo refuse to run and reads as no option."""
+    return _SUDO_LONG.get(long_option(name, _SUDO_LONG_ALL), "-")
 
 
 def _chdir(envs, new):
