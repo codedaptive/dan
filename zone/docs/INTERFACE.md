@@ -467,7 +467,8 @@ importing it runs no command.
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
   call); `"requests"` (a request folder's working copy sits on the zone's work, so the zone is not moved: this is how
-  §9.4 is kept, and whether such a zone should move is an open question for Bob); or `"failed"` (a `JjError` in
+  §9.4 is kept, unless that folder is a clean workspace the caller names in `move_zones`' `closed`, which moves with
+  the zone: that is how a clean joined request folder moves, SPEC v5.5 §9 step 3); or `"failed"` (a `JjError` in
   this zone; the next zones still run); or, under history "mr" only, `"conflicted"` (mr left the zone in place: its
   replay conflicts). `conflicts` maps each commit ID still conflicted after the union step to a
   tuple of its paths, oldest commit first. `squash` is None (no squash out), `"unchanged"` (S-3 holds: the caller
@@ -477,7 +478,7 @@ importing it runs no command.
   `"conflicted"` (the move left the squash conflicted: back to the zone) or `"pending"` (a squash is out but no
   approved commit was given for the zone). `squash_commit` is the squash's commit ID after the move, or None.
   `error` is the `JjError` text when `status` is `"failed"`, else None.
-- `move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None) -> dict`: moves every zone
+- `move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None, closed=None) -> dict`: moves every zone
   onto origin after a publish (§9.2, §9.3, S-2, S-3). `folders` maps each zone name to its folder; `approved` maps a
   zone name to the commit ID Kong approved for its pending squash; `published` is used only under history "mr", where
   it is required (the zone the landing published, as `zone/<z>`; a missing one raises
@@ -491,7 +492,13 @@ importing it runs no command.
   approved commit, else `"unchanged"` or `"changed"` by `mr rereview`'s same_patch, `"conflicted"` when the re-squash
   conflicts, None when mr has nothing to squash); a zone answered current is re-squashed the same way, with the same
   `--message`, only when its squash's parent (refs/mortar/squash/<z>^) is not origin's commit, else its squash is left
-  alone. Under jj `published` is not used. Returns a dict of zone name to `ZoneMove`, in
+  alone. Under jj `published` is not used. `closed` maps a zone of `folders` to the jj
+  workspace names to treat as closed (a missing or empty entry, or no `closed`: the commands and results are as
+  without it). Under jj, a named workspace holding no non-empty commit the zone lacks, its working copy included, as
+  jj last recorded it (read from the zone folder, so the named folder is not snapshotted: edits on its disk since its
+  last jj command are the caller's to vouch for), does not put its zone off as `"requests"`; the move takes its
+  working copy with the zone and leaves that workspace stale for the caller to remove. Under history "mr" it is
+  ignored. Returns a dict of zone name to `ZoneMove`, in
   `folders` order. Under jj the publishing zone is handled like every other: its published squash is in `::<origin>`, so it
   has no squash out. Raises `ValueError("an origin revision is required")` for an empty `origin`,
   `ValueError("a zone name is required")` for an empty zone name; under jj it also raises `JjError` for a missing `repo/.jj`, before any
@@ -503,8 +510,10 @@ importing it runs no command.
   when `<repo>/.jj/codeteam-squash-<zone>` holds a change ID, first the place read as `squash_out` runs it, on that
   ID, where only a divergent squash matters: it raises `Divergent`, so the zone is `"failed"` with its message and
   nothing moved; then
-  `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @' -T 'commit_id ++ "\n"'` (not empty:
-  `"requests"` and nothing else for the zone); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
+  per name of the zone's `closed` entry, sorted, `log --no-graph -r '::present("<name>"@) ~ ::<zone> ~ empty()' -T
+  'commit_id ++ "\n"'` (the name quoted as a jj string literal; empty: clean); then
+  `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @<~ present("<name>"@) per clean name>' -T
+  'commit_id ++ "\n"'` (not empty: `"requests"` and nothing else for the zone: an unnamed or unclean working copy); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
   `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, change_id ++ "\n")'`, then per change,
   oldest first, `log --no-graph -r <change> -T 'if(conflict, "conflicted", "clean") ++ "\n"'` and, when conflicted,
   the union step on it (resolving a parent can clear its descendants, so each is checked again); only when that
