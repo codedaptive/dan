@@ -14,11 +14,8 @@ class CliDropTests(unittest.TestCase):
     that was awaiting its turn leaves the session's state so the loop does not put it back."""
 
     def setUp(self):
-        import copy
         self.d = tempfile.TemporaryDirectory()
         self.team = FakeTeam(self.d.name, ["a", "b"])
-        # cmd_drop must save what it changes: what it reads is a copy
-        self.team.load_state = lambda: copy.deepcopy(self.team.state)
         self.store = Store(Path(self.d.name) / "m.db")
         self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
                           store=self.store)

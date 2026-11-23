@@ -145,6 +145,41 @@ class KilledStartTests(unittest.TestCase):
         self.assertIs(record["exit_confirmed"], False)
         self.assertEqual(record["stop_reason"], "sleep")
 
+    def test_tick_preserves_interleaved_cli_drop(self):
+        from codeteam2 import cli
+        mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "task")
+        self.store.mark(mid, "delivered")
+        self.herdr.status["a"] = "idle"
+        self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "last_mids": [mid],
+                                    "last_mid": mid, "delivered_at": time.time()}})
+        self.rt.backup = lambda st, now: cli.cmd_drop(
+            self.team, self.rt, SimpleNamespace(ids=[str(mid)], note=None))
+        self.rt.tick()
+        record = self.team.load_state()["a"]
+        self.assertEqual(self.store.get(mid)["state"], "dropped")
+        self.assertEqual(record["last_mids"], [])
+        self.assertIs(record["awaiting_turn"], False)
+
+    def test_sleep_preserves_interleaved_tick_fields(self):
+        from codeteam2 import cli
+        self.herdr.status["a"] = "idle"
+        self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}})
+        observe = self.rt.observe
+
+        def observe_with_tick(ws):
+            obs = observe(ws)
+            self.team.update_state("a", {"awaiting_turn": False, "delivered_seq": 7})
+            return obs
+
+        self.rt.observe = observe_with_tick
+        cli.cmd_sleep(self.team, self.rt, SimpleNamespace(name="Coord-a", force=False))
+        record = self.team.load_state()["a"]
+        self.assertEqual(record["stop_reason"], "sleep")
+        self.assertIs(record["exit_confirmed"], False)
+        self.assertTrue(record["stopping_at"])
+        self.assertIs(record["awaiting_turn"], False)
+        self.assertEqual(record["delivered_seq"], 7)
+
     def test_killed_start_real_team_save_preserves_newer_start_and_wake(self):
         from codeteam2.team import Team
         team = object.__new__(Team)
