@@ -135,7 +135,7 @@ def test_submit_fallback_logs_and_reports_run(cli_repo):
     with (queue / ".runner.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         result = tool("job", "submit", "--class", "dev", "--wait", "10", "--",
-                      "sh", "-c", "echo fallback-run-marker-7382")
+                      "sh", "-c", "echo fallback-run-marker-7382; sleep 2")
 
     assert result.returncode == 0, result.stdout + result.stderr
     jobs = list(queue.glob("*.json"))
@@ -145,10 +145,19 @@ def test_submit_fallback_logs_and_reports_run(cli_repo):
     assert log.is_file(), f"missing job log {log}"
     assert "fallback-run-marker-7382" in log.read_text()
     lines = result.stdout.splitlines()
+    assert lines.count("fallback-run-marker-7382") == 1
     marker_index = lines.index("fallback-run-marker-7382")
     ran_lines = [i for i, line in enumerate(lines) if re.fullmatch(
         rf"zone-tool: queued \d+ s, ran \d+ s \(job {re.escape(ticket)}(?:, build \d+ s)?\)", line)]
     assert len(ran_lines) == 1, result.stdout
     assert marker_index < ran_lines[0]
+    timings = re.fullmatch(
+        rf"zone-tool: queued (\d+) s, ran (\d+) s \(job {re.escape(ticket)}(?:, build \d+ s)?\)",
+        lines[ran_lines[0]],
+    )
+    job = json.loads(jobs[0].read_text())
+    assert timings.groups() == (f"{job['started'] - job['submitted']:.0f}",
+                                f"{job['finished'] - job['started']:.0f}")
+    assert int(timings.group(2)) >= 2
     assert re.fullmatch(r"zone-test: PASS \(exit 0\); record .+", lines[ran_lines[0] + 1])
     assert len(JOB_RAN.findall(result.stdout)) == 1
