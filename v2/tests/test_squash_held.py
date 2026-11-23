@@ -74,6 +74,18 @@ class SquashHeldTest(unittest.TestCase):
                 f"sent back by Kong at {when} with {count} finding(s); waits on the zone to fix them "
                 "and squash again. Find out why; codeteam does not ask again.")
 
+    def test_approval_by_zone_excludes_only_unpublished_squash(self):
+        self.record()
+        for published, expected in [(False, []), (True, [self.no_send_back_line()])]:
+            with self.subTest(published=published):
+                approval = {"commit_id": "def456", "zone": "cli",
+                            "approved": "2026-11-15T05:00:00+00:00",
+                            "how": "review", "previous": None}
+                if published:
+                    approval["published"] = True
+                self.land_file("approvals/def456.json", json.dumps(approval))
+                self.assertEqual(sh.squash_held(self.land, self.jj, self.now), expected)
+
     def test_held_squash_is_reported_with_exact_line(self):
         self.record()
         self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [self.no_send_back_line()])

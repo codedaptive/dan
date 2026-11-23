@@ -31,6 +31,20 @@ def _published(land_dir):
     return out
 
 
+def _approved_zones(land_dir):
+    # The zones with an unpublished approval in approvals/*.json (keyed by commit ID); a file that cannot be read, is
+    # not JSON or is not an object is skipped. glob yields nothing for a missing folder.
+    out = set()
+    for p in (land_dir / "approvals").glob("*.json"):
+        try:
+            rec = json.loads(p.read_text())
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if isinstance(rec, dict) and rec.get("published") is not True:
+            out.add(rec.get("zone"))
+    return out
+
+
 def _landing(land_dir):
     # The change ID of the landing waiting for its verdict, or None.
     try:
@@ -70,14 +84,17 @@ def _sent_back(land_dir, cid):
 def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str], now: float,
                 hours: float = _HELD_H) -> list[str]:
     """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
-    landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old."""
+    landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Approved means an
+    unpublished approval record of the squash's zone, or an approval file named by the squash's change ID; published,
+    withdrawn and landing are matched by change ID."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
-    published, landing = _published(land_dir), _landing(land_dir)
+    published, landing, approved = _published(land_dir), _landing(land_dir), _approved_zones(land_dir)
     out = []
     for zone, cid, mtime in _records(jj_dir):
-        if (cid in published or cid == landing or (land_dir / "withdrawn" / f"{cid}.json").exists()
+        if (cid in published or cid == landing or zone in approved
+                or (land_dir / "withdrawn" / f"{cid}.json").exists()
                 or (land_dir / "approvals" / f"{cid}.json").exists()):
             continue
         back = _sent_back(land_dir, cid)
