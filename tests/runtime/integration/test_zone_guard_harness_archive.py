@@ -52,6 +52,8 @@ def harness(tmp_path):
     pytest.param("git -C {R} archive abc123 > {R}/x.tar", "O", "deny", id="redirect-harness"),
     pytest.param("cd {R} && tar -xf t -C {R} > /dev/null", "O", "deny", id="tar-redirect-harness"),
     pytest.param("curl -o {R}/x https://example.invalid > /dev/null", "O", "deny", id="curl-redirect-harness"),
+    pytest.param("cd {R} && tar -xf t > /dev/null", "O", "deny", id="tar-redirect-folder"),
+    pytest.param("cd {R} && ls 2>/dev/null", "O", "allow", id="read-stderr-discarded"),
     pytest.param("rm {R}/teams/x.toml", "R", "deny", id="rm-harness-absolute"),
     pytest.param("cd {R} && ln -s {S}/tip", "O", "deny", id="ln-one-target-harness"),
     pytest.param("cd {R} && ln -s {S}/tip {S}/link", "O", "allow", id="ln-two-targets-outside"),
