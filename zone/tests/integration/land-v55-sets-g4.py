@@ -38,7 +38,7 @@ def test_zit_runs_on_merge_and_restores_zone_folder(sandbox, fails, exit_code):
 
 
 @pytest.mark.parametrize("changed_tree", [False, True], ids=["same-tree-new-commit", "changed-tree"])
-def test_squash_requires_g4_again_after_partner_moves(sandbox, changed_tree):
+def test_squash_checks_partner_tree_after_move(sandbox, changed_tree):
     box = sandbox
     if not changed_tree:
         box.land("zit", "app")
