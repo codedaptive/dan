@@ -134,7 +134,7 @@ def opts(tmp_path, fake, **more):
 MAIN_ALIAS = r'present(trunk()) | tags() | bookmarks(exact:"main") | remote_bookmarks(exact:"main")'
 FULL_TEXT = (
     '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-    '[snapshot]\nauto-update-stale = true\n\n'
+    '[snapshot]\nauto-update-stale = true\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
     '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
     '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
     '[merge-tools.union]\nprogram = "sh"\n'
@@ -143,8 +143,16 @@ FULL_TEXT = (
 )
 
 
-def test_config_text_full_text(jj):
-    assert jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") == FULL_TEXT
+@pytest.mark.parametrize("auto_track,expected", [
+    pytest.param((), FULL_TEXT, id="no-globs"),
+    pytest.param(["zone/**", "share/*.py"], FULL_TEXT.replace(
+        'auto-track = "all() ~ root-glob:\\".test-record*\\""',
+        'auto-track = "(glob:\\"zone/**\\" | glob:\\"share/*.py\\") ~ root-glob:\\".test-record*\\""',
+    ), id="with-globs"),
+])
+def test_config_text_full_text(jj, auto_track, expected):
+    assert jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main",
+                          auto_track=auto_track) == expected
 
 
 @pytest.mark.parametrize("base,alias", [

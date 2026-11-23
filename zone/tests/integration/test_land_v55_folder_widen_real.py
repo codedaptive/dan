@@ -41,7 +41,7 @@ def sandbox(tmp_path, monkeypatch):
     git("config", "user.name", "Fixture")
     git("config", "user.email", "fixture@local")
     git("config", "commit.gpgSign", "false")
-    for name in ("app/a.txt", "app/b.txt", "lib/l.txt", "README.md", "temperare.toml"):
+    for name in ("app/a.txt", "app/b.txt", "lib/l.txt", "gen/out.json", "README.md", "temperare.toml"):
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(name + "\n")
@@ -51,10 +51,12 @@ def sandbox(tmp_path, monkeypatch):
     git("branch", "landing")
     manifest = tmp_path / "team.toml"
 
-    def configure(roots):
+    def configure(roots, generated=False, orchestrator_owns=None):
         manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
-                            f'[land]\nv55 = true\nseed_index = false\nroot_files = {json.dumps(roots)}\n'
-                            '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\ndeps = ["lib"]\n'
+                            + (f'orchestrator_owns = {json.dumps(orchestrator_owns)}\n' if orchestrator_owns else '')
+                            + f'[land]\nv55 = true\nseed_index = false\nroot_files = {json.dumps(roots)}\n'
+                            + ('generated = { "gen/out.json" = ["app/a.txt"] }\n' if generated else '')
+                            + '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\ndeps = ["lib"]\n'
                             '[[lanes]]\nname = "lib"\npath = "lib"\n')
         team = cl.Team(manifest)
         team.notify = lambda *args, **kwargs: None
@@ -110,3 +112,25 @@ def test_request_widen_adds_new_root_without_other_zone_paths(sandbox):
     expected = {"app/a.txt", "README.md", "lib", "temperare.toml"}
     assert set(box.jj(team, folder, "sparse", "list").splitlines()) == expected
     assert set(team.wo("narrow")["paths"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("paths", "edited", "orchestrator_owns", "expected"),
+    [
+        pytest.param(["app/a.txt", "README.md"], "app/a.txt", [], {"app/a.txt", "lib", "README.md", "gen/out.json"},
+                     id="input-changed"),
+        pytest.param(["app/a.txt", "README.md"], None, [], {"app/a.txt", "lib", "README.md"}, id="no-input-change"),
+        pytest.param(["app/a.txt", "README.md"], "app/a.txt", ["gen/out.json"], {"app/a.txt", "lib", "README.md"},
+                     id="orchestrator-owned"),
+        pytest.param(["README.md"], "README.md", [], {"README.md", "lib"}, id="input-outside-folder-unchanged"),
+    ],
+)
+def test_request_widen_adds_generated_files_for_changed_inputs(sandbox, paths, edited, orchestrator_owns, expected):
+    team = sandbox.configure(["README.md"], generated=True, orchestrator_owns=orchestrator_owns)
+    sandbox.cut(team, "generated", paths=paths)
+    folder = Path(team.wo("generated")["tree"])
+    if edited:
+        (folder / edited).write_text("changed\n")
+    cl.widen_request_folder(team, team.wo("generated"), cl.jj_config(team))
+    assert set(sandbox.jj(team, folder, "sparse", "list").splitlines()) == expected
+    assert set(team.wo("generated")["paths"]) == expected

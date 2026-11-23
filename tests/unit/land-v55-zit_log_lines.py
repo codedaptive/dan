@@ -39,7 +39,12 @@ sys.path.insert(0, str(ROOT / 'share'))
         '\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[32m2801 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[36m3 expected fail\x1b[39m\x1b[2m | \x1b[22m\x1b[33m371 skipped\x1b[39m\x1b[90m (3175)\x1b[39m\n', False,
         ['Test Files  183 passed | 16 skipped (199)',
          'Tests  2801 passed | 3 expected fail | 371 skipped (3175)'], id='recorded-pass'),
-], ids=['pass', 'coloured-fail-dedup', 'not-failed', 'none', 'cargo-pytest', 'skipped', None, None])
+    ('\t Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds\n'
+     ' Testing Library Version: 2501\n'
+     ' Test run with 10 tests in 4 suites passed after 0.025 seconds.\n', False,
+     ['Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds',
+      'Test run with 10 tests in 4 suites passed after 0.025 seconds.']),
+], ids=['pass', 'coloured-fail-dedup', 'not-failed', 'none', 'cargo-pytest', 'skipped', None, None, 'swift-testing'])
 def test_vitest_zit_log_lines(text, failed, expected):
     spec = importlib.util.spec_from_file_location('zit_log_lines', ROOT / 'bin/land_v55/zit_log_lines.py')
     module = importlib.util.module_from_spec(spec)

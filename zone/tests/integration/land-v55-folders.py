@@ -142,7 +142,7 @@ def test_config_uses_git_identity_and_auto_track():
         assert cl.jj_config(team) == team.dir / "jj-config.toml"
         config = tomllib.loads((team.dir / "jj-config.toml").read_text())
         assert config["user"] == {"name": "Example Author", "email": "author@example.test"}
-        assert config["snapshot"]["auto-track"] == 'glob:"*.py" | glob:"docs/**"'
+        assert config["snapshot"]["auto-track"] == '(glob:"*.py" | glob:"docs/**") ~ root-glob:".test-record*"'
 
 
 def test_repository_setup_runs_again_when_jj_state_is_gone_though_marked():
