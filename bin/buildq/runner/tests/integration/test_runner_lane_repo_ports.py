@@ -14,16 +14,12 @@ import pytest
         pytest.param("lane other", ["queued", "running"], id="two-lanes"),
     ],
 )
-def test_tick_lane_and_repo_ports(buildq, tmp_path, monkeypatch, second_key, expected_states):
-    q = tmp_path / "queue"
-    q.mkdir()
+def test_tick_lane_and_repo_ports(buildq, tmp_path, scratch_queue, second_key, expected_states):
+    q = scratch_queue
     worktree = tmp_path / "worktree"
     (worktree / "tests" / "integration").mkdir(parents=True)
     conf = tmp_path / "queue.toml"
     conf.write_text("budget = 6\n")
-    load = tmp_path / "load"
-    load.write_text("x 0.0")
-    monkeypatch.setenv("CODETEAM_BUILDQ_LOAD_FILE", str(load))
     release = tmp_path / "release"
     tool = tmp_path / "tool"
     tool.write_text(
