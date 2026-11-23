@@ -1,4 +1,5 @@
-"""A new set member refreshes existing requests and invalidates G4."""
+"""A set's membership changes refresh its requests: a new member invalidates G4, and a departed partner's commits
+stay out of the own zone."""
 import importlib
 import json
 import shlex
