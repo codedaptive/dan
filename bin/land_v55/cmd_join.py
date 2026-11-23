@@ -15,7 +15,7 @@ def cmd_join(team, a):
     cfg = host.jj_config(team)
     with host.jj_failures(f"join {a.wo}"):
         host.untrack_test_records(rec, cfg)
-    dirty = host.uncommitted(rec)
+    dirty = host.uncommitted(rec, except_records=True)
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n{dirty[:800]}")
     bookmark = rec["bookmark"]
