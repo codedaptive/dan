@@ -34,7 +34,7 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
         raise
     # The clone and prepare come before the exclude, as the git cut does, so the build output they bring is marked. A
     # failed prepare exits through die and leaves the folder and its record, which folder-remove --force retires.
-    host.warm_clone(zone_folder, path, host.FOLDER_WARM_DIRS)
+    host.clone_build_output(zone_folder, path)
     host.prepare(team, path)
     # Q-58, S-11: marks, best effort, the request folder's build output that exists now;
     # the hourly sweep marks what builds make later.
