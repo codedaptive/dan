@@ -35,10 +35,12 @@ def record(team, change="alpha", zone="app", time="2026-11-14T10:00:00-06:00"):
     return data
 
 
-def approval(team, change="alpha", approved="2026-11-14T11:00:00-06:00"):
-    path = team.dir / "approvals" / f"{change}.json"
+def approval(team, zone="app", approved="2026-11-14T11:00:00-06:00"):
+    """The zone's approval as save_approval writes it: approvals/<commit>.json naming the zone."""
+    commit = f"{zone}commit"
+    path = team.dir / "approvals" / f"{commit}.json"
     path.parent.mkdir(exist_ok=True)
-    data = {"change_id": change, "commit_id": "newcommit", "how": "review", "previous": None}
+    data = {"commit_id": commit, "zone": zone, "how": "review", "previous": None}
     if approved is not None:
         data["approved"] = approved
     path.write_text(json.dumps(data))
@@ -72,7 +74,7 @@ def test_approval_at_or_after_resolves_but_earlier_approval_does_not(team, appro
     record(team)
     approval(team, approved=approved)
     record(team, "zeta", "other")
-    approval(team, "zeta", "2026-11-14T09:00:00-06:00")
+    approval(team, "other", "2026-11-14T09:00:00-06:00")
     assert cl.sent_back_open(team, None) == [
         {"change_id": "zeta", "commit_id": "commit123456789", "zone": "other", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
 
