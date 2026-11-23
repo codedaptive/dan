@@ -63,7 +63,7 @@ t "no manifest: whole worktree (first)" ran nomanifest
 echo c4 > pk/C/c.swift;           t "no manifest: any change runs" ran nomanifest
 mkdir -p sub/deep; echo r1 > .test-record-t.json; echo r1 > sub/deep/.test-record.json
 git add -f .test-record-t.json sub/deep/.test-record.json && git -c user.email=t@t -c user.name=t commit -qm records
-t "tracked records committed: whole-worktree (first)" ran ""
+t "tracked records committed: whole-worktree (after the commit)" ran ""
 echo r2 > .test-record-t.json;          t "a tracked record at the root rewritten: not run again" cached ""
 echo r2 > sub/deep/.test-record.json;   t "a tracked record at depth rewritten: not run again" cached ""
 echo r1 > sub/deep/.test-record-new.json; git add -f sub/deep/.test-record-new.json

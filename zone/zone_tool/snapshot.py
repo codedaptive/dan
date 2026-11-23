@@ -1,4 +1,4 @@
-"""The code as it stands: HEAD's tree with every staged and unstaged change, and the untracked files; a test record's changes are left out."""
+"""The code as it stands: HEAD's tree with every staged and unstaged change, and the untracked files; changes to ZONE_HASH_IGNORE names and to `.test-record*` files are left out."""
 import os
 import subprocess
 from pathlib import Path
@@ -11,10 +11,11 @@ from zone_tool.record_path import RECORD
 
 
 def snapshot(root):
-    """The code as it stands: the tree that HEAD plus every staged and unstaged change makes, and the
-    untracked files (it is the content, not the commit: 2026-10-23). A `.test-record*` file that HEAD holds keeps
-    HEAD's content in the tree, one HEAD does not hold is left out, and an untracked one is not listed: writing a
-    record must not change the code it records."""
+    """The code as it stands: the tree that HEAD plus every staged and unstaged change makes, except that a
+    ZONE_HASH_IGNORE name (default Package.resolved) is reset to HEAD, and the untracked files (it is the content,
+    not the commit: 2026-10-23). A `.test-record*` file that HEAD holds keeps HEAD's content in the tree,
+    one HEAD does not hold is left out, and an untracked one is not listed: writing a record must not change the code
+    it records."""
     import tempfile, shutil
     ignore = os.environ.get("ZONE_HASH_IGNORE", "Package.resolved").split()
     globs = [f":(glob)**/{g}" for g in [*ignore, ".test-record*"]]
