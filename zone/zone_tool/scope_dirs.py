@@ -2,19 +2,8 @@
 import os
 import re as _re
 
+from zone_tool.package_of import package_of
 from zone_tool.rust_reads import rust_reads
-
-
-def _package_of(root, d):
-    """The folder at or above DIR that holds a Package.swift or Cargo.toml, or None when there is none inside the
-    worktree or it is the worktree itself."""
-    rroot = root.resolve()
-    p = (root / d).resolve()
-    while not ((p / "Package.swift").exists() or (p / "Cargo.toml").exists()):
-        if p == rroot or rroot not in p.parents:
-            return None
-        p = p.parent
-    return None if p == rroot else p
 
 
 def _names_child(q, child):
@@ -95,7 +84,7 @@ def scope_dirs(root, d, depth=None):
     d = os.path.normpath(d or ".").strip("/")
     if d in ("", "."):
         return None
-    p = _package_of(root, d)
+    p = package_of(root, d)
     if p is None:
         return None
     seen, reads, excl = _walk(p, root.resolve(), depth, (p / "Package.swift").exists())
