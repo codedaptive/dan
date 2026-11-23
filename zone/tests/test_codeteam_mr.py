@@ -1,0 +1,132 @@
+"""The history facade's mr protocol and unchanged jj setup."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from test_codeteam_jj import FakeRunner, load_jj, steps
+
+
+@pytest.mark.parametrize("actor,key,output,code,expected,error", [
+    pytest.param("codeteam-land", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+                 {"ok": True, "verb": "status", "outcome": "ready"}, None, id="default-actor"),
+    pytest.param(None, "replay-1", '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+                 {"ok": True, "verb": "status", "outcome": "ready"}, None, id="key-no-actor"),
+    pytest.param("builder", "replay-1", '{"ok":false,"verb":"status","outcome":"refused","lines":["blocked"]}', 1,
+                 None, ("status", "refused", "blocked"), id="refusal"),
+    pytest.param(None, None, 'not json', 2, None, ("2", "bad output"), id="non-json"),
+])
+def test_codeteam_mr(tmp_path, actor, key, output, code, expected, error):
+    jj = load_jj("mr_runner_test")
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(returncode=code, stdout=output, stderr="bad output")
+
+    if error:
+        with pytest.raises(jj.JjError) as caught:
+            jj.codeteam_mr(["status"], tmp_path, config=tmp_path / "settings.toml", actor=actor, key=key, run=run)
+        assert all(token in str(caught.value) for token in error)
+    else:
+        assert jj.codeteam_mr(["status"], tmp_path, config=tmp_path / "settings.toml", actor=actor, key=key, run=run) == expected
+    expected_argv = [jj.MR, "status", "--json"]
+    if actor is not None:
+        expected_argv += ["--actor", actor]
+    if key is not None:
+        expected_argv += ["--key", key]
+    assert len(calls) == 1
+    assert calls[0][0] == expected_argv
+
+
+@pytest.mark.parametrize("manifest,expected", [
+    pytest.param(None, "jj", id="unset"), pytest.param("", "jj", id="empty"),
+    pytest.param("[land]\n", "jj", id="absent"),
+    pytest.param('[land]\nhistory = "jj"\n', "jj", id="jj"),
+    pytest.param('[land]\nhistory = "mr"\n', "mr", id="mr"),
+    pytest.param('[land]\nhistory = "git"\n', None, id="unknown"),
+    pytest.param("unreadable", "jj", id="unreadable"),
+])
+def test_history(tmp_path, monkeypatch, manifest, expected):
+    jj = load_jj("history_test")
+    path = tmp_path / "team.toml"
+    if manifest is None:
+        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+    elif not manifest:
+        monkeypatch.setenv("CODETEAM_MANIFEST", "")
+    else:
+        if manifest != "unreadable":
+            path.write_text(manifest)
+        monkeypatch.setenv("CODETEAM_MANIFEST", str(path))
+    if expected is None:
+        with pytest.raises(jj.JjError, match="git"):
+            jj.history()
+        with pytest.raises(jj.JjError, match="git"):
+            jj.codeteam_jj_history(dict(jj.os.environ))
+    else:
+        assert jj.history() == expected
+        assert jj.codeteam_jj_history(dict(jj.os.environ)) == expected
+        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+        assert jj.history() == "jj"
+
+
+@pytest.mark.parametrize("output,expected", [
+    pytest.param('{"verb":"version","ok":true,"version":"0.3.0"}', (0, 3, 0), id="minimum"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.2.9"}', None, id="old"),
+    pytest.param('unreadable', None, id="unreadable"),
+])
+def test_mr_require_version(tmp_path, output, expected):
+    jj = load_jj("mr_version_test")
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout=output, stderr="")
+
+    if expected is None:
+        with pytest.raises(jj.JjError):
+            jj.mr_require_version(tmp_path, config=tmp_path / "settings.toml", run=run)
+    else:
+        assert jj.mr_require_version(tmp_path, config=tmp_path / "settings.toml", run=run) == expected
+    assert calls == [[jj.MR, "--version", "--json"]]
+
+
+@pytest.mark.parametrize("history,outcome,options,expected", [
+    pytest.param("jj", None, {}, True, id="jj"),
+    pytest.param(None, None, {}, True, id="history-absent"),
+    pytest.param("mr", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, True, id="mr-written"),
+    pytest.param("mr", "already-done", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, False, id="mr-already-done"),
+    pytest.param("mr", None, {"zones": {"a": ["a"]}}, None, id="mr-no-integration"),
+    pytest.param("mr", None, {"integration": "integration"}, None, id="mr-no-zones"),
+])
+def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
+    jj = load_jj("mr_setup_test")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text("[land]\n" + (f'history = "{history}"\n' if history else ""))
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    config = tmp_path / "settings.toml"
+    config.write_text("[user]\nname = 'test'\n")
+    monkeypatch.setenv("CODETEAM_EXPECTED_CONFIG", str(config))
+    monkeypatch.setenv("CODETEAM_JJ_TEST_MARKER", "preserved")
+    if history != "mr":
+        fake = FakeRunner()
+        assert jj.setup_repo(tmp_path, config=config, base="main", run=fake, **options) is True
+        assert fake.events == steps(tmp_path, None, ("--version",), ("git", "init", "--colocate"),
+                                    ("bookmark", "track", "main@origin"))
+        return
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        response = ({"verb": "version", "ok": True, "version": "0.3.0"} if argv[1] == "--version"
+                    else {"verb": "init", "ok": True, "outcome": outcome})
+        return SimpleNamespace(returncode=0, stdout=json.dumps(response), stderr="")
+
+    if expected is None:
+        with pytest.raises(jj.JjError):
+            jj.setup_repo(tmp_path, config=config, base="main", run=run, **options)
+    else:
+        assert jj.setup_repo(tmp_path, config=config, base="main", run=run, **options) is expected
+        assert calls == [[jj.MR, "--version", "--json"],
+                         [jj.MR, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+                          "--zone", "a=a", "--zone", "b=b,c", "--json", "--actor", "codeteam-land"]]
