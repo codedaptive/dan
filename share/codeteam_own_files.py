@@ -6,9 +6,8 @@ request's record (<team>/land/wo/<name>.json). Pure stdlib, importable by path o
 
 It reads jj only: a tree with no .jj entry is refused (None) with no jj call. Under history "mr" a request folder is a
 git folder with no .jj and a team on mr runs no jj (S-94), so that is how an mr folder is refused, not read by a
-guessed git equivalent. It keys on the folder alone; share/codeteam_jj_widen_folder.py and codeteam_jj_widen_request.py
-also read the team's `[land] history`, which this function does not. An mr read (`mr status --json` reports what a
-request changed) is not wired here.
+guessed git equivalent. It keys on the folder alone: unlike share/codeteam_jj_widen_folder.py and
+codeteam_jj_widen_request.py, it does not read the team's `[land] history`. No mr read is wired here.
 """
 from __future__ import annotations
 
@@ -50,10 +49,10 @@ def _references(record: dict) -> list[str] | str:
     # After a join the bookmark is moved to the request's last commit (bin/land_v55/set_join.py), so it cannot bound
     # the request. zone_boundary is land's boundary: written as base at cut; at each join bin/land_v55/zone_boundary.py
     # moves it to the zone commit when the request has work not on the zone, and keeps the recorded one otherwise
-    # (e.g. when every own commit is already on the zone). Using the record's boundary as land does counts exactly
-    # what land counts as own; base stands in only when zone_boundary is absent. merge_parents[1:] are partner
-    # zones, never own; merge_parents[0] is left out: on a joined record it is the request's own last commit
-    # (bin/land_v55/set_join.py), and the boundary bounds the request.
+    # (e.g. when every own commit is already on the zone). Using the record's boundary as land does counts the
+    # commits land counts as own, plus the working copy; base stands in only when zone_boundary is absent.
+    # merge_parents[1:] are partner zones, never own; merge_parents[0] is left out: on a joined record it is the
+    # request's own last commit or the zone commit (bin/land_v55/set_join.py), and the boundary bounds the request.
     key = "zone_boundary" if "zone_boundary" in record else "base"
     if not _is_commit(record.get(key)):
         return f"joined record's {key} {record.get(key)!r} is not a commit id"
