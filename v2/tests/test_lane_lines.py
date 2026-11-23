@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import codeteam2.patrol as patrol  # noqa: E402
 from codeteam2.lane_lines import lane_lines  # noqa: E402
 from codeteam2.team import v1  # noqa: E402
 
@@ -18,14 +19,35 @@ EXISTING = {"/wo/alpha/one", "/wo/alpha/two"}
 
 
 class LaneLinesTests(unittest.TestCase):
-    def lines(self, work, status, pending=None, landing=False, since=NOW - 1800):
+    def lines(self, work, status, pending=None, landing=False, since=NOW - 1800, wake_mail=None):
         """work: (rows, active, dead, parked, queued) as v1.lane_work gives it; idle_min is 20, the lane quiet 30 min."""
         with patch.object(v1, "lane_work", return_value=work) as lw, \
                 patch.object(v1, "landing", return_value=landing), \
                 patch.object(v1, "PATROL_DEAD_MIN", 45):
-            out = lane_lines(T, "alpha", {"r": 1}, status, {"alpha": {"state_since": since}}, pending or {}, NOW, 20)
+            out = lane_lines(T, "alpha", {"r": 1}, status, {"alpha": {"state_since": since}}, pending or {}, NOW, 20,
+                             **({"wake_mail": wake_mail} if wake_mail is not None else {}))
         lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW)
         return out
+
+    def test_absent_with_waiting_wake_mail(self):
+        cases = [
+            ("absent without rows", ([], [], [], 0, []), {}, {"alpha": 2},
+             {"alpha": ["1970-01-12T13:16:40+00:00", "1970-01-12T13:40:00+00:00"]},
+             ["alpha: ABSENT WITH MAIL, waiting since 1970-01-12 13:16, not started"], True),
+            ("absent with queued row", (["row"], [], [], 0, ["q1"]), {}, {"alpha": 3},
+             {"alpha": ["1970-01-12T13:16:40+00:00"]},
+             ["alpha: ABSENT WITH MAIL, waiting since 1970-01-12 13:16, not started"], False),
+            ("absent with fresh mail", ([], [], [], 0, []), {}, {"alpha": 1},
+             {"alpha": ["1970-01-12T13:41:40+00:00"]}, [], False),
+            ("awake with old mail", ([], [], [], 0, []), {"alpha": "idle"}, {"alpha": 1},
+             {"alpha": ["1970-01-12T13:16:40+00:00"]}, [], False),
+        ]
+        for name, work, status, pending, wake_mail, expected, wakes in cases:
+            with self.subTest(case=name):
+                lines = self.lines(work, status, pending=pending, wake_mail=wake_mail)
+                self.assertEqual(lines, expected)
+                if wakes:
+                    self.assertTrue(any(kind in lines[0] for kind in patrol.WAKES))
 
     def test_no_rows_gives_no_lines(self):
         self.assertEqual(self.lines(([], [], ["d1"], 2, ["q1", "q2"]), {}), [])
