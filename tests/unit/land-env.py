@@ -3,7 +3,7 @@
 Moved from tests/integration by rule 11 (Orc-Codeteam-jj #4163, D416): one function, a manifest in a temp folder.
 Isolated (Orc-Codeteam-jj #4193, D426): the team names its own TMPDIR, so team_env makes no folder and runs no
 tmutil; HOME is a temp folder; a command run while the case runs fails it.
-The landing tool's PATH includes the user's local bin directory."""
+Every step environment's PATH includes the user's local bin directory."""
 import importlib
 import os
 import shutil
@@ -40,22 +40,30 @@ def case():
     return got == want and not (W / "root").exists(), got
 
 
-def test_tool_path():
+def test_step_env_path():
     home = W / "home"
+    home.mkdir(exist_ok=True)
+    (W / "repo").mkdir(exist_ok=True)
+    (W / "path.toml").write_text(
+        f'repo = "{W / "repo"}"\nworktree_root = "{W / "root"}"\n'
+        f'[env]\nTMPDIR = "{W / "tmp"}/"\n')
     cases = [("local_bin_added", "/x/bin:/usr/bin",
               [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"),
                "/opt/homebrew/bin", str(home / ".local" / "bin"), "/x/bin", "/usr/bin", "/bin"])]
     failed = []
-    with patch.object(Path, "home", return_value=home):
-        for name, inherited, expected in cases:
-            try:
-                got = cl.tool_path(inherited).split(":")
+    for name, inherited, expected in cases:
+        try:
+            with patch.dict(os.environ, {"PATH": inherited, "HOME": str(home)}):
+                fresh = setup.load_entry("cl_step_path", run={"stdout": "", "stderr": "", "returncode": 0})
+                with (patch("subprocess.run", side_effect=ran), patch("subprocess.Popen", side_effect=ran)):
+                    team = fresh.Team(str(W / "path.toml"), create=False)
+                    got = fresh.team_env(team)["PATH"].split(":")
                 assert got == expected, f"got {got!r}, expected {expected!r}"
-            except (Exception, SystemExit) as exc:
-                failed.append(name)
-                print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            else:
-                print(f"  PASS {name}")
+        except (Exception, SystemExit) as exc:
+            failed.append(name)
+            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {name}")
     return not failed
 
 
@@ -84,7 +92,7 @@ if sys.argv[1:] == ["incremental"]:
 else:
     ok, got = case()
     print(("  PASS" if ok else "  FAIL") + " {root}, {home} and ~ are expanded", "" if ok else got)
-    path_ok = test_tool_path()
+    path_ok = test_step_env_path()
     if ok:
         try:
             test_landing_disables_incremental_for_every_group()
