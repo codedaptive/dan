@@ -20,14 +20,17 @@ The team's manifest picks how the request folder is recognised and how its chang
   zone_boundary, a zone branch moved back where the guard does not look (reset or rebase while HEAD is zone/<lane>,
   a script; a lane session is refused update-ref, branch -f and the like on a zone ref: zone_ref_move names its
   limits) moves the base back, and the zone's later changes count as own.
-Named limits of the jj read (Orc #10156, Orc #10531): for a joined record without zone_boundary, the record keeps no
-zone commit from the moment of a rebase (`base` is the cut-time one), and after its join a request counts as its own:
-(a) without zone_boundary, same-zone sibling commits that a rebase slid under it, a landing-set member's included:
+Named limits of the jj read (Orc #10156, Orc #10531), each with when it applies. After its join a request counts as
+its own:
+(a) for a record without zone_boundary (it keeps no zone commit from the moment of a rebase; `base` is the cut-time
+    one), same-zone sibling commits that a rebase slid under it, a landing-set member's included:
     bin/land_v55/set_join.py:32 rebases it, and set_join.py:51 replaces merge_parents[0] with its own last commit on
     the join;
-(b) what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a joined folder that is still open,
-    because `base`, or the recorded zone_boundary until the next join, is then stale;
-(e) before a join the base is the live zone bookmark, so a move back by jj undo, op restore or op revert (a lane
+(b) with or without zone_boundary, what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a
+    joined folder that is still open, because `base`, or the recorded zone_boundary until the next join, is then
+    stale;
+and before a join:
+(e) the base is the live zone bookmark, so a move back by jj undo, op restore or op revert (a lane
     session is refused a bookmark move back: zone_bookmark_move) counts the zone's later changes as own.
 """
 import tomllib
