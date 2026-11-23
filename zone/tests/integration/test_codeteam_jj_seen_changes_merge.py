@@ -13,7 +13,8 @@ pytestmark = pytest.mark.skipif(
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
 
-# Dropped from sys.modules around each test so each case imports them fresh, as test_codeteam_jj_folder_sparse_fs.py does.
+# Dropped from sys.modules around each test so each case imports them fresh
+# (as test_codeteam_jj_folder_sparse_fs.py does).
 MODULES = ("codeteam_jj_seen_changes", "codeteam_jj_git_noise", "codeteam_jj_at_parents", "codeteam_partner_delta",
            "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
 
