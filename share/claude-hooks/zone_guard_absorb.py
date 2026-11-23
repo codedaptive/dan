@@ -100,7 +100,7 @@ def absorb_refusal(args: list[str], folder: str, team_root: str, lane: str,
     if helped:
         return None
     record = Path(team_root) / "land" / "wo" / f"{root.name}.json"
-    bookmark, problem = read_request_record(record, root)
+    bookmark, _, problem = read_request_record(record, root)
     if problem:
         return (f"jj absorb in request folder `{root}` is refused until its record `{record}` names its "
                 f"zone bookmark (S-21): {problem}")
