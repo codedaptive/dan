@@ -136,7 +136,7 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     prefix. envs is the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
     under each segment's own prefix (which wins); the other checks see a segment's own prefix alone. stdin and
     process are what patch reads from the segment that runs `cmd` (_check_segment), stdin UNREAD for a segment a pipe
-    feeds (piped_segments); each segment is also judged under its other_readings."""
+    feeds or may feed (piped_segments); each segment is also judged under its other_readings."""
     try:
         toks = tokens(cmd)
     except ValueError:
