@@ -13,13 +13,14 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
     omit, and a put-off zone with no folder, leave the record. Which zones have a folder is decided once, by the
     snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
     object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
-    are read before the moves."""
+    (by zone, or an old-form approval at the squash's commit before the move) are read before the moves."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {f"zone/{z}": team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
     squashes = {key: change_id for key, folder in folders.items()
                 if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, key, config=cfg))}
-    approved = {key: commit for key, change_id in squashes.items() if (commit := host.approved_commit(team, change_id))}
+    approved = {key: commit for key, change_id in squashes.items()
+                if (commit := host.approved_commit(team, key.removeprefix("zone/"), _commit(team, change_id, cfg)))}
     kept = host.folderless_failures(zones, {key.removeprefix("zone/") for key in folders}, previous)
     for key, move in host.codeteam_jj.move_zones(team.repo, base, folders, config=cfg, approved=approved).items():
         if move.status in ("later", "requests"):
@@ -29,11 +30,20 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
             kept[key.removeprefix("zone/")] = _kept_failure(team, key, move.error, previous)
         else:
             print(f"{key}: {move.status}")
-            host.report_moved_zone(team, key, move, base, squashes.get(key), cfg)
+            host.report_moved_zone(team, key, move, base, squashes.get(key), approved.get(key), cfg)
     if kept:
         host.save_record(path, kept)
     else:
         path.unlink(missing_ok=True)
+
+
+def _commit(team: Team, change_id: str, cfg: Path) -> str | None:
+    """The squash's current commit ID, or None when it does not resolve to one (a divergent squash, which move_zones
+    reports as a failed move): it only matches an old-form approval."""
+    try:
+        return host.codeteam_jj.resolve_revision(team.repo, change_id, config=cfg)[1]
+    except host.codeteam_jj.JjError:
+        return None
 
 
 def _kept_failure(team: Team, key: str, error: str, previous: dict) -> str:

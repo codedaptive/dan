@@ -27,14 +27,15 @@ def cmd_would_merge(team, a):
 
 
 def _partner_squashes(team: Team, change: str, cfg: Path) -> list[str] | None:
-    """The partner zones' squash outs, in set order, when the change is the squash out of a zone in a landing set;
-    None otherwise. Only set zones with a folder are asked (zone_squash runs jj in the folder), and not
-    zone_for_squash, which dies when no zone holds the change: a team with no set runs no jj here."""
+    """The partner zones' squash outs, in set order, when the change's current commit is the squash out of a zone in
+    a landing set (zone_squash_commit); None otherwise. Only set zones with a folder are asked (zone_squash runs jj in
+    the folder), and not zone_at_commit, which dies when no zone's squash is at the commit: a team with no set runs no
+    jj here."""
     zones = [zone for zone in host.v55_zones(team) if (team.root / "zwt" / zone).is_dir() and host.zone_set(team, zone)]
     if not zones:
         return None
-    change_id, _ = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
-    zone = next((zone for zone in zones if host.zone_squash(team, zone, cfg) == change_id), None)
+    _, commit = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
+    zone = next((zone for zone in zones if host.zone_squash_commit(team, zone, cfg) == commit), None)
     if zone is None:
         return None
     squashes = []

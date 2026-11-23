@@ -77,6 +77,23 @@ def test_approval_at_or_after_resolves_but_earlier_approval_does_not(team, appro
         {"change_id": "zeta", "commit_id": "commit123456789", "zone": "other", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
 
 
+@pytest.mark.parametrize("zone, published, approved, listed", [
+    pytest.param("app", False, "2026-11-14T11:00:00-06:00", False, id="zone-approval-after"),
+    pytest.param("app", True, "2026-11-14T11:00:00-06:00", False, id="published-zone-approval-after"),
+    pytest.param("app", False, "2026-11-14T09:00:00-06:00", True, id="zone-approval-before"),
+    pytest.param("other", False, "2026-11-14T11:00:00-06:00", True, id="other-zone"),
+])
+def test_approval_of_the_rounds_zone_resolves_it(team, zone, published, approved, listed):
+    record(team)
+    path = team.dir / "approvals" / "approvedcommit.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"commit_id": "approvedcommit", "zone": zone, "approved": approved, "how": "review",
+                                "previous": None, **({"published": True} if published else {})}))
+    assert cl.sent_back_open(team, None) == ([
+        {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
+        if listed else [])
+
+
 @pytest.mark.parametrize("bad, non_json", [
     pytest.param(None, False, id="missing-time"),
     pytest.param("not-a-time", False, id="invalid-time"),

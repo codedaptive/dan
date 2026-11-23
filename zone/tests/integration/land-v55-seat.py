@@ -121,6 +121,24 @@ def approval(seat, commit="oldcommit"):
     return path
 
 
+def zone_approval(seat, commit="oldcommit"):
+    """A zone's approval as approve writes it: approvals/<commit>.json under zone app."""
+    directory = seat.team.dir / "approvals"
+    directory.mkdir(exist_ok=True)
+    path = directory / f"{commit}.json"
+    path.write_text(json.dumps({"commit_id": commit, "zone": "app", "approved": "2026-11-23T10:00:00+00:00",
+                                "how": "review", "previous": None}))
+    return path
+
+
+def squash_out(seat):
+    """Zone app's squash out: fullchange, at currentcommit."""
+    zone_folder(seat)
+    (seat.team.repo / ".jj" / "codeteam-squash-zone%2Fapp").write_text("fullchange\n")
+    seat.answers[place_read("fullchange")] = ("currentcommit current\n", "")
+    answer_log(seat, "fullchange", 'change_id ++ " " ++ commit_id ++ "\\n"', "fullchange currentcommit\n")
+
+
 def place_read(change):
     # The one jj log that rework and squash_out make to place a squash's commits against main.
     return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
@@ -309,7 +327,8 @@ def test_show_whole_outputs_diff(seat, capsys):
 
 def test_show_since_approval_uses_recorded_commit(seat, capsys):
     resolve(seat)
-    approval(seat)
+    squash_out(seat)
+    zone_approval(seat)
     seat.answers[("interdiff", "--from", "oldcommit", "--to", "X")] = ("review diff\n", "")
     assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": True}) == 0
     assert capsys.readouterr() == ("review diff\n", "")
@@ -319,39 +338,45 @@ def test_show_since_approval_uses_recorded_commit(seat, capsys):
 
 def test_approve_matching_commit_records_review(seat, capsys):
     resolve(seat)
+    squash_out(seat)
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": "currentcommit"}) == 0
     assert capsys.readouterr() == ("approved fullchange currentcommit\n", "")
-    rec = json.loads((seat.team.dir / "approvals" / "fullchange.json").read_text())
-    assert {k: rec[k] for k in ("change_id", "commit_id", "how", "previous")} == {"change_id": "fullchange", "commit_id": "currentcommit", "how": "review", "previous": None}
+    rec = json.loads((seat.team.dir / "approvals" / "currentcommit.json").read_text())
+    assert {k: rec[k] for k in ("commit_id", "zone", "how", "previous")} == {"commit_id": "currentcommit", "zone": "app", "how": "review", "previous": None}
+    assert "change_id" not in rec
     assert rec["approved"]
     check_calls(seat)
 
 
 def test_approve_mismatched_commit_refuses(seat, capsys):
     resolve(seat)
+    squash_out(seat)
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": "wrong"}) == 5
     assert capsys.readouterr() == ("", "approve X: it is at currentcommit, not wrong; review it again\n")
-    assert not (seat.team.dir / "approvals" / "fullchange.json").exists()
+    assert not (seat.team.dir / "approvals").exists()
     check_calls(seat)
 
 
 def test_approve_rerecords_empty_interdiff(seat, capsys):
     resolve(seat)
-    path = approval(seat)
+    squash_out(seat)
+    path = zone_approval(seat)
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 0
     assert capsys.readouterr() == ("re-recorded fullchange currentcommit (no change since oldcommit)\n", "")
-    rec = json.loads(path.read_text())
-    assert {k: rec[k] for k in ("change_id", "commit_id", "how", "previous")} == {"change_id": "fullchange", "commit_id": "currentcommit", "how": "re-record", "previous": "oldcommit"}
+    rec = json.loads((seat.team.dir / "approvals" / "currentcommit.json").read_text())
+    assert {k: rec[k] for k in ("commit_id", "zone", "how", "previous")} == {"commit_id": "currentcommit", "zone": "app", "how": "re-record", "previous": "oldcommit"}
     assert rec["approved"]
-    assert (("interdiff", "--from", "oldcommit", "--to", "fullchange"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
+    assert not path.exists()
+    assert (("interdiff", "--from", "oldcommit", "--to", "currentcommit"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
     check_calls(seat)
 
 
 def test_approve_refuses_nonempty_interdiff_without_writing(seat, capsys):
     resolve(seat)
-    path = approval(seat)
+    squash_out(seat)
+    path = zone_approval(seat)
     before = path.read_bytes()
-    seat.answers[("interdiff", "--from", "oldcommit", "--to", "fullchange")] = ("changed\n", "")
+    seat.answers[("interdiff", "--from", "oldcommit", "--to", "currentcommit")] = ("changed\n", "")
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 3
     assert capsys.readouterr() == ("", "approve X: changed since its approval at oldcommit; review show --since-approval, then approve X currentcommit\n")
     assert path.read_bytes() == before
@@ -360,6 +385,8 @@ def test_approve_refuses_nonempty_interdiff_without_writing(seat, capsys):
 
 def test_approve_unchanged_commit_does_not_write(seat, capsys):
     resolve(seat)
+    squash_out(seat)
+    # An approval written by change ID before approvals moved to the commit still holds at its commit.
     path = approval(seat, "currentcommit")
     before = path.read_bytes()
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 0
@@ -371,6 +398,7 @@ def test_approve_unchanged_commit_does_not_write(seat, capsys):
 
 def test_approve_without_record_refuses(seat, capsys):
     resolve(seat)
+    squash_out(seat)
     assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 5
     assert capsys.readouterr() == ("", "approve X: no approval recorded; review it and approve X <commit>\n")
     check_calls(seat)

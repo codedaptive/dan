@@ -19,7 +19,7 @@ batch = _batch.batch
 def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_path, monkeypatch, capsys):
     cl, team, box, manifest, changes = batch
     for change in changes[1:]:
-        (team.dir / "approvals" / f"{change.change_id}.json").unlink()
+        (team.dir / "approvals" / f"{change.commit_id}.json").unlink()
     home = tmp_path / "home"
     fake = home / ".cargo/bin/tm"
     fake.parent.mkdir(parents=True)

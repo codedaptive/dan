@@ -56,9 +56,9 @@ def args(findings=None, commit="currentcommit"):
 
 
 def approval(team, commit="oldapproval"):
-    path = team.dir / "approvals" / "fullchange.json"
+    path = team.dir / "approvals" / f"{commit}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"commit_id": commit}))
+    path.write_text(json.dumps({"commit_id": commit, "zone": "app"}))
     return path
 
 
@@ -121,7 +121,7 @@ def test_send_back_rejects_unowned_squash(unit, capsys):
     with pytest.raises(SystemExit) as exc:
         cl.cmd_send_back(unit.team, args())
     assert exc.value.code == 5
-    assert capsys.readouterr().err == "send-back X: no zone's squash record holds fullchange\n"
+    assert capsys.readouterr().err == "send-back X: no zone's squash out is at currentcommit\n"
     unit.team.notify.assert_not_called()
     assert files(unit.team) == before
 

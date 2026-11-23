@@ -20,6 +20,7 @@ def state(monkeypatch):
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=Path("cfg")))
     monkeypatch.setattr(cl, "jj_failures", lambda label: contextlib.nullcontext())
+    monkeypatch.setattr(cl, "zone_at_commit", Mock(return_value="app"))
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="A"))
     monkeypatch.setattr(cl, "save_approval", Mock())
     monkeypatch.setattr(cl, "rerecord_approval", Mock())
@@ -31,7 +32,9 @@ def test_with_fix_records_reviewed_before_fold(state, capsys):
     cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix="F"))
     assert jj.resolve_revision.call_args_list == [call(team.repo, "short", config=Path("cfg")), call(team.repo, "F-", config=Path("cfg"))]
     jj.fix_diff.assert_called_once_with(team.repo, "R", "F", config=Path("cfg"))
-    cl.save_approval.assert_called_once_with(team, "id", "R", "review-fix", "A", reviewed="R", fix="fix\n")
+    cl.zone_at_commit.assert_called_once_with(team, "R", Path("cfg"), "approve short")
+    cl.approved_commit.assert_called_once_with(team, "app", "R")
+    cl.save_approval.assert_called_once_with(team, "app", "R", "review-fix", "A", reviewed="R", fix="fix\n")
     assert capsys.readouterr().out == "approved id R with the fix F; land-change holds it until the fix is folded\n"
 
 
@@ -74,11 +77,18 @@ def test_empty_fix_is_refused(state, capsys):
 def test_namespace_without_with_fix_retains_plain_review(state, capsys):
     team, jj = state
     cl.cmd_approve(team, SimpleNamespace(change="short", commit="R"))
-    cl.save_approval.assert_called_once_with(team, "id", "R", "review", "A")
+    cl.save_approval.assert_called_once_with(team, "app", "R", "review", "A")
     assert capsys.readouterr().out == "approved id R\n"
     jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
     jj.fix_diff.assert_not_called()
     jj.show.assert_not_called()
+
+
+def test_without_commit_rerecords_under_the_zone(state):
+    team, jj = state
+    cl.cmd_approve(team, SimpleNamespace(change="short", commit=None))
+    cl.rerecord_approval.assert_called_once_with(team, "short", "id", "app", "R", "A", Path("cfg"))
+    cl.save_approval.assert_not_called()
 
 
 if __name__ == "__main__":

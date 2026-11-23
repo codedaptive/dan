@@ -23,9 +23,8 @@ def state(monkeypatch, tmp_path):
     jj = SimpleNamespace(JjError=JjError, unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
     folder = tmp_path / "approvals"
     folder.mkdir()
-    (folder / "webchange.json").write_text(json.dumps({"reviewed": "R", "fix": "fix\n"}))
+    (folder / "webold.json").write_text(json.dumps({"commit_id": "webold", "zone": "web", "reviewed": "R", "fix": "fix\n"}))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="webold"))
     monkeypatch.setattr(cl, "approval_record", Mock(wraps=cl.approval_record))
     # The real save_approval rereads approval_record, which would break the called-once assertion on it.
     monkeypatch.setattr(cl, "save_approval", Mock())
@@ -39,28 +38,27 @@ def test_keep_moved_approval(state, capsys, mode):
     if mode == "changed-interdiff":
         jj.show.return_value = "fix\nextra\n"
     elif mode == "no-fix":
-        (team.dir / "approvals" / "webchange.json").write_text("{}")
+        (team.dir / "approvals" / "webold.json").write_text(json.dumps({"commit_id": "webold", "zone": "web"}))
     elif mode == "unchanged":
         jj.unchanged_since.return_value = True
     elif mode == "jj-error":
         jj.unchanged_since.side_effect = jj.JjError("interdiff failed")
-    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", Path("cfg"))
-    cl.approved_commit.assert_called_once_with(team, "webchange")
-    jj.unchanged_since.assert_called_once_with(team.repo, "webchange", "webold", config=Path("cfg"))
+    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
+    jj.unchanged_since.assert_called_once_with(team.repo, "webnew", "webold", config=Path("cfg"))
     if mode in ("recorded-fix", "changed-interdiff", "no-fix"):
-        cl.approval_record.assert_called_once_with(team, "webchange")
+        cl.approval_record.assert_called_once_with(team, "web", "webold")
     else:
         cl.approval_record.assert_not_called()
     if mode in ("recorded-fix", "changed-interdiff"):
-        jj.show.assert_called_once_with(team.repo, "webchange", config=Path("cfg"), approved="R")
+        jj.show.assert_called_once_with(team.repo, "webnew", config=Path("cfg"), approved="R")
     else:
         jj.show.assert_not_called()
     if mode == "recorded-fix":
-        cl.save_approval.assert_called_once_with(team, "webchange", "webnew", "re-record-fix", "webold")
+        cl.save_approval.assert_called_once_with(team, "web", "webnew", "re-record-fix", "webold")
         team.notify.assert_not_called()
         assert capsys.readouterr() == ("re-recorded webchange webnew (moved, only the recorded fix since R)\n", "")
     elif mode == "unchanged":
-        cl.save_approval.assert_called_once_with(team, "webchange", "webnew", "re-record", "webold")
+        cl.save_approval.assert_called_once_with(team, "web", "webnew", "re-record", "webold")
         team.notify.assert_not_called()
         assert capsys.readouterr() == ("re-recorded webchange webnew (moved, no change since webold)\n", "")
     else:

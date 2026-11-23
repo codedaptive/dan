@@ -20,8 +20,8 @@ cl = setup.load_entry("cl_save_kept_approval", env={"SSH_AUTH_SOCK": "/tmp/test-
 def test_save_kept_approval(monkeypatch, capsys, kept, moved, how, output):
     team = SimpleNamespace(repo=Path("repo"))
     monkeypatch.setattr(cl, "save_approval", Mock())
-    cl.save_kept_approval(team, "id", "C", kept, "A", moved=moved)
-    cl.save_approval.assert_called_once_with(team, "id", "C", how, "A")
+    cl.save_kept_approval(team, "app", "id", "C", kept, "A", moved=moved)
+    cl.save_approval.assert_called_once_with(team, "app", "C", how, "A")
     assert capsys.readouterr().out == output
 
 
