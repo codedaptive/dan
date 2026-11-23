@@ -1,4 +1,5 @@
 """codeteam v2 unit tests: `codeteam2 drop`."""
+import copy
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ class CliDropTests(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.team = FakeTeam(self.d.name, ["a", "b"])
+        self.team._read_state = lambda: copy.deepcopy(self.team.state)   # only a write-back changes the state
         self.store = Store(Path(self.d.name) / "m.db")
         self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
                           store=self.store)
