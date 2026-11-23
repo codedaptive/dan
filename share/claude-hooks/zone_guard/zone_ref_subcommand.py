@@ -1,7 +1,9 @@
+import os
 import shlex
 import subprocess
 
 from git_globals import git_globals
+from zone_guard.deny import deny
 from zone_guard.zone_ref_shell import zone_ref_shell
 
 # git's builtins (`git --list-cmds=builtins`, git 2.56): git runs a builtin before it looks for an alias of the
@@ -25,14 +27,34 @@ verify-tag version whatchanged worktree write-tree
 
 _HOPS = 5   # an alias may name another alias
 
+# The prefix variables that change which config git reads (`git help config`, ENVIRONMENT; `git help git`):
+# GIT_CONFIG_COUNT/KEY_n/VALUE_n, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM, GIT_CONFIG_NOSYSTEM
+# (all under GIT_CONFIG), the global file's folders and the repository whose config is read.
+_CONFIG_PREFIX = "GIT_CONFIG"
+_CONFIG_NAMES = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_DIR"})
 
-def zone_ref_subcommand(args, folder, aliases):
+
+def _config_alias(name, folder, envs):
+    """alias.NAME as the command's git reads it: `git -C <folder> config --get alias.NAME` with the command's own
+    prefix `envs` laid over the hook's environment; None when it is not set. A config variable in `envs` whose value
+    holds `$` or a backtick names config the hook cannot know, so the alias is one the guard cannot read: refused."""
+    unknown = sorted(k for k, v in envs.items()
+                     if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and ("$" in v or "`" in v))
+    if unknown:
+        deny(f"git `{name}` with {', '.join(unknown)} from a variable: the guard cannot read the alias, and a lane "
+             "may not move its zone ref (the guard's generated-write check reads the request's base from it)")
+    found = subprocess.run(["git", "-C", str(folder), "config", "--get", f"alias.{name}"],
+                           capture_output=True, text=True, env={**os.environ, **envs})
+    return found.stdout.strip() if found.returncode == 0 else None
+
+
+def zone_ref_subcommand(args, folder, aliases, envs):
     """The words of the git command `args` (the words after `git`) from its subcommand on, with aliases expanded:
     a name that is not a builtin is looked up in `aliases` (the command's own `-c alias.NAME=VALUE`, NAME
-    lower-cased) and then in the repository at `folder` (`git -C <folder> config --get alias.NAME`), up to five
-    hops; the expansion's words, after any global options it carries, replace the name. Empty when there is no
-    subcommand or the alias runs a shell command (`!`); a shell alias whose text names a zone ref is refused
-    (zone_ref_shell)."""
+    lower-cased) and then as the command's git would read it, at `folder`
+    under the command's own VAR=value prefix `envs` (_config_alias), up to five hops; the expansion's words, after
+    any global options it carries, replace the name. Empty when there is no subcommand or the alias runs a shell
+    command (`!`); a shell alias whose text names a zone ref is refused (zone_ref_shell)."""
     words = args[git_globals(["git", *args])[2] - 1:]
     for _ in range(_HOPS):
         if not words or words[0] in _BUILTINS:
@@ -40,9 +62,7 @@ def zone_ref_subcommand(args, folder, aliases):
         name = words[0]
         expansion = aliases.get(name.lower())
         if expansion is None:
-            found = subprocess.run(["git", "-C", str(folder), "config", "--get", f"alias.{name}"],
-                                   capture_output=True, text=True)
-            expansion = found.stdout.strip() if found.returncode == 0 else None
+            expansion = _config_alias(name, folder, envs)
         if not expansion:
             break
         if expansion.startswith("!"):

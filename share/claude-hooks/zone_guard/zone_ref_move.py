@@ -22,7 +22,7 @@ def _named(rest, longs, first_only):
     return next((name for name in (names[:1] if first_only else names) if zone_ref(name)), None)
 
 
-def _alias_set(rest, folder, aliases):
+def _alias_set(rest, folder, aliases, envs):
     """`git config` (with the words `rest`) setting an alias, judged when it is set: the hook judges each part of
     `git config alias.zz ... && git zz` before any of it runs, when `git zz` names no alias yet. A shell alias goes
     to zone_ref_shell; any other is judged as the command `git <its words>`."""
@@ -37,7 +37,7 @@ def _alias_set(rest, folder, aliases):
         words = shlex.split(value)
     except ValueError:
         return
-    zone_ref_move(words, folder, aliases)
+    zone_ref_move(words, folder, aliases, envs)
 
 
 _CHECKS = {
@@ -52,11 +52,13 @@ _CHECKS = {
 }
 
 
-def zone_ref_move(args, folder, aliases):
+def zone_ref_move(args, folder, aliases, envs):
     """Refuses (deny) the git command `args` (the words after `git`) in a lane session when it moves, deletes or
     repoints a zone ref (zone_ref): git_changes reads a request's base from refs/heads/zone/<x>, so a lane that
     moved it could hide its own commits from that check. The subcommand comes through its aliases
-    (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else the repository at `folder`). Refused:
+    (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else git's config at `folder` read under the
+    command's own VAR=value prefix `envs`; a non-builtin subcommand whose prefix sets a config variable from `$` or
+    a backtick is refused, its alias unreadable). Refused:
     update-ref on a zone ref, symbolic-ref naming one, branch -f/-d/-D/-m/-M/-c/-C on one, checkout -B, switch -C
     and worktree add -B onto one, a push refspec or --delete naming one, a fetch refspec whose `:` destination is
     one (a glob destination that can match one counts: zone_ref), a shell alias whose text names one, and
@@ -66,12 +68,13 @@ def zone_ref_move(args, folder, aliases):
     Not refused (named limits): moves of a checked-out zone branch (reset, commit, merge, rebase, pull while HEAD
     is zone/<x>), a bare `git push` with HEAD on zone/<x>, git replace, git filter-branch, git fast-import,
     git rebase --update-refs (and the rebase.updateRefs config), refs moved by make recipes or scripts the hook does
-    not see, and an alias under a `-C` from a variable, which is looked up in the lane's worktree (SWT) instead of
-    the folder git will run in. A forward move is refused like any other: git has no forward-only guard to lean
-    on."""
-    words = zone_ref_subcommand(args, folder, aliases)
+    not see, an alias under a `-C` from a variable, which is looked up in the lane's worktree (SWT) instead of
+    the folder git will run in, and an alias from an `export`ed variable or a config file written earlier, read only
+    as the hook's own environment and the repository's config show it. A forward move is refused like any other:
+    git has no forward-only guard to lean on."""
+    words = zone_ref_subcommand(args, folder, aliases, envs)
     if words[:1] == ["config"]:
-        _alias_set(words[1:], folder, aliases)
+        _alias_set(words[1:], folder, aliases, envs)
         return
     check = _CHECKS.get(words[0]) if words else None
     word = check(words[1:]) if check else None

@@ -47,7 +47,11 @@ def check_jj(args, cwd):
     for a relative or missing -R) the command passes. Past that refusal, jj absorb in a v5.5
     request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
     (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
-    without them is not judged on it."""
+    without them is not judged on it.
+    Not reached: an unwalled whole-repo lane never calls this (check_command calls it only when active() or walls()),
+    so its jj bookmark moves are not refused. Not judged: aliases in jj's config files (written with an editor,
+    redefining a default alias such as st or b, or a file JJ_CONFIG names on the command), since this gets the
+    command's words without its VAR= prefix."""
     if lane_session():
         refusal = zone_bookmark_move(args, _JJ_VALUE_OPTIONS)
         if refusal:

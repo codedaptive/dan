@@ -56,7 +56,10 @@ def zone_bookmark_move(args, value_options):
     forward move only shrinks own_changes (`::@ ~ ::zone`), so it cannot widen what counts as the request's own; the
     coordinator's `jj bookmark move <zone> --to @-` (SPEC-tatertot-stage5 G4) needs it.
     Not judged: jj undo, op restore and op revert, jj git fetch and git import, rewrites that carry a bookmark along
-    (rebase, abandon), and aliases already in jj's config files or written by `jj config edit`."""
+    (rebase, abandon), and aliases in jj's config files (written by `jj config edit` or another editor, redefining a
+    default alias such as st or b, or in a file JJ_CONFIG names on the command: check_jj gets no VAR= prefix).
+    Not reached: an unwalled whole-repo lane, which check_command never sends to check_jj (it calls check_jj only
+    when active() or walls()), so its jj bookmark moves are not refused."""
     words = zone_bookmark_words(args, value_options)
     run = zone_bookmark_sub(words)
     if run is None:

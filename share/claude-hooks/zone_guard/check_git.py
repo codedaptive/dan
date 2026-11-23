@@ -59,7 +59,7 @@ def check_git(args, cwd, envs=None):
             deny(why)
         return
     if lane_session():   # a zone ref moved, deleted or repointed (zone_ref_move names its limits); else on to R-1
-        zone_ref_move(args, where[0], aliases)
+        zone_ref_move(args, where[0], aliases, envs or {})
     if not orc_only() and any(in_lane_scratch(w) for w in where):
         sub = args[i]
         if sub == "config":

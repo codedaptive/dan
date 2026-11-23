@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -85,6 +86,11 @@ def _check_pretool(tmp_path, session, command, refused):
     pytest.param("lane", "git --no-pager branch -D zone/x", True, id="global-no-pager"),
     pytest.param("lane", "git -c alias.ur=update-ref ur refs/heads/zone/x HEAD", True, id="global-alias"),
     pytest.param("lane", "git -c 'alias.zz=!git update-ref refs/heads/zone/x HEAD' zz", True, id="global-shell-alias"),
+    pytest.param("lane", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0='update-ref refs/heads/zone/x HEAD' git zz", True, id="env-config-count"),
+    pytest.param("lane", "GIT_CONFIG_PARAMETERS=\"'alias.zz=update-ref refs/heads/zone/x HEAD'\" git zz", True, id="env-config-parameters"),
+    pytest.param("lane", "GIT_CONFIG_GLOBAL={alias_config} git zz", True, id="env-config-global"),
+    pytest.param("lane", "HOME={alias_home} git zz", True, id="env-home"),
+    pytest.param("lane", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0=status git zz", False, id="allow-env-config-other"),
     pytest.param("lane", "git update-ref refs/heads/mine HEAD", False, id="allow-update-ref-other"),
     pytest.param("lane", "git update-ref refs/heads/mine zone/x", False, id="allow-update-ref-zone-value"),
     pytest.param("lane", "git branch -f mine HEAD", False, id="allow-branch-force-other"),
@@ -106,6 +112,13 @@ def _check_pretool(tmp_path, session, command, refused):
     pytest.param("orc", "git branch -f zone/x HEAD~1", False, id="orc-branch-force"),
 ])
 def test_git_ref_moves(tmp_path, session, command, refused):
+    if "{alias_config}" in command or "{alias_home}" in command:
+        alias_home = tmp_path / "alias-home"
+        alias_home.mkdir()
+        alias_config = alias_home / ".gitconfig"
+        alias_config.write_text("[alias]\n    zz = update-ref refs/heads/zone/x HEAD\n")
+        command = command.replace("{alias_config}", shlex.quote(str(alias_config)))
+        command = command.replace("{alias_home}", shlex.quote(str(alias_home)))
     _check_pretool(tmp_path, session, command, refused)
 
 
@@ -138,6 +151,11 @@ def test_git_ref_moves(tmp_path, session, command, refused):
     pytest.param("lane", "jj config set --repo aliases.bl '[\"bookmark\",\"list\"]'", False, id="allow-config-alias-list"),
     pytest.param("lane", "jj config set --repo aliases '{zz = [\"bookmark\",\"delete\",\"zone/x\"]}'", True, id="config-set-alias-table"),
     pytest.param("lane", "jj config set --repo aliases '{ll = [\"log\"]}'", False, id="allow-config-alias-table"),
+    pytest.param("lane", "jj config set --repo aliases.zz '{definition = [\"bookmark\",\"delete\",\"zone/x\"]}'", True, id="config-set-alias-definition"),
+    pytest.param("lane", "jj config set --repo aliases '{zz = {definition = [\"bookmark\",\"delete\",\"zone/x\"]}}'", True, id="config-set-alias-table-definition"),
+    pytest.param("lane", "jj config set --repo aliases.ll '{definition = [\"log\"]}'", False, id="allow-config-alias-definition"),
+    pytest.param("lane", "jj config set --repo '\"aliases\".zz' '[\"bookmark\",\"delete\",\"zone/x\"]'", True, id="config-set-alias-quoted-key"),
+    pytest.param("lane", "jj config set --repo aliases.zz.definition '[\"bookmark\",\"delete\",\"zone/x\"]'", True, id="config-set-alias-definition-key"),
     pytest.param("lane", "jj config set --repo user.name x", False, id="allow-config-other"),
     pytest.param("lane", "jj bookmark move zone/x --to @-", False, id="allow-move-without-backwards"),
     pytest.param("lane", "jj bookmark set zone/x -r @", False, id="allow-set-without-backwards"),
