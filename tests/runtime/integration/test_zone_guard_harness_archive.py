@@ -141,6 +141,8 @@ def harness(tmp_path):
     pytest.param("export GIT_DIR={R}/.git && git commit -m x", "O", "deny", id="export-git-dir-harness"),
     pytest.param("export GIT_WORK_TREE=../R; git commit -m x", "O", "deny", id="export-git-work-tree-harness"),
     pytest.param("export GIT_DIR={S}/repo/.git && git commit -m x", "O", "allow", id="export-git-dir-outside"),
+    pytest.param("export HOME={R} && env -C $HOME tar -xf t", "O", "deny", id="export-home-env-cd"),
+    pytest.param("HOME={R}; env -C $HOME tar -xf t", "O", "deny", id="assign-home-env-cd"),
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness

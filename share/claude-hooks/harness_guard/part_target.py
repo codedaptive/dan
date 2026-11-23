@@ -1,5 +1,6 @@
 import os
 import re
+from string import Template
 
 from archive_outputs import archive_outputs
 from command_words import command_words
@@ -32,10 +33,11 @@ def part_target(words, folder, roots, exported, unknown=False):
     """The harness path one part of a Bash command writes to, or None. Its redirects come first: each file a redirect
     writes is checked against `folder`, the folder the part runs in (the session's cwd, or that of a `cd` before it,
     as part_folders follows them), whatever the part runs. Its VAR=value prefixes and wrappers are dropped
-    (command_words); its variables are those, over `exported` (what an earlier `export` on the command line gave it,
-    refusal.py). An `env -C D` runs the rest in D, and each line an `env -S` or `sudo -s` runs is judged as a command
-    run there. A D still holding `$` is a folder the guard cannot know (`unknown`, passed on to those lines): any
-    write landing in it is refused, named by its path. A part that runs one of codeteam's own tools (say, watch,
+    (command_words); its variables are those, over `exported` (what an earlier assignment or `export` on the command
+    line gave it, refusal.py). An `env -C D` runs the rest in D, and each line an `env -S` or `sudo -s` runs is judged
+    as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D still
+    holding `$` is a folder the guard cannot know (`unknown`, passed on to those lines): any write landing in it is
+    refused, named by its path. A part that runs one of codeteam's own tools (say, watch,
     push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it, so its arguments (the
     manifest path, a message's words) are never read as writes. Any other part is judged by its plain words, its
     words apart from its redirects; a stdout write redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued to its file or
@@ -49,12 +51,23 @@ def part_target(words, folder, roots, exported, unknown=False):
     writes either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644)."""
     plain, targets = redirects(words)
     envs, plain, cwd, lines = command_words(plain)
-    here, blind = (resolve(cwd, folder), unknown or "$" in cwd) if cwd is not None else (folder, unknown)
-    blind = blind and "$" in here
+    here, blind = _run_folder(cwd, folder, exported, unknown)
     envs = {**exported, **envs}
     return (next((t for t in targets if _lands(resolve(t, folder), roots, unknown)), None)
             or _line_target(lines, here, roots, envs, blind)
             or _plain_target(plain, words, here, roots, envs, blind))
+
+
+def _run_folder(cwd, folder, exported, unknown):
+    """The folder a part runs in and whether the guard cannot know it: `folder`, or its env -C / sudo -D folder `cwd`
+    resolved against it. cwd's $NAME and ${NAME} are expanded from the names `exported` sets, else the hook's
+    environment; the part's own VAR=value prefixes are not used, since the shell expands a command's words before
+    they apply. A folder still holding `$` after that, or a relative one placed in an `unknown` folder, is unknown."""
+    if cwd is None:
+        return folder, unknown and "$" in folder
+    cwd = Template(cwd).safe_substitute({**os.environ, **exported})
+    here = resolve(cwd, folder)
+    return here, (unknown or "$" in cwd) and "$" in here
 
 
 def _lands(path, roots, unknown):

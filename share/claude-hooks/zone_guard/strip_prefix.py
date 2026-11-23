@@ -79,6 +79,26 @@ def _skip_su_options(base, words, i, envs):
     return i, shell, edit
 
 
+def _su_command(base, words, i, envs):
+    """sudo, sudoedit or doas (`base`) with its options from words[i]: the index after them, and what strip_prefix
+    returns as the command when they end the prefix: the files to edit after "sudoedit --" (sudoedit, sudo -e), or []
+    when -s/-i hands the rest to a shell; None when the prefix goes on."""
+    i, shell, edit = _skip_su_options(base, words, i, envs)
+    if edit:
+        return i, ["sudoedit", "--", *words[i:]]
+    if not shell:
+        return i, None
+    # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under " split" as
+    # env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The raw join, each word read as
+    # shell text, goes under " shell" when it differs and is checked too: `sudo -i 'npm i -g x'` runs a command named
+    # `npm i -g x`, which the raw line refuses as npm: a deliberate over-refusal. Either line refusing refuses the
+    # command.
+    envs[" split"] = shlex.join(words[i:])
+    if " ".join(words[i:]) != envs[" split"]:
+        envs[" shell"] = " ".join(words[i:])
+    return i, []
+
+
 def strip_prefix(words):
     """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...). sudo -e and
     sudoedit return their files after "sudoedit --", which the guard judges as writes; the `--` keeps a file
@@ -95,19 +115,9 @@ def strip_prefix(words):
         if base == "command" and i + 1 < len(words) and words[i + 1] in ("-v", "-V"):
             return envs, []
         if base in _SU:
-            i, shell, edit = _skip_su_options(base, words, i + 1, envs)
-            if edit:
-                return envs, ["sudoedit", "--", *words[i:]]
-            if shell:
-                # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under
-                # " split" as env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The
-                # raw join, each word read as shell text, goes under " shell" when it differs and is checked too:
-                # `sudo -i 'npm i -g x'` runs a command named `npm i -g x`, which the raw line refuses as npm: a
-                # deliberate over-refusal. Either line refusing refuses the command.
-                envs[" split"] = shlex.join(words[i:])
-                if " ".join(words[i:]) != envs[" split"]:
-                    envs[" shell"] = " ".join(words[i:])
-                return envs, []
+            i, command = _su_command(base, words, i + 1, envs)
+            if command is not None:
+                return envs, command
             continue
         if base in _WRAPPERS:
             i = _skip_wrapper_options(base, words, i + 1, envs)

@@ -20,7 +20,8 @@ def refusal(tool, inp, cwd, roots):
 
 def _bash_target(command, cwd, roots):
     """The harness path the first part of `command` to write there names, or None. Each part is judged in the folder
-    part_folders gives it, with the variables the `export`s before it on the command line set (_exports); one on the
+    part_folders gives it, with the variables the assignments and `export`s before it on the command line set
+    (_exports); one on the
     far side of a `|` or `&`, which bash runs in a subshell, is carried too, which can only over-refuse."""
     exported = {}
     for _, words, folder in part_folders(segments(command), cwd, str(HOME), resolve):
@@ -31,13 +32,17 @@ def _bash_target(command, cwd, roots):
 
 
 def _exports(words):
-    """The variables an `export NAME=VALUE ...`, `declare -x NAME=VALUE` or `typeset -x NAME=VALUE` part gives the
-    parts after it (an `x` in any short option cluster, `-gx` included); {} for any other part. A NAME given without
-    a value exports what the shell already holds, which the guard cannot see."""
+    """The variables a part gives the parts after it: each of a part made only of NAME=VALUE words, which sets shell
+    variables (carried as if exported: HOME already is, and for git's variables carrying one that is not can only
+    over-refuse), and the NAME=VALUE words of an `export`, `declare -x` or `typeset -x` part (an `x` in any short
+    option cluster, `-gx` included); {} for any other part. A NAME given without a value exports what the shell
+    already holds, which the guard cannot see."""
+    pairs = [w.partition("=") for w in words]
+    if words and all(eq and name.isidentifier() for name, eq, _ in pairs):
+        return {name: value for name, _, value in pairs}
     if not _exporting(words):
         return {}
-    pairs = (w.partition("=") for w in words[1:])
-    return {name: value for name, eq, value in pairs if eq and name.isidentifier()}
+    return {name: value for name, eq, value in pairs[1:] if eq and name.isidentifier()}
 
 
 def _exporting(words):

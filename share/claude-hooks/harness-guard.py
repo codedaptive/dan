@@ -21,9 +21,11 @@ any part but git's with a stdout redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, g
 descriptor move such as `>&2`), which makes the whole part a write: a harness path among its words, or a harness
 folder it runs in (unzip, curl -o). VAR=value prefixes and wrappers (env, nohup, timeout, nice, noglob, `!`,
 sudo...) are dropped first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D` runs the
-command in D (its variables expanded from the hook's environment; a D still holding `$` is unknown, and any write
-landing in it is refused), and a line `env -S` or `sudo -s` hands on is judged as a command of its own. An `export`
-(or `declare -x`, `typeset -x`) NAME=VALUE gives NAME to the parts after it, under their own prefixes. A write runs
+command in D (its variables expanded from the names set before it, else the hook's environment; a D still holding
+`$` is unknown, and any write landing in it is refused), and a line `env -S` or `sudo -s` hands on is judged as a
+command of its own. An `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE words,
+gives NAME to the parts after it, under their own prefixes: to their git variables and to an env -C folder's
+expansion, not to a `cd $NAME`, which part_folders does not expand. A write runs
 in its git command's `-C <dir>` when given, else in the folder part_folders follows the command's `cd`s to (each cd
 taken to succeed; one in a pipeline, a background list or after `cd X ||` moves nothing, and only assignments may
 come before a cd it follows: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the
