@@ -2,10 +2,13 @@
 import contextlib
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -23,6 +26,28 @@ integration_only = unittest.skipUnless(INTEGRATION, WHY)
 # integration_module`. It skips before the fixtures run; integration_only on a plain function skips only after
 # pytest has run them (D464).
 integration_module = pytest.mark.skipif(not INTEGRATION, reason=WHY)
+
+
+@contextlib.contextmanager
+def isolated_git(root: Path):
+    """A git repository at root, made and read with none of the user's git setup.
+
+    For the block's duration the process environment has no GIT_* variables, HOME and XDG_CONFIG_HOME point at a
+    throwaway folder outside root, the global config is an empty file there, the system config is off and new
+    repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) runs under
+    the same isolation, so signing, hooks and log settings in the user's config cannot change or break a test."""
+    with tempfile.TemporaryDirectory() as home:
+        config = Path(home) / "gitconfig"
+        config.write_text("")
+        (Path(home) / "template").mkdir()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(HOME=home, XDG_CONFIG_HOME=home, GIT_CONFIG_GLOBAL=str(config), GIT_CONFIG_NOSYSTEM="1",
+                   GIT_TEMPLATE_DIR=str(Path(home) / "template"))
+        with patch.dict(os.environ, env, clear=True):
+            subprocess.run(["git", "init", "-b", "main", str(root)], check=True, capture_output=True)
+            for key, value in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                subprocess.run(["git", "-C", str(root), "config", key, value], check=True, capture_output=True)
+            yield root
 
 
 class Clock:
