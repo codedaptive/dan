@@ -55,6 +55,13 @@ or under that path, not by what a check covers (map note P). So:
 - a gate names a zone path, or check ids, and never a changed file. A changed file's path selects nothing and exits 2;
 - a sparse zone folder sees only its own zone's checks and the root's.
 
+**A team whose zones are `owns` lists over one folder** (codeteam-jj: every lane at `path = "."`) keeps one check file
+at the top. It names its checks `<zone>-<level>`, and its gates call `tn run <zone>-<level>` where section 2 says
+`--level <level> <zone path>` (map note P, second form; Designer-Tensile's
+`ledger/reports/M3-starter-check-files.md` §2). A check's `covers` takes folders and files, not globs. So a lane whose
+files are a glob list is covered by the folders those files sit in, and two lanes that share a folder both run again
+when it changes: safe, at the cost of runs.
+
 **Cover.** A unit or zone check covers its zone's paths, by `"package"` or by declared paths (Tensile §8). It never
 covers the whole repository, because a receipt for the whole repository goes stale on any change anywhere.
 
@@ -112,8 +119,10 @@ by whole runs.
 
 **G7** (v5.5 §8 step 3)
 - **Folder:** integration, after the merges.
-- **What runs:** `tn run --level integration <reached zone paths>`.
-- **Receipts written in:** the integration folder's working copy.
+- **What runs:** `tn run --level integration <reached zone paths>`. The reached zones' checks marked `signed` are run
+  by the signer instead (5.5).
+- **Receipts written in:** the integration folder's working copy, with the signer's `.minisig` files beside its
+  receipts.
 - **How they reach the published commit:** the landing script commits them as one receipts-only commit on
   integration before G8, with any G9 receipts that are waiting (G9 below).
   - Under jj: `jj describe` of the folder's working-copy commit, then `jj bookmark move integration --to @`.
@@ -121,8 +130,11 @@ by whole runs.
 
 **G8** (v5.5 §8 step 4)
 - **Folder:** integration.
-- **What runs:** `tn proven <integration> --json`. Once signing is on, it also takes `--trust <base>` (section 7,
-  item 3). The answer goes in the landing record, check by check, and the publish goes ahead whatever it says.
+- **What runs:** `tn proven <integration> --trust <base> --json`. `<base>` is the published branch as it stood before
+  this publish, the batch's origin (`develop` for tensile, mortar and temperare). So a key added inside the batch is
+  not trusted for the batch (Tensile §7, guard 4). The default trust ref, `main`, is not used: it is the
+  Backporter's line and lags. The answer goes in the landing record, check by check, and the publish goes ahead
+  whatever it says.
 - **How the receipts reach the published commit:** the published commit is the receipts commit, so it proves itself
   (Tensile §12, "At landing").
 
@@ -244,9 +256,39 @@ The batch's G8 answer (section 2) is recorded beside it.
 
 ### 5.5 Receipts for the record are signed
 
-A check that counts for the record is marked `signed`. Only the step that runs checks for the record signs, with a
-key held outside every agent's process tree. The public half is `validation/tensile.pub` (Tensile §7, guard 4).
-Which step that is, and where its key sits, is section 7, item 3.
+From Designer-Tensile's `ledger/reports/M3-signing-at-landing.md` (S-104); Tensile §7, guard 4.
+
+- **Which checks:** the checks run for the record, at levels `integration` and `validation`, each marked
+  `signed = true`. Unit and zone checks stay unsigned. Agents make their receipts at G1 and G4, and signing them
+  would mean a second run of every one.
+- **Who signs:** the signer, a launchd-owned job outside every agent's process tree, as the build queue's runner is
+  (`bin/codeteam-slot`). The landing script does not sign. It hands the signer a job file and gets back the receipts
+  written and signed. The signer is codeteam-jj's to build, and `creator` installs its program outside every agent's
+  walls.
+- **What it runs:** at G7, in the integration folder after the merges, `tn run --fresh --json <the reached zones'
+  signed checks>`. `--fresh` is needed because `tn run` answers a signed check from an agent's unsigned receipt.
+- **What it signs:** for each check in that report with `"answered": false` and a `receipt_file`,
+  `minisign -S -s <key> -m <receipt_file> -t "tensile <check> <receipt id>"`. It signs only files that run wrote,
+  never a file it is handed.
+- **At G9:** the same, on the validation host, for the signed `validation` checks and any signed check left unproven.
+  The `.minisig` files travel with the host's receipts (section 2, G9).
+- **The key:** a minisign key that Bob makes once, with a password. Only Bob makes it; no agent may hold it.
+  - The key file is `~/Library/Application Support/tensile-signer/landing.key`, mode 600, outside every repository
+    and every agent's folder.
+  - The password is a Keychain item whose access list names only the signer's program.
+  - The public half is pasted whole into `validation/tensile.pub`. It lands through review in the orc zone, on the
+    trusted ref, before any check is marked `signed`.
+  - Rotation: land the new key's line, sign with it from then on, and remove the old line once nothing that matters
+    is signed by it.
+- **Order:**
+  1. Bob makes the key.
+  2. The orc zone lands `validation/tensile.pub`.
+  3. codeteam-jj builds the signer and the G7 and G9 steps.
+  4. Each team marks its integration and validation checks `signed`.
+  5. The proof, below.
+- **What it does not stop:** an agent working as the same macOS user can still edit the code before the signer's run.
+  Kong's review of the squash is the guard there. The signature stops a receipt made up after the fact, which is
+  this item's case.
 
 **Done when** (objective): `tn proven` passes at landing on a check marked `signed`, and a receipt an agent made up
 does not.
@@ -262,6 +304,13 @@ does not.
   `tn checks` at a gate catches a hand-made file.
 - **A sparse folder without a covered path:** tn refuses with the fix and never runs wrong (Tensile §8). codeteam-jj
   widens the folder first, as `folder-widen` does for generated inputs (map note P).
+- **codeteam-jj's own checks:** they start from Designer-Tensile's Python starter (`M3-starter-check-files.md` §2).
+  - Every check sets `CODETEAM_TEST_GROUP` in its `env`, because v2's `conftest.py` reads it.
+  - Every check sets `PYTHONDONTWRITEBYTECODE=1`, so that no check writes into its own covered paths and ends
+    `broken`.
+  - The hyphenated test scripts run as `command` checks, with an exit code and no test entries, until Stage 6.4
+    folds them into pytest.
+  - Each lane's file lists and `covers` folders come from that lane's `owns`.
 - **Proof:** each wiring is proven by a push-up on a throwaway team, then on one real team.
 
 ## 6. What `tn status` shows after each move
@@ -304,9 +353,10 @@ never edited (map, "What each move does to a receipt").
      reason's text.
 
    Until both land, section 3 carries nothing. This does not block the first team.
-3. **Signing** (plan section 5, Tensile item 6). Still open: which step runs the checks marked `signed`, and where its
-   key sits outside every agent's process tree.
-4. **The starter check file for Python with pytest** (Tensile item 5), for codeteam-jj's own repository. Still open.
+3. **Signing:** answered (Designer-Tensile, S-104, #10336). It is written into 5.5. Two parts are still to be done:
+   the signer, which codeteam-jj builds, and the key, which Bob makes.
+4. **The starter check file for Python with pytest:** answered (Designer-Tensile's `M3-starter-check-files.md` §2,
+   #10336). Section 1 has its naming rule and section 5 its settings.
 5. **`--reach`** (map note Q). Tensile builds it with Tessera, in its milestone 4. This does not block the first team.
 
 Each answer lands as a change to this file.
@@ -337,3 +387,7 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
    - Not chosen: a second G7. Bob's words rule it out.
 6. **The whole-run budget counts tn's `"answered": false`, not receipts in commits** (map row 19).
    - Why: a replaced receipt leaves the working copy before any commit, so a count of committed receipts falls short.
+7. **The signer's run is not sealed.**
+   - Not chosen: `--sealed` (S-104 leaves it to the harness). It costs a copy and a cold build at every landing, which
+     is heavy for the compiled teams. What it guards against, an edit made during the run, is already Kong's to catch
+     in the squash. It can be turned on for one team later, and G8 then adds `--sealed`.
