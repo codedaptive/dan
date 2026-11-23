@@ -41,5 +41,5 @@ def commit_state(root: Path) -> tuple[str | None, bool]:
 
 
 def _run_record(path: str) -> bool:
-    """A test record the run writes itself, whatever its folder."""
+    """A file named as a test record (`.test-record*`), at any depth."""
     return Path(path).name.startswith(".test-record")
