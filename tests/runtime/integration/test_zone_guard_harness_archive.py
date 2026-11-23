@@ -57,6 +57,20 @@ def harness(tmp_path):
     pytest.param("rm {R}/teams/x.toml", "R", "deny", id="rm-harness-absolute"),
     pytest.param("cd {R} && ln -s {S}/tip", "O", "deny", id="ln-one-target-harness"),
     pytest.param("cd {R} && ln -s {S}/tip {S}/link", "O", "allow", id="ln-two-targets-outside"),
+    pytest.param("git -c color.ui=false -C {R} commit -m x > {S}/out",
+                 "O", "deny", id="global-opts-config-commit"),
+    pytest.param("git -c k=v -C {R} archive -o x.tar HEAD",
+                 "O", "deny", id="global-opts-config-archive-relative"),
+    pytest.param("git -c k=v -C {R} archive -o {S}/x.tar HEAD",
+                 "O", "allow", id="global-opts-config-archive-scratch"),
+    pytest.param("git --no-pager --namespace n -C {R} commit -m x",
+                 "O", "deny", id="global-opts-namespace-commit"),
+    pytest.param("git --git-dir=../R/.git commit -m x",
+                 "O", "deny", id="global-opts-git-dir-commit"),
+    pytest.param("git --work-tree=../R commit -m x",
+                 "O", "deny", id="global-opts-work-tree-commit"),
+    pytest.param("/usr/bin/git -C {R} commit -m x",
+                 "O", "deny", id="global-opts-absolute-git-commit"),
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness

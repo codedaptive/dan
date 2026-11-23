@@ -10,17 +10,19 @@ Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
 a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln, sed -i... naming a harness path (a relative one
-resolved where the command runs); a git commit/add/push/checkout/reset... or a one-target ln run in a harness folder;
-and any part but git's with a standalone `>` or `>>` (`&>` too; not a glued `2>` or `>file`), which makes the whole
-part a write: a harness path among its words, or a harness folder it runs in (tar -x, curl -o). A write runs in its
-git command's `-C <dir>` when given, else in the folder part_folders follows the command's `cd`s to (each cd taken to
-succeed; one in a pipeline, a background list or after `cd X ||` moves nothing), else in the session's cwd. A
-redirect's write target is checked in every part, one running codeteam's own tools included, whose other words are
-never read as writes; git is judged by its own outputs.
+resolved where the command runs); a git commit/add/push/checkout/reset... run in a harness folder or given one as its
+--git-dir or --work-tree, whatever global options (-c, --namespace, --no-pager...) come before the verb; a one-target
+ln run in a harness folder; and any part but git's with a standalone `>` or `>>` (`&>` too; not a glued `2>` or
+`>file`), which makes the whole part a write: a harness path among its words, or a harness folder it runs in (tar -x,
+curl -o). A write runs in its git command's `-C <dir>` when given, else in the folder part_folders follows the
+command's `cd`s to (each cd taken to succeed; one in a pipeline, a background list or after `cd X ||` moves nothing),
+else in the session's cwd. A redirect's write target is checked in every part, one running codeteam's own tools
+included, whose other words are never read as writes; git is judged by its own outputs.
 
 Its helpers live beside this hook, one per file: segments.py (the command's parts; an `&` or `|` of a redirect
 operator such as `2>&1` does not split), redirects.py (a part's words apart from its redirects, and the files those
-write), command_words.py, part_folders.py and git_folder.py. The helpers import nothing from harness_guard/, so part_folders
+write), command_words.py, part_folders.py, git_globals.py (git's global options: its -C, --git-dir and --work-tree
+values and where its verb sits) and git_folder.py. The helpers import nothing from harness_guard/, so part_folders
 takes its HOME folder, and both part_folders and git_folder take its cwd resolver, as arguments.
 Its own code is in harness_guard/ beside it, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it.
 """
