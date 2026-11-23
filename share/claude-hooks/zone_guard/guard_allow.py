@@ -72,8 +72,10 @@ def _entries(kind):
 
 def guard_allowed(p, kind):
     """Whether the allow list lets this lane at the resolved path p for kind ("write" or "run"). A session with no
-    lane worktree has no team root and so no list."""
-    if TEAM_ROOT is None:
+    lane worktree has no team root and so no list. A path inside any worktree of this repository is never granted,
+    even under a listed folder that holds a worktree (the team root, workcrews/<lane>): the list never widens in-repo
+    walls (Orc #14213)."""
+    if TEAM_ROOT is None or in_repository(p):
         return False
     for entry in _entries(kind):
         if p == entry or p.startswith(entry + "/"):

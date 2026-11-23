@@ -1,4 +1,3 @@
-# The work order keeps the isolated fixture and all guard interface cases in one file.
 import importlib
 import json
 import os
@@ -61,6 +60,8 @@ def guard(monkeypatch, request):
     pytest.param("AKit", "run", "r", "make", True, id="run-make"),
     pytest.param("AKit", "run", "r", "make-relative", True, id="run-make-relative"),
     pytest.param("AKit", "run", "r", "make-other-worktree", False, id="run-make-other-worktree-sibling"),
+    pytest.param("AKit", "write", "parent-of-worktree", "edit-other-worktree", False, id="parent-of-worktree"),
+    pytest.param("AKit", "write", "team-root", "edit-other-worktree", False, id="team-root"),
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
     pytest.param(None, "run", "r", "cargo", False, id="unlisted-run-cargo-build"),
     pytest.param("AKit", "run", "r", "npm", True, id="run-npm-root"),
@@ -77,12 +78,20 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
         (folder.parent / "AKit").mkdir(parents=True)
         folder.mkdir()
         (folder.parents[2] / ".git").mkdir()
+    if operation == "edit-other-worktree":
+        wt = home / "devlop/team-x/workcrews/BKit/repo-BKit"
+        folder = wt / "packages/kits/BKit/app"
+        folder.mkdir(parents=True)
+        (wt / ".git").mkdir()
     listed = entry if entry.startswith("~") else str(folder)
+    if operation == "edit-other-worktree":
+        listed = str(wt.parent if entry == "parent-of-worktree" else home / "devlop/team-x")
     allow_file.write_text(f'[{json.dumps(table)}]\n{kind} = [{json.dumps(listed)}]\n' if table else "")
-    file_path = folder / "nested/f.txt"
+    file_path = folder / ("f.txt" if operation == "edit-other-worktree" else "nested/f.txt")
     quoted_folder = shlex.quote(str(folder))
     calls = {
         "edit": ("Edit", {"file_path": str(file_path)}, cwd),
+        "edit-other-worktree": ("Edit", {"file_path": str(file_path)}, cwd),
         "write": ("Write", {"file_path": str(file_path)}, cwd),
         "shell": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "make": ("Bash", {"command": f"make zone-test-one DIR={quoted_folder}"}, cwd),
