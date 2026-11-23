@@ -8,7 +8,8 @@ def uncommitted(rec: dict) -> str:
     it has none or the folder is gone. A new file never added is work too. Git sees every file outside the sparse
     paths as deleted, so only changes inside them count. Both status columns count, except for the partner-merge delta
     in a landing set member's folder (its record has "v55_set"; SPEC v5.5 §17 step 2): sitting on its merge, its git
-    HEAD is only the first merge parent, so the partners' changes show as staged. A line changed in the index column
+    HEAD is only the merge's first parent (the zone, or the request's last commit), so the partners' changes show as
+    staged. A line changed in the index column
     alone is dropped there only when every one of its paths is in _partner_delta; a staged edit of the member's own
     still counts. Paths are read NUL-separated, so they are compared unquoted, and a rename's line shows
     "<from> -> <to>". Unstripped: a line starts with its two status columns."""
@@ -23,25 +24,25 @@ def uncommitted(rec: dict) -> str:
 
 
 def _partner_delta(tree, parents: list[str]) -> set[str]:
-    """The paths whose index holds the merge's partner side: none unless git HEAD is the first merge parent (the
-    folder sits on the merge itself; once the member commits, HEAD contains the merge and nothing staged is the
-    partners'). Then each path some partner changed since its merge base with the first parent while the first
-    parent did not, and whose index matches that partner. A path the own side changed is never the partners', and
+    """The paths whose index holds the merge's partner side, given merge_parents (the zone commit, then the partner
+    commits). The own side is git HEAD. Each partner is judged on its own: one that is an ancestor of HEAD is its own
+    merge base and adds nothing (once the member commits on the merge, HEAD contains every partner and nothing staged
+    is theirs); for the others, each path the partner changed since its merge base with HEAD while HEAD did not, and
+    whose index matches that partner. A path the own side changed is never the partners', and
     the partner's copy of an own path is its base version, so a staged own edit back to that version still counts.
     A staged change identical to a partner's own change on such a path (the same deletion, say) leaves the index
     byte-for-byte the clean merge, so it cannot be told apart and is dropped with the partners' delta."""
-    if host.git(tree, "rev-parse", "HEAD").stdout.strip() != parents[0]:
-        return set()
+    head = host.git(tree, "rev-parse", "HEAD").stdout.strip()
     delta = set()
     for partner in parents[1:]:
-        base = host.git(tree, "merge-base", parents[0], partner).stdout.strip()
-        delta |= _names(tree, base, partner) - _names(tree, base, parents[0]) - _names(tree, "--cached", partner)
+        base = host.git(tree, "merge-base", head, partner).stdout.strip()
+        delta |= _names(tree, base, partner) - _names(tree, base, head) - _names(tree, "--cached", partner)
     return delta
 
 
 def _names(tree, *revs: str) -> set[str]:
     """The paths `git diff` lists for revs, renames as a delete and an add."""
-    return set(host.git(tree, "diff", "--name-only", "-z", "--no-renames", *revs).stdout.split("\0"))
+    return set(host.git(tree, "diff", "--name-only", "-z", "--no-renames", *revs).stdout.split("\0")) - {""}
 
 
 def _status(tree) -> list[tuple[str, list[str]]]:

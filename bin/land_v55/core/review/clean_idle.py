@@ -2,42 +2,88 @@
 
 def clean_idle(team):
     """A work order tree with no commit and no edit for [land].idle_hours (6) gets `make zone-clean` once; it builds
-    again through the caches when its lead comes back."""
+    again through the caches when its lead comes back. A v5.5 request folder (a record with "workspace") is judged by
+    the newest of git's reading and jj's `@`, and is skipped quietly when neither can say; any other tree git cannot
+    read is skipped and told to the orchestrator once."""
     limit = float(team.c("idle_hours", 6)) * 3600
+    config = None
     for f in (team.dir / "wo").glob("*.json"):
-        if f.name.endswith(".landed.json"):
-            continue
-        try:
-            rec = json.loads(f.read_text())
-        except (FileNotFoundError, ValueError):      # landed or retired since the listing, or being written (D442)
+        rec = _clean_idle_record(f)
+        if rec is None:
             continue
         tree = Path(rec["tree"])
-        if rec.get("cleaned") or not tree.is_dir():
-            continue
-        head = git(tree, "log", "-1", "--format=%ct", check=False)
-        if head.returncode:
-            # Not a git work tree: skipped, and told to the orchestrator once (codeteam-jj #4406, D497: a folder
-            # left holding only .codegraph/ made this call end queue-run, and launchd restarted it into the same exit).
-            if not rec.get("not_a_git_tree"):
-                rec["not_a_git_tree"] = now()
-                team.save_wo(rec)
-                team.notify(team.c("orchestrator", "orc"), "NOTE",
-                            f"Work order {rec.get('wo', f.stem)}: its tree {tree} is not a git work tree "
-                            f"({(head.stderr or head.stdout).strip()[:160]}), so the landing runner's idle clean "
-                            "skips it. Move the folder aside, or retire the work order.")
-            continue
-        last = float(head.stdout.strip() or 0)
-        # Newest edit: the files git sees as changed (ignored build output excluded), never a walk of the tree
-        # (problem 27, 2026-11-08: moot's migrated request trees took 3 h 20 min to walk and held every landing).
-        newest = 0.0
-        st = git(tree, "status", "--porcelain", "--untracked-files=all", check=False)
-        for line in st.stdout.splitlines()[:5000]:
-            try:
-                newest = max(newest, (tree / line[3:].split(" -> ")[-1].strip('"')).stat().st_mtime)
-            except OSError:
-                newest = time.time()
-        if time.time() - max(last, newest) > limit and any((tree / d).exists() for d in BUILD_OUTPUT_DIRS):
-            env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
-            subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)
-            rec["cleaned"] = now()
-            team.save_wo(rec)
+        last, failure = _clean_idle_git_last(tree)
+        if "workspace" in rec:
+            config = config or jj_config(team)
+            last = max((t for t in (last, _clean_idle_jj_last(tree, config)) if t is not None), default=None)
+        elif last is None:
+            _clean_idle_note_not_git(team, rec, f, tree, failure)
+        if last is not None:
+            _clean_idle_if_idle(team, rec, tree, last, limit)
+
+
+def _clean_idle_record(f):
+    """The live, not yet cleaned work order record in `f` whose tree exists, or None."""
+    if f.name.endswith((".landed.json", ".retired.json")):
+        return None
+    try:
+        rec = json.loads(f.read_text())
+    except (FileNotFoundError, ValueError):      # landed or retired since the listing, or being written (D442)
+        return None
+    return None if rec.get("cleaned") or not Path(rec["tree"]).is_dir() else rec
+
+
+def _clean_idle_git_last(tree):
+    """(epoch seconds of the tree's newest commit or edit, None) as git reads it, or (None, git's error) when git
+    cannot read the tree. Writes nothing."""
+    head = git(tree, "log", "-1", "--format=%ct", check=False)
+    if head.returncode:
+        return None, (head.stderr or head.stdout).strip()[:160]
+    last = float(head.stdout.strip() or 0)
+    # Newest edit: the files git sees as changed (ignored build output excluded), never a walk of the tree
+    # (problem 27, 2026-11-08: moot's migrated request trees took 3 h 20 min to walk and held every landing).
+    newest = 0.0
+    st = git(tree, "status", "--porcelain", "--untracked-files=all", check=False)
+    for line in st.stdout.splitlines()[:5000]:
+        try:
+            newest = max(newest, (tree / line[3:].split(" -> ")[-1].strip('"')).stat().st_mtime)
+        except OSError:
+            newest = time.time()
+    return max(last, newest), None
+
+
+def _clean_idle_jj_last(tree, config):
+    """Epoch seconds of the request folder's `@` committer time, or None when jj cannot say."""
+    # --ignore-working-copy: an hourly housekeeping pass must not snapshot a lead's working copy (that would
+    # auto-track unignored build output into the lead's change, walk the tree as in problem 27, and fail on a stale
+    # workspace). The edits jj has not snapshotted are covered by git's reading where git can read the folder (up to
+    # its first 5000 changed paths); where it cannot, such a folder can look older than it is, and the clean only
+    # removes build output, which rebuilds.
+    try:
+        out = codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", "@",
+                               "-T", 'committer.timestamp().format("%s")'], tree, config, None).stdout
+    except codeteam_jj.JjError:
+        return None
+    return float(out.strip() or 0)
+
+
+def _clean_idle_note_not_git(team, rec, f, tree, failure):
+    """Tell the orchestrator once that a work order's tree is not a git work tree (codeteam-jj #4406, D497: a folder
+    left holding only .codegraph/ made the git call end queue-run, and launchd restarted it into the same exit)."""
+    if rec.get("not_a_git_tree"):
+        return
+    rec["not_a_git_tree"] = now()
+    team.save_wo(rec)
+    team.notify(team.c("orchestrator", "orc"), "NOTE",
+                f"Work order {rec.get('wo', f.stem)}: its tree {tree} is not a git work tree ({failure}), so the "
+                "landing runner's idle clean skips it. Move the folder aside, or retire the work order.")
+
+
+def _clean_idle_if_idle(team, rec, tree, last, limit):
+    """`make zone-clean` once in a tree idle past `limit` since `last` that holds build output, and record it."""
+    if time.time() - last <= limit or not any((tree / d).exists() for d in BUILD_OUTPUT_DIRS):
+        return
+    env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
+    subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)
+    rec["cleaned"] = now()
+    team.save_wo(rec)
