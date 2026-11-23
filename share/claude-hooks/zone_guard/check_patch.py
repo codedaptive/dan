@@ -45,25 +45,23 @@ def _option(opt, args, i):
 def _backups(backed, vals):
     """The backup and reject files patch makes for `backed` (the FILE operands and -o values, as given) from the
     last -B, -Y and -z in `vals` (patch keeps one of each), each through as_file. The suffix is the -z value, else
-    patch's default ".orig"; -B makes patch ignore -z for every name (patch.1), so with -B there is none. -B v makes
-    v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither, p + the suffix. Both -B and -Y given:
-    both names are judged, the -Y one with and without ".orig". patch backs up on -b and, by default, when a hunk
-    applies with fuzz, which the guard cannot know, so a backup is judged on every run. With no -r in `vals`, patch
+    patch's default ".orig"; -B makes patch ignore -z for every name (patch.1), so with -B each name is judged
+    both bare and with ".orig". -B v makes v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither,
+    p + the suffix; both -B and -Y given, both names are judged. patch backs up on -b and, by default, when a hunk
+    fails or needs fuzz (patch.1, --backup-if-mismatch), which the guard cannot know, so a backup is judged on
+    every run. With no -r in `vals`, patch
     writes rejects to p + ".rej" (patch.1), judged after the backups. With no file named, patch takes names from
     the diff's headers, so the -B or -Y value alone is judged, the best the guard can see."""
     b, y, z = (vals.get(c, [None])[-1] for c in "BYz")
     if not backed:
         return [as_file(v) for v in (b, y) if v is not None]
-    suffix = "" if b is not None else z if z is not None else ".orig"
+    # With -B, patch.1 says -z is ignored but not whether ".orig" still ends the name: judge both forms.
+    suffixes = ("", ".orig") if b is not None else (z if z is not None else ".orig",)
     names = []
     for p in backed:
-        if b is not None:
-            names.append(b + p)
-        if y is not None:     # with -B, patch.1 does not say whether the -Y name ends in ".orig": judge both
-            stem = os.path.join(os.path.dirname(p), y + os.path.basename(p))
-            names += [stem + suffix] + ([stem + ".orig"] if b is not None else [])
-        if b is None and y is None:
-            names.append(p + suffix)
+        stems = ([b + p] if b is not None else []) + (
+            [os.path.join(os.path.dirname(p), y + os.path.basename(p))] if y is not None else [])
+        names += [s + x for s in stems or [p] for x in suffixes]
     if "r" not in vals:
         names += [p + ".rej" for p in backed]
     return [as_file(n) for n in names]
