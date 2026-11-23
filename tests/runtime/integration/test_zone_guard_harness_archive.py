@@ -14,6 +14,15 @@ def harness(tmp_path):
     paths = {name: base / name for name in ("R", "S", "W", "O", "home")}
     for path in paths.values():
         path.mkdir()
+    git_dir = paths["S"] / "repo" / ".git"
+    git_dir.mkdir(parents=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n")
+    (git_dir / "objects").mkdir()
+    (git_dir / "refs").mkdir()
+    paths["Q"] = paths["S"] / "repo" / "sub"
+    paths["Q"].mkdir()
+    paths["P"] = paths["S"] / "repo" / "fake"
+    (paths["P"] / ".git").mkdir(parents=True)
     manifest = base / "moot.toml"
     manifest.write_text(f'product = "moot"\nworktree_root = "{paths["W"]}"\n')
     env = {key: value for key, value in os.environ.items()
@@ -57,6 +66,26 @@ def harness(tmp_path):
     pytest.param("rm {R}/teams/x.toml", "R", "deny", id="rm-harness-absolute"),
     pytest.param("cd {R} && ln -s {S}/tip", "O", "deny", id="ln-one-target-harness"),
     pytest.param("cd {R} && ln -s {S}/tip {S}/link", "O", "allow", id="ln-two-targets-outside"),
+    pytest.param("git -c color.ui=false -C {R} commit -m x > {S}/out",
+                 "O", "deny", id="global-opts-config-commit"),
+    pytest.param("git -c core.worktree=../../R -C {S} checkout -- .",
+                 "O", "deny", id="global-opts-config-worktree-checkout"),
+    pytest.param("git -c core.worktree=../../../R checkout -- .",
+                 "Q", "deny", id="global-opts-config-worktree-discovered"),
+    pytest.param("git -c core.worktree=../../../R checkout -- .",
+                 "P", "deny", id="global-opts-config-worktree-past-empty-git"),
+    pytest.param("git -c k=v -C {R} archive -o x.tar HEAD",
+                 "O", "deny", id="global-opts-config-archive-relative"),
+    pytest.param("git -c k=v -C {R} archive -o {S}/x.tar HEAD",
+                 "O", "allow", id="global-opts-config-archive-scratch"),
+    pytest.param("git --no-pager --namespace n -C {R} commit -m x",
+                 "O", "deny", id="global-opts-namespace-commit"),
+    pytest.param("git --git-dir=../R/.git commit -m x",
+                 "O", "deny", id="global-opts-git-dir-commit"),
+    pytest.param("git --work-tree=../R commit -m x",
+                 "O", "deny", id="global-opts-work-tree-commit"),
+    pytest.param("/usr/bin/git -C {R} commit -m x",
+                 "O", "deny", id="global-opts-absolute-git-commit"),
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness

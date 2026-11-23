@@ -1,7 +1,8 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 194 lines, and cutting it would move logic, so it
+Over 150 lines: tick is one function of 198 lines, and cutting it would move logic, so it
 stays whole in this file."""
+import copy
 import datetime as dt
 
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
@@ -26,6 +27,10 @@ def tick(self):
     ws = self.workspace()
     obs = self.observe(ws)
     st = self.team.load_state()
+    # A CLI write after this load survives save_state unless the tick changed the same field; then the tick's change
+    # wins, except a later start, wake or stop. A stop record moves whole: disk's is taken if later than both the stop
+    # this tick loaded and its own, or if changed (a start clears it) while the tick left its own as loaded.
+    base = copy.deepcopy(st)
     now = _pkg.ts()
     status = {k: v[0] for k, v in obs.items()}
     for k, s in status.items():
@@ -213,5 +218,5 @@ def tick(self):
     self.disk_watch(st, now)
     self.backup(st, now)
     self.show_in_herdr(obs, waiting_n, st)
-    self.team.save_state(st)
+    self.team.save_state(st, base)
     return acts, status

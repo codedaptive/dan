@@ -19,9 +19,10 @@ def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed (on jj history, since its zone bookmark,
     `jj diff --name-only`; on Mortar history, `[land] history = "mr"`, since its merge base with zone/<zone>, committed,
     uncommitted and untracked, by git) with the plan preflight-lookup recorded for that folder, print one line per
-    finding and file each new one in land/findings/<wo>.json as refused (sent back to the lead). Exit 1 with findings, 0
-    without, and 2, with nothing checked, off [land] v55, without a good request record, or when jj or git fails or
-    cannot start in the recorded tree."""
+    finding (receipts under validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file
+    each new one in land/findings/<wo>.json as refused (sent back to the lead). Exit 1 with findings, 0 without, and 2,
+    with nothing checked, off [land] v55, without a good request record, or when jj or git fails or cannot start in the
+    recorded tree."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2
@@ -35,7 +36,7 @@ def plan_check(t: Team, wo: str) -> int:
     changed = _git_diff(tree, record["zone"]) if mr else _jj_diff(tree, record["bookmark"])
     if changed is None:
         return 2
-    rows = host.plan_findings(changed, _plan(tree), tree)
+    rows = host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [])
     if rows:
         land = host.land_module()
         land.append_findings(land.Team(t.manifest, create=False), wo, _builder(wo, record.get("zone"), rows))

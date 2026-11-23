@@ -36,6 +36,8 @@ One jj repository per team on this Mac, colocated with the existing git reposito
 | ZWT | The zone, its in-repo dependencies, and the root build files (sparse) | The zone's checkout only | Permanently, one per zone |
 | RWT | Sparse, as narrow as the request needs | Its own, seeded (lazily today), never the ZWT's, so a lead's own edits answer right; removed with the folder (Bob, 2026-11-19, creator #4873) | Until its work joins the zone |
 
+Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its CodeGraph index seed (lazily for an RWT). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
+
 alphaLLM keeps its own plain git clone and does not use jj.
 
 Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB is docs and about 185 MB is code. Each work order tree today also carries an 843 MB CodeGraph index; 51 trees hold about 43 GB of indexes.
@@ -155,7 +157,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 ## 11. Settings
 
-These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. Every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. No session sets JJ_CONFIG in its environment.
+These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. On a team with jj history, every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "mr"` runs no jj and its sessions get no wrapper (milestone 7, Bob's fact 2372fc3b; Orc #10765). No session sets JJ_CONFIG in its environment.
 
 ```toml
 [snapshot]

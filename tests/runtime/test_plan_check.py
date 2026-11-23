@@ -58,7 +58,8 @@ def env(load_session_module):
     )
     module = load_session_module("plan_check", host)
     return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err,
-                           t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml")))
+                           t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
+                                             m={"land": {"root_files": ["tensile.toml"]}}))
 
 
 def test_v54_refused_without_running_jj(env):
@@ -100,7 +101,7 @@ def test_jj_that_cannot_start_in_a_gone_tree_exits_2_without_filing(env):
 def test_missing_plan_stores_complete_refused_finding(env):
     env.host.plan_findings.return_value = [MISSING]
     assert env.module.plan_check(env.t, "job") == 1
-    env.host.plan_findings.assert_called_once_with(["x"], None, "/tree")
+    env.host.plan_findings.assert_called_once_with(["x"], None, "/tree", ["tensile.toml"])
     env.host.land_module.assert_called_once_with()
     env.land.Team.assert_called_once_with(Path("/team/m.toml"), create=False)
     env.land.append_findings.assert_called_once()
@@ -131,11 +132,17 @@ def test_rerun_dedupes_but_still_reports(env):
     assert env.out.getvalue() == "unplanned-file x: x is unplanned\n"
 
 
-def test_all_planned_reports_count_without_filing(env):
+@pytest.mark.parametrize(("manifest", "root_files"), [
+    pytest.param({"land": {"root_files": ["Cargo.toml", "tensile.toml"]}}, ["Cargo.toml", "tensile.toml"], id="tensile"),
+    pytest.param({"land": {"root_files": ["Cargo.toml"]}}, ["Cargo.toml"], id="no-tensile"),
+    pytest.param({}, [], id="no-land"),
+])
+def test_all_planned_reports_count_without_filing(env, manifest, root_files):
+    env.t.m = manifest
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
     env.host.subprocess.run.return_value.stdout = "x\n\ny\n"
     assert env.module.plan_check(env.t, "job") == 0
-    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, "/tree")
+    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, "/tree", root_files)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.host.land_module.assert_not_called()
 
@@ -146,7 +153,7 @@ def test_plan_unions_valid_lines_skipping_bad_lines(env):
     assert env.module.plan_check(env.t, "job") == 0
     plan = env.host.plan_findings.call_args.args[1]
     assert "w" in plan
-    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, "/tree")
+    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, "/tree", ["tensile.toml"])
 
 
 def test_duplicate_rows_are_filed_once(env):

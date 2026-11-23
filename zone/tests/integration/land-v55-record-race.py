@@ -56,7 +56,8 @@ class RecordRaceTests(unittest.TestCase):
     def _remove_after_bad_record(self, bad_text, vanish=False):
         bad = self.team.wo_file("aaa")
         bad.write_text(bad_text)
-        joined = {"wo": "zzz", "zone": "app", "workspace": "workspace-z", "joined": "yes"}
+        joined = {"wo": "zzz", "zone": "app", "tree": "record-race-no-such-tree", "workspace": "workspace-z",
+                  "joined": "yes"}
         self.team.wo_file("zzz").write_text(json.dumps(joined))
         original = Path.read_text
 

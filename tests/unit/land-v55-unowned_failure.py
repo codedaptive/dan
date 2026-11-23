@@ -22,7 +22,7 @@ def setup(tmp_path, monkeypatch):
         {"change_id": "A", "commit": "CA", "changed": ["app/a.py"]},
         {"change_id": "B", "commit": "CB", "changed": ["lib/b.py"]},
         {"change_id": "C", "commit": "CC", "changed": ["lib/b.py"]}]}
-    ranges = {"tests/test.py": [("test_x", 1, 20)], "tests/test_x.py": [("test_x", 1, 20)], "app/a.py": [("first", 1, 9), ("run", 10, 30)], "lib/b.py": [("work", 1, 40)]}
+    ranges = {"tests/test.py": [("test_x", 1, 20)], "tests/test_train_b.py": [("test_train_b", 1, 20)], "app/a.py": [("first", 1, 9), ("run", 10, 30)], "lib/b.py": [("work", 1, 40)]}
     hunks = {"CA": {"app/a.py": [(25, 26)]}, "CB": {"lib/b.py": [(35, 35)]}, "CC": {"lib/b.py": [(39, 40)]}}
     monkeypatch.setattr(cl, "landing_members", lambda rec: rec["batch"])
     monkeypatch.setattr(cl, "function_ranges", Mock(side_effect=lambda team, folder, path, line: [
@@ -40,20 +40,20 @@ def setup(tmp_path, monkeypatch):
 @pytest.mark.parametrize("owner, map_lanes, address, shown", [
     pytest.param("outside", None, "Coord-outside", "outside", id="specific-owner"),
     pytest.param(None, None, "orc-session", "orc", id="no-owner"),
-    pytest.param("dots", {"training": ["test_x"]}, "Coord-training", "training", id="dot-owner-mapped"),
-    pytest.param("dots", {}, "orc-session", "orc", id="dot-owner-unmapped"),
+    pytest.param("dots", {"data": ["test_data_a"], "training": ["test_train_b"], "testing": ["test_test_c"]},
+                 "orc-session", "orc", id="tie-owner-orc"),
 ])
 def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, map_lanes, address, shown, capsys, monkeypatch):
     team, folder, rec = setup
     if owner == "dots":
-        team.zones = {"data": ["."], "training": ["."]}
+        team.zones = {"data": ["."], "training": ["."], "testing": ["."]}
         team.repo = MagicMock()
         team.repo.__truediv__.return_value.read_text.return_value = json.dumps({"lanes": map_lanes})
         team.c = lambda key, default: {"test_owners": "owners.json", "orchestrator": "orc-session"}.get(key, default)
         monkeypatch.setattr(cl, "owning_zone", real_owning_zone)
     else:
         cl.owning_zone.return_value = owner
-    path = "tests/test_x.py" if owner == "dots" else "tests/test.py"
+    path = "tests/test_train_b.py" if owner == "dots" else "tests/test.py"
     assert cl.unowned_failure(team, folder, rec, f"{path}:3 failed app/a.py:2") == []
     assert team.notify.call_count == 1
     recipient, kind, text = team.notify.call_args.args

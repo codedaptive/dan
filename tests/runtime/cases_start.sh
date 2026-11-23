@@ -6,7 +6,7 @@
 # decision: the runner could not be read, or reading its names raised an error) lets the run go on: the picked cases
 # run with every setup step before them (a body that leaves state a later case reads), and only the picked cases are
 # reported. CASES_PICKED keeps the count of picked names picks_a_case.py prints on exit 0, for the runner to end once
-# that many have reported; it is empty with no selector, or when the names cannot be counted (one unknown, or repeated).
+# that many have reported; it is empty with no selector, or when the names cannot be counted (one unknown).
 cases_start() {
     CASES_PICKED=
     [ -n "$CODETEAM_RIT_SELECTOR" ] || return 0
