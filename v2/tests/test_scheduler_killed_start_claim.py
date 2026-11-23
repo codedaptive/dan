@@ -1,4 +1,4 @@
-"""A killed start keeps the old conversation available for a retry."""
+"""A killed start leaves its claim in the state file and keeps the old sid for a retry."""
 import copy
 import unittest
 from unittest import mock
