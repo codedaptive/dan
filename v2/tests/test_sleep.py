@@ -1,7 +1,8 @@
 """`sleep` on a working session ends nothing and queues nothing, and says so (Orc-Tessera #4027, D373: the old reply,
 "it is ended once idle", read as a pending sleep that would end a coordinator, and its two background leads, between
 turns). `sleep` without --force sends /exit with the reason "sleep" (background work is spared) and --force with
-"asked", and each prints a line saying which; a recent loop restart is never stopped. The team and the runtime are fakes."""
+"asked", and each prints a line saying which; a session the loop restarted in the last RESTART_GRACE_S is never
+stopped. The team and the runtime are fakes."""
 import io
 import sys
 import time
