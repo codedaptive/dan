@@ -102,7 +102,8 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "api_resume/_request_branch", "api_resume/_remote_heads", "api_resume/drop_request_branches",
          "api_resume/_ledger_rows_for", "api_resume/drop_approved_request_branches",
          "api_resume/retire_approved", "api_resume/_remove_wt", "api_resume/_zone_zit_free",
-         "api_resume/_remove_merged_unit", "api_resume/sweep_builds_and_units",
+         "api_resume/_merged_idle_unit", "api_resume/_remove_merged_unit",
+         "api_resume/sweep_builds_and_units",
          "api_resume/tm_exclude_team", "api_resume/cmd_sweep", "teardown/wait_for_exit",
          "teardown/cmd_teardown", "main/main")
 
