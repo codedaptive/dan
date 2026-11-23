@@ -8,7 +8,7 @@ START_FIELDS = ("sid", "starting_at", "awaiting_turn", "alerted", "wake_requeste
 def merge_starts(st: dict, disk: dict) -> list[str]:
     """Copy present START_FIELDS from newer disk starts and later disk wakes into st; return changed keys.
 
-    A newer disk start is copied whole, its wake_requested included (one of START_FIELDS). Within one
+    A newer disk start's present START_FIELDS are copied together, wake_requested among them. Within one
     start, a disk wake is copied only if later than both the record's wake and its start.
     """
     merged = []
