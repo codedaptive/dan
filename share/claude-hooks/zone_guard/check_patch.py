@@ -47,8 +47,8 @@ def _option(opt, args, i):
 
 
 def _backups(backed, vals):
-    """The backup and reject files patch makes for `backed` (the files it patches: the FILE operands, or with none
-    the names read from its diffs' headers, and the -o values, as given) from the last -B, -Y and -z in `vals`
+    """The backup and reject files patch makes for `backed` (the files it patches: the FILE operands and the names
+    read from its diffs' headers, and the -o values, as given) from the last -B, -Y and -z in `vals`
     (patch keeps one of each), each through as_file. The suffix is the -z value, else patch's default ".orig"; -B
     makes patch ignore -z for every name (patch.1); with -B each name is judged both bare and with ".orig". -B v
     makes v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither, p + the suffix; both -B and -Y
@@ -97,42 +97,50 @@ def _parse(args):
     return files, vals, folder, unknown
 
 
-def _diff_names(vals, folder, cwd, stdin):
-    """The names patch takes from its diffs' headers when no FILE is given (patch_diff_names, under the last -p), and
-    whether any diff could not be read. The diffs are each -i value but "-", read in `folder`, and stdin (the file
-    `stdin` names, None when the guard cannot read it: a pipe, a here-doc) when there is no -i or one is "-"."""
-    inputs = vals.get("i", [])
-    sources = [resolve(os.path.join(folder, v), cwd) for v in inputs if v != "-"]
-    if not inputs or "-" in inputs:
+def _diff_names(files, vals, folder, cwd, stdin):
+    """The names patch takes from its diffs' headers (patch_diff_names, under the last -p), and whether a diff that
+    counts could not be read. The diffs are each -i value but "-", read in `folder`; with no -i, the second FILE
+    operand (the patchfile); and stdin (the file `stdin` names, None when the guard cannot read it: a pipe, a
+    here-doc) when there is neither or one is "-". An unread stdin does not count beside a FILE operand: patch
+    then patches that file, and a bare `patch FILE` would otherwise judge the folder it runs in."""
+    given = vals.get("i", []) or files[1:2]
+    sources = [resolve(os.path.join(folder, v), cwd) for v in given if v != "-"]
+    if not given or "-" in given:
         sources.append(stdin)
     p = vals.get("p", [None])[-1]
     strip = int(p) if p is not None and p.isdigit() else None
     found = [None if s is None else patch_diff_names(s, strip) for s in sources]
-    return [n for names in found if names for n in names], None in found
+    unread = [s for s, names in zip(sources, found) if names is None]
+    return [n for names in found if names for n in names], any(s is not None or not files for s in unread)
 
 
 def check_patch(args, cwd, stdin=None, process=False):
     """Judges, with check_write, each file the patch command line `args` (run from `cwd`, its stdin the file `stdin`,
     None when the guard cannot read it) writes or reads. A process substitution in its segment (`process`) hides
     its operands and is refused; so is a -d folder the guard cannot know, which hides where it writes, unless patch
-    only prints --help or --version. Each FILE operand, each value of -i/--input, -o/--output and -r/--reject-file, each
-    through as_file (getopt takes the next word as a value even when it starts with "-"), and the backup and reject
-    files of the FILE operands and -o values (_backups) are judged in the final -d folder. With no FILE operand,
-    patch writes the files its diffs' headers name there, so each name is judged like a FILE operand. The final
-    -d folder is judged after them, and so is the folder patch runs in when a diff it reads cannot be read."""
+    only prints its help or version. patch writes each FILE operand and, a FILE operand or not, each file its diffs'
+    headers name, so both are judged alike: with the values of -o/--output and -r/--reject-file, each through
+    as_file (getopt takes the next word as a value even when it starts with "-"), and the backup and reject files
+    of the files patched and the -o values (_backups), in the final -d folder, and then each -i/--input value. A
+    name patch would write that holds `$` or a backtick is refused, since patch never expands a header name and
+    check_write skips such a path. The final -d folder is judged after them, and so is the folder patch runs in
+    when a diff it reads cannot be read (_diff_names)."""
     if process:
         deny("patch with a process substitution: the guard cannot see what it reads or writes")
-    if args and all(long_option(w, _LONG_ALL) in ("--help", "--version") for w in args):
+    if args and all(w == "-v" or long_option(w, _LONG_ALL) in ("--help", "--version") for w in args):
         return
     files, vals, folder, unknown = _parse(args)
     # Orc #10230 narrows Orc's unknown-folder limit (#9457) for patch alone: where any other command's unknown folder
     # skips its relative paths, patch's is refused, since a diff it reads can name any file there.
     if unknown is not None or (cwd is None and not os.path.isabs(folder)):
         deny("patch in an unknown folder" + (f" `{unknown}`" if unknown else ""))
-    names, unreadable = ([], False) if files else _diff_names(vals, folder, cwd, stdin)
+    names, unreadable = _diff_names(files, vals, folder, cwd, stdin)
     backed = files + names + vals.get("o", [])
-    named = [as_file(p) for p in backed + vals.get("i", []) + vals.get("r", [])]
-    for p in named + _backups(backed, vals):
+    writes = [as_file(p) for p in backed + vals.get("r", [])] + _backups(backed, vals)
+    hidden = next((p for p in writes if "$" in p or "`" in p), None)
+    if hidden is not None:
+        deny(f"patch writing `{hidden}`: a name holding `$` or a backtick, which patch takes as written")
+    for p in writes + [as_file(v) for v in vals.get("i", [])]:
         check_write(os.path.join(folder, p), cwd, "patch")
     if folder or unreadable:      # after the files, so a refusal names the file when there is one
         check_write(folder or ".", cwd, "patch")

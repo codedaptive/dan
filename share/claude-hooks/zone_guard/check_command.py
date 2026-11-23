@@ -18,6 +18,7 @@ from zone_guard.config import DIR_HELPERS, HOME, ORC_ZONE, PACKAGE_MANAGERS, SWT
 from zone_guard.holds_zone import holds_zone
 from zone_guard.log import log
 from zone_guard.orc_only import orc_only
+from zone_guard.other_readings import other_readings
 from zone_guard.path_args import path_args
 from zone_guard.resolve import resolve
 from zone_guard.segments import segments
@@ -35,9 +36,10 @@ def _shell_vars(envs):
 
 
 def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
-    # what patch reads, seen only in the raw segment and so passed down env -C and sudo -D: the file stdin opens, and
+    # what patch reads, seen only in the raw segment and so passed to the command it runs (env -C, sudo -D, bash -c,
+    # eval, env -S, sudo -s): the file stdin opens, and
     # a process substitution, whose `)` the segmenter splits at, hiding patch's operands (check_patch)
-    stdin, process = stdin_file(seg, cwd) or stdin, process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
+    stdin, process = stdin_file(seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     words, redirs = split_redirects(seg)
     if not packages_only:
         for r in redirs:
@@ -51,7 +53,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
         here = None if d and "$" in d else d and resolve(d, cwd or SWT) or cwd
         for line in (envs[" split"], envs.get(" shell")):   # " shell": the raw line of sudo/doas -s, sudo -i, when it differs
             if line is not None:
-                check_command(" ".join([line, *map(shlex.quote, words)]), here, packages_only, _shell_vars(envs))
+                check_command(" ".join([line, *map(shlex.quote, words)]), here, packages_only, _shell_vars(envs), stdin, process)
         return cwd
     if not words:
         return cwd
@@ -69,7 +71,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
     if cmd in ("bash", "sh", "zsh"):
         for j, a in enumerate(args):
             if re.fullmatch(r"-[a-z]*c[a-z]*", a) and j + 1 < len(args):
-                check_command(args[j + 1], cwd, packages_only, _shell_vars(envs))
+                check_command(args[j + 1], cwd, packages_only, _shell_vars(envs), stdin, process)
                 break
         return cwd
     if active() and not packages_only:
@@ -77,7 +79,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
     if cmd in PACKAGE_MANAGERS:
         check_package_manager(words, cwd, envs)
     elif cmd == "eval":
-        check_command(" ".join(args), cwd, packages_only, _shell_vars(envs))
+        check_command(" ".join(args), cwd, packages_only, _shell_vars(envs), stdin, process)
     elif not packages_only:
         _check_tool(cmd, words, cwd, own, stdin, process)
     return cwd
@@ -126,16 +128,21 @@ def _check_tool(cmd, words, cwd, envs, stdin=None, process=False):
         check_jj(args, cwd)
 
 
-def check_command(cmd, cwd, packages_only=False, envs=None):
+def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
     still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper
     prefix. envs is the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
-    under each segment's own prefix (which wins); the other checks see a segment's own prefix alone."""
+    under each segment's own prefix (which wins); the other checks see a segment's own prefix alone. stdin and
+    process are what patch reads from the segment that runs `cmd` (_check_segment); each segment is also judged under
+    its other_readings."""
     try:
         toks = tokens(cmd)
     except ValueError:
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
-    for seg in segments(toks):
-        cwd = _check_segment(seg, cwd, packages_only, envs or {})
+    segs = segments(toks)
+    for seg in segs:
+        for other, sin in other_readings(seg, stdin, len(segs) > 1):
+            _check_segment(other, cwd, packages_only, envs or {}, sin, process)
+        cwd = _check_segment(seg, cwd, packages_only, envs or {}, stdin, process)

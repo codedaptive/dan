@@ -145,12 +145,25 @@ def test_sudo_edit_writes(guard, command, refused):
     pytest.param("--- f\n+++ f\n", "patch -d $VAR {af}", "variable", id="stdin-var-file"),
     pytest.param("--- f\n+++ f\n", "patch -d $VAR -p0 < {d}", "variable", id="stdin-var-diff"),
     pytest.param("--- f\n+++ f\n", "patch <(cat {d}) {bf}", "process", id="stdin-process"),
+    pytest.param("  --- ../../BKit/app/f\n  +++ ../../BKit/app/f\n", "patch -p0 < {d}", "f", id="stdin-indented"),
+    pytest.param("--- Cargo.lock\n+++ Cargo.lock\n", "cd {b} && patch -z /../../../AKit/app/g -p0 < {d}", "Cargo.lock.rej", id="stdin-lock-reject"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 <<EOF\n--- f\n+++ f\nEOF", "", id="stdin-heredoc"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 < $VAR", "", id="stdin-var-input"),
+    pytest.param("--- x/../../BKit/app/f\n+++ x/../../BKit/app/f\n", "patch -p 1 < {d}", "f", id="stdin-strip-separated"),
+    pytest.param("--- {b}/new\n+++ {b}/new\n", "patch -p 0 < {d}", "new", id="stdin-absolute"),
+    pytest.param("--- ../../BKit/app/f$1\n+++ ../../BKit/app/f$1\n", "patch -p0 < {d}", "dollar-name", id="stdin-dollar-name"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "bash -c 'patch -p0' < {d}", "f", id="stdin-bash"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "eval 'patch -p0' < {d}", "f", id="stdin-eval"),
+    pytest.param("--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 {af} < {d}", "f", id="stdin-file-two-listings"),
+    pytest.param("--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "patch -p0 {af} {d}", "f", id="stdin-patchfile-two-listings"),
+    pytest.param("--- ../../BKit/app/f Y/../../../AKit/app/z\n+++ ../../BKit/app/f Y/../../../AKit/app/z\n", "patch -p0 < {d}", "f", id="stdin-name-space"),
 ])
 def test_patch_reads_diff(guard, headers, command, refused):
     decide, a, b = guard
     diff = Path(os.environ["HOME"]) / "input.diff"
-    diff.write_text(headers + "@@ -1 +1 @@\n-old\n+new\n")
     paths = {"a": a, "b": b, "af": a / "f", "bf": b / "f", "d": diff}
+    hunk = "  @@ -1 +1 @@\n  -old\n  +new\n" if headers.startswith("  ") else "@@ -1 +1 @@\n-old\n+new\n"
+    diff.write_text(headers.format(**paths) + hunk)
     result = decide("Bash", {"command": command.format(
         **{key: shlex.quote(str(path)) for key, path in paths.items()}
     )}, str(a))
@@ -159,6 +172,10 @@ def test_patch_reads_diff(guard, headers, command, refused):
     else:
         assert result is not None
         if refused == "variable":
-            assert "patch" in result.lower() or "$" in result
-        elif refused != "process":
+            assert "unknown folder" in result
+        elif refused == "process":
+            assert "process substitution" in result
+        elif refused == "dollar-name":
+            assert "f$1" in result
+        else:
             assert str(b / refused) in result
