@@ -16,8 +16,6 @@ import codeteam_jj as layer
                      "commit": "commit"}, "squash refused", "review a", id="refused"),
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "nothing-to-squash", "zone": "a", "source": "zone/a"},
                  "zone zone/a has nothing to squash", "review a", id="nothing-to-squash"),
-    pytest.param(0, {"verb": "squash", "ok": True, "outcome": "squashed", "lines": [], "change_id": "change",
-                     "commit": "commit"}, None, "-x review", id="dash-message"),
 ])
 def test_squash(mr_case, code, answer, error, message):
     repo, config, calls, answers, run = mr_case

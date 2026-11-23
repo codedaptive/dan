@@ -83,13 +83,17 @@ def test_join(mortar, scenario):
         assert git(repo, "git", "rev-parse", "zone/a") == before
 
 
-def test_squash(mortar):
+@pytest.mark.parametrize("message", [pytest.param("review a", id="ordinary"), pytest.param("--json", id="json-flag")])
+def test_squash(mortar, message):
     repo, request, config, git, mr = mortar
     mr(request, "join")
-    result = layer.squash(repo, request, "main", "zone/a", "review a", config=config)
+    result = layer.squash(repo, request, "main", "zone/a", message, config=config)
     assert result.conflicted is False
     assert result.commit_id == git(repo, "git", "rev-parse", "refs/mortar/squash/a")
-    assert result.change_id in git(repo, "git", "show", "-s", "--format=%B", result.commit_id)
+    assert git(repo, "git", "log", "-1", "--format=%s", "refs/mortar/squash/a") == message
+    assert result.change_id
+    assert result.change_id == git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
+                                   "refs/mortar/squash/a")
     assert git(repo, "git", "show", f"{result.commit_id}:a/file") == "request work"
 
 
