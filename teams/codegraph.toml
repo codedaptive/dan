@@ -1047,12 +1047,19 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 # - src whole: the landing check is tsc -p . over src/**; plus the npm, TypeScript and vitest files.
 # - the files vitest.config.mts loads on every run: its globalSetup and setupFiles, the lazy-module shims it aliases,
 #   and the UI project's svelte config (Nagatha, v55-four-manifests#1).
+# - the viewer build that global-setup-dist.ts runs (npm run build:ui: cd ui && npm run build, which is vite build, then
+#   node scripts/check-ui-build.mjs): ui/package.json (without it
+#   npm ci skips the ui workspace and npm run build in ui/ runs the root build, which calls build:ui again without end),
+#   ui/index.html, ui/vite.config.ts, ui/tsconfig.json (vite's esbuild reads it) and ui/src. Every ui path but its
+#   README. The engine side (tsc over src, copy-assets from src/db and src/extraction/wasm) needs nothing beyond src,
+#   tsconfig.json and package.json (Nagatha, codegraph-vitest-root-files#1).
 v55 = true
 root_files = [".gitignore", "Makefile", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.tests.json",
               "vitest.config.mts", "test-groups.json", "test-groups.mts", "scripts", "src",
               "__tests__/global-setup-dist.ts", "__tests__/global-setup-home-sandbox.ts",
               "__tests__/setup-home-sandbox.ts", "__tests__/lazy-engine-eager.ts",
-              "__tests__/lazy-frameworks-eager.ts", "ui/svelte.config.js"]
+              "__tests__/lazy-frameworks-eager.ts", "ui/svelte.config.js", "ui/package.json", "ui/index.html",
+              "ui/vite.config.ts", "ui/tsconfig.json", "ui/src"]
 check = "npx --no-install tsc --noEmit -p ."
 prepare = "npm ci --prefer-offline --no-audit --no-fund"   # node_modules in the landing tree and new trees (v2 symlinked a lane's)
 

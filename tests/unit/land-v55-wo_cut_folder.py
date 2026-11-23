@@ -46,19 +46,22 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "out", Mock(return_value="base"))
     add = Mock(side_effect=lambda *args, **kw: events.append("add"))
     monkeypatch.setattr(cl.codeteam_jj, "add_request_folder", add)
+    clone_build_output = Mock(side_effect=lambda *args: events.append("clone_build_output"))
+    monkeypatch.setattr(cl, "clone_build_output", clone_build_output)
     prepare = Mock(side_effect=lambda *args: events.append("prepare"))
     monkeypatch.setattr(cl, "prepare", prepare)
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]),
                         exclude=Mock(side_effect=lambda *args: events.append("exclude"))))
     monkeypatch.setattr(cl, "link_team_skills", Mock(return_value=([], [])))
     return SimpleNamespace(team=team, path=path, record=record, records=records,
-                           add=add, prepare=prepare, events=events)
+                           add=add, clone_build_output=clone_build_output, prepare=prepare, events=events)
 
 
 def test_prepare_once_after_add_before_exclude(setup):
     assert cl.wo_cut_folder(setup.team, "app", "w", None) == setup.path
     setup.prepare.assert_called_once_with(setup.team, setup.path)
-    assert setup.events == ["add", "prepare", "exclude"]
+    assert setup.events == ["add", "clone_build_output", "prepare", "exclude"]
+    setup.clone_build_output.assert_called_once_with(setup.team.root / "zone", setup.path)
 
 
 def test_add_failure_does_not_prepare(setup):
@@ -66,6 +69,7 @@ def test_add_failure_does_not_prepare(setup):
     with pytest.raises(cl.codeteam_jj.JjError):
         cl.wo_cut_folder(setup.team, "app", "w", None)
     setup.prepare.assert_not_called()
+    setup.clone_build_output.assert_not_called()
 
 
 def test_prepare_failure_propagates_and_keeps_record(setup):
