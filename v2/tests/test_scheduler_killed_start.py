@@ -134,6 +134,17 @@ class KilledStartTests(unittest.TestCase):
         self.assertEqual(self.team.load_state()["a"]["starting_at"], newer["starting_at"])
         self.assertEqual(self.herdr.runs, [])
 
+    def test_tick_preserves_interleaved_cli_stop_record(self):
+        self.herdr.status["a"] = "idle"
+        self.team.save_state({"a": {"status": "idle", "stopping_at": None, "exit_confirmed": True}})
+        self.rt.backup = lambda st, now: self.team.update_state(
+            "a", {"stopping_at": 1234567890.0, "exit_confirmed": False, "stop_reason": "sleep"})
+        self.rt.tick()
+        record = self.team.load_state()["a"]
+        self.assertEqual(record["stopping_at"], 1234567890.0)
+        self.assertIs(record["exit_confirmed"], False)
+        self.assertEqual(record["stop_reason"], "sleep")
+
     def test_killed_start_real_team_save_preserves_newer_start_and_wake(self):
         from codeteam2.team import Team
         team = object.__new__(Team)
