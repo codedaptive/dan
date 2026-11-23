@@ -15,11 +15,14 @@ def setup(monkeypatch, tmp_path):
     tm = Mock(return_value=SimpleNamespace(returncode=0, stdout='{"exit":0,"findings":[]}', stderr=""))
     recorder = Mock(return_value=["W#1"])
     key = Mock(return_value="W")
+    base = Mock(return_value="base-sha")
+    monkeypatch.setattr(cl, "tool_check_base", base, raising=False)
     monkeypatch.setattr(cl.subprocess, "run", git)
     monkeypatch.setattr(cl, "tm_check_run", tm, raising=False)
     monkeypatch.setattr(cl, "tool_check_key", key, raising=False)
     monkeypatch.setattr(cl, "record_tool_findings", recorder)
-    return SimpleNamespace(git=git, tm=tm, recorder=recorder, key=key, top=tmp_path, team=object(), args=SimpleNamespace(wo=None, paths=["app/a.py"]))
+    team = SimpleNamespace(c=lambda key, default: default)
+    return SimpleNamespace(git=git, tm=tm, recorder=recorder, key=key, base=base, top=tmp_path, team=team, args=SimpleNamespace(wo=None, paths=["app/a.py"]))
 
 
 def invoke(s):
@@ -37,7 +40,7 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     assert output.err == ""
     if code in (1, 4):
         setup.key.assert_called_once_with(setup.team, setup.top, None)
-        setup.recorder.assert_called_once_with(setup.team, report, "W")
+        setup.recorder.assert_called_once_with(setup.team, report, "W", rules="temperare.toml")
         assert output.out.splitlines()[-1].startswith("tool-check: REFUSED" if code == 1 else "tool-check: passes")
     elif code == 0:
         setup.recorder.assert_not_called()
@@ -47,7 +50,8 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
         assert output.out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
         assert "tm stderr" in output.out
     setup.git.assert_called_once_with(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60)
-    setup.tm.assert_called_once_with(setup.top, ["app/a.py"])
+    setup.base.assert_called_once_with(setup.team, setup.top)
+    setup.tm.assert_called_once_with(setup.top, ["app/a.py"], "temperare.toml", "base-sha")
 
 
 @pytest.mark.parametrize("code, report", [
@@ -133,6 +137,7 @@ def test_stderr_tail_is_limited_to_last_twelve_lines(setup, capsys):
 def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
     report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"empty1","engine":"ruff"},{"rule":"empty2","engine":"ruff"}]}'
     setup.args.wo = "wo-123"
+    setup.team.c = lambda key, default: "tools/rules.toml" if key == "check_rules" else default
     setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
     setup.recorder.return_value = ["W#1", "W#2"]
     def key_before_recording(team, top, wo):
@@ -142,12 +147,12 @@ def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
 
     assert invoke(setup) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "temperare.toml Reason: empty1 covers nothing (rule-file)",
-        "temperare.toml Reason: empty2 covers nothing (rule-file)",
+        "tools/rules.toml Reason: empty1 covers nothing (rule-file)",
+        "tools/rules.toml Reason: empty2 covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: W#1, W#2)",
     ]
     setup.key.assert_called_once_with(setup.team, setup.top, "wo-123")
-    setup.recorder.assert_called_once_with(setup.team, report, "W")
+    setup.recorder.assert_called_once_with(setup.team, report, "W", rules="tools/rules.toml")
 
 
 @pytest.mark.parametrize("report, ids, expected", [
@@ -172,7 +177,7 @@ def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
     setup.recorder.return_value = ids
     assert invoke(setup) == 0
     assert capsys.readouterr().out.splitlines() == expected
-    setup.recorder.assert_called_once_with(setup.team, report, "W")
+    setup.recorder.assert_called_once_with(setup.team, report, "W", rules="temperare.toml")
 
 
 @pytest.mark.parametrize("code, report, exit_code, lines", [
