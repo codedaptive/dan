@@ -9,7 +9,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     "zone/<published>" (None for None), and every call passes the zones' closed workspaces (closed_folders).
     A zone other than `published` that the previous record marks as published and not moved (unmoved_published) is
     moved first, alone, in a call that names it as the published zone; the main call holds every other zone with a
-    folder. Zones the library puts off (a held ZIT lock, a request folder on the work that is not a closed workspace)
+    folder. Zones the library puts off (a held ZIT lock; under jj, a request folder on the work that is not a closed
+    workspace: under mr closed is ignored and after-publish never puts a zone off for a request folder)
     and zones whose move failed (a divergent squash included, kept as "failed: <error>") stay in MOVES_FILE for the
     next queue-run pass that gets past its restart and position checks; a conflicted zone is printed and its
     conflicts go to its coordinator as a REQUEST (report_moved_zone). A published zone that has not moved is kept
