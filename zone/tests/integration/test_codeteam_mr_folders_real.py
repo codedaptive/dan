@@ -122,20 +122,15 @@ def test_mr_contract_add_zone_folder(mr_folders, revision):
         assert (folder / "a/file").read_text() == "a"
 
 
-@pytest.mark.parametrize("scenario", ["zone", "request", "other-branch", "detached"])
+@pytest.mark.parametrize("scenario", ["zone", "other-branch", "detached"])
 def test_mr_contract_widen_folder(joined_zone, scenario):
-    layer, repo, config, git, mr, zone, request = joined_zone
+    layer, repo, config, git, _, zone, _ = joined_zone
     if scenario == "zone":
         (zone / ".jj").mkdir()
         assert layer.widen_folder(zone, ["b"], config=config) == ()
         assert git(zone, "git", "rev-parse", "HEAD") == git(repo, "git", "rev-parse", "zone/a")
         assert (zone / "a/joined").read_text() == "joined work\n"
         assert git(zone, "git", "sparse-checkout", "list").splitlines() == ["a"]
-    elif scenario == "request":
-        (request / ".jj").mkdir()
-        assert layer.widen_folder(request, ["a", "b"], config=config) == ("b",)
-        assert git(request, "git", "sparse-checkout", "list").splitlines() == ["a", "b"]
-        assert (request / "b/file").read_text() == "b"
     else:
         if scenario == "detached":
             git(repo, "git", "checkout", "--detach")

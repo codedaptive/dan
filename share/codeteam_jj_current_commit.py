@@ -5,8 +5,6 @@ import re
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
-# jj writes change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
-_CHANGE_ID = re.compile(r"[k-z]+")
 _COMMIT_ID = re.compile(r"[0-9a-f]+")
 
 
@@ -19,7 +17,7 @@ def current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> t
     Under history "mr" git and mr's squash refs answer it (_mr_commit): a change ID names the squash at
     refs/mortar/squash/* carrying it, a commit ID that commit, whose Mortar-Change-Id (or its own ID when it carries
     none) is the change; JjError when nothing matches, and never Divergent."""
-    is_change = _CHANGE_ID.fullmatch(revision)
+    is_change = host._CHANGE_ID.fullmatch(revision)
     if not is_change and not _COMMIT_ID.fullmatch(revision):
         raise ValueError(f"{revision!r} is neither a change ID nor a commit ID")
     if host.history() == "mr":

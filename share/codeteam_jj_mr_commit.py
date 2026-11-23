@@ -1,11 +1,7 @@
 """_mr_commit: the change and commit a revision names in a git repository kept by mr, for codeteam_jj._mr_commit."""
 
-import re
-
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
-# Mortar change IDs use jj's alphabet, the letters k-z, which no hex commit ID shares.
-_CHANGE_ID = re.compile(r"[k-z]+")
 # git's own trailer reader, the field mr writes on every squash.
 _CHANGE_TRAILER = "%(trailers:key=Mortar-Change-Id,valueonly,separator=)"
 
@@ -31,7 +27,7 @@ def _mr_commit(cwd, revision, config, run) -> tuple[str, str]:
     when no squash, more than one, or no commit matches."""
     base = revision.rstrip("-") or revision
     parents = len(revision) - len(base)
-    if _CHANGE_ID.fullmatch(base):
+    if host._CHANGE_ID.fullmatch(base):
         found = _squash_by_change(cwd, base, config, run)
         if not parents:
             return found

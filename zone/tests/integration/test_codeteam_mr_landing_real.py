@@ -17,6 +17,8 @@ def mortar(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    # Any jj start fails the row: under mr no jj runs.
+    monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "mr"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -73,9 +75,12 @@ def test_join(mortar, scenario):
         "moved": layer.JoinResult("moved", {}),
         "conflicted": layer.JoinResult("conflicted", {saved: ("a/file",)}),
     }
+    before = git(repo, "git", "rev-parse", "zone/a")
     assert layer.join(repo, request, "@-", "zone/a", config=config) == expected[scenario]
     if scenario == "joined":
         assert git(repo, "git", "rev-parse", "zone/a") == saved
+    if scenario == "conflicted":
+        assert git(repo, "git", "rev-parse", "zone/a") == before
 
 
 def test_squash(mortar):
@@ -88,7 +93,7 @@ def test_squash(mortar):
     assert git(repo, "git", "show", f"{result.commit_id}:a/file") == "request work"
 
 
-@pytest.mark.parametrize("scenario", ["commit", "change-id", "conflicted"])
+@pytest.mark.parametrize("scenario", ["commit", "change-id", "change-prefix", "conflicted"])
 def test_land(mortar, scenario):
     repo, request, config, git, mr = mortar
     if scenario == "conflicted":
@@ -104,8 +109,8 @@ def test_land(mortar, scenario):
         mr(repo, "land", squash["commit"], "--actor", "test")
         mr(repo, "publish", "--no-push", "--actor", "codeteam-land")
         squash = other_squash
-    result = layer.land(repo, repo, "integration", squash["change_id"] if scenario == "change-id" else squash["commit"],
-                        "land a", config=config)
+    revisions = {"change-id": squash["change_id"], "change-prefix": squash["change_id"][:8]}
+    result = layer.land(repo, repo, "integration", revisions.get(scenario, squash["commit"]), "land a", config=config)
     if scenario == "conflicted":
         assert result == layer.Landing(False, None, ("a/file",), ())
     else:
@@ -113,6 +118,16 @@ def test_land(mortar, scenario):
         assert result.position == git(repo, "git", "rev-parse", "integration")
         assert result.conflicts == ()
         assert git(repo, "git", "show", "integration:a/file") == "request work"
+
+
+def test_move_zones(mortar):
+    repo, request, config, git, mr = mortar
+    mr(request, "join")
+    before = git(repo, "git", "rev-parse", "zone/a")
+    # move_zones has no mr path: it refuses at _jj_dir before any jj starts.
+    with pytest.raises(layer.JjError, match="no jj repository"):
+        layer.move_zones(repo, "main", {"zone/a": repo}, config=config)
+    assert git(repo, "git", "rev-parse", "zone/a") == before
 
 
 def test_publish(mortar):
@@ -149,9 +164,8 @@ def test_withdraw(mortar):
 
 
 @pytest.mark.parametrize("scenario", ["clean", "conflict"])
-def test_mr_reader_contract_would_merge(mortar, tmp_path, monkeypatch, scenario):
+def test_mr_reader_contract_would_merge(mortar, scenario):
     repo, request, config, git, mr = mortar
-    monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
     if scenario == "conflict":
         other = repo.parent / "other-zone-request"
         mr(repo, "folder", "request", "b", "r2", str(other), "--paths", "a", "--actor", "test")
@@ -170,9 +184,8 @@ def test_mr_reader_contract_would_merge(mortar, tmp_path, monkeypatch, scenario)
 
 
 @pytest.mark.parametrize("scenario", ["squashed", "absent"])
-def test_mr_reader_contract_squash_out(mortar, tmp_path, monkeypatch, scenario):
+def test_mr_reader_contract_squash_out(mortar, scenario):
     repo, request, config, git, mr = mortar
-    monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
     expected = None
     if scenario == "squashed":
         mr(request, "join")
@@ -184,9 +197,8 @@ def test_mr_reader_contract_squash_out(mortar, tmp_path, monkeypatch, scenario):
 
 
 @pytest.mark.parametrize("scenario", ["more-work", "relabel", "absent"])
-def test_mr_reader_contract_rework(mortar, tmp_path, monkeypatch, scenario):
+def test_mr_reader_contract_rework(mortar, scenario):
     repo, request, config, git, mr = mortar
-    monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
     if scenario == "absent":
         with pytest.raises(layer.JjError, match="zone zone/a has no squash to rework"):
             layer.rework(repo, request, "main", "zone/a", config=config)

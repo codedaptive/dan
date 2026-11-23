@@ -52,6 +52,8 @@ ZIT_LOCK_PREFIX = "codeteam-zit-"
 SQUASH_PREFIX = "codeteam-squash-"
 
 _VERSION = re.compile(r"jj (\d+)\.(\d+)\.(\d+)")
+# jj and Mortar write change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
+_CHANGE_ID = re.compile(r"[k-z]+")
 _UNION_MERGE_ARGS = (
     """merge-args = ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"]"""
 )

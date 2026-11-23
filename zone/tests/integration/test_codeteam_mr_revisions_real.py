@@ -109,8 +109,9 @@ def test_show(mortar, with_approval):
         mr(request, "save", "more work")
         mr(request, "join")
         mr(repo, "squash", "a", "--message", "review updated", "--actor", "test")
-        new_commit = git(repo, "git", "rev-parse", "--short", "refs/mortar/squash/a")
-        assert new_commit in layer.show(repo, change, config=config, approved=approved)
+        answer = mr(repo, "rereview", approved, git(repo, "git", "rev-parse", "refs/mortar/squash/a"),
+                    "--actor", "test")
+        assert layer.show(repo, change, config=config, approved=approved) == "\n".join(answer["lines"])
     else:
         text = layer.show(repo, change, config=config, approved=None)
         assert "a/file" in text
@@ -126,3 +127,15 @@ def test_fix_diff(mortar, fix_kind):
     text = layer.fix_diff(repo, reviewed, change if fix_kind == "change" else commit, config=config)
     assert "a/file" in text
     assert "+request work" in text
+
+
+def test_fix_folder(mortar):
+    repo, _, config, git, _ = mortar
+    change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
+                 "refs/mortar/squash/a")
+    parent = repo.parent / "fixes"
+    parent.mkdir()
+    # fix_folder has no mr path: its add refuses at _jj_dir before any jj starts.
+    with pytest.raises(layer.JjError, match="no jj repository"):
+        layer.fix_folder(repo, parent, change, ["a"], config=config)
+    assert list(parent.iterdir()) == []
