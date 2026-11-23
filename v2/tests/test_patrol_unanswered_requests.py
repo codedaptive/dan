@@ -15,7 +15,8 @@ class UnansweredRequestsTest(unittest.TestCase):
                   "target": "orc", "body": "Finished #8990", "state": "delivered",
                   "delivered_at": "2026-11-22T05:42:00-06:00"}
         older = {**request, "id": 8999, "delivered_at": "2026-11-22T06:10:00-06:00"}
-        line = ["folders: REQUEST #9001 NOT TAKEN UP, delivered 2026-11-22 07:25, no ledger row, no lead, no landing, no lane message, no orchestrator answer"]
+        tail = ", no ledger row, no lead, no landing, no lane message, no orchestrator answer"
+        line = ["folders: REQUEST #9001 NOT TAKEN UP, delivered 2026-11-22 07:25" + tail]
         landed = datetime.fromisoformat("2026-11-22T08:25:00-06:00").timestamp()
         cases = (
             ("replay", [request, status], "absent", None, False, (), line),
@@ -35,7 +36,7 @@ class UnansweredRequestsTest(unittest.TestCase):
             ("over 24 hours", [{**request, "delivered_at": "2026-11-21T14:29:00-06:00"}],
              "absent", None, False, (), []),
             ("oldest", [request, status, older], "absent", None, False, (),
-             ["folders: REQUEST #8999 NOT TAKEN UP, delivered 2026-11-22 06:10, no ledger row, no lead, no landing, no lane message, no orchestrator answer"]),
+             ["folders: REQUEST #8999 NOT TAKEN UP, delivered 2026-11-22 06:10" + tail]),
             ("idle", [request, status], "idle", now - 1200, False, (), line),
         )
         for name, rows, state, since, has_work, commits, expected in cases:
