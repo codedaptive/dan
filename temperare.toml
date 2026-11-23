@@ -1,0 +1,4 @@
+# codeteam-jj's rule file. standard@1 at warning: tm check shows its findings; the check slot passes them.
+version = 1
+owner = "Orc-Codeteam-jj"
+baseline = ["standard@1"]
