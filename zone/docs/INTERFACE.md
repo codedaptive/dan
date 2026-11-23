@@ -349,7 +349,9 @@ importing it runs no command.
   folder and its workspace in place. A commit ID is never handed to `workspace add`: it would make a hidden
   pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Under history "mr"
   the folder is an mr request folder of the zone whose squash carries the change (a refusal unless exactly one does),
-  on that zone's tip, the returned commit is the folder's HEAD, and `lock` is not used. Defined in
+  on that zone's tip, the returned commit is the folder's HEAD, and `lock` is not used; `remove_folder` removes it
+  (`mr folder remove`; it runs no `mr save`), and `rework` folds the fix back, which `unchanged_since` and `show` read
+  by `mr rereview`. Defined in
   share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
   commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
@@ -482,7 +484,8 @@ importing it runs no command.
   `ValueError("the published zone is required")` after the two ValueErrors below, with no `repo/.jj` check and no
   `require_version`) and one `mr after-publish` moves every free zone;
   under mr a zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is), a
-  zone mr did not move or whose folder was refused or failed is `"failed"` with mr's text, and while the published
+  zone mr did not move is `"failed"` with `mr after-publish did not move zone <z>` (mr's refusal appended when mr
+  refused), a zone whose folder mr refused or failed is `"failed"` with mr's refusal text, and while the published
   zone's ZIT lock is held every zone is `"later"`. Under mr a zone answered moved whose squash is out
   (refs/mortar/squash/<z> not in origin) is re-squashed with `rework` (same change ID; `squash` `"pending"` without an
   approved commit, else `"unchanged"` or `"changed"` by `mr rereview`'s same_patch, `"conflicted"` when the re-squash
