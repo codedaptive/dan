@@ -164,6 +164,8 @@ def test_sudo_edit_writes(guard, command, refused):
     pytest.param("--- f\x1c/../../../BKit/app/g\n+++ f\x1c/../../../BKit/app/g\n", "patch -p0 < {d}", "g", id="stdin-name-control"),
     pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | patch -p0 {af}", "", id="stdin-file-pipe"),
     pytest.param("--- f\n+++ f\n", "cd {b} && patch -p0 {af} <<EOF\n--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\nEOF", "", id="stdin-file-heredoc"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | {{ echo; patch -p0 {af}; }}", "", id="stdin-file-pipe-group"),
+    pytest.param("--- f\n+++ f\n", "cd {b} && cat {d} | ( echo; patch -p0 {af} )", "", id="stdin-file-pipe-subshell"),
 ])
 def test_patch_reads_diff(guard, headers, command, refused):
     decide, a, b = guard
