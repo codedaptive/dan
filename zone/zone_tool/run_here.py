@@ -39,10 +39,10 @@ def _run_logged(q, ticket, test_args):
     before = os.environ.get(TICKET)
     os.environ[TICKET] = ticket
     out, err = sys.stdout, sys.stderr
-    # Left open until the process exits, as the runner's log fd stays open for its job: a line cmd_test's pump
-    # writes after its join still lands in the job log, not in a closed file.
-    log = open(q / f"{ticket}.log", "a")
     try:
+        # Left open until the process exits, as the runner's log fd stays open for its job: a line cmd_test's pump
+        # writes after its join still lands in the job log, not in a closed file.
+        log = open(q / f"{ticket}.log", "a")
         sys.stdout = sys.stderr = log
         try:
             return cmd_test(test_args)
