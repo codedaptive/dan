@@ -23,9 +23,10 @@ package-manager check alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv, the refusal of a
-git command that moves a zone ref: zone_ref_move.py, which also refuses a non-builtin git subcommand run with a
-git config variable (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR) set from `$`, a backtick
-or `~` in its own VAR= prefix),
+git command that moves a zone ref: zone_ref_move.py, which also refuses a ref word the shell expands (`$`, a backtick, a leading `~`)
+and a non-builtin git subcommand run with a git config variable (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR,
+GIT_COMMON_DIR) in its own VAR= prefix, or a global option that says where git reads config, set from `$`, a
+backtick or `~`; each prints as its own text, not as "outside zone"),
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
 own; its jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
