@@ -18,7 +18,8 @@ def _settle_moved(repo, folder, work, config, run):
 
 
 def _squash_after_move(repo, folder, origin, zone, approved, config, run):
-    # Returns (squash state, squash commit ID) for ZoneMove.
+    # Returns (squash state, squash commit ID) for ZoneMove, and writes that commit to the zone's commit record when a
+    # squash is out.
     squash_id = host._recorded(host._zone_file(repo, host.SQUASH_PREFIX, zone))
     if not squash_id:
         return None, None
@@ -30,6 +31,9 @@ def _squash_after_move(repo, folder, origin, zone, approved, config, run):
         return None, None
     if len(fields) != 2 or fields[1] not in ("conflicted", "clean"):
         raise host.JjError(f"cannot read the squash {squash_id} from {line!r}")
+    # The squash is still out, clean or conflicted, and the move may have rewritten it, so the commit record takes the
+    # commit read now.
+    host._record_commit(repo, zone, squash_id, fields[0])
     if fields[1] == "conflicted":
         return "conflicted", fields[0]
     if not approved:
@@ -61,12 +65,24 @@ def _move_zone(repo, folder, origin, zone, approved, config, run):
     return host.ZoneMove("moved", conflicts, squash_state, squash_commit, None)
 
 
-def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None) -> dict:
-    """Rebase every zone's work and folder onto the published origin, zone by zone, in folders' order (SPEC v5.5 §9.2, §9.3)."""
+def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None) -> dict:
+    """Rebase every zone's work and folder onto the published origin, zone by zone, in folders' order (SPEC v5.5 §9.2, §9.3).
+
+    Under history "mr", published (the zone the landing just published, as "zone/<z>") is required, and one
+    `mr after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all locks
+    held across the call; while published's lock is held every zone is "later" and mr does not run. A zone mr left in
+    place is "conflicted" with the commit whose replay conflicts and its files; a zone whose folder mr refused or
+    failed is "failed"; a zone answered moved with a squash out (the commit at refs/mortar/squash/<z>, when origin
+    does not hold it) is re-squashed with rework, its squash "pending" without an approval, else "unchanged" or
+    "changed" by `mr rereview`, or "conflicted" with the old squash commit and the files mr names, and None when mr
+    has nothing to squash; a zone answered current is not re-squashed. Under jj, published is not used."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not all(folders):
         raise ValueError("a zone name is required")
+    if host.history() == "mr":
+        return host._mr_move_zones(repo, origin, folders, published, approved, config=config, run=run,
+                                   try_lock=try_lock)
     host._jj_dir(repo)
     host.require_version(repo, config=config, run=run)
     moves = {}

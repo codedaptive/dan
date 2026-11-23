@@ -532,33 +532,6 @@ def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conf
     assert events == steps(folder, zit(tmp_path, "zone-a"), *(expected_calls if expected_calls is not None else [*calls, "exit"]))
 
 
-def squash_reads(origin, zone):
-    return log(f"{origin}..{zone}", COMMITS), log(f"roots({origin}..{zone}):: & working_copies() ~ @", FOLDERS)
-
-
-@pytest.mark.parametrize("output,folders,stale", [
-    ("WO-a-1\n", ("WO-a-1",), False),
-    ("WO-a-1\n\nWO-a-2\nWO-a-1\n", ("WO-a-1", "WO-a-2"), False),
-    ("  WO-a-1  \n \t\n WO-a-2\t\nWO-a-1\n", ("WO-a-1", "WO-a-2"), True),
-], ids=["one", "duplicate-and-blank", "stripped-and-stale-record"])
-def test_squash_refuses_open_folders(jj, tmp_path, output, folders, stale):
-    (tmp_path / ".jj").mkdir()
-    state = tmp_path / ".jj" / "codeteam-squash-team%2Fzone-a"
-    if stale:
-        state.write_text("oldchange\n")
-    folder = tmp_path / "zone"
-    events = []
-    work, open_folders = squash_reads("origin", "team/zone-a")
-    fake = FakeRunner(events=events, responses={work: (0, "c0ffee\n", ""), open_folders: (0, output, "")})
-    with pytest.raises(jj.FoldersOpen) as caught:
-        jj.squash(tmp_path, folder, "origin", "team/zone-a", "squash", **opts(tmp_path, fake, lock=fake_lock(events)))
-    assert caught.value.folders == folders
-    assert all(name in str(caught.value) for name in ("team/zone-a", *folders))
-    assert events == steps(folder, zit(tmp_path, "team%2Fzone-a"), ("--version",), "enter",
-                           *([place_read("oldchange", "origin")] if stale else []), work, open_folders, "exit")
-    assert (state.read_text() == "oldchange\n") if stale else not state.exists()
-
-
 CREATED = "Created new commit wuoxstor 9c557ab6 (empty) squash\n"
 
 
@@ -574,20 +547,26 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
         state.write_text("oldchange\n")
     folder = tmp_path / "zone"
     events = []
-    work, open_folders = squash_reads("origin", "team/zone-a")
+    work = log("origin..team/zone-a", COMMITS)
+    tip = log("team/zone-a", COMMITS)
     new = ("new", "origin", "--no-edit", "-m", "squash")
     fake = FakeRunner(events=events, responses={
         work: (0, "c0ffee\n", ""),
+        tip: (0, "beef01\n", ""),
         new: (0, CREATED, "") if created_on == "stdout" else (0, "", CREATED),
         log("wuoxstor", DETAILS): (0, f"wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6 {word}\n", ""),
     })
     assert jj.squash(tmp_path, folder, "origin", "team/zone-a", "squash", **opts(tmp_path, fake, lock=fake_lock(events))) == \
         jj.Squash("wuoxstorqmysrksmzztlsyskztssszqq", "9c557ab6", word == "conflicted")
     assert state.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq\n"
+    commit_record = tmp_path / ".jj" / "codeteam-commit-team%2Fzone-a"
+    assert commit_record.exists() and commit_record.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6\n"
     assert events == steps(folder, zit(tmp_path, "team%2Fzone-a"), ("--version",), "enter",
-                           *([place_read("oldchange", "origin")] if stale else []), work, open_folders, new,
-                           ("squash", "--from", "origin..team/zone-a", "--into", "wuoxstor", "-u"), log("wuoxstor", DETAILS),
-                           ("bookmark", "set", "team/zone-a", "-r", "wuoxstor"), ("new", "wuoxstor"), "exit")
+                           *([place_read("oldchange", "origin")] if stale else []), work, tip, new,
+                           ("duplicate", "origin..team/zone-a", "--onto", "wuoxstor"),
+                           ("squash", "--from", "wuoxstor+::", "--into", "wuoxstor", "-u"), log("wuoxstor", DETAILS),
+                           ("bookmark", "set", "team/zone-a", "-r", "wuoxstor", "--allow-backwards"), ("new", "wuoxstor"),
+                           ("abandon", "--retain-bookmarks", "(origin..beef01) ~ ::working_copies()"), "exit")
 
 
 @pytest.mark.parametrize("case,tokens", [
@@ -600,19 +579,22 @@ def test_squash_failure_leaves_no_record(jj, tmp_path, case, tokens):
     (tmp_path / ".jj").mkdir()
     folder = tmp_path / "zone"
     events = []
-    work, open_folders = squash_reads("origin", "zone-a")
+    work = log("origin..zone-a", COMMITS)
+    tip = log("zone-a", COMMITS)
     new = ("new", "origin", "--no-edit", "-m", "squash")
-    squash = ("squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u")
+    duplicate = ("duplicate", "origin..zone-a", "--onto", "wuoxstor")
+    squash = ("squash", "--from", "wuoxstor+::", "--into", "wuoxstor", "-u")
     fake = FakeRunner(events=events, fail_command=list(squash) if case == "squash-fails" else None, responses={
         work: (0, "" if case == "nothing" else "c0ffee\n", ""),
+        tip: (0, "c0ffee\n", ""),
         new: (0, "", "unreadable\n" if case == "unreadable-new" else CREATED),
         log("wuoxstor", DETAILS): (0, "wuoxstorfull 9c557ab6\n", ""),
     })
     with pytest.raises(jj.JjError) as caught:
         jj.squash(tmp_path, folder, "origin", "zone-a", "squash", **opts(tmp_path, fake, lock=fake_lock(events)))
     assert all(token in str(caught.value) for token in tokens)
-    calls = {"nothing": [], "unreadable-new": [open_folders, new], "squash-fails": [open_folders, new, squash, ("abandon", "wuoxstor")],
-             "unreadable-read-back": [open_folders, new, squash, log("wuoxstor", DETAILS)]}[case]
+    calls = {"nothing": [], "unreadable-new": [tip, new], "squash-fails": [tip, new, duplicate, squash, ("abandon", "wuoxstor::")],
+             "unreadable-read-back": [tip, new, duplicate, squash, log("wuoxstor", DETAILS)]}[case]
     assert events == steps(folder, zit(tmp_path, "zone-a"), ("--version",), "enter", work, *calls, "exit")
     assert not (tmp_path / ".jj" / "codeteam-squash-zone-a").exists()
 
@@ -736,6 +718,9 @@ def test_rework_message_describes(jj, tmp_path, fail):
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone-a"
     record.write_text("nxrrlxty\n")
+    os.utime(record, ns=(1_000_000_000, 1_000_000_000))
+    commit_record = tmp_path / ".jj" / "codeteam-commit-zone-a"
+    commit_record.write_text("nxrrlxty c0ffee\n")
     folder = tmp_path / "zone"
     events = []
     message = "land wo-x" if fail else "-x relabel"
@@ -758,6 +743,9 @@ def test_rework_message_describes(jj, tmp_path, fail):
         calls += [("new", "nxrrlxty"), describe, log("nxrrlxty", DETAILS)]
     assert events == steps(folder, zit(tmp_path, "zone-a"), *calls, "exit")
     assert record.read_text() == "nxrrlxty\n"
+    assert record.stat().st_mtime_ns == 1_000_000_000
+    if not fail:
+        assert commit_record.read_text() == "nxrrlxty 3c3883ea\n"
 
 
 LAND_NEW = ("new", "integration", "squash", "--no-edit", "-m", "land b")
@@ -839,6 +827,9 @@ def test_move_zones_squash_states(jj, tmp_path, case):
                                                                          try_lock=fake_lock(events)))
     state = {"pending": "pending", "unchanged": "unchanged"}.get(case)
     assert result == {"zone/a": jj.ZoneMove("moved", {}, state, "63066422" if state else None, None)}
+    if state:
+        commit_record = tmp_path / ".jj" / "codeteam-commit-zone%2Fa"
+        assert commit_record.exists() and commit_record.read_text() == "zvkzwmto 63066422\n"
     calls = [*([place_read("zvkzwmto", "main")] if case != "no-record" else []), *move_reads("zone/a"),
              ("bookmark", "move", "zone/a", "--to", "main") if case == "no-record" else read_squash,
              *([("interdiff", "--from", "f61cd845", "--to", "zvkzwmto")] if case == "unchanged" else [])]
