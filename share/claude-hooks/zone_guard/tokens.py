@@ -1,6 +1,8 @@
 import re
 import shlex
 
+from zone_guard.drop_comments import drop_comments
+
 # ---------------------------------------------------------------- shell parsing
 
 _HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
@@ -11,8 +13,12 @@ def _strip_heredocs(cmd):
 
 
 def tokens(cmd):
-    cmd = _strip_heredocs(cmd).replace("\\\n", " ").replace("\n", " ; ")
+    """The words of the command line `cmd`, quotes removed: heredoc bodies and comments (drop_comments) are dropped,
+    a backslash-newline joins its lines and each other newline reads as `;`. shlex groups a run of the characters
+    ;&|<>() into one token; each `)` in such a run is cut out as a token of its own (`)>` gives `)`, `>`; `;)` gives
+    `;`, `)`), so the redirects after a closing `)` are words of their own. `<(` and `>(` stay whole."""
+    cmd = drop_comments(_strip_heredocs(cmd)).replace("\\\n", " ").replace("\n", " ; ")
     lx = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()")
     lx.whitespace_split = True
     lx.commenters = ""
-    return list(lx)
+    return [p for t in lx for p in (re.split(r"(\))", t) if re.fullmatch(r"[;&|<>()]+", t) else [t]) if p]
