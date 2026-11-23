@@ -43,9 +43,18 @@ def jj_calls(calls):
     return [argv for argv in calls if len(argv) >= 3 and argv[-1] == "jj-config"]
 
 
-def test_session_path_head_v55_on(runtime_codeteam, team):
-    team.m = ON
-    assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/share/jj-wrapper", f"{runtime_codeteam.TOOL_DIR}/bin"]
+@pytest.mark.parametrize(
+    "manifest,expected",
+    [
+        ({"land": {"v55": True, "history": "mr"}}, ["bin"]),
+        ({"land": {"v55": True}}, ["share/jj-wrapper", "bin"]),
+        ({"land": {"v55": True, "history": "jj"}}, ["share/jj-wrapper", "bin"]),
+    ],
+    ids=["mr", "jj-absent", "jj-explicit"],
+)
+def test_session_path_head_v55_on(runtime_codeteam, team, manifest, expected):
+    team.m = manifest
+    assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/{part}" for part in expected]
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
@@ -110,9 +119,17 @@ def test_ensure_jj_config_nonzero_names_command(runtime_codeteam, team, monkeypa
         runtime_codeteam.ensure_jj_config(team)
 
 
-@pytest.mark.parametrize("with_jj_config", [False, True], ids=["default", "jj-config"])
-def test_launch_v55(runtime_codeteam, team, calls, with_jj_config):
-    team.m = ON
+@pytest.mark.parametrize(
+    "manifest,with_jj_config,path_head",
+    [
+        (ON, False, ["share/jj-wrapper", "bin"]),
+        (ON, True, ["share/jj-wrapper", "bin"]),
+        ({"land": {"v55": True, "history": "mr"}}, True, ["bin"]),
+    ],
+    ids=["default", "jj-config", "mr"],
+)
+def test_launch_v55(runtime_codeteam, team, calls, manifest, with_jj_config, path_head):
+    team.m = manifest
     if with_jj_config:
         team.env = {"JJ_CONFIG": "/x/jj.toml"}
     lines = launch(runtime_codeteam, team).splitlines()
@@ -120,7 +137,10 @@ def test_launch_v55(runtime_codeteam, team, calls, with_jj_config):
     for line in lines:
         if line.startswith('export PATH="') and line.endswith(':$PATH"'):
             path = line[len('export PATH="'):-len('$PATH"')] + path
-    assert path.split(":")[:3] == [f"{runtime_codeteam.TOOL_DIR}/share/jj-wrapper", f"{runtime_codeteam.TOOL_DIR}/bin", "/opt/homebrew/bin"]
+    expected = [f"{runtime_codeteam.TOOL_DIR}/{part}" for part in path_head] + ["/opt/homebrew/bin"]
+    assert path.split(":")[:len(expected)] == expected
+    if manifest["land"].get("history") == "mr":
+        assert "jj-wrapper" not in path
     if with_jj_config:
         assert not any(line.startswith("export JJ_CONFIG=") for line in lines)
         assert "unset JJ_CONFIG" in lines

@@ -80,17 +80,18 @@ def _jj_diff(tree: str, bookmark: str) -> list[str] | None:
 def _git_diff(tree: str, zone: str) -> list[str] | None:
     """The files tree changed since its merge base with zone/<zone>: git diff --name-only against that base (committed
     and uncommitted tracked changes), then the untracked files git does not ignore, in order and once each; None after
-    _git prints why when a git command fails."""
+    _git prints why when a git command fails. Both lists are read with -z, NUL-separated, so a non-ASCII name comes
+    back as written, not quoted."""
     base = _git(tree, "merge-base", f"zone/{zone}", "HEAD")
     if base is None:
         return None
-    diff = _git(tree, "diff", "--name-only", base.strip())
+    diff = _git(tree, "diff", "--name-only", "-z", base.strip())
     if diff is None:
         return None
-    untracked = _git(tree, "ls-files", "--others", "--exclude-standard")
+    untracked = _git(tree, "ls-files", "--others", "--exclude-standard", "-z")
     if untracked is None:
         return None
-    return list(dict.fromkeys(line for line in [*diff.splitlines(), *untracked.splitlines()] if line))
+    return list(dict.fromkeys(name for name in [*diff.split("\0"), *untracked.split("\0")] if name))
 
 
 def _git(tree: str, verb: str, *args: str) -> str | None:

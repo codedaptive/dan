@@ -7,8 +7,16 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("history", ["mr", "jj"], ids=["mr", "jj"])
-def test_plan_check_history(tmp_path, history):
+@pytest.mark.parametrize(
+    "history,committed_planned,untracked_planned,expected_unplanned",
+    [
+        ("mr", [], [], {"committed.txt", "working.txt", "new.txt"}),
+        ("jj", [], [], {"committed.txt", "working.txt", "new.txt"}),
+        ("mr", ["café.txt"], ["naïve.txt"], {"committed.txt", "working.txt", "new.txt"}),
+    ],
+    ids=["mr", "jj", "mr-non-ascii"],
+)
+def test_plan_check_history(tmp_path, history, committed_planned, untracked_planned, expected_unplanned):
     tree = tmp_path / "repo"
     tree.mkdir()
     home = tmp_path / "home"
@@ -33,7 +41,7 @@ def test_plan_check_history(tmp_path, history):
     else:
         run("jj", "git", "init")
     (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
-    for name in ("planned.txt", "committed.txt", "working.txt"):
+    for name in ["planned.txt", "committed.txt", "working.txt", *committed_planned]:
         (tree / name).write_text("base\n")
     if history == "mr":
         run("git", "add", ".")
@@ -42,17 +50,20 @@ def test_plan_check_history(tmp_path, history):
     else:
         run("jj", "commit", "-m", "base")
         run("jj", "bookmark", "create", "base", "-r", "@-")
-    for name in ("planned.txt", "committed.txt"):
+    for name in ["planned.txt", "committed.txt", *committed_planned]:
         (tree / name).write_text("changed\n")
     if history == "mr":
-        run("git", "add", "planned.txt", "committed.txt")
+        run("git", "add", "planned.txt", "committed.txt", *committed_planned)
         run("git", "commit", "-m", "request change")
     else:
         run("jj", "commit", "-m", "request change")
     (tree / "working.txt").write_text("changed\n")
     (tree / "new.txt").write_text("untracked\n")
+    for name in untracked_planned:
+        (tree / name).write_text("untracked\n")
     (tree / ".test-record-preflight-plan.jsonl").write_text(
-        json.dumps({"time": "2026-01-02T03:04:05+00:00", "files": ["planned.txt"]}) + "\n"
+        json.dumps({"time": "2026-01-02T03:04:05+00:00",
+                    "files": ["planned.txt", *committed_planned, *untracked_planned]}) + "\n"
     )
     team = tmp_path / "team"
     wo_dir = team / "land/wo"
@@ -76,6 +87,4 @@ def test_plan_check_history(tmp_path, history):
     )
     assert result.returncode == 1, (result.stdout, result.stderr)
     assert {line.removeprefix("unplanned-file ").split(":", 1)[0]
-            for line in result.stdout.splitlines() if line.startswith("unplanned-file ")} == {
-                "committed.txt", "working.txt", "new.txt",
-            }
+            for line in result.stdout.splitlines() if line.startswith("unplanned-file ")} == expected_unplanned
