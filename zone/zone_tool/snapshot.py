@@ -15,8 +15,8 @@ def snapshot(root):
     """The code as it stands: the tree that HEAD plus every staged and unstaged change makes, and the untracked
     files (it is the content, not the commit: 2026-10-23). A ZONE_HASH_IGNORE name (default Package.resolved) or
     `.test-record*` file that HEAD holds keeps HEAD's content in the tree, and one HEAD does not hold is left out.
-    Untracked files leave out those names, the record, the ledger, its closed mark and the review mark: writing a
-    record must not change the code it records."""
+    Untracked files leave out those names, every `.test-record*` name, the ledger, its closed mark and the review
+    mark: writing a record must not change the code it records."""
     import tempfile, shutil
     ignore = os.environ.get("ZONE_HASH_IGNORE", "Package.resolved").split()
     globs = [f":(glob)**/{g}" for g in [*ignore, ".test-record*"]]
