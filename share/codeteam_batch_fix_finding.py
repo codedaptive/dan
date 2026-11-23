@@ -37,7 +37,7 @@ def _refusal_cause(result: dict) -> str | None:
 def _batch_refusals(failing: list[dict]) -> list[dict]:
     """One compile batch step in place of the failing steps when every one shares one refusal cause; otherwise
     failing unchanged. The batch step carries its "cause", which marks it as the batch step: its zone is orc and its
-    REQUEST says no code is at fault."""
+    REQUEST says it is no verdict on the code."""
     causes = {_refusal_cause(result) for result in failing}
     if not failing or None in causes or len(causes) != 1:
         return failing

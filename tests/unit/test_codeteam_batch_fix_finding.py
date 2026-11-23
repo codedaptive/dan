@@ -125,12 +125,11 @@ def test_could_not_run_steps(tmp_path, results, expected):
         recipient, kind, text = requests[0]
         assert (recipient, kind) == ("Orchestrator" if zone == "orc" else "Coord-" + zone, "REQUEST")
         if cause:
-            assert cause in text
+            assert f"did not complete (the check could not run: {cause})" in text
             assert "no verdict on the code" in text
+            assert f"finding-drop {finding['id']}" in text
             assert "--fixes" not in text
             assert "Route as a work order" not in text
-            if batch:
-                assert f"finding-drop {finding['id']}" in text
         else:
             assert "Route as a work order" in text
             assert f"--fixes {finding['id']}" in text
