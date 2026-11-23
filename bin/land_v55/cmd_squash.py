@@ -17,8 +17,8 @@ def cmd_squash(team, a):
     same origin needs no new pass. A set member then puts back on their own zones only the partner zone folders left
     on a G4 merge, when their ZIT lock is free (partner_folders_home).
     The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once
-    under the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; under
-    history "mr" it carries none.
+    under the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a
+    rework without -m rewrites the description only when that adds a line; under history "mr" it carries none.
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
     them."""
