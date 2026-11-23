@@ -213,7 +213,7 @@ from codeteam_entry_priority import entry_priority
 from codeteam_batch_tree import batch_tree
 from codeteam_integration_send_back import integration_send_back
 from codeteam_queue_batch import queue_batch
-from codeteam_land_one import land_one
+from codeteam_land_one import _moved_line, land_one
 from codeteam_warm_itest import warm_itest
 from codeteam_term_handlers import term_handlers
 from codeteam_keep_stage2_records import keep_stage2_records

@@ -18,6 +18,7 @@ cl = setup.load_entry("cl_hold")
 class FakeTeam:
     def __init__(self, d):
         self.dir = Path(d)
+        self.repo = Path(d)
         (self.dir / "wo").mkdir()
         (self.dir / "queue").mkdir()
 
@@ -87,7 +88,8 @@ class QueueHoldTests(unittest.TestCase):
                 team = FakeTeam(d)
                 team.save_wo({"wo": "w", "zone": "Z", "tree": "/x", "base": "b"})
                 entry = team.dir / "queue" / "2026-w.json"
-                entry.write_text(json.dumps({"wos": ["w"], "queued": "2026"}))
+                queued = {"wos": ["w"], "queued": "2026", "tips": [["w", "0123456789abcdef0123456789abcdef01234567"]]}
+                entry.write_text(json.dumps(queued))
                 stdout, stderr = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                     cl.cmd_land_hold(team, args("w"))
@@ -102,12 +104,13 @@ class QueueHoldTests(unittest.TestCase):
                         exit_code = e.code
                 if action == "release":
                     assert exit_code is None, f"release exited {exit_code}: {stderr.getvalue()}"
-                    assert json.loads(entry.read_text()).get("hold") is not True
+                    assert json.loads(entry.read_text()) == queued
                 else:
                     assert exit_code not in (None, 0), f"next succeeded: {stdout.getvalue()}"
                     assert "is held" in stderr.getvalue()
                     assert entry.exists()
                     assert list((team.dir / "queue").iterdir()) == [entry]
+                    assert json.loads(entry.read_text())["hold"] is True
 
 
 if __name__ == "__main__":
