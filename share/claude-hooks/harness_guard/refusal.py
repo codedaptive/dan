@@ -21,8 +21,8 @@ def refusal(tool, inp, cwd, roots):
 def _bash_target(command, cwd, roots):
     """The harness path the first part of `command` to write there names, or None. Each part is judged in the folder
     part_folders gives it, with the variables the assignments and `export`s before it on the command line set
-    (_exports); one on the
-    far side of a `|` or `&`, which bash runs in a subshell, is carried too, which can only over-refuse."""
+    (_exports); one on the far side of a `|` or `&`, which bash runs in a subshell, is carried too, which can only
+    over-refuse."""
     exported = {}
     for _, words, folder in part_folders(segments(command), cwd, str(HOME), resolve):
         if hit := part_target(words, folder, roots, exported):

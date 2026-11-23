@@ -35,11 +35,11 @@ def part_target(words, folder, roots, exported, unknown=False):
     as part_folders follows them), whatever the part runs. Its VAR=value prefixes and wrappers are dropped
     (command_words); its variables are those, over `exported` (what an earlier assignment or `export` on the command
     line gave it, refusal.py). An `env -C D` runs the rest in D, and each line an `env -S` or `sudo -s` runs is judged
-    as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D still
-    holding `$` is a folder the guard cannot know (`unknown`, passed on to those lines): any write landing in it is
-    refused, named by its path. A part that runs one of codeteam's own tools (say, watch,
-    push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it, so its arguments (the
-    manifest path, a message's words) are never read as writes. Any other part is judged by its plain words, its
+    as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D
+    still holding `$` is a folder the guard cannot know (`unknown`, passed on to those lines): any write landing in it
+    is refused, named by its path. A part that runs one of codeteam's own tools (say, watch, push-up, watch-agent,
+    zone-tool...) is how a team uses the harness, not a change to it, so its arguments (the manifest path, a
+    message's words) are never read as writes. Any other part is judged by its plain words, its
     words apart from its redirects; a stdout write redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued to its file or
     standing alone) makes the whole part a write, while one on another descriptor (`2>/dev/null`) or a descriptor move
     (`>&2`) does not. A write runs in `folder`, or a git `-C <dir>` in its place; a tar extracting writes in its -C

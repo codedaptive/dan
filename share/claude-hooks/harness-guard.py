@@ -25,8 +25,8 @@ command in D (its variables expanded from the names set before it, else the hook
 `$` is unknown, and any write landing in it is refused), and a line `env -S` or `sudo -s` hands on is judged as a
 command of its own. An `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE words,
 gives NAME to the parts after it, under their own prefixes: to their git variables and to an env -C folder's
-expansion, not to a `cd $NAME`, which part_folders does not expand. A write runs
-in its git command's `-C <dir>` when given, else in the folder part_folders follows the command's `cd`s to (each cd
+expansion, not to a `cd $NAME`, which part_folders does not expand. A write runs in its git command's `-C <dir>`
+when given, else in the folder part_folders follows the command's `cd`s to (each cd
 taken to succeed; one in a pipeline, a background list or after `cd X ||` moves nothing, and only assignments may
 come before a cd it follows: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the
 session's cwd. A redirect's write target is checked in every part, one running codeteam's own tools included, whose
