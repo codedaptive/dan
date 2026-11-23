@@ -26,7 +26,8 @@ _jj_env_spec.loader.exec_module(_jj_env_module)
 jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
-# The one git call (check-attr) reads the repository's merge attributes, which jj has no command for.
+# git is called for what jj has no command for: the repository's merge attributes (check-attr), and under mr the refs,
+# worktrees and sparse list that mr has no verb to read.
 GIT = "/opt/homebrew/bin/git"
 MIN_VERSION = (0, 47, 1)
 # The installed Mortar; its --json answers are what codeteam_mr reads.
@@ -34,7 +35,8 @@ MR = "/Users/bob/.local/bin/mr"
 MR_MIN_VERSION = (0, 3, 0)
 # mr's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
-# The folder that holds the ZIT locks and squash records, by history: mr keeps no .jj, so under mr they live in .git.
+# The folder that holds the ZIT locks (and, under jj, the squash records), by history: mr keeps no .jj, so under mr the
+# locks live in .git.
 STATE_FOLDER = {"jj": ".jj", "mr": ".git"}
 # Every call passes this so a command that would open an editor fails instead of
 # waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses

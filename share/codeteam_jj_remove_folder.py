@@ -1,11 +1,12 @@
-"""remove_folder: remove a named workspace and its folder, forgetting one whose folder is gone, for
-codeteam_jj.remove_folder."""
+"""remove_folder: remove a named workspace and its folder, forgetting one whose folder is gone, or under history "mr"
+remove an mr request folder, for codeteam_jj.remove_folder."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
 def remove_folder(cwd, name, *, config, run=None) -> None:
-    """Remove the named workspace, deleting its folder and git worktree; jj needs the name (trial 1, S4).
+    """Remove the named jj workspace, deleting its folder and git worktree; jj needs the name (trial 1, S4). Under history
+    "mr" an mr request folder of that name is removed instead (below).
 
     When jj still tracks the workspace but its folder is gone, `jj workspace remove` fails with "Cannot access
     workspace"; then the workspace is forgotten in jj and its git worktree entry removed. A remove error of another

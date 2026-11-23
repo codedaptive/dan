@@ -17,7 +17,7 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     conflicts ({} when clean); the bookmark stays, for the caller to move
     after G1 passes on the partner merge that follows (§17 step 3).
 
-    Under history "mr", source None runs `mr join` in request_folder (request is not used): "joined", "moved" when
+    Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty): "joined", "moved" when
     mr rebased the request onto the zone, or "conflicted" with the commit that did not apply and its files. A given
     source keeps the jj form: landing sets stay on jj."""
     if not request:
