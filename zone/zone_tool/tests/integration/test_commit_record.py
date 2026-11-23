@@ -10,12 +10,13 @@ def run_test(tool, key="k", result=0, cached=False, group=None):
     return tool("test", *(["--cached"] if cached else []), "--key", key, "--", "sh", "-c", f"exit {result}", group=group)
 
 
-@pytest.mark.parametrize("skipped,test_group", [
-    pytest.param(False, None, id="clean"),
-    pytest.param(True, None, id="untracked-evidence-files-and-codegraph"),
-    pytest.param(False, "  ", id="blank-group-is-unit"),
+@pytest.mark.parametrize("skipped,test_group,record_path", [
+    pytest.param(False, None, None, id="clean"),
+    pytest.param(True, None, None, id="untracked-evidence-files-and-codegraph"),
+    pytest.param(False, "  ", None, id="blank-group-is-unit"),
+    pytest.param(False, None, "pk/A/.test-record.json", id="tracked-nested-record-edited"),
 ])
-def test_clean_pass_commit_record(cli_repo, skipped, test_group):
+def test_clean_pass_commit_record(cli_repo, skipped, test_group, record_path):
     repo, env, tool, git = cli_repo
     if test_group is not None:
         env["CODETEAM_TEST_GROUP"] = test_group
@@ -25,6 +26,11 @@ def test_clean_pass_commit_record(cli_repo, skipped, test_group):
         # D515: the CodeGraph server writes .codegraph/.gitignore, which git lists as untracked.
         (repo / ".codegraph").mkdir()
         (repo / ".codegraph" / ".gitignore").write_text("*\n!.gitignore\n")
+    if record_path:
+        (repo / record_path).write_text("original\n")
+        git("add", "-f", record_path)
+        git("commit", "-qm", "track record")
+        (repo / record_path).write_text("edited\n")
     assert run_test(tool).returncode == 0
     record_file = next(repo.glob(".test-record-*.json"))
     record = json.loads(record_file.read_text())
@@ -53,9 +59,15 @@ def test_no_head_records_no_commit_and_not_clean(cli_repo):
     pytest.param("docs/b.txt", True, "delete", id="tracked-deletion-with-untracked-cargo"),
     pytest.param("Package.resolved", True, "write", id="tracked-hash-ignore-change"),
     pytest.param("Package.resolved", True, "stage", id="staged-hash-ignore-change"),
+    pytest.param("pk/A/test_a.py", True, "record-and-source", id="tracked-nested-record-and-source-edited"),
 ])
 def test_change_is_not_clean(cli_repo, path, tracked, change):
     repo, _, tool, git = cli_repo
+    if change == "record-and-source":
+        (repo / "pk/A/.test-record.json").write_text("original\n")
+        git("add", "-f", "pk/A/.test-record.json")
+        git("commit", "-qm", "track record")
+        (repo / "pk/A/.test-record.json").write_text("edited\n")
     if tracked:
         (repo / path).parent.mkdir(exist_ok=True)
         (repo / path).write_text("tracked\n")
