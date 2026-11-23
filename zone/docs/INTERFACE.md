@@ -1290,7 +1290,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   changed list from the recorded base, by path reach over that list alone (`bin/land_v55/publish_landing.py`; it never follows the
   `[land] test_owners` map): the reach G7 uses when `g7_owner_zones` gives None, without G7's code-read view join (the zones that hold a changed file and every zone whose
   package depends on one by path, or that names it in `deps`; by path a changed test file that a zone owns reaches
-  only that zone, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
+  every zone tied at the longest owned entry, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
   consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
   and the publish goes on.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
@@ -1323,7 +1323,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   REQUEST text.
 - **G7's commands (R-39).** `codeteam-land <m> land-change` lists the landing's files with
   `bin/land_v55/landing_list.py`: the changed files plus the CodeGraph blast dependents that are not test files
-  (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches only its own zone, and a
+  (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches every zone tied at the longest owned entry, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
   landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
@@ -1335,12 +1335,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
   RITs (`share/codeteam_rit_steps.py`).
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
-  sorted owners (the map's answer for the file stem as is, even a dotted one such as `check.test`) of the tests `codegraph affected` names for the non-document paths and of the
+  sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
   document there are no tests, so the zones are those consumers alone, possibly none, not None); a
   test the map lists under two or more zones runs every one of them. It gives None, and the zones are production's
-  reach from the base, when `test_owners` is unset or empty, a path is a code-read document, the folder has no
-  `.codegraph` index or there is no CLI, `affected` fails, outlasts `interface_timeout_s` or answers in another shape,
+  reach from the base, when `test_owners` is unset or empty, a path is a code-read document, neither the folder nor
+  `team.repo` has a `.codegraph` index (`index_root`), there is no CLI, `team.repo`'s index is read and a code path is missing from `team.repo`, `affected` fails, outlasts `interface_timeout_s` or answers in another shape,
   or a test has no owner or one that is not a zone of the team. When it gives None and a landing's files include a code-read document (a
   document under a `[land] code_read_docs` prefix; one always gives None), the zones are production's reach joined with the reach of the team with no
   `docs_only_suffixes` and the files without the plain documents (`_code_read_view`), and zone_steps gets that team
