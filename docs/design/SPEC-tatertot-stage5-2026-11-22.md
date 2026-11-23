@@ -19,7 +19,8 @@ This file rules only what those leave open:
 - what each record carries.
 
 **When.** The preparation is now. The switch of the records waits until milestone 15 and the rest of Stage 6 are done
-(6.2, 6.1(c), 6.6). Bob, 2026-11-21, #8266, Q-stage5-after-tessera (a). The switch also needs `tn` released and
+(6.2, 6.1 and 6.6; of 6.1, the count of done items when an order starts is what remains). Bob, 2026-11-21, #8265,
+Q-stage5-after-tessera (a). The switch also needs `tn` released and
 installed here.
 
 **Order of teams.**
@@ -48,26 +49,27 @@ Section 7 lists what the two maps answered and what is still to be built.
 
 A check of kind `command` at level `unit` holds the type check. So "type-check first" (5.1) is a check like any other.
 
-**One `tensile.toml` per zone, in the zone's own folder.** It holds that zone's unit, zone and integration checks.
+**How a gate selects a zone's checks.** `tn run <path>` selects the checks whose check file sits at or under that path,
+not by what a check covers (map note P). So a gate never names a changed file: a changed file's path selects nothing
+and exits 2. What a gate names depends on the team's zones, in one of two forms.
 
-The top one holds only the root's checks, the orc zone's. `tn run <path>` selects the checks whose check file sits at
-or under that path, not by what a check covers (map note P). So:
-- a gate names a zone path, or check ids, and never a changed file. A changed file's path selects nothing and exits 2;
-- a sparse zone folder sees only its own zone's checks and the root's.
+| Zones | Check files | Checks named | "The zone's `<level>` checks" in section 2 means |
+|---|---|---|---|
+| **Folder zones:** each zone has a folder of its own (tensile) | One `tensile.toml` per zone, in the zone's folder, with that zone's unit, zone and integration checks. The top one holds only the root's (the orc zone's) | as the team likes | `--level <level> <zone path>`. A sparse zone folder sees only its own zone's check file and the root's |
+| **Owns zones:** zones are `owns` lists over one folder (codeteam-jj: every lane at `path = "."`) | One `tensile.toml` at the top, with every zone's checks | `<zone>-<level>` | the check id `<zone>-<level>`. Never a path: with every zone at `.`, any path selects every zone's checks |
 
-**A team whose zones are `owns` lists over one folder** (codeteam-jj: every lane at `path = "."`) keeps one check file
-at the top. It names its checks `<zone>-<level>`, and its gates call `tn run <zone>-<level>` where section 2 says
-`--level <level> <zone path>` (map note P, second form; Designer-Tensile's
-`ledger/reports/M3-starter-check-files.md` §2). A check's `covers` takes folders and files, not globs. So a lane whose
-files are a glob list is covered by the folders those files sit in, and two lanes that share a folder both run again
-when it changes: safe, at the cost of runs.
+Sources: map note P, both forms; Designer-Tensile's `ledger/reports/M3-starter-check-files.md` §2.
+
+A check's `covers` takes folders and files, not globs. So in an owns zone, a lane whose files are a glob list is
+covered by the folders those files sit in. Two lanes that share a folder both run again when it changes: safe, at the
+cost of runs.
 
 **Cover.** A unit or zone check covers its zone's paths, by `"package"` or by declared paths (Tensile §8). It never
 covers the whole repository, because a receipt for the whole repository goes stale on any change anywhere.
 
 **Which integration checks run.** v5.5 §8 step 2 picks them, as Bob ruled (D615, creator #8297): "integration tests
-only the changed kit and the kits that touch it, never every kit". Its reach names the zones, and G7 runs those zones'
-integration checks by their paths (map row 15).
+only the changed kit and the kits that touch it, never every kit". Its reach names the zones, and G7 runs each reached
+zone's integration checks, in the form of the table above (map row 15).
 
 tn's first release has no `--reach`, `--reach-ok` or `--only` (map note Q). They wait on Tessera, in Tensile's
 milestone 4. When `--reach` comes, it may be used only at the integration level. Unit and zone checks are proven only
@@ -77,7 +79,9 @@ by whole runs.
 
 **G1** (v5.5 §4 step 3)
 - **Folder:** the RWT.
-- **What runs:** `tn run --level unit <zone path>`. After a failure, `tn run <check> --failed`, then the whole check.
+- **What runs:** `tn run <the zone's unit checks>`, in the form section 1 gives: `tn run --level unit <zone path>`
+  for a folder zone, `tn run <zone>-unit` for an owns zone. After a failure, `tn run <check> --failed`, then the
+  whole check.
 - **Receipts written in:** the RWT's working copy.
 - **How they reach the published commit:** they are saved into the request's commits like any edit (jj snapshots the
   working copy; under Mortar, `mr save`). The join carries them to the zone, and the squash carries them on.
@@ -88,13 +92,14 @@ by whole runs.
 
 **G3, the join** (v5.5 §5)
 - **Folder:** the RWT.
-- **What runs:** after a rebase, `tn status --level unit <zone path>` names what the move left unproven. G1 runs
+- **What runs:** after a rebase, `tn status <the zone's unit checks>` names what the move left unproven. G1 runs
   again as `tn run`, and receipts answer the checks the move left alone.
 - **Receipts:** as G1.
 
 **G4** (v5.5 §6)
 - **Folder:** the ZWT, at the zone's tip.
-- **What runs:** `tn run --level zone <zone path>`.
+- **What runs:** `tn run <the zone's zone checks>`: `--level zone <zone path>` for a folder zone, `<zone>-zone` for
+  an owns zone.
 - **Receipts written in:** the ZWT's working-copy commit, on top of the zone.
 - **How they reach the published commit:** after the pass, and before the hold on G3 is lifted, the coordinator
   commits them on the zone as one receipts-only commit.
@@ -119,7 +124,8 @@ by whole runs.
 
 **G7** (v5.5 §8 step 3)
 - **Folder:** integration, after the merges.
-- **What runs:** `tn run --level integration <reached zone paths>`. The reached zones' checks marked `signed` are run
+- **What runs:** `tn run <each reached zone's integration checks>`: `--level integration <zone path>` for folder
+  zones, `<zone>-integration` for owns zones. The reached zones' checks marked `signed` are run
   by the signer instead (5.5).
 - **Receipts written in:** the integration folder's working copy, with the signer's `.minisig` files beside its
   receipts.
@@ -185,7 +191,8 @@ There is no second G7.
 - This costs G9 runs and is never wrong.
 
 **Once the write-back is built** (section 7, item 2), the receipts the smaller tree can still use are carried:
-1. After the merge again, the script asks `tn status --level integration --json` in the integration folder.
+1. After the merge again, the script asks `tn status <each reached zone's integration checks> --json` in the
+   integration folder, in section 1's form.
 2. For each check that a stored whole-run receipt answers for the new tree, marked by its own `--json` member, the
    script runs `tn run <check>`. That writes the receipt in and runs nothing.
 3. The script never calls `tn run` on a check that no stored whole-run receipt answers. That would be a second G7.
@@ -295,8 +302,9 @@ does not.
 
 ## 5. A team that takes Tensile
 
-- **`root_files`:** the top `tensile.toml`, `validation` and `.gitattributes`, so every folder holds them. Each zone's
-  own `tensile.toml` lies inside its zone path (map note T). The `.gitattributes` line is `validation/tensile/**
+- **`root_files`:** the top `tensile.toml`, `validation` and `.gitattributes`, so every folder holds them. For folder
+  zones, each zone's own `tensile.toml` lies inside its zone path (map note T); owns zones have only the top one
+  (section 1). The `.gitattributes` line is `validation/tensile/**
   -diff`.
 - **Walls:** `validation/tensile/` is writable inside every zone's walls.
 - **Guard:** only `tn` writes under `validation/tensile/`. Tensile leaves that rule to the harness (Tensile §7,
