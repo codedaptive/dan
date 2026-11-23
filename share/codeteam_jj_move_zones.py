@@ -63,7 +63,8 @@ def _move_zone(repo, folder, origin, zone, approved, closed, config, run):
     work = f"{origin}..({zone} | @)"
     # A request folder's working copy on this work would be moved under its agent by rebase -s (jj-land-publish-hand1.log:336-361),
     # which §9.4 forbids. A named clean workspace's working copy is left out: it holds nothing the zone lacks, and the
-    # rebase -s below moves it with the zone. Unnamed or unclean ones still put the zone off until they have joined.
+    # rebase -s below moves it with the zone, which leaves that workspace stale (its folder no longer matches its
+    # working-copy commit) for the caller to remove. Unnamed or unclean ones still put the zone off until they have joined.
     blocking = f"roots({work}):: & working_copies() ~ @{_clean_closed(folder, zone, closed, config, run)}"
     if host._log(folder, blocking, host._LIST_COMMITS, config, run).strip():
         return host.ZoneMove("requests", {}, None, None, None)
@@ -91,8 +92,7 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
 
     Under jj, closed maps a zone of folders to the jj workspace names to treat as closed: a named workspace that holds
     no non-empty commit the zone lacks, as jj last recorded it, no longer puts its zone off as "requests". Under "mr",
-    closed is ignored: mr after-publish never holds a zone move for a request folder; it leaves request folders in
-    place and lists them under "rebase", each rebasing at its next join."""
+    closed is ignored and the mr call is the same with or without it: `mr after-publish` takes no folder argument."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not all(folders):
