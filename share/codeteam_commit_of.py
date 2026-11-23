@@ -15,7 +15,7 @@ def commit_of(repo, revision, *, config=None, run=None) -> str:
     and starts no jj. The layer's refusals raise JjError: a config that is not a file, a refused [land] history, and
     under jj a missing or too-old jj. A bare change-ID-shaped word the layer cannot resolve may still be a bookmark
     (such as `sky`), so it is tried once as a git ref. Without a config, a "@" or "-" revision is "": git reads "@"
-    as HEAD, not jj's working copy. Everything else is one `git rev-parse`: it reads no config and never touches
+    as HEAD, not jj's working copy. Everything else is one `git rev-parse`: it reads no jj config and never touches
     jj's operation log, which init relies on before the team's jj config exists."""
     if config is not None and _jj_style(revision):
         _require_layer(repo, config, run)
