@@ -8,7 +8,7 @@ from harness_guard.resolve import resolve
 from redirects import redirects
 
 # A write verb at the start of a word. Redirects are not among them: redirects() reads a word that starts with a
-# redirect operator; a `>` inside a word is not read as a redirect.
+# redirect operator (after an optional fd number or `&`); a `>` later in a word is not read as a redirect.
 _WRITES = re.compile(r"(?<![^\s;&|(])(?:(?P<git>git\s+(?:-C\s+\S+\s+)*(?:commit|add|push|checkout|reset|restore|rm|"
                      r"mv|merge|rebase|stash|apply|am|cherry-pick|switch|branch|tag|worktree))|(?P<ln>ln)|tee|cp|mv|"
                      r"rm|rmdir|install|touch|mkdir|chmod|truncate|sed\s+(?:-[a-zA-Z]*\s+)*-i|perl\s+-[a-z]*i)(?=\s|$)")
