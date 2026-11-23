@@ -1632,7 +1632,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`wo-cut ZONE WO`** for the work order a set names as ZONE's member (`bin/land_v55/wo_cut_folder.py`): the
     request folder is cut on a new merge of `zone/ZONE`'s newest commit with each partner's `zone/<P>`, holding the
     partners' zone folder paths too, and its record adds `v55_set`, `partners` and `merge_parents` (those commits, the
-    zone's first).
+    zone's first). Every record this cut makes, a set member's too, also holds `zone_boundary`: the zone commit the request's
+    own commits sit on, so `<zone_boundary>..@-` (less the partner zones' history for a set member) is its own commits
+    (`bin/land_v55/zone_boundary.py`). `wo-cut` sets it to `base`. Each `join` records it again from the zone commit read
+    under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: the recorded boundary stays when that zone commit is
+    one of the request's own commits, or when the request has own commits and all are already on the zone; otherwise
+    it becomes the zone commit. A record with none reads `base` in its place until a `join` records it.
   - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the zone's
     ZIT lock) moves the zone bookmark only on the join that follows G1 on the request merged with its partner zones,
     when the folder is already on that merge with nothing new. It first rebases each fix made on a partner merge onto
