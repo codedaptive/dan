@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""wo-hold marks an open work order as held on purpose, with its ruling, and lifts the mark and a land-hold on its queue entry (moot #3921, 2026-11-12:
-v2-SubstrateTypes, kept on its branch by R-340 item 2, was reported as stalled every patrol round)."""
+"""wo-hold marks an open work order as held on purpose, with its ruling, and lifts the mark and a land-hold on its
+queue entry (moot #3921, 2026-11-12: v2-SubstrateTypes, kept on its branch by R-340 item 2,
+was reported as stalled every patrol round)."""
 import contextlib
 import importlib
 import io
