@@ -16,7 +16,6 @@ MR = "/Users/bob/.local/bin/mr"
     pytest.param("jj", "zone/a", id="jj"),
     pytest.param(None, "zone/a", id="absent"),
     pytest.param("mr", "zone/a", id="mr-request"),
-    pytest.param("mr", ["zone/a", "zone/b"], id="mr-set-member"),
 ])
 def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
     manifest = tmp_path / "team.toml"
@@ -34,12 +33,12 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
 
     jj.add_request_folder(tmp_path, zone_folder, folder, "name", zone, ["src", "lib"],
                           config=tmp_path / "settings.toml", run=run, lock=fake_lock([]))
-    if history == "mr" and isinstance(zone, str):
+    if history == "mr":
         assert events == [([MR, "--version", "--json"], str(tmp_path)),
                           ([MR, "folder", "request", "a", "name", str(folder), "--paths", "src", "lib",
                             "--json", "--actor", "codeteam-land"], str(tmp_path))]
     else:
-        revisions = ["-r", "zone/a", "-r", "zone/b"] if isinstance(zone, list) else ["-r", "zone/a"]
+        revisions = ["-r", "zone/a"]
         assert events == [(JJ + ["--version"], str(tmp_path)),
                           (JJ + ["workspace", "add", str(folder), "--name", "name", *revisions,
                                  "--sparse-patterns", "empty"], str(zone_folder)),
@@ -49,7 +48,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
 @pytest.mark.parametrize("history,has_jj,listing,paths,added", [
     pytest.param("jj", False, "src\n", ["src", "lib"], ("lib",), id="jj"),
     pytest.param(None, False, "src\n", ["src", "lib"], ("lib",), id="absent"),
-    pytest.param("mr", True, "src\n", ["src", "lib"], ("lib",), id="mr-jj-zone"),
+    pytest.param("mr", True, "src\n", ["src", "lib"], ("lib",), id="mr-jj-entry-ignored"),
     pytest.param("mr", False, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="mr-missing-in-order"),
     pytest.param("mr", False, "src/\nlib\n", ["src", "lib"], (), id="mr-nothing-missing"),
 ])
@@ -63,13 +62,14 @@ def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, listing, paths
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = listing if "list" in argv else (json.dumps({"verb": "need", "ok": True, "outcome": "added"})
-                                                  if argv[0] == MR else "jj 0.47.1\n")
+        output = listing if "list" in argv else "req/a/name\n" if "--show-current" in argv else (
+            json.dumps({"verb": "need", "ok": True, "outcome": "added"}) if argv[0] == MR else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
     assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run) == added
-    if history == "mr" and not has_jj:
-        assert events == [([GIT, "sparse-checkout", "list"], str(tmp_path)),
+    if history == "mr":
+        assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
+                          ([GIT, "sparse-checkout", "list"], str(tmp_path)),
                           *[([MR, "need", path, "--json"], str(tmp_path)) for path in added]]
     else:
         assert events == [(JJ + ["--version"], str(tmp_path)),
@@ -79,7 +79,7 @@ def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, listing, paths
 
 @pytest.mark.parametrize("history,found", [
     pytest.param("jj", 0, id="jj"), pytest.param(None, 0, id="absent"),
-    pytest.param("mr", 1, id="mr-request"), pytest.param("mr", 0, id="mr-jj-fallback"),
+    pytest.param("mr", 1, id="mr-request"),
     pytest.param("mr", 2, id="mr-two-zones"),
 ])
 def test_remove_folder(jj, tmp_path, monkeypatch, history, found):

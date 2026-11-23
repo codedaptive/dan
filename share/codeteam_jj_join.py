@@ -19,12 +19,14 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
 
     Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty): "joined", "moved" when
     mr rebased the request onto the zone, or "conflicted" with the commit that did not apply and its files. A given
-    source keeps the jj form: landing sets stay on jj."""
+    source raises JjError before any process starts: landing sets wait for Mortar."""
     if not request:
         raise ValueError("a request revision is required")
     if not zone:
         raise ValueError("a zone name is required")
-    if source is None and host.history() == "mr":
+    if host.history() == "mr":
+        if source is not None:
+            raise host.JjError(f"join {zone} from {source}: landing sets wait for Mortar G6/G7")
         return _mr_join(repo, request_folder, zone, config, run, lock)
     host._jj_dir(repo)
     host.require_version(request_folder, config=config, run=run)
