@@ -36,7 +36,7 @@ bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
 wo-cut records the zone commit as zone_boundary (= base); each join, set member's too, records it again as the zone commit
-read under the ZIT lock, unless that commit is one of the request's own (zone_boundary).
+read under the ZIT lock, unless that commit is one of the request's own (bin/land_v55/zone_boundary.py).
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
 merged with its partner zones. It first rebases each fix made on a partner merge onto its parents without the partner
 commits, then, when the request's first commit is not on the zone's current commit, has shared's join rebase the

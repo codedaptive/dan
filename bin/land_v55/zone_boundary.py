@@ -4,13 +4,22 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def zone_boundary(rec: dict, zone: str, cfg: Path) -> str:
-    """The zone commit a request's own commits sit on, to record as zone_boundary: zone, the zone commit read under
-    the ZIT lock, unless zone is one of the request's own commits (a joined request's bookmark is its last commit),
-    when the recorded boundary (zone_boundary, else base) is kept. With neither recorded, zone. A set member's @- sits on a
-    merge with its partner zones, whose history is not the request's own, so it is left out."""
+    """The zone commit a request's own commits sit on, to record as zone_boundary. The request's own commits are
+    those after the recorded boundary (zone_boundary, else base) up to @-; a set member's @- sits on a merge with its
+    partner zones, whose history is not the request's own, so it is left out. The recorded boundary is kept when zone,
+    the zone commit read under the ZIT lock, is one of the request's own commits, or when the request has own commits
+    and every one of them is already on the zone (its work landed, perhaps under another request's). Otherwise, or
+    with no boundary recorded, zone: the request has work not on the zone and is (re)based onto zone, so commits
+    other requests landed beneath it are not counted as its own."""
     boundary = rec.get("zone_boundary") or rec.get("base")
+    if not boundary:
+        return zone
     partners = rec.get("merge_parents", [])[1:]
     own = f"({boundary}..@-)" + (f" ~ ::({'|'.join(partners)})" if partners else "")
-    if boundary and host.codeteam_jj._log(rec["tree"], f"{zone} & {own}", "commit_id", cfg, None):
+
+    def commits(revset: str) -> str:
+        return host.codeteam_jj._log(rec["tree"], revset, "commit_id", cfg, None)
+
+    if commits(f"{zone} & {own}") or (commits(own) and not commits(f"{own} ~ ::{zone}")):
         return boundary
     return zone
