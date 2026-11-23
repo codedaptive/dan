@@ -11,7 +11,10 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
     when the zone or text changed); text is message, or with message None the caller's text of the current squash's
     message (its paragraphs before mr's request lines and trailers); zone_folder and origin are not used, a zone with
     no squash out raises JjError, mr's answer that the zone has nothing to squash raises JjError with that answer on
-    its `answer`, and mr's refusal raises JjError. FoldersOpen and Divergent are not raised."""
+    its `answer`, and mr's refusal raises JjError. FoldersOpen and Divergent are not raised.
+
+    On both paths the returned squash is written to the zone's commit record, under the lock; the S-2 record is never
+    rewritten, because the loop reads its mtime as the time the squash was last touched."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -50,7 +53,9 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
             # element, never a shell: jj 0.47.1 refuses `-m "-x..."` as an unexpected argument (exit 2) but takes
             # `--message=-x...` as the value.
             host._jj(["describe", squash_id, f"--message={message}"], zone_folder, config, run)
-        return host._read_squash(zone_folder, squash_id, config, run)
+        made = host._read_squash(zone_folder, squash_id, config, run)
+        host._record_commit(repo, zone, made.change_id, made.commit_id)
+        return made
 
 
 def _mr_rework(repo, zone, message, config, run, lock):
@@ -65,11 +70,13 @@ def _mr_rework(repo, zone, message, config, run, lock):
         text = _caller_text(current) if message is None else message
         # One argv item, as on the jj path, so a text starting with "-" is never read as a flag.
         answer = host.codeteam_mr(["squash", name, f"--message={text}"], repo, config=config, run=run)
-    if answer["outcome"] == "nothing-to-squash":
-        # mr answers ok with no change_id here; the answer rides on the error so a caller can tell this from a refusal.
-        error = host.JjError(f"zone {zone} has nothing to squash since its origin")
-        error.answer = answer
-        raise error
+        if answer["outcome"] == "nothing-to-squash":
+            # mr answers ok with no change_id here; the answer rides on the error so a caller can tell this from a
+            # refusal.
+            error = host.JjError(f"zone {zone} has nothing to squash since its origin")
+            error.answer = answer
+            raise error
+        host._record_commit(repo, zone, answer["change_id"], answer["commit"])
     # A conflicted mr join moves no ref, so a zone branch never holds a conflict and neither does its squash.
     return host.Squash(answer["change_id"], answer["commit"], False)
 
