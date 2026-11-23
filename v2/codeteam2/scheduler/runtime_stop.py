@@ -18,10 +18,10 @@ def stop(self, s: Session, st, reason="asked"):
     read, or the session no longer running; DECISIONS 104).
     reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle", "swap" and "agents"
     (the missing-agent check's resume) leave a session whose background work runs (see confirm_exit).
-    "sleep", "idle" and "swap" first check for that work and send no key at all while its hold (bg_until) runs or
-    its transcript shows a background task started since it started and not yet ended: then False, and a task
-    seen sets the hold to BG_HOLD_S, since an /exit there opens Claude's "Background work is running" dialog."""
-    if reason in ("sleep", "idle", "swap") and _background_held(self, s, st):
+    Those four first check for that work and send no key at all while its hold (bg_until) runs or its
+    transcript shows a background task started since it started and not yet ended: then False, and a task seen
+    sets the hold to BG_HOLD_S, since an /exit there opens Claude's "Background work is running" dialog."""
+    if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
         return False
     if self.screen_hold(s, st, esc_ok=st.get(s.key, {}).get("status") in READY):
         return False
