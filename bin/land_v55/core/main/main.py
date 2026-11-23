@@ -9,7 +9,7 @@ def main(argv):
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
-    p.add_argument("--paths", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
+    p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
     p.add_argument("--feature")
@@ -99,9 +99,9 @@ def main(argv):
     sp.add_parser("migrate-v54")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
                                                                    "retire"))
-    p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
+    p.add_argument("--only", action="extend", nargs="+", choices=("lane", "exchange", "integration", "done"))
     p.add_argument("--force-unchecked", action="store_true")
-    p.add_argument("--known-failing", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
+    p.add_argument("--known-failing", action="extend", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
     p.add_argument("--reason", default=None)
     a = ap.parse_args(argv)
     # migrate plan and findings-count only read, and folder-widen (which zone-tool runs before each check and test
