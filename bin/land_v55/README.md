@@ -145,5 +145,6 @@ A G7 failure's member rests on a path's specific owner (specific_owner): the zon
 the path is not the whole repo ("." or ""), none when zones tie at that length (a tied path has no owner for blame,
 but reach runs every tied zone's tests) or only whole-repo entries hold it.
 The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one zone whose longest entry holds the path,
-the orchestrator when none does, and on a tie the zone the test owner map gives the path (path_test_owner, asked with
-the file stem, or the path as given when the stem has a "."; G7's owners use it too), else the orchestrator.
+the orchestrator when none does or when zones tie at that length (a tied path has no fix-forward owner). The test owner
+map's zone for a path (path_test_owner, asked with the file stem, or the path as given when the stem has a ".") is
+used by G7's owners (g7_owner_zones), not by fix_forward_owner.

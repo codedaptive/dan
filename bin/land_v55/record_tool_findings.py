@@ -20,7 +20,7 @@ def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
 
     The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top, so each path is
     relative to it; the path is used as given, to name the zone (fix_forward_owner: the one zone whose longest entry
-    holds the path, orc when none does, on a tie the test owner map's zone, else orc) and the where, which is
+    holds the path, orc when none does or when zones tie) and the where, which is
     <path>:<line>, or the path alone when the line is null.
     A covers_nothing rule is recorded open as kind "rule-file" at temperare.toml, its zone that file's
     fix_forward_owner, with no wos: the rule file is at fault, not the work order, so the row neither holds the
