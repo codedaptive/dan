@@ -176,6 +176,8 @@ def test_sudo_edit_writes(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ echo }} ; patch -p0 ; }} < {d}", "f", id="stdin-group-brace-word"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "{{ patch -p0; }} 2>&1 < {d}", "f", id="stdin-group-stderr"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "( patch -p0 ) 2>&1 < {d}", "f", id="stdin-subshell-stderr"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", '( patch -p0 ; echo ")" ) < {d}', "f", id="stdin-subshell-quoted-close"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "if true; then {{ patch -p0; }} < {d}; fi", "f", id="stdin-then-group"),
 ])
 def test_patch_reads_diff(guard, headers, command, refused):
     decide, a, b = guard
