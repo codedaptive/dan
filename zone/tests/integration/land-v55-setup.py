@@ -3,15 +3,17 @@ holds their one copy; environment and isolated_env, a child's environment with H
 folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git and git_out, a git command in a
 repository; land_module, bin/codeteam-land loaded for one pytest test; promote_repo, the promotion-intent repo and
 team; v55_team, an isolated seeded v5.5 team; run_ok, a command that must exit 0; cut_request, a seeded repo, its
-manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; and g7_team, a v55 team with G7 steps
-stored.
+manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; g7_team, a v55 team with G7 steps
+stored; and partner_repo, a real Git landing set with partner merge shapes and their commit IDs.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
-only defines names. It holds no state, since sys.modules keeps one copy for every file of a run. tests/unit's
+only defines names. It holds no state, since sys.modules keeps one copy for every file of a run (test_land_guard_walls.py
+loads a copy of its own by path, under another name, so tests/unit's module of this name never stands in). tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
 import this module under that name for load_entry. It runs past 150 lines because the G7 helpers at its end, which
-only test_land_v55_g7_run.py uses, are kept with the folder's shared land setup rather than in a file of their own.
+only test_land_v55_g7_run.py uses, and partner_repo and its merge-shape helpers, which only test_land_guard_walls.py
+uses, are kept with the folder's shared land setup rather than in files of their own.
 """
 from contextlib import contextmanager
 import importlib.machinery
@@ -81,6 +83,92 @@ def git_out(repo, *args):
     """git args in repo as author t <t@t>, raising on a failure; its output, stripped."""
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
                           cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _partner_merge(root, repo, trees, shape):
+    target = "B" if shape == "B" else "A"
+    other = "A" if target == "B" else "B"
+    git_out(trees[target], "merge", "-q", "--no-ff", "--no-edit", f"wo/{other}")
+
+
+def _partner_side(root, repo, trees, shape):
+    side = root / "side"
+    git_out(repo, "worktree", "add", "-q", "-b", "side", str(side), "wo/A")
+    (side / "B").mkdir()
+    (side / "B/x.txt").write_text("A side branch edit\n")
+    git_out(side, "add", "B/x.txt")
+    git_out(side, "commit", "-qm", "A side branch edit")
+    for zone in ("A", "B"):
+        git_out(trees[zone], "merge", "-q", "--no-ff", "--no-edit", "side")
+
+
+def _partner_c(root, repo, trees, shape):
+    tree_c = root / "C"
+    git_out(repo, "worktree", "add", "-q", "-b", "wo/C", str(tree_c), "integration")
+    (tree_c / "C").mkdir()
+    (tree_c / "C/c.txt").write_text("C work\n")
+    git_out(tree_c, "add", "C/c.txt")
+    git_out(tree_c, "commit", "-qm", "C work")
+    git_out(trees["B"], "merge", "-q", "--no-ff", "--no-edit", "wo/C")
+    _partner_merge(root, repo, trees, shape)
+
+
+def _partner_ff(root, repo, trees, shape):
+    if shape == "partner-ff":
+        git_out(trees["B"], "merge", "-q", "--no-ff", "--no-edit", "wo/A")
+    git_out(trees["A"], "merge", "-q", "--ff-only", "wo/B")
+
+
+def _partner_edit(root, repo, trees, shape):
+    git_out(trees["A"], "merge", "-q", "--no-ff", "--no-commit", "wo/B")
+    path = trees["A"] / {"evil": "B/x.txt", "evil-ff": "C/x.txt", "edit": "A/merge.txt"}[shape]
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("merge edit\n")
+    git_out(trees["A"], "add", str(path.relative_to(trees["A"])))
+    git_out(trees["A"], "commit", "-qm", "merge with edit")
+    if shape == "evil-ff":
+        git_out(trees["B"], "merge", "-q", "--ff-only", "wo/A")
+
+
+def partner_repo(cl, root, merge_into, outside=False):
+    """A and B work orders under root, with merge_into's history; returns team, trees and commit IDs."""
+    repo = root / "repo"
+    repo.mkdir()
+    git_out(repo, "init", "-q", "-b", "main")
+    git_out(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    git_out(repo, "branch", "integration")
+    git_out(repo, "branch", "landing")
+    manifest = root / "team.toml"
+    manifest.write_text(
+        f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
+        '[[lanes]]\nname = "A"\npath = "A"\n'
+        '[[lanes]]\nname = "B"\npath = "B"\n'
+        '[[lanes]]\nname = "C"\npath = "C"\n'
+        '[land]\ndocs_only_suffixes = [".txt"]\n'
+    )
+    team = cl.Team(manifest)
+    trees = {zone: root / zone for zone in ("A", "B")}
+    commits = {}
+    for zone in ("A", "B"):
+        base = "wo/A" if zone == "B" and merge_into == "ff" else "integration"
+        git_out(repo, "worktree", "add", "-q", "-b", f"wo/{zone}", str(trees[zone]), base)
+        path = trees[zone] / zone / f"{zone.lower()}.txt"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"{zone} work\n")
+        git_out(trees[zone], "add", ".")
+        git_out(trees[zone], "commit", "-qm", f"{zone} work")
+        commits[zone] = git_out(trees[zone], "rev-parse", "HEAD")
+    if outside:
+        path = trees["A"] / "B" / "x.txt"
+        path.parent.mkdir()
+        path.write_text("A outside edit\n")
+        git_out(trees["A"], "add", "B/x.txt")
+        git_out(trees["A"], "commit", "-qm", "A outside edit")
+    shapes = {"side": _partner_side, "C": _partner_c, "ff": _partner_ff, "partner-ff": _partner_ff,
+              "evil": _partner_edit, "evil-ff": _partner_edit, "edit": _partner_edit}
+    shapes.get(merge_into, _partner_merge)(root, repo, trees, merge_into)
+    commits["merge"] = git_out(trees["A"], "rev-parse", "HEAD")
+    return team, trees, commits
 
 
 @contextmanager

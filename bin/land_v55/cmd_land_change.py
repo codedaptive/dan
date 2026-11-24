@@ -17,9 +17,9 @@ def cmd_land_change(team, a):
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
     order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named. Two
-    or more: land_batch lands each in turn (a conflicted member does not stop the rest; a refused one and every member
-    after it wait for the next batch) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any
-    landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
+    or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one, or
+    a landing set with one, waits for the next batch) and the landed ones wait for one verdict (wait_for_verdict);
+    exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
     The change named is resolved once, to its change ID, which names it in the printed lines, and its commit, whose
     zone (zone_at_commit) is the one whose squash out lands. That zone's ZIT lock is then held, taken without waiting,
