@@ -38,13 +38,14 @@ _EXPANDED = ("$", "`", "~")
 
 
 # The `-c` keys whose value says what an alias runs or which config is read (Orc ruling (f), #14847/#14848):
-# include.* and includeIf.* pull in a file, remote.* can carry one. A `-c` of any other key cannot change an alias.
+# include.* and includeIf.* pull in a file; the ruling names remote.* as well. A `-c` of any other key cannot change
+# an alias.
 _ALIAS_KEYS = ("alias.", "include.", "includeif.", "remote.")
 
 
 def _blind_words(given):
     """The global option words in `given` that hold `$` or a backtick and can change what an alias runs: a `-c`
-    value (`-c K=V` or `-cK=V`) only when its key is one of _ALIAS_KEYS; any other option word whenever it holds
+    value (`-c K=V` or `-cK=V`) only when its key is one of _ALIAS_KEYS or itself holds `$` or a backtick; any other option word whenever it holds
     one (-C, --git-dir and --work-tree among them)."""
     blind, k = [], 0
     while k < len(given):
@@ -54,7 +55,9 @@ def _blind_words(given):
         shell = (value if value is not None else word)
         if not ("$" in shell or "`" in shell):
             continue
-        if value is None or value.lower().startswith(_ALIAS_KEYS):
+        key = value.partition("=")[0] if value is not None else ""
+        # A key the shell makes (`-c "$K=..."`) cannot be shown to be outside _ALIAS_KEYS, so it counts too.
+        if value is None or value.lower().startswith(_ALIAS_KEYS) or "$" in key or "`" in key:
             blind.append(shell)
     return blind
 
