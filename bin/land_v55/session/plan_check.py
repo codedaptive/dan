@@ -22,8 +22,8 @@ def plan_check(t: Team, wo: str) -> int:
     finding (receipts under validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file
     each new one in land/findings/<wo>.json as refused.
     Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
-    history, without a good request record, when shared refuses the record, or when jj or git fails or cannot
-    start."""
+    history, without a good request record, when shared refuses the record or the tree, or when jj or git fails or
+    cannot start."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2
@@ -55,8 +55,8 @@ def plan_check(t: Team, wo: str) -> int:
 
 def _record(path: Path, mr: bool) -> dict | None:
     """The request folder record at path, or None when it is missing, not JSON, not an object, or lacks a str tree
-    and, on Mortar history (mr), a str zone, else a str bookmark. The rest
-    of the record (the bookmark's form, merge_parents, a joined record's boundary) shared checks, through own_files."""
+    and, on Mortar history (mr), a str zone, else a str bookmark. The rest of the record (the bookmark's form,
+    merge_parents, a joined record's boundary) and the tree's .jj shared checks, through own_files."""
     try:
         record = host.json.loads(path.read_text())
     except (OSError, ValueError):
