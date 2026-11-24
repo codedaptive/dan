@@ -43,8 +43,11 @@ event (argv[1]):
             (generated_write.py, SPEC v5.5 §18); git add, rm and mv of it stay refused.
             A lane's walls, for writes (not git add, rm or mv) and for runs (make, test, build,
             package-manager roots), also take in the paths <team root>/team/guard-allow.toml lists for
-            that lane or "*", read on each call (guard_allow.py); a write or run refusal of a
-            path outside the repository's worktrees ends with how to ask Orc to add one.
+            that lane or "*" (never that file or a folder above it), read on each call (guard_allow.py); a write or run
+            refusal of a path outside the repository's worktrees, and not one that reaches the list file (never
+            that file or a folder above it), ends with how to ask Orc to add one. A write to that file by a lane (not the orchestrator's zone) is
+            refused wherever a path the guard reads lies (not one holding `$`), a hard link included
+            (is_allow_file.py), with no such ask.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
