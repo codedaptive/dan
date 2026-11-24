@@ -53,7 +53,9 @@ def test_join_post_commit_tn_receipts(sandbox, root_files, expected):
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
     assert box.jj("file", "show", "-r", "zone/app", "app/b.txt").stdout == "uncommitted work\n"
 
-    # The folder now sits on the zone's own commit: the receipts get a commit of their own, the rest stays in @.
+    # A new folder starts on the zone: receipts get a commit of their own, the rest stays in @.
+    tree = box.cut("receipt")
+    receipt = tree / "validation/tensile/run.json"
     receipt.write_text('{"result":"rerun"}\n')
     (tree / "app/c.txt").write_text("more uncommitted work\n")
     held = box.land("join", "receipt", expected=5)
