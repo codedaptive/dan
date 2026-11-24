@@ -1,3 +1,4 @@
+# Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import importlib.machinery
 import importlib.util
 import json

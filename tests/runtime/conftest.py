@@ -469,8 +469,8 @@ def _drop_guard_modules(drop):
 def guard(monkeypatch, request):
     """A team-x home with lanes AKit and BKit, the guard's environment for lane AKit, and zone_guard imported fresh
     (its config reads the environment once, at import). Yields decide, mode_pretool, home, a (AKit's app folder),
-    b (BKit's), outside, allow_file (team/guard-allow.toml, not created) and make_production(), which makes
-    home/devlop/codeteam a git checkout and returns it."""
+    b (BKit's), outside, allow_file (team/guard-allow.toml, not created) and make_production(), which creates
+    home/devlop/codeteam with an empty .git folder and returns it."""
     base = tempfile.TemporaryDirectory(prefix="zone-guard-", dir="/private/tmp")
     request.addfinalizer(base.cleanup)
     home = Path(base.name).resolve()
@@ -541,7 +541,7 @@ def pinned_git(tmp_path):
             GIT_CONFIG_NOSYSTEM="1",
             # git init copies hooks from the template folder; an empty one copies none.
             GIT_TEMPLATE_DIR=str(template),
-            # With no global config there is no identity, and commit would refuse.
+            # A fixed identity keeps commits from depending on git's guess from the OS user and host.
             GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
             GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid",
         )
