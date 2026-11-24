@@ -11,6 +11,7 @@ def main(argv):
     p.add_argument("--staff-as-orc", action="store_true")
     p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
+    p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
     p.add_argument("--feature")
     p.add_argument("--fixes", action="append", metavar="ID",

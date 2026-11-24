@@ -318,7 +318,8 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="pass", failure=[]))
     assert capsys.readouterr() == ("published fullchange to main at target1\nzone/app: moved\nzone/orc: moved\n", "")
     publish.assert_called_once_with(team.root / "jj-integration", "main", "integration", "baseold", config=cfg)
-    moves.assert_called_once_with(team.repo, "main", {"zone/app": team.root / "zwt" / "app", "zone/orc": team.root / "zwt" / "orc"}, config=cfg, approved={})
+    moves.assert_called_once_with(team.repo, "main", {"zone/app": team.root / "zwt" / "app", "zone/orc": team.root / "zwt" / "orc"}, config=cfg, approved={},
+                                  published="zone/orc", closed={})
 
 
 def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
