@@ -401,7 +401,7 @@ def commit_request(box, name, path, contents):
 def initial_squash(box):
     commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
     box.land("join", "feature")
-    # A first squash leaves a request folder open on the zone's commits for its join; zit removes the joined one.
+    # A first squash leaves a request folder open on the zone's commits for its join; join removes the joined one, and zit removes only one whose removal failed.
     box.land("zit", "app")
     result = box.land("squash", "app", "-m", "reviewed app feature")
     verb, change, commit = result.stdout.split()
