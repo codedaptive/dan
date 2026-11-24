@@ -1554,12 +1554,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each error's `<path>:<line>` (not a warning's) to `land-verdict fail` as a `--failure`, wherever it falls
   (the `G7 check: fails in <folder>` lines name the reached folders the errors fall in; `G7 check: the failure names no
-  reached folder` says none does). The verdict sends back each squash whose changed lines lie on its path
-  (`unowned_failure`, V55-BATCH-1) and, when none does, files a fix-forward for the zone owning the failing code (orc on
-  a tie or with no owner); that failure does not fail the landing, and the members no failure sends back land through G8 on the other steps' verdict.
+  reached folder` says none does). The verdict sends back the squash of the zone that is the path's specific owner
+  (`bin/land_v55/specific_owner.py`: the zone whose longest owned entry holding the path is neither `.` nor empty; a path held only by
+  `.` or empty entries, or tied between zones, has none) or, with no specific owner or when its zone has no squash in the landing,
+  each squash `unowned_failure` puts on the path (changed lines on it, V55-BATCH-1) and, when none does, files a
+  fix-forward for the zone owning the failing code (orc on a tie or with no owner); that failure does not fail the landing, and the members no failure sends back land through G8 on the other steps' verdict.
   The same line says that a check step that prints `the check could not run:` names no code: it sends no squash back,
   so Nagatha holds the verdict and tells the orchestrator (from S-54: a refusal's file:line picks the squash).
-  Whenever there are steps it then prints one last line: `G7: give every failure that ran (a check's or a test step's)
+  Whenever there are steps it then prints one last line: `G7: give every failure that ran (a check's or a test step's, never a warning)
   to land-verdict fail as a --failure, starting with its <path>:<line> when it has one; a failure that names no place
   lies on no squash: the verdict files it to orc as a finding on the landing's first change, which holds nothing, so
   when no failure names a place nothing goes back and the landing lands through G8. A check that could not run is not
@@ -1745,13 +1747,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `<path>:<line>` to orc through `g7_fix_forward` (before integration or any member changes, so it is filed even when
     every member goes back), and only the placed ones go to `failing_members` (none placed: no member fails).
     `bin/land_v55/failing_members.py`
-    `failing_members` gives each failure to the members `unowned_failure` names (changed lines on the failing path),
-    whatever zone owns the path; it returns those members' failures and the failures no member matched, which
+    `failing_members` gives each placed failure first to the squash of the zone that is the path's specific owner
+    (`bin/land_v55/specific_owner.py`), else (no specific owner, or its zone has no squash in the batch) to the members
+    `unowned_failure` names (changed lines on the failing path); it returns those members' failures and the failures no
+    member matched, which
     `unowned_failure` has filed through `g7_fix_forward`, or found already open. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
+    drops the approval (`drop_approval`) of each failing member with failures of its own (a set partner keeps its own) and
     sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest (every member when none fails) are
     re-merged in order (`land_batch`: a member skipped there holds the later ones) and published through G8; G7 does not run again for them.
-  - **A failure of a landing (a batch, or one squash) (V55-BATCH-1, Bob's rule)** is decided by
-    `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
+  - **A failure of a landing (a batch, or one squash) (V55-BATCH-1, Bob's rule)** whose path has no specific owner, or whose owner's zone has no squash in the landing, is decided by
+    `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone (the second tier). The failing test's path is
     every `<file>:<line>` in the failure text (the test's file:line first, then its stack) plus, with a CodeGraph
     index in the folder, or in `team.repo` when the folder has no `.codegraph` (a symlink, broken or not, counts as
     one; the repo's index is read with the same relative paths), the innermost function enclosing each frame and each
@@ -1786,8 +1791,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     nothing.
   - **Fail on one squash.** `bin/land_v55/fail_landing.py` `fail_landing`: `placed_failures` first files each failure
     that does not start `<path>:<line>` to orc, as on a batch; `land-verdict fail` with no `--failure` exits 2 before the G7 slow flag. When no
-    failure names a place, or the squash's changed lines lie on no placed failure's path (`failing_members`), the landing publishes as it stands (`publish_landing`, G8); otherwise
-    integration goes back on base and the squash goes back to its zone's coordinator with only the failures on its path.
+    failure names a place, or the squash owns no failure (its zone is no placed failure's path's specific owner and its changed lines lie on no such failure's path; `failing_members`), the landing publishes as it stands (`publish_landing`, G8); otherwise
+    integration goes back on base, the squash's approval is dropped (`drop_approval`) and the squash goes back to its zone's coordinator with only the failures it owns.
 - **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
   - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`bin/land_v55/cmd_set.py` `cmd_set`) names a set in
     `land/v55-sets.json` (`SETS_FILE`): `{NAME: {"members": [{"zone", "wo"}, ...], "named", "g4": {}}}`, the members
