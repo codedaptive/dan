@@ -44,9 +44,11 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              partners' trees or its own origin changed since its last zit pass, a
                                              partner's new commit with the same tree counting as unmoved: run zit
                                              again); -m names the first squash, or on a rework
-                                             replaces its description; --fixes: the open findings and slow-tests
-                                             follow-ups it fixes, closed when it publishes (exit 1: not an open
-                                             finding or follow-up)
+                                             replaces its description; the squash's message carries its members'
+                                             Doc-Level lines, one per document at its highest level (none under
+                                             history "mr"); --fixes: the open findings and slow-tests follow-ups it
+                                             fixes, closed when it publishes (exit 1: not an open finding or
+                                             follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
                                              put its work since on base (exit 2: the moved work is conflicted;
                                              3: folders open, join them first, or its ZIT lock held)

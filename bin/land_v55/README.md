@@ -153,6 +153,7 @@ either, and writes nothing.
 When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
 the new findings go to.
+It searches each row's own land commit (`landed`), so a batch splits by member; members it can't split are all named.
 
 ## Validation finding owner
 

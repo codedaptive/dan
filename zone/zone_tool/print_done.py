@@ -7,8 +7,11 @@ from pathlib import Path
 from codeteam_build_part import build_part
 
 
-def _read_record(path) -> dict:
-    """The record at path as parsed JSON, or {} when it is missing or unreadable."""
+def _read_record(path: str | Path | None) -> dict:
+    """The record at path as parsed JSON; {} when path is None (a slot job, or a fallback job whose settle failed) or
+    the record is missing or unreadable."""
+    if path is None:
+        return {}
     try:
         return json.loads(Path(path).read_text())
     except (OSError, ValueError):

@@ -11,6 +11,11 @@ lane (an unwalled `.` lane is checked only for orchestrator-owned paths, see the
 owner; push-up takes no generated-file exception, so it lists such a file as refused. Import it by path: put
 `<CODETEAM_HOME>/share` on `sys.path` and `import lane_walls`. Pure stdlib, Python 3.11. Importing it reads no environment and no file.
 
+The zone guard adds one more exception, which push-up does not take: the team's `team/guard-allow.toml`, read anew on every call (Bob #13922).
+Its tables are `["*"]` (every lane) and `[<lane>]`, each with `write = [...]` and `run = [...]`: absolute or `~` paths
+outside the repository, where a listed folder covers what is under it. An entry inside any worktree of the repository is
+ignored (walls come only from the manifest's `owns`, Orc #14213).
+
 - `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
   `"lanes"` as is (an entry may lack `owns` or `path`; one that is not a dict is skipped); `zone_docs` is
   `zone/zone-docs.json` (keys starting `_` are comments); `orchestrator_owns` (a tuple, the last field, default `()`, so an existing
@@ -98,7 +103,7 @@ For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) 
 manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
 `walls.orchestrator_owned` matches, inside the lane's own worktrees under `~/devlop` or `~/dev_docs` (the folders the guard guards for every lane).
 The first is a write: Edit, Write, MultiEdit, NotebookEdit, and the shell writes the guard parses (redirects, `tee`, `sed`
-or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`; for `sudo -e`, `sudo --edit` and `sudoedit`, each file they name). A relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` passes, its folder unknown. The
+or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`, `git apply`, which judges each file its diffs write or delete: the `---`, `+++`, `diff --git`, rename and copy names, quoted ones unquoted, cut by `-p` (rename and copy names by one fewer, none under `-p0`) and put under `--directory`, from the folder `-C` gives; for `sudo -e`, `sudo --edit` and `sudoedit`, each file they name). A relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` passes, its folder unknown; `git apply` there is refused, as is one with a `-C` holding `$`. The
 second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the destination are both judged). The housekeeping exceptions of any lane (classify's "own" rules, listed under
 "Not in it" below) apply to both. For the git commands, the guard skips the pathspecs it skips for every lane: `.`, `:/`,
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
@@ -1331,7 +1336,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `make --no-print-directory check`, for example `make --no-print-directory check && codeteam-land <m> tool-check`;
     zone-tool hands it the slot's paths. It finds the git top level of the current folder
     (`git rev-parse --show-toplevel`) and runs `tm check --json --rules temperare.toml <paths relative to the top>`
-    there, with a 1800 s timeout. With no paths it checks the whole tree.
+    there, with a 1800 s timeout. It looks for `tm` on `PATH`, then at `~/.local/bin/tm`. With no paths it checks the whole tree.
   - **Exits.** 0 passes, 1 refuses for a quality error, 2 means the check could not run. `tm`'s 0 passes
     (`tool-check: clean`). `tm`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
     and it passes (rule 12: a security finding never refuses). `tm`'s 1 (a kept quality error; `tm`'s exit 1 wins over
@@ -1340,7 +1345,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     provided the report's `covers_nothing` is a non-empty list and it holds no quality `error` finding (1 ranks above
     6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
     recorded and printed, and the run passes (rule 12).
-  - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is not on `PATH`, times out or
+  - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is in neither `PATH` nor `~/.local/bin` (the message is `tm is not on PATH nor in <home>/.local/bin`), times out or
     fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
     not one) equal to `tm`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds a quality `error`
     finding; or finding the key or recording raises any exception, the recorder's `ValueError`
@@ -1404,6 +1409,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `squash <zone> --fixes <id>: no open slow-tests follow-up <id> (<path to slow-tests.json>)`. The ids are recorded in
   `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
   ID, so it keeps them.
+  The squash's message, or a rework's kept description, carries the `Doc-Level:` lines of the commits it replaces
+  (`origin..zone/<zone>`, which on a rework is the squash out and the work since it, read once under the ZIT lock):
+  after a blank line, one line per document (the general line without a path counts as one document), at the highest
+  level (`patch` < `minor` < `major`) over those commits and the message together, skipping a line the message already
+  states (`with_doc_levels`, called by `cmd_squash`). A rework without `-m` rewrites the description only when that
+  adds a line. Under `[land] history = "mr"` none are carried. The docs pass reads the squash's description and the
+  landing's own `--doc-level`, not the replaced commits, so a replaced commit's line would otherwise be lost.
 - **The close.** When that squash is published, its entry in `land/v55-fixes.json` is read, and each id still
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
   `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
@@ -1499,6 +1511,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   variables as Stage 2 does. The export (not an assignment prefix, which binds to a leading `export` only in bash and
   zsh) reaches every part of a compound command; the parentheses run it in a subshell, so a G7 command run by hand in
   a persistent shell leaves neither variable set.
+  `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same saved steps.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each `<path>:<line>` finding line of a
@@ -1526,6 +1539,17 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   once the work order has landed (SPEC v5.4:61); G7 and
   `comment_only_squash` count
   the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
+- **G7's steps run side by side (`codeteam-land <m> g7-run`, `bin/land_v55/cmd_g7_run.py`).** Needs `[land] v55`. It reads
+  the `"g7"` list of the waiting record (`v55-landing.json` in the team's folder; the commands `land-change` stores) and runs
+  every step at once (`step_results`, concurrent) in the integration folder, with the integration group's environment, each
+  command as stored (it exports `GROUP=integration` itself). A step's `make zone-test-one` submits to the build queue, so
+  the queue, not `g7-run`, decides how many builds run together. It takes no landing lock: the steps run for tens of
+  minutes, and `land-verdict` takes the lock itself. Each step is printed as it ends: a step that passed with its usual
+  lines; any other step with its outcome line, then every line of its output prefixed `  | `, because the
+  `<path>:<line>` findings of a check step that `land-verdict fail --failure` needs can sit before the last 30 lines
+  `step_lines` keeps. The last line is `g7-run: <p> of <n> steps passed`. Exit 0 when every step passed, 3 when one
+  did not. With no record it refuses (`g7-run: no landing waits for a verdict`); with a record that has no steps it
+  prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
