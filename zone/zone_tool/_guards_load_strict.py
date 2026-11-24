@@ -6,11 +6,11 @@ from zone_tool.git_dir import git_dir
 
 
 def _guards_load_strict(root) -> dict:
-    """The guard file's state, or the empty state _guards_load gives when the file does not exist.
+    """The guard file's state, or the empty state when the file does not exist.
 
-    Unlike _guards_load, an unreadable file raises its OSError, and invalid JSON or JSON that is not an object
-    raises ValueError naming the path: review findings must never read as absent, nor be overwritten, because the
-    file holding them is damaged.
+    An unreadable file raises its OSError, and invalid JSON or JSON that is not an object raises ValueError naming
+    the path: review findings must never read as absent, nor be overwritten, because the file holding them is
+    damaged.
     """
     p = git_dir(root) / GUARD_FILE
     try:
