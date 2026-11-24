@@ -1527,7 +1527,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same saved steps.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
-  to give each `<path>:<line>` the step counts as an error's (a place on a line of an `error` block, or a line that
+  to give each `<path>:<line>` the step counts as an error (a place on a line of an `error` block, or a line that
   itself begins with `<path>:<line>`, as tm's findings do; no other place in a `warning` block) in a reached folder
   (a `G7 check: fails in <folder>` line) of a failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
   `failing_members` by the zone that is the path's specific owner (`bin/land_v55/specific_owner.py`: the zone whose
