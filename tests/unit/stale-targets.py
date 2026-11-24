@@ -61,10 +61,10 @@ class StaleTargetsTests(unittest.TestCase):
         self.tz.stop()
         time.tzset()
 
-    def sweep(self, manifests=None):
+    def sweep(self, manifests=None, have_gb=200.0):
         with contextlib.redirect_stdout(self.output):
             return sweep_stale_targets([self.manifest] if manifests is None else manifests, self.queue,
-                                       self.queued, self.runs, 200.0, now=self.NOW, popen=self.popen)
+                                       self.queued, self.runs, have_gb, now=self.NOW, popen=self.popen)
 
     def test_stale_target_is_removed_despite_fresh_tree_and_cargo_output_stays(self):
         result = self.sweep()
@@ -76,6 +76,16 @@ class StaleTargetsTests(unittest.TestCase):
         self.assertEqual((self.cargo / "keep").read_text(), "cargo output")
         self.assertEqual((self.root / ".trash" / "20240101-000000-ticket-target" / "debug" / "deps" /
                           "artifact").read_text(), "old")
+
+    def test_stale_target_is_removed_when_free_space_is_unknown(self):
+        result = self.sweep(have_gb=None)
+        self.assertEqual(result, [f"removed {self.tree}/target (beside cargo-target; no build queued or running)"])
+        self.assertEqual(self.output.getvalue(), f"2024-01-01 00:00:00 disk (free unknown): removed {self.tree}/target "
+                                                  "(beside cargo-target; no build queued or running)\n")
+        self.assertFalse(self.target.exists())
+        self.assertEqual((self.root / ".trash" / "20240101-000000-ticket-target" / "debug" / "deps" /
+                          "artifact").read_text(), "old")
+        self.popen.assert_called_once()
 
     def test_missing_queue_folder_removes_nothing_and_reads_no_manifest(self):
         self.queue = self.base / "no-queue"
