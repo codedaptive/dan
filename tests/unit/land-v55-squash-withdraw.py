@@ -129,7 +129,7 @@ def test_open_folders_release_locks_before_refusal(unit, capsys, monkeypatch):
         die(message, code)
 
     monkeypatch.setattr(cl, "die", record_die)
-    message = "squash-withdraw app waits: folders open on its work: rwt-WO-1, rwt-WO-2; join them first: the withdraw waits until they have joined and zit has passed"
+    message = "squash-withdraw app refused: folders open on its work: rwt-WO-1, rwt-WO-2; join them, then withdraw again once zit has passed"
     run_refusal(unit, capsys, 3, message)
     assert unit.events[-3:] == ["zit exit", "queue exit", ("die", message, 3)]
     cl.git.assert_not_called()

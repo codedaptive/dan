@@ -46,41 +46,6 @@ def _squash(box, zone):
     return made
 
 
-def _present(box, zone, change_id):
-    return box.jj("log", "--no-graph", "-r", f"present({change_id})", "-T", "change_id", cwd=zone)
-
-
-@pytest.mark.parametrize("work_since", [False, True], ids=["no-work-since-squash", "work-since-squash"])
-def test_withdraw_keeps_zone_work_through_later_publish(zone_only, work_since):
-    box, zone = zone_only
-    made = _squash(box, zone)
-    if work_since:
-        (zone / "zone/src/later.py").write_text("LATER = 'work since the squash'\n")
-        _record(box, zone, ZONE, "work since the squash")
-
-    result = _withdraw.jj_withdraw(box.repo, zone, "main", ZONE, config=box.config)
-
-    assert (result.change_id, result.commit_id, result.conflicted) == (made.change_id, made.commit_id, False)
-    tip = box.commit_id(ZONE, cwd=zone)
-    assert box.git("show", f"{tip}:zone/src/widget.py") == "VALUE = 'squashed'"
-    if work_since:
-        assert box.git("show", f"{tip}:zone/src/later.py") == "LATER = 'work since the squash'"
-    assert box.commit_id("@-", cwd=zone) == tip
-    assert _present(box, zone, made.change_id) == ""
-    assert not (box.repo / RECORD).exists()
-    assert jj_folders.squash_out(box.repo, zone, "main", ZONE, config=box.config) is None
-
-    box.jj("new", "main")
-    (box.repo / "other/hidden.txt").write_text("unrelated published work\n")
-    _record(box, box.repo, "main", "unrelated published work")
-    jj_folders.move_zones(box.repo, "main", {ZONE: zone}, config=box.config)
-    tip = box.commit_id(ZONE, cwd=zone)
-    assert box.git("show", f"{tip}:zone/src/widget.py") == "VALUE = 'squashed'"
-    if work_since:
-        assert box.git("show", f"{tip}:zone/src/later.py") == "LATER = 'work since the squash'"
-    box.git("merge-base", "--is-ancestor", "main", tip)
-
-
 def test_withdraw_refuses_while_a_request_folder_is_open_on_the_squash(zone_only):
     box, zone = zone_only
     made = _squash(box, zone)

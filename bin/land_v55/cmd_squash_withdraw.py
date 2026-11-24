@@ -19,8 +19,8 @@ def cmd_squash_withdraw(team, a):
     origin = team.m.get("base", "main")
     change_id, made, approved, folders = _withdraw_under_locks(team, a, folder, origin, cfg)
     if folders is not None:
-        host.die(f"squash-withdraw {a.zone} waits: folders open on its work: {', '.join(folders)}; join them first: "
-                 "the withdraw waits until they have joined and zit has passed", host.GATE)
+        host.die(f"squash-withdraw {a.zone} refused: folders open on its work: {', '.join(folders)}; join them, then "
+                 "withdraw again once zit has passed", host.GATE)
     team.notify(team.c("kong", team.m.get("guard", "Kong")), "NOTE",
                 f"{change_id} (zone {a.zone}) withdrawn at {made.commit_id}: {a.reason}. Its review is closed; the "
                 "zone's next squash is a new change")
