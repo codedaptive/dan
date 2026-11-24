@@ -17,6 +17,8 @@ setup = importlib.import_module("land-v55-setup")
         pytest.param("A", ["wa", "wb"], False, None, id="partner-merged-in-set"),
         pytest.param("A", ["wa"], False, "B/b.txt", id="partner-merged-alone"),
         pytest.param("B", ["wa", "wb"], True, "B/x.txt", id="own-outside-merged-by-partner"),
+        pytest.param("side", ["wa", "wb"], False, "B/x.txt", id="side-branch-own-edit-partner-merged"),
+        pytest.param("C", ["wa", "wb"], False, "C/c.txt", id="outside-lane-via-partner"),
     ],
 )
 def test_checked_members_partner_merge_walls(tmp_path, merge_into, names, outside, refused_file):
@@ -38,6 +40,7 @@ def test_checked_members_partner_merge_walls(tmp_path, merge_into, names, outsid
             f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
             '[[lanes]]\nname = "A"\npath = "A"\n'
             '[[lanes]]\nname = "B"\npath = "B"\n'
+            '[[lanes]]\nname = "C"\npath = "C"\n'
             '[land]\ndocs_only_suffixes = [".txt"]\n'
         )
         team = cl.Team(manifest)
@@ -55,8 +58,27 @@ def test_checked_members_partner_merge_walls(tmp_path, merge_into, names, outsid
             path.write_text("A outside edit\n")
             git(trees["A"], "add", "B/x.txt")
             git(trees["A"], "commit", "-qm", "A outside edit")
-        other = "B" if merge_into == "A" else "A"
-        git(trees[merge_into], "merge", "-q", "--no-ff", "--no-edit", f"wo/{other}")
+        if merge_into == "side":
+            side = tmp_path / "side"
+            git(repo, "worktree", "add", "-q", "-b", "side", str(side), "wo/A")
+            (side / "B").mkdir()
+            (side / "B/x.txt").write_text("A side branch edit\n")
+            git(side, "add", "B/x.txt")
+            git(side, "commit", "-qm", "A side branch edit")
+            for zone in ("A", "B"):
+                git(trees[zone], "merge", "-q", "--no-ff", "--no-edit", "side")
+        else:
+            if merge_into == "C":
+                tree_c = tmp_path / "C"
+                git(repo, "worktree", "add", "-q", "-b", "wo/C", str(tree_c), "integration")
+                (tree_c / "C").mkdir()
+                (tree_c / "C/c.txt").write_text("C work\n")
+                git(tree_c, "add", "C/c.txt")
+                git(tree_c, "commit", "-qm", "C work")
+                git(trees["B"], "merge", "-q", "--no-ff", "--no-edit", "wo/C")
+            target = "A" if merge_into == "C" else merge_into
+            other = "B" if target == "A" else "A"
+            git(trees[target], "merge", "-q", "--no-ff", "--no-edit", f"wo/{other}")
         for zone, name in (("A", "wa"), ("B", "wb")):
             if name in names:
                 team.save_wo({"wo": name, "zone": zone, "tree": str(trees[zone]), "branch": f"wo/{zone}"})

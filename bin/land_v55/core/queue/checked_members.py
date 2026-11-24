@@ -64,8 +64,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
     by_name = kinds_by_name(getattr(team, "m", {}).get("env", {}))
     try:
         for rec in records:
-            # files are the member's own, not those it merged from a set partner's tip (Coord-land order
-            # set-partner-merge-walls); no files: a Doc-Level declaration only, which tests nothing
+            # files are the member's own, not those of a set partner it merged as ordered, which the partner's
+            # own check walls; no files: a Doc-Level declaration only, which tests nothing
             files = check_work_order(team, rec, [r for r in records if r is not rec])
             no_build = no_build_kind(team, rec, files)
             if (by_name or alone) and not no_build:
