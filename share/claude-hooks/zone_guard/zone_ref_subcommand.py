@@ -37,18 +37,40 @@ _CONFIG_NAMES = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_COMMON_DIR
 _EXPANDED = ("$", "`", "~")
 
 
+# The `-c` keys whose value says what an alias runs or which config is read (Orc ruling (f), #14847/#14848):
+# include.* and includeIf.* pull in a file, remote.* can carry one. A `-c` of any other key cannot change an alias.
+_ALIAS_KEYS = ("alias.", "include.", "includeif.", "remote.")
+
+
+def _blind_words(given):
+    """The global option words in `given` that hold `$` or a backtick and can change what an alias runs: a `-c`
+    value (`-c K=V` or `-cK=V`) only when its key is one of _ALIAS_KEYS; any other option word whenever it holds
+    one (-C, --git-dir and --work-tree among them)."""
+    blind, k = [], 0
+    while k < len(given):
+        word = given[k]
+        value = given[k + 1] if word == "-c" and k + 1 < len(given) else word[2:] if word.startswith("-c") else None
+        k += 2 if word == "-c" else 1
+        shell = (value if value is not None else word)
+        if not ("$" in shell or "`" in shell):
+            continue
+        if value is None or value.lower().startswith(_ALIAS_KEYS):
+            blind.append(shell)
+    return blind
+
+
 def _config_alias(name, folder, args, envs):
     """alias.NAME as the git command `args` reads it: `git -C <folder> <its global options> config --get alias.NAME`,
     its own -C pairs dropped (`folder` already places them), with `envs` (the command's VAR=value prefix as check_git
     was given it) laid over the hook's environment; None when it is not set. Refused, since the alias is then one the
     guard cannot read: a config variable in `envs` (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR)
-    whose value holds `$`, a backtick or `~`; any global option word holding `$` or a backtick (`-c include.path=$F`
-    too); a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`."""
+    whose value holds `$`, a backtick or `~`; a global option word holding `$` or a backtick (_blind_words: a `-c`
+    value only for an alias., include., includeIf. or remote. key); a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`."""
     folders, trees, start, _, _ = git_globals(["git", *args], envs)
     given = args[:start - 1]
     unknown = sorted(k for k, v in envs.items()
                      if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
-    unknown += [w for w in given if "$" in w or "`" in w] + [v for v in folders + trees if v.startswith("~")]
+    unknown += _blind_words(given) + [v for v in folders + trees if v.startswith("~")]
     if unknown:
         deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)} set from `$`, a backtick or "
              "`~`: the guard cannot read the alias, and a lane may not move its zone ref (the guard's "
