@@ -64,7 +64,7 @@ def zone_ref_move(args, folder, aliases, envs):
     holding `$` or a backtick itself is refused too). Refused: update-ref on a zone ref, symbolic-ref naming one,
     branch -f/-d/-D/-m/-M/-c/-C on one, checkout -B, switch -C and worktree add -B onto one, a push refspec or
     --delete naming one, a fetch refspec whose `:` destination is one (a glob destination that can match one
-    counts: zone_ref), a shell alias with a command that runs git and names one, and `git config` setting an alias that would do any of
+    counts: zone_ref), a shell alias whose text names one and may run git (zone_ref_shell), and `git config` setting an alias that would do any of
     these. A ref word in those places that the shell expands (`$`, a backtick, a leading `~`: zone_ref) is refused
     the same way, its ref unknown. update-ref --stdin and fetch --stdin are refused whatever refs they name: the
     hook cannot read them. Returns without refusing otherwise.
