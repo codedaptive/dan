@@ -48,3 +48,22 @@ def test_tool_version(case, tmp_path, monkeypatch, load_session_module):
     else:
         assert result == "missing (not on PATH nor in ~/.local/bin)"
         assert calls == []
+
+
+def test_tool_version_no_home_cwd_local_bin(tmp_path, monkeypatch, load_session_module):
+    monkeypatch.delenv("HOME", raising=False)
+    monkeypatch.chdir(tmp_path)
+    path_dir = tmp_path / "path"
+    path_dir.mkdir()
+    monkeypatch.setenv("PATH", str(path_dir))
+    tool = tmp_path / "~" / ".local" / "bin" / "faketool"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\nprintf ran > marker\nprintf 'faketool 1.2.3\\n'\n")
+    tool.chmod(0o755)
+    host = SimpleNamespace(shutil=shutil, os=NO_HOME_OS, subprocess=subprocess)
+    module = load_session_module("manifest/tool_version", host)
+
+    result = module.tool_version("faketool")
+
+    assert result == "missing (not on PATH nor in ~/.local/bin)"
+    assert not (tmp_path / "marker").exists()

@@ -319,7 +319,7 @@ def test_orc_step_land_change(orc_unit, monkeypatch, capsys):
 def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
     team, cfg = orc_unit.team, orc_unit.cfg
-    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "base": "baseold", "changed": []})
+    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "position": "M1", "base": "baseold", "changed": []})
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "baseold"}))
     monkeypatch.setattr(cl, "record_positions", Mock())

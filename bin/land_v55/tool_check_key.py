@@ -14,19 +14,12 @@ def tool_check_key(team: Team, top: Path, wo: str | None) -> str:
         return wo
     here = top.resolve()
     for path in sorted((team.dir / "wo").glob("*.json")):
-        rec = _json(path)
+        rec = host.json_or_none(path)
         if isinstance(rec, dict) and "tree" in rec and "wo" in rec and host.Path(rec["tree"]).resolve() == here:
             return rec["wo"]
     if here == (team.root / host.INTEGRATION_FOLDER).resolve():
-        rec = _json(team.dir / host.LANDING_FILE)
+        rec = host.json_or_none(team.dir / host.LANDING_FILE)
         if isinstance(rec, dict):
             return host.landing_members(rec)[0]["change_id"]
     return top.name
 
-
-def _json(path: Path) -> object:
-    """path's JSON, or None when it is missing or does not parse."""
-    try:
-        return host.json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
