@@ -24,8 +24,8 @@ noglob, `!`, sudo...) are dropped first, through the zone guard's strip_prefix, 
 (or `sudo -D D`) runs the command in D, and a line `env -S` or `sudo -s` hands on is judged as a command of its own.
 Each word is expanded first ($NAME and ${NAME}, shell_value.py) from the names set before it on the command line, else
 the hook's environment: an `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE
-words, gives NAME, its value expanded as it is recorded (each value seeing those before it, as both shells assign such
-a part left to right), to the parts after it, under their own prefixes. A command's VAR=value prefixes are read both
+words, gives NAME, its value expanded as it is recorded (in a part of NAME=VALUE words alone each value also sees
+those before it, as both shells assign such a part left to right), to the parts after it, under their own prefixes. A command's VAR=value prefixes are read both
 ways a shell reads them, and a write either reading lands in the harness is refused: zsh assigns them left to right,
 each seeing those before it, while bash expands every prefix value before assigning any. That covers an env -C
 folder, the git trees and -C folders below, and a `cd $NAME`. Each word after a command's prefixes is first replaced

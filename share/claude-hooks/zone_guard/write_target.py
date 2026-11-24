@@ -18,7 +18,7 @@ def write_target(path, cwd, how):
     unknown after expand_target. For a lane (ORC_ZONE aside: the orchestrator edits the list) the target is first
     read as each word its braces expand to (brace_words: the shell expands `{a,b}` and `{1..3}` before the command
     runs), and refused when they are too many to judge or any of them breaks a list rule: it is the list
-    (is_allow_file); it holds `$` or a backtick and its last part is named as the list (guard-allow.toml,
+    (is_allow_file, for a word its braces made: check_write judges a path without braces); it holds `$` or a backtick and its last part is named as the list (guard-allow.toml,
     case-folded), whether or not it expands, since the guard tracks no assignments and runs no commands, so an
     expanded HOME may not be the one the shell sees (Orc #14963); it is a pattern which could name the list or a
     folder above it (glob_names_allow_list), which the shell expands before the command runs; or it holds an odd
