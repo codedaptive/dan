@@ -933,7 +933,8 @@ whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` a
 append, then atomic replace through a temp name unique to the write, all under the guard file's lock
 `<git_dir>/codeteam-test-guards.json.lock`) and returns it. A guard file that cannot be read or parsed raises rather
 than being replaced. zone-tool's other guard-file writers (the test guards, `zone-tool check`, `zone-tool grant`)
-take the `reviews` rows on disk when they save, under the same lock, so a review recorded meanwhile is kept.
+take the `reviews` rows on disk when they save, under the same lock, so a review recorded meanwhile is kept; they
+too raise on a guard file that cannot be read or parsed rather than replacing it.
 
 The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by bin/zone-tool;
 load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every finding of every

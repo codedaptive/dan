@@ -1,5 +1,5 @@
 # These integration cases share the fixtures defined here: the zone-tool loader, a git repo and the writer script (this
-# folder's conftest holds no fixtures: other lanes' tests share it); each runs real git in its own tmp_path.
+# folder's conftest holds no fixtures: other lanes' tests share it); each uses its own tmp_path, and repo uses real git.
 import importlib.machinery
 import importlib.util
 import os
@@ -184,6 +184,7 @@ def test_review_findings_missing_git(tmp_path, repo, monkeypatch, module):
         pytest.param("read", b'{"reviews": [{"findings": [1]}]}', id="read-finding-not-object"),
         pytest.param("record", b"not json", id="record-invalid-json"),
         pytest.param("record", b"[]", id="record-not-object"),
+        pytest.param("grant", b"not json", id="grant-invalid-json"),
     ],
 )
 def test_damaged_guard_file(repo, module, operation, content):
@@ -193,11 +194,13 @@ def test_damaged_guard_file(repo, module, operation, content):
     with pytest.raises(ValueError) as exc:
         if operation == "read":
             module.review_findings(repo)
-        else:
+        elif operation == "record":
             module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": []},
                                  zone="zonetool", wo="agent-abc")
+        else:
+            module.cmd_grant([str(repo), "one zone", "--reason", "rework"])
     assert str(guard) in str(exc.value)
-    if operation == "record":
+    if operation in ("record", "grant"):
         assert guard.read_bytes() == content
 
 
