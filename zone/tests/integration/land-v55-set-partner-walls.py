@@ -1,4 +1,5 @@
-"""Stage 2 checks each set member's own files against its walls."""
+"""Stage 2 checks a member's own files against its walls: not the files it merged from a --with partner's tip, but
+its own outside-walls edit even when the partner merged it, and a lone member's merged-in files too."""
 import contextlib
 import importlib
 import io
