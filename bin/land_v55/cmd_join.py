@@ -61,7 +61,7 @@ def cmd_join(team, a):
 
 def _remove_joined_folder(team: Team, rec: dict, cfg: Path) -> None:
     """Remove a joined request's folder and retire its record (removed_by "join"). A removal that fails prints
-    `kept <wo>: <reason>` and leaves the record live with "joined", so zit's remove_joined tries again after its
+    `kept <wo>: <reason>` and leaves the record live with "joined", so zit's remove_joined tries again on its
     next pass; the join stands either way."""
     try:
         host.remove_request_tree(team, rec, cfg)

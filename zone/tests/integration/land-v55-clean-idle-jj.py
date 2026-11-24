@@ -1,4 +1,4 @@
-"""Idle cleanup recognizes real jj request folders and cleans their build output only when idle."""
+"""Idle cleanup recognizes real jj request and zone folders and cleans their build output only when idle."""
 import importlib
 import json
 import os

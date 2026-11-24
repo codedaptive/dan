@@ -7,7 +7,7 @@ def finish_ended_folders(team: Team) -> None:
     uncommitted change but the zone tool's test records) is joined, once more when the zone had moved (join's exit
     GATE); a conflict or any other exit leaves the folder, named on one line. Otherwise the folder is removed and its
     record retired as "abandoned"; a removal jj or the tool refuses leaves it, named on one line. Sends no message.
-    Live v5.5 records only, never a landing set member's or a held one."""
+    Live v5.5 records only, never a joined, landing set member's or held one."""
     limit = float(team.c("idle_hours", 6)) * 3600
     cfg = None
     for f in (team.dir / "wo").glob("*.json"):
