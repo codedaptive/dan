@@ -57,19 +57,8 @@ def test_codeteam_own_files(tmp_path, record, has_jj, revset, run_result, expect
 
 
 @pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
-def test_codeteam_own_files_real_jj(tmp_path, monkeypatch):
-    for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_")):
-            monkeypatch.delenv(key)
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
-    monkeypatch.setenv("JJ_CONFIG", str(config))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("PATH", "/opt/homebrew/bin:" + os.environ.get("PATH", ""))
-    tree = tmp_path / "repo"
-    tree.mkdir()
+def test_codeteam_own_files_real_jj(jj_sandbox):
+    tree = jj_sandbox
 
     def jj(*args):
         result = subprocess.run(["jj", "--no-pager", *args], cwd=tree,

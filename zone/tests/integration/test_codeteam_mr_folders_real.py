@@ -5,18 +5,19 @@ from test_codeteam_jj import load_jj
 
 @pytest.mark.parametrize("verb", ["request", "need", "remove"])
 def test_mr_folder_verbs(tmp_path, mr_sandbox, verb):
-    config, command, mr, make_repo = mr_sandbox
+    config, command, _, make_repo = mr_sandbox
     repo = make_repo("test", ("a", "b"), ("integration", "zone/a"))
     folder = tmp_path / "request"
-    mr(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin", "--zone", "a=a",
-       "--actor", "codeteam-land")
+    command(repo, "/Users/bob/.local/bin/mr", "init", "--origin", "main", "--integration", "integration",
+            "--remote", "origin", "--zone", "a=a", "--json", "--actor", "codeteam-land")
     jj = load_jj("codeteam_mr_real_folders")
     if verb == "request":
         jj.add_request_folder(repo, tmp_path / "zone", folder, "name", "zone/a", ["a"], config=config)
         assert command(folder, "git", "symbolic-ref", "HEAD").strip() == "refs/heads/req/a/name"
         assert (folder / "a" / "file").read_text() == "a"
     else:
-        mr(repo, "folder", "request", "a", "name", str(folder), "--paths", "a", "--actor", "codeteam-land")
+        command(repo, "/Users/bob/.local/bin/mr", "folder", "request", "a", "name", str(folder),
+                "--paths", "a", "--json", "--actor", "codeteam-land")
         if verb == "need":
             assert command(folder, "git", "sparse-checkout", "list").splitlines() == ["a"]
             assert jj.widen_folder(folder, ["a", "b"], config=config) == ("b",)
@@ -24,7 +25,7 @@ def test_mr_folder_verbs(tmp_path, mr_sandbox, verb):
             assert (folder / "b" / "file").read_text() == "b"
         else:
             # mr folder remove refuses a folder with no snapshot ref; in codeteam's flow the agent saved before.
-            mr(folder, "save", "nothing yet")
+            command(folder, "/Users/bob/.local/bin/mr", "save", "nothing yet", "--json")
             jj.remove_folder(repo, "name", config=config)
             assert not folder.exists()
             assert str(folder) not in command(repo, "git", "worktree", "list", "--porcelain")

@@ -1,6 +1,7 @@
 """Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name, and gives the
-shared lane's tests two fixtures: `finished`, a finished-process result builder, and `mr_sandbox`, an isolated team
-under history "mr" with a builder for its git repository.
+shared lane's tests three fixtures: `finished`, a finished-process result builder; `mr_sandbox`, an isolated team
+under history "mr" with a builder for its git repository; and `jj_sandbox`, an empty repo folder for real jj with an
+isolated jj and git configuration.
 
 No fixture here is autouse and there are no hooks: this folder also holds other lanes' tests. The hyphenated scripts
 here run as `python3 FILE`, never load this file, and set up their own imports.
@@ -29,9 +30,9 @@ def finished():
 
 @pytest.fixture
 def mr_sandbox(tmp_path, monkeypatch):
-    """Return (config, command, mr, make_repo) for a team under history "mr" whose XDG and git settings stay under
-    tmp_path. command(cwd, *args) runs a program and returns its stripped stdout; mr(cwd, *args) runs
-    `~/.local/bin/mr ... --json` and returns its parsed answer. make_repo(user, zones, branches, content=None,
+    """Return (config, command, mr, make_repo) for a team under history "mr" whose XDG homes stay under tmp_path and
+    whose git config is off (no system file, global file os.devnull). command(cwd, *args) runs a program and returns
+    its stripped stdout; mr(cwd, *args) runs `~/.local/bin/mr ... --json` and returns its parsed answer. make_repo(user, zones, branches, content=None,
     remote=None) makes tmp_path/repo on main with one commit holding <zone>/file for each zone (its text `content`,
     or the zone's name when None), pushed to a bare tmp_path/<remote> named origin when remote is given, and the
     branches cut from it; it returns the repo's path."""
@@ -71,3 +72,23 @@ def mr_sandbox(tmp_path, monkeypatch):
         return repo
 
     return config, command, mr, make_repo
+
+
+@pytest.fixture
+def jj_sandbox(tmp_path, monkeypatch):
+    """Return the empty folder tmp_path/repo for real jj, with no GIT_* or JJ_* variable from the caller, jj's user
+    config in tmp_path/jj.toml, XDG config and git's global file under tmp_path, no git system file, and
+    /opt/homebrew/bin first on PATH."""
+    for key in list(os.environ):
+        if key.startswith(("GIT_", "JJ_")):
+            monkeypatch.delenv(key)
+    config = tmp_path / "jj.toml"
+    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    monkeypatch.setenv("JJ_CONFIG", str(config))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("PATH", "/opt/homebrew/bin:" + os.environ.get("PATH", ""))
+    tree = tmp_path / "repo"
+    tree.mkdir()
+    return tree
