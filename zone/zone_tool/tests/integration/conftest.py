@@ -3,10 +3,26 @@ import errno
 import fcntl
 import json
 import os
+import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 import pytest
+
+
+@pytest.fixture
+def unresponsive_runner(cli_repo):
+    """A scratch queue with a stale runner beat and its runner lock held."""
+    _, env, _, _ = cli_repo
+    queue = Path(env["CODETEAM_QUEUE_DIR"])
+    queue.mkdir()
+    env.update(CODETEAM_BUILDQ_STALE="1", CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="0.5",
+               CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", ZONE_CHECK="0")
+    (queue.parent / "queue-runner.json").write_text(json.dumps({"beat": time.time() - 100}))
+    with (queue / ".runner.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield queue
 
 
 @pytest.fixture

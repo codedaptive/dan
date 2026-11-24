@@ -28,14 +28,14 @@ FILES = (
     "remove_joined", "zone_boundary",
     # landing sets (§17)
     "zone_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
-    "cmd_squash", "with_doc_levels", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
+    "cmd_squash", "with_doc_levels", "member_descriptions", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
-    "check_slot_steps", "g7_commands", "g7_owner_zones", "g7_slow_tests",
+    "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_owner_zones", "g7_slow_tests",
     "landing_members", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
     "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
@@ -50,7 +50,7 @@ FILES = (
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
-    "cmd_tool_check", "tm_check_run", "tool_check_key",
+    "cmd_tool_check", "tm_check_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1), and keep-sync, which moves none of them

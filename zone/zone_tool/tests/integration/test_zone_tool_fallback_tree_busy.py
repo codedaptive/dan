@@ -125,17 +125,11 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
             assert wait <= float(elapsed.read_text()) <= wait + 0.21
 
 
-def test_submit_fallback_logs_and_reports_run(cli_repo):
-    _, env, tool, _ = cli_repo
-    queue = Path(env["CODETEAM_QUEUE_DIR"])
-    queue.mkdir()
-    env.update(CODETEAM_BUILDQ_STALE="1", CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="0.5",
-               CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", ZONE_CHECK="0")
-    (queue.parent / "queue-runner.json").write_text(json.dumps({"beat": time.time() - 100}))
-    with (queue / ".runner.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        result = tool("job", "submit", "--class", "dev", "--wait", "10", "--",
-                      "sh", "-c", "echo fallback-run-marker-7382; sleep 2")
+def test_submit_fallback_logs_and_reports_run(cli_repo, unresponsive_runner):
+    _, _, tool, _ = cli_repo
+    queue = unresponsive_runner
+    result = tool("job", "submit", "--class", "dev", "--wait", "10", "--",
+                  "sh", "-c", "echo fallback-run-marker-7382; sleep 2")
 
     assert result.returncode == 0, result.stdout + result.stderr
     jobs = list(queue.glob("*.json"))

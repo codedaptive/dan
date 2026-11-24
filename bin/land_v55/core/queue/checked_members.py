@@ -64,7 +64,9 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
     by_name = kinds_by_name(getattr(team, "m", {}).get("env", {}))
     try:
         for rec in records:
-            files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
+            # files are the member's own, not those of a set partner it merged as ordered, which the partner's
+            # own check walls; no files: a Doc-Level declaration only, which tests nothing
+            files = check_work_order(team, rec, [r for r in records if r is not rec])
             no_build = no_build_kind(team, rec, files)
             if (by_name or alone) and not no_build:
                 _prove_units(team, rec, files, by_name, alone)

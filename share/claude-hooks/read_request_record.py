@@ -1,9 +1,11 @@
-"""read_request_record: the zone bookmark and zone boundary from a v5.5 request folder's record,
-`<team>/land/wo/<name>.json`.
+"""read_request_record: the zone bookmark from a v5.5 request folder's record, `<team>/land/wo/<name>.json`.
 
-The record is written by bin/land_v55/wo_cut_folder.py (and its zone_boundary re-recorded by cmd_join.py and
-set_join.py) and only read here. A bad record is answered, never raised, because the zone guard lets a command through
-on its own exceptions. Pure stdlib.
+The record is written by bin/land_v55/wo_cut_folder.py, re-recorded at each join (cmd_join.py, set_join.py) and
+saved again by restamp_set_member.py; this module only reads it. It does not read `zone_boundary`:
+share/codeteam_own_files.py does, and refuses a joined record whose zone_boundary is present but not a commit id, null
+included: the guard refuses a writer whose input it cannot read (moot fact 1354fdbe, as fact 22ae5e5e cites it). A
+bad record is answered, never raised, because the zone guard lets a command through on its own exceptions. Pure
+stdlib.
 """
 import json
 import os
@@ -11,28 +13,30 @@ import re
 from pathlib import Path
 
 _BOOKMARK = re.compile(r"[A-Za-z0-9._/-]+")
-_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
-def read_request_record(record: Path, root: Path) -> tuple[str | None, str | None, str | None]:
-    """(the bookmark, the zone boundary, None) from a good record of request folder root, else (None, None, what is
-    wrong with it). The zone boundary is the record's `zone_boundary` commit id, or None when the field is absent or
-    not a 40-hex commit id; a malformed one reads as absent, so it never makes a record bad."""
+def read_request_record(record: Path, root: Path) -> tuple[str | None, str | None]:
+    """(the bookmark, None) from a good record of request folder root, else (None, what is wrong with it)."""
     try:
         data = json.loads(record.read_text())
     except OSError as e:
-        return None, None, f"it cannot be read ({e.strerror or e})"
+        return None, f"it cannot be read ({e.strerror or e})"
     except ValueError:
-        return None, None, "it is not JSON"
+        return None, "it is not JSON"
     if not isinstance(data, dict):
-        return None, None, "it is not a JSON object"
+        return None, "it is not a JSON object"
     if "workspace" not in data:
-        return None, None, "it has no `workspace`"
-    bookmark, tree, boundary = data.get("bookmark"), data.get("tree"), data.get("zone_boundary")
+        return None, "it has no `workspace`"
+    bookmark, tree = data.get("bookmark"), data.get("tree")
     # A trailing `-` or a `..` would make `<bookmark>..@` a different revset (`zone/x-..@`).
     if (not isinstance(bookmark, str) or not _BOOKMARK.fullmatch(bookmark)
             or bookmark.startswith("-") or bookmark.endswith("-") or ".." in bookmark):
-        return None, None, f"its `bookmark` ({bookmark!r}) is not a bookmark name"
-    if not isinstance(tree, str) or Path(os.path.realpath(tree)) != root:
-        return None, None, f"its `tree` ({tree!r}) is not this folder"
-    return bookmark, boundary if isinstance(boundary, str) and _COMMIT.fullmatch(boundary) else None, None
+        return None, f"its `bookmark` ({bookmark!r}) is not a bookmark name"
+    # A NUL in `tree` makes realpath raise ValueError, and the guard lets a command through on its own exceptions.
+    try:
+        here = isinstance(tree, str) and Path(os.path.realpath(tree)) == root
+    except ValueError:
+        here = False
+    if not here:
+        return None, f"its `tree` ({tree!r}) is not this folder"
+    return bookmark, None

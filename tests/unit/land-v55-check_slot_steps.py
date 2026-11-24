@@ -9,8 +9,8 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_check_slot")
 
 
-def make_team(tmp_path, check=None, command=""):
-    return SimpleNamespace(root=tmp_path, m={"env": {"ZONE_CHECK_CMD": command}}, zones={"app": ["app"]},
+def make_team(tmp_path, check=None, command="", zones=None):
+    return SimpleNamespace(root=tmp_path, m={"env": {"ZONE_CHECK_CMD": command}}, zones=zones or {"app": ["app"]},
                            integration="integration", c=lambda key, default=None: {"check": check, "gates": "gate {integration}"}.get(key, default))
 
 
@@ -34,6 +34,16 @@ def test_check_slot_from_make_target(monkeypatch, tmp_path, returncode, stderr, 
         assert result == [("compile app (app)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='' {cl.HERE}/zone-tool check app")]
     else:
         assert result is None
+
+
+def test_compile_steps_checks_each_folder_before_gates(monkeypatch, tmp_path):
+    team = make_team(tmp_path, command="make check", zones={"a": ["a"], "b": ["b"]})
+    monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=0, stderr="")))
+    assert cl.compile_steps(team, tmp_path, ["a", "b"]) == [
+        ("compile a (a)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {cl.HERE}/zone-tool check a"),
+        ("compile b (b)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {cl.HERE}/zone-tool check b"),
+        ("repo gates", "gate integration"),
+    ]
 
 
 def test_compile_empty_check_skips_slot_and_default(monkeypatch, tmp_path):

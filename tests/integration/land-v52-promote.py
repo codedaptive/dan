@@ -2,7 +2,7 @@
 """Stage 7 joins validation records, real landing locks and runner bookkeeping.
 
 Over 150 lines: CLI/dispatcher refusals and persisted runner/fix-ancestry sequences
-have distinct inputs and effects. Git and validation execution remain external fakes;
+have distinct inputs and effects. Git, commit_of and validation execution are fakes;
 the real runner cases retain validate_one and its finding/record writes.
 """
 import contextlib
@@ -112,10 +112,12 @@ def test_main_refuses_explicit_hash_without_validation(promotion):
     p = promotion
     (p.team.dir / "green").write_text(p.C + "\n")
     with patch.object(p.cl, "Team", return_value=p.team), p.ready(None) as (git, _), \
-            contextlib.redirect_stderr(io.StringIO()):
+            patch("codeteam_commit_of.commit_of", return_value=p.C), \
+            contextlib.redirect_stderr(io.StringIO()) as err:
         with pytest.raises(SystemExit) as error:
             p.cl.main([str(p.team.manifest), "promote", p.C])
-    assert error.value.code != 0
+    assert error.value.code == 5
+    assert all(token in err.getvalue() for token in ("0123456789abcdef", "Stage 6", "no passing"))
     assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
 
 
@@ -158,6 +160,7 @@ def test_validate_run_logs_real_stage7_refusal_reason_once(promotion):
 def test_cmd_promote_reports_refusal_reason_once_with_exit_five(promotion):
     p = promotion
     with contextlib.redirect_stderr(io.StringIO()) as err, \
+            patch("codeteam_commit_of.commit_of", return_value=p.C), \
             patch.object(p.cl, "git", return_value=SimpleNamespace(returncode=0, stdout=p.C + "\n", stderr="")) as git:
         with pytest.raises(SystemExit) as error:
             p.cl.cmd_promote(p.team, SimpleNamespace(hash=p.C))

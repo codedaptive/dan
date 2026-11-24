@@ -133,7 +133,7 @@ class CacheRefreshTests(CacheRefreshCase):
 
     def test_json_snapshot_golden_and_warm_cache_after_appends(self):
         clear_queue_env(self)
-        # CacheRefreshCase's setUp fixes free space at 100 GB (quiet_disk_free), so the host's free disk cannot raise
+        # CacheRefreshCase's setUp fixes free space at 100 GiB (quiet_disk_free), so the host's free disk cannot raise
         # disk_low (under model.THRESHOLDS["disk_red_gb"]) into the alerts. test_deck_model's
         # test_derive_raises_alerts covers the alert itself.
         agent_path = self.subs / "agent-s1.jsonl"
