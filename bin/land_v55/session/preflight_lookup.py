@@ -46,10 +46,11 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner, indexed: boo
     then `codegraph impact -p W -j -f F S`; once at the end `codegraph affected -p W -j F...`. When checkpoint
     gives no usable answer, `git -C W rev-parse --is-inside-work-tree` runs instead of all the rest. Every command
     here only reads, except the seed: the seed tool writes an index into W, pins the tree, and excludes it from
-    Time Machine. A seed never makes a stale index usable: a seeded tree whose checkpoint is not fresh exits 3 like
+    Time Machine. A seed never makes a stale index usable: a seeded tree whose checkpoint is not fresh returns 3 like
     any other; checkpoint runs without --fresh and no sync runs.
 
-    Returns (exit code, text). Exit 0, the output:
+    Returns (code, text). The codes are this function's return, not the command's exit: preflight_lookup_cli turns a 3
+    into exit 0 once the plan is recorded. Exit 0, the output:
 
         preflight-lookup: W
         == F                              one block per planned file, in the order given

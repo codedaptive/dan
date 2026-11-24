@@ -1220,6 +1220,24 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
   the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
   findings is refused. It prints `<id>: <name> agrees (no new request)`.
+- **`codeteam-land <m> finding-drop <id> --reason <why>`** marks the finding `dropped` (`state`, `reason`, `closed`,
+  `dropped_by`: `CODETEAM_SESSION`, else `?`), prints `<id>: dropped`, and withdraws that finding's FIX-FORWARD messages
+  whose turn v2 has not run (queued, held, or delivered with the turn not yet seen) (`bin/land_v55/core/review/cmd_finding_drop.py`). `Team.notify` (`bin/land_v55/core/shared/team.py`)
+  appends the output of its notify command (`codeteam2 say` prints the message ids) to `fix-forward-sent.log` in the
+  tool's `land/` folder for any message whose text starts with `FIX-FORWARD ` (the finding, daily, docs, security, recheck and
+  validation requests). `finding-drop` takes the ids logged on lines holding `FIX-FORWARD <id> |` and runs one `codeteam2 drop
+  <m> <ids> --note "finding <id> dropped"` (the command is `[land].withdraw` when set); v2 leaves a message already delivered and
+  past its turn. With no log or no ids nothing runs. A `slow#N` follow-up is dropped in `slow-tests.json` and withdraws nothing.
+  Three limits: posts made before `notify` logged them are not withdrawn; a drop within seconds of a post can miss its id, since
+  the `say` runs in the background; the log is never trimmed.
+- **A recheck whose failing steps all could not run** files one finding, not one per step (`apply_recheck_findings`,
+  `bin/land_v55/core/recheck/apply_recheck_findings.py`). When every non-passing step's tail holds the same `the check could
+  not run: <why>` line, they count as one failing test, `compile batch (<cause>)`, opened against the first failing step's owner
+  with zone `orc`, so one FIX-FORWARD REQUEST goes to the orchestrator. It says `Its check did not complete (<cause>), so this is
+  no verdict on the code`, gives the `finding-drop` way out and asks for no work order. The finding stays open while any step of
+  a later recheck still refuses with that cause, and closes (reason `no longer refused at M <first 10 of M>`) on a recheck where none
+  does. In a recheck where other steps fail for other reasons, a step with that refusal keeps its own zone's finding, with the
+  same no-work-order text (`open_recheck_finding.py`).
 - **Security findings (rule 12, Bob 2026-11-17).** A security finding never holds work: it is recorded with
   severity, location and owner, raised to the orchestrator, and fixed forward by an order in the owning zone.
   Findings of other kinds hold.
@@ -1445,13 +1463,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches every zone tied at the longest owned entry, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
-  landing's zones (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
+  landing's zones (S-54; the zones that depend on them, Orc's g7-dependent-zones, moot fact b2ba0f61; SPEC v5.5 §8 step 3 does not name the check slot):
   `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
   and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
-  `[land] check` is `""`. The check slot gets the zones as they are; joining them with `reach`
-  from base over the changed paths that are not documents (`docs_only_suffixes`, default `.md`), the zones holding such
-  a path and every zone whose package depends on one, directly unless `[land] reach` is `"chain"`, is held for Bob's
-  ruling (SPEC v5.5 §8 step 3). The integration steps below use
+  `[land] check` is `""`. When the zones are `g7_owner_zones`' (not None), the check slot gets them joined with `reach`
+  from base over the changed paths that are not documents (`docs_only_suffixes`, default `.md`): for a code file, the zone
+  holding it and every zone whose package depends on it, directly unless `[land] reach` is `"chain"`; for a test file a
+  zone owns, the zones tied at the longest owned entry, and no dependents; and the consumers of a `[land.contracts]`
+  path. `reach` runs only then, and only when such a path exists, else the slot gets the zones as they are. When
+  `g7_owner_zones` gives None, the slot gets the zones `g7_commands` took from `reach` (joined with `_code_read_view`'s
+  when a code-read document is among the paths), not joined again. The integration steps below use
   the zones unjoined. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
   Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
