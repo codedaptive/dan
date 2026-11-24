@@ -36,15 +36,6 @@ class DiskWatchTest(unittest.TestCase):
         team = SimpleNamespace(t=SimpleNamespace(root=Path("/")))
         return SimpleNamespace(team=team, store=Mock(), herdr=Mock(), log=Mock())
 
-    def test_low_disk_is_logged_without_messages(self):
-        rt, st = self.runtime(), {}
-        with patch.object(patrol, "free_gib", return_value=30.0):
-            Runtime.disk_watch(rt, st, 1000.0)
-        rt.store.add.assert_not_called()
-        rt.herdr.notify.assert_not_called()
-        rt.log.assert_called_once()
-        self.assertIn("30 GiB", rt.log.call_args.args[0])
-
     def test_checked_once_a_minute_and_logged_once(self):
         rt, st = self.runtime(), {}
         with patch.object(patrol, "free_gib", return_value=30.0) as free:
@@ -66,10 +57,9 @@ class DiskWatchTest(unittest.TestCase):
                 Runtime.disk_watch(rt, st, 1000.0 + t)
         rt.store.add.assert_not_called()
         rt.herdr.notify.assert_not_called()
-        lines = [call.args[0] for call in rt.log.call_args_list if "GiB" in call.args[0]]
-        self.assertEqual(len(lines), 3)
-        for line, token in zip(lines, ("30 GiB", "18 GiB", "40 GiB")):
-            self.assertIn(token, line)
+        self.assertEqual(rt.log.call_count, 3)
+        for call, token in zip(rt.log.call_args_list, ("30 GiB", "18 GiB", "40 GiB")):
+            self.assertIn(token, call.args[0])
 
     def test_zero_turns_it_off(self):
         rt, st = self.runtime(), {}
