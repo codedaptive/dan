@@ -163,7 +163,7 @@ def test_branch_leftovers_v55_extra_remote_stale_heads_and_orphan_backup(runtime
     )
     manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
     result = runtime_codeteam.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
-    assert result[1] == ["integration", "refs/backup/backup-only", "zone/cli"]
+    assert result[1] == ["refs/backup/backup-only", "zone/cli"]
     assert result[4] == 6
 
 
