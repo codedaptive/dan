@@ -16,8 +16,11 @@ cl = setup.load_entry("cl_bounce_on_main")
     pytest.param(True, "older", {"hash": "X", "wos": ["older"], "range": "B..X"},
                  ("A/value", "older", "on main already", "merge main now (wo-pull w)"), (), id="lab-on-main"),
     pytest.param(False, "cause", None,
-                 ("conflicts with cause, in its integration run, not landed", "wait until it is promoted"),
-                 ("merge main", "already"), id="team-in-run"),
+                 ("conflicts with cause, in its integration run, not landed", "merge landing (wo-pull w --landing)"),
+                 ("not merge landing", "promoted"), id="team-in-run"),
+    pytest.param(False, "older", {"hash": "X", "wos": ["older"], "range": "B..X"},
+                 ("A/value", "older", "on landing already", "wo-pull w --landing"),
+                 ("not merge landing", "promoted"), id="team-on-landing"),
 ])
 def test_landing_conflict_notice(tmp_path, lab, cause, landed, present, absent):
     manifest = tmp_path / "team.toml"

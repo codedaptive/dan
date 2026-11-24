@@ -17,6 +17,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("kong", "Bash", "npm install -g left-pad", "inside", 2, "global", id="kong-global"),
     pytest.param("kong", "Bash", "ls", "inside", 0, "", id="kong-ls"),
     pytest.param("kong", "Bash", "npm install", "inside", 0, "", id="kong-inside-project"),
+    pytest.param("kong", "Bash", 'npm install --prefix "x\0y"', "inside", 2, "cannot read the", id="kong-prefix-nul"),
     pytest.param("kong", "Bash", "npm install", "outside", 2, "root", id="kong-outside-project"),
     pytest.param("kong", "Bash", "touch {outside}/x", "inside", 0, "", id="kong-touch-outside"),
     pytest.param("kong", "Edit", "{outside}/x", "inside", 0, "", id="kong-edit-outside"),

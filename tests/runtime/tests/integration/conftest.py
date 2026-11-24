@@ -18,6 +18,8 @@ def tool_environment(tmp_path_factory):
     session = checkout / "bin" / "land_v55" / "session"
     session.mkdir(parents=True)
     source = Path(__file__).resolve().parents[4] / "bin"
+    (checkout / "share").mkdir()
+    shutil.copy2(source.parent / "share" / "codeteam_find_tool.py", checkout / "share")
     shutil.copy2(source / "codeteam-check-team", checkout / "bin")
     shutil.copy2(source / "land_v55" / "session" / "_tool_load.py", session)
     shutil.copytree(source / "land_v55" / "session" / "check_team", session / "check_team",

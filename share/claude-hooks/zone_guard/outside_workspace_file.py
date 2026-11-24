@@ -5,13 +5,14 @@ from zone_guard.inside_walls import inside_walls
 
 
 def _declares_workspace(file):
-    """A pnpm-workspace.yaml, or a package.json with a "workspaces" key; a package.json that cannot be read or is not
-    a JSON object counts too (the safe side: the manager may still take it for a workspace root)."""
+    """A pnpm-workspace.yaml, or a package.json with a "workspaces" key; a package.json that cannot be read, is too
+    deeply nested to parse, or is not a JSON object counts too (the safe side: the manager may still take it for a
+    workspace root)."""
     if file.name == "pnpm-workspace.yaml":
         return True
     try:
         data = json.loads(file.read_text())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return True
     return not isinstance(data, dict) or "workspaces" in data
 

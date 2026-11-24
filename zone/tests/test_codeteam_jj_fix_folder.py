@@ -17,7 +17,7 @@ class JjError(Exception):
 def unit(tmp_path, load_share):
     host = SimpleNamespace(current_commit=Mock(return_value=(CHANGE, "b" * 40)), _add_folder=Mock(),
                            _log=Mock(return_value=COMMIT + "\n"), JjError=JjError,
-                           _LIST_COMMITS='commit_id ++ "\\n"')
+                           _LIST_COMMITS='commit_id ++ "\\n"', history=Mock(return_value="jj"))
     module = load_share("codeteam_jj_fix_folder.py", host)
     return SimpleNamespace(module=module, host=host, repo=tmp_path / "repo", parent=tmp_path / "guard",
                            config=object(), run=object(), lock=object(), paths=["zone/src", "Makefile"])
