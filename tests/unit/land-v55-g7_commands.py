@@ -175,7 +175,7 @@ def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
     assert str(tmp_path) in output
     assert output.index("check-command") < output.index("test-command")
     for token in ("<path>:<line>", "land-verdict fail", "--failure", "the check could not run:",
-                  "files it to orc", "holds the verdict"):
+                  "files it to orc", "never a warning", "holds the verdict"):
         assert token in output
 
 
