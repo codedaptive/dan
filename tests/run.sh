@@ -1030,7 +1030,7 @@ ROW refused tooling . "README:bench" "$TLW" kits/AKit/a "$T/moot.toml"
 # S-8: tooling under orc.toml, whose orchestrator_owns names teams: lane_walls gives teams/x.toml to the orchestrator
 ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
 ROW allowed tooling . "README:bench" "$TLW" README "$T/orc.toml"
-check "walls table: lane_walls was asked nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s $FZS/walls-miss.log ]"
+check "walls table: lane_walls was asked nothing its table lacks (a miss gets the refusing answer, a verdict the table never gave)" "[ ! -s $FZS/walls-miss.log ]"
 
 # --- gate PATH (R-5, R-6, S-10): a real push-up on this throwaway team, under cron's bare PATH, goes through a gate that
 #     asserts python3 resolves to Homebrew's at 3.11+. The gate asserts on `command -v`, not sys.executable: Homebrew's
@@ -1293,7 +1293,7 @@ cd /; rm -rf "$T"
 # with and without owns, AKit at zone ., and bench) under the manifest the guard derives from its default CODETEAM_HOME.
 cp -p "$(dirname "$CT")/../tests/runtime/tests/zone-guard.sh" "$FZ/tests/runtime/tests/zone-guard.sh"
 step "zone guard self-test (tests/runtime/tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/runtime/tests/zone-guard.sh' >/dev/null 2>&1"
-check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s '$FZS/walls-miss.log' ]"
+check "zone-guard.sh asked lane_walls nothing its table lacks (a miss gets the refusing answer, a verdict the table never gave)" "[ ! -s '$FZS/walls-miss.log' ]"
 rm -rf "$FZ"
 CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/runtime/tests/codegraph-first.sh"
 check "a code-symbol rg/grep asks CodeGraph first (tests/runtime/tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
