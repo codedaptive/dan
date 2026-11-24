@@ -41,6 +41,7 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("tool-check"); p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
+    p = sp.add_parser("g7-check"); p.add_argument("folders", nargs="+", metavar="ZONE=FOLDER")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
     p = sp.add_parser("doc-fix"); p.add_argument("wo"); p.add_argument("-m", "--message", required=True)
@@ -111,7 +112,7 @@ def main(argv):
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
-     "tool-check": cmd_tool_check,
+     "tool-check": cmd_tool_check, "g7-check": cmd_g7_check,
      "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "doc-fix": cmd_doc_fix,
      "first-time": cmd_first_time, "layers": cmd_layers,

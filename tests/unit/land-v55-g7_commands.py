@@ -1,5 +1,6 @@
 """G7 reach and integration command contracts."""
 import importlib
+import shlex
 import sys
 
 import pytest
@@ -13,11 +14,31 @@ cl = setup.load_entry("cl_g7_commands")
 
 @pytest.fixture(autouse=True)
 def no_checks(monkeypatch):
-    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=None), raising=False)
+    monkeypatch.setattr(cl, "g7_check_step", Mock(return_value=None), raising=False)
 
 
 def team_with_check(value=None):
     return SimpleNamespace(c=lambda key, default=None: value if key == "check" else default)
+
+
+def test_g7_commands_one_check_for_reached_folders(monkeypatch, tmp_path):
+    monkeypatch.undo()
+    team = SimpleNamespace(
+        zones={"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]},
+        manifest=tmp_path / "team manifest.toml", root=tmp_path,
+        m={"env": {"ZONE_CHECK_CMD": "make check"}},
+        c=lambda key, default=None: default,
+    )
+    monkeypatch.setattr(cl, "reach", Mock(return_value=["a", "b"]))
+    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
+    monkeypatch.setattr(cl, "check_slot_command", Mock(return_value="make check"), raising=False)
+    monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=0, stderr="")))
+    assert cl.g7_commands(team, tmp_path, "base", ["crates/a/src/x.rs"]) == [{
+        "step": "compile a, b (crates/a, crates/b)",
+        "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; "
+                   f"ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {shlex.quote(str(cl.HERE / 'codeteam-land'))} "
+                   f"{shlex.quote(str(team.manifest))} g7-check a=crates/a b=crates/b\n)",
+    }]
 
 
 def test_empty_paths_skip_reach_and_steps(monkeypatch, tmp_path, capsys):
@@ -28,7 +49,7 @@ def test_empty_paths_skip_reach_and_steps(monkeypatch, tmp_path, capsys):
     assert capsys.readouterr().out == "G7: no integration tests reach this landing\n"
     reach.assert_not_called()
     steps.assert_not_called()
-    cl.check_slot_steps.assert_not_called()
+    cl.g7_check_step.assert_not_called()
 
 
 def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path, capsys):
@@ -63,7 +84,7 @@ def test_changed_test_file_reaches_as_itself_and_no_steps_prints_none(monkeypatc
 
 def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
+    monkeypatch.setattr(cl, "g7_check_step", Mock(return_value=[("check app", "check-command")]), raising=False)
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "test-command")]))
     assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
         {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)"},
@@ -78,7 +99,7 @@ def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
 
 def test_check_only_is_returned(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
+    monkeypatch.setattr(cl, "g7_check_step", Mock(return_value=[("check app", "check-command")]), raising=False)
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
     assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
         {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)"}]
@@ -89,7 +110,7 @@ def test_empty_land_check_disables_check_slot(monkeypatch, tmp_path):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
     assert cl.g7_commands(team_with_check(""), tmp_path, "base", ["app/a.py"]) == []
-    cl.check_slot_steps.assert_not_called()
+    cl.g7_check_step.assert_not_called()
 
 
 def test_code_read_roles_union_original_and_code_view_reach(monkeypatch, tmp_path):
@@ -113,7 +134,7 @@ def test_code_read_roles_union_original_and_code_view_reach(monkeypatch, tmp_pat
     assert folder == tmp_path
     assert zones == ["app", "cli", "zone"]
     assert paths == ["roles/zone-v55.md"]
-    cl.check_slot_steps.assert_called_once_with(team, tmp_path, ["app", "cli", "zone"])
+    cl.g7_check_step.assert_called_once_with(team, tmp_path, ["app", "cli", "zone"])
 
 
 def test_code_read_roles_remove_plain_documents_from_zone_steps(monkeypatch, tmp_path):
