@@ -86,7 +86,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              needs no verdict
   codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
                                              through the build queue (exit 3: a step did not pass)
-  codeteam-land MANIFEST wo-pull WO [--landing]  merge integration (or landing, with --landing) into the work order tree (exit 2: conflict)
+  codeteam-land MANIFEST wo-pull WO [--landing]  merge integration (or landing, with --landing) into the work
+                                             order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then
                                              queue the tested set; --fixes is the whole list of open findings and
                                              slow-tests follow-ups the landing closes, replacing an earlier land's;

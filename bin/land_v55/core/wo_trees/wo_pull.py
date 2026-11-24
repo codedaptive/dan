@@ -1,7 +1,7 @@
 # wo_pull: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def wo_pull(team, rec, landing=False):
-    refuse_request_folder(rec, "wo-pull merges integration into git work order trees only")
+    refuse_request_folder(rec, "wo-pull merges into git work order trees only")
     tree = rec["tree"]
     if out(tree, "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
