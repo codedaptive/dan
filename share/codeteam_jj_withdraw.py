@@ -48,7 +48,7 @@ def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, ke
         conflicted = bool(host._log(zone_folder, f"{origin}..{zone}", 'if(conflict, commit_id ++ "\\n")',
                                     config, run).strip())
         # Cleared last: a record left by a failed step names a squash that either is still out (a rerun finishes the
-        # job) or is abandoned, which already reads as no squash out.
+        # job) or has a new change ID, which already reads as no squash out.
         state.unlink(missing_ok=True)
         return host.Squash(squash_id, commit, conflicted)
 
