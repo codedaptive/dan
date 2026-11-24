@@ -174,6 +174,8 @@ def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
     ws, git, jj, tool = jj_workspace
     before = git(ws, "rev-parse", "HEAD")
     if case == "sparse-merge":
+        (ws.parent / "wo").mkdir()
+        (ws.parent / "wo" / "ws.json").write_text(json.dumps({"tree": str(ws), "v55_set": "S"}))
         jj(ws, "new", "main", "-m", "partner")
         (ws / "src/p.txt").write_text("partner\n")
         partner = jj(ws, "log", "-r", "@", "--no-graph", "-T", "commit_id")

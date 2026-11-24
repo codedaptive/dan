@@ -34,8 +34,8 @@ sparse jj workspace with untracked `cargo-target/` output: a passing run is logg
 equals jj's `@-` (the first parent when `@` is a merge) and is unchanged by the run; an edit inside the sparse paths is
 not logged; with no team jj config (`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is
 not logged. A row whose `@` is a clean merge of the folder's own commit and a partner commit that adds a file inside
-the sparse paths shows that a partner file staged on a landing-set member's clean merge does not make the run
-unclean. Rows with a tracked
+the sparse paths, in a folder land's request record names as a landing-set member, shows that a partner file staged
+on a set member's clean merge does not make the run unclean. Rows with a tracked
 `.test-record*` file, at the root or in a subfolder of the sparse paths, show that the file's change does not make the
 run unclean, while an edit to a tracked source file beside it still does.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
