@@ -29,7 +29,8 @@ def review_waits(land_dir, now, manifest, hours=REVIEW_WAIT_H) -> list[dict]:
     """One row per reviewer with Stage 3 reviews waiting on it, sorted by reviewer: how many ("n"), the oldest's
     work order ("wo"), its request time ("requested", as written), its age in hours ("hours") and the patrol's
     line, which points at `codeteam-land <manifest> queue --waiting-on <reviewer>` for the list. When the oldest's
-    open work-order record (land_dir/wo/) is held (codeteam-land wo-hold), the line names what ends the hold: ", held: <because>"."""
+    open work-order record (land_dir/wo/) is held (codeteam-land wo-hold), the line names what ends the hold:
+    ", held: <because>"."""
     held = {r["wo"]: r["held"].get("because") for r in work_order_records(land_dir) if isinstance(r.get("held"), dict)}
     by = {}
     for asked, wo, requested, who in _waiting(land_dir, now, hours):

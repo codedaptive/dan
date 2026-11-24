@@ -1,4 +1,4 @@
-"""Patrol sends waiting-review requests at the specified repeat ages."""
+"""Patrol sends waiting-review requests at the specified repeat ages; a reviewer with no session is not sent one."""
 import datetime as dt
 import json
 
