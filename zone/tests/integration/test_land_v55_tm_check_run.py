@@ -15,13 +15,39 @@ pytestmark = pytest.mark.skipif(
 cl = setup.load_entry("cl_tm_check")
 
 
-def test_missing_tm_never_runs(monkeypatch, tmp_path):
-    monkeypatch.setattr(cl.shutil, "which", lambda name: None)
-    run = Mock()
+@pytest.mark.parametrize("on_path,local_bin,expected", [
+    (True, True, "path"),
+    (False, True, "local"),
+    (False, False, None),
+], ids=["on_path", "local_bin_only", "neither"])
+def test_tm_lookup(monkeypatch, tmp_path, on_path, local_bin, expected):
+    home = tmp_path / "home"
+    path_dir = tmp_path / "path"
+    local_dir = home / ".local" / "bin"
+    path_dir.mkdir()
+    local_dir.mkdir(parents=True)
+    path_tm, local_tm = path_dir / "tm", local_dir / "tm"
+    for enabled, executable in [(on_path, path_tm), (local_bin, local_tm)]:
+        if enabled:
+            executable.write_text("#!/bin/sh\n")
+            executable.chmod(0o755)
+    monkeypatch.setenv("PATH", str(path_dir))
+    monkeypatch.setenv("HOME", str(home))
+    result = subprocess.CompletedProcess([], 0)
+    run = Mock(return_value=result)
     monkeypatch.setattr(cl.subprocess, "run", run)
-    with pytest.raises(RuntimeError, match="(?i)tm.*path"):
-        cl.tm_check_run(tmp_path, [])
-    run.assert_not_called()
+    try:
+        got = cl.tm_check_run(tmp_path, [])
+    except RuntimeError as exc:
+        assert expected is None, f"expected {expected} tm to run, got {exc}"
+        assert str(exc).startswith("tm is not on PATH")
+        assert str(local_dir) in str(exc)
+        run.assert_not_called()
+        return
+    assert expected is not None, "expected a RuntimeError when tm is absent"
+    assert got is result
+    run.assert_called_once()
+    assert run.call_args.args[0][0] == str({"path": path_tm, "local": local_tm}[expected])
 
 
 def test_paths_resolve_from_current_subfolder(monkeypatch, tmp_path):

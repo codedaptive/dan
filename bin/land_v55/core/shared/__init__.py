@@ -1,4 +1,5 @@
 ORDER = (
+    "tool_path",
     "path_env",
     "constants",
     "bind_v55",
