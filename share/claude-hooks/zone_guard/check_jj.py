@@ -36,7 +36,7 @@ def _jj_words(args):
 
 
 def check_jj(args, cwd):
-    """In a lane session (check_command calls this for zoned and walled lanes only), first refuse a jj bookmark command that can move a zone bookmark back
+    """In a lane session (check_tool calls this for zoned and walled lanes only), first refuse a jj bookmark command that can move a zone bookmark back
     or sideways, delete or rename it, or a `jj config set` of an alias that runs one, wherever it
     runs (zone_bookmark_move). Then refuse the
     lead's jj commands (diff, log, status/st, commit/ci, absorb, resolve) in a folder that is not
@@ -48,7 +48,7 @@ def check_jj(args, cwd):
     request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
     (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
     without them is not judged on it.
-    Not reached: an unwalled whole-repo lane never calls this (check_command calls it only when active() or walls()),
+    Not reached: an unwalled whole-repo lane never calls this (check_tool calls it only when active() or walls()),
     so its jj bookmark moves are not refused. Not judged: aliases in jj's config files (written with an editor,
     redefining a default alias such as st or b, or a file JJ_CONFIG names on the command), since this gets the
     command's words without its VAR= prefix."""

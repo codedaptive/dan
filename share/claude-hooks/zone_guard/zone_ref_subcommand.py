@@ -68,7 +68,7 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     Empty when there is no subcommand or the alias runs a shell command (`!`); a shell alias whose text names a zone
     ref is refused (zone_ref_shell), and so is a subcommand word (or alias expansion word) holding `$` or a backtick:
     the shell makes it, so the hook cannot know what runs.
-    `envs` is the VAR=value prefix check_command hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
+    `envs` is the VAR=value prefix check_tool hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
     `bash -c`, `eval`) does not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""
     words = args[git_globals(["git", *args], envs)[2] - 1:]
     seen = set()

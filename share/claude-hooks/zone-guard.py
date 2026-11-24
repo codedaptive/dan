@@ -38,7 +38,7 @@ back or sideways, delete or rename it is refused (zone_bookmark_move.py); the re
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py), no other git
-check (git restore, commit and the rest are not checked), and no jj check (check_command calls check_jj only for
+check (git restore, commit and the rest are not checked), and no jj check (check_tool calls check_jj only for
 zoned and walled lanes, so the jj bookmark refusal does not reach it), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
 check alone: no git or jj refusal. One script, one mode per hook
