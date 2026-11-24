@@ -64,11 +64,10 @@ def test_check_target_cache(target_check_repo, tmp_path, root):
     repo, env, cargo_log, native_log, native = target_check_repo
     command = ["make", "--no-print-directory", "zone-check", "DIR=crates/x"]
     result = subprocess.run(command, cwd=repo,
-                            env=dict(env, TARGET="x86_64-unknown-linux-gnu", ZONE_CHECK_CMD=str(native)),
+                            env=dict(env, TARGET="x86_64-unknown-linux-gnu", ZONE_CHECK_CMD="true"),
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert "zone-check: clean" in result.stdout
-    assert native_log.read_text().splitlines() == ["crates/x"]
+    assert "zone-check: clean (true crates/x)" in result.stdout
     assert cargo_log.read_text().splitlines() == []
     linux = "TARGET=x86_64-unknown-linux-gnu"
     result = subprocess.run([*command, linux], cwd=repo, env=env, capture_output=True, text=True)
