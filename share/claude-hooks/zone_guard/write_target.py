@@ -4,7 +4,7 @@ from brace_words import brace_words
 from zone_guard.config import ORC_ZONE
 from zone_guard.deny import deny
 from zone_guard.expand_target import expand_target
-from glob_matches import glob_matches
+from glob_matches import GLOB_CAP, glob_matches
 from zone_guard.glob_names_allow_list import glob_names_allow_list
 
 _STREAMS = ("/dev/null", "/dev/stdout", "/dev/stderr")
@@ -35,21 +35,22 @@ def _lane_paths(word, cwd, how):
     whose last part is named as the list (guard-allow.toml, case-folded), whether or not it expands, since an
     expanded HOME may not be the one the shell sees (Orc #14963); a backtick, or a `$` still there after
     expand_target, since the guard runs no commands and tracks no assignments (`F=x; echo > $F` cannot be read, Orc
-    #15471); a relative pattern (a *, ? or [ in it) with cwd unknown (after `cd $VAR`), which names files in a
-    folder the guard cannot read (Orc #15471); a pattern that could name the list or a folder above it
-    (glob_names_allow_list); a pattern that matches no file. Else the word, or each file its pattern matches
-    (glob_matches), each judged by check_write as a write."""
+    #15471); a pattern that could name the list or a folder above it (glob_names_allow_list); a recursive (`**`)
+    pattern that matches more than GLOB_CAP files (glob_matches stops there); a pattern that matches no file. Else the
+    word, or each file its pattern matches (glob_matches), each judged by check_write as a write; a relative word with
+    cwd unknown comes back as written, and check_write refuses it (Orc #15525)."""
     if ("$" in word or "`" in word) and os.path.basename(word.rstrip("/")).casefold() == "guard-allow.toml":
         deny(f"{how} `{word}`: a path holding `$` or a backtick named as the team's allow list may be the list; {_LIST}")
     known = expand_target(word)
     if known is None or "`" in known:
         deny(f"{how} `{word}`: the guard cannot read this word (a variable it does not know, or a command it would "
              f"have to run); {_UNREAD}")
-    if cwd is None and any(g in known for g in "*?[") and not os.path.isabs(os.path.expanduser(known)):
-        deny(f"{how} `{word}`: a pattern in a folder the guard cannot know (after a cd it cannot read); {_UNREAD}")
     if glob_names_allow_list(known, cwd):
         deny(f"{how} `{word}`: a pattern that could name the team's allow list or a folder above it; {_LIST}")
     matches = glob_matches(known, cwd)
+    if matches is None:
+        deny(f"{how} `{word}`: a recursive pattern that matches more than {GLOB_CAP} files, past what the guard "
+             f"reads; {_UNREAD}")
     if not matches:
         deny(f"{how} `{word}`: a pattern that matches no file, so the guard cannot read what it writes; {_UNREAD}")
     return matches

@@ -20,7 +20,8 @@ def _landings(dest, srcs):
 def _spread(words, cwd):
     """`words` as the shell hands them on: each replaced by the words its braces expand to (brace_words), one with too
     many to expand kept as written; and each of those but the destination's by the files its pattern matches
-    (glob_matches, after expand_target), a word unknown or matching nothing kept as written. The destination stays a
+    (glob_matches, after expand_target), a word unknown, matching nothing or past glob_matches' cap kept as written,
+    so write_target refuses it wherever check_write judges it as a write. The destination stays a
     pattern, so check_write judges it at every file it matches, whichever of them the shell makes the destination."""
     spread = []
     for i, word in enumerate(words):

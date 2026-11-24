@@ -86,6 +86,15 @@ def guard(monkeypatch, request):
     pytest.param("unknown-cd-glob-read", "w", True, id="unknown-cd-glob-read"),
     pytest.param("recursive-glob-other", "w", False, id="recursive-glob-other"),
     pytest.param("recursive-glob-own", "w", True, id="recursive-glob-own"),
+    pytest.param("unknown-cd-touch", "no-grant", False, id="unknown-cd-touch"),
+    pytest.param("sudo-login-touch", "no-grant", False, id="sudo-login-touch"),
+    pytest.param("sudo-root-touch", "no-grant", False, id="sudo-root-touch"),
+    pytest.param("multi-cd-touch", "no-grant", False, id="multi-cd-touch"),
+    pytest.param("own-cd-touch", "no-grant", True, id="own-cd-touch"),
+    pytest.param("unknown-cd-read", "no-grant", True, id="unknown-cd-read"),
+    pytest.param("recursive-glob-cap", "no-grant", False, id="recursive-glob-cap"),
+    pytest.param("recursive-glob-symlink-outside", "no-grant", False, id="recursive-glob-symlink-outside"),
+    pytest.param("recursive-glob-symlink-loop", "no-grant", True, id="recursive-glob-symlink-loop"),
 ])
 def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
     decide, _, home, allow_file, cwd, other, outside = guard
@@ -115,6 +124,21 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         expansion = subprocess.run(["zsh", "-c", f"echo {shlex.quote(str(root))}{suffix}"],
                                    capture_output=True, text=True, check=True)
         assert str(nested) in expansion.stdout.split()
+    if operation == "recursive-glob-cap":
+        many = cwd / "many"
+        many.mkdir()
+        for i in range(1001):
+            (many / f"f{i}").write_text("")
+    elif operation == "recursive-glob-symlink-outside":
+        links = cwd / "links-only"
+        links.mkdir()
+        (folder / "f").touch()
+        (links / "external").symlink_to(folder, target_is_directory=True)
+    elif operation == "recursive-glob-symlink-loop":
+        nested = cwd / "loop/deep"
+        nested.mkdir(parents=True)
+        (nested / "g").touch()
+        (nested / "back").symlink_to(nested.parent, target_is_directory=True)
     production = home / "devlop/codeteam"
     (production / ".git").mkdir(parents=True)
     quoted_folder = shlex.quote(str(folder))
@@ -153,6 +177,15 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         "unknown-cd-glob-read": ("cd $NOPE && ls *.txt", cwd),
         "recursive-glob-other": (f"touch {shlex.quote(str(cwd.parents[1]))}/**/app/f", cwd),
         "recursive-glob-own": (f"touch {shlex.quote(str(cwd))}/**/f", cwd),
+        "unknown-cd-touch": ("cd $NOPE && touch f", cwd),
+        "sudo-login-touch": ("sudo -i touch f", cwd),
+        "sudo-root-touch": ("sudo -R / touch f", cwd),
+        "multi-cd-touch": ("cd a b && touch f", cwd),
+        "own-cd-touch": (f"cd {shlex.quote(str(cwd))} && touch f", cwd),
+        "unknown-cd-read": ("cd $NOPE && ls", cwd),
+        "recursive-glob-cap": (f"touch {shlex.quote(str(cwd / 'many'))}/**/f*", cwd),
+        "recursive-glob-symlink-outside": (f"touch {shlex.quote(str(cwd / 'links-only'))}/**/f", cwd),
+        "recursive-glob-symlink-loop": (f"touch {shlex.quote(str(cwd / 'loop'))}/**/g", cwd),
     }
     if operation == "write-tool-literal":   # a tool's path is literal: `[id]` names a folder, not a pattern
         result = decide("Write", {"file_path": str(cwd / "[id]/page.tsx")}, str(cwd))
@@ -163,3 +196,7 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         assert result is None
     else:
         assert isinstance(result, str)
+        if operation == "recursive-glob-cap":
+            assert "1000" in result
+        elif operation == "recursive-glob-symlink-outside":
+            assert str(folder) not in result
