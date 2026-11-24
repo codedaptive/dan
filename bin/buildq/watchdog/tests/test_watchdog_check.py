@@ -102,7 +102,7 @@ class CheckTests(unittest.TestCase):
 
     def test_each_part_runs_in_order_when_one_fails(self):
         # Each row: the part that raises (none: the state write fails), whether the state file is a full disk's, the
-        # free GB read (None: unknown; an exception: the read raises it), whether the three disk parts run, and the
+        # free GB read (None: unknown; an exception: the read raises it), whether emergency and floor run, and the
         # tokens the pass logs (None: it prints nothing).
         rows = {"emergency-fails": (("disk_emergency", FULL), False, 200, True, ("disk_emergency failed", "OSError")),
                 "state-write-fails-on-full-disk": (None, True, 200, True, ("check_teams failed", "OSError")),
@@ -114,8 +114,8 @@ class CheckTests(unittest.TestCase):
             with (self.subTest(name), tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack):
                 watchdog, _ = SETUP["load_watchdog"]()
                 check, in_teams = SETUP["module"]("check"), SETUP["module"]("check_teams")
-                ran, out, state = [], io.StringIO(), Path(tmp) / "state.json"
-                SETUP["pass_parts"](stack, Path(tmp) / "queue", ran, fail)
+                ran, calls, out, state = [], {}, io.StringIO(), Path(tmp) / "state.json"
+                SETUP["pass_parts"](stack, Path(tmp) / "queue", ran, fail, calls)
                 teams = watchdog.check_teams
                 read = {"side_effect": free} if isinstance(free, Exception) else {"return_value": free}
                 with (patch.object(check, "free_gb", **read),
@@ -126,7 +126,9 @@ class CheckTests(unittest.TestCase):
                       contextlib.redirect_stdout(out)):
                     watchdog.check()
                 self.assertEqual(ran, (["queue", "emergency", "disk", "stale", "prune", "teams"] if disk
-                                       else ["queue", "prune", "teams"]))
+                                       else ["queue", "stale", "prune", "teams"]))
+                if name in ("unknown-disk", "free-read-raises", "low-disk"):
+                    self.assertEqual(calls["stale"][0][0][4], 12 if name == "low-disk" else None)
                 if logged is None:
                     self.assertEqual(out.getvalue().strip(), "")
                 for token in logged or ():

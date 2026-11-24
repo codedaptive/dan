@@ -95,13 +95,15 @@ PARTS = (("sweep_queue", "queue"), ("disk_emergency", "emergency"), ("sweep_disk
          ("sweep_stale_targets", "stale"), ("prune_reused_trees", "prune"))
 
 
-def pass_parts(stack, queue, ran, fail=None):
-    """Patches the sweeps a pass (check) runs before check_teams so each appends its name to `ran`, and the one named in
-    `fail` (attribute, exception) raises after it does; free space reads 200 GB and the queue is `queue`."""
+def pass_parts(stack, queue, ran, fail=None, calls=None):
+    """Record the pass's parts and optionally their arguments; the named failure raises after recording its call.
+    Free space reads 200 GB and the queue is `queue`."""
     check = module("check")
     def part(attr, name):
         def run(*args, **kwargs):
             ran.append(name)
+            if calls is not None:
+                calls.setdefault(name, []).append((args, kwargs))
             if fail and fail[0] == attr:
                 raise fail[1]
         return run
