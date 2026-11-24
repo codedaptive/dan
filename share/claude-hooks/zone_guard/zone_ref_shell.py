@@ -27,13 +27,14 @@ def _command_word(segment):
 
 
 def _may_run_git(text):
-    """True when the shell text `text` may run git: `git` is a word in it, or a command in it is a shell or wrapper
-    (_WRAPPERS) or a word the shell makes (starting with `$` or a backtick), whose command the hook cannot see."""
+    """True when the shell text `text` may run git: `git` is a word in it, a command word is git once the shell
+    removes its quotes and backslashes, or a command in it is a shell or wrapper (_WRAPPERS) or a word the shell
+    makes (starting with `$` or a backtick), whose command the hook cannot see."""
     if _GIT_WORD.search(text):
         return True
     for segment in _SEPARATORS.split(text):
-        word = _command_word(segment).rsplit("/", 1)[-1]
-        if word in _WRAPPERS or word.startswith(("$", "`")):
+        word = _command_word(segment).rsplit("/", 1)[-1]   # unquoted, so `"gi"t` and `g\it` read as git
+        if word == "git" or word in _WRAPPERS or word.startswith(("$", "`")):
             return True
     return False
 

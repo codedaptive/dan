@@ -94,6 +94,8 @@ def _check_pretool(tmp_path, session, command, refused, token, git):
     pytest.param("lane", "git config alias.zz '!G=git; $G branch -D zone/x'", True, 'zone/x', id='config-alias-shell-variable-set'),
     pytest.param("lane", "git config alias.zz '!$G branch -D zone/x'", True, 'zone/x', id='config-alias-shell-variable-command'),
     pytest.param("lane", 'git -c "$K=branch -f zone/x HEAD" zz', True, '$K=branch -f zone/x HEAD', id='config-key-variable'),
+    pytest.param("lane", 'git config alias.zz \'!"gi"t branch -D zone/x\'', True, 'zone/x', id='config-alias-shell-quoted-git'),
+    pytest.param("lane", "git config alias.zz '!g\\it branch -D zone/x'", True, 'zone/x', id='config-alias-shell-escaped-git'),
     pytest.param("lane", "git -c user.name='$X' lg", False, None, id="allow-config-dollar-other-key"),
     pytest.param("lane", "git -c include.path=$F lg", True, "include.path=$F", id="config-include-variable"),
     pytest.param("lane", "git -C /tmp update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="global-C"),
