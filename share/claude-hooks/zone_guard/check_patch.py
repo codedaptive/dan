@@ -6,6 +6,7 @@ from zone_guard.deny import deny
 from zone_guard.long_option import long_option
 from zone_guard.patch_backups import patch_backups
 from zone_guard.patch_diff_names import patch_diff_names
+from zone_guard.refuse_nul_names import refuse_nul_names
 from zone_guard.resolve import resolve
 from zone_guard.stdin_file import PIPED
 
@@ -79,7 +80,7 @@ def _diff_names(files, vals, folder, cwd, stdin):
     `cat FILE...`) is refused there, since patch would write what the guard cannot read. An unread source counts
     when it is stdin_file's UNREAD or a path that cannot be read, or with no FILE operand, whatever it is; stdin None
     (nothing known about it) beside a FILE operand does not, so a bare `patch FILE` does not judge the folder it runs
-    in."""
+    in. A source whose diffs give a name holding a NUL byte is refused, naming the source."""
     given = vals.get("i", []) or files[1:2]
     sources = [resolve(os.path.join(folder, v), cwd) for v in given if v != "-"]
     if not given or "-" in given:
@@ -89,6 +90,7 @@ def _diff_names(files, vals, folder, cwd, stdin):
     p = vals.get("p", [None])[-1]
     strip = int(p) if p is not None and p.isdigit() else None
     found = [patch_diff_names(s, strip) if s else None for s in sources]      # s: a path, UNREAD or None
+    refuse_nul_names("patch", sources, found)
     unread = any(names is None and (s is not None or not files) for s, names in zip(sources, found))
     return [n for names in found if names for n in names], unread
 
@@ -106,7 +108,7 @@ def check_patch(args, cwd, stdin=None, process=False):
     written, `literal`) and the guard will not read it as a shell word. The
     final -d folder is judged after them, and so is the folder patch runs in when a source that counts cannot be read
     (a here-doc, a here-string, a missing file: _diff_names); a pipe it reads from anything but `cat FILE...` is
-    refused (_diff_names)."""
+    refused (_diff_names), and so is a source whose diffs give a name holding a NUL byte (_diff_names)."""
     if process:
         deny("patch with a process substitution: the guard cannot see what it reads or writes")
     if args and all(w == "-v" or long_option(w, _LONG_ALL) in ("--help", "--version") for w in args):

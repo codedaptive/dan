@@ -56,7 +56,7 @@ def test_checked_members_puts_each_tree_back_before_it_reads_one(tidy):
     calls = []
     with patch.object(cl, "put_back_set_merge", side_effect=lambda record: calls.append(("put back", record["wo"]))), \
             patch.object(cl, "carried_check", return_value=None), \
-            patch.object(cl, "check_work_order", side_effect=lambda team, record:
+            patch.object(cl, "check_work_order", side_effect=lambda team, record, *_:
                          calls.append(("check", record["wo"])) or ["docs/x.md"]):
         cl.checked_members(team, ["w1", "w2"])
     assert calls == [("put back", "w1"), ("put back", "w2"), ("check", "w1"), ("check", "w2")]
