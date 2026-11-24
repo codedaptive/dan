@@ -900,8 +900,9 @@ The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_stri
 `reviews` list. Each row is `{unit, review, verdict, security, findings, time}`; `security` is true when the row
 has findings and every one is kind `"security"`. Each finding has `where` (file:line), `reason`, `kind`
 (`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the folder's zone) and `wo`
-(the work order). The review hook (hooks lane) is to pass each review's kind (`counted`, `join` or `resume`), verdict
-(`PASS` or `FAIL`) and, for a PASS, `findings: []`; record_review stores the review as given and checks none of these.
+(the work order). The review hook (hooks lane) is to pass each review's review type (`counted`, `join` or `resume`),
+verdict (`PASS` or `FAIL`) and, for a PASS, `findings: []`. record_review stores the unit, the review type (`review`),
+the verdict and the findings (rebuilt with `owner` and `wo`); it checks none of them.
 
 The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_tool/record_review.py, re-exported by
 bin/zone-tool), for the review hook (the PostToolUse hook on change-reviewer calls, hooks lane) to call. `review` is
@@ -912,10 +913,13 @@ then atomic replace) and returns it. A guard file that cannot be read or parsed 
 The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by
 bin/zone-tool; load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every
 finding of every recorded review, in record order, each `{"where", "severity", "owner", "text", "wo", "kind",
-"reason"}`. A folder with no review recorded or no guard file returns `[]`, as does one that is gone or where no
-git repository is found; a folder inside a worktree reads that worktree's guard file. A guard file that cannot be
-read or parsed raises rather than reading as no findings. Land's removal hold (remove_joined, wo-retire, folder-remove) is to call it on a request folder
-before removing it and keep the findings with `kind == "security"`.
+"reason"}`. A folder that is gone, or where git finds no repository, returns `[]`, as does one with no guard file or
+whose guard file has no `reviews`; a row with no `findings` has none. A folder inside a worktree reads that
+worktree's guard file. Anything else that could hide a finding raises rather than reading as none: git missing from
+PATH, a guard file that cannot be read or is not valid JSON, and a damaged one whose `reviews` is not a list, or holds
+a row that is not an object, a row whose `findings` is not a list, or a finding that is not an object (ValueError
+naming the guard file). Land's removal hold (remove_joined, wo-retire, folder-remove) is to call it on a request
+folder before removing it and keep the findings with `kind == "security"`.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 

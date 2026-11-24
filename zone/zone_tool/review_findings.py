@@ -1,29 +1,46 @@
 """Every review finding recorded in a worktree's test guards' state file."""
 import subprocess
+from pathlib import Path
 
+from zone_tool._guards_load import GUARD_FILE
 from zone_tool._guards_load_strict import _guards_load_strict
+from zone_tool.git_dir import git_dir
 
 _FIELDS = ("where", "severity", "owner", "text", "wo", "kind", "reason")
 
 
-def _list(v) -> list:
-    return v if isinstance(v, list) else []
+def _bad_shape(folder, what: str) -> ValueError:
+    return ValueError(f"{git_dir(folder) / GUARD_FILE}: {what}")
+
+
+def _row_findings(folder, row) -> list[dict]:
+    if not isinstance(row, dict):
+        raise _bad_shape(folder, "a review row is not an object")
+    findings = row.get("findings", [])
+    if not isinstance(findings, list):
+        raise _bad_shape(folder, "a review row's findings is not a list")
+    if not all(isinstance(f, dict) for f in findings):
+        raise _bad_shape(folder, "a finding is not an object")
+    return [{k: f.get(k) for k in _FIELDS} for f in findings]
 
 
 def review_findings(folder) -> list[dict]:
     """Every finding of every recorded review row, in file order.
 
     Each is {"where", "severity", "owner", "text", "wo", "kind", "reason"}; land's removal hold is to pick those of
-    kind "security". [] when the folder is gone or no git repository is found at it, and when it has no guard file
-    or no reviews; a folder inside a worktree reads that worktree's guard file. A guard file that cannot be read or
-    parsed raises rather than reading as no findings.
+    kind "security". [] when the folder is gone or git finds no repository at it, and when it has no guard file or
+    the file has no "reviews"; a row with no "findings" has none. A folder inside a worktree reads that worktree's
+    guard file. Anything else that could hide a finding raises rather than reading as none: git missing from PATH,
+    a guard file that cannot be read or parsed, and one whose "reviews" is not a list of objects or whose rows'
+    findings are not lists of objects (ValueError naming the file).
     """
+    if not Path(folder).is_dir():
+        return []
     try:
         g = _guards_load_strict(folder)
-    except (subprocess.CalledProcessError, FileNotFoundError, NotADirectoryError):
+    except subprocess.CalledProcessError:
         return []
-    return [
-        {k: f.get(k) for k in _FIELDS}
-        for row in _list(g.get("reviews")) if isinstance(row, dict)
-        for f in _list(row.get("findings")) if isinstance(f, dict)
-    ]
+    reviews = g.get("reviews", [])
+    if not isinstance(reviews, list):
+        raise _bad_shape(folder, '"reviews" is not a list')
+    return [f for row in reviews for f in _row_findings(folder, row)]
