@@ -3,29 +3,22 @@ import re
 import shlex
 
 from zone_guard.active import active
-from zone_guard.check_build_tool import check_build_tool
-from zone_guard.check_dir_helper import check_dir_helper
-from zone_guard.check_git import check_git
-from zone_guard.check_jj import check_jj
-from zone_guard.check_make import check_make
-from zone_guard.check_moot_test import check_moot_test
-from zone_guard.check_sed_perl import check_sed_perl
-from zone_guard.check_test_route import check_test_route
-from zone_guard.check_write import check_write
+from zone_guard.check_disk_space import check_disk_space
 from zone_guard.check_package_manager import check_package_manager
-from zone_guard.check_patch import check_patch
-from zone_guard.config import DIR_HELPERS, HOME, ORC_ZONE, PACKAGE_MANAGERS, SWT
-from zone_guard.holds_zone import holds_zone
+from zone_guard.check_test_route import check_test_route
+from zone_guard.check_tool import check_tool
+from zone_guard.check_write import check_write
+from zone_guard.config import HOME, PACKAGE_MANAGERS, SWT
+from zone_guard.deny import deny
 from zone_guard.judge_segments import judge_segments
 from zone_guard.log import log
-from zone_guard.orc_only import orc_only
-from zone_guard.path_args import path_args
 from zone_guard.resolve import resolve
 from zone_guard.split_redirects import split_redirects
 from zone_guard.stdin_file import stdin_file
 from zone_guard.strip_prefix import strip_prefix
+from zone_guard.substitutions import substitutions
 from zone_guard.tokens import tokens
-from zone_guard.walls import walls
+from zone_guard.trailing_comment import trailing_comment
 
 
 def _shell_vars(envs):
@@ -35,9 +28,9 @@ def _shell_vars(envs):
 
 
 def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
-    # what patch reads, seen only in the raw segment and so passed to the command it runs (env -C, sudo -D, bash -c,
-    # eval, env -S, sudo -s): the file stdin opens, and
-    # a process substitution, whose `)` the segmenter splits at, hiding patch's operands (check_patch)
+    # what patch and git apply read, seen only in the raw segment and so passed to the command it runs (env -C,
+    # sudo -D, bash -c, eval, env -S, sudo -s): the file stdin opens, and a process substitution, whose `)` the
+    # segmenter splits at, hiding their operands (check_patch, check_git_apply)
     stdin, process = stdin_file(seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     words, redirs = split_redirects(seg)
     if not packages_only:
@@ -61,6 +54,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
         _check_segment(words, here, packages_only, _shell_vars(envs), stdin, process)
         return cwd
     cmd = os.path.basename(words[0])
+    check_disk_space(cmd)
     args = words[1:]
     if cmd in ("cd", "pushd"):
         tgt = next((a for a in args if not a.startswith("-")), str(HOME))
@@ -80,64 +74,66 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
     elif cmd == "eval":
         check_command(" ".join(args), cwd, packages_only, _shell_vars(envs), stdin, process)
     elif not packages_only:
-        _check_tool(cmd, words, cwd, own, stdin, process)
+        check_tool(cmd, words, cwd, own, stdin, process)
     return cwd
-
-
-def _check_tool(cmd, words, cwd, envs, stdin=None, process=False):
-    """Every check but the package managers' on one command: make, build, test runner, writes, git and jj."""
-    args = words[1:]
-    if (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
-                                                or words[0].endswith("/moot-test") or cmd.startswith("python")):
-        pass        # the orchestrator and a whole-repo lane run and build anything; only their writes and package managers are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
-    elif cmd in ("make", "gmake"):
-        check_make(args, cwd, envs)
-    elif cmd in ("cargo", "swift", "xcodebuild"):
-        check_build_tool(words, cwd)
-    elif cmd == "moot-test" or words[0].endswith("/moot-test"):
-        check_moot_test(words, cwd)
-    elif cmd in DIR_HELPERS or (cmd.startswith("python") and any(os.path.basename(a) in DIR_HELPERS for a in args)):
-        check_dir_helper(words, cwd)
-    elif cmd == "tee":
-        for a in path_args(args):
-            check_write(a, cwd, "writing")
-    elif cmd in ("sed", "gsed", "perl"):
-        check_sed_perl(cmd, args, cwd)
-    elif cmd in ("cp", "mv", "rsync", "install", "ln", "ditto"):
-        pa = path_args(args)
-        if pa:
-            dest = pa[-1]
-            dp = resolve(dest, cwd) if (cwd or os.path.isabs(dest)) and "$" not in dest else None
-            if dp and os.path.isdir(dp) and holds_zone(dp) and len(pa) > 1:
-                for src in pa[:-1]:      # into a folder: judge each file where it lands
-                    check_write(os.path.join(dp, os.path.basename(src)), cwd, f"{cmd} into")
-            else:
-                check_write(dest, cwd, f"{cmd} into")
-        if cmd == "mv":
-            for a in pa[:-1]:
-                check_write(a, cwd, "mv from")
-    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "sudoedit"):
-        for a in path_args(args):   # sudoedit: strip_prefix gives it "--" and then only files
-            check_write(a, cwd, cmd)
-    elif cmd == "patch":
-        check_patch(args, cwd, stdin, process)
-    elif cmd == "git":
-        check_git(args, cwd, envs)
-    elif cmd == "jj" and (active() or walls()):
-        check_jj(args, cwd)
 
 
 def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
-    packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
-    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper
-    prefix. envs is the VAR=value environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
-    under each segment's own prefix (which wins); the other checks see a segment's own prefix alone. stdin and
-    process are what patch reads from the segment that runs `cmd` (_check_segment); judge_segments gives each segment
-    the stdins it may have and its other readings."""
+    packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers and du and df are
+    judged, still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and
+    the VAR= and wrapper prefix; without it every other command is judged by check_tool. envs is the VAR=value
+    environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
+    under each segment's own prefix (which wins); the other checks see a segment's own prefix alone.
+    stdin and process are what patch and git apply read from the segment that runs `cmd` (_check_segment);
+    judge_segments gives each segment the stdins it may have and its other readings. The inner command of each
+    command substitution (substitutions: backticks and `$( )`, double-quoted ones included) is judged as a line of its
+    own under every folder and stdin a segment of `cmd` was judged under, and under `cwd` and `stdin`; that
+    over-judges a substitution against the other segments' folders and stdins. After a folder the guard cannot know
+    (cwd None, as after `cd $VAR`) a relative path is not read, as in check_write. A substitution the guard cannot
+    read, or whose inner command tokens() cannot read, is refused outside packages_only and skipped under it. That
+    includes an inner command holding a `$'...'` with an escaped quote, since tokens() has no `$'` support, while
+    the same text at the top level fails open as below.
+
+    A line tokens() cannot read is refused when it holds a `#` that may start a comment (trailing_comment), outside
+    packages_only; otherwise its substitutions are judged under `cwd` and `stdin`, and the rest of the line fails
+    open."""
     try:
         toks = tokens(cmd)
     except ValueError:
+        if trailing_comment(cmd) and not packages_only:     # packages_only judges no writes, so nothing to refuse
+            log("parse_refused_comment", cmd[:200].replace("\n", " "))
+            deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
+                 "or quote it")
+        _judge_substitutions(cmd, [(cwd, stdin)], packages_only, envs, process)
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
-    judge_segments(toks, cwd, stdin, lambda seg, here, sin: _check_segment(seg, here, packages_only, envs or {}, sin, process))
+    judged = []
+
+    def judge(seg, here, sin):
+        judged.append((here, sin))
+        return _check_segment(seg, here, packages_only, envs or {}, sin, process)
+
+    judge_segments(toks, cwd, stdin, judge)
+    _judge_substitutions(cmd, [*judged, (cwd, stdin)], packages_only, envs, process)
+
+
+def _judge_substitutions(cmd, pairs, packages_only, envs, process=False):
+    """Judges the inner command of each command substitution in `cmd` under each distinct (folder, stdin) of `pairs`.
+    A line whose substitutions cannot be read (substitutions raises ValueError, or RecursionError on nesting too deep
+    for its reader or for judging them, which would otherwise leave the hook as an error, and so fail open) is
+    refused, or skipped under packages_only. So is an inner command tokens() cannot read, outside packages_only:
+    judged as a line of its own, it would fail open."""
+    try:
+        inners = substitutions(cmd)
+        for inner in inners if not packages_only else ():
+            tokens(inner)
+        for here, sin in dict.fromkeys(pairs):
+            for inner in inners:
+                check_command(inner, here, packages_only, envs, sin, process)
+    except (ValueError, RecursionError) as e:
+        log("substitution_unread", f"{e}: {cmd[:200]}".replace("\n", " "))
+        if packages_only:
+            return
+        deny(f"the guard could not read a command substitution on this line ({e}); close it, or run its command on "
+             "a line of its own")

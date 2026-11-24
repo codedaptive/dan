@@ -16,12 +16,14 @@ REFUSED = "refused by plan-check at G1; sent back to the lead"
 
 
 def plan_check(t: Team, wo: str) -> int:
-    """`codeteam plan-check`: compare the files request wo's folder changed (on jj history, since its zone bookmark,
-    `jj diff --name-only`; on Mortar history, `[land] history = "mr"`, since its merge base with zone/<zone>, committed,
-    uncommitted and untracked, by git) with preflight-lookup's plan for it, print one line per finding (receipts under
-    validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file each new one in
-    land/findings/<wo>.json as refused. Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when
-    shared's reader refuses [land] history, without a good request record, or when jj or git fails or cannot start."""
+    """`codeteam plan-check`: compare the files request wo's folder changed (on jj history, its own commits' files, from
+    own_files, which reads shared's rule; on Mortar history, `[land] history = "mr"`, since its merge base with
+    zone/<zone>, committed, uncommitted and untracked, by git) with preflight-lookup's plan for it, print one line per
+    finding (receipts under validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file
+    each new one in land/findings/<wo>.json as refused.
+    Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
+    history, without a good request record, when shared refuses the record or the tree, or when jj or git fails or
+    cannot start."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2
@@ -36,7 +38,7 @@ def plan_check(t: Team, wo: str) -> int:
         print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
         return 2
     tree = record["tree"]
-    changed = _git_diff(tree, record["zone"]) if mr else _jj_diff(tree, record["bookmark"])
+    changed = _git_diff(tree, record["zone"]) if mr else host.own_files(tree, record)
     if changed is None:
         return 2
     rows = host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [])
@@ -52,8 +54,10 @@ def plan_check(t: Team, wo: str) -> int:
 
 
 def _record(path: Path, mr: bool) -> dict | None:
-    """The request folder record at path, or None when it is missing, not JSON, or lacks a str tree and, on Mortar
-    history (mr), a str zone, else a str bookmark."""
+    """The request folder record at path, or None when it is missing, not JSON, not an object, or lacks a str tree
+    and, on Mortar history (mr), a str zone, else a str bookmark. On jj history shared checks the rest of the record
+    (the bookmark's form, merge_parents, a joined record's boundary) and the tree's .jj, through own_files; on Mortar
+    history none of them is read."""
     try:
         record = host.json.loads(path.read_text())
     except (OSError, ValueError):
@@ -61,24 +65,6 @@ def _record(path: Path, mr: bool) -> dict | None:
     if not isinstance(record, dict) or not all(isinstance(record.get(k), str) for k in ("tree", "zone" if mr else "bookmark")):
         return None
     return record
-
-
-def _jj_diff(tree: str, bookmark: str) -> list[str] | None:
-    """The names jj diff --name-only lists for bookmark..@ in tree, or None after printing why when it cannot start or
-    exits non-zero."""
-    # jj prints names relative to its cwd, not to -R, as git ls-files does; the plan holds tree-relative names and
-    # plan-check may run from another folder, so jj here runs with the tree as its cwd (git in _git runs with -C tree).
-    try:
-        diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{bookmark}..@", "--name-only"],
-                                   capture_output=True, text=True, cwd=tree)
-    except OSError as error:
-        print(f"plan-check: jj diff could not run in {tree}: {error}", file=host.sys.stderr)
-        return None
-    if diff.returncode != 0:
-        print(f"plan-check: jj diff exited {diff.returncode}: {(diff.stderr.splitlines() or [''])[0]}",
-              file=host.sys.stderr)
-        return None
-    return [line for line in diff.stdout.splitlines() if line]
 
 
 def _git_diff(tree: str, zone: str) -> list[str] | None:

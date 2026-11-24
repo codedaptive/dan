@@ -20,6 +20,6 @@ def build_running(cwd):
         if base and base in line and any(
                 t in line for t in ("swift-frontend", "swift-build", "swiftc",
                                     "cargo", "rustc", "make", "xctest",
-                                    "swift-test")):
+                                    "swift-test", "xcodebuild")):
             return True
     return False

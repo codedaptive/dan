@@ -1040,7 +1040,7 @@ gate = "test \"$(command -v python3)\" = /opt/homebrew/bin/python3 && python3 -c
 EOG
   cat moot.toml; } > gate.toml
 step "push-up under cron's bare PATH goes through a gate that wants Homebrew's python3 at 3.11+" "env PATH=/usr/bin:/bin $CTF push-up gate.toml AKit -f gatepath -m gatepath >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/gate-path >/dev/null 2>&1"
-# The push-up record names the python3 and git versions the gate ran with, as resolved under bin/codeteam's PATH (R-5, tool_versions).
+# The push-up record names the python3 and git versions the gate ran with, as resolved on bin/codeteam's PATH first, then in ~/.local/bin (R-5, tool_versions).
 check "the push-up record names the python3 and git versions the gate ran with (R-5)" "python3 -c \"import json,sys;v=json.load(open('$TJ'))['features']['gatepath']['tool_versions'][-1];sys.exit(0 if 'Python 3.' in v['python3'] and '/opt/homebrew/bin/python3' in v['python3'] and 'git version' in v['git'] else 1)\""
 
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file

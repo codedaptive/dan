@@ -29,7 +29,7 @@ def locked_archive(sandbox: TeamSandbox) -> tuple[TeamSandbox, str, str, Path]:
 
 def test_withdraw_git_ref_failure_keeps_real_jj_squash_and_approval(locked_archive) -> None:
     box, change, commit, lock = locked_archive
-    approval = box.land_dir / "approvals" / f"{change}.json"
+    approval = box.land_dir / "approvals" / f"{commit}.json"
     approved = approval.read_bytes()
     marker = box.repo / ".jj/codeteam-squash-zone%2Fapp"
     recorded = marker.read_bytes()
@@ -73,7 +73,7 @@ def test_withdraw_retries_real_git_archive_after_ref_lock_is_removed(locked_arch
     assert record["ref"] == ref
     assert record["approved"] == commit
     assert record["reason"] == "archive lock cleared"
-    assert not (box.land_dir / "approvals" / f"{change}.json").exists()
+    assert not (box.land_dir / "approvals" / f"{commit}.json").exists()
     assert not (box.repo / ".jj/codeteam-squash-zone%2Fapp").exists()
     assert box.commit_id("zone/app") == box.seed
     assert box.jj("log", "--no-graph", "-r", f"present({change})", "-T", "change_id").stdout == ""

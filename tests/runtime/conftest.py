@@ -1,8 +1,11 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
-test's git team fixture, the zone guard's generated-writes request folder, and the manifest-history checker run."""
+test's git team fixture, the zone guard's generated-writes request folder, the plan-check sandbox and the set-member
+plan-check run on it, the manifest-history checker run, and the v5.5 session-env tests' team, set_manifest, calls,
+launch and jj_calls."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
+from functools import partial
 import importlib.machinery
 import importlib.util
 import io
@@ -226,6 +229,116 @@ def generated_write_folder(tmp_path):
     return home, request, env, run_jj, record, data
 
 
+@pytest.fixture
+def plan_check_sandbox(tmp_path):
+    """An empty `tree` folder with an environment cut off from the caller's: CODETEAM_, HERDR_, GIT_ and JJ_ variables
+    dropped, a tmp HOME, its own jj config and git identity, and no system or global git config. `run(*args)` runs a
+    command in the tree and returns its stdout; `plan_check(files, record, land="")` writes the plan record naming
+    `files`, the work order record (`record` plus the tree), and a v5.5 manifest with `land` added to its [land]
+    table, runs bin/codeteam plan-check on it, and returns (result, team folder)."""
+    tree = tmp_path / "repo"
+    tree.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    config = tmp_path / "jj.toml"
+    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_"))}
+    env.update(
+        HOME=str(home), CODETEAM_HOME=str(home / "codeteam"), JJ_CONFIG=str(config),
+        JJ_USER="Test User", JJ_EMAIL="test@example.invalid", SSH_AUTH_SOCK=str(tmp_path / "dummy.sock"),
+        GIT_SSH_COMMAND="codeteam-own timeout -o BatchMode=yes", GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Test User", GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test User", GIT_COMMITTER_EMAIL="test@example.invalid",
+    )
+
+    def run(*args):
+        return subprocess.run(args, cwd=tree, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def plan_check(files, record, land=""):
+        (tree / ".test-record-preflight-plan.jsonl").write_text(
+            json.dumps({"time": "2026-01-02T03:04:05+00:00", "files": files}) + "\n"
+        )
+        team = tmp_path / "team"
+        wo_dir = team / "land/wo"
+        wo_dir.mkdir(parents=True)
+        (wo_dir / "job.json").write_text(json.dumps({"tree": str(tree), **record}))
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(
+            f'product = "test"\nrepo = {json.dumps(str(tree))}\nbase = "base"\n'
+            f'worktree_root = {json.dumps(str(team))}\n[land]\nv55 = true\n' + land
+        )
+        coordinator = tmp_path / "coordinator"
+        coordinator.mkdir()
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "bin/codeteam"), "plan-check", str(manifest), "job"],
+            cwd=coordinator, env=env, capture_output=True, text=True,
+        )
+        return result, team
+
+    return SimpleNamespace(tree=tree, run=run, plan_check=plan_check)
+
+
+@pytest.fixture
+def set_member_plan_check(plan_check_sandbox):
+    tree = plan_check_sandbox.tree
+    jj = partial(plan_check_sandbox.run, "jj")
+
+    def run(shape):
+        jj("git", "init")
+        (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
+        jj("commit", "-m", "base")
+        jj("bookmark", "create", "zone/cli", "-r", "@-")
+        zone = jj("log", "--no-graph", "-r", "zone/cli", "-T", "commit_id")
+        record = {"bookmark": "zone/cli", "zone": "cli"}
+        files = ["own.txt"]
+        if shape in ("joined-plain", "joined-old-record"):
+            (tree / "first.txt").write_text("first\n")
+            jj("commit", "-m", "first")
+            jj("bookmark", "set", "zone/cli", "-r", "@-")
+            (tree / "own.txt").write_text("own\n")
+            # A joined record with no zone_boundary takes its base.
+            record.update(joined="2026-01-02T03:04:05+00:00", base=zone)
+            if shape == "joined-plain":
+                record["zone_boundary"] = zone
+            files.insert(0, "first.txt")
+        elif shape == "unjoined-hand-rebased":
+            (tree / "own.txt").write_text("own\n")
+            jj("commit", "-m", "own")
+            own = jj("log", "--no-graph", "-r", "@-", "-T", "change_id")
+            jj("new", zone)
+            (tree / "zone.txt").write_text("zone\n")
+            jj("commit", "-m", "zone moves on")
+            jj("bookmark", "set", "zone/cli", "-r", "@-")
+            jj("rebase", "-r", own, "-d", "zone/cli")
+            jj("new", own)
+            record["zone_boundary"] = zone
+        else:
+            (tree / "partner.txt").write_text("partner\n")
+            jj("commit", "-m", "partner")
+            partner = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+            record["merge_parents"] = [zone, partner]
+            if shape in ("moved", "joined-set-member"):
+                jj("new", zone)
+                (tree / "own.txt").write_text("own\n")
+                jj("commit", "-m", "own")
+                own = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+                if shape == "joined-set-member":
+                    jj("bookmark", "set", "zone/cli", "-r", own)
+                    record.update(joined="2026-01-02T03:04:05+00:00", zone_boundary=zone,
+                                  merge_parents=[own, partner])
+                jj("new", own, partner)
+            else:
+                jj("new", zone, partner)
+                if shape == "in-merge":
+                    (tree / "inmerge.txt").write_text("merge work\n")
+                jj("new")
+                (tree / "own.txt").write_text("own\n")
+        return plan_check_sandbox.plan_check(files, record)
+
+    return run
+
+
 @pytest.fixture(scope="module")
 def manifest_history_check(request, tmp_path_factory):
     """Write one manifest per row of the test module's MANIFEST_HISTORY_CASES ((name, history line, bad); a None
@@ -269,3 +382,58 @@ def manifest_history_check(request, tmp_path_factory):
     finally:
         sys.dont_write_bytecode = dont_write_bytecode
     return code, output.getvalue().splitlines()
+
+
+@pytest.fixture
+def team(tmp_path):
+    """The team object the launch and session-env code reads, rooted in tmp_path with an empty manifest."""
+    (tmp_path / "launch").mkdir()
+    return SimpleNamespace(
+        isolate=False, m={}, home=tmp_path, root=tmp_path,
+        team_file=tmp_path / "team.json", manifest=tmp_path / "team.toml", env={},
+        ledger=lambda n: tmp_path / "ledger" / n, compact_window_of=lambda n: None,
+        effort_of=lambda n: None, lane_dir=lambda n: tmp_path, cmd=lambda v: f"codeteam {v}",
+        expand=lambda v: v, scratchpad=lambda n: tmp_path / "scratch" / n, ex_wt=lambda: tmp_path,
+    )
+
+
+@pytest.fixture
+def set_manifest():
+    """Return set_manifest(team, manifest), which sets team.m and writes the manifest's [land] table to team.manifest."""
+    def write(team, manifest):
+        team.m = manifest
+        land = manifest.get("land")
+        text = "" if land is None else "[land]\n" + "".join(
+            f"{key} = {json.dumps(value)}\n" for key, value in land.items()
+        )
+        team.manifest.write_text(text)
+    return write
+
+
+@pytest.fixture
+def calls(runtime_codeteam, monkeypatch):
+    """Replace codeteam's subprocess.run with one that succeeds and records each argv; return the recorded list."""
+    recorded = []
+
+    def run(argv, **kwargs):
+        recorded.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(runtime_codeteam.subprocess, "run", run)
+    return recorded
+
+
+@pytest.fixture
+def launch():
+    """Return launch(runtime_codeteam, team), which writes orc's launch script and returns its text."""
+    def write(runtime_codeteam, team):
+        return runtime_codeteam.write_launch_script(
+            team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "model", "sid", False,
+        ).read_text()
+    return write
+
+
+@pytest.fixture
+def jj_calls():
+    """Return jj_calls(calls), the recorded argvs that ran the jj-config command."""
+    return lambda calls: [argv for argv in calls if len(argv) >= 3 and argv[-1] == "jj-config"]

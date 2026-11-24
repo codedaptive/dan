@@ -1,6 +1,6 @@
 #!/bin/bash
 # zone/tests/slot-record.sh: bin/codeteam-slot submits a slot job (kind "slot", class "dev") to the build
-# queue (contract section 5; settled S-16). The job file is the record the deck reads: its pid is the tool's (execv
+# queue (contract section 5; settled S-16). The job file is the record the deck reads: its pid is cargo's (execv
 # keeps it), its worktree, team and session come from the build's folder and CODETEAM_SESSION. Setup: buildq-lib.
 # Checks 1-4 and 16 are validation-only (R-29, R-33 item 1): each starts a fresh queue and buildq-lib's fake runner;
 # in 1-4 it grants the job on its first tick, and the check polls until it does; in 16 it holds every job. Any runner

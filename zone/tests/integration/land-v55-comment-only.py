@@ -61,7 +61,7 @@ def published_rows(world):
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
-COMMENT_ONLY_ROW = {"commit": "M2", "change_id": "fullchange", "zone": "app",
+COMMENT_ONLY_ROW = {"commit": "M2", "change_id": "fullchange", "zone": "app", "landed": "M2",
                     "no_build": "comment-only: no build, no tests"}
 
 
@@ -112,7 +112,7 @@ def test_published_record_omits_absent_no_build(world):
     rec = {"change_id": "fullchange", "commit": "S", "zone": "app", "position": "M1", "base": "E", "changed": []}
     (world.team.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     cl.publish_landing(world.team, "fullchange", rec, world.folder, world.cfg)
-    assert_published_row(world, {"commit": "M1", "change_id": "fullchange", "zone": "app"})
+    assert_published_row(world, {"commit": "M1", "change_id": "fullchange", "zone": "app", "landed": "M1"})
 
 
 if __name__ == "__main__":
