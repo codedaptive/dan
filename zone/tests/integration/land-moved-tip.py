@@ -73,10 +73,8 @@ LANDING_STEPS = ("v54_orc_refusal", "integration_holders", "merge_landing_member
 
 
 def assert_moved_hold(hold, moved):
-    """share/lane_hold_moved.py writes {"by": "codeteam-land", "at", "because"} naming the moved members; a bare True
-    is accepted too, so this file also passes in a tree whose share/ predates that record."""
-    if hold is True:
-        return
+    """share/lane_hold_moved.py writes {"by": "codeteam-land", "at", "because"} naming the moved members."""
+    assert isinstance(hold, dict), hold
     assert hold["by"] == "codeteam-land" and hold["at"], hold
     assert hold["because"] == f"branches moved past their queued tips: {moved}", hold
 
