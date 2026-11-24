@@ -27,7 +27,11 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   and `orchestrator_owned(rel)` is false: a lock file every lane may edit, anywhere. `refused_by` and the landing tool's
   wall check (`check_work_order`, `bin/land_v55/core/queue/check_work_order.py`) both ask it (R-3, D540). That wall check
   also lets through a generated file outside the zone whose input the same change edits, unless `orchestrator_owns` names it
-  (`g1_outside_walls`, SPEC v5.5 §18 item 3).
+  (`g1_outside_walls`, SPEC v5.5 §18 item 3). For a member of a `codeteam-land <m> land WO --with WO2 ...` set, its own
+  files leave out each commit on another member's own first-parent chain that is not on its own (`work_order_files`,
+  `bin/land_v55/core/queue/work_order_files.py`), since that member's check walls them; a member that fast-forwards onto
+  a partner's tip has the partner's commits on its own first-parent chain, so they stay its own and it is refused for
+  the partner's files outside its zone, as a lone work order would be: merge partners with `--no-ff`.
 - `load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls`: strips whitespace and `/` from `zone` and
   each `owns` entry (empties dropped), reads `team_json` (a path, or `None`) for the lanes and
   `<codeteam_home>/zone/zone-docs.json`. A team.json that is missing, unreadable, not JSON or without a `"lanes"`
