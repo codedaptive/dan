@@ -22,7 +22,7 @@ def resolve(path, cwd):
     pytest.param([("cd", ["cd"], ";"), ("pwd", ["pwd"], "")], [ ("cd", ["cd"], "/work"), ("pwd", ["pwd"], "/home/user") ], id="bare_cd_sends_following_parts_home"),
     pytest.param([("cd -", ["cd", "-"], ";"), ("pwd", ["pwd"], "")], [ ("cd -", ["cd", "-"], "/work"), ("pwd", ["pwd"], "/work") ], id="cd_dash_leaves_the_folder_unchanged"),
     pytest.param([("VAR=x cd repo", ["VAR=x", "cd", "repo"], ";"), ("pwd", ["pwd"], "")], [ ("VAR=x cd repo", ["VAR=x", "cd", "repo"], "/work"), ("pwd", ["pwd"], "/work/repo") ], id="assignment_prefixes_do_not_hide_cd"),
-    pytest.param([("cd first -P second", ["cd", "first", "-P", "second"], ";"), ("pwd", ["pwd"], "")], [ ("cd first -P second", ["cd", "first", "-P", "second"], "/work"), ("pwd", ["pwd"], "/work/second"), ], id="cd_uses_the_last_directory_after_ignoring_options"),
+    pytest.param([("cd a /abs", ["cd", "a", "/abs"], ";"), ("pwd", ["pwd"], "")], [("cd a /abs", ["cd", "a", "/abs"], "/work"), ("pwd", ["pwd"], "{a,/abs}")], id="cd_multiple_directories_is_unknown"),
     pytest.param([], [], id="empty_parts_yield_nothing"),
     pytest.param([("cd one", ["cd", "one"], "|"), ("git commit", ["git", "commit"], "")], [ ("cd one", ["cd", "one"], "/work"), ("git commit", ["git", "commit"], "/work"), ], id="cd_before_pipe_does_not_change_later_folder"),
     pytest.param([("pwd", ["pwd"], "|"), ("cd one", ["cd", "one"], ";"), ("git commit", ["git", "commit"], "")], [ ("pwd", ["pwd"], "/work"), ("cd one", ["cd", "one"], "/work"), ("git commit", ["git", "commit"], "/work"), ], id="cd_after_pipe_does_not_change_later_folder"),

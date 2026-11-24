@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 import sys
 import tempfile
 
@@ -80,9 +81,14 @@ def guard(monkeypatch, request):
     pytest.param("glob-own-matched", "no-grant", True, id="glob-own-matched"),
     pytest.param("glob-own-unmatched", "no-grant", False, id="glob-own-unmatched"),
     pytest.param("write-tool-literal", "no-grant", True, id="write-tool-literal-brackets"),
+    pytest.param("unknown-cd-glob-touch", "w", False, id="unknown-cd-glob-touch"),
+    pytest.param("unknown-cd-glob-redirect", "w", False, id="unknown-cd-glob-redirect"),
+    pytest.param("unknown-cd-glob-read", "w", True, id="unknown-cd-glob-read"),
+    pytest.param("recursive-glob-other", "w", False, id="recursive-glob-other"),
+    pytest.param("recursive-glob-own", "w", True, id="recursive-glob-own"),
 ])
 def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
-    decide, _, home, allow_file, cwd, _, outside = guard
+    decide, _, home, allow_file, cwd, other, outside = guard
     monkeypatch.delenv("NOPE_UNSET", raising=False)
     monkeypatch.delenv("NOPE", raising=False)
     monkeypatch.delenv("F", raising=False)
@@ -97,6 +103,18 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
     stage.mkdir()
     for path in (stage / "guard-allow.toml", stage / "notes.txt", stage / "a", stage / "a.txt", stage / "b.txt", cwd / "f", cwd / "match.txt", allow_file.parent / "source.txt"):
         path.write_text("x")
+    if operation in ("recursive-glob-other", "recursive-glob-own"):
+        nested = (other / "deep/one/app/f" if operation == "recursive-glob-other"
+                  else cwd / "deep/one/f")
+        nested.parent.mkdir(parents=True)
+        nested.touch()
+        if operation == "recursive-glob-own":
+            (cwd / "deep/f").touch()
+        root = cwd.parents[1] if operation == "recursive-glob-other" else cwd
+        suffix = "/**/app/f" if operation == "recursive-glob-other" else "/**/f"
+        expansion = subprocess.run(["zsh", "-c", f"echo {shlex.quote(str(root))}{suffix}"],
+                                   capture_output=True, text=True, check=True)
+        assert str(nested) in expansion.stdout.split()
     production = home / "devlop/codeteam"
     (production / ".git").mkdir(parents=True)
     quoted_folder = shlex.quote(str(folder))
@@ -130,6 +148,11 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         "var-unset-copy": ("cp source.txt $NOPE_UNSET/", cwd),
         "glob-own-matched": (f"touch {shlex.quote(str(cwd))}/*.txt", cwd),
         "glob-own-unmatched": (f"touch {shlex.quote(str(cwd))}/*.missing", cwd),
+        "unknown-cd-glob-touch": ("cd $NOPE && touch *.txt", cwd),
+        "unknown-cd-glob-redirect": ("cd $NOPE && echo x > guard-*.toml", cwd),
+        "unknown-cd-glob-read": ("cd $NOPE && ls *.txt", cwd),
+        "recursive-glob-other": (f"touch {shlex.quote(str(cwd.parents[1]))}/**/app/f", cwd),
+        "recursive-glob-own": (f"touch {shlex.quote(str(cwd))}/**/f", cwd),
     }
     if operation == "write-tool-literal":   # a tool's path is literal: `[id]` names a folder, not a pattern
         result = decide("Write", {"file_path": str(cwd / "[id]/page.tsx")}, str(cwd))

@@ -28,13 +28,14 @@ def part_folders(parts, cwd, home, resolve, variables):
       nothing, and the parts after them run in X. After a negated `! cd X` the same holds of `&&` in place of `||`,
       since its status is the cd's turned over.
     A cd's dirs are its words apart from options and redirects (`2>&1`, `> /dev/null`). Its folder: `home` with no dir;
-    unchanged for `cd -` (OLDPWD is not tracked); else its last dir, first replaced by the one word its braces expand
+    unchanged for `cd -` (OLDPWD is not tracked); else its one dir, first replaced by the one word its braces expand
     to (brace_words), its $NAME and ${NAME} then expanded from the mapping `variables` (shell_value; read as each cd
     is reached, so names the caller adds while judging earlier parts count), resolved against the folder the cd ran
-    in with the caller's `resolve(path, cwd)`. A dir shell_value cannot know, or one whose braces expand to more than
-    one word (a cd the shell refuses, and the guard cannot place), gives a folder that cannot be known, carried as the
-    dir as written (it holds `$`, a backtick or such braces); a relative cd from such a folder leaves it so, and only
-    a cd to an absolute or `~` dir, or home, leaves it."""
+    in with the caller's `resolve(path, cwd)`. A dir shell_value cannot know, or dirs that make more than one word,
+    written so or by their braces (bash refuses such a cd, zsh reads two as a substitution in the folder's name, and
+    the guard can place neither), give a folder that cannot be known, carried as written: the one dir (it holds `$`,
+    a backtick or braces that expand), or several as one brace group `{d1,d2}` (_several). A relative cd from such a
+    folder leaves it so, and only a cd to an absolute or `~` dir, or home, leaves it."""
     # held: X of a `cd X ||` while the parts that run only if it failed are judged; failed: the operator after the
     # cd whose parts run only if it failed (`||`, or `&&` after a negated cd)
     folder, start, before, held, failed = cwd, cwd, ";", None, "||"
@@ -70,7 +71,16 @@ def _cd_folder(words, folder, home, resolve, variables):
     dirs = [a for a in args[1:] if a == "-" or not a.startswith("-")]
     if not dirs:
         return home, failed
-    return (folder if dirs[-1] == "-" else _moved(dirs[-1], folder, resolve, variables)), failed
+    if len(dirs) > 1:
+        return _several(dirs), failed
+    return (folder if dirs[0] == "-" else _moved(dirs[0], folder, resolve, variables)), failed
+
+
+def _several(dirs):
+    """The folder a cd given the several `dirs` is carried as, one _known never knows: `{d1,d2}`, led by a backtick
+    when a dir's own unpaired `}` keeps that group from expanding."""
+    group = "{" + ",".join(dirs) + "}"
+    return "`" + group if _known(group) else group
 
 
 def _moved(word, folder, resolve, variables):

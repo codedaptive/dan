@@ -190,6 +190,9 @@ def harness(tmp_path):
                  "O", "deny", id="prefix-git-dir-outer-harness"),
     pytest.param("H={S} GIT_DIR={S}/repo/.git git commit -m x", "O", "allow", id="prefix-git-dir-literal-outside"),
     pytest.param("cd {{{R},{S}}}; touch f", "R", "deny", id="brace-cd-multiple-dirs"),
+    pytest.param("cd {R} {S}; touch f", "R", "deny", id="cd-multiple-dirs"),
+    pytest.param("touch {R}*/x", "O", "deny", id="glob-harness-folder"),
+    pytest.param("touch {S}*/x", "O", "allow", id="glob-outside-folder"),
     pytest.param("touch {{{R}/x,{S}/y}}", "O", "deny", id="brace-touch-mixed"),
     pytest.param("touch {S}/{{a,b}}", "O", "allow", id="brace-touch-outside"),
     pytest.param("rm {R}/{{a,b}}", "O", "deny", id="brace-rm-harness"),
@@ -198,6 +201,13 @@ def harness(tmp_path):
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness
+    if command in ("touch {R}*/x", "touch {S}*/x"):
+        folder = paths["R" if command == "touch {R}*/x" else "S"]
+        (folder / "x").touch()
+        for shell in ("bash", "zsh"):
+            expansion = subprocess.run([shell, "-c", f"echo {shlex.quote(str(folder))}*/x"],
+                                       capture_output=True, text=True, check=True)
+            assert expansion.stdout.strip() == str(folder / "x")
     result = subprocess.run(
         [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
         input=json.dumps({
