@@ -13,9 +13,9 @@ job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded
 job remains queued or running. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
 the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
-execs its tool.
+execs its tool, or for a build or test `xcodebuild` the silence watch, which runs `xcodebuild` (see Known limit).
 
-The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file.
+The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file, and the `xcodebuild` silence watch it execs lives in `bin/buildq/slot/`.
 
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the
@@ -64,7 +64,7 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
 - **Fallback.** The queue never fails a build; each client falls back on exactly these, with one line on stderr:
   - `codeteam-slot`: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
-    `fallback: true` (only while it is still `queued`) and execs the tool.
+    `fallback: true` (only while it is still `queued`) and execs the tool (`xcodebuild` under the silence watch).
   - `zone-tool job submit`: the same three, and the stale heartbeat counts during `--wait` too, while the job is still
     queued. It marks its job `running` with `fallback: true` and `record_mtime` (only while still `queued` and no live
     running job holds its worktree and port, `tree_busy`; port `*` holds the whole tree) and runs `zone-tool test`
@@ -98,10 +98,14 @@ one of the decision's writes waits for `Q/.lock`, so a decision slowed by that w
 slow for another reason beats only at its end). A decision that raises writes no end-of-decision heartbeat, and the
 next decision writes no wait beat, so a runner whose decisions keep raising goes stale.
 
-**Known limit.** The runner cannot see a slot job's output because `codeteam-slot` execs the tool on the caller's
-own stdout. Under the spec's rule (no output AND under 1% CPU), the runner therefore never kills a slot job. A hung
-direct `swift test` or `cargo test` holds its slot until someone stops it. Zone-tool runs, which Stage 1 and land's
-jobs use, are under the full rule in zone-tool and the runner's backstop on run jobs.
+**Known limit.** The runner never kills a slot job: it cannot see the job's output. A hung direct `swift test` or
+`cargo test` holds its slot until someone stops it. A gated build or test `xcodebuild` (an info-flag call execs
+the tool) runs as a child of the silence watch in `bin/buildq/slot/`, which copies its stdout and stderr through and
+passes TERM and HUP on. When the child prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for
+`CODETEAM_XCODEBUILD_SILENCE` seconds (default 1200, above moot's own 900 s idle watch so that fires first), the
+watch prints one `FAILED: <scheme>: xcodebuild printed nothing for <M.m> min (...); last output: <line>` line on
+stderr, ends the tree and exits 124. Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in
+zone-tool and the runner's backstop on run jobs.
 
 ## Install (Bob, not run here)
 
