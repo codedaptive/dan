@@ -15,6 +15,9 @@ from codeteam_find_tool import find_tool
         pytest.param({}, True, (None, ("PATH", "/fakehome/.local/bin")), id="not-found"),
         pytest.param({"~/.local/bin": "~/.local/bin/tm"}, False,
                      (None, ("PATH", "~/.local/bin (not searched: no home known)")), id="home-unavailable"),
+        pytest.param({None: "/usr/bin/tm", "~/.local/bin": "~/.local/bin/tm"}, False,
+                     ("/usr/bin/tm", ("PATH", "~/.local/bin (not searched: no home known)")),
+                     id="home-unavailable-on-path"),
     ],
 )
 def test_find_tool(monkeypatch, hits, home_available, expected):
