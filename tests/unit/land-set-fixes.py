@@ -41,7 +41,7 @@ def ranges(findings, rec=PORT, members=None, reviewers=("Kong",), commits=COMMIT
 
     def times(team, shas):
         return {s: t for tip in commits.values() for s, t in tip.items() if s in shas}
-    with patch.object(cl, "review_range", side_effect=review_range), \
+    with patch.object(cl, "own_commits", side_effect=lambda team, tip, partners, seen: review_range(team, tip, seen)), \
             patch.object(cl, "commit_times", side_effect=times), \
             patch.object(cl, "review_files", return_value=["x"]), \
             patch.object(cl, "stage3_reviewers", return_value=list(reviewers)), \

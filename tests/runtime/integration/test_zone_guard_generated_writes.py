@@ -95,8 +95,11 @@ def mr_generated_write_folder(tmp_path):
     pytest.param("untracked", 0, id="untracked"),
     pytest.param("unedited", 2, id="unedited"),
     pytest.param("zone-moved", 2, id="zone-moved"),
-    pytest.param("boundary-joined", 2, id="boundary-joined"),
-    pytest.param("boundary-own", 0, id="boundary-own"),
+    pytest.param("base-joined", 2, id="base-joined"),
+    pytest.param("base-own", 0, id="base-own"),
+    pytest.param("no-base", 0, id="no-base"),
+    pytest.param("bad-base", 2, id="bad-base"),
+    pytest.param("unnamed-base", 2, id="unnamed-base"),
     pytest.param("partner-merge", 2, id="partner-merge"),
     pytest.param("no-record", 2, id="no-record"),
     pytest.param("jj-team", 2, id="jj-team"),
@@ -107,20 +110,23 @@ def test_pretool_mr_generated_writes(mr_generated_write_folder, scenario, exit_c
         (repo / "zone/schema.json").write_text("zone edit\n")
         git(repo, "add", "zone/schema.json")
         git(repo, "commit", "-m", "zone edit")
-    elif scenario in ("boundary-joined", "boundary-own"):
+    elif scenario in ("base-joined", "base-own", "no-base", "bad-base", "unnamed-base"):
         base = git(repo, "rev-parse", "HEAD")
         (repo / "zone/schema.json").write_text("zone edit\n")
         git(repo, "add", "zone/schema.json")
         git(repo, "commit", "-m", "zone edit")
         boundary = git(repo, "rev-parse", "HEAD")
         git(request, "rebase", "zone/zone")
-        own_path = "zone/schema.json" if scenario == "boundary-own" else "notes.txt"
+        own_path = "zone/schema.json" if scenario in ("base-own", "bad-base", "unnamed-base") else "notes.txt"
         (request / own_path).write_text("request edit\n")
         git(request, "add", own_path)
         git(request, "commit", "-m", "request edit")
         git(repo, "update-ref", "refs/heads/zone/zone", base)
         data = json.loads(record.read_text())
-        data["zone_boundary"] = boundary
+        if scenario == "no-base":
+            del data["base"]
+        else:
+            data["base"] = {"bad-base": "bad", "unnamed-base": "0" * 40}.get(scenario, boundary)
         record.write_text(json.dumps(data))
     elif scenario == "partner-merge":
         git(repo, "checkout", "-b", "partner")
