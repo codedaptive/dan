@@ -9,6 +9,8 @@ those steps and frames, and its tree is kept for the fix.
 
 from pathlib import Path
 
+from codeteam_frames_text import frames_text
+
 
 def batch_send_back(team, land, item: tuple[Path, dict], run: dict, frames: list[list]) -> None:
     """Take item out of the queue, record run["rows"] on its members and tell the first member's zone, naming the
@@ -29,6 +31,5 @@ def batch_send_back(team, land, item: tuple[Path, dict], run: dict, frames: list
 
 def _reason(run: dict, frames: list[list]) -> str:
     failed = ", ".join(r["name"] for r in run["results"] if r["outcome"] != "PASS")
-    where = ", ".join(path if line is None else f"{path}:{line}" for path, line in frames)
-    held = f"; its diff holds {where}" if frames else ""
+    held = f"; its diff holds {frames_text(frames)}" if frames else ""
     return f"integration step failed at {run['commit'][:10]}: {failed}{held}"
