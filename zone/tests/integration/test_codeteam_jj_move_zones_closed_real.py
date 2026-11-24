@@ -1,0 +1,96 @@
+"""Moving a zone with a closed or active real jj request workspace."""
+
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+import codeteam_jj as layer
+
+
+pytestmark = [
+    pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                       reason="integration group only"),
+    pytest.mark.skipif(not Path(layer.JJ).is_file(), reason="jj is not installed"),
+]
+
+
+@pytest.fixture
+def scene(tmp_path, monkeypatch, request):
+    for key in list(os.environ):
+        if key.startswith(("GIT_", "JJ_")) or key == "CODETEAM_MANIFEST":
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    config = tmp_path / "jj.toml"
+    monkeypatch.setenv("JJ_CONFIG", str(config))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / layer.CONFIG_HOME))
+    layer.write_config(config, user_name="Test", user_email="test@example.invalid", base_bookmark="main")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def run(argv, cwd=repo):
+        result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, timeout=300)
+        assert result.returncode == 0, f"{argv!r}: {result.stdout}\n{result.stderr}"
+        return result.stdout.strip()
+
+    def git(*args):
+        return run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "-c", "commit.gpgsign=false", *args])
+
+    def jj(*args, cwd=repo):
+        return run([layer.JJ, "--no-pager", "--config", 'ui.editor="false"', *args], cwd)
+
+    git("init", "--bare", "-b", "main", str(tmp_path / "origin.git"))
+    git("init", "-b", "main")
+    (repo / "zone").mkdir()
+    (repo / "zone" / "widget.py").write_text("seed\n")
+    (repo / "base.txt").write_text("base\n")
+    git("add", ".")
+    git("commit", "-m", "seed")
+    git("remote", "add", "origin", str(tmp_path / "origin.git"))
+    git("push", "-u", "origin", "main")
+    layer.setup_repo(repo, config=config, base="main")
+    jj("bookmark", "create", "zone/a", "-r", "main")
+    zone = tmp_path / "zone-folder"
+    layer.add_zone_folder(repo, zone, "zone-folder", "zone/a", ["zone"], config=config)
+    (zone / "zone" / "widget.py").write_text("zone work\n")
+    jj("describe", "-m", "zone work", cwd=zone)
+    jj("bookmark", "set", "zone/a", "-r", "@", cwd=zone)
+    folder = tmp_path / "active-request"
+    layer.add_request_folder(repo, zone, folder, "active-request", "zone/a", ["zone"], config=config)
+    (folder / "zone" / "requested.py").write_text("request work\n")
+    jj("describe", "-m", "request work", cwd=folder)
+    jj("bookmark", "set", "request-tip", "-r", "@", cwd=folder)
+    # "unnamed" is joined and clean too, so only the name keeps it blocking.
+    if request.param in ("named-clean", "unnamed"):
+        assert layer.join(repo, folder, "request-tip", "zone/a", config=config).status == "joined"
+    jj("new", "main", "-m", "published work")
+    (repo / "base.txt").write_text("published\n")
+    jj("bookmark", "set", "main", "-r", "@")
+    published = jj("log", "--no-graph", "-r", "main", "-T", "commit_id")
+    jj("new", "main")
+    return repo, config, zone, folder, jj, published
+
+
+@pytest.mark.parametrize("scene,closed,status", [
+    pytest.param("named-clean", {"zone/a": {"active-request"}}, "moved", id="named-clean"),
+    pytest.param("unnamed", {"zone/a": set()}, "requests", id="unnamed"),
+    pytest.param("named-dirty", {"zone/a": {"active-request"}}, "requests", id="named-dirty"),
+], indirect=["scene"])
+def test_move_zones_closed_real(scene, closed, status):
+    repo, config, zone, folder, jj, published = scene
+    zone_tip = jj("log", "--no-graph", "-r", "zone/a", "-T", "commit_id", cwd=zone)
+    request_tip = jj("log", "--no-graph", "-r", "@", "-T", "commit_id", cwd=folder)
+    result = layer.move_zones(repo, "main", {"zone/a": zone}, config=config, closed=closed)["zone/a"]
+    assert result.status == status
+    if status == "moved":
+        assert jj("log", "--no-graph", "-r", f"{published} & ::zone/a", "-T", "commit_id", cwd=zone) == published
+        assert (zone / "zone" / "widget.py").read_text() == "zone work\n"
+    else:
+        assert jj("log", "--no-graph", "-r", "zone/a", "-T", "commit_id", cwd=zone) == zone_tip
+        assert jj("log", "--no-graph", "-r", "@", "-T", "commit_id", cwd=folder) == request_tip
+        assert (folder / "zone" / "requested.py").read_text() == "request work\n"

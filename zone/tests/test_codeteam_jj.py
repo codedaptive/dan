@@ -836,7 +836,12 @@ def test_move_zones_squash_states(jj, tmp_path, case):
     assert events == [jj_event(tmp_path, "--version"), *steps(folder, zit(tmp_path, "zone%2Fa"), "enter", *calls, "exit")]
 
 
-def test_move_zones_later_requests_failure_continues(jj, tmp_path):
+@pytest.mark.parametrize("closed_options", [
+    pytest.param({}, id="omitted"),
+    pytest.param({"closed": {"zone/x": {"ws"}}}, id="other-zone"),
+    pytest.param({"closed": {"zone/b": None}}, id="none-value"),
+])
+def test_move_zones_later_requests_failure_continues(jj, tmp_path, closed_options):
     (tmp_path / ".jj").mkdir()
     events = []
     folders = {f"zone/{name}": tmp_path / name for name in "abcd"}
@@ -844,7 +849,7 @@ def test_move_zones_later_requests_failure_continues(jj, tmp_path):
     fake = FakeRunner(events=events, fail_command=list(reads["zone/c"][1]),
                       responses={reads["zone/b"][0]: (0, "5b9ac35cdb51\n", "")})
     result = jj.move_zones(tmp_path, "main", folders, **opts(tmp_path, fake, try_lock=fake_lock(
-        events, {"codeteam-zit-zone%2Fa.lock"})))
+        events, {"codeteam-zit-zone%2Fa.lock"})), **closed_options)
     assert list(result) == ["zone/a", "zone/b", "zone/c", "zone/d"]
     assert result == {"zone/a": jj.ZoneMove("later", {}, None, None, None), "zone/b": jj.ZoneMove("requests", {}, None, None, None),
                       "zone/c": jj.ZoneMove("failed", {}, None, None, "jj rebase -s exited 7: operation failed"),
