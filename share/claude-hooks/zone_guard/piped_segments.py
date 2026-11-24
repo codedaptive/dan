@@ -13,8 +13,8 @@ _COMPOUND = frozenset({"if", "while", "until", "for", "case", "select"})
 class _Feeds:
     """The pipes in force while piped_segments walks a line: `pending`, the source of a pipe whose segment has not
     started; `loose`, whether a pipeline-ending separator came while it was pending; `live`, the source of the pipe
-    that fed the current pipeline's latest segment; `grouped`, the sources of pipes that fed a group or compound
-    command, kept to the line's end."""
+    that fed the current pipeline's latest segment; `grouped`, the sources of pipes that fed a group, a compound
+    command or a `$(` or backtick substitution, kept to the line's end."""
 
     def __init__(self):
         self.pending, self.loose, self.live, self.grouped = None, False, [], []
@@ -25,7 +25,10 @@ class _Feeds:
         a written `;`, and tokens() reads a newline, which a pipe continues across, as `;` too; so one of them while a
         pipe is pending makes it `loose`: the `|` was a newline-continued pipe or a quoted `"|"` or `\\|`, a word that
         tokens() reads as a pipe, and its source is kept but its segment keeps the inherited stdin. A pipe sets
-        `pending`; an opening `(` or `{` while a pipe is pending makes it a group's feed."""
+        `pending`; an opening `(` or `{` while a pipe is pending makes it a group's feed, and a `(` right after a
+        `$` opens a substitution (substitution())."""
+        if "(" in t and prev is not None and prev.endswith("$"):
+            self.substitution()
         core = t.replace("||", ";").replace("|&", "|")
         if ";" in core or "&" in core:
             self.live, self.loose = [], self.pending is not None
@@ -34,6 +37,11 @@ class _Feeds:
             self.pending, self.loose, self.live = (count - 1 if word_before else UNKNOWN), False, []
         if ("(" in t or t == "{") and self.pending is not None and self.pending not in self.grouped:
             self.grouped.append(self.pending)
+
+    def substitution(self):
+        """A `$(` or backtick substitution opens in the current segment: its commands read the stdin of that segment,
+        so the `live` sources join `grouped`, which keeps them past the `;`, `&`, `&&` or `||` inside it."""
+        self.grouped.extend(s for s in self.live if s not in self.grouped)
 
     def segment(self, seg):
         """The (sources, direct) of the segment `seg` starting now: direct when a pending pipe that is not `loose`
@@ -61,14 +69,18 @@ def piped_segments(toks):
     leaves c unfed. A pipe into a brace group, a subshell or a compound command (_COMPOUND)
     feeds every command in it; brackets are not matched (tokens are quote-stripped, so `echo ")"` would read as a
     closer), so its source stays on every later segment of the line, not direct: `a | { b; c; }; d` marks c and d
-    with a's source, which over-judges d only."""
+    with a's source, which over-judges d only. A `$(` or backtick substitution opened in a pipe-fed segment does the
+    same (_Feeds.substitution): `a | echo $(b; c); d` marks c and d with a's source, not direct."""
     feeds, segs, out, inside, prev = _Feeds(), segments(toks), [], False, None
     for t in toks:
         if not segments([t]):
             feeds.separator(t, prev, len(out))
             inside = False
-        elif not inside:
-            out.append(feeds.segment(segs[len(out)]))
-            inside = True
+        else:
+            if not inside:
+                out.append(feeds.segment(segs[len(out)]))
+                inside = True
+            if "`" in t:
+                feeds.substitution()
         prev = t
     return out
