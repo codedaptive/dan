@@ -206,6 +206,7 @@ CODETEAM_KINDS_BY_NAME = "1"
 warm_s = 3300   # 2026-10-27: sessions have the 1h prompt cache, so one idle under 55 min is still warm (default 240 assumed 5m)
 herdr_session = "codeteam"
 keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrator and the designer
+status_lists = true   # M3 rollout (Bob, 2026-11-24, #16058): fixed task-list ids per seat, after the mortar trial
 
 # Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`.
