@@ -17,9 +17,10 @@ def cmd_check(args):
 
     ZONE_CHECK_CMD gets DIR's paths (root forms mean CODETEAM_OWNS matches); `make check`
     gets DIR in its environment. For ZONE_CHECK_CMD, empty root owns passes no paths and
-    unmatched owns skips the command. A ZONE_CHECK_TARGET (a rustup triple; make zone-check sets it from a command-line
-    TARGET only) makes it `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>` through bin/cargo instead, its
-    clean result kept apart per triple. A jj request folder is widened first (jj_widen_request).
+    unmatched owns skips the command. A ZONE_CHECK_TARGET (a rustup triple; make zone-check sets it from a
+    command-line TARGET only) makes it `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>`
+    through bin/cargo instead, its clean result kept apart per triple. A jj request folder is widened first
+    (jj_widen_request).
     """
     root = top()
     # A v5.5 request folder cut under an older manifest gains new root_files and deps entries here

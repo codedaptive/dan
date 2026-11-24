@@ -818,9 +818,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
       changes in TREE`; one with uncommitted changes other than untracked root test records is kept with `kept WO:
       uncommitted changes in TREE`; kept trees get no "tree_removed". A live record that is not queued, idle past
       `idle_hours`, has a commit at or after its cut, and has none of its commits off landing is retired as `wo-retire
-      WO --reason carried` (without --force). wo-retire's dirty check (`git status --porcelain --untracked-files=normal`)
-      counts an untracked root test record unless the tree's `.gitignore` ignores it, so such a tree, like any dirty
-      tree, is kept with `kept WO: wo-retire exit N`; a file-system error with `kept WO: <error>`.
+      WO --reason carried` (without --force). wo-retire's dirty check
+      (`git status --porcelain --untracked-files=normal`) counts an untracked root test record unless git ignores it,
+      so such a tree, like any dirty tree, is kept with `kept WO: wo-retire exit N`; a file-system error with `kept WO: <error>`.
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
@@ -1179,8 +1179,8 @@ It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `che
 `ZONE_CHECK=0` turns it off.
 
 A `TARGET=<rustup triple>` on the make command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`),
-with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check --manifest-path <DIR>/Cargo.toml
---all-targets --target <triple>`, run at the repo root through the build queue (`bin/cargo` execs `codeteam-slot`).
+with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check
+--manifest-path <DIR>/Cargo.toml --all-targets --target <triple>`, run at the repo root through the build queue (`bin/cargo` execs `codeteam-slot`).
 It replaces `ZONE_CHECK_CMD` and `make check` for that call, with no `CODETEAM_OWNS` path expansion; `ZONE_CHECK=0`
 still turns it off. Its stored result's scope gains ` target=<triple>` after any ` group=` part, so a cross check's
 clean result never answers a native check or another triple. Only a command-line `TARGET` counts: zone.mk passes it

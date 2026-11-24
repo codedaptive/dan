@@ -19,6 +19,8 @@ import pytest
 
 @pytest.fixture
 def target_check_repo(cli_repo, tmp_path, root):
+    """A scratch repo with crate `crates/x`, a stub `cargo` (its directory first on PATH) and a stub native check
+    command, each logging its arguments; returns (repo, env, cargo_log, native_log, native)."""
     repo, env, _, git = cli_repo
     (repo / "crates/x").mkdir(parents=True)
     (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
