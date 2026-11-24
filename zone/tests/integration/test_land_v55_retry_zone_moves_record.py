@@ -31,7 +31,7 @@ def test_damaged_record_retry(tmp_path, monkeypatch, capsys, contents, failed):
         assert path.read_bytes() == contents
         assert capsys.readouterr().err == "v55 zone moves not retried: jj missing\n"
     else:
-        retry_move.assert_called_once_with(team, "main", [], tmp_path / "jj.toml")
+        retry_move.assert_called_once_with(team, "main", [], tmp_path / "jj.toml", published=None)
         assert not path.exists()
         assert capsys.readouterr().err == ""
     team.notify.assert_not_called()
