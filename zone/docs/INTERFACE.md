@@ -1544,11 +1544,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   when it is empty, with `DIR` the folder when there is only one, else `.`. It does not go through `zone-tool check`,
   which keeps only the last 40 lines. It prints the whole output; on a non-zero exit, one line
   `G7 check: fails in <folder> (<zone>, ...)` for each folder an error's `<path>:<line>` falls in (the longest folder
-  holding it; `.` holds every path; an absolute path is read relative to the current folder), else
-  `G7 check: the failure names no reached folder: it is the batch's (<zones>)`; last, always,
-  `G7 check: wall time <s> s`. Its exit code is the check's. A line starting `error` opens an error block and one
-  starting `warning` a warning block; places on an error block's lines count, and a line that itself begins with
-  `<path>:<line>` (tm's findings) counts wherever it is.
+  holding it; `.` holds every path; an absolute path is read relative to the current folder). A line starting `error`
+  opens an error block and one starting `warning` a warning block; places on an error block's lines count, and a line
+  that itself begins with `<path>:<line>` (tm's findings) counts wherever it is. When no error falls in a reached
+  folder the step prints `G7 check: the failure names no reached folder: it is the batch's (<zones>)`. Unless the
+  output says `the check could not run:`, it sends a fix-forward REQUEST to each zone owning a failing path (orc on a
+  tie, no owner, or no place named), prints
+  `G7 check: no squash lies on it: the batch lands through G8; zone/<owner> fixes it forward`, and does not fail the
+  landing. The errors in no reached folder get these REQUESTs also beside a reached folder's failure. There is one
+  REQUEST per owner (`fix_forward_owner`), to its `zone_coordinator`, and one printed line per request. Last, always,
+  `G7 check: wall time <s> s`. The step's exit code is still the check's.
 - **The approval and its recorded fix (SPEC v5.5 §7.3-7.4, S-3, S-64).**
   - **`codeteam-land <m> approve CHANGE [COMMIT]`** records Kong's approval of CHANGE at COMMIT, which must be its
     current commit (`how` `review`); without COMMIT it re-records the approval at the current commit when it is kept
