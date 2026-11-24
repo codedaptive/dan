@@ -3,13 +3,14 @@ import os
 from pathlib import Path
 
 from make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
-from zone_guard.classify import classify
 from zone_guard.config import CT_HOME, ZONE
 from zone_guard.deny import deny
+from zone_guard.guard_allow import guard_allowed
 from zone_guard.in_zone_rel import in_zone_rel
 from zone_guard.lane_copy import lane_copy
 from zone_guard.parse_make_args import parse_make_args
 from zone_guard.protected import protected
+from zone_guard.refuses_run import refuses_run
 from zone_guard.repo_rel import repo_rel
 from zone_guard.resolve import resolve
 from zone_guard.worktree_root import worktree_root
@@ -48,20 +49,38 @@ def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: s
     True makes the caller skip the own-Makefile and target checks as well. A relative
     DIR is refused at the first item make_dir_refusal names: the DIR itself, or for a
     comma list of dotted Python names an item whose module file is missing or outside.
+    A path the allow list lists for runs (guard_allow) counts as inside, for either form of DIR.
     """
     if "DIR" in vars_:
         d = vars_["DIR"].strip().rstrip("/") or "."
         if "$" in d:
             return True
         if os.path.isabs(os.path.expanduser(d)):
-            if classify(resolve(d, root)) == "outside":
-                deny(f"make DIR={d}")
+            p = resolve(d, root)
+            if refuses_run(p):
+                deny(f"make DIR={d}", ask=(p, "run"))
         else:
-            base = mdir if (rel_m and in_zone_rel(rel_m)) else root
-            item = make_dir_refusal(d, base, root, in_zone_rel)
-            if item is not None:
-                deny(f"make DIR={item}")
+            _check_relative_dir(d, mdir, root, rel_m)
     return False
+
+
+def _check_relative_dir(d: str, mdir: str, root: str, rel_m: str | None) -> None:
+    """Refuse the relative DIR d at the first item make_dir_refusal names (_check_make_dir says which)."""
+    # mdir outside the lane's copies got here only by being on the allow list: DIR is read from it
+    base = mdir if (not lane_copy(mdir) or (rel_m and in_zone_rel(rel_m))) else root
+    item = make_dir_refusal(d, base, root, lambda rel: _relative_inside(root, rel))
+    if item is not None:
+        # only a DIR that is itself a path gets the ask, never a dotted module name
+        path_item = item == d and ("/" in d or os.path.exists(os.path.join(base, d)))
+        deny(f"make DIR={item}", ask=(resolve(item, base), "run") if path_item else None)
+
+
+def _relative_inside(root: str, rel: str) -> bool:
+    """Whether a relative DIR item (rel, from make_dir_refusal: relpath(realpath(f), root), so root joined with it is
+    the real path) is in the lane's zone in one of its own copies, or on the allow list for runs. root can be another
+    worktree when a listed make folder sits in one, so the zone test also asks that the path is a lane copy."""
+    real = os.path.normpath(os.path.join(root, rel))
+    return (lane_copy(real) and in_zone_rel(rel)) or guard_allowed(real, "run")
 
 
 def check_make(args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
@@ -71,8 +90,8 @@ def check_make(args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
     mdir, vars_, targets = parsed
     if not protected(mdir):
         return
-    if not lane_copy(mdir):
-        deny(f"make in `{mdir}` (not one of this lane's worktrees)")
+    if not lane_copy(mdir) and not guard_allowed(mdir, "run"):   # a listed folder goes on through the checks below
+        deny(f"make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
     _check_make_vars(vars_)
     root = str(worktree_root(mdir) or mdir)
     rel_m = repo_rel(mdir)
