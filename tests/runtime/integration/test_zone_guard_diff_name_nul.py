@@ -19,6 +19,8 @@ NUL_MESSAGE = "a diff header name holding a NUL byte"
     pytest.param("git apply", b"a\0/f", b"b\0/f", 2, NUL_MESSAGE, id="git-stripped-nul"),
     pytest.param("git apply", b"diff --git a\0/x b/x\nsimilarity index 100%\nrename from x\nrename to x\n",
                  None, 2, NUL_MESSAGE, id="git-diff-header-a-side-nul"),
+    pytest.param("git apply", b'diff --git "a/f\\000x" b/x\nsimilarity index 100%\nrename from x\nrename to x\n',
+                 None, 2, NUL_MESSAGE, id="git-diff-header-quoted-a-side-nul"),
     pytest.param("patch -p0 <", b"f", b"f", 0, None, id="patch-inside"),
     pytest.param("git apply", b"a/f", b"b/f", 0, None, id="git-inside"),
     pytest.param("patch -p0 <", b"../../BKit/app/f", b"../../BKit/app/f", 2, None, id="patch-outside-control"),

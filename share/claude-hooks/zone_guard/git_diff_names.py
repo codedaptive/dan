@@ -80,13 +80,17 @@ def _stripped(name, strip):
 
 
 def _line_name(line, strip):
-    """The name git apply writes or deletes that the diff line `line` gives under -p `strip`, or None; a whole
-    `diff --git` remainder holding a NUL byte, either side, is given as it is."""
+    """The name git apply writes or deletes that the diff line `line` gives under -p `strip`, or None; a
+    `diff --git` remainder holding a NUL byte on either side is given whole, and a quoted a-side holding one
+    (`\\000`) is given unquoted."""
     head, full = next(((h, full) for h, full in _HEADERS if line.startswith(h)), ("", True))
     rest = line[len(head):]
-    if head == "diff --git " and "\0" in rest:
-        return rest
-    name =(_b_side(rest, strip) if head == "diff --git " else _name(rest)) if head else None
+    if head == "diff --git ":
+        quoted = _unquote(rest) if rest.startswith('"') else None
+        nul = next((t for t in (rest, quoted and quoted[0]) if t and "\0" in t), None)
+        if nul:
+            return nul
+    name = (_b_side(rest, strip) if head == "diff --git " else _name(rest)) if head else None
     if not name or name == "/dev/null":
         return None
     return name if "\0" in name else _stripped(name, strip if full else max(strip - 1, 0))
