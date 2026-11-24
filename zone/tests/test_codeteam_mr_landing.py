@@ -1,6 +1,7 @@
 """Landing backend contracts; literal legacy argv and Mortar cases share one comparison file."""
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +29,32 @@ def test_squash(mr_case, code, answer, error, message):
         with pytest.raises(layer.JjError, match=error):
             layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run)
     assert calls == [([str(Path.home() / ".local/bin/mr"), *args], repo)]
+    record = repo / ".git" / "codeteam-squash-zone%2Fa"
+    commit_record = repo / ".git" / "codeteam-commit-zone%2Fa"
+    if error is None:
+        assert record.exists() and record.read_text() == "change\n"
+        assert commit_record.exists() and commit_record.read_text() == "change commit\n"
+    else:
+        assert not record.exists()
+        assert not commit_record.exists()
+
+
+def test_rework(mr_case):
+    repo, config, _, answers, run = mr_case
+    record = repo / ".git" / "codeteam-squash-zone%2Fa"
+    record.write_text("change\n")
+    os.utime(record, ns=(1_000_000_000, 1_000_000_000))
+    commit_record = repo / ".git" / "codeteam-commit-zone%2Fa"
+    commit_record.write_text("change oldcommit\n")
+    answers[("for-each-ref", "--format=%(contents)", "refs/mortar/squash/a")] = (0, "review a\n\nMortar-Change-Id: change\n")
+    answers[("squash", "a", "--message=review a", "--json", "--actor", "codeteam-land")] = (
+        0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed", "lines": [],
+                       "change_id": "change", "commit": "newcommit"}))
+    assert layer.rework(repo, repo / "zone", "main", "zone/a", config=config, run=run) == \
+        layer.Squash("change", "newcommit", False)
+    assert record.read_text() == "change\n"
+    assert record.stat().st_mtime_ns == 1_000_000_000
+    assert commit_record.read_text() == "change newcommit\n"
 
 
 @pytest.mark.parametrize("outcome,ok,fields,status,conflicts", [
@@ -112,6 +139,11 @@ def test_reset_integration(mr_case, origin):
 @pytest.mark.parametrize("exists", [True, False], ids=["withdrawn", "missing-squash"])
 def test_withdraw(mr_case, exists):
     repo, config, calls, answers, run = mr_case
+    record = repo / ".git" / "codeteam-squash-zone%2Fa"
+    commit_record = repo / ".git" / "codeteam-commit-zone%2Fa"
+    if exists:
+        record.write_text("change\n")
+        commit_record.write_text("change commit\n")
     answers[("rev-parse", "refs/mortar/squash/a")] = (0, "commit\n") if exists else (1, "")
     args = ("withdraw", "a", "--json", "--actor", "codeteam-land")
     answers[args] = (0, json.dumps({"verb": "withdraw", "ok": True, "outcome": "withdrawn",
@@ -125,6 +157,7 @@ def test_withdraw(mr_case, exists):
         assert kept and kept[0][0] == "commit"
         assert all("withdraw" not in argv for argv, _ in kept[0][1])
         assert ([str(Path.home() / ".local/bin/mr"), *args], repo) in calls
+        assert not record.exists() and not commit_record.exists()
     else:
         with pytest.raises(layer.JjError):
             layer.withdraw(repo, repo / "zone", "main", "zone/a", config=config, run=run, keep=keep)
@@ -237,6 +270,8 @@ def test_withdraw_jj(jj_case):
     folder = repo / "zone"
     record = repo / ".jj" / "codeteam-squash-zone%2Fa"
     record.write_text("nxrrlxty\n")
+    commit_record = repo / ".jj" / "codeteam-commit-zone%2Fa"
+    commit_record.write_text("nxrrlxty c0ffee\n")
     place = ("log", "--no-graph", "-r", "change_id(nxrrlxty)", "-T", 'commit_id ++ " " ++ if(self.contained_in("::main"), "published", if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
     answers[place] = ("c0ffee current\n", "")
     kept = []
@@ -250,3 +285,4 @@ def test_withdraw_jj(jj_case):
         ("bookmark", "set", "zone/a", "-r", "main", "--allow-backwards"), ("abandon", "nxrrlxty"),
         ("new", "zone/a"), ("log", "--no-graph", "-r", "main..zone/a", "-T", 'if(conflict, commit_id ++ "\\n")')]]
     assert not record.exists()
+    assert not commit_record.exists()

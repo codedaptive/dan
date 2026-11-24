@@ -18,7 +18,8 @@ def _settle_moved(repo, folder, work, config, run):
 
 
 def _squash_after_move(repo, folder, origin, zone, approved, config, run):
-    # Returns (squash state, squash commit ID) for ZoneMove.
+    # Returns (squash state, squash commit ID) for ZoneMove, and writes that commit to the zone's commit record when a
+    # squash is out.
     squash_id = host._recorded(host._zone_file(repo, host.SQUASH_PREFIX, zone))
     if not squash_id:
         return None, None
@@ -30,6 +31,9 @@ def _squash_after_move(repo, folder, origin, zone, approved, config, run):
         return None, None
     if len(fields) != 2 or fields[1] not in ("conflicted", "clean"):
         raise host.JjError(f"cannot read the squash {squash_id} from {line!r}")
+    # The squash is still out, clean or conflicted, and the move may have rewritten it, so the commit record takes the
+    # commit read now.
+    host._record_commit(repo, zone, squash_id, fields[0])
     if fields[1] == "conflicted":
         return "conflicted", fields[0]
     if not approved:
