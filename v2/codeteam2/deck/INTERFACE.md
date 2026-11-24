@@ -100,7 +100,8 @@ messages.db.
   waiting fields leave out ride-along mail; the other counts include it): `hourly` (24 counts, oldest first), `last_hour`, `top_senders`
   and `top_recipients` (up to 5 `[name, count]` of today), `broadcasts_today`, `queued`, `held`, `broadcasts_waiting`,
   `delivered_today`, `last` (the newest 10 `{id, ts, sender, kind, recipient, target, text}`), `by_target` (per target
-  `{waiting, held, delivered_today, oldest_waiting_ts, broadcasts, oldest_mail_ts}`) and `max_id`.
+  `{waiting, held, delivered_today, oldest_waiting_ts, broadcasts, oldest_mail_ts}`) and `max_id`. A waiting broadcast is a queued or held,
+  non-ride-along message to `all` in any case.
 - `disk`: `{"size_gb", "worktrees", "at"}` from the scanner or `disk.json`, else None; `worktrees` is up to 5
   `{path, size_gb, parts}` with `parts` mapping a folder name to GiB.
 - `milestones`: the team's `<product>-milestones` task list, a list of `{"id", "subject", "status"}`. `status` is `pending`,

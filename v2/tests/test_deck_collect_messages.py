@@ -164,9 +164,9 @@ class CollectTests(CollectReaderCase):
         for step in range(320):
             ctx.now += -4 * HOUR if step == 150 else 11 * MIN
             if step % 2 == 0 or not ids:
-                kind = ("RUNTIME", "RULING", "REQUEST", "NOTE")[step % 8 // 2]
+                kind = ("RUNTIME", "ANSWER", "REQUEST", "NOTE")[step % 8 // 2]
                 mid = store.add("general", rng.choice(("alpha", "beta", "gamma")), kind,
-                                "person" if step == 10 else rng.choice(("all", "ALL", "All", "person")),
+                                rng.choice(("all", "ALL", "All", "person")),
                                 rng.choice(("a", "b", "c")), f"message {step}\n  body", ride=step % 6 == 2)
                 ids.append(mid)
                 timestamp = ctx.now + rng.choice((-30 * HOUR, -27 * HOUR, -24 * HOUR, -HOUR, 0, HOUR))

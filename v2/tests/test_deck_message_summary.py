@@ -110,12 +110,12 @@ class BroadcastCollectTests(unittest.TestCase):
 
         ride_orc = put(NOW - 6 * HOUR, "REQUEST", "Orc-Tessa", "orc", ride=True)
         ride_a = put(NOW - 5 * HOUR, "REQUEST", "Coord-a", "a", ride=True)
-        ride_d = put(NOW - 5 * HOUR, "RULING", "all", "d", state="held", ride=True)
-        put(NOW - 4 * HOUR, "RULING", "all", "c", state="delivered")
+        ride_d = put(NOW - 5 * HOUR, "NOTE", "all", "d", state="held", ride=True)
+        put(NOW - 4 * HOUR, "NOTE", "all", "c", state="delivered")
         for target, state in (("a", "held"), ("b", "queued"), ("c", "queued")):
-            put(NOW - 3 * HOUR, "RULING", "all", target, state=state)
+            put(NOW - 3 * HOUR, "NOTE", "all", target, state=state)
         put(NOW - 2 * HOUR, "NOTE", "ALL", "b")
-        put(NOW - 90 * MIN, "RULING", "Orc-Tessa", "orc")
+        put(NOW - 90 * MIN, "NOTE", "Orc-Tessa", "orc")
         put(NOW - 30 * MIN, "REQUEST", "Orc-Tessa", "orc")
         put(NOW - 20 * MIN, "REQUEST", "Orc-Tessa", "orc")
         ride_delivered = put(NOW - 10 * MIN, "NOTE", "all", "d", state="delivered", ride=True)

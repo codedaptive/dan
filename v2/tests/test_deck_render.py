@@ -81,7 +81,7 @@ def fleet_cases():
         case("fleet late loop", FLEET3, 0, tweak=set_team("alpha", heartbeat_age_s=90), absent=("all beating",),
              colours=(("alpha", "salmon", "loops"),)),
         case("fleet free under 50 GiB", FLEET3, 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
-        case("fleet free unknown", FLEET3, 0, tweak=set_volume(None), regex=r"\?G? free"),
+        case("fleet free unknown", FLEET3, 0, tweak=set_volume(None), regex=r"\? free"),
         case("fleet lanes over the cap", FLEET3, "3/2", tweak=set_team("alpha", lanes_running=3),
              colours=(("3/2", "salmon"),)),
         case("fleet up teams first", FLEET3, 1, order=("alpha", "beta", "gamma")),
