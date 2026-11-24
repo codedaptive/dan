@@ -21,8 +21,8 @@ import codeteam_jj
     pytest.param("zzzz", "jj", 1, "", "Revision `zzzz` doesn't exist", "", id="unknown"),
     pytest.param("yt", "jj", 1, "", "Change ID prefix `yt` is ambiguous", "", id="ambiguous-prefix"),
     pytest.param("ytqvnllt", "mr", 0,
-                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n"
-                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ytqvnlltkqmxrxyzwyknqvltkmxryzqw\n", "",
+                 "a bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n"
+                 "b aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ytqvnlltkqmxrxyzwyknqvltkmxryzqw\n", "",
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="mr"),
     pytest.param("HEAD", "git", 0, "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", "",
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="git-ref"),
@@ -32,12 +32,12 @@ import codeteam_jj
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="dash-no-config"),
     pytest.param("ytqvnllt", "no-jj-dir", 0, "", "", codeteam_jj.JjError, id="no-jj-dir"),
     pytest.param("ytqvnllt", "mr-no-jj", 0,
-                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ytqvnlltkqmxrxyzwyknqvltkmxryzqw\n", "",
+                 "a aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ytqvnlltkqmxrxyzwyknqvltkmxryzqw\n", "",
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="no-jj-dir-mr"),
     pytest.param("ytqvnllt", "mr-no-config", 0, "", "", codeteam_jj.JjError, id="no-config-file"),
     pytest.param("ytqvnllt", "bad-history", 0, "", "", codeteam_jj.JjError, id="bad-history"),
     pytest.param("ytqvnllt", "mr-no-squash", 0,
-                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n", "", "",
+                 "a bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n", "", "",
                  id="mr-no-squash"),
 ])
 def test_commit_of(tmp_path, monkeypatch, revision, history, code, output, stderr, expected):
@@ -56,7 +56,8 @@ def test_commit_of(tmp_path, monkeypatch, revision, history, code, output, stder
         config.write_text('[user]\nname = "test"\n')
     calls = []
     log = ["log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"']
-    refs = ["for-each-ref", "--format=%(objectname) %(trailers:key=Mortar-Change-Id,valueonly,separator=)",
+    refs = ["for-each-ref",
+            "--format=%(refname:lstrip=3) %(objectname) %(trailers:key=Mortar-Change-Id,valueonly,separator=)",
             "refs/mortar/squash/"]
     verify = ["rev-parse", "--verify", "-q", f"{revision}^{{commit}}"]
 
