@@ -15,6 +15,8 @@ def cmd_halt(team, rt, a):
     session /exit, answer Claude Code's "Background work is running" with "Exit and stop tasks", and after
     --grace seconds interrupt a session still mid-turn (Esc, then /exit). Waits up to --wait seconds and says
     who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
+    cmd_down saves its forced stops, so the loop may answer the same question too, by its stop_reason "asked":
+    both answer "Exit and stop tasks".
     `codeteam2 unhalt` undoes the halt."""
     from types import SimpleNamespace
     halted = team.t.home / "HALTED"

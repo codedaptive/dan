@@ -75,7 +75,7 @@ def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
         rec["exit_confirmed"] = False
         if rec.get("dialog_awaited") != rec["stopping_at"]:
             rec["dialog_awaited"] = rec["stopping_at"]
-            self.log(f"confirm exit {s.display}: no exit dialog shown yet; the stop stays pending")
+            self.log(f"confirm exit {s.display}: no exit dialog shown yet; waiting for it")
         return False
     if forced:
         rec["stopping_at"] = None
