@@ -1,10 +1,14 @@
 # folder_last_activity: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
-def folder_last_activity(tree: Path, config: Path) -> float | None:
+def folder_last_activity(tree: Path, config: Path, *, exact: bool = False) -> float | None:
     """Epoch seconds of a jj folder's (a request or zone folder's) newest commit or edit: the newer of git's reading
-    (git_last_activity) and jj's `@`, or None when neither can say. Writes nothing."""
-    return max((t for t in (git_last_activity(tree)[0], _folder_last_activity_jj(tree, config)) if t is not None),
-               default=None)
+    (git_last_activity) and jj's `@`, or None when neither can say. With exact, it is None whenever git gives no
+    reading, jj ignored: a listing past 5000 changed paths (git_last_activity's exact), or a folder git cannot read,
+    whose unsnapshotted edits nothing sees. Writes nothing."""
+    git_last = git_last_activity(tree, exact=exact)[0]
+    if exact and git_last is None:
+        return None
+    return max((t for t in (git_last, _folder_last_activity_jj(tree, config)) if t is not None), default=None)
 
 
 def _folder_last_activity_jj(tree, config):

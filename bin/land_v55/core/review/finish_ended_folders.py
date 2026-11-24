@@ -2,11 +2,13 @@
 
 def finish_ended_folders(team: Team) -> None:
     """Join or abandon each request folder whose lead has ended without joining. No lead pid is recorded for a request
-    folder, so a lead has ended when its folder is idle past [land].idle_hours (6) by folder_last_activity; a folder
-    it cannot read is left. A folder with a commit of its own past its zone and no uncommitted change but the zone
-    tool's test records is joined, unless its zone's ZIT lock is held (its ZITs are running): then it waits for the
-    next pass. A join that exits (3 rebased onto a moved zone, where the request's tests run again first; 2
-    conflicted) leaves the folder, named on one line. A folder with commits of its own and uncommitted changes is left,
+    folder, so a lead has ended when its folder is idle past [land].idle_hours (6) by folder_last_activity's exact
+    reading; a folder it cannot read (git cannot, or lists more than 5000 changed paths) is left. A folder with a
+    commit of its own past its zone and no uncommitted change but the zone tool's test records is joined, unless its
+    zone's ZIT lock is held (its ZITs are running): then it waits for the next pass. A join that exits (3 rebased onto
+    a moved zone; 2 conflicted) leaves the folder, named on one line. A join that rebased marks the live record
+    "finish_moved", since the request's tests run again (G1) before it joins: a later pass leaves a marked folder,
+    named on one line, and never joins or abandons it. A folder with commits of its own and uncommitted changes is left,
     named on one line. A folder with no commit of its own is removed and its record retired as
     "abandoned". A removal jj, the tool or the file system refuses leaves the folder, named on one line, and the pass
     goes on. Sends no message. Live v5.5 records only, never a joined, landing set member's or held one."""
@@ -17,7 +19,7 @@ def finish_ended_folders(team: Team) -> None:
         if rec is None:
             continue
         cfg = cfg or jj_config(team)
-        last = folder_last_activity(Path(rec["tree"]), cfg)
+        last = folder_last_activity(Path(rec["tree"]), cfg, exact=True)
         if last is None or time.time() - last <= limit:
             continue
         try:
@@ -43,7 +45,11 @@ def _finish_ended_folders_record(f):
 
 
 def _finish_ended_folders_finish(team, rec, cfg):
-    """Join an ended folder's committed work, leave one holding both commits and uncommitted changes, else abandon it."""
+    """Join an ended folder's committed work, leave one holding both commits and uncommitted changes, else abandon it;
+    a folder an earlier pass's join rebased is left."""
+    if rec.get("finish_moved"):
+        print(f"kept {rec['wo']}: rebased onto its zone; its tests run again before it joins")
+        return
     dirty = uncommitted(rec, except_records=True)
     own = codeteam_jj._log(rec["tree"], f"{rec['bookmark']}..@-", "commit_id", cfg, None).strip()
     if own and dirty:
@@ -56,7 +62,8 @@ def _finish_ended_folders_finish(team, rec, cfg):
 
 
 def _finish_ended_folders_join(team, rec):
-    """Join the folder onto its zone when the zone's ZIT lock is free; a join that exits is named on one line."""
+    """Join the folder onto its zone when the zone's ZIT lock is free; a join that exits is named on one line, and one
+    that rebased (GATE) marks the live record "finish_moved"."""
     try:
         # A probe, released before the join: cmd_join takes this lock itself, waiting, and it is not re-entrant. A ZIT
         # that starts between the probe and the join makes that join wait for it.
@@ -68,3 +75,7 @@ def _finish_ended_folders_join(team, rec):
         cmd_join(team, SimpleNamespace(wo=rec["wo"]))
     except SystemExit as ex:
         print(f"kept {rec['wo']}: join exit {ex.code}")
+        if ex.code == GATE:
+            moved = team.wo(rec["wo"])      # re-read: cmd_join saved the record with its new zone_boundary
+            moved["finish_moved"] = now()
+            team.save_wo(moved)

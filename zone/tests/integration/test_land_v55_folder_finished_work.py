@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
@@ -20,28 +20,8 @@ pytestmark = [
 
 @pytest.fixture
 def team(tmp_path):
-    home = tmp_path / "home"
-    home.mkdir()
-    env = {key: value for key, value in setup.isolated_env(home).items() if not key.startswith("JJ_")}
-    env["XDG_CONFIG_HOME"] = str(home / "config")
-    with patch.dict(os.environ, env, clear=True):
-        repo = tmp_path / "repo"
-        repo.mkdir()
-        setup.git_out(repo, "init", "-q", "-b", "main")
-        setup.git(repo, "config", "user.name", "Fixture")
-        setup.git(repo, "config", "user.email", "fixture@local")
-        setup.git(repo, "config", "commit.gpgSign", "false")
-        (repo / "app").mkdir()
-        (repo / "app" / "a.txt").write_text("seed\n")
-        setup.git_out(repo, "add", ".")
-        setup.git_out(repo, "commit", "-qm", "seed")
-        setup.git_out(repo, "branch", "integration")
-        setup.git_out(repo, "branch", "landing")
-        manifest = tmp_path / "team.toml"
-        manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
-                            '[land]\nv55 = true\nseed_index = false\nidle_hours = 0\n'
-                            '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n')
-        yield cl.Team(manifest)
+    with setup.v55_team(tmp_path, cl, land_extra="idle_hours = 0\n") as team:
+        yield team
 
 
 @pytest.mark.parametrize("state, removed_by", [("committed", "join"), ("uncommitted", "abandoned")])

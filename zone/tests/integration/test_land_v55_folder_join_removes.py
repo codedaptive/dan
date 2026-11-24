@@ -18,30 +18,15 @@ pytestmark = [
 cl = setup.load_entry("cl_folder_join_removes")
 
 
+@pytest.fixture
+def team(tmp_path):
+    command = shlex.join(["test", "!", "-e", str(tmp_path / "fail-zit")])
+    with setup.v55_team(tmp_path, cl, lane_extra=f'test = {json.dumps(command)}\n') as team:
+        yield team
+
+
 @pytest.mark.parametrize("case", ["join-removes", "g4-fail-cuts-new-folder"])
-def test_join_removes_request_folder(tmp_path, monkeypatch, capsys, case):
-    home = tmp_path / "home"
-    home.mkdir()
-    env = {key: value for key, value in setup.isolated_env(home).items() if not key.startswith("JJ_")}
-    env["XDG_CONFIG_HOME"] = str(home / "config")
-    monkeypatch.setattr(os, "environ", env)
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    for args in (("init", "-q", "-b", "main"), ("config", "user.name", "Fixture"),
-                 ("config", "user.email", "fixture@local"), ("config", "commit.gpgSign", "false")):
-        setup.git(repo, *args)
-    (repo / "app").mkdir()
-    (repo / "app" / "a.txt").write_text("seed\n")
-    for args in (("add", "."), ("commit", "-qm", "seed"), ("branch", "integration"), ("branch", "landing")):
-        setup.git(repo, *args)
-    fail_marker = tmp_path / "fail-zit"
-    command = shlex.join(["test", "!", "-e", str(fail_marker)])
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
-                        '[land]\nv55 = true\nseed_index = false\n'
-                        '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n'
-                        f'test = {json.dumps(command)}\n')
-    team = cl.Team(manifest)
+def test_join_removes_request_folder(team, tmp_path, capsys, case):
     args = SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False)
     assert cl.cmd_wo_cut(team, args) in (None, 0)
     rec = team.wo("w")
@@ -56,12 +41,12 @@ def test_join_removes_request_folder(tmp_path, monkeypatch, capsys, case):
     assert cl.cmd_join(team, SimpleNamespace(wo="w")) in (None, 0)
     assert capsys.readouterr() == ("joined w: zone/app\n", "")
     if case == "g4-fail-cuts-new-folder":
-        fail_marker.write_text("fail\n")
+        (tmp_path / "fail-zit").write_text("fail\n")
         with pytest.raises(SystemExit) as failure:
             cl.cmd_zit(team, SimpleNamespace(zone="app"))
         assert failure.value.code == 3
         assert "zit app: FAIL" in capsys.readouterr().out.splitlines()
-        expected_base = setup.git_out(repo, "rev-parse", "zone/app")
+        expected_base = setup.git_out(team.repo, "rev-parse", "zone/app")
         try:
             cut_result = cl.cmd_wo_cut(team, args)
         except SystemExit as exc:

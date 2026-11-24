@@ -25,6 +25,8 @@ def remove_finished_v54_trees(team: Team) -> None:
         elif _remove_finished_v54_trees_carried(team, rec, limit):
             try:
                 cmd_wo_retire(team, SimpleNamespace(wo=rec["wo"], force=False, reason="carried"))
+            except OSError as ex:      # wo-retire's own file work (its record write or unlink)
+                print(f"kept {rec['wo']}: {ex}")
             except SystemExit as ex:      # die() wrote its reason to stderr
                 print(f"kept {rec['wo']}: wo-retire exit {ex.code}")
 
