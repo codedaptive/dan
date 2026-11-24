@@ -52,8 +52,8 @@ def _error_places(output: str) -> list[tuple[str, str]]:
     """The (path, line) of the <path>:<line> places that belong to errors, the path normalized (relative to the
     current folder when absolute): a line beginning "error" starts an error block and one beginning "warning" a
     warning block; places on an error block's lines count, and a line that itself begins with <path>:<line> (tm's
-    `<path>:<line> Reason:` findings) is a finding of its own and counts, unless its text after the place begins
-    `warning`: that line ends an error block and its places never count."""
+    `<path>:<line> Reason:` findings) is a finding of its own and counts, unless its text after the place (past an
+    optional :<column> and `:`) begins `warning`: that line ends an error block and its places never count."""
     places, in_error = [], False
     for text in output.splitlines():
         warned = host.re.match(_WARNING_PLACE, text)
