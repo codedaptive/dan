@@ -5,7 +5,7 @@ import shutil
 
 def find_tool(name: str) -> tuple[str | None, tuple[str, str]]:
     """(path, places) for the tool: path is its first hit on this process's PATH, else in ~/.local/bin (expanded),
-    else None; places is ("PATH", <that local bin dir>), the two places looked, for the caller's refusal text
+    else None; places is ("PATH", <that local bin dir>), the two places to look, for the caller's refusal text
     (e.g. f"not on {places[0]} nor in {places[1]}").
 
     Never raises. expanduser leaves "~" as it is when no home is known, where Path.home() would raise. The local
