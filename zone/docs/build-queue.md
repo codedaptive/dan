@@ -13,7 +13,7 @@ job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded
 job remains queued or running. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
 the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
-execs its tool, or for a build or test `xcodebuild` the silence watch, which runs `xcodebuild` (see Known limit).
+execs its tool, or for a gated `xcodebuild` the silence watch, which runs `xcodebuild` (see Known limit).
 
 The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file, and the `xcodebuild` silence watch it execs lives in `bin/buildq/slot/`.
 
@@ -99,7 +99,7 @@ slow for another reason beats only at its end). A decision that raises writes no
 next decision writes no wait beat, so a runner whose decisions keep raising goes stale.
 
 **Known limit.** The runner never kills a slot job: it cannot see the job's output. A hung direct `swift test` or
-`cargo test` holds its slot until someone stops it. A gated build or test `xcodebuild` (an info-flag call execs
+`cargo test` holds its slot until someone stops it. A gated `xcodebuild` (an info-flag call execs
 the tool) runs as a child of the silence watch in `bin/buildq/slot/`, which copies its stdout and stderr through and
 passes TERM and HUP on. When the child prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for
 `CODETEAM_XCODEBUILD_SILENCE` seconds (default 1200, above moot's own 900 s idle watch so that fires first), the

@@ -21,7 +21,7 @@ CHUNK = 65536
 
 def _channel(fd: int) -> tuple[int, int]:
     """(our read end, the child's end) for one of the child's streams: a pty when ours is a tty, so the child sees
-    what it saw before, with OPOST off so the terminal driver adds no CR to what we copy; else a pipe."""
+    a tty as an exec'd tool would, with OPOST off so the terminal driver adds no CR to what we copy; else a pipe."""
     if not os.isatty(fd):
         return os.pipe()
     read, write = pty.openpty()

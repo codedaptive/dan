@@ -4,9 +4,10 @@ their build and test commands through here. A gated command writes a slot job fi
 (settled S-16), makes sure the queue's runner (bin/codeteam-buildq) is running, and waits until the runner marks
 the job running: that is its turn, and the runner decides it (class shares, swap, a worktree still being warmed).
 Then it sets CODETEAM_SLOT_HELD and execs the real tool, so the tool keeps this process's pid, which the job file
-names and the deck reads; a gated xcodebuild execs instead into buildq/slot/xcodebuild_watch.py, which keeps the pid,
-runs xcodebuild as its child and ends it when it is silent and idle too long. A command that is not gated, or that already holds a turn (CODETEAM_SLOT_HELD, or
-CODETEAM_BUILDQ_TICKET inside a job the runner started), runs at once and writes nothing.
+names and the deck reads; a gated xcodebuild execs instead into buildq/slot/xcodebuild_watch.py, which keeps the
+pid, runs xcodebuild as its child and ends it when it is silent and idle too long. A command that is not gated, or
+that already holds a turn (CODETEAM_SLOT_HELD, or CODETEAM_BUILDQ_TICKET inside a job the runner started), runs at
+once and writes nothing.
 If the queue folder is unwritable, a runner start fails or the runner goes quiet, the client falls back to
 running the build directly and says why on stderr.
 One file, past the 150-line limit: other lanes' tests (zone/zone_tool/tests/unit/test_buildq_launch.py and
