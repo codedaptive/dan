@@ -763,6 +763,20 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   a symbolic local `branch_keep` ref is refused, with the base, the ref and `v55-positions.json` unchanged; a stale
   guard is rewritten).
 
+## bin/codeteam-land wo-pull: merge integration or landing into a work order tree
+
+- **`codeteam-land MANIFEST wo-pull WO [--landing]`** (`bin/land_v55/core/wo_trees/cmd_wo_pull.py`, `wo_pull.py`)
+  merges integration into the work order tree, or with `--landing` the team's landing branch (`[land].landing`,
+  default `landing`; in a lab integration again, which is the base unless `[land].integration` names another).
+  Exit 0 clean. Exit 2 when the merge fails: `<wo>: merging <branch> conflicts in:` and the conflicted files, the
+  tree left mid-merge, or, when git refused to start the merge, git's own words and no conflicted file; either way
+  followed by `Resolve it in the work order tree and commit, then queue it again.` Exit 5, nothing merged: an
+  unknown work order, a v5.5 request folder (`wo-pull merges into git work order trees only`), or a tree with
+  uncommitted changes to tracked files.
+- The Stage 4 conflict notice (`bin/land_v55/core/review/landing_conflict.py`, `_conflict_text`) on a non-lab team
+  names `wo-pull <wo> --landing`: now when the work it conflicts with is landed, or, when that work is still in its
+  integration run, after it lands; in a lab it still names `wo-pull <wo>`.
+
 ## bin/codeteam-land: a queued work order whose branch moved (v5.4 Stage 4, `land`, `finding`)
 
 - `land` queues each member's tip, its branch head at that moment. Stage 4 merges those tips, so a commit made after
