@@ -1,7 +1,7 @@
 """review_requests: which reviewers to send a REQUEST about their waiting reviews, and the record of what was sent."""
 
-# A reviewer is asked the first time its reviews wait, then each time its oldest passes one of these ages in hours
-# (audit order 7, item 2): reminders that back off, so a long wait is not a message every round.
+# A reviewer is asked the first time its reviews wait, then each time its oldest passes one of these ages in hours:
+# reminders that back off, so a long wait is not a message every round.
 STEPS_H = (4, 8, 16, 32)
 
 

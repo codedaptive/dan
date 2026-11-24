@@ -7,16 +7,18 @@ from ..patrol_text import patrol_text
 
 def _review_requests(self, meta, now):
     """A REQUEST to each reviewer whose Stage 3 reviews wait, the first time and as the oldest passes each of
-    STEPS_H (patrol/review_requests.py). What was sent is kept in meta["review_requests"]: meta is the state's "_patrol",
-    saved every tick."""
+    STEPS_H (patrol/review_requests.py). What was sent is kept in meta["review_requests"]: meta is the state's
+    "_patrol", saved every tick. A reviewer with no session is logged, and its record still advances."""
     try:
         waits = review_waits(self.team.t.root / "land", now, self.team.manifest)
         due, meta["review_requests"] = review_requests(waits, meta.get("review_requests", {}))
         for row in due:
             s = self.team.session(row["reviewer"])
-            if s:
-                self.store.add("general", "codeteam", "REQUEST", s.display, s.key, row["line"])
-                self.log(f"patrol: waiting reviews sent to {s.display}")
+            if not s:
+                self.log(f"patrol: no session for reviewer {row['reviewer']}; waiting reviews not sent")
+                continue
+            self.store.add("general", "codeteam", "REQUEST", s.display, s.key, row["line"])
+            self.log(f"patrol: waiting reviews sent to {s.display}")
     except Exception as e:      # a patrol must never stop the loop
         self.log(f"patrol review requests skipped: {type(e).__name__}: {e}")
 
