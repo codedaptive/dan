@@ -20,7 +20,8 @@ _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> .
                 "<path>:<line> (not a warning's) to land-verdict fail as a --failure; a check step that prints "
                 "\"the check could not run:\" names no code: hold the verdict and tell the orchestrator; a failing "
                 "check step prints \"G7 check: fails in <folder>\" lines naming the folders its errors fall in, or "
-                "\"G7 check: the failure names no reached folder\": no squash lies on that failure, so it does not "
+                "\"G7 check: the failure names no reached folder\": unless it printed \"the check could not run:\", no "
+                "squash lies on that failure, so it does not "
                 "fail the landing: the step has sent the fix-forward request to the zone that owns the failing code "
                 "(the orchestrator on a tie or no owner), so judge the verdict on the other steps, passing when "
                 "they pass")
