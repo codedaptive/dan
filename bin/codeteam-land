@@ -98,7 +98,7 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
                                              under [land] v55 validate the base's tip, with no Stage 7
-  codeteam-land MANIFEST validate-suite [--only NAME ...]   run the repo's integration (RIT) and validation folders,
+  codeteam-land MANIFEST validate-suite [--only NAME]...  run the repo's integration (RIT) and validation folders,
                                              side by side, or only the named steps (a load-failure rerun: exit 1
                                              when a name matches none)
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit

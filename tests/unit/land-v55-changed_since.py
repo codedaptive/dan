@@ -19,7 +19,9 @@ def test_changed_files_are_read_from_git_diff(v55):
     team = SimpleNamespace(repo=Path('/fake/repo'), v55=v55)
     with patch.object(cl, 'git', return_value=SimpleNamespace(returncode=0, stdout='a.py\ndocs/b.md\n')) as git:
         assert cl.changed_since(team, 'old', 'new') == ['a.py', 'docs/b.md']
-        git.assert_called_once_with(team.repo, 'diff', '--name-only', 'old', 'new', check=False)
+        # --no-renames: a rename lists its old path too, so a product file renamed to a doc or test path, or a
+        # validation test renamed out of its folder, still counts as changed (Kong check, finding 1).
+        git.assert_called_once_with(team.repo, 'diff', '--name-only', '--no-renames', 'old', 'new', check=False)
 
 
 @pytest.mark.parametrize('result', [SimpleNamespace(returncode=1, stdout='a.py'), SimpleNamespace(returncode=0, stdout=Mock())])
