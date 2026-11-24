@@ -1,6 +1,7 @@
-"""Fallback submits wait for a live job in the same worktree."""
+"""Fallback submits wait for a busy worktree and report locally run jobs."""
 import fcntl
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -8,6 +9,8 @@ import time
 from pathlib import Path
 
 import pytest
+
+from codeteam_ran import JOB_RAN
 
 
 @pytest.mark.parametrize("fresh,pid,ends,wait,exit_code,nested,fake_clock,beat_at,start_wait,tick,joined", [
@@ -19,7 +22,7 @@ import pytest
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.25", True, id="joined-restart-deadline"),
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.75", True, id="joined-restart-uneven-tick"),
     pytest.param(False, None, True, 0, 0, False, True, None, None, "0.2", False, id="zero-wait-unlimited"),
-    pytest.param(False, None, True, 3, 0, False, False, None, None, "0.2", False, id="busy-ends"),
+    pytest.param(False, None, True, 30, 0, False, False, None, None, "0.2", False, id="busy-ends"),
     pytest.param(False, "dead", False, 3, 0, False, False, None, None, "0.2", False, id="dead-pid"),
     pytest.param(False, 0, False, 3, 0, False, False, None, None, "0.2", False, id="zero-pid"),
     pytest.param(False, -1, False, 3, 0, False, False, None, None, "0.2", False, id="negative-pid"),
@@ -120,3 +123,41 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
             assert float(elapsed.read_text()) > 100
         else:
             assert wait <= float(elapsed.read_text()) <= wait + 0.21
+
+
+def test_submit_fallback_logs_and_reports_run(cli_repo):
+    _, env, tool, _ = cli_repo
+    queue = Path(env["CODETEAM_QUEUE_DIR"])
+    queue.mkdir()
+    env.update(CODETEAM_BUILDQ_STALE="1", CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="0.5",
+               CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", ZONE_CHECK="0")
+    (queue.parent / "queue-runner.json").write_text(json.dumps({"beat": time.time() - 100}))
+    with (queue / ".runner.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        result = tool("job", "submit", "--class", "dev", "--wait", "10", "--",
+                      "sh", "-c", "echo fallback-run-marker-7382; sleep 2")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    jobs = list(queue.glob("*.json"))
+    assert len(jobs) == 1
+    ticket = json.loads(jobs[0].read_text())["ticket"]
+    log = queue / f"{ticket}.log"
+    assert log.is_file(), f"missing job log {log}"
+    assert "fallback-run-marker-7382" in log.read_text()
+    lines = result.stdout.splitlines()
+    assert lines.count("fallback-run-marker-7382") == 1
+    marker_index = lines.index("fallback-run-marker-7382")
+    ran_lines = [i for i, line in enumerate(lines) if re.fullmatch(
+        rf"zone-tool: queued \d+ s, ran \d+ s \(job {re.escape(ticket)}(?:, build \d+ s)?\)", line)]
+    assert len(ran_lines) == 1, result.stdout
+    assert marker_index < ran_lines[0]
+    timings = re.fullmatch(
+        rf"zone-tool: queued (\d+) s, ran (\d+) s \(job {re.escape(ticket)}(?:, build \d+ s)?\)",
+        lines[ran_lines[0]],
+    )
+    job = json.loads(jobs[0].read_text())
+    assert timings.groups() == (f"{job['started'] - job['submitted']:.0f}",
+                                f"{job['finished'] - job['started']:.0f}")
+    assert int(timings.group(2)) >= 2
+    assert re.fullmatch(r"zone-test: PASS \(exit 0\); record .+", lines[ran_lines[0] + 1])
+    assert len(JOB_RAN.findall(result.stdout)) == 1
