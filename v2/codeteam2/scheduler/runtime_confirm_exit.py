@@ -21,7 +21,7 @@ def confirm_exit(self, s: Session, st):
     herdr can show such a session working rather than blocked. Answer only that dialog (screen.exit_dialog).
     A pending stop whose read shows no dialog while its stopping_at is recent (under STOP_GRACE_S; the /exit's
     time, or when Runtime.stop recorded a forced stop before its screen read) stays pending (_dialog_shown),
-    so a dialog that shows later after an /exit gets the stop's own answer; on Runtime.stop's own forced path,
+    so a dialog that shows a moment after an /exit gets the stop's own answer; on Runtime.stop's own forced path,
     where no /exit was sent, stop puts the record back instead.
     A pending stop with stop_reason "asked" (a forced end) chooses "Exit and stop tasks" ("1", then
     _close_on), so the work stops with the session; when that choice is not taken (its read fails, or shows
@@ -60,8 +60,8 @@ def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
     is recent (under STOP_GRACE_S) puts it back to pending (exit_confirmed False, stopping_at kept), since
     Claude may show the dialog a moment after an /exit (Runtime.stop puts back a forced record it left this
     way); that is logged once per stop (dialog_awaited holds the stopping_at it was logged for). Once
-    stopping_at is older, a read without the dialog drops a
-    forced stop and, on a pending one, logs "unexpected dialog left for a person"."""
+    stopping_at is older, a read without the dialog drops a forced stop and, on a pending one, logs
+    "unexpected dialog left for a person"."""
     try:
         screen = self.herdr.agent_read(s.agent, lines=20)
     except HerdrError as e:
