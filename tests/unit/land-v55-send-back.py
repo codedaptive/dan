@@ -55,10 +55,10 @@ def args(findings=None, commit="currentcommit"):
         ["a.py:3", "2", "boom"], ["b.py:4-6", "1", "x y"]])
 
 
-def approval(team, commit="oldapproval"):
-    path = team.dir / "approvals" / "fullchange.json"
+def approval(team, commit="oldapproval", published=False):
+    path = team.dir / "approvals" / f"{commit}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"commit_id": commit}))
+    path.write_text(json.dumps({"commit_id": commit, "zone": "app", **({"published": True} if published else {})}))
     return path
 
 
@@ -121,7 +121,7 @@ def test_send_back_rejects_unowned_squash(unit, capsys):
     with pytest.raises(SystemExit) as exc:
         cl.cmd_send_back(unit.team, args())
     assert exc.value.code == 5
-    assert capsys.readouterr().err == "send-back X: no zone's squash record holds fullchange\n"
+    assert capsys.readouterr().err == "send-back X: no zone's squash out is at currentcommit\n"
     unit.team.notify.assert_not_called()
     assert files(unit.team) == before
 
@@ -200,17 +200,20 @@ def test_send_back_parser_requires_finding(monkeypatch, capsys):
     cl.Team.assert_not_called()
 
 
-@pytest.mark.parametrize("approved, sent, since, expected", [
-    pytest.param("apprcommit", "oldercommit", True, "apprcommit", id="approval-preferred"),
-    pytest.param(None, "reviewedcommit", True, "reviewedcommit", id="sent-back"),
-    pytest.param("apprcommit", "reviewedcommit", False, None, id="full-diff"),
+@pytest.mark.parametrize("approved, out, sent, since, expected", [
+    pytest.param("apprcommit", True, "oldercommit", True, "apprcommit", id="approval-preferred"),
+    pytest.param(None, True, "reviewedcommit", True, "reviewedcommit", id="sent-back"),
+    pytest.param("apprcommit", True, "reviewedcommit", False, None, id="full-diff"),
+    pytest.param("currentcommit", False, "oldercommit", True, "currentcommit", id="published-squash-approval-at-commit"),
 ])
-def test_show_review_range(unit, capsys, approved, sent, since, expected):
+def test_show_review_range(unit, capsys, approved, out, sent, since, expected):
     if approved is not None:
-        approval(unit.team, approved)
+        approval(unit.team, approved, published=not out)
+    if not out:
+        unit.squash.side_effect = lambda team, zone, cfg: None
     sent_back(unit.team, sent)
     cl.cmd_show(unit.team, SimpleNamespace(change="X", since_approval=since))
-    unit.show.assert_called_once_with(unit.team.repo, "X", config=unit.cfg, approved=expected)
+    unit.show.assert_called_once_with(unit.team.repo, "currentcommit", config=unit.cfg, approved=expected)
     assert capsys.readouterr().out == "diff output\n"
 
 

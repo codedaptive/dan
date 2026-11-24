@@ -37,8 +37,9 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
     """Under the queue's lock, which land-change and land-verdict hold, so no landing starts or is recorded between the
     checks and the withdraw, and the zone's ZIT lock, taken without waiting (waiting would hold the queue's lock for
     as long as the zone's tests): archive the squash's commit, then withdraw it, record, close its review and drop its
-    fixes entry (drop_fixes). Returns its change ID, jj_withdraw's Squash, the commit approved before (or None) and the
-    open folders (None when none)."""
+    fixes entry (drop_fixes). Returns its change ID, jj_withdraw's Squash, the commit the zone's approval named before
+    (or None) and the open folders (None when none; with folders open, nothing is withdrawn and the Squash and the
+    approved commit are None)."""
     key = f"zone/{a.zone}"
     with host.Lock(team), host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
         try:
@@ -53,8 +54,6 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
         if change_id in host.waiting_landing(team):
             host.die(f"squash-withdraw {a.zone}: {change_id} is on integration waiting for its verdict: land-verdict "
                      f"{change_id} pass|fail first")
-        # Read before the review is dropped below.
-        approved = host.approved_commit(team, change_id)
         ref = f"refs/archive/squash/{change_id}"
 
         def keep(commit):
@@ -72,10 +71,13 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
             made = host.jj_withdraw(team.repo, folder, origin, key, config=cfg, lock=lambda path: host.nullcontext(),
                                     keep=keep)
         except host.codeteam_jj.FoldersOpen as e:
-            return change_id, None, approved, e.folders
+            return change_id, None, None, e.folders
+        # Read before the review is dropped below; made.commit_id is the squash's commit, which keep was given, for an
+        # old-form approval.
+        approved = host.approved_commit(team, a.zone, made.commit_id)
         host.save_withdrawal(team, {"change_id": change_id, "commit_id": made.commit_id, "zone": a.zone,
                                     "reason": a.reason, "time": host.now(), "ref": ref, "approved": approved})
-        host.drop_squash_review(team, change_id)
+        host.drop_squash_review(team, a.zone, made.commit_id, change_id)
         # Caught here: jj_failures would turn a ValueError into exit 1, saying the withdraw that happened failed.
         try:
             host.drop_fixes(team, change_id)

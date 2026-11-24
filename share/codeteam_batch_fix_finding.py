@@ -18,9 +18,10 @@ per step per zone, as codeteam-land's recheck counts them (apply_recheck_finding
 
 from pathlib import Path
 
+from codeteam_batch_name import batch_name
 from codeteam_callees_incomplete_clause import callees_incomplete_clause
 from codeteam_open_test_findings import open_test_findings
-from codeteam_refusal_cause import batch_name, refusal_cause
+from codeteam_refusal_cause import refusal_cause
 from codeteam_step_zone import step_zone
 
 

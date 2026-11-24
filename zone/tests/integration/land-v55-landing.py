@@ -85,6 +85,14 @@ def approve(ctx, commit="currentcommit", change="fullchange"):
     return path
 
 
+def approve_zone(ctx, commit="currentcommit", zone="app", approved="2026-11-23T10:00:00+00:00"):
+    """A zone's approval as approve writes it: approvals/<commit>.json under the zone."""
+    path = ctx.team.dir / "approvals" / f"{commit}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps({"commit_id": commit, "zone": zone, "approved": approved, "how": "review", "previous": None}))
+    return path
+
+
 def place_read(change):
     # The one jj log that squash_out makes to place a squash's commits against main.
     return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
@@ -147,19 +155,20 @@ def test_missing_approval_refuses(landing, capsys):
 
 
 def test_unchanged_approval_is_rerecorded(landing, monkeypatch, capsys):
-    path = approve(landing, "oldcommit")
+    old = approve_zone(landing, "oldcommit")
     squash(landing)
     monkeypatch.setattr(jj, "land", Mock(return_value=jj.Landing(True, "mergecommit", (), ())))
     assert invoke(landing, "land-change", "X") == 0
     assert capsys.readouterr().out.splitlines()[0] == "re-recorded fullchange currentcommit (no change since oldcommit)"
-    record = json.loads(path.read_text())
-    assert (record["commit_id"], record["how"], record["previous"]) == ("currentcommit", "re-record", "oldcommit")
+    record = json.loads((landing.team.dir / "approvals" / "currentcommit.json").read_text())
+    assert (record["commit_id"], record["zone"], record["how"], record["previous"]) == ("currentcommit", "app", "re-record", "oldcommit")
+    assert not old.exists()
 
 
 def test_changed_approval_refuses(landing, capsys):
     squash(landing)
-    approve(landing, "oldcommit")
-    landing.answers[("interdiff", "--from", "oldcommit", "--to", "fullchange")] = "changed\n"
+    approve_zone(landing, "oldcommit")
+    landing.answers[("interdiff", "--from", "oldcommit", "--to", "currentcommit")] = "changed\n"
     assert invoke(landing, "land-change", "X") == 3
     assert capsys.readouterr() == ("", "land-change X: changed since its approval at oldcommit; Kong reviews it again\n")
 
@@ -167,7 +176,7 @@ def test_changed_approval_refuses(landing, capsys):
 def test_missing_zone_squash_refuses(landing, capsys):
     approve(landing)
     assert invoke(landing, "land-change", "X") == 5
-    assert capsys.readouterr() == ("", "land-change X: no zone's squash record holds fullchange\n")
+    assert capsys.readouterr() == ("", "land-change X: no zone's squash out is at currentcommit\n")
 
 
 @pytest.mark.parametrize("union, union_line", [((), ""), (("DECISIONS.md", "x.md"), "union-resolved: DECISIONS.md, x.md\n")],
@@ -186,7 +195,7 @@ def test_clean_landing_records_position_and_changed_files(landing, monkeypatch, 
     assert record["time"]
     assert record["g7"] == [{"step": "tests app (app)", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)"}]
     cl.reach.assert_called_once_with(landing.team, folder, ["web/view.py", "app/a.py"], base="baseold")
-    land.assert_called_once_with(landing.team.repo, folder, "integration", "fullchange", "land fullchange (zone/app)", config=landing.team.dir / "jj-config.toml")
+    land.assert_called_once_with(landing.team.repo, folder, "integration", "currentcommit", "land fullchange (zone/app)", config=landing.team.dir / "jj-config.toml")
 
 
 def test_conflicted_landing_notifies_and_does_not_record(landing, monkeypatch, capsys):
@@ -258,14 +267,16 @@ def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypat
 def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     pending(landing, [])
     squash(landing, "web", "webchange", "webold")
+    landing.answers[("log", "--no-graph", "-r", "webchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "webchange webold\n"
     path = approve(landing, "webold", "webchange")
+    moved = landing.team.dir / "approvals" / "webnew.json"
     if state in ("changed", "kept"):
-        landing.answers[("interdiff", "--from", "webold", "--to", "webchange")] = "changed\n"
+        landing.answers[("interdiff", "--from", "webold", "--to", "webnew")] = "changed\n"
     if state == "kept":
         record = json.loads(path.read_text())
         record.update({"reviewed": "webreviewed", "fix": "fix\n"})
         path.write_text(json.dumps(record))
-        landing.answers[("interdiff", "--from", "webreviewed", "--to", "webchange")] = "fix\n"
+        landing.answers[("interdiff", "--from", "webreviewed", "--to", "webnew")] = "fix\n"
     publish_fake(monkeypatch)
     conflicts = {"badcommit": ("web/b.py",)} if state == "conflicted" else {}
     moves = Mock(return_value={"zone/web": jj.ZoneMove("moved", conflicts, "changed" if state == "kept" else state, "webnew", None)})
@@ -275,20 +286,21 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     lines = ["published fullchange to main at targetcommit", "zone/web: moved"]
     if state == "unchanged":
         lines.append("re-recorded webchange webnew (moved, unchanged)")
-        record = json.loads(path.read_text())
-        assert (record["commit_id"], record["how"], record["previous"]) == ("webnew", "re-record", "webold")
+        record = json.loads(moved.read_text())
+        assert (record["commit_id"], record["zone"], record["how"], record["previous"]) == ("webnew", "web", "re-record", "webold")
+        assert not path.exists()
         landing.team.notify.assert_not_called()
     elif state == "changed":
         landing.team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
     elif state == "kept":
         lines.append("re-recorded webchange webnew (moved, only the recorded fix since webreviewed)")
-        record = json.loads(path.read_text())
+        record = json.loads(moved.read_text())
         assert (record["commit_id"], record["how"], record["previous"], record["reviewed"], record["fix"]) == (
             "webnew", "re-record-fix", "webold", "webreviewed", "fix\n")
         landing.team.notify.assert_not_called()
         assert [(args, cfg) for args, cfg in landing.configs if args[0] == "interdiff"] == [
-            (("interdiff", "--from", "webold", "--to", "webchange"), str(landing.team.dir / "jj-config.toml")),
-            (("interdiff", "--from", "webreviewed", "--to", "webchange"), str(landing.team.dir / "jj-config.toml")),
+            (("interdiff", "--from", "webold", "--to", "webnew"), str(landing.team.dir / "jj-config.toml")),
+            (("interdiff", "--from", "webreviewed", "--to", "webnew"), str(landing.team.dir / "jj-config.toml")),
         ]
     else:
         landing.team.notify.assert_called_once_with("Coord-web", "REQUEST", "zone/web has conflicts after the move onto main: badcommit web/b.py")
@@ -379,7 +391,7 @@ def test_land_change_ignores_squash_no_longer_out_and_missing_folder(landing, mo
     land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
     monkeypatch.setattr(jj, "land", land)
     assert invoke(landing, "land-change", "X") == 5
-    assert capsys.readouterr() == ("", "land-change X: no zone's squash record holds fullchange\n")
+    assert capsys.readouterr() == ("", "land-change X: no zone's squash out is at currentcommit\n")
     land.assert_not_called()
     assert all(cwd != str(missing) for _, cwd in landing.calls)
 
@@ -487,17 +499,46 @@ def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, caps
 
 
 def test_land_change_rereads_commit_under_zit_lock(landing, monkeypatch, capsys):
-    # A rework between the first resolve and the ZIT lock keeps the change ID and changes its commit.
+    # A rework between finding the zone and the ZIT lock keeps the change ID and changes its commit.
     squash(landing)
-    approve(landing, "currentcommit")
-    landing.answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange reworkcommit\n"
-    landing.answers[("interdiff", "--from", "currentcommit", "--to", "fullchange")] = "changed\n"
+    approve_zone(landing, "currentcommit")
+    found = cl.zone_squash_commit
+
+    def rework(team, zone, cfg):
+        commit = found(team, zone, cfg)
+        landing.answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange reworkcommit\n"
+        return commit
+
+    monkeypatch.setattr(cl, "zone_squash_commit", rework)
+    landing.answers[("interdiff", "--from", "currentcommit", "--to", "reworkcommit")] = "changed\n"
     land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
     monkeypatch.setattr(jj, "land", land)
     assert invoke(landing, "land-change", "X") == 3
     assert capsys.readouterr() == ("", "land-change X: changed since its approval at currentcommit; Kong reviews it again\n")
     land.assert_not_called()
     assert not any(args and args[0] in ("new", "bookmark") for args, _ in landing.calls)
+
+
+def test_land_change_refuses_another_squash_at_zit_lock(landing, monkeypatch, capsys):
+    # A withdraw and a new squash between finding the zone and the ZIT lock: the zone's squash record names another
+    # change, which must not land under fullchange's name.
+    squash(landing)
+    approve_zone(landing, "currentcommit")
+    found = cl.zone_squash_commit
+
+    def resquash(team, zone, cfg):
+        commit = found(team, zone, cfg)
+        squash(landing, change="otherchange", commit="othercommit")
+        landing.answers[("log", "--no-graph", "-r", "otherchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "otherchange othercommit\n"
+        return commit
+
+    monkeypatch.setattr(cl, "zone_squash_commit", resquash)
+    land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
+    monkeypatch.setattr(jj, "land", land)
+    assert invoke(landing, "land-change", "X") == 5
+    assert capsys.readouterr() == ("", "land-change X: no zone's squash record holds fullchange\n")
+    land.assert_not_called()
+    assert not (landing.team.dir / "v55-landing.json").exists()
 
 
 def blast_stand_in(monkeypatch, folder, stdout):
