@@ -7,7 +7,7 @@ def expand_target(word):
     """The path word names, as the guard reads it: a word holding no `$` as it is, a backtick in it included; else
     each $NAME and ${NAME} of HOME and CODETEAM_* expanded from this hook's environment (the session's shell starts
     from the same one, and the guard tracks no assignments, so no other name is known). None when a `$` or a
-    backtick is still in it after that: the path is unknown."""
+    backtick is still in it after that: the path is unknown, and write_target refuses it as a lane's write target."""
     if "$" not in word:
         return word
     known = {k: v for k, v in os.environ.items() if k == "HOME" or k.startswith("CODETEAM_")}

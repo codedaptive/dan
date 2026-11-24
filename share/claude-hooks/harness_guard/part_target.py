@@ -3,15 +3,15 @@ import re
 from collections import ChainMap
 
 from archive_outputs import archive_outputs
-from brace_words import brace_words
 from command_words import command_words
 from git_folder import git_folder
 from git_globals import git_globals
 from harness_guard.config import HOME
 from harness_guard.discovered_git_dir import discovered_git_dir
-from harness_guard.in_harness import in_harness
+from harness_guard.placed import placed
 from harness_guard.prefix_readings import prefix_readings
 from harness_guard.resolve import resolve
+from harness_guard.unknown import unknown
 from part_folders import part_folders
 from redirects import redirects
 from segments import segments
@@ -31,14 +31,16 @@ _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", 
 
 
 def part_target(words, folder, roots, exported):
-    """The harness path one part of a Bash command writes to, or None, as harness-guard.py's header says. Its words
+    """What one part of a Bash command writes in the harness, as harness-guard.py's header says, or None: (word,
+    True) for a harness path it writes, (word, False) for a word or folder it writes to that the guard cannot know
+    (unknown), which may name the harness. Its words
     are expanded first from `exported` (what earlier assignments and `export`s set, refusal.py) over the hook's
     environment, once for each way bash and zsh read its VAR=value prefixes (prefix_readings, its braces expanded
     too), and it is refused if either reading writes in the harness. Each file a redirect writes is checked against
     `folder`, where the part runs (as part_folders follows the cds), whatever it runs; then each line an `env -S` or `sudo -s` hands on, run in the
     part's folder (_run_folder: its env -C or sudo -D folder, if any); then the program's own writes (_plain_target),
     its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
-    or a git archive's output that cannot be known (_unknown) refuses the write, and in a folder the guard cannot
+    or a git archive's output that cannot be known (unknown) refuses the write, and in a folder the guard cannot
     know every write it reads is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the
     harness, never writes. A stdout write redirect makes a part other than git's a write; git is judged by its own
     outputs: a `git archive`'s -o/--output file, and for a git write (commit, add, push...) the folder it runs in (its
@@ -51,12 +53,13 @@ def part_target(words, folder, roots, exported):
 
 
 def _reading_target(expanded, words, folder, roots, exported):
-    """The harness path the part `words` writes to read as `expanded` (one of prefix_readings), or None."""
+    """What the part `words` writes in the harness read as `expanded` (one of prefix_readings), as part_target
+    says, or None."""
     plain, targets = redirects(expanded)
     envs, plain, cwd, lines = command_words(plain)
     here = _run_folder(cwd, folder, ChainMap(exported, os.environ))
     envs = {**exported, **envs}
-    return (next((t for t in targets if _unknown(t) or _lands(resolve(t, folder), roots, folder)), None)
+    return (next(filter(None, ((t, False) if unknown(t) else placed(t, roots, folder) for t in targets)), None)
             or _line_target(lines, here, roots, envs)
             or _plain_target(plain, words, here, roots, envs))
 
@@ -65,26 +68,14 @@ def _run_folder(cwd, folder, variables):
     """The folder a part runs in: `folder`, or its env -C / sudo -D folder `cwd` resolved against it, cwd expanded from
     `variables` (sudo -i gives `$HOME`), not the part's own prefixes. An unknown `folder` stays so, and a cwd
     shell_value cannot know is returned as written, before `$X/..` could be normalised to a known folder."""
-    if cwd is None or shell_value(folder, {}) is None:
+    if cwd is None or unknown(folder):
         return folder
     value = shell_value(cwd, variables)
     return cwd if value is None else resolve(value, folder)
 
 
-def _unknown(word):
-    """Whether the guard cannot know the expanded `word`: it still holds `$` or a backtick (shell_value), or braces
-    with too many words to expand (brace_words), which prefix_readings keeps as written."""
-    return shell_value(word, {}) is None or brace_words(word) is None
-
-
-def _lands(path, roots, folder):
-    """Whether a write to the resolved `path` is refused: it is in the harness, or made in a `folder` that cannot be
-    known (shell_value), where no write can be placed."""
-    return in_harness(path, roots) or shell_value(folder, {}) is None
-
-
 def _line_target(lines, folder, roots, envs):
-    """The harness path the first of `lines` to write there names, each judged as a command run in `folder`, its parts
+    """What the first of `lines` to write in the harness writes there (part_target), each judged as a command run in `folder`, its parts
     in the folders its cds move them to, given the variables `envs` over the hook's environment."""
     variables = ChainMap(envs, os.environ)
     parts = (p for line in lines for p in part_folders(segments(line), folder, str(HOME), resolve, variables))
@@ -92,19 +83,19 @@ def _line_target(lines, folder, roots, envs):
 
 
 def _plain_target(plain, words, folder, roots, envs):
-    """The harness path the program a part runs writes to, from its plain words `plain` (its `words` read for a
-    stdout redirect), or None."""
+    """What the program a part runs writes in the harness, as part_target says, from its plain words `plain` (its
+    `words` read for a stdout redirect), or None."""
     if not plain or os.path.basename(plain[0]) in _TOOLS:
         return None
     where = git_folder(plain, folder, resolve)
     wrote, trees, blind = _git_writes(plain, where, envs)
     if blind:
-        return blind[0]
+        return blind[0], False
     redirected = os.path.basename(plain[0]) != "git" and any(map(_stdout_write, words))
     named = archive_outputs(plain) + tar_targets(plain, where, resolve)
     written, verb = _written(plain, where, redirected or wrote, trees)
-    return (next((p for p in named + (written if verb else []) if _unknown(p)), None)
-            or next((p for p in named + written if _lands(resolve(p, where), roots, where)), None))
+    return (next(((p, False) for p in named + (written if verb else []) if unknown(p)), None)
+            or next(filter(None, (placed(p, roots, where) for p in named + written)), None))
 
 
 def _stdout_write(word):

@@ -121,7 +121,9 @@ def check_patch(args, cwd, stdin=None, process=False):
     hidden = next((p for p in writes if "$" in p or "`" in p), None)
     if hidden is not None:
         deny(f"patch writing `{hidden}`: a name holding `$` or a backtick, which patch takes as written")
-    for p in writes + [as_file(v) for v in vals.get("i", [])]:
+    for p in writes:      # a diff's names: no shell expands them
+        check_write(os.path.join(folder, p), cwd, "patch", literal=True)
+    for p in [as_file(v) for v in vals.get("i", [])]:
         check_write(os.path.join(folder, p), cwd, "patch")
     if folder or unreadable:      # after the files, so a refusal names the file when there is one
         check_write(folder or ".", cwd, "patch")

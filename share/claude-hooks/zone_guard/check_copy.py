@@ -3,6 +3,7 @@ import os
 from brace_words import brace_words
 from zone_guard.check_write import check_write
 from zone_guard.expand_target import expand_target
+from zone_guard.glob_matches import glob_matches
 from zone_guard.hard_link import hard_link
 from zone_guard.holds_zone import holds_zone
 from zone_guard.path_args import path_args
@@ -16,26 +17,30 @@ def _landings(dest, srcs):
     return [os.path.join(dest, s if brace_words(s) is None else os.path.basename(s)) for s in srcs]
 
 
-def _spread(words):
-    """`words` as the shell hands them on: each replaced by the words its braces expand to (brace_words), one with
-    too many to expand kept as written."""
-    return [w for word in words for w in brace_words(word) or [word]]
+def _spread(words, cwd):
+    """`words` as the shell hands them on: each replaced by the words its braces expand to (brace_words), one with too
+    many to expand kept as written; and each of those but the destination's by the files its pattern matches
+    (glob_matches, after expand_target), a word unknown or matching nothing kept as written. The destination stays a
+    pattern, so check_write judges it at every file it matches, whichever of them the shell makes the destination."""
+    spread = []
+    for i, word in enumerate(words):
+        for w in brace_words(word) or [word]:
+            known = expand_target(w)
+            spread += [w] if i == len(words) - 1 or known is None else glob_matches(known, cwd) or [w]
+    return spread
 
 
 def _targets(cmd, pa, cwd):
     """The paths a copy, move or link of the path args pa writes, as check_write is to judge them. Two or more path
     args into an existing folder that holds the zone or reaches the allow list: each landing name dest/basename(src)
-    (a source ending in "/" lands as the folder itself; a pattern source lands as a pattern, which write_target
-    refuses when it could name the list). A destination holding a backtick or still unknown after expand_target:
-    itself and each landing name, so a source named as the list is refused (write_target's `$` and backtick rule).
-    ditto merges a folder's contents onto the destination, so it is judged there alone, as is any other
-    destination."""
+    (a source ending in "/" lands as the folder itself; a pattern source that matched nothing lands as a pattern,
+    which write_target refuses). A destination write_target cannot read (a backtick, a `$` still unknown after
+    expand_target) is judged alone, and refused there. ditto merges a folder's contents onto the destination, so it
+    is judged there alone, as is any other destination."""
     dest, srcs = pa[-1], pa[:-1]
-    if cmd == "ditto" or not srcs:
-        return [dest]
     known = expand_target(dest)
-    if known is None or "`" in dest:
-        return [dest, *_landings(dest, srcs)]
+    if cmd == "ditto" or not srcs or known is None or "`" in dest:
+        return [dest]
     dp = resolve(known, cwd) if cwd or os.path.isabs(known) else None
     if dp and os.path.isdir(dp) and (holds_zone(dp) or reaches_allow_file(dp)):
         return _landings(dp, srcs)
@@ -44,11 +49,11 @@ def _targets(cmd, pa, cwd):
 
 def check_copy(cmd, args, cwd):
     """Judges, with check_write, what cp, mv, rsync, install, ln, ditto or link (`cmd`, its raw `args`, run from
-    `cwd`) writes: the destination or its landing names (_targets), the path args read as the words their braces
-    expand to, as the shell hands them on (`cp {a,b}` copies a onto b). The sources too where the command writes
+    `cwd`) writes: the destination or its landing names (_targets), the path args read as the shell hands them on
+    (_spread: `cp {a,b}` copies a onto b, `cp *.txt d` each matching file). The sources too where the command writes
     them: mv removes them, and a hard link (ln without -s, cp -l: hard_link) is the same file as its source, so a write
     through the link is a write to the source. link SRC DST makes a hard link and takes no options: both are judged."""
-    pa = _spread(path_args(args))
+    pa = _spread(path_args(args), cwd)
     if cmd == "link":
         for a in pa:
             check_write(a, cwd, "link")

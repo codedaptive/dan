@@ -96,4 +96,4 @@ def check_git_apply(args, cwd, stdin=None, process=False):
     if hidden is not None:
         deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written")
     for w in writes:
-        check_write(w, folder, "git apply")
+        check_write(w, folder, "git apply", literal=True)   # a diff's name: no shell expands it

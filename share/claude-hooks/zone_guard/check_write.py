@@ -1,10 +1,8 @@
 import os
 
-from brace_words import brace_words                              # the shell's {a,b} expansion, shared with harness_guard
 from orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
 from zone_guard.config import CT_HOME, ORC_ZONE
 from zone_guard.deny import deny
-from zone_guard.expand_target import expand_target
 from zone_guard.generated_write import generated_write
 from zone_guard.guard_allow import guard_allowed
 from zone_guard.is_allow_file import is_allow_file
@@ -14,22 +12,22 @@ from zone_guard.resolve import resolve
 from zone_guard.write_target import write_target
 
 
-def check_write(path, cwd, how):
-    """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. The path is first read
-    by write_target: HOME and CODETEAM_* expanded, a lane refused a `$` or backtick path named as the allow list and
-    a pattern that could name the list or a folder above it, and a path still unknown after that not read (Orc
-    #14963). A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the team's allow list file wherever a path
-    the guard reads lies, a hard link in a free path or its own zone included (is_allow_file, Orc #14673). Otherwise a
-    path refuses_write refuses, except a generated file its v5.5 request may carry (generated_write, SPEC v5.5 §18) and
-    a path the team's allow list lists for its writes (guard_allow). A path holding braces is judged as each word they
-    expand to (brace_words), since the shell writes each of them."""
-    path = write_target(path, cwd, how)
-    if path is None:
+def check_write(path, cwd, how, literal=False):
+    """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A `literal` path (a tool's
+    file_path, which no shell expands) is judged as written. For a shell word, write_target gives the paths to judge: each word its braces expand to, HOME and CODETEAM_* expanded, a pattern read as the files it
+    matches; for a lane it refuses a word it cannot read (an unknown `$`, a backtick, a pattern that matches nothing,
+    braces past brace_words' limit) and a pattern that could name the allow list or a folder above it (Orc #15471).
+    Each path is then judged on its own (_check_one): a relative one is left alone when cwd is unknown (after
+    `cd $VAR`). A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the team's allow list file wherever a
+    path the guard reads lies, a hard link in a free path or its own zone included (is_allow_file, Orc #14673).
+    Otherwise a path refuses_write refuses, except a generated file its v5.5 request may carry (generated_write, SPEC
+    v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
+    if literal:
+        if path:
+            _check_one(path, cwd, how)
         return
-    for word in brace_words(path) or [path]:
-        known = expand_target(word)
-        if known is not None:
-            _check_one(known, cwd, how)
+    for p in write_target(path, cwd, how):
+        _check_one(p, cwd, how)
 
 
 def _check_one(path, cwd, how):

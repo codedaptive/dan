@@ -6,10 +6,12 @@ from shell_value import shell_value
 
 def prefix_readings(words, variables):
     """`words` expanded from `variables` (shell_value), a word it cannot know kept as written, once for each way a
-    shell reads the VAR=value prefixes of one command: zsh assigns them left to right, so each value sees the prefixes
-    before it (`A=outer; A=inner B=$A cmd` gives B=inner); bash expands every prefix value before it assigns any, so
-    each sees only `variables` (B=outer). (A statement made only of assignments is assigned left to right in both
-    shells, `H=/x V=$H/dd` giving V=/x/dd; refusal.py records those into `variables`.) The words after the prefixes
+    shell reads the VAR=value prefixes of one command: in turn, each value seeing the prefixes before it, and at once,
+    each seeing only `variables`. With `H=/outer; H=/x V=$H/dd cmd`, zsh gives V=/x/dd; bash 3.2 gives V=/outer/dd
+    when H is a plain shell variable but V=/x/dd when H is already exported. The guard does not know which names are
+    exported (refusal.py carries plain assignments as if they were), so it judges both readings. (A statement made
+    only of assignments, `H=/x V=$H/dd`, gives V=/x/dd in both shells; refusal.py records those into `variables`.)
+    The words after the prefixes
     see only `variables` in both, each first replaced by the words its braces expand to (brace_words), as the shells
     expand braces before variables; one with too many to expand is kept as written. One reading when the two agree;
     the caller refuses if either lands a write in the harness."""

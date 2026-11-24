@@ -189,6 +189,7 @@ def harness(tmp_path):
     pytest.param("export H={R} && H={S} GIT_DIR=$H/.git git commit -m x",
                  "O", "deny", id="prefix-git-dir-outer-harness"),
     pytest.param("H={S} GIT_DIR={S}/repo/.git git commit -m x", "O", "allow", id="prefix-git-dir-literal-outside"),
+    pytest.param("cd {{{R},{S}}}; touch f", "R", "deny", id="brace-cd-multiple-dirs"),
     pytest.param("touch {{{R}/x,{S}/y}}", "O", "deny", id="brace-touch-mixed"),
     pytest.param("touch {S}/{{a,b}}", "O", "allow", id="brace-touch-outside"),
     pytest.param("rm {R}/{{a,b}}", "O", "deny", id="brace-rm-harness"),
@@ -213,3 +214,23 @@ def test_harness_archive_decision(harness, command, cwd, expected):
     output = json.loads(result.stdout) if result.stdout.strip() else {}
     decision = output.get("hookSpecificOutput", {}).get("permissionDecision", "allow")
     assert decision == expected
+
+
+def test_unknown_write_refusal_names_edit(harness):
+    paths, env = harness
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
+        input=json.dumps({
+            "tool_name": "Bash",
+            "tool_input": {"command": "rm $NOPE_UNSET_VAR/f"},
+            "cwd": str(paths["O"]),
+        }),
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=True,
+    )
+    output = json.loads(result.stdout)["hookSpecificOutput"]
+    assert output["permissionDecision"] == "deny"
+    assert "Edit" in output["permissionDecisionReason"]

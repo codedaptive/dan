@@ -5,6 +5,7 @@ import sys
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from brace_words import brace_words
 from command_words import command_words
 from redirects import redirects
 from shell_value import shell_value
@@ -27,11 +28,13 @@ def part_folders(parts, cwd, home, resolve, variables):
       nothing, and the parts after them run in X. After a negated `! cd X` the same holds of `&&` in place of `||`,
       since its status is the cd's turned over.
     A cd's dirs are its words apart from options and redirects (`2>&1`, `> /dev/null`). Its folder: `home` with no dir;
-    unchanged for `cd -` (OLDPWD is not tracked); else its last dir, its $NAME and ${NAME} expanded from the mapping
-    `variables` (shell_value; read as each cd is reached, so names the caller adds while judging earlier parts count),
-    resolved against the folder the cd ran in with the caller's `resolve(path, cwd)`. A dir shell_value cannot know
-    gives a folder that cannot be known, carried as the dir as written (it holds `$` or a backtick); a relative cd
-    from such a folder leaves it so, and only a cd to an absolute or `~` dir, or home, leaves it."""
+    unchanged for `cd -` (OLDPWD is not tracked); else its last dir, first replaced by the one word its braces expand
+    to (brace_words), its $NAME and ${NAME} then expanded from the mapping `variables` (shell_value; read as each cd
+    is reached, so names the caller adds while judging earlier parts count), resolved against the folder the cd ran
+    in with the caller's `resolve(path, cwd)`. A dir shell_value cannot know, or one whose braces expand to more than
+    one word (a cd the shell refuses, and the guard cannot place), gives a folder that cannot be known, carried as the
+    dir as written (it holds `$`, a backtick or such braces); a relative cd from such a folder leaves it so, and only
+    a cd to an absolute or `~` dir, or home, leaves it."""
     # held: X of a `cd X ||` while the parts that run only if it failed are judged; failed: the operator after the
     # cd whose parts run only if it failed (`||`, or `&&` after a negated cd)
     folder, start, before, held, failed = cwd, cwd, ";", None, "||"
@@ -72,9 +75,16 @@ def _cd_folder(words, folder, home, resolve, variables):
 
 def _moved(word, folder, resolve, variables):
     """The folder a cd to `word` goes to from `folder`, as part_folders' docstring says."""
-    value = shell_value(word, variables)
+    words = brace_words(word) or []
+    value = shell_value(words[0], variables) if len(words) == 1 else None
     if value is None:
         return word
-    if value.startswith(("/", "~")) or shell_value(folder, {}) is not None:
+    if value.startswith(("/", "~")) or _known(folder):
         return resolve(value, folder)
     return folder
+
+
+def _known(folder):
+    """Whether the guard can know `folder`: it holds no `$` or backtick, and no braces that expand (the dirs of a cd
+    carried as written)."""
+    return shell_value(folder, {}) is not None and brace_words(folder) == [folder]

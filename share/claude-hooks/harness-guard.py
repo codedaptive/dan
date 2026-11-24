@@ -25,17 +25,20 @@ noglob, `!`, sudo...) are dropped first, through the zone guard's strip_prefix, 
 Each word is expanded first ($NAME and ${NAME}, shell_value.py) from the names set before it on the command line, else
 the hook's environment: an `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE
 words, gives NAME, its value expanded as it is recorded (in a part of NAME=VALUE words alone each value also sees
-those before it, as both shells assign such a part left to right), to the parts after it, under their own prefixes. A command's VAR=value prefixes are read both
-ways a shell reads them, and a write either reading lands in the harness is refused: zsh assigns them left to right,
-each seeing those before it, while bash expands every prefix value before assigning any. That covers an env -C
+those before it, as both shells assign such a part left to right), to the parts after it, under their own prefixes.
+A command's VAR=value prefixes are read two ways, and a write either reading lands in the harness is refused: in
+turn, each value seeing those before it (zsh; bash when the name is already exported), and at once, each seeing only
+the names set before the command (bash when the name is a plain shell variable: `H=/outer; H=/x V=$H/dd cmd` gives
+V=/outer/dd), since the guard does not know which names are exported. That covers an env -C
 folder, the git trees and -C folders below, and a `cd $NAME`. Each word after a command's prefixes is first replaced
 by the words its braces expand to (`{a,b}`, `{1..3}`; brace_words.py), as the shells do before expanding variables,
 so `touch {X,Y}` writes both X and Y; one whose braces give too many words cannot be known, nor can a word still
 holding `$` or a backtick after that, even where a `..` after it would normalise it away: a redirect's file, a write
 verb's word (tee, cp, touch...), a tar's -C folder or a git archive's output that cannot be known refuses the write
-wherever the part runs; a part run in such a folder (after `cd $UNSET`, until a cd to an absolute folder; an unknown
-env -C or git -C) has every write the guard reads refused, and a git write given such a tree or git directory is
-refused; a part that writes nothing (`echo $UNSET`) is allowed. A write runs in its git command's `-C <dir>` when
+wherever the part runs; a part run in such a folder (after `cd $UNSET` or a cd whose dirs' braces give more than one
+word, until a cd to an absolute folder; an unknown env -C or git -C) has every write the guard reads refused, and a
+git write given such a tree or git directory is refused; a part that writes nothing (`echo $UNSET`) is allowed. Such
+a refusal names the word the guard cannot read and the Edit tool as the way to make the change. A write runs in its git command's `-C <dir>` when
 given, else in the folder part_folders follows the command's `cd`s to (each cd taken to succeed; one in a pipeline,
 a background list or after `cd X ||` (`! cd X &&` when negated) moves nothing, and only assignments, `command`,
 `time`, `builtin`, `noglob`, `nocorrect` and `!` may come before a cd it follows, each running cd in the shell

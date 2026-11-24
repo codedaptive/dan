@@ -16,14 +16,16 @@ def refusal(tool, inp, cwd, roots):
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         p = inp.get("file_path") or inp.get("notebook_path")
         return f"{tool} of `{p}`" if p and in_harness(resolve(p, cwd), roots) else None
-    if tool == "Bash":
-        hit = _bash_target(inp.get("command") or "", cwd, roots)
-        return f"a command that writes and names `{hit}`" if hit else None
+    if tool == "Bash" and (hit := _bash_target(inp.get("command") or "", cwd, roots)):
+        word, read = hit
+        return (f"a command that writes and names `{word}`" if read else
+                f"a command that writes where the guard cannot read `{word}`, so it may name the harness; write the "
+                f"path out, or make the change with the Edit tool")
     return None
 
 
 def _bash_target(command, cwd, roots):
-    """The harness path the first part of `command` to write there names, or None. Each part is judged in the folder
+    """What the first part of `command` to write in the harness writes there (part_target), or None. Each part is judged in the folder
     part_folders gives it, with the variables the assignments and `export`s before it on the command line set
     (_exports); one on the far side of a `|` or `&`, which bash runs in a subshell, is carried too, which can only
     over-refuse. A `cd $NAME` is expanded from those over the hook's environment, as each cd is reached."""
