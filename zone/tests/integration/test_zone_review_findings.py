@@ -7,7 +7,7 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    "review, expected",
+    "review, expected, expected_security",
     [
         pytest.param(
             {
@@ -51,12 +51,42 @@ import pytest
                     "reason": "comment-false",
                 },
             ],
+            False,
             id="recorded-review",
         ),
-        pytest.param(None, [], id="no-review"),
+        pytest.param(
+            {
+                "unit": "review-unit",
+                "review": "counted",
+                "verdict": "FAIL",
+                "findings": [
+                    {
+                        "where": "bin/zone-tool:7",
+                        "reason": "code-wrong",
+                        "kind": "security",
+                        "severity": 1,
+                        "text": "Secret in log",
+                    },
+                ],
+            },
+            [
+                {
+                    "where": "bin/zone-tool:7",
+                    "severity": 1,
+                    "owner": "zonetool",
+                    "text": "Secret in log",
+                    "wo": "agent-abc",
+                    "kind": "security",
+                    "reason": "code-wrong",
+                },
+            ],
+            True,
+            id="security-only-review",
+        ),
+        pytest.param(None, [], None, id="no-review"),
     ],
 )
-def test_review_findings(tmp_path, review, expected):
+def test_review_findings(tmp_path, review, expected, expected_security):
     subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
     subprocess.run(
         ["git", "-C", str(tmp_path), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
@@ -72,5 +102,6 @@ def test_review_findings(tmp_path, review, expected):
     loader.exec_module(module)
 
     if review is not None:
-        module.record_review(tmp_path, review, zone="zonetool", wo="agent-abc")
+        row = module.record_review(tmp_path, review, zone="zonetool", wo="agent-abc")
+        assert row["security"] == expected_security
     assert module.review_findings(tmp_path) == expected
