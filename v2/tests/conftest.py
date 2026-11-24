@@ -574,3 +574,38 @@ def write_held_order(land, row):
     """Write the work order record row to land/wo/<wo>.json."""
     (land / "wo").mkdir(parents=True, exist_ok=True)
     (land / "wo" / f"{row['wo']}.json").write_text(json.dumps(row))
+
+
+@contextlib.contextmanager
+def bounced_wait_boundary(now):
+    """Fake the filesystem, a lane ledger reading "A · waits for B · -", git log's commit time and v1._CWDS for
+    stalled-wait patrol, with B's bounce an hour newer than its last commit. Yields the team stand-in t."""
+    from codeteam2.team import v1
+
+    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True}},
+                        lane_dir=lambda name: Path("/ledger"))
+    bounce = Path("/team/land/wo/B.bounce.txt")
+    ledger = Path("/ledger/.ledger.md")
+    old = now - 5 * 3600
+
+    def stat(path, **kwargs):
+        if path == bounce:
+            return SimpleNamespace(st_mtime=now - 4 * 3600)
+        raise FileNotFoundError(path)
+
+    def read(path, **kwargs):
+        if path == ledger:
+            return "A · waits for B · -\n"
+        raise FileNotFoundError(path)
+
+    def run(args, **kwargs):
+        return SimpleNamespace(stdout=str(int(old)) if "log" in args else "")
+
+    with patch.object(Path, "is_dir", lambda path: path in {Path("/team/land/wo"), Path("/trees/B")}), \
+            patch.object(Path, "stat", stat), \
+            patch.object(Path, "lstat", return_value=SimpleNamespace(st_mtime=old)), \
+            patch.object(Path, "glob", return_value=[]), \
+            patch.object(Path, "read_text", read), \
+            patch.object(v1, "_CWDS", None), \
+            patch("subprocess.run", side_effect=run):
+        yield t

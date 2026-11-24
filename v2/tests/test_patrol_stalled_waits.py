@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2.patrol_stalled_waits import _commit_time, _read_text, _review_rows, patrol_stalled_waits  # noqa: E402
 from codeteam2.team import v1  # noqa: E402
+from conftest import bounced_wait_boundary  # noqa: E402
 
 
 NOW = 1_000_000.0
@@ -113,32 +114,7 @@ def test_patrol_glue_live_partner_with_commit_is_ready():
 
 
 def test_patrol_reports_bounced_wait_target():
-    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True}},
-                        lane_dir=lambda name: Path("/ledger"))
-    bounce = Path("/team/land/wo/B.bounce.txt")
-    ledger = Path("/ledger/.ledger.md")
-    old = NOW - 5 * 3600
-
-    def stat(path, **kwargs):
-        if path == bounce:
-            return SimpleNamespace(st_mtime=NOW - 4 * 3600)
-        raise FileNotFoundError(path)
-
-    def read(path, **kwargs):
-        if path == ledger:
-            return "A · waits for B · -\n"
-        raise FileNotFoundError(path)
-
-    def run(args, **kwargs):
-        return SimpleNamespace(stdout=str(int(old)) if "log" in args else "")
-
-    with mock.patch.object(Path, "is_dir", lambda path: path in {Path("/team/land/wo"), Path("/trees/B")}), \
-            mock.patch.object(Path, "stat", stat), \
-            mock.patch.object(Path, "lstat", return_value=SimpleNamespace(st_mtime=old)), \
-            mock.patch.object(Path, "glob", return_value=[]), \
-            mock.patch.object(Path, "read_text", read), \
-            mock.patch.object(v1, "_CWDS", None), \
-            mock.patch("subprocess.run", side_effect=run):
+    with bounced_wait_boundary(NOW) as t:
         lines = patrol_stalled_waits(t, {"z": {}}, RECORDS, frozenset(), frozenset(), NOW)
 
     assert len(lines) == 1
