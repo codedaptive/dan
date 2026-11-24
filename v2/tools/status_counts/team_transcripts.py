@@ -1,7 +1,7 @@
 """The main transcripts of one team's sessions (its team folders, its repo folder and its seats' home folders) and
 their subagents, cut to the files modified at or after a given time. A main transcript modified before that time is
 kept when one of its subagents was modified at or after it. A folder inside a sibling team's root (team-x-jj for
-team-x) belongs to that sibling and is left out, so no session is counted by both teams."""
+team-x) belongs to that sibling and is left out, so this team does not count a sibling team's folder."""
 import glob
 import json
 from collections.abc import Callable, Iterable
