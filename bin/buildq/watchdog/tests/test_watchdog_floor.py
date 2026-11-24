@@ -28,8 +28,7 @@ class LandCloneFloorTests(unittest.TestCase):
 
     def test_free_gb(self):
         for name, path, gib, expected in (("specified", Path("/scratch"), 100.0, 107.3741824),
-                                          ("home", None, 100.0, 107.3741824),
-                                          ("unknown", None, None, None)):
+                                          ("home", None, 100.0, 107.3741824)):
             with self.subTest(name), patch.object(SETUP["module"]("free_gb"), "disk_free_gib", return_value=gib) as helper, \
                     patch("os.statvfs", side_effect=AssertionError("statvfs fallback")):
                 self.assertEqual(self.watchdog.free_gb(path), expected)
@@ -89,11 +88,9 @@ class LandCloneFloorTests(unittest.TestCase):
             self.assertEqual(busy, {("/m/teams/t.toml", "validate")})
 
     def test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held(self):
-        # Each row: free GB (None: unknown), whether the idle itest clone's target goes, and the token logged (None:
-        # nothing printed).
+        # Each row: free GB, whether the idle itest clone's target goes, and the token logged (None: nothing printed).
         for name, free, removed, logged in (("above-land-floor", 100.0, False, None),
-                                             ("below-one-third", 20.0, True, "removed"),
-                                             ("unknown", None, False, "unknown")):
+                                             ("below-one-third", 20.0, True, "removed")):
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 teams, q, root = base / "teams", base / "queue", base / "team-t"

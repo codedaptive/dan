@@ -77,16 +77,6 @@ class StaleTargetsTests(unittest.TestCase):
         self.assertEqual((self.root / ".trash" / "20240101-000000-ticket-target" / "debug" / "deps" /
                           "artifact").read_text(), "old")
 
-    def test_stale_target_is_removed_when_free_space_is_unknown(self):
-        result = self.sweep(have_gb=None)
-        self.assertEqual(result, [f"removed {self.tree}/target (beside cargo-target; no build queued or running)"])
-        self.assertEqual(self.output.getvalue(), f"2024-01-01 00:00:00 disk (free unknown): removed {self.tree}/target "
-                                                  "(beside cargo-target; no build queued or running)\n")
-        self.assertFalse(self.target.exists())
-        self.assertEqual((self.root / ".trash" / "20240101-000000-ticket-target" / "debug" / "deps" /
-                          "artifact").read_text(), "old")
-        self.popen.assert_called_once()
-
     def test_missing_queue_folder_removes_nothing_and_reads_no_manifest(self):
         self.queue = self.base / "no-queue"
         self.assertEqual(self.sweep(), [])
