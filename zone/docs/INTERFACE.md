@@ -839,7 +839,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   security` takes any `--wo` with a review row of the feature or a landed record of the feature, whatever its review
   state. A work order in none of these states keeps its refusal: `reviewed` says `<wo> is not waiting for a Stage 3
   review by <R>`; `finding` says `<wo>: not landed work orders of feature <feature> (...)`, or `feature <feature> has no
-  work orders under review (...)` when the feature has no landed work order and none under review.
+  work orders under review (...)` when no work order of the feature is landed, under review, or a lone one the filer
+  passed at its tip and that has not landed.
 - Tests: `zone/tests/integration/land-moved-tip.py`, `zone/tests/integration/test_lane_branch_head.py` and
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
