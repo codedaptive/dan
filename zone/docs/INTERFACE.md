@@ -1475,7 +1475,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   path. `reach` runs only then, and only when such a path exists, else the slot gets the zones as they are. When
   `g7_owner_zones` gives None, the slot gets the zones `g7_commands` took from `reach` (joined with `_code_read_view`'s
   when a code-read document is among the paths), not joined again. The integration steps below use
-  the zones unjoined. `compile_steps` is the only reader of `check_slot_steps` (its `zone-tool check <folder>` steps),
+  the zones unjoined. `compile_steps` is the only production caller of `check_slot_steps` (its `zone-tool check <folder>` steps),
   which shares `check_slot_command` with `g7_check_step`.
   Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
