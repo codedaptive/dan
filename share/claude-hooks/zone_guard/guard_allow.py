@@ -4,7 +4,8 @@ The file is <team root>/team/guard-allow.toml. It is Orc's to edit (team/ is out
 only reads it, anew on every call, so a change takes effect on the lane's next call. Each top-level table is keyed by
 a lane name, or "*" for every lane of the team; each holds `write` (edits and shell writes) and `run` (make, test,
 build and package-manager project roots), lists of absolute or `~` paths outside every worktree of this repository.
-A listed folder covers what is under it:
+A listed folder covers what is under it, except the list file itself, which no entry grants, so a lane can never
+widen its own grants by writing the list (Orc #14673):
 
     ["*"]
     run = ["~/devlop/shared-fixtures"]
@@ -74,11 +75,16 @@ def guard_allowed(p, kind):
     """Whether the allow list lets this lane at the resolved path p for kind ("write" or "run"). A session with no
     lane worktree has no team root and so no list. A path inside any worktree of this repository is never granted,
     even under a listed folder that holds a worktree (the team root, workcrews/<lane>): the list never widens in-repo
-    walls (Orc #14213)."""
-    if TEAM_ROOT is None or in_repository(p):
+    walls (Orc #14213). The list file itself is never granted, for either kind, whatever folder above it is listed: a
+    lane that could write it could widen its own grants (Orc #14673); its siblings under team/ stay grantable."""
+    if TEAM_ROOT is None:
         return False
-    for entry in _entries(kind):
+    entries = _entries(kind)   # read first, so an in-repo entry's skip line shows on this refusal too
+    if in_repository(p) or p == os.path.realpath(TEAM_ROOT / "team" / "guard-allow.toml"):
+        return False
+    for entry in entries:
         if p == entry or p.startswith(entry + "/"):
-            log("allow", f"guard-allow lane={LANE} path={p} kind={kind}")
+            # The path this check lifted, not the call's outcome: a later target check can still refuse the call.
+            log("allow", f"guard-allow lifted lane={LANE} path={p} kind={kind}")
             return True
     return False
