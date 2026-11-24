@@ -442,6 +442,18 @@ Under `[land] history = "mr"` these functions start no jj:
   `(change_id, commit_id)` when the output is exactly one line of two fields; otherwise (the revision names no
   change, or several) raises `JjError("cannot resolve <revision> to one change: <output, stripped, repr>")`. A
   revision jj does not know fails as any jj call does.
+- `commit_of(repo, revision, *, config=None, run=None) -> str`: the full commit ID `revision` names in `repo`, or `""`
+  when it names no single commit (unknown, ambiguous or divergent). Defined in share/codeteam_commit_of.py (`import
+  codeteam_commit_of`). Without `config`, and with `config` for a revision that is not jj-style (a hex commit ID, or a
+  name with a letter outside k-z such as `main`; `sky` is jj-style), it is one plain
+  `git rev-parse --verify -q <revision>^{commit}`: no jj and no jj config; without `config` a bare `@` is `""`, since
+  git would read it as HEAD. With `config` and a jj-style revision (a k-z change ID or prefix, `@...`, or `...-`) it is
+  `resolve_revision(...)[1]`; under `[land] history = "mr"`, mr's squash refs via git and no jj. It raises `JjError`
+  for a config that is not a file, a refused `[land] history`, and under jj a folder with no `.jj` or a missing or
+  too-old jj. A bare k-z word the layer cannot resolve is tried once as a git ref. Under mr a bare `@` (refused before
+  any git call) and a failed layer git call (a missing git included, for a revision that is not a bare k-z word), and
+  under jj a `jj log` failing for any other reason, also read as `""`. `FileNotFoundError` (git missing, or `repo` not
+  a folder) comes only from the plain `git rev-parse` and from that git-ref retry.
 - `put_folder_on(folder, revision, *, config, run=None) -> None`: puts the folder's working copy on a new empty
   change on top of `revision`. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs
   `require_version` in `folder`, then `new <revision>` in `folder`. Takes no lock.
@@ -918,7 +930,7 @@ Readers take no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q
 At an idle exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
 
 **Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
-once the runner marks it running.
+once the runner marks it running (a gated xcodebuild is exec'd into `bin/buildq/slot/xcodebuild_watch.py`, which runs xcodebuild as its child).
 
 | field | meaning |
 |---|---|
@@ -932,7 +944,7 @@ once the runner marks it running.
 | `team` str or null | the first `team-<x>` folder in `worktree`. The runner takes a job's team from this field when it is a non-empty string, else from that folder; a job with neither has no team |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
-| `pid` int or null | run: the `zone-tool test` child (null from marking to spawn); slot: the waiting `codeteam-slot` process, which execs the tool and keeps the pid |
+| `pid` int or null | run: the `zone-tool test` child (null from marking to spawn); slot: the waiting `codeteam-slot` process, which execs the tool (for a gated xcodebuild, its watch, `bin/buildq/slot/xcodebuild_watch.py`, which runs xcodebuild as its child) and keeps the pid |
 | `state` | `"queued"`, `"running"`, `"done"`, `"broken"` |
 | `record` str or null | run: absolute path of the record `zone-tool test` writes; slot: null |
 | `cost` float or null | CPU units against the budget; see build-queue.md |
@@ -965,7 +977,8 @@ output cannot claim it. That line matching
 `^zone-test: (PASS|FAIL|TIMEOUT) at \d\d:\d\d already recorded` (what `zone-tool test --cached` and `--single` print on a
 hit, an exact one or one that restamped the record), together with a record that exists and says PASS or FAIL, makes the
 job `done` with that record's result and exit, `answered: true`, and no history line. The line is checked first, so a
-restamped (fresh) record is answered too. A run job stopped by the backstop stays broken even if a record exists.
+restamped (fresh) record is answered too. A submitter's fallback settles its own job by the same rule. A run job
+stopped by the backstop stays broken even if a record exists.
 A restart settles every job from the files alone; none runs twice.
 
 **Hang backstop.** The runner judges a run job using the shared hang settings from the job's submitted `env` only,
@@ -974,8 +987,11 @@ Each ticket's in-memory watch starts at its first observation and uses twice `CO
 zone-tool's own watchdog gets the first chance to record HUNG. Log size growth counts as output; CPU sampling uses
 one process table per decision for all running run jobs, excluding the runner and its subtree. Only a silent,
 low-CPU window stops a run job, with TERM then KILL after 10 seconds on a later decision. A restarted runner starts
-a fresh watch window. Slot jobs are never killed: their output is not visible to the runner, so it cannot prove
-silence under the full hang rule. A slot job settles done only when its pid is gone or no longer runs its tool.
+a fresh watch window. The runner never kills a slot job: its output is not visible to the runner, so it cannot prove
+silence under the full hang rule. A gated xcodebuild is ended by its own watch (`bin/buildq/slot/xcodebuild_watch.py`)
+when it prints nothing and its tree's CPU stays under `CODETEAM_HANG_CPU_PCT` percent of one CPU (1 by default) for `CODETEAM_XCODEBUILD_SILENCE` seconds:
+the watch writes `FAILED: <scheme>: xcodebuild printed nothing for <M.m> min (<reason>); last output: <line>` on
+stderr, TERMs the tree, KILLs what survives after 10 s, and exits 124. A slot job settles done only when its pid is gone or no longer runs its tool.
 
 **Retention.** The runner removes a `done` or `broken` job and its `.log` once `finished` is older than `retention_hours`
 (24).
@@ -1050,7 +1066,10 @@ decision is seen at the next (one tick later).
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
   the test itself (once no live running job it sees holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
-  `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
+  `queued`; a job the runner already started carries on as a wait). The test's output goes to the job's log, printed
+  when the run ends, then the `zone-tool: queued N s, ran M s (job <ticket>)` line and the summary, as `job wait`
+  prints a done job; a fallback whose test was answered from an existing record (`--cached` or `--single`) is settled
+  `answered` by the runner's rule (States, above), with no ran line and the summary `answered from record`. `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,
   `zone-tool: queued N s, ran M s (job <ticket>)` (D433; `(job <ticket>, build B s)` when the job's record holds a
@@ -1123,10 +1142,11 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 `CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10; `zone-tool job submit --wait` and `job wait --max` stop at their limit if sooner); `CODETEAM_BUILDQ_STALE` (60);
 `CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
-`CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below).
+`CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below);
+`CODETEAM_XCODEBUILD_SILENCE` (seconds of silence and low CPU before the watch ends a gated xcodebuild, 1200; a value that is not a number, not finite or not above 0 gives the default).
 
 **`bin/codeteam-slot`.** A gated command writes a slot job, makes sure a runner runs, waits until the job is
-`running`, sets `CODETEAM_SLOT_HELD=1` and execs the tool. A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
+`running`, sets `CODETEAM_SLOT_HELD=1` and execs the tool (a gated xcodebuild is exec'd into the watch instead, on this path and on the held and fallback paths too; only an ungated xcodebuild execs xcodebuild directly). A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
 `CODETEAM_BUILDQ_TICKET` (inside a job), runs at once and writes nothing. A call that only asks for information runs at once, ungated: xcodebuild with one of its info flags
 (`XCODEBUILD_INFO` in `bin/codeteam-slot`), and cargo with one of `--version`, `-V` or `--help` (`CARGO_INFO` in
 `bin/codeteam-slot`) before any `--`, whatever the subcommand (`cargo clippy --version` runs ungated); flags after `--`
@@ -1468,7 +1488,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `bin/land_v55/is_module_name.py`); the most specific entry holding either form decides. Any other name (a path,
   or a file like `check.test.ts`, which keeps the zone whose glob matches it) is read as given (Orc ruling #6998).
   The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`).
-  Under `[land] v55` a failure at a published commit still goes first to the zone whose squash made it.
+  Under `[land] v55` a batch's validation failure goes to the zone of the squash that land's bisect names
+  (`bisect_blame`, `bin/land_v55/bisect_blame.py`; the answer is built by `bin/land_v55/bisect_answer.py` and applied in
+  `bin/land_v55/core/validation/open_validation_finding.py`, which keeps the `bisect` record on the finding). When the
+  bisect cannot split the batch (several squashes landed at the breaking commit, or it is undecided and several
+  squashes share the failing commit), the finding goes to `validation_zone`, the lookup above, with every member named in
+  its text. With no bisect answer, a failure at a commit one squash alone published goes to that squash's zone
+  (`published_zone`), and a batch's commit falls to `validation_zone`.
   G7 reads the same map to pick its zones (see G7's commands).
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the

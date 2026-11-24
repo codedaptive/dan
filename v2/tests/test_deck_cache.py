@@ -134,7 +134,7 @@ class CacheRefreshTests(CacheRefreshCase):
     def test_json_snapshot_golden_and_warm_cache_after_appends(self):
         clear_queue_env(self)
         # The host's free disk would raise disk_low (under model.THRESHOLDS["disk_red_gb"]) into the alerts; a fixed
-        # 100 GB keeps the snapshot independent of the machine. test_deck_model's
+        # 100 GiB keeps the snapshot independent of the machine. test_deck_model's
         # test_derive_raises_alerts covers the alert itself.
         free_gb = patch("codeteam2.deck.collect._team_row._free_gb", return_value=100.0)
         free_gb.start()

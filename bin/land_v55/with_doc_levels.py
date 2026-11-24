@@ -1,9 +1,9 @@
 """with_doc_levels: a squash's message, carrying the Doc-Level lines of the commits it replaces.
 
-A squash replaces its member commits, and the docs pass (stated_levels) reads only the squash's description: a
-`Doc-Level:` line left in a member's description is lost there, and the document is then judged from its declared API
-alone, which cannot see a behaviour change. So the squash's message states, for each document, the highest level any
-member or the message itself named.
+A squash replaces its member commits, and the docs pass (stated_levels) reads the Doc-Level lines of the commits a
+landing brings and the landing's --doc-level: a `Doc-Level:` line left in a member's description is lost there, and
+the document is then judged from its declared API alone, which cannot see a behaviour change. So the squash's
+message states, for each document, the highest level any member or the message itself named.
 """
 from __future__ import annotations
 
