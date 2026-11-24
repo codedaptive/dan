@@ -14,6 +14,7 @@ from zone_guard.check_sed_perl import check_sed_perl
 from zone_guard.check_write import check_write
 from zone_guard.config import DIR_HELPERS, ORC_ZONE
 from zone_guard.holds_zone import holds_zone
+from zone_guard.inner_git import inner_git
 from zone_guard.orc_only import orc_only
 from zone_guard.path_args import path_args
 from zone_guard.resolve import resolve
@@ -25,9 +26,11 @@ def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     own VAR= prefix `envs`: make, build, test runner, writes, patch, git (git apply's diff targets, then the rest of
     git) and jj. `stdin` and `process` are what patch and git apply read: the segment's stdin as stdin_file gives it,
     and whether a process substitution stands in the segment. In a lane session a command word the shell
-    rewrites is refused first (check_command_word).
+    rewrites is refused first (check_command_word), then the git and jj commands another command's arguments
+    may run (inner_git).
     jj's zone-bookmark check runs for every lane session; its folder checks for zoned and walled lanes only."""
     check_command_word(words[0])
+    inner_git(cmd, words, cwd, envs)
     args = words[1:]
     if (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
                                                 or words[0].endswith("/moot-test") or cmd.startswith("python")):

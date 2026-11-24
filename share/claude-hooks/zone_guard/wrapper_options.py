@@ -1,23 +1,35 @@
 from zone_guard.long_option import long_option
 
 
-def wrapper_options(words, i, valued, optional="", longs=None):
+def _long(word, words, i, valued, longs):
+    """(the index after the long option `word`, read before words[i], the key it is stored under, its value): the
+    letter `longs` maps it to, else None and the word as given."""
+    name, eq, val = word.partition("=")
+    letter = longs.get(long_option(name, longs))
+    if letter is None:
+        return i, None, word
+    if letter in valued and not eq and i < len(words):
+        return i + 1, letter, words[i]
+    return i, letter, val
+
+
+def wrapper_options(words, i, valued, optional="", longs=None, flags=""):
     """(the index of the first word after the options from words[i], {letter: value}) for a wrapper whose options
     getopt reads up to its first operand, as `+` in its option string asks: a lone `-` is an operand and `--` ends
     the options. `valued` letters take an attached value or the next word, `optional` letters only an attached one
     (`-iREPL`; "" without). A cluster's letters are flags up to the first that takes a value (`-0tI{}`). A long
-    option, given whole or as a unique prefix (long_option), is stored under the letter `longs` maps it to (None
-    for one it does not name), taking `=value`, or the next word when that letter is in `valued`."""
+    option, given whole or as a unique prefix (long_option), is stored under the letter `longs` maps it to, taking
+    `=value`, or the next word when that letter is in `valued`. The table names a short letter when it is in
+    `valued`, `optional` or `flags` or is one `longs` maps to; an option it does not name is stored under None (the
+    word as given), read as a flag, so a runner can tell its parse met an option it cannot read (runner_command)."""
     longs, opts = longs or {}, {}
+    known = valued + optional + flags + "".join(filter(None, longs.values()))
     while i < len(words) and words[i].startswith("-") and words[i] != "-":
         word, i = words[i], i + 1
         if word == "--":
             break
         if word.startswith("--"):
-            name, eq, val = word.partition("=")
-            letter = longs.get(long_option(name, longs))
-            if letter is not None and letter in valued and not eq and i < len(words):
-                val, i = words[i], i + 1
+            i, letter, val = _long(word, words, i, valued, longs)
             opts[letter] = val
             continue
         for k, c in enumerate(word[1:], 2):
@@ -27,5 +39,7 @@ def wrapper_options(words, i, valued, optional="", longs=None):
                     val, i = words[i], i + 1
                 opts[c] = val
                 break
+            if c not in known:
+                opts[None] = word
             opts[c] = ""
     return i, opts

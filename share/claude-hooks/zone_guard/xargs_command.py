@@ -1,3 +1,4 @@
+from zone_guard.runner_command import runner_command
 from zone_guard.wrapper_options import wrapper_options
 
 # xargs's options that take an attached value or the next word (BSD's and GNU's short ones; "#" stands for GNU's
@@ -15,12 +16,11 @@ INPUT = "$XARGS_INPUT"
 
 
 def xargs_command(words):
-    """The command xargs runs, from the words after `xargs`: its options skipped, `echo` when none is named, and the
-    stdin words xargs adds as INPUT: in place of the replacement string where -I, -i/--replace (`{}` when given no
-    value) or BSD's -J names one, else appended."""
+    """The line xargs runs, from the words after `xargs` (runner_command: unknown for an option _LONGS and the
+    letters above do not name, or a command word starting with `-`): its options skipped, `echo` when none is named,
+    and the stdin words xargs adds as INPUT: in place of the replacement string where -I, -i/--replace (`{}` when
+    given no value) or BSD's -J names one, else appended."""
     i, opts = wrapper_options(words, 0, _VALUED, _OPTIONAL, _LONGS)
     command = words[i:] or ["echo"]
     repl = opts.get("J") or opts.get("I") or ("i" in opts and (opts["i"] or "{}"))
-    if repl:
-        return [w.replace(repl, INPUT) for w in command]
-    return [*command, INPUT]
+    return runner_command([w.replace(repl, INPUT) for w in command] if repl else [*command, INPUT], opts)

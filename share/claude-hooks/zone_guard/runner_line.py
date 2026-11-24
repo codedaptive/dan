@@ -5,6 +5,7 @@ from zone_guard.file_runner import file_runner
 from zone_guard.find_commands import find_commands
 from zone_guard.long_option import long_option
 from zone_guard.process_lines import PROCESS_LINES
+from zone_guard.runner_command import runner_command
 from zone_guard.shell_lines import SHELL_LINES
 from zone_guard.wrapper_options import wrapper_options
 from zone_guard.wrapper_tables import WRAPPER_TABLES
@@ -12,10 +13,11 @@ from zone_guard.xargs_command import xargs_command
 
 # Each wrapper's options as wrapper_options reads them: (the letters taking a value, the optional ones, the long
 # options with the letter each reads as), from util-linux's flock, ionice and taskset and procps' watch; flock's
-# as file_runner takes them: no optional letters, and its -c taking a value added there.
+# as file_runner takes them: no optional letters, its -c taking a value added there, and -e (-x's other name).
+# An option a table does not name makes the line unknown (runner_command).
 _FLOCK = ("wE", {"--command": "c", "--shared": "s", "--exclusive": "x", "--unlock": "u", "--nonblock": "n", "--nb": "n",
                      "--close": "o", "--no-fork": "F", "--timeout": "w", "--wait": "w", "--conflict-exit-code": "E",
-                     "--fcntl": "f", "--verbose": "v", "--help": "h", "--version": "V"})
+                     "--fcntl": "f", "--verbose": "v", "--help": "h", "--version": "V"}, "e")
 # GNU time's letters and macOS time's (-l, -h): a word of only these leading a segment is the rest of a `time`.
 _TIME_LETTERS = "afhlopqvV"
 _WATCH = ("nqs", "d", {"--beep": "b", "--color": "c", "--no-color": "C", "--differences": "d", "--errexit": "e",
@@ -28,29 +30,30 @@ _TASKSET = ("", "", {"--all-tasks": "a", "--pid": "p", "--cpu-list": "c", "--hel
 
 
 def _arch(words):
-    """macOS arch: its flags (-arm64, -x86_64, -32, -c, ...) and the values of -arch, -d and -e skipped."""
+    """macOS arch: its flags (-arm64, -x86_64, -32, -c, ...: an architecture name is any word, so every other `-`
+    word is one) and the values of -arch, -d and -e skipped."""
     i = 0
     while i < len(words) and words[i].startswith("-"):
         i += 2 if words[i] in ("-arch", "-d", "-e") else 1
-    return shlex.join(words[i:])
+    return runner_command(words[i:], {})
 
 
 def _watch(words):
     """watch hands its words, joined by spaces, to `sh -c`; with -x/--exec it runs them as they are."""
     i, opts = wrapper_options(words, 0, *_WATCH)
-    return shlex.join(words[i:]) if "x" in opts else " ".join(words[i:])
+    return runner_command(words[i:], opts, shlex.join if "x" in opts else " ".join)
 
 
 def _ionice(words):
     """ionice [-c class] [-n level] [-t] COMMAND; with -p, -P or -u the words after are ids and it runs none."""
     i, opts = wrapper_options(words, 0, *_IONICE)
-    return "" if opts.keys() & {"p", "P", "u"} else shlex.join(words[i:])
+    return "" if None not in opts and opts.keys() & {"p", "P", "u"} else runner_command(words[i:], opts)
 
 
 def _taskset(words):
     """taskset [options] MASK COMMAND (the mask a -c list with -c); with -p it runs none."""
     i, opts = wrapper_options(words, 0, *_TASKSET)
-    return "" if "p" in opts else shlex.join(words[i + 1:])
+    return "" if None not in opts and "p" in opts else runner_command(words[i + 1:], opts)
 
 
 def _time_rest(words):
@@ -77,7 +80,7 @@ def runner_line(words, envs):
     -execdir, -ok and -okdir commands joined with ` ; ` (find_commands, which sets " cwd" in `envs` for the -dir
     ones), arch, flock (file_runner), watch, ionice and taskset, the shells and su (SHELL_LINES) and the process
     runners (PROCESS_LINES: setsid, script, chrt, numactl, strace, ltrace, xcrun, sandbox-exec); "" when the runner
-    runs no command. A words[0] starting with `-` is the rest of a find that tokens() split at its `\\;` (no command
+    runs no command, the unknown line (runner_command) when its options or command word cannot be read. A words[0] starting with `-` is the rest of a find that tokens() split at its `\\;` (no command
     is named `-exec`), read the same way, or else the options of a `time` (_time_rest). None when words[0] is no
     runner, or a find (or its rest) runs no command."""
     base = os.path.basename(words[0])
@@ -87,6 +90,6 @@ def runner_line(words, envs):
             return " ; ".join(map(shlex.join, commands))
         return None if base == "find" else _time_rest(words)
     if base == "xargs":
-        return shlex.join(xargs_command(words[1:]))
+        return xargs_command(words[1:])
     line = _LINES.get(base)
     return line(words[1:]) if line else None
