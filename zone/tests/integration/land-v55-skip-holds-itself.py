@@ -1,4 +1,4 @@
-"""A skipped squash holds later unrelated squashes until the next batch, in real jj."""
+"""A skipped squash outside a set does not hold an unrelated squash, in real jj."""
 import fcntl
 import importlib
 import json
@@ -12,7 +12,7 @@ sandbox = sets_setup.sandbox
 pytestmark = sets_setup.pytestmark
 
 
-def test_skipped_squash_holds_later_squash_until_next_batch(sandbox, monkeypatch):
+def test_skipped_squash_outside_set_lets_later_squash_land(sandbox, monkeypatch):
     box = sandbox
     changes = {}
     for zone, wo, path in (("lib", "wl", "lib/l.txt"), ("app", "wa", "app/a.txt")):
@@ -27,19 +27,17 @@ def test_skipped_squash_holds_later_squash_until_next_batch(sandbox, monkeypatch
         for second, zone in enumerate(("lib", "app")):
             clock.setattr(sets_setup.helpers.cl, "now", lambda: f"2026-01-01T00:00:0{second}+00:00")
             box.land("approve", *changes[zone])
-    before = box.git("rev-parse", "integration").stdout.strip()
     with (box.repo / ".jj/codeteam-zit-zone%2Flib.lock").open("a+") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
-        box.land("land-change", "--all", expected=3)
+        result = box.land("land-change", "--all")
         fcntl.flock(handle, fcntl.LOCK_UN)
-    assert box.git("rev-parse", "integration").stdout.strip() == before
-    for zone in ("lib", "app"):
-        box.run(["git", "merge-base", "--is-ancestor", changes[zone][1], "integration"], expected=1)
-    assert not (box.land_dir / "v55-landing.json").exists()
-    box.land("land-change", "--all")
-    members = json.loads((box.land_dir / "v55-landing.json").read_text())["batch"]
-    assert [member["change_id"] for member in members] == [changes["lib"][0], changes["app"][0]]
-    assert box.git("rev-parse", "integration").stdout.strip() == members[1]["position"]
+    assert f'skipped {changes["lib"][0]}' in result.stdout
+    assert f'landed {changes["app"][0]}' in result.stdout
+    box.run(["git", "merge-base", "--is-ancestor", changes["lib"][1], "integration"], expected=1)
+    box.run(["git", "merge-base", "--is-ancestor", changes["app"][1], "integration"])
+    record = json.loads((box.land_dir / "v55-landing.json").read_text())
+    assert record["change_id"] == changes["app"][0]
+    assert "batch" not in record
 
 
 if __name__ == "__main__":

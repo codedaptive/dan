@@ -59,7 +59,8 @@ def _listed(kind):
 def _entries(kind):
     """The listed paths of kind, resolved as the guard resolves every path (realpath). One that is not absolute after
     ~ is expanded is dropped; one inside any worktree of this repository is dropped with a line on stderr naming it
-    (Orc #14213)."""
+    (Orc #14213). A NUL byte in an entry makes expanduser or resolve raise ValueError, which decide() refuses
+    for the check reaching it (a relative entry is dropped first)."""
     entries = []
     for name, entry in _listed(kind):
         entry = os.path.expanduser(entry)

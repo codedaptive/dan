@@ -1,4 +1,4 @@
-"""G6 batch landing persists progress, skips refused members and holds the members after a skip."""
+"""G6 batch landing persists progress and continues after conflicts."""
 import copy
 from pathlib import Path
 from types import SimpleNamespace
@@ -54,33 +54,18 @@ def test_landed_members_write_progressive_single_and_batch_records(setup):
     assert [c.args[1] for c in cl.record_positions.call_args_list] == [{"refs/heads/integration": "P1"}, {"refs/heads/integration": "P2"}]
 
 
-@pytest.mark.parametrize(
-    "changes, attempted, landed, conflicted",
-    [
-        pytest.param(["D", "C", "A"], ["D"], False, False, id="skip holds the rest"),
-        pytest.param(["A", "D", "B"], ["A", "D"], True, False, id="landed before a skip stays"),
-        pytest.param(["C", "A"], ["C", "A"], True, True, id="conflict lets the rest go on"),
-    ],
-)
-def test_skipped_members_hold_the_rest_but_conflicts_do_not(setup, changes, attempted, landed, conflicted):
+def test_conflict_lets_the_rest_go_on(setup):
     team, saves = setup
-    folder, rec = cl.land_batch(team, changes, Path("/cfg"))
-    assert [c.args[1] for c in cl.land_under_zit_lock.call_args_list] == attempted
-    if landed:
-        assert folder == Path("/integration")
-        assert rec == {"change_id": "A", "commit": "CA", "zone": "app", "position": "P1", "base": "BASE",
-                       "changed": ["final.py"], "time": "TIME"}
-        assert saves == [(team.dir / cl.LANDING_FILE, {
-            "change_id": "A", "commit": "CA", "zone": "app", "position": "P1", "base": "BASE",
-            "changed": ["a.py", "shared.py"], "time": "TIME"})]
-    else:
-        assert (folder, rec) == (None, None)
-        assert saves == []
-    if conflicted:
-        assert cl.refuse_conflicted_landing.call_count == 1
-        assert cl.refuse_conflicted_landing.call_args.kwargs["go_on"] is True
-    else:
-        cl.refuse_conflicted_landing.assert_not_called()
+    folder, rec = cl.land_batch(team, ["C", "A"], Path("/cfg"))
+    assert [c.args[1] for c in cl.land_under_zit_lock.call_args_list] == ["C", "A"]
+    assert folder == Path("/integration")
+    assert rec == {"change_id": "A", "commit": "CA", "zone": "app", "position": "P1", "base": "BASE",
+                   "changed": ["final.py"], "time": "TIME"}
+    assert saves == [(team.dir / cl.LANDING_FILE, {
+        "change_id": "A", "commit": "CA", "zone": "app", "position": "P1", "base": "BASE",
+        "changed": ["a.py", "shared.py"], "time": "TIME"})]
+    assert cl.refuse_conflicted_landing.call_count == 1
+    assert cl.refuse_conflicted_landing.call_args.kwargs["go_on"] is True
 
 
 if __name__ == "__main__":
