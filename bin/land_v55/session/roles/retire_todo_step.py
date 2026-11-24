@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+host: object  # set by bind in land_v55/session/__init__.py; this file reads none of it
+
 
 def retire_todo_step(led: Path) -> str:
     """The paragraph, after the folders table, that has the seat move its open todo.md items to its task list and

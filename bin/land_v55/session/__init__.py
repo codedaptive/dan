@@ -20,8 +20,9 @@ bin/codeteam's own globals.
 
 Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
-of its own file included (landing_promotion_v55, preflight_lookup, unowned_packages, plan_record_path and
-plan_findings read none; record_plan imports its own json and sys); annotations are never evaluated (from __future__ import annotations) and keep bare names. A
+of its own file included (landing_promotion_v55, preflight_lookup, unowned_packages, plan_record_path,
+plan_findings and retire_todo_step read none; record_plan imports its own json and sys); annotations are never
+evaluated (from __future__ import annotations) and keep bare names. A
 global that a function assigns is written as `host.<name> = ...`, which writes the namespace. bind sets each file's
 `host` before the file runs, to an object that reads and writes the namespace it is handed at call time, so a patch on
 bin/codeteam reaches these functions, and two loads of bin/codeteam never share one.
