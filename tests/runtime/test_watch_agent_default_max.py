@@ -1,4 +1,4 @@
-"""Prove watch-agent's default wait limit.
+"""Prove watch-agent's default wait limit and build_running's build detection.
 
 default_max() (watch_agent/default_max.py under bin/land_v55/session, bound into bin/watch-agent) is the Bash
 limit less a minute (at least 30 s), or 540 s when no limit is set (Bob's decision of 2026-11-05).
