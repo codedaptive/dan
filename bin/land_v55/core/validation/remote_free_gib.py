@@ -6,7 +6,8 @@ def remote_free_gib(a: dict) -> float | None:
     read it (NSURL important-usage capacity), so its source is shipped over ssh stdin and run there."""
     try:
         source = (HERE.parent / "share" / "codeteam_disk_free.py").read_text()
-        r = ssh(a, f"python3 - {clone_shell_path(a['path'])}", timeout=60,
+        # Homebrew's python first, as remote_check's PATH: the helper needs 3.10+, and ssh's PATH finds Apple's 3.9.
+        r = ssh(a, f'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" python3 - {clone_shell_path(a["path"])}', timeout=60,
                 input=source + "\nimport sys\nprint(disk_free_gib(sys.argv[1]))\n")
     except (OSError, subprocess.TimeoutExpired):
         return None
