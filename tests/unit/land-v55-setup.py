@@ -1,6 +1,6 @@
 """The setup the land tests in this folder share: load_entry, the one way they load bin/codeteam-land (or another
-file) as a fresh module; team, the Mock team of the landing-set tests; and tm_folders, the folders fixture of the
-Time Machine folder tests.
+file) as a fresh module; team, the Mock team of the landing-set tests; tm_folders, the folders fixture of the
+Time Machine folder tests; and FakeTeam and enqueue, the queue team and queue entries of the queue tests.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both
 when the file runs as `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a
