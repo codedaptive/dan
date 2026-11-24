@@ -2,13 +2,12 @@
 summary riding along to the designers."""
 from .. import patrol as patrol_mod
 from ..lists.milestone_lines import milestone_lines
+from ..lists.seat_list_ids import seat_list_ids
 from ..milestones_list_id import milestones_list_id
 from ..patrol.review_requests import review_requests
 from ..patrol.review_waits import review_waits
 from ..patrol_text import patrol_text
-from ..task_list_env import task_list_env
-
-LISTS = "LISTS: "     # task-list exception lines: their subjects are free text, so they ride and never wake
+from .patrol_wakes import patrol_wakes
 
 
 def _review_requests(self, meta, now):
@@ -32,7 +31,7 @@ def _review_requests(self, meta, now):
 def _milestones(self, meta, now):
     """The milestone summary (lists/milestone_lines.py) riding along to each designer when it differs from the one
     kept in meta["milestones"]; an empty summary is kept and sent to nobody. Designers are the staff sessions other
-    than the orchestrator whose launch list is the milestone list (task_list_env)."""
+    than the orchestrator whose launch list is the milestone list (seat_list_ids)."""
     try:
         team = self.team
         lines = milestone_lines(team, now)
@@ -41,9 +40,9 @@ def _milestones(self, meta, now):
         meta["milestones"] = lines
         if not lines:
             return
+        seats = seat_list_ids(team)
         designers = [s for s in team.sessions() if s.kind == "staff" and s.key != "orc"
-                     and task_list_env(team.cfg, team.product, s.key, s.kind, team.t).get("CLAUDE_CODE_TASK_LIST_ID")
-                     == milestones_list_id(team.product)]
+                     and seats.get(s.key) == milestones_list_id(team.product)]
         if not designers:
             self.log("patrol: no designer session; milestone summary not sent")
         for s in designers:
@@ -82,8 +81,7 @@ def patrol(self, status, st, now):
         return
     # Work that has stopped wakes the orchestrator (Bob, 2026-11-09: "yes wake it"); the rest still rides along
     # with its next prompt (decision 44).
-    wake = [x for x in new if not x.startswith(LISTS) and any(w in x for w in patrol_mod.WAKES)]
-    rest = [x for x in new if x not in wake]
+    wake, rest = patrol_wakes(new)
     if wake:
         self.store.add("general", "codeteam", "REQUEST", self.team.t.orc_name(), "orc",
                        "PATROL (codeteam): work has stopped and nothing is waking it. Act on each line now. "

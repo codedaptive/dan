@@ -19,7 +19,7 @@ def _read_list(folder: Path) -> list[dict[str, Any]]:
         try:
             data = json.loads(path.read_text())
             mtime = path.stat().st_mtime
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):  # RecursionError: deep nesting on Pythons whose json recurses
             continue
         if isinstance(data, dict):
             tasks.append({

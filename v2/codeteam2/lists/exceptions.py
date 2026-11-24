@@ -7,6 +7,7 @@ from .milestone_tag import milestone_tag
 
 Task = dict[str, Any]
 
+LISTS = "LISTS: "     # the prefix of every exception line; the patrol keeps these lines from waking
 _DONE = "completed"
 _BOB = re.compile(r"\bBob\b")
 _CITE = re.compile(r"\b[RDS]-\d+\b")
@@ -24,7 +25,7 @@ def exceptions(lists: dict[str, list[Task]], milestones: str, now: float, stale_
         for task in sorted(lists[name], key=lambda t: (len(t["id"]), t["id"])):
             lines += _task_lines(f"{name}#{task['id']}", task, by_id, now, stale_h)
     lines += _milestone_lines(lists, milestones, now, milestone_h)
-    return [f"LISTS: {line}" for line in lines]
+    return [LISTS + line for line in lines]
 
 
 def _task_lines(ref: str, task: Task, by_id: dict[str, Task], now: float, stale_h: float) -> list[str]:

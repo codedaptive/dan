@@ -72,6 +72,33 @@ def test_integration_patrol_task_list_exceptions(patrol_case, enabled, subject, 
         assert store.pending(target="Designer-Demo") == []
 
 
+def test_integration_patrol_task_list_rides_once_until_cleared(patrol_case):
+    build, task, store, now = patrol_case
+    team = build(True)
+    path = task("demo-core", "7", "[M3] work", "in_progress", age=5 * 3600)
+    rt = Runtime(team, log=lambda line: None, herdr=FakeHerdr({}), store=store)
+    state = {}
+    status = {"core": "working"}
+
+    rt.patrol(status, state, now)
+    first = [row for row in store.pending(target="orc") if "LISTS: " in row["body"]]
+    rt.patrol(status, state, now + 31 * 60)
+    second = [row for row in store.pending(target="orc") if "LISTS: " in row["body"]]
+    os.utime(path, (now, now))
+    rt.patrol(status, state, now + 62 * 60)
+    fresh = [row for row in store.pending(target="orc") if "LISTS: " in row["body"]]
+    os.utime(path, (now - 5 * 3600, now - 5 * 3600))
+    rt.patrol(status, state, now + 93 * 60)
+    stale_again = [row for row in store.pending(target="orc") if "LISTS: " in row["body"]]
+
+    assert len(first) == 1 and first[0]["ride"] and "demo-core#7" in first[0]["body"]
+    assert [row["id"] for row in second] == [first[0]["id"]]
+    assert [row["id"] for row in fresh] == [first[0]["id"]]
+    assert len(stale_again) == 2 and stale_again[-1]["ride"]
+    assert stale_again[0]["id"] == first[0]["id"]
+    assert "demo-core#7" in stale_again[-1]["body"]
+
+
 def test_integration_patrol_task_list_designer_summary_changes_only(patrol_case):
     build, task, store, now = patrol_case
     team = build(True)
