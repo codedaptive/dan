@@ -12,8 +12,8 @@ only defines names. It holds no state, since sys.modules keeps one copy for ever
 loads a copy of its own by path, under another name, so tests/unit's module of this name never stands in). tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
 import this module under that name for load_entry. It runs past 150 lines because the G7 helpers at its end, which
-only test_land_v55_g7_run.py uses, and partner_repo, which only test_land_guard_walls.py uses, are kept with the
-folder's shared land setup rather than in files of their own.
+only test_land_v55_g7_run.py uses, and partner_repo and its merge-shape helpers, which only test_land_guard_walls.py
+uses, are kept with the folder's shared land setup rather than in files of their own.
 """
 import importlib.machinery
 import importlib.util
@@ -84,6 +84,51 @@ def git_out(repo, *args):
                           cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def _partner_merge(root, repo, trees, shape):
+    target = "B" if shape == "B" else "A"
+    other = "A" if target == "B" else "B"
+    git_out(trees[target], "merge", "-q", "--no-ff", "--no-edit", f"wo/{other}")
+
+
+def _partner_side(root, repo, trees, shape):
+    side = root / "side"
+    git_out(repo, "worktree", "add", "-q", "-b", "side", str(side), "wo/A")
+    (side / "B").mkdir()
+    (side / "B/x.txt").write_text("A side branch edit\n")
+    git_out(side, "add", "B/x.txt")
+    git_out(side, "commit", "-qm", "A side branch edit")
+    for zone in ("A", "B"):
+        git_out(trees[zone], "merge", "-q", "--no-ff", "--no-edit", "side")
+
+
+def _partner_c(root, repo, trees, shape):
+    tree_c = root / "C"
+    git_out(repo, "worktree", "add", "-q", "-b", "wo/C", str(tree_c), "integration")
+    (tree_c / "C").mkdir()
+    (tree_c / "C/c.txt").write_text("C work\n")
+    git_out(tree_c, "add", "C/c.txt")
+    git_out(tree_c, "commit", "-qm", "C work")
+    git_out(trees["B"], "merge", "-q", "--no-ff", "--no-edit", "wo/C")
+    _partner_merge(root, repo, trees, shape)
+
+
+def _partner_ff(root, repo, trees, shape):
+    if shape == "partner-ff":
+        git_out(trees["B"], "merge", "-q", "--no-ff", "--no-edit", "wo/A")
+    git_out(trees["A"], "merge", "-q", "--ff-only", "wo/B")
+
+
+def _partner_edit(root, repo, trees, shape):
+    git_out(trees["A"], "merge", "-q", "--no-ff", "--no-commit", "wo/B")
+    path = trees["A"] / {"evil": "B/x.txt", "evil-ff": "C/x.txt", "edit": "A/merge.txt"}[shape]
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("merge edit\n")
+    git_out(trees["A"], "add", str(path.relative_to(trees["A"])))
+    git_out(trees["A"], "commit", "-qm", "merge with edit")
+    if shape == "evil-ff":
+        git_out(trees["B"], "merge", "-q", "--ff-only", "wo/A")
+
+
 def partner_repo(cl, root, merge_into, outside=False):
     """A and B work orders under root, with merge_into's history; returns team, trees and commit IDs."""
     repo = root / "repo"
@@ -118,42 +163,9 @@ def partner_repo(cl, root, merge_into, outside=False):
         path.write_text("A outside edit\n")
         git_out(trees["A"], "add", "B/x.txt")
         git_out(trees["A"], "commit", "-qm", "A outside edit")
-    if merge_into == "side":
-        side = root / "side"
-        git_out(repo, "worktree", "add", "-q", "-b", "side", str(side), "wo/A")
-        (side / "B").mkdir()
-        (side / "B/x.txt").write_text("A side branch edit\n")
-        git_out(side, "add", "B/x.txt")
-        git_out(side, "commit", "-qm", "A side branch edit")
-        for zone in ("A", "B"):
-            git_out(trees[zone], "merge", "-q", "--no-ff", "--no-edit", "side")
-    else:
-        if merge_into == "C":
-            tree_c = root / "C"
-            git_out(repo, "worktree", "add", "-q", "-b", "wo/C", str(tree_c), "integration")
-            (tree_c / "C").mkdir()
-            (tree_c / "C/c.txt").write_text("C work\n")
-            git_out(tree_c, "add", "C/c.txt")
-            git_out(tree_c, "commit", "-qm", "C work")
-            git_out(trees["B"], "merge", "-q", "--no-ff", "--no-edit", "wo/C")
-        target = "B" if merge_into == "B" else "A"
-        other = "A" if target == "B" else "B"
-        if merge_into == "ff":
-            git_out(trees["A"], "merge", "-q", "--ff-only", "wo/B")
-        elif merge_into == "partner-ff":
-            git_out(trees["B"], "merge", "-q", "--no-ff", "--no-edit", "wo/A")
-            git_out(trees["A"], "merge", "-q", "--ff-only", "wo/B")
-        elif merge_into in ("evil", "evil-ff", "edit"):
-            git_out(trees["A"], "merge", "-q", "--no-ff", "--no-commit", "wo/B")
-            path = trees["A"] / {"evil": "B/x.txt", "evil-ff": "C/x.txt", "edit": "A/merge.txt"}[merge_into]
-            path.parent.mkdir(exist_ok=True)
-            path.write_text("merge edit\n")
-            git_out(trees["A"], "add", str(path.relative_to(trees["A"])))
-            git_out(trees["A"], "commit", "-qm", "merge with edit")
-            if merge_into == "evil-ff":
-                git_out(trees["B"], "merge", "-q", "--ff-only", "wo/A")
-        else:
-            git_out(trees[target], "merge", "-q", "--no-ff", "--no-edit", f"wo/{other}")
+    shapes = {"side": _partner_side, "C": _partner_c, "ff": _partner_ff, "partner-ff": _partner_ff,
+              "evil": _partner_edit, "evil-ff": _partner_edit, "edit": _partner_edit}
+    shapes.get(merge_into, _partner_merge)(root, repo, trees, merge_into)
     commits["merge"] = git_out(trees["A"], "rev-parse", "HEAD")
     return team, trees, commits
 

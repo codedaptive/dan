@@ -5,7 +5,8 @@ its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
 lane_walls, both the zone lane's files, on real temp files; and g1_outside_walls' drop of a generated file whose
 input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it. Stage 2 checks
-partner merges against member walls, and Stage 3 reviews each member's own commits in a real Git landing set."""
+partner merges against member walls, and Stage 3 reviews each member's own commits in a real Git landing set. The file
+passes 150 lines to keep the Stage 2 walls tests with the partner-rule rows that share partner_repo."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -190,7 +191,6 @@ def test_stage3_record_partner_ranges(tmp_path, merge_into, as_set, expected):
             assert args[:5] == ["git", "-C", str(team.repo), "show", "--cc"]
             assert set(args[5:]) == expected_commits[expected]
             assert len(args[5:]) == len(expected_commits[expected])
-            assert (commits["B"] in args[5:]) == (commits["B"] in expected_commits[expected])
         else:
             assert f"log --no-merges -p {records[0]['tip']} --not" in command
 
