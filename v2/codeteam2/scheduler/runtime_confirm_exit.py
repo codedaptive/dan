@@ -36,7 +36,7 @@ def confirm_exit(self, s: Session, st):
         rec["exit_confirmed"] = True
     elif getattr(self.team, "halted", lambda: False)() or (self.team.dir / "down").exists():
         return
-    if _read_dialog(self, s, rec, pending, forced) is None:
+    if not _dialog_shown(self, s, rec, pending, forced):
         return
     if forced:
         _exit_and_stop(self, s, rec)
@@ -49,8 +49,8 @@ def confirm_exit(self, s: Session, st):
     _close_on(self, s, "3. Stay")
 
 
-def _read_dialog(self, s: Session, rec, pending: bool, forced: bool):
-    """Returns the screen when it shows the exit dialog (screen.exit_dialog), else None; on None a forced
+def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
+    """Whether the session's screen shows the exit dialog (screen.exit_dialog). When it does not, a forced
     stop is dropped (stopping_at None) and the failed read, or the missing dialog on a pending stop, is logged."""
     try:
         screen = self.herdr.agent_read(s.agent, lines=20)
@@ -58,14 +58,14 @@ def _read_dialog(self, s: Session, rec, pending: bool, forced: bool):
         if forced:
             rec["stopping_at"] = None
         self.log(f"confirm exit {s.display}: {e}" + ("; exit cancelled, left for a person" if forced else ""))
-        return None
+        return False
     if exit_dialog(screen):
-        return screen
+        return True
     if forced:
         rec["stopping_at"] = None
     if pending:
         self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
-    return None
+    return False
 
 
 def _exit_and_stop(self, s: Session, rec):
