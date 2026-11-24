@@ -47,7 +47,7 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=["absent", "false", "string", "integer"])
-def test_v54_outputs_match_base_golden(runtime_codeteam, role_team, manifest):
+def test_v54_outputs_match_pinned_golden(runtime_codeteam, role_team, manifest):
     role_team.m = manifest
     runtime_codeteam.render_roles(role_team, {"lanes": {}})
     normalize = lambda text: text.replace(str(role_team.home), "/fixture/home")
