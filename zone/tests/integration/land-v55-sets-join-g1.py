@@ -47,12 +47,11 @@ def test_join_waits_for_g1_on_partner_merge(set_with_lib_change, g1_fails):
     assert box.jj("file", "show", "-r", "zone/app", "lib/l.txt").stdout == "dependency\n"
     assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
     assert box.commit_id("zone/lib") == lib
-    parents = box.jj("log", "--no-graph", "-r", "parents(@)",
-                     "-T", 'commit_id ++ "\\n"', cwd=tree).stdout.splitlines()
-    assert len(parents) == 2
-    assert set(parents) == {new_app, lib}
-    record = box.record("wa")
+    assert not tree.exists()
+    assert not (box.land_dir / "wo" / "wa.json").exists()
+    record = box.record("wa", "retired.json")
     assert record["joined"]
+    assert record["removed_by"] == "join"
     assert record["merge_parents"] == [new_app, lib]
 
 
@@ -65,13 +64,11 @@ def test_join_judges_each_partner_delta(sandbox):
     (initial / "app/a.txt").write_text("initial app change\n")
     box.jj("commit", "-m", "initial app change", cwd=initial)
     box.land("join", "initial")
-    box.land("folder-remove", "initial")
     box.land("wo-cut", "lib", "lib-change")
     lib_tree = box.team / "wo/lib/lib-change"
     (lib_tree / "lib/l.txt").write_text("updated library\n")
     box.jj("commit", "-m", "library change", cwd=lib_tree)
     box.land("join", "lib-change")
-    box.land("folder-remove", "lib-change")
     box.land("set", "S", "lib:wl", "app:wa", "other:wo")
     tree = box.cut("wa")
     app = box.commit_id("zone/app")

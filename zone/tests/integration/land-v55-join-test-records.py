@@ -1,4 +1,4 @@
-"""Joining a request leaves test records on disk but out of the zone tree."""
+"""Joining a request keeps test records out of the zone tree."""
 
 import importlib
 import os
@@ -41,11 +41,10 @@ def test_join_excludes_test_records_from_zone_tree(tmp_path):
                             cwd=cut.repo, env=cut.env, capture_output=True, text=True)
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     assert "joined ignore-records:" in result.stdout
-    paths = setup.run_ok([jj, "file", "list", "-r", "zone/app"], cut.folder, cut.env).splitlines()
+    paths = setup.run_ok([jj, "file", "list", "-r", "zone/app"], cut.repo, cut.env).splitlines()
     assert "code.py" in paths
     assert not any(path.startswith(".test-record") for path in paths)
-    for name, content in records.items():
-        assert (cut.folder / name).read_text() == content
+    assert not cut.folder.exists()
 
 
 if __name__ == "__main__":

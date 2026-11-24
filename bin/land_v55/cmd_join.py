@@ -11,7 +11,8 @@ def cmd_join(team, a):
     newest commit, the folder now on that merge where G1 runs before it joins again, and 0 when G1 had passed on
     that merge and the zone moved to it; a member's record is restamped first (restamp_set_member). Every outcome
     saves the record with zone_boundary: the zone commit read under the ZIT lock, or the boundary already recorded
-    where zone_boundary.py keeps it."""
+    where zone_boundary.py keeps it. A join then removes the folder, its build output with it, and retires the
+    record (_remove_joined_folder); a moved or conflicted request keeps its folder."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -32,6 +33,7 @@ def cmd_join(team, a):
             _conflicted(f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
         if result.status == "joined":
             print(f"joined {a.wo}: {bookmark}")
+            _remove_joined_folder(team, rec, cfg)
             return
         print(f"moved {a.wo}: run G1 on the merge with "
               f"{' '.join(f'zone/{p}' for p in rec['partners'])}, then join again")
@@ -48,12 +50,30 @@ def cmd_join(team, a):
     team.save_wo(rec)
     if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
+        _remove_joined_folder(team, rec, cfg)
         return
     if result.status == "moved" and not result.conflicts:
         print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
         host.sys.exit(host.GATE)
     _conflicted(f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
+
+
+def _remove_joined_folder(team: Team, rec: dict, cfg: Path) -> None:
+    """Remove a joined request's folder and retire its record (removed_by "join"). A removal that fails prints
+    `kept <wo>: <reason>` and leaves the record live with "joined", so zit's remove_joined tries again after its
+    next pass; the join stands either way."""
+    try:
+        host.remove_request_tree(team, rec, cfg)
+    except host.codeteam_jj.JjError as e:
+        reason = str(e)
+    except SystemExit:
+        # host.die has already printed why on stderr.
+        reason = f"{rec['tree']} not removed"
+    else:
+        host.retire_request(team, rec, "join", quiet=True)
+        return
+    print(f"kept {rec['wo']}: {reason}")
 
 
 def _conflicted(heading: str, conflicts: dict) -> None:

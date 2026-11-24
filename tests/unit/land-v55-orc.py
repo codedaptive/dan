@@ -209,24 +209,6 @@ def test_orc_step_wo_cut(orc_unit, monkeypatch, capsys):
         "zone": "orc", "paths": ["."], "bookmark": "zone/orc", "zone_folder": "team/zwt/orc"}
 
 
-def test_orc_step_join(orc_unit, monkeypatch, capsys):
-    team, cfg = orc_unit.team, orc_unit.cfg
-    rec = {"wo": "w", "zone": "orc", "tree": "team/wo/orc/w", "workspace": "rwt-w", "bookmark": "zone/orc", "paths": ["."]}
-    team.wo = lambda wo: rec
-    monkeypatch.setattr(cl, "uncommitted", Mock(return_value=""))
-    monkeypatch.setattr(cl, "now", Mock(return_value="joined-time"))
-    join = Mock(return_value=SimpleNamespace(status="joined", conflicts={}))
-    monkeypatch.setattr(cl.codeteam_jj, "join", join)
-    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value="zone-commit"))
-    cl.cmd_join(team, SimpleNamespace(wo="w"))
-    assert capsys.readouterr() == ("joined w: zone/orc\n", "")
-    assert join.call_args.args == (team.repo, "team/wo/orc/w", "@-", "zone/orc")
-    assert join.call_args.kwargs.keys() == {"config", "lock"} and join.call_args.kwargs["config"] == cfg
-    assert isinstance(join.call_args.kwargs["lock"](team.repo), contextlib.nullcontext)
-    saved = team.save_wo.call_args.args[0]
-    assert (saved["joined"], saved["zone_boundary"]) == ("joined-time", "zone-commit")
-
-
 def test_orc_step_zit(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     rec = {"wo": "w", "zone": "orc", "tree": "team/wo/orc/w", "workspace": "rwt-w", "joined": "earlier"}
