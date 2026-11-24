@@ -1462,10 +1462,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `bin/land_v55/landing_list.py`: the changed files plus the CodeGraph blast dependents that are not test files
   (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches every zone tied at the longest owned entry, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
-  `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
+  `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check slot's step for the
   landing's zones (S-54; the zones that depend on them, Orc's g7-dependent-zones, moot fact b2ba0f61; SPEC v5.5 §8 step 3 does not name the check slot):
-  `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
-  and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
+  `g7_check_step` (`bin/land_v55/g7_check_step.py`), one `codeteam-land <manifest> g7-check <zone>=<folder> ...` step
+  over the distinct folders of those zones (a step per folder for a team whose check slot is `make check` alone, which
+  takes no folders), labelled `compile <zone>, ... (<folder>, ...)`, run with `ZONE_CHECK=1` and the manifest's
+  `ZONE_CHECK_CMD` (`check_slot_command`) pinned in front of it; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
   `[land] check` is `""`. When the zones are `g7_owner_zones`' (not None), the check slot gets them joined with `reach`
   from base over the changed paths that are not documents (`docs_only_suffixes`, default `.md`): for a code file, the zone
   holding it and every zone whose package depends on it, directly unless `[land] reach` is `"chain"`; for a test file a
@@ -1473,7 +1475,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   path. `reach` runs only then, and only when such a path exists, else the slot gets the zones as they are. When
   `g7_owner_zones` gives None, the slot gets the zones `g7_commands` took from `reach` (joined with `_code_read_view`'s
   when a code-read document is among the paths), not joined again. The integration steps below use
-  the zones unjoined. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
+  the zones unjoined. `compile_steps` still gets its `zone-tool check <folder>` steps from `check_slot_steps`, which shares
+  `check_slot_command` with `g7_check_step`.
   Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
@@ -1535,6 +1538,17 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   limit, logs `{"time", "g7": <change>, "commit", "slow_tests"}` to `land/landed.log` and calls
   `report_slow_tests` with stage `G7` and `slow_squash_request`, the same follow-up as G4 (closed by
   `codeteam-land <m> squash <zone> --fixes slow#N`). It is a flag, never a hold, and never raises.
+- **`codeteam-land <m> g7-check ZONE=FOLDER ...`** (`bin/land_v55/cmd_g7_check.py`), run by each G7 check step
+  (`g7_check_step`, under G7's commands). It runs the pinned `ZONE_CHECK_CMD` once in the current folder as
+  `sh -c '<cmd> "$@"' zone-check <distinct folders>` (in the arguments' order), or `make --no-print-directory check`
+  when it is empty, with `DIR` the folder when there is only one, else `.`. It does not go through `zone-tool check`,
+  which keeps only the last 40 lines. It prints the whole output; on a non-zero exit, one line
+  `G7 check: fails in <folder> (<zone>, ...)` for each folder an error's `<path>:<line>` falls in (the longest folder
+  holding it; `.` holds every path; an absolute path is read relative to the current folder), else
+  `G7 check: the failure names no reached folder: it is the batch's (<zones>)`; last, always,
+  `G7 check: wall time <s> s`. Its exit code is the check's. A line starting `error` opens an error block and one
+  starting `warning` a warning block; places on an error block's lines count, and a line that itself begins with
+  `<path>:<line>` (tm's findings) counts wherever it is.
 - **The approval and its recorded fix (SPEC v5.5 §7.3-7.4, S-3, S-64).**
   - **`codeteam-land <m> approve CHANGE [COMMIT]`** records Kong's approval of CHANGE at COMMIT, which must be its
     current commit (`how` `review`); without COMMIT it re-records the approval at the current commit when it is kept
