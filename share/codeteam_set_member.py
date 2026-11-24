@@ -14,8 +14,9 @@ def set_member(root, environ: Mapping[str, str]) -> bool:
     """True when land's record for this folder (<team>/land/wo/<folder name>.json, beside the team's jj config at
     <team>/land/jj-config.toml) is a JSON object with a non-empty "v55_set" and a "tree" naming this folder.
 
-    SPEC v5.5 §17: only a landing-set member has a merge folder. False when no team jj config is found, the record
-    cannot be read or is not JSON, or it names no set or another tree."""
+    A landing-set member's request folder is cut on a merge of its zone with its partner zones (SPEC v5.5 §17
+    step 2), and land exempts the partners' files only for it (bin/land_v55/uncommitted.py). False when no team jj
+    config is found, the record cannot be read or is not JSON, or it names no set or another tree."""
     try:
         record = json.loads((team_jj_config(environ).parent / "wo" / f"{Path(root).name}.json").read_text())
     except (codeteam_jj.JjError, OSError, ValueError):
