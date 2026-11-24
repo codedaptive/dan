@@ -6,8 +6,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_squash(team, a):
     """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
     out, fold the new work into that squash (settled S-2); a non-empty -m then also replaces that squash's
-    description. Exit 0 clean, 2 conflicted, 3 when other folders' working copies sit on the work it would rewrite:
-    the wait line (stderr) names them; run squash again once they have joined and zit has passed. Exit 1 when the
+    description. Exit 0 clean, 2 conflicted. A first squash takes the joined work and leaves the folders open on the
+    zone's work for their join, naming them on stderr; a fold into a squash already out exits 3 while other folders'
+    working copies sit on that squash: the wait line (stderr) names them; run squash again once they have joined and
+    zit has passed. Exit 1 when the
     squash out is divergent, or not on base yet with no request folder open on it (exit 3, the wait line, when one
     is); nothing moves on these (rework's refusals; the message says what to do). Exit 3, with nothing made, for a
     landing set member whose partner zones' newest commits do not hold the trees its last G4 pass ran with (a
@@ -27,10 +29,10 @@ def cmd_squash(team, a):
     origin = team.m.get("base", "main")
     # The choice and the act share one hold of the ZIT lock; its flock is not re-entrant, so the library's own
     # squash and rework are told not to take it again (squash_out takes no lock).
-    # FoldersOpen is looked up at call time so a share/codeteam_jj.py without it still runs: an empty tuple catches
-    # nothing.
-    # It is caught inside jj_failures, which would turn it into exit 1, and reported once the lock is released.
-    folders = None
+    # FoldersOpen (only rework raises it) is looked up at call time so a share/codeteam_jj.py without it still runs:
+    # an empty tuple catches nothing. It is caught inside jj_failures, which would turn it into exit 1, and reported
+    # once the lock is released.
+    folders, left = None, ()
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
         zone_set = host.zone_set(team, a.zone)
         _require_g4(team, a.zone, zone_set, folder, cfg)
@@ -44,16 +46,22 @@ def cmd_squash(team, a):
                 verb, made = "rework", host.codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
                                                           lock=lambda path: host.nullcontext(), **relabel)
             else:
+                # The squash copies the joined work and leaves the originals under these folders for their join.
+                names = host.codeteam_jj._log(folder, f"roots({origin}..{key}):: & working_copies() ~ @",
+                                              host.codeteam_jj._FOLDER_NAMES, cfg, None)
+                left = tuple(dict.fromkeys(n.strip() for n in names.splitlines() if n.strip()))
                 verb, made = "squash", host.codeteam_jj.squash(team.repo, folder, origin, key,
                                                           a.message or f"squash {key}", config=cfg,
                                                           lock=lambda path: host.nullcontext())
         except getattr(host.codeteam_jj, "FoldersOpen", ()) as e:
             folders = e.folders
     if folders is not None:
-        host.die(f"squash {a.zone} waits: folders open on its work: {', '.join(folders)}; join them first: "
-                 "the squash waits until they have joined and zit has passed", host.GATE)
+        host.die(f"squash {a.zone} waits: folders open on its squash out: {', '.join(folders)}; join them first: "
+                 "a fold into a squash out waits until they have joined and zit has passed", host.GATE)
     host.record_fixes(team, made.change_id, fixes)
     print(f"{verb} {made.change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}")
+    if left:
+        print(f"squash {a.zone}: open folders left for their join: {', '.join(left)}", file=host.sys.stderr)
     if made.conflicted:
         host.sys.exit(host.CONFLICT)
 
