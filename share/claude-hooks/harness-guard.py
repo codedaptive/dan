@@ -40,9 +40,9 @@ can one whose braces give too many words, nor a word still
 holding `$` or a backtick after that, even where a `..` after it would normalise it away: a redirect's file, a write
 verb's word (tee, cp, touch...), a tar's -C folder or a git archive's output that cannot be known refuses the write
 wherever the part runs; a part run in such a folder (after `cd $UNSET` or a cd given several dirs or dirs whose braces
-give more than one word, until a cd to an absolute folder; an unknown env -C or git -C) has every write the guard
-reads refused, and a git write given such a tree or git directory is refused; a part that writes nothing (`echo $UNSET`)
-is allowed. Such a refusal names the word the guard cannot read and the Edit tool as the way to make the change.
+give more than one word, until a cd to an absolute or ~ folder, or a bare cd home; an unknown env -C or git -C) has
+every write the guard reads refused, and a git write given such a tree or git directory is refused; a part that writes
+nothing (`echo $UNSET`) is allowed. Such a refusal names the word the guard cannot read and the Edit tool as the way to make the change.
 A write runs in its git command's `-C <dir>` when
 given, else in the folder part_folders follows the command's `cd`s to (each cd taken to succeed; one in a pipeline,
 a background list or after `cd X ||` (`! cd X &&` when negated) moves nothing, and only assignments, `command`,

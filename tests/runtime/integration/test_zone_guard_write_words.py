@@ -53,6 +53,16 @@ def guard(monkeypatch, request):
             sys.modules.pop(name, None)
 
 
+def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
+    glob_matches = importlib.import_module("glob_matches").glob_matches
+    (tmp_path / "a/b").mkdir(parents=True)
+    (tmp_path / ".hidden").mkdir()
+    (tmp_path / "file").touch()
+
+    assert glob_matches("**/", str(tmp_path)) == ["./", "a/", "a/b/"]
+
+
 @pytest.mark.parametrize("operation,grant,allowed", [
     pytest.param("var-redirect-list", "no-grant", False, id="var-redirect-list"),
     pytest.param("var-copy-list", "no-grant", False, id="var-copy-list"),
@@ -95,7 +105,6 @@ def guard(monkeypatch, request):
     pytest.param("recursive-glob-cap", "no-grant", False, id="recursive-glob-cap"),
     pytest.param("recursive-folder-cap", "no-grant", False, id="recursive-folder-cap"),
     pytest.param("recursive-folder-under-cap", "no-grant", True, id="recursive-folder-under-cap"),
-    pytest.param("recursive-relative-slash", "no-grant", None, id="recursive-relative-slash"),
     pytest.param("recursive-glob-symlink-outside", "no-grant", False, id="recursive-glob-symlink-outside"),
     pytest.param("recursive-glob-symlink-loop", "no-grant", True, id="recursive-glob-symlink-loop"),
 ])
@@ -197,7 +206,6 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         "recursive-glob-cap": (f"touch {shlex.quote(str(cwd / 'many'))}/**/f*", cwd),
         "recursive-folder-cap": (f"touch {shlex.quote(str(cwd / 'budget'))}/**/zzz", cwd),
         "recursive-folder-under-cap": (f"touch {shlex.quote(str(cwd / 'budget'))}/**/f", cwd),
-        "recursive-relative-slash": ("touch **/", cwd),
         "recursive-glob-symlink-outside": (f"touch {shlex.quote(str(cwd / 'links-only'))}/**/f", cwd),
         "recursive-glob-symlink-loop": (f"touch {shlex.quote(str(cwd / 'loop'))}/**/g", cwd),
     }
@@ -206,11 +214,7 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
     else:
         command, call_cwd = calls[operation]
         result = decide("Bash", {"command": command}, str(call_cwd))
-    if allowed is None:
-        assert result is None or isinstance(result, str)
-        if isinstance(result, str):
-            assert " `/` " not in result and "`/`:" not in result
-    elif allowed:
+    if allowed:
         assert result is None
     else:
         assert isinstance(result, str)
