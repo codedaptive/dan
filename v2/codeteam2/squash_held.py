@@ -14,6 +14,7 @@ from urllib.parse import unquote
 
 _HELD_H = 2             # as long as patrol.review_waits.REVIEW_WAIT_H: a review unanswered this long is worth asking about
 _PREFIX = "codeteam-squash-"
+_COMMIT_PREFIX = "codeteam-commit-"  # share/codeteam_jj.py's SQUASH_COMMIT_PREFIX
 
 
 def _published(land_dir):
@@ -31,18 +32,18 @@ def _published(land_dir):
     return out
 
 
-def _approved_zones(land_dir):
-    # The zones with an unpublished approval record in approvals/*.json (keyed by commit ID, carrying its zone); a file
-    # that cannot be read, is not JSON, is not an object or has no zone (an old change-ID record) is skipped. glob
-    # yields nothing for a missing folder.
-    out = set()
+def _approvals(land_dir):
+    # Zone -> the commit IDs of its unpublished approval records in approvals/*.json (keyed by commit ID, carrying its
+    # zone and commit_id); a file that cannot be read, is not JSON, is not an object or has no zone (an old change-ID
+    # record) is skipped. glob yields nothing for a missing folder.
+    out = {}
     for p in (land_dir / "approvals").glob("*.json"):
         try:
             rec = json.loads(p.read_text())
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         if isinstance(rec, dict) and "zone" in rec and rec.get("published") is not True:
-            out.add(rec.get("zone"))
+            out.setdefault(rec.get("zone"), set()).add(rec.get("commit_id"))
     return out
 
 
@@ -54,8 +55,19 @@ def _landing(land_dir):
         return None
 
 
+def _commit(jj_dir, suffix, cid):
+    # The commit ID in the sibling commit record (shared's "<change_id> <commit_id>" line) when it is readable and
+    # names the same change ID; else None, and the squash is matched by zone only.
+    try:
+        words = (jj_dir / f"{_COMMIT_PREFIX}{suffix}").read_text().split()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return words[1] if len(words) == 2 and words[0] == cid else None
+
+
 def _records(jj_dir):
-    # (zone, change ID, mtime) per S-2 record file, by file name; blank or unreadable records are skipped.
+    # (zone, change ID, mtime, commit ID or None) per S-2 record file, by file name; blank or unreadable records are
+    # skipped. The commit record shares the S-2 record's raw file-name suffix (the quoted "zone/<zone>").
     try:
         files = sorted(p for p in jj_dir.iterdir() if p.name.startswith(_PREFIX))
     except OSError:
@@ -69,7 +81,8 @@ def _records(jj_dir):
         except (OSError, UnicodeDecodeError):
             continue
         if cid:
-            out.append((unquote(p.name[len(_PREFIX):]).removeprefix("zone/"), cid, mtime))
+            suffix = p.name[len(_PREFIX):]
+            out.append((unquote(suffix).removeprefix("zone/"), cid, mtime, _commit(jj_dir, suffix, cid)))
     return out
 
 
@@ -86,17 +99,22 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
                 hours: float = _HELD_H) -> list[str]:
     """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
     landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Approved means an
-    unpublished approval record of the squash's zone, or an approval file named by the squash's change ID; published,
-    withdrawn and landing are matched by change ID. The S-2 record holds no commit, so an approval at an earlier commit
-    of the zone's squash counts here too, though land refuses that squash at landing unless it keeps that approval
-    (kept_approval)."""
+    approval file named by the squash's change ID, or an unpublished approval record of the squash's zone at the commit
+    in its commit record (codeteam-commit-<zone>, when readable and of the same change ID); published, withdrawn and
+    landing are matched by change ID.
+
+    Two gaps: (1) with no usable commit record the match is by zone only, so an approval at an earlier commit of the
+    zone hides the squash. (2) land's kept_approval (an unchanged diff, or only Kong's recorded fix, since the approved
+    commit) needs a jj diff, so it is not read here: a squash whose earlier-commit approval land would keep shows held
+    until that approval is re-recorded at its current commit (codeteam-land approve)."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
-    published, landing, approved = _published(land_dir), _landing(land_dir), _approved_zones(land_dir)
+    published, landing, approved = _published(land_dir), _landing(land_dir), _approvals(land_dir)
     out = []
-    for zone, cid, mtime in _records(jj_dir):
-        if (cid in published or cid == landing or zone in approved
+    for zone, cid, mtime, commit in _records(jj_dir):
+        if (cid in published or cid == landing
+                or (commit in approved.get(zone, ()) if commit else zone in approved)
                 or (land_dir / "withdrawn" / f"{cid}.json").exists()
                 or (land_dir / "approvals" / f"{cid}.json").exists()):
             continue
