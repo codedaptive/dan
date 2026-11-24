@@ -9,8 +9,8 @@ def own_commits(team: Team, tip: str, partner_tips: list[str], seen: list[str]) 
     """A work order's own unseen commits at tip. Alone, its review_range. In a landing set, a commit on some
     partner's own first-parent chain and not on tip's is the partner's and drops out; every other commit stays,
     plus each merge commit that carries edits of its own (a file that differs from every parent), so an edit made
-    while merging a partner is still the work order's. A merge both chains share (a partner fast-forwarded onto it)
-    is kept. A fast-forward onto a partner's tip puts the partner's chain on tip's own, so git cannot tell the two
+    while merging a partner is still the work order's. The chain rule never drops a merge both chains share (a
+    partner fast-forwarded onto it); like every merge, it counts only when it carries edits of its own. A fast-forward onto a partner's tip puts the partner's chain on tip's own, so git cannot tell the two
     apart and those commits stay the work order's: a --no-ff merge is the remedy."""
     if not partner_tips:
         return review_range(team, tip, seen)

@@ -16,6 +16,7 @@ ORDER = (
     "landed_refs",
     "own_base",
     "review_range",
+    "partner_tips",
     "own_commits",
     "tool_made_reason",
     "stage3_reviewers",

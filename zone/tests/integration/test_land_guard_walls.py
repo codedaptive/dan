@@ -12,6 +12,7 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
@@ -179,6 +180,19 @@ def test_stage3_record_partner_ranges(tmp_path, merge_into, as_set, expected):
             "ff": {commits["A"], commits["B"]},
         }
         assert set(row["commits"]["Kong"]) == expected_commits[expected]
+        row["recipient"] = "Kong"
+        if as_set:
+            row["with"] = [{key: records[1][key] for key in ("wo", "zone", "tip")}]
+        request = cl.stage3_request(team, [row])
+        command = request.split(f"; codeteam-land {team.manifest} reviewed {row['wo']}", 1)[0].split(": ", 2)[-1]
+        if as_set:
+            args = shlex.split(command)
+            assert args[:5] == ["git", "-C", str(team.repo), "show", "--cc"]
+            assert set(args[5:]) == expected_commits[expected]
+            assert len(args[5:]) == len(expected_commits[expected])
+            assert (commits["B"] in args[5:]) == (commits["B"] in expected_commits[expected])
+        else:
+            assert f"log --no-merges -p {records[0]['tip']} --not" in command
 
 
 if __name__ == "__main__":
