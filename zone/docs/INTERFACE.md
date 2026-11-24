@@ -54,14 +54,15 @@ owner; push-up takes no generated-file exception, so it lists such a file as ref
   `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
   plus the path, and the path is not orchestrator-owned. The changed paths: under mr, git's working tree against the
   base, the newer of the merge-base with `refs/heads/zone/<lane>` and, when the Mortar record has a `base` key, the
-  merge-base with it, which must be a 40-hex commit id, else it refuses; with no `base` key, the zone merge-base
+  merge-base with it, which must be a lowercase 40-hex commit id, else it refuses; with no `base` key, the zone merge-base
   alone; plus untracked files; under jj, `jj log` of the commits no reference commit
-  reaches (before a join, the zone bookmark and the record's `merge_parents`; after one, its `zone_boundary` or,
-  without one, its cut commit `base`, and `merge_parents` past the first, the partner commits). Under jj, a bad
+  reaches (with no `joined` key in the record, the zone bookmark and the record's `merge_parents`; with one, which a
+  join writes only when it moved the zone bookmark onto the request, its `zone_boundary` or, without one, its cut
+  commit `base`, and `merge_parents` past the first, the partner commits). Under jj, a bad
   record, a jj failure or its 10-second bound refuses; under mr, an unreadable record or one that is not a JSON object,
   a git failure, a merge commit between the base and HEAD, two merge-bases not in line, or the 10-second bound
   refuses. Under mr, a zone ref moved back never takes the base below the merge-base with the record's `base`; a
-  record with no `base` key reads the zone merge-base alone; a `base` that is not a 40-hex commit id, or names no
+  record with no `base` key reads the zone merge-base alone; a `base` that is not a lowercase 40-hex commit id, or names no
   commit, refuses. Mortar's join and resolve rewrite that `base` when they replay a request whose record names
   partners; its join of a request with no partners, and a plain rebase, leave it as it was, so after either a zone ref
   moved back makes the zone commits above the old `base` count as the request's own.
