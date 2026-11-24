@@ -51,7 +51,7 @@ over a fixture passes its own.
 It reads the manifests, each team's `team.json`, `v2/state.json`, `v2/messages.db` (read-only; immutable when there is
 no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers and `v2/deck/disk.json`; transcripts,
 subagent folders and status-line logs; each build queue's job files, `queue.toml` and `queue-runner.json`; each
-worktree's warm lock; the milestone task lists; the savings files; the free space of the volume holding each team's root; the output of `ps`
+worktree's warm lock; the milestone task lists and loop's task-list lines; the savings files; the free space of the volume holding each team's root; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
 It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
@@ -66,7 +66,7 @@ None, an empty value or `"?"`, so one broken source never stops a refresh.
 Per `Cache`, a source is read again only when its interval has passed:
 
 - state.json: every refresh (parsed only when its size or mtime changed).
-- ps: at most every 5 s. messages.db, each team's milestone list, the build queues and runner states: at most every 5 s.
+- ps: at most every 5 s. messages.db, each team's milestone list and task-list lines, the build queues and runner states: at most every 5 s.
   Each session's transcript, status-line record and subagents: at most every 5 s.
 - Warm locks: every 10 s. Compaction counts and the search of every projects folder for a missing transcript: every 30 s.
 - Savings: at most every 30 s, for the whole deck.

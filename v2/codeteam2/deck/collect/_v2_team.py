@@ -94,7 +94,7 @@ def _v2_team(ctx, path, v1t, t2):
     # The milestone list every 5 s, like messages.db: {} (no key) unless `[v2] status_lists` is the boolean true.
     milestones = ctx.cache.every(("milestones", str(t2.dir)), ctx.now, 5,
                                  lambda: team_milestones(t2.cfg, t2.product, ctx.tasks))
-    # Loop's `codeteam2 lists` lines, read at most every 5 s: they are reads of the whole task folder.
+    # Loop's `codeteam2 lists` lines, read at most every 5 s: they are pure reads of ~/.claude/tasks.
     task_lists = ctx.cache.every(("task_lists", str(t2.dir)), ctx.now, 5, lambda: team_task_lists(t2, ctx.now))
     return {"name": t2.product, "manifest": str(path), "home": str(v1t.home), "root": str(v1t.root),
             **team_flags(v1t.home, ctx.now), "cap": t2.cap, "running": len(running),
