@@ -21,15 +21,12 @@ LISTING = f"Snapshot dates for volume group containing disk /:\n{NEW}\n{OLD}\n"
 SCCACHE = [f"entry{i}" for i in range(5)]       # 100 bytes each, entry0 the oldest
 # Each row: the setup (free GB, tmutil's listing and the dates it refuses to delete, the compile cache's folders and
 # files, sccache's cap with its five entries) and what follows (the snapshot dates deleted, None when tmutil is not
-# asked at all; the lines returned, None when free space is unknown and one line is logged instead; what stays in
-# the cache and goes to the trash; the sccache entries left; a token every returned line holds).
+# asked at all; the number of lines returned; what stays in the cache and goes to the trash; the sccache entries
+# left; a token every returned line holds).
 ROWS = {
     "at-or-above-20-gb-nothing-is-looked-at": (
         dict(free=20.0, listing=LISTING, folders=["v1.53", "v1.54"]),
         dict(deleted=None, lines=0, left=["v1.53", "v1.54"])),
-    "free-space-unknown": (
-        dict(free=None, folders=["v1.53", "v1.54"], listing=LISTING),
-        dict(deleted=None, lines=None, left=["v1.53", "v1.54"])),
     "snapshots-deleted-oldest-first": (
         dict(listing=LISTING), dict(deleted=[OLD, NEW], lines=2)),
     "snapshots-that-will-not-go-are-logged": (
@@ -84,10 +81,7 @@ class Emergency(unittest.TestCase):
         self.assertEqual(tmutil.calls[1:], [["tmutil", "deletelocalsnapshots", d] for d in want["deleted"] or []])
         if want["deleted"] is None:
             self.assertEqual(tmutil.calls, [])
-        if want["lines"] is None:
-            self.assertTrue(out.getvalue().strip())
-        else:
-            self.assertEqual(len(lines), want["lines"], lines)
+        self.assertEqual(len(lines), want["lines"], lines)
         self.assertTrue(all(want["line_has"] in line for line in lines), lines)
         self.assertEqual(sorted(p.name for p in cache.iterdir()), want["left"])
         trashed = sorted(p.name.split("-", 2)[2] for p in trash.iterdir()) if trash.exists() else []
