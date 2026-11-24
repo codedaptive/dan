@@ -97,6 +97,16 @@ def test_cmd_say_delivery(to, kind, text, sender, rows, logged, inbox_count, mar
         assert store.marks[-1][2] == mark
 
 
+@pytest.mark.parametrize("kind", ["RULING", "ruling"])
+def test_cmd_say_refuses_ruling(kind):
+    team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
+    with say_env(), pytest.raises(SystemExit) as exc:
+        cli.cmd_say(team, rt, SimpleNamespace(type=kind, text=["hello"], channel="general",
+                                              sender="Orc-Codeteam", to="Kong"))
+    assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY"
+    assert rt.store.rows == []
+
+
 class SayTest(unittest.TestCase):
     def test_a_name_that_would_reach_no_one_is_refused_and_nothing_is_recorded(self):
         # D496: from the orchestrator, a name no session has fell back to the orchestrator itself and was dropped.
