@@ -75,8 +75,8 @@ def _run_folder(cwd, folder, variables):
 
 
 def _line_target(lines, folder, roots, envs):
-    """What the first of `lines` to write in the harness writes there (part_target), each judged as a command run in `folder`, its parts
-    in the folders its cds move them to, given the variables `envs` over the hook's environment."""
+    """What the first of `lines` to write in the harness writes there (part_target), each judged as a command run in
+    `folder`, its parts in the folders its cds move them to, given the variables `envs` over the hook's environment."""
     variables = ChainMap(envs, os.environ)
     parts = (p for line in lines for p in part_folders(segments(line), folder, str(HOME), resolve, variables))
     return next((t for _, words, where in parts if (t := part_target(words, where, roots, envs))), None)

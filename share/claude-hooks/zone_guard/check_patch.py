@@ -102,7 +102,8 @@ def check_patch(args, cwd, stdin=None, process=False):
     judged alike: with the values of -o/--output and -r/--reject-file, each through as_file (getopt takes the next
     word as a value even when it starts with "-"), and the backup and reject files of those names and the -o values
     (patch_backups), in the final -d folder, and then each -i/--input value. A name patch would write that holds `$`
-    or a backtick is refused, since patch never expands a header name and check_write skips a path holding `$`. The
+    or a backtick is refused, since patch never expands a header name (check_write judges those names as
+    written, `literal`) and the guard will not read it as a shell word. The
     final -d folder is judged after them, and so is the folder patch runs in when a source that counts cannot be read
     (a here-doc, a here-string, a missing file: _diff_names); a pipe it reads from anything but `cat FILE...` is
     refused (_diff_names)."""

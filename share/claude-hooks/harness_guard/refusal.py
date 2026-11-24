@@ -25,8 +25,8 @@ def refusal(tool, inp, cwd, roots):
 
 
 def _bash_target(command, cwd, roots):
-    """What the first part of `command` to write in the harness writes there (part_target), or None. Each part is judged in the folder
-    part_folders gives it, with the variables the assignments and `export`s before it on the command line set
+    """What the first part of `command` to write in the harness writes there (part_target), or None. Each part is
+    judged in the folder part_folders gives it, with the variables the assignments and `export`s before it on the command line set
     (_exports); one on the far side of a `|` or `&`, which bash runs in a subshell, is carried too, which can only
     over-refuse. A `cd $NAME` is expanded from those over the hook's environment, as each cd is reached."""
     exported = {}

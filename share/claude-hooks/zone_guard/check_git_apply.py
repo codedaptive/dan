@@ -71,8 +71,9 @@ def check_git_apply(args, cwd, stdin=None, process=False):
     patch file, resolved from the git folder, and stdin when there is none or one is "-"; a stdin that is stdin_file's
     PIPED (a pipe from anything but `cat FILE...`) is refused, since git would write what the guard cannot read. Each
     name git_diff_names reads from them under -p (_strip) is joined under the --directory root and judged from the
-    git folder; a name holding `$` or a backtick is refused, since git takes a name as written and check_write skips
-    a path holding `$`. When a source cannot be read (stdin_file's UNREAD, a missing file, or stdin None with no patch
+    git folder; a name holding `$` or a backtick is refused, since git takes a name as written (check_write judges
+    those names as written, `literal`) and the guard will not read it as a shell word.
+    When a source cannot be read (stdin_file's UNREAD, a missing file, or stdin None with no patch
     file), the git folder joined with the root is judged, after the names, as check_patch judges patch's."""
     folder, i, hidden_c = _git_folder(args, cwd)
     if i >= len(args) or args[i] != "apply":
