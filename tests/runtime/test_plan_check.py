@@ -89,9 +89,12 @@ def test_invalid_request_record_refused(env, record):
     env.host.land_module.assert_not_called()
 
 
-@pytest.mark.parametrize("bookmark", [pytest.param("zone/cli|all()", id="shared-refused-record")])
-def test_shared_refused_record(env, bookmark):
-    env.files[RECORD] = json.dumps({"tree": env.tree, "bookmark": bookmark, "zone": "cli"})
+@pytest.mark.parametrize("fields", [
+    pytest.param({"bookmark": "zone/cli|all()", "zone": "cli"}, id="shared-refused-bookmark"),
+    pytest.param({"bookmark": "base", "joined": "yes", "base": "zone/cli|all()"}, id="shared-refused-joined-base"),
+])
+def test_shared_refused_record(env, fields):
+    env.files[RECORD] = json.dumps({"tree": env.tree, **fields})
     assert env.module.plan_check(env.t, "job") == 2
     assert len(env.err.getvalue().splitlines()) == 1
     assert env.err.getvalue().startswith("plan-check: ")
@@ -104,11 +107,13 @@ def test_jj_failure_reports_first_stderr_line_without_filing(env):
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: jj log exited 7: oops\n"
     env.host.subprocess.run.assert_called_once()
+    assert env.host.subprocess.run.call_args.args[0][:4] == ["jj", "log", "-R", env.tree]
+    assert env.host.subprocess.run.call_args.kwargs["cwd"] == env.tree
     env.host.plan_findings.assert_not_called()
     env.host.land_module.assert_not_called()
 
 
-def test_jj_that_cannot_start_in_a_gone_tree_exits_2_without_filing(env):
+def test_jj_that_cannot_start_exits_2_without_filing(env):
     env.host.subprocess.run.side_effect = FileNotFoundError("x")
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == f"plan-check: jj log could not run in {env.tree}: x\n"

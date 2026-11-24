@@ -55,8 +55,9 @@ def plan_check(t: Team, wo: str) -> int:
 
 def _record(path: Path, mr: bool) -> dict | None:
     """The request folder record at path, or None when it is missing, not JSON, not an object, or lacks a str tree
-    and, on Mortar history (mr), a str zone, else a str bookmark. The rest of the record (the bookmark's form,
-    merge_parents, a joined record's boundary) and the tree's .jj shared checks, through own_files."""
+    and, on Mortar history (mr), a str zone, else a str bookmark. On jj history shared checks the rest of the record
+    (the bookmark's form, merge_parents, a joined record's boundary) and the tree's .jj, through own_files; on Mortar
+    history none of them is read."""
     try:
         record = host.json.loads(path.read_text())
     except (OSError, ValueError):
