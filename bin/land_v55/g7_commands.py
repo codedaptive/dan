@@ -24,8 +24,8 @@ _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> .
                 "fail as a --failure; its errors in no reached folder lie on no squash: the step has sent their "
                 "fix-forward request to the zone that owns the failing code (the orchestrator on a tie, with no "
                 "owner, or when the failure names no place) and they do not fail the landing; when it prints \"G7 "
-                "check: the failure names no reached folder\" instead, the batch lands through G8, so judge the "
-                "verdict on the other steps, passing when they pass")
+                "check: the failure names no reached folder\" instead, and not \"the check could not run:\", the "
+                "batch lands through G8, so judge the verdict on the other steps, passing when they pass")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
