@@ -12,8 +12,9 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
 
     V55-BATCH-1 (Bob via creator #4703, Orc #4704; Orc #4728 for the two edge cases). This function is the one place
     that holds the rule: every member whose changed lines lie on the failing test's path, by change ID in batch order.
-    The frames are the failure text's `<path>:<line>` tokens: the first, which starts the text (fail_batch checks
-    it), is the failing test's file:line, any more its stack. With a CodeGraph index under the root index_root picks
+    The frames are the failure text's `<path>:<line>` tokens: the first, which starts the text (fail_batch and
+    fail_landing check it), is the failing test's file:line, any more its stack. With a CodeGraph index under the root
+    index_root picks
     (folder, or team.repo when folder has no .codegraph), and the CLI on PATH, the path is the innermost
     function enclosing each frame and each callee of the one enclosing the first (function_ranges,
     failing_test_callees), each from the index's real start and end lines, and a member is on it when one of its diff

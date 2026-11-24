@@ -4,8 +4,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_land_verdict(team, a):
-    """G7: Nagatha's verdict on the waiting landing. fail puts integration back on base and sends the squash back to
-    its zone; pass publishes (G8) and runs §9. Either verdict first flags G7 tests that ran over the slow-tests
+    """G7: Nagatha's verdict on the waiting landing. fail, when the squash's changed lines lie on a failure's path,
+    puts integration back on base and sends the squash back to its zone, else publishes it (fail_landing); pass
+    publishes (G8) and runs §9. Either verdict first flags G7 tests that ran over the slow-tests
     limit (g7_slow_tests), which never holds the verdict. Exit 0 done, 2 a fail without failures, 3 publish refused,
     5 refused.
 

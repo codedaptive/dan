@@ -9,8 +9,8 @@ def fail_batch(team: Team, change: str | None, rec: dict, folder: Path, failures
     failing member (failing_members) goes back to its zone's coordinator with only its own failures, a set partner
     failing_members adds (§17: the set goes back whole) is told it comes back with its set and which member failed,
     and the rest land again (land_batch: skips and conflicts as at G6) and go through G8 at once, with no second G7
-    (_publish_rest). A failure no member matched sends nothing more here: unowned_failure has already asked its zone
-    to fix it forward."""
+    (_publish_rest). A failure no member matched sends nothing more here: unowned_failure has already filed its
+    fix-forward (g7_fix_forward)."""
     unparsed = [failure for failure in failures if not host.re.match(r"[^\s:]+:\d+", failure)]
     if unparsed:
         what = f"land-verdict {change}" if change else "land-verdict"
