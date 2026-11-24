@@ -119,7 +119,7 @@ def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
     monkeypatch.setattr(cl, "merge_chain", Mock(return_value=([("w", "new")], [], None)))
     monkeypatch.setattr(cl, "move_landing", Mock(return_value=False))
     assert cl.land_entry(team, entry) == 5
-    aside.assert_called_once_with(team, entry)
+    aside.assert_called_once_with(team, entry, ORC_REFUSAL.rstrip("\n"))
     holders.assert_not_called()
     assert capsys.readouterr() == ("", ORC_REFUSAL)
 

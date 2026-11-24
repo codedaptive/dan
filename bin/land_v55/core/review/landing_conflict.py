@@ -19,7 +19,8 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
                     f"Once {conflicting_wo} is resolved, run land again with the set.")
             bounce.write_text(text + "\n")
         team.notify(team.c("orchestrator", "orc") if rec["zone"] == "orc" else f"Coord-{rec['zone']}", "NOTE", text)
-    team.log({"time": now(), "wos": [rec["wo"] for rec in recs], "result": "conflict"})
+    team.log({"time": now(), "wos": [rec["wo"] for rec in recs], "result": "conflict",
+              "reason": f"conflict in {', '.join(files)}"})
     print(f"{', '.join(rec['wo'] for rec in recs)}: conflict in " + ", ".join(files))
     return CONFLICT
 
