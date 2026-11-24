@@ -10,6 +10,7 @@ cl = setup.load_entry("cl_folderless_failures_test", env={"SSH_AUTH_SOCK": "/tmp
 
 @pytest.mark.parametrize("zones, folders, previous, expected", [
     pytest.param(["gone"], set(), {"gone": "failed: boom"}, {"gone": "failed: boom"}, id="failed"),
+    pytest.param(["gone"], set(), {"gone": "published: requests"}, {"gone": "published: requests"}, id="published"),
     pytest.param(["gone"], set(), {"gone": "failed-after-publish"}, {"gone": "failed-after-publish"}, id="failed-after-publish"),
     pytest.param(["gone"], set(), {"gone": "later"}, {}, id="put-off"),
     pytest.param(["here"], {"here"}, {"here": "failed: boom"}, {}, id="has-folder"),
