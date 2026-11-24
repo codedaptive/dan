@@ -80,7 +80,7 @@ def test_v54_outputs_match_pinned_golden(runtime_codeteam, role_team, manifest):
             "`land-hold <wo> --because '<reason>'`", "`land-hold <wo> --release`",
             f"{L} land-hold <wo> --because '<reason>'", f"{L} land-hold <wo> --release",
             f"{L} wo-pull <wo>", "work orders are merged onto `main` (Stage 4)",
-        ), ("`land-hold`)", "land-hold <wo>`", "merged onto the landing branch", "integration's tip"), id="orc-lab"),
+        ), ("`land-hold`)", "land-hold <wo>`", "merged onto the landing branch", "`integration`'s tip"), id="orc-lab"),
         pytest.param("Designer", {"land": {"enabled": True, "v55": False}}, False, LEGACY_DESIGNER, (), id="designer-false"),
         pytest.param("orc", {"land": {"enabled": True, "v55": False}}, False, LEGACY_ORC, (), id="orc-false"),
         pytest.param("Designer", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_DESIGNER, (), id="designer-string"),
