@@ -13,7 +13,6 @@ time).
 One function per file here. The checks findings and stalled_work_orders call are names on this package, which
 they read at call time, so tests patch them here (findings.py names the tests).
 """
-from ..bounce_waits import bounce_waits  # noqa: F401
 from ..lane_lines import READY, lane_lines  # noqa: F401
 from ..own_since import own_since  # noqa: F401
 from ..own_work_time import own_work_time  # noqa: F401
@@ -27,7 +26,6 @@ from .constants import TEXT, WAKES  # noqa: F401
 from .disk_warning import DISK_REARM_GIB, DISK_REARM_S, DISK_WARN_GIB, disk_warning  # noqa: F401
 from .free_gib import free_gib  # noqa: F401
 from .landing_work_orders import landing_work_orders  # noqa: F401
-from .last_promote import last_promote  # noqa: F401
 from .latest import latest  # noqa: F401
 from .record import record  # noqa: F401
 from .running_lands import running_lands  # noqa: F401
