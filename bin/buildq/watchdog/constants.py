@@ -29,7 +29,7 @@ LAND_STAGES = {"Stage 5": "itest", "Stage 6": "validate"}
 # Below EMERGENCY_GB free, without asking: Time Machine's local snapshots are deleted (each holds every file deleted
 # since it was taken; on 11-13 the disk filled under the 09:00, 11:00 and 12:00 ones), the moot compile cache's
 # generations other than the newest go, and sccache's oldest entries beyond its cap go. All of it is rebuildable and
-# nobody's work; nothing else is touched. Each time something goes, one line to Bob on General.
+# nobody's work; nothing else is touched. Each thing that goes is logged in the watchdog's log.
 EMERGENCY_GB = 20
 COMPILE_CACHE = Path.home() / "Library" / "Developer" / "moot-compilation-cache" / "builtin"
 SCCACHE_DIR = Path.home() / "Library" / "Caches" / "Mozilla.sccache"
