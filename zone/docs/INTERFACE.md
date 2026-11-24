@@ -918,9 +918,9 @@ git, raises), returns `[]`, as does one with no guard file or whose guard file h
 `findings` has none. A folder inside a worktree reads that worktree's guard file. Anything else that could hide a
 finding raises rather than reading as none: git missing from PATH, a guard file that cannot be read or is not valid
 JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose `findings`
-is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold
-(remove_joined, wo-retire, folder-remove) is to call it on a request folder before removing it and keep the findings
-with `kind == "security"`.
+is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is to call
+it on a request folder before any command removes it (on v5.5 the join, a close, a withdraw, or the cleanup of a
+folder whose lead ended without joining; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
