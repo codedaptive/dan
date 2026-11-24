@@ -2,7 +2,8 @@
 keep.
 
 The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
-lsof or any git command (it runs `ps`, herdr's list commands and DiskScanner's `du`). Each build queue is read from
+lsof or any git command (it runs `ps`, herdr's list commands, DiskScanner's `du`, and shared's disk_free_gib
+(osascript) once per volume per pass for the free space). Each build queue is read from
 its job files, queue.toml and queue-runner.json. The one thing written is DiskScanner's per-team cache
 `<team home>/v2/deck/disk.json` (via a .tmp file, creating only the `deck` folder). Every reader returns None, an
 empty value or "?" when its source fails, so one broken source never stops a refresh. The snapshot is plain JSON
@@ -72,7 +73,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     manifests = team_manifests(teams_dir)
     with ThreadPoolExecutor(max_workers=6) as pool:
         ctx = SimpleNamespace(
-            now=now, cache=cache, herdr=herdr, views={}, errors=errors, pool=pool, alive=None,
+            now=now, cache=cache, herdr=herdr, views={}, errors=errors, pool=pool, alive=None, free_gb={},
             projects=Path(projects_dir or Path.home() / ".claude" / "projects"), project_dirs=None,
             tasks=Path(tasks_dir or Path.home() / ".claude" / "tasks"),
             metrics=Path(metrics_dir or os.environ.get("CLAUDE_METRICS_DIR")
