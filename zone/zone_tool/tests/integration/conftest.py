@@ -1,4 +1,11 @@
 """Setup for zone-tool's integration tests."""
+import errno
+import fcntl
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+
 import pytest
 
 
@@ -41,3 +48,65 @@ atexit.register(lambda: Path(elapsed_path).write_text(str(now[0] - start)))
 runpy.run_path(tool, run_name="__main__")
 ''')
     return shim
+
+
+# Queue-scan lock setup: a queue whose scan blocks on a FIFO, so a test can probe the lock mid-scan.
+@pytest.fixture
+def held_queue(tmp_path):
+    """Build a queue with one queued job (plus a running one for an unrivalled claim) and a FIFO job file."""
+    def build(operation, rival):
+        q = tmp_path / "queue"
+        q.mkdir()
+        job = {"ticket": "queued", "kind": "run", "class": "dev", "state": "queued", "submitted": 1,
+               "key": "slot python", "command": ["true"], "worktree": str(tmp_path),
+               "test_flags": ["--salt", "same"], "record": str(tmp_path / "record")}
+        (q / "queued.json").write_text(json.dumps(job))
+        if operation == "claim_fallback" and not rival:
+            running = dict(job, ticket="running", state="running", pid=os.getpid())
+            (q / "running.json").write_text(json.dumps(running))
+        fifo = q / "zz-hold.json"
+        os.mkfifo(fifo)
+        return q, job, fifo
+    return build
+
+
+@pytest.fixture
+def held_scan():
+    """Run a call in a worker thread held on the FIFO; yield a dict that gets "result" once the FIFO is released."""
+    @contextmanager
+    def scan(fifo, call, *args):
+        outcome = {}
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(call, *args)
+            while True:
+                try:
+                    writer = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.ENXIO:
+                        raise
+                    assert not future.done(), "queue scan finished without reading the FIFO"
+            try:
+                yield outcome
+            finally:
+                os.write(writer, b"{}")
+                os.close(writer)
+            outcome["result"] = future.result()
+    return scan
+
+
+@pytest.fixture
+def lock_free():
+    """Probe the queue's .lock with a non-blocking exclusive flock; True when it could be taken."""
+    def probe(q):
+        fd = os.open(q / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+            except BlockingIOError:
+                acquired = False
+        finally:
+            os.close(fd)
+        return acquired
+    return probe

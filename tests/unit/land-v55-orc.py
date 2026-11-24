@@ -249,6 +249,7 @@ def test_orc_step_zit(orc_unit, monkeypatch, capsys):
 def test_orc_step_squash(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(return_value=None))
+    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     squash = Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt", conflicted=False))
     monkeypatch.setattr(cl.codeteam_jj, "squash", squash)
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))
@@ -261,6 +262,7 @@ def test_orc_step_squash(orc_unit, monkeypatch, capsys):
 def orc_squash(team, monkeypatch, capsys):
     """Squash zone/orc out of zwt/orc and return the change and commit it prints, for the steps that take a change."""
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(return_value=None))
+    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     monkeypatch.setattr(cl.codeteam_jj, "squash", Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt",
                                                                                      conflicted=False)))
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))
