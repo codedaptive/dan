@@ -20,9 +20,10 @@ def commit_state(root: Path) -> tuple[str | None, bool]:
     commit landing's Stage 2 reads. No HEAD gives (None, False). In a plain git worktree, clean means git status shows
     no tracked change and no untracked file. In a jj workspace, clean means the same over only the paths jj's working
     copy sees (jj_seen_changes): files outside the sparse paths, which git reports deleted, and untracked cargo-target/
-    output do not count. When @ is a merge, a file git shows staged only from the partners' side (partner_delta) does
-    not count either; a partner file also edited on disk, or a path the own side changed too, still does. jj is asked
-    only for its sparse paths and, when git shows a path changed in the index alone, @'s parents, never to snapshot. In
+    output do not count. In a landing-set member's folder, the only folder whose @ may be a merge (SPEC v5.5 §17; Orc
+    #14692), a file git shows staged only from the merge partners' side (partner_delta) does not count either; a
+    partner file also edited on disk, or a path the own side changed too, still does. jj is asked only for its sparse
+    paths and, when git shows a path changed in the index alone, @'s parents, never to snapshot. In
     both, the run's own files (the test record and names starting .test-record, the ledger and its closed mark, the
     review mark) and .codegraph/ never count as untracked, and a tracked file whose name starts .test-record, at any
     depth, never counts as a tracked change."""
