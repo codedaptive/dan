@@ -13,18 +13,18 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
 # code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
 # A check's failure that falls in no reached folder (cmd_g7_check) is the batch's: no squash lies on it, so it does
-# not fail the landing (SPEC v5.5 §8 step 3, Orc #14816). The step has already sent the fix-forward request to the
-# zone that owns the failing code (orc on a tie or no owner), and the verdict is judged on the other steps.
+# not fail the landing: the batch lands through G8 (SPEC v5.5 §8 step 3, Orc #14816). The step has already sent the
+# fix-forward request to the zone that owns the failing code (orc on a tie or no owner), and the verdict is judged on
+# the other steps.
 # Only an error's place is given, as cmd_g7_check blames errors alone: a warning in the output is not what failed.
 _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each error's "
                 "<path>:<line> (not a warning's) to land-verdict fail as a --failure; a check step that prints "
                 "\"the check could not run:\" names no code: hold the verdict and tell the orchestrator; a failing "
                 "check step prints \"G7 check: fails in <folder>\" lines naming the folders its errors fall in, or "
-                "\"G7 check: the failure names no reached folder\": unless it printed \"the check could not run:\", no "
-                "squash lies on that failure, so it does not "
-                "fail the landing: the step has sent the fix-forward request to the zone that owns the failing code "
-                "(the orchestrator on a tie or no owner), so judge the verdict on the other steps, passing when "
-                "they pass")
+                "\"G7 check: the failure names no reached folder\": unless it printed \"the check could not run:\", "
+                "no squash lies on that failure, so it does not fail the landing: the batch lands through G8, and "
+                "the step has sent the fix-forward request to the zone that owns the failing code (the orchestrator "
+                "on a tie or no owner), so judge the verdict on the other steps, passing when they pass")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:

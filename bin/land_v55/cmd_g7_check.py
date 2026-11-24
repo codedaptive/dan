@@ -56,7 +56,7 @@ def _fix_forward(team: Team, places: list[tuple[str, str]]) -> None:
         team.notify(host.zone_coordinator(team, owner), "REQUEST",
                     f"{named} and no squash in the landing lies on it: nothing goes back for it; it is fixed forward "
                     "in this zone's next squash")
-        print(f"G7 check: no squash lies on it: zone/{owner} fixes it forward")
+        print(f"G7 check: no squash lies on it: the batch lands through G8; zone/{owner} fixes it forward")
 
 
 def _failing_folders(output: str, folders: list[str]) -> list[str]:
