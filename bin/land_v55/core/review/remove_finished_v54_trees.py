@@ -10,8 +10,8 @@ def remove_finished_v54_trees(team: Team) -> None:
     deleted when git's removal leaves the folder, and its record gets "tree_removed". A tree git cannot read as a
     work tree, or one with uncommitted changes (but untracked root test records), is kept, named on one line, with
     no "tree_removed"; so is one whose removal the file system refuses, or whose guard file cannot be read, and the
-    pass goes on. A removed tree's security findings are raised to the orchestrator once its record is saved, and
-    not held (raise_security_findings). A live order another
+    pass goes on. A removed tree's security findings are raised to the orchestrator once its record is saved
+    (raise_security_findings): removed without a join, so no publish files them; they are raised only. A live order another
     landing carried (not queued, idle past [land].idle_hours by git_last_activity, a commit of its own since its cut,
     and none of its commits off landing) is retired with reason "carried" through wo-retire, which raises its
     security findings itself; wo-retire's refusal keeps a tree with uncommitted changes, named on one line."""
@@ -74,7 +74,7 @@ def _remove_finished_v54_trees_remove(team, f, rec):
     git(team.repo, "worktree", "prune", check=False)
     rec["tree_removed"] = now()
     save_record(f, rec)
-    raise_security_findings(team, rec, findings, hold=False)
+    raise_security_findings(team, rec, findings)
 
 
 def _remove_finished_v54_trees_carried(team, rec, limit):

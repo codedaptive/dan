@@ -30,7 +30,7 @@ def assert_raise(team):
     team.notify.assert_called_once()
     to, kind, text = team.notify.call_args.args
     assert (to, kind) == (team.c("orchestrator", "orc"), "NOTE")
-    assert all(part in text for part in ("2", "bin/x.py:12", "land", "agent-w1"))
+    assert all(part in text for part in ("sev 2", "bin/x.py:12", "owner land", "agent-w1"))
 
 
 @pytest.mark.parametrize("joined", [True, False], ids=["joined", "not-joined"])
