@@ -27,7 +27,8 @@ def glob_matches(word, cwd):
     it passed, which its callers refuse: "matches more than GLOB_CAP files", or "walks more than FOLDER_CAP folders"
     (every folder the walk reads counts, whether or not anything in it matches). A `**` component matches any number of
     folders, as zsh (the Bash tool's shell) reads `**/`, hidden ones and symlinked ones left out (zsh's `**/` follows
-    no links, so a link out of the tree or back up it adds nothing), so the matches are zsh's. Bash reads `**` as
+    no links, so a link out of the tree or back up it adds nothing), so the matches are zsh's, plus the folder itself (`./` for cwd) when a trailing `**/` matches zero
+    folders: zsh does not list it, it is an extra write target judged inside that folder, and can only refuse more. Bash reads `**` as
     `*`, which follows a symlinked folder one level deep; the walk does not, so it is not a superset of bash's
     matches there. The order is the code points', not the shell's locale order, so a caller never takes a match's
     place in the list as meaning anything. zone_guard (write_target.py, check_copy.py) and harness_guard/placed.py
