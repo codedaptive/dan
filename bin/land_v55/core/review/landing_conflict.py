@@ -1,8 +1,8 @@
 # landing_conflict: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str,
-                     landed_wos: list[str]) -> int:
-    """Keep the trees and send the set back. landed_wos names what conflicting_wo conflicts with; the notice sorts
+                     named_wos: list[str]) -> int:
+    """Keep the trees and send the set back. named_wos names what conflicting_wo conflicts with; the notice sorts
     it into three kinds and gives each its resolution, in this order: a member of recs (its own set, merged before
     it in this landing, not landed): merge that member's branch into its tree; one without a hashed landed.log row
     (an earlier entry of the same Stage 4 batch, in its integration run, not landed, may yet bounce): merge the
@@ -16,7 +16,7 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
         bounce = team.dir / "wo" / f"{rec['wo']}.bounce.txt"
         if rec["wo"] == conflicting_wo:
             bounce.write_text("\n".join(files) + "\n")
-            text = _conflict_text(team, rec["wo"], files, landed_wos, [r["wo"] for r in recs])
+            text = _conflict_text(team, rec["wo"], files, named_wos, [r["wo"] for r in recs])
         else:
             text = (f"{rec['wo']} did not land: the set was sent back because {conflicting_wo} conflicted. "
                     f"Once {conflicting_wo} is resolved, run land again with the set.")
