@@ -53,16 +53,18 @@ owner; push-up takes no generated-file exception, so it lists such a file as ref
   `.jj` whose record `land/wo/<name>.json` is good), the manifest's `[land] generated` table is not empty,
   `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
   plus the path, and the path is not orchestrator-owned. The changed paths: under mr, git's working tree against the
-  base, the newer of the merge-base with `refs/heads/zone/<lane>` and, when the Mortar record's `base` is a 40-hex
-  commit id, the merge-base with it, plus untracked files; under jj, `jj log` of the commits no reference commit
+  base, the newer of the merge-base with `refs/heads/zone/<lane>` and, when the Mortar record has a `base` key, the
+  merge-base with it, which must be a 40-hex commit id, else it refuses; with no `base` key, the zone merge-base
+  alone; plus untracked files; under jj, `jj log` of the commits no reference commit
   reaches (before a join, the zone bookmark and the record's `merge_parents`; after one, its `zone_boundary` or,
   without one, its cut commit `base`, and `merge_parents` past the first, the partner commits). Under jj, a bad
-  record, a jj failure or its 10-second bound refuses; under mr, a git failure, a merge commit between the base and
-  HEAD, two merge-bases not in line, or the 10-second bound refuses. Under mr, while the record's `base` is in the
-  request's history a zone ref moved back never takes the base below it; a record with no such `base` reads the zone
-  merge-base alone, and one that names no commit refuses. Mortar rewrites that `base` when its join or resolve replays
-  the request; a plain rebase does not rewrite it yet, so after a plain rebase a zone ref moved back makes the zone
-  commits above the old `base` count as the request's own.
+  record, a jj failure or its 10-second bound refuses; under mr, an unreadable record or one that is not a JSON object,
+  a git failure, a merge commit between the base and HEAD, two merge-bases not in line, or the 10-second bound
+  refuses. Under mr, a zone ref moved back never takes the base below the merge-base with the record's `base`; a
+  record with no `base` key reads the zone merge-base alone; a `base` that is not a 40-hex commit id, or names no
+  commit, refuses. Mortar's join and resolve rewrite that `base` when they replay a request whose record names
+  partners; its join of a request with no partners, and a plain rebase, leave it as it was, so after either a zone ref
+  moved back makes the zone commits above the old `base` count as the request's own.
   `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
   the Write and Edit tools. Because a regenerator may replace a file by `mv` or remove it first (Orc #10273), shell `rm`, `unlink`
   and `mv` count as writes under §18 item 2: the guard lets them through only for generated globs whose inputs the request
