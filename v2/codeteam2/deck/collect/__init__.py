@@ -2,7 +2,7 @@
 keep.
 
 The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
-lsof or any git command (it runs `ps`, herdr's list commands, DiskScanner's `du`, and shared's disk_free_gib
+lsof or any git command (it runs `ps`, herdr's list commands and shared's disk_free_gib
 (osascript) once per loaded team per pass for the free space). Each build queue is read from its job files,
 queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record files. The one
 thing written is DiskScanner's per-team cache
