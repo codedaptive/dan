@@ -17,6 +17,8 @@ NUL_MESSAGE = "a diff header name holding a NUL byte"
     pytest.param("git apply", b"a/f\0x", b"b/f\0x", 2, NUL_MESSAGE, id="git-raw-nul"),
     pytest.param("patch -p1 <", b"x\0/f", b"x\0/f", 2, NUL_MESSAGE, id="patch-stripped-nul"),
     pytest.param("git apply", b"a\0/f", b"b\0/f", 2, NUL_MESSAGE, id="git-stripped-nul"),
+    pytest.param("git apply", b"diff --git a\0/x b/x\nsimilarity index 100%\nrename from x\nrename to x\n",
+                 None, 2, NUL_MESSAGE, id="git-diff-header-a-side-nul"),
     pytest.param("patch -p0 <", b"f", b"f", 0, None, id="patch-inside"),
     pytest.param("git apply", b"a/f", b"b/f", 0, None, id="git-inside"),
     pytest.param("patch -p0 <", b"../../BKit/app/f", b"../../BKit/app/f", 2, None, id="patch-outside-control"),
@@ -49,7 +51,8 @@ def test_diff_header_names(command, old, new, expected, expected_message):
         subprocess.run(["git", "-C", str(worktree), "add", "packages"], env=env, check=True,
                        capture_output=True, timeout=30)
         diff = home / "change.diff"
-        diff.write_bytes(b"--- " + old + b"\n+++ " + new + b"\n@@ -1 +1 @@\n-old\n+new\n")
+        diff.write_bytes(old if new is None else
+                         b"--- " + old + b"\n+++ " + new + b"\n@@ -1 +1 @@\n-old\n+new\n")
         hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
         result = subprocess.run(
             ["/opt/homebrew/bin/python3", str(hook), "pretool"],
