@@ -7,9 +7,9 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
                zones: dict[str, str] | None = None) -> tuple[Path | None, dict | None]:
     """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, each under its
     zone's ZIT lock (land_under_zit_lock). A member refused there (its zone's ZIT lock held, its approval changed or
-    gone, its zone with no squash out: a host.die) is skipped: it alone waits for the next batch and the rest go on.
-    A conflicted one goes back to its zone (refuse_conflicted_landing with go_on) with integration where it was, its
-    change ID is appended to `conflicted` when given, and the rest go on.
+    gone, its zone with no squash out: a host.die) is skipped: it alone (its landing set, when it is in one) waits
+    for the next batch and the rest go on. A conflicted one goes back to its zone (refuse_conflicted_landing with
+    go_on) with integration where it was, its change ID is appended to `conflicted` when given, and the rest go on.
     After each landed member integration's position is recorded and LANDING_FILE holds the record so far, so
     integration is never ahead of base with no record waiting: one landed, today's single record, its "changed" that
     member's own files; two or more, the batch record ({"batch": members, "position", "base", "changed", "time"}), its
@@ -21,9 +21,9 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
     squash out holds is skipped. When a set member is skipped or conflicts, the set's members landed so far come off
     integration (reset_integration onto each one's predecessor, newest first, ending where integration was recorded
     before the set's first member) and out of the waiting record (LANDING_FILE rewritten, or removed when no member
-    remains). Skipped: the set waits whole for the next batch, nobody is told, and each member taken off or later in
-    the order gets a line saying so. Conflicted: its members later in the order do not land, and each other member
-    goes back to its zone's coordinator, told it comes back with its set. Either way the rest of the batch goes on.
+    remains). Skipped: the set waits whole for the next batch, nobody is told, and each of the set's members taken off
+    or later in the order gets a line saying so. Conflicted: its members later in the order do not land, and each
+    other member goes back to its zone's coordinator, told it comes back with its set. Either way the rest go on.
 
     After the last member the change list over base..its position is printed once (landing_list, §8 step 2) and is
     the returned record's "changed"; that record is not saved again here: its caller saves it. Returns the
