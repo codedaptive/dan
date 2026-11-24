@@ -65,7 +65,8 @@ class SubstitutionScan:
 
     def _bodies(self):
         """At the newline the pending here-docs' bodies follow: the spans of each body whose delimiter is unquoted,
-        in order, and self.i past the last delimiter line. Raises ValueError when their line ended inside a quote."""
+        in order, and self.i past the last delimiter line. Raises ValueError when their line ended inside a quote or a body
+        has no closing delimiter line."""
         if any(line_end != self.i for line_end, _ in self.heredocs):
             raise ValueError("a here-doc's line ends inside a quote")
         bodies, after = heredoc_bodies(self.cmd, self.i, [m for _, m in self.heredocs])
