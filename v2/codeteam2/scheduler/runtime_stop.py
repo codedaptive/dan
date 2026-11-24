@@ -22,9 +22,9 @@ def stop(self, s: Session, st, reason="asked"):
     (reason "asked": sleep --force, down, halt) on a session whose stop is not already answered records itself
     as a pending asked stop before the screen read, so screen_hold has confirm_exit answer "1. Exit and stop
     tasks" (D578): True while that answer stands (stopping_at kept), False when confirm_exit gave it up. When
-    confirm_exit's own read no longer showed the dialog, so nothing was answered (the record left pending),
-    the stop fields go back as they were and it is False. Any other hold, a screen read that raises, or an
-    /exit herdr refuses puts the stop fields back as they were too.
+    confirm_exit's own read does not show the dialog that screen_hold's read showed, nothing is answered and
+    the record is left pending: the stop fields go back as they were and it is False. Any other hold, a
+    screen read that raises, or an /exit herdr refuses puts the stop fields back as they were too.
     Every other reason meets the dialog with False, and screen_hold answers it Stay through confirm_exit when
     plan would (a pending stop, or once per episode).
     reason: "asked" stops background work too; "sleep", "idle", "swap" and "agents" (the missing-agent check's
