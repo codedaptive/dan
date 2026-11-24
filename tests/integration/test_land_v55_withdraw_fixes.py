@@ -36,7 +36,8 @@ def test_withdraw_joins_fixes_cleanup_to_open_findings_without_closing_them(sand
         {"id": "tidy#2", "state": "open", "what": "unrelated work remains open"},
     ]
     assert box.git("rev-parse", f"refs/archive/squash/{change}").stdout.strip() == commit
-    assert box.commit_id("zone/app") == box.seed
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app-") == box.seed
 
 
 def test_withdraw_joins_corrupt_fixes_to_successful_retirement_and_one_warning(sandbox: TeamSandbox) -> None:
@@ -59,4 +60,5 @@ def test_withdraw_joins_corrupt_fixes_to_successful_retirement_and_one_warning(s
     assert record["commit_id"] == commit
     assert box.git("rev-parse", f"refs/archive/squash/{change}").stdout.strip() == commit
     assert box.jj("log", "--no-graph", "-r", f"present({change})", "-T", "change_id").stdout == ""
-    assert box.commit_id("zone/app") == box.seed
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app-") == box.seed
