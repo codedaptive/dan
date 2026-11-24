@@ -71,7 +71,15 @@ def test_v54_refused_without_running_jj(env):
     env.host.land_module.assert_not_called()
 
 
-@pytest.mark.parametrize("record", [None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}'])
+@pytest.mark.parametrize("record", [
+    None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}',
+    pytest.param(json.dumps({"tree": "/tree", "bookmark": "base", "joined": "yes", "base": "a" * 40,
+                             "zone_boundary": "zone/cli|all()"}), id="invalid-zone-boundary"),
+    pytest.param(json.dumps({"tree": "/tree", "bookmark": "base", "joined": "yes",
+                             "base": "zone/cli|all()"}), id="invalid-joined-base"),
+    pytest.param(json.dumps({"tree": "/tree", "bookmark": "base",
+                             "merge_parents": ["a" * 40, "zone/cli|all()"]}), id="invalid-merge-parent"),
+])
 def test_invalid_request_record_refused(env, record):
     if record is None:
         del env.files[RECORD]
