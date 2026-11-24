@@ -4,8 +4,10 @@ from zone_guard.as_file import as_file
 from zone_guard.check_write import check_write
 from zone_guard.deny import deny
 from zone_guard.long_option import long_option
+from zone_guard.patch_backups import patch_backups
 from zone_guard.patch_diff_names import patch_diff_names
 from zone_guard.resolve import resolve
+from zone_guard.stdin_file import PIPED
 
 # patch's options, from its man page (/usr/share/man/man1/patch.1, Apple patch 2.0-12u11). It reads them with
 # getopt_long: options may come after operands, "--" ends them, a long option may be a unique prefix (--out is
@@ -22,9 +24,9 @@ _LONG_ALL = (*_LONG_VALUE, "--backup", "--backup-if-mismatch", "--no-backup-if-m
              "--normal", "--reverse", "--quiet", "--silent", "--set-time", "--batch", "--unified", "--version",
              "--set-utc", "--posix")
 # Judged: -i patchfile, -o out-file and -r rej-name, which name files, and the backup and reject files patch
-# builds from -B backup-prefix, -Y prefix and -z backup-ext, or its default ".orig" suffix, and the reject file, the
-# output name plus ".rej" (_backups). -d's folder is judged and joined to the rest; -p's count says which names
-# patch takes from a diff's headers (patch_diff_names); every other value (-D symbol, ...) is not a path.
+# builds from -B backup-prefix, -V method, -Y prefix and -z backup-ext, or its default ".orig" suffix, and the reject
+# file, the output name plus ".rej" (patch_backups). -d's folder is judged and joined to the rest; -p's count says
+# which names patch takes from a diff's headers (patch_diff_names); every other value (-D symbol, ...) is not a path.
 
 
 def _option(opt, args, i):
@@ -44,34 +46,6 @@ def _option(opt, args, i):
     if val is None and i < len(args):
         val, i = args[i], i + 1
     return letter, val, i
-
-
-def _backups(backed, vals):
-    """The backup and reject files patch makes for `backed` (the files it patches: the FILE operands and the names
-    read from its diffs' headers, and the -o values, as given) from the last -B, -Y and -z in `vals`
-    (patch keeps one of each), each through as_file. The suffix is the -z value, else patch's default ".orig"; -B
-    makes patch ignore -z for every name (patch.1); with -B each name is judged both bare and with ".orig". -B v
-    makes v + p; -Y v makes v + basename(p) + the suffix, beside p; with neither, p + the suffix; both -B and -Y
-    given, both names are judged. patch backs up on -b and, by default, when a hunk fails or needs fuzz (patch.1,
-    --backup-if-mismatch), which the guard cannot know, so a backup is judged on every run. With no -r in `vals`,
-    patch writes rejects to the output name + ".rej" (patch.1): the file patched, or the -o value when given.
-    p + ".rej" is judged for every name in `backed`, which covers the output name and over-judges FILE.rej under
-    -o; they follow the backups. With `backed` empty (no FILE, no -o, and no name read from a diff), the -B or -Y
-    value alone is judged."""
-    b, y, z = (vals.get(c, [None])[-1] for c in "BYz")
-    if not backed:
-        return [as_file(v) for v in (b, y) if v is not None]
-    # patch.1's -z entry names ".orig" as the extension -z replaces, so with -z ignored under -B the default ".orig"
-    # still applies by the page; both forms are judged in case the binary differs.
-    suffixes = ("", ".orig") if b is not None else (z if z is not None else ".orig",)
-    names = []
-    for p in backed:
-        stems = ([b + p] if b is not None else []) + (
-            [os.path.join(os.path.dirname(p), y + os.path.basename(p))] if y is not None else [])
-        names += [s + x for s in stems or [p] for x in suffixes]
-    if "r" not in vals:
-        names += [p + ".rej" for p in backed]
-    return [as_file(n) for n in names]
 
 
 def _parse(args):
@@ -101,12 +75,16 @@ def _diff_names(files, vals, folder, cwd, stdin):
     """Every name patch_diff_names reads (under the last -p) from the diffs patch reads, for the guard to judge
     whichever listing it comes from, and whether a source that counts could not be read. The sources are each -i
     value but "-", read in `folder`; with no -i, the second FILE operand (the patchfile); and `stdin` (stdin_file's
-    answer) when there is neither or one is "-". An unread source counts when it is stdin_file's UNREAD or a path
-    that cannot be read, or with no FILE operand, whatever it is; stdin None (nothing known about it) beside a FILE
-    operand does not, so a bare `patch FILE` does not judge the folder it runs in."""
+    answer) when there is neither or one is "-". A `stdin` that is stdin_file's PIPED (a pipe from anything but
+    `cat FILE...`) is refused there, since patch would write what the guard cannot read. An unread source counts
+    when it is stdin_file's UNREAD or a path that cannot be read, or with no FILE operand, whatever it is; stdin None
+    (nothing known about it) beside a FILE operand does not, so a bare `patch FILE` does not judge the folder it runs
+    in."""
     given = vals.get("i", []) or files[1:2]
     sources = [resolve(os.path.join(folder, v), cwd) for v in given if v != "-"]
     if not given or "-" in given:
+        if stdin is PIPED:
+            deny("patch reading a pipe the guard cannot read: use patch -i FILE or patch < FILE")
         sources.append(stdin)
     p = vals.get("p", [None])[-1]
     strip = int(p) if p is not None and p.isdigit() else None
@@ -123,10 +101,11 @@ def check_patch(args, cwd, stdin=None, process=False):
     operand or not (with a FILE the first listing goes to the FILE, later listings to their own names). Both are
     judged alike: with the values of -o/--output and -r/--reject-file, each through as_file (getopt takes the next
     word as a value even when it starts with "-"), and the backup and reject files of those names and the -o values
-    (_backups), in the final -d folder, and then each -i/--input value. A name patch would write that holds `$` or a
-    backtick is refused, since patch never expands a header name and check_write skips a path holding `$`. The final
-    -d folder is judged after them, and so is the folder patch runs in when a source that counts cannot be read
-    (_diff_names)."""
+    (patch_backups), in the final -d folder, and then each -i/--input value. A name patch would write that holds `$`
+    or a backtick is refused, since patch never expands a header name and check_write skips a path holding `$`. The
+    final -d folder is judged after them, and so is the folder patch runs in when a source that counts cannot be read
+    (a here-doc, a here-string, a missing file: _diff_names); a pipe it reads from anything but `cat FILE...` is
+    refused (_diff_names)."""
     if process:
         deny("patch with a process substitution: the guard cannot see what it reads or writes")
     if args and all(w == "-v" or long_option(w, _LONG_ALL) in ("--help", "--version") for w in args):
@@ -138,7 +117,7 @@ def check_patch(args, cwd, stdin=None, process=False):
         deny("patch in an unknown folder" + (f" `{unknown}`" if unknown else ""))
     names, unreadable = _diff_names(files, vals, folder, cwd, stdin)
     backed = files + names + vals.get("o", [])
-    writes = [as_file(p) for p in backed + vals.get("r", [])] + _backups(backed, vals)
+    writes = [as_file(p) for p in backed + vals.get("r", [])] + patch_backups(backed, vals)
     hidden = next((p for p in writes if "$" in p or "`" in p), None)
     if hidden is not None:
         deny(f"patch writing `{hidden}`: a name holding `$` or a backtick, which patch takes as written")

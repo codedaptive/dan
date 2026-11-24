@@ -3,6 +3,7 @@
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..herdr import HerdrError
+from ..screen import exit_dialog
 from ..team import Session
 
 
@@ -11,18 +12,17 @@ BG_HOLD_S = 600              # a session whose /exit was cancelled or withheld f
                              # hour's hold kept its slot long after the land ended while lanes with mail waited)
 
 
-def _shows_dialog(screen: str) -> bool:
-    return "Background work is running" in screen and "Exit and stop tasks" in screen
-
-
 def confirm_exit(self, s: Session, st):
     """Claude asks before /exit when background work runs (a lane's mail watcher): the first choice is
-    "Exit and stop tasks", the third "Stay". plan calls this for a session whose /exit is not yet confirmed,
-    and once for each blocked episode, since another writer can overwrite the stop record. Answer only that
-    dialog. A pending stop with stop_reason "asked" (a forced end) answers "Exit and stop tasks": the work
-    stops with the session. Any other stop ("sleep", "idle", "swap", "agents"), or no pending stop at all,
-    chooses Stay and leaves the session alone for BG_HOLD_S. With no pending stop on a halted team or one
-    going down, nothing is sent: the halt answers the dialog itself."""
+    "Exit and stop tasks", the second "Move to background and exit", the third "Stay". plan calls this for a
+    session whose /exit is not yet confirmed, and once for each blocked episode, since another writer can
+    overwrite the stop record; screen_hold calls it on the same terms when its read shows the dialog, since
+    herdr can show such a session working rather than blocked. Answer only that dialog (screen.exit_dialog).
+    A pending stop with stop_reason "asked" (a forced end) chooses "Exit and stop tasks" ("1", then
+    _close_on), so the work stops with the session. Any other stop ("sleep", "idle", "swap", "agents"), or
+    no pending stop at all, chooses Stay ("3", then _close_on) and leaves the session alone for BG_HOLD_S.
+    With no pending stop on a halted team or one going down, nothing is sent: the halt answers the dialog
+    itself."""
     rec = st.setdefault(s.key, {})
     # Marked before the read: a read that fails is not tried again in this blocked episode, as a pending
     # stop's exit_confirmed is not.
@@ -37,27 +37,35 @@ def confirm_exit(self, s: Session, st):
     except HerdrError as e:
         self.log(f"confirm exit {s.display}: {e}")
         return
-    if not _shows_dialog(screen):
+    if not exit_dialog(screen):
         if pending:
             self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
         return
     if pending and rec.get("stop_reason") == "asked":
-        self.herdr.agent_send_keys(s.agent, "enter")
-        self.log(f"confirm exit {s.display}: background work stopped")
+        self.herdr.agent_send_keys(s.agent, "1")
+        if _close_on(self, s, "1. Exit and stop tasks") == "esc":
+            self.log(f"confirm exit {s.display}: Exit and stop tasks not selected; exit cancelled, left for a person")
+        else:
+            self.log(f"confirm exit {s.display}: background work stopped")
         return
     # Not a forced end: its background work (a run, a build, its own land) matters more. The hold is
     # recorded before the follow-up read, so a read that fails still leaves the session alone.
     self.herdr.agent_send_keys(s.agent, "3")
     rec.update({"stopping_at": None, "bg_until": _pkg.ts() + BG_HOLD_S})
     self.log(f"exit {s.display} cancelled: background work is running; left alone for {BG_HOLD_S // 60} min")
-    _close_on_stay(self, s)
+    _close_on(self, s, "3. Stay")
 
 
-def _close_on_stay(self, s: Session):
-    """"3" may only move the ❯ to Stay: Enter confirms it there; anywhere else (the ❯ still on "1. Exit and
-    stop tasks") Esc cancels the exit, so Enter never stops the work."""
+def _close_on(self, s: Session, choice: str):
+    """A digit key may only move the ❯ to its choice row (choice: "1. Exit and stop tasks" or "3. Stay"):
+    while the screen still shows the dialog (screen.exit_dialog), Enter confirms that choice only with the ❯
+    on its row; on any other row (as "2. Move to background and exit", which would end the session and leave
+    its work running) Esc cancels the exit, so Enter never takes a choice the caller did not make. Returns the
+    key sent ("enter" or "esc"), or None when the dialog is already gone."""
     screen = self.herdr.agent_read(s.agent, lines=20)
-    if not _shows_dialog(screen):
-        return
-    on_stay = any(line.lstrip().startswith("❯") and "3. Stay" in line for line in screen.splitlines())
-    self.herdr.agent_send_keys(s.agent, "enter" if on_stay else "esc")
+    if not exit_dialog(screen):
+        return None
+    on_choice = any(line.lstrip().startswith("❯") and choice in line for line in screen.splitlines())
+    key = "enter" if on_choice else "esc"
+    self.herdr.agent_send_keys(s.agent, key)
+    return key

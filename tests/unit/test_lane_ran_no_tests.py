@@ -20,7 +20,7 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
     (["Executed 4 tests, with 0 failures (0 unexpected) in 0.1 seconds", "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s"], False),
     (["test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s", "===== no tests ran in 0.01s ====="], True),
     (["===== no tests ran in 0.01s =====", "===== 1 failed in 0.02s ====="], False),
-    (["test-one: x: no tests", "test-one: 0 passed, 0 failed"], False),
+    (["test-one: x: no tests", "test-one: 0 legs ok, 0 failed"], False),
     (["===== 2 passed in 0.02s ====="], False),
     (["test-one: kinds by name (CODETEAM_KINDS_BY_NAME=1): this unit run runs only tests named unit; an unnamed test is a ZUT, unit run only", "test-one: tests/runtime/test_plan_check.py::test_jj_that_cannot_start_in_a_gone_tree_exits_2_without_filing: no tests"], True),
     (["89 skipped in 1.20s", "test-one: pkg: no tests"], True),
@@ -29,7 +29,6 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
     (["1 xfailed, 1 skipped in 0.10s"], False),
     (["2 passed, 1 skipped in 0.10s"], False),
     (["89 skipped in 1.20s", "test result: ok. 3 passed; 0 failed; ..."], False),
-    (["2 passed, 1 skipped in 0.10s", "ok   pkg", "test-one: 1 passed, 0 failed"], False),
     (["===== 3 skipped, 2 deselected, 1 warning in 0.10s ====="], True),
     (["1 skipped, 2 warnings in 0.01s"], True),
     (["1 xpassed, 1 skipped in 0.1s"], False),
@@ -64,11 +63,14 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
     (["Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds", "Test run with 10 tests in 4 suites passed after 0.025 seconds.", "test-one: rust: no tests"], False),
     (["Test run with 3 tests failed after 0.1 seconds.", "===== no tests ran in 0.01s ====="], False),
     (["Test run with 0 tests passed after 0.001 seconds.", "test-one: rust: no tests"], True),
-], ids=[f'whole-{i}' for i in range(33)] + [
+    (["89 skipped in 1.20s", "ok   tests/a.sh (0.1 s)", "test-one: 1 legs ok, 0 failed"], False),
+    (["test-one: x: no tests", "test-one: 0 passed, 0 failed"], True),
+], ids=[f'whole-{i}' for i in range(32)] + [
     'plain-pass', 'coloured-pass', 'coloured-fail', 'none', 'skipped', 'coloured-skipped', 'skipped-todo',
     'files-skipped', 'files-coloured-skipped', 'files-todo', 'files-skipped-todo', 'files-skipped-tests-pass',
     'files-pass-only', 'tests-pass-overrides-none', 'files-pass-tests-skipped', 'coloured-files-pass-tests-skipped',
     'recorded-fail', 'recorded-pass', 'swift-moot', 'swift-failed', 'swift-zero',
+    'skipped-and-shell-leg', 'old-summary-not-special',
 ])
 def test_whole_output_no_tests(lines, expected):
     assert module.lane_ran_no_tests(lines) is expected

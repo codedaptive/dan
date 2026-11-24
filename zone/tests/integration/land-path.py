@@ -40,7 +40,8 @@ print(os.environ["PATH"])
 def test_import_path():
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
-        prefix = [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"), "/opt/homebrew/bin"]
+        prefix = [str(ROOT / "bin"), str(ROOT / "v2" / "bin"), str(home / ".cargo" / "bin"), "/opt/homebrew/bin",
+                  str(home / ".local" / "bin")]
         cases = [("inherited_order", "/x/bin:/usr/bin", ["/x/bin", "/usr/bin", "/bin"]),
                  ("deduplicated", f"/opt/homebrew/bin:{ROOT / 'bin'}:/y", ["/y", "/usr/bin", "/bin"]),
                  ("unset", None, ["/usr/bin", "/bin"])]

@@ -30,20 +30,34 @@ def test_validation_promotion(landing, monkeypatch, v55):
         stage.assert_called_once_with(landing.team, "commit")
 
 
-@pytest.mark.parametrize("v55", [False, True], ids=["v54-promotes", "v55-refuses"])
-def test_manual_promote(landing, monkeypatch, capsys, v55):
+@pytest.mark.parametrize(
+    "v55,requested,full",
+    [
+        pytest.param(False, "def5a149130f0000000000000000000000000000", "def5a149130f0000000000000000000000000000", id="v54-promotes"),
+        pytest.param(False, "def5a149", "def5a149130f0000000000000000000000000000", id="v54-short-hash-resolves"),
+        pytest.param(True, "def5a149", "def5a149130f0000000000000000000000000000", id="v55-refuses"),
+    ],
+)
+def test_manual_promote(landing, monkeypatch, capsys, v55, requested, full):
     landing.team.v55 = v55
     monkeypatch.setattr(cl, "v54_unmoved", lambda team: False)
+    def resolve(repo, *args, check):
+        assert (repo, args, check) == (landing.team.repo, ("rev-parse", "--verify", "-q", f"{requested}^{{commit}}"), False)
+        return SimpleNamespace(stdout=full + "\n", returncode=0)
+    git = Mock(side_effect=resolve)
+    monkeypatch.setattr(cl, "git", git)
     stage = Mock(return_value="commit")
     monkeypatch.setattr(cl, "stage7", stage)
     if not v55:
-        assert cl.cmd_promote(landing.team, SimpleNamespace(hash="commit")) == "commit"
-        stage.assert_called_once_with(landing.team, "commit")
+        assert cl.cmd_promote(landing.team, SimpleNamespace(hash=requested)) == "commit"
+        stage.assert_called_once_with(landing.team, full)
     else:
         with pytest.raises(SystemExit) as exc:
-            cl.cmd_promote(landing.team, SimpleNamespace(hash="commit"))
+            cl.cmd_promote(landing.team, SimpleNamespace(hash=requested))
         assert exc.value.code == 5
         assert capsys.readouterr() == ("", "promote is not used under [land] v55: the base moves at publish (G8)\n")
+        git.assert_not_called()
+        stage.assert_not_called()
 
 
 def test_v55_validation_targets_base_tip(landing, monkeypatch):

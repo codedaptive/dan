@@ -1,8 +1,8 @@
 import os
 
-from zone_guard.classify import classify
 from zone_guard.config import SWT
 from zone_guard.deny import deny
+from zone_guard.refuses_run import refuses_run
 from zone_guard.resolve import resolve
 
 
@@ -18,5 +18,5 @@ def check_build_tool(words, cwd):
             where = resolve(words[i + 1], cwd)
         elif w.startswith("--manifest-path=") or w.startswith("--package-path="):
             where = resolve(w.split("=", 1)[1], cwd)
-    if classify(where) == "outside":
-        deny(f"`{tool} {sub}` in `{where}`")
+    if refuses_run(where):
+        deny(f"`{tool} {sub}` in `{where}`", ask=(where, "run"))
