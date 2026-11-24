@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from urllib.parse import unquote
 
-_HELD_H = 2             # as long as patrol.REVIEW_WAIT_H: a review unanswered this long is worth asking about
+_HELD_H = 2             # as long as patrol.review_waits.REVIEW_WAIT_H: a review unanswered this long is worth asking about
 _PREFIX = "codeteam-squash-"
 
 
