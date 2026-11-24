@@ -28,8 +28,8 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
     """Squash the zone's changes since origin into one new commit on origin and put the zone on it (SPEC v5.5 §7.1).
 
     The squash is made from copies of the zone's commits since origin. A request folder still open keeps the commits
-    under its working copy as they are until it joins; the zone's commits no folder's working copy sits on are
-    abandoned once the zone is on the squash.
+    under its working copy as they are until it joins; the zone's commits that are no working copy's commit or
+    ancestor of one are abandoned once the zone is on the squash.
 
     Both paths write the zone's S-2 record and its commit record (codeteam_jj_record_commit) for the squash made.
 
