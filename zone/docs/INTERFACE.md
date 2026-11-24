@@ -825,6 +825,19 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - **`finding <feature> --wo <wo> ...`** refused with `feature <feature> has no work orders under review (...)` adds
   `; <wo> is under review in feature <G>` for each `--wo` whose Stage 3 review is pending under another feature
   (`share/lane_review_features.py`).
+- **`reviewed <wo>` and `finding <feature> --wo <wo>`** (v5.4) name the state when they refuse (exit 5), from
+  `bin/land_v55/core/review/review_refusal.py`: `<wo> landed at <time>: file the finding against the landed work with
+  finding <feature> --wo <wo>` (`<time>` is `an unrecorded time` when the record has none); `<wo> was sent back at
+  <time> and has not been queued again: nothing to record` (the row's `sent_back`, else its file's modification time);
+  `<wo> is a member of the set <wo> + <partners>, which holds its verdict already` (a set member whose review is not
+  pending). `finding` gives these lines, joined by `; `, for a `--wo` outside the feature's review, before the `has no
+  work orders under review` refusal; a backlog or `--kind security` finding is not checked. `reviewed` on a pass by the
+  reviewer already recorded at the row's tip, not sent back and not landed, writes nothing and exits 0 with `<wo>: pass
+  by <R> already recorded at <tip 10>; nothing to record`. `finding` takes a set partner from the review rows' `with`,
+  not the queue, while the filer owes a pending verdict on one member; a lone work order (no `with`) of the feature that
+  the filer passed at its tip counts too; its finding is routed at once unless its review is still pending. `--kind
+  security` takes any `--wo` with a review row of the feature or a landed record of the feature, whatever its review
+  state. A work order with no review row that has not landed keeps `<wo> is not waiting for a Stage 3 review by <R>`.
 - Tests: `zone/tests/integration/land-moved-tip.py`, `zone/tests/integration/test_lane_branch_head.py` and
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
