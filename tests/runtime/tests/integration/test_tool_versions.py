@@ -12,7 +12,9 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
     [
         pytest.param("not-installed", "  INFO tm 0.3.0 is behind v0.10.0", False, id="behind-tm"),
         pytest.param("not-installed", "  PASS mr 0.2.0 is current (v0.2.0)", False, id="current-mr"),
-        pytest.param("not-installed", "  INFO tn not installed", False, id="not-installed-tn"),
+        pytest.param("not-installed", "  INFO tn not installed (not on PATH nor in {local_bin})", False, id="not-installed-tn"),
+        pytest.param("local-bin", "  PASS tn 0.1.0 is current (v0.1.0)", False, id="local-bin-tn"),
+        pytest.param("no-home", "  INFO tn not installed (not on PATH nor in ~/.local/bin)", False, id="no-home-tn"),
         pytest.param("no-version", "  INFO tn installed unknown, newest v0.1.0", False, id="no-version-tn"),
         pytest.param("version-read", "  PASS tn 0.1.0 is current (v0.1.0)", False, id="version-read-tn"),
         pytest.param("not-installed", "  INFO ts 0.1.0, newest release unknown", False, id="no-release-tag-ts"),
@@ -21,13 +23,14 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
     indirect=["tool_module"],
 )
 def test_tool_versions(tool_module, capsys, expected, check_checkout):
-    module, decoy_repo = tool_module
+    module, decoy_repo, local_bin, marker = tool_module
     module.tool_versions()
 
     lines = capsys.readouterr().out.splitlines()
     assert module.bad == 0
     assert len(lines) == 5
     assert {line.split(maxsplit=2)[1] for line in lines[1:]} == {"ts", "tm", "mr", "tn"}
-    assert lines.count(expected) == 1
+    assert not marker.exists()
+    assert lines.count(expected.format(local_bin=local_bin)) == 1
     if check_checkout:
         assert all("v9.9.9" not in line and str(decoy_repo) not in line for line in lines)
