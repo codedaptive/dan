@@ -47,6 +47,7 @@ ORDER = (
     "update_finding",
     "landed_rec",
     "review_refusal",
+    "recorded_pass",
     "validate_finding",
     "agree_finding",
     "notify_finding",

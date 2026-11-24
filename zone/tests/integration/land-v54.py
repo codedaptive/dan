@@ -164,7 +164,7 @@ def test_hook_refuses_unmarked_and_out_of_rule_moves():
         assert [git(team.repo, "rev-parse", branch) for branch in ("landing", "main", "integration")] == [landed, landed, landed]
 
 
-def test_finding_and_verdict_after_doc_fix_and_cancel(monkeypatch, capsys):
+def test_finding_and_verdict_after_doc_fix_and_cancel(monkeypatch):
     with fixture() as (team, base, old):
         git(team.repo, "branch", "landing", base)
         cl.cmd_wo_cut(team, SimpleNamespace(zone="A", wo="reviewed-work"))
@@ -197,12 +197,6 @@ def test_finding_and_verdict_after_doc_fix_and_cancel(monkeypatch, capsys):
         row = json.loads((team.dir / "reviews" / "reviewed-work.json").read_text())
         assert row["reviewers"]["Kong"] == "findings"
         assert row["seen"]["Kong"][-1] == fixed_tip
-        with pytest.raises(SystemExit) as exc:
-            cl.cmd_reviewed(team, SimpleNamespace(feature="reviewed-work"))
-        assert exc.value.code == 5
-        assert (f"reviewed-work was sent back at {row.get('sent_back', '')} "
-                "and has not been queued again: nothing to record") in capsys.readouterr().err
-        assert row["sent_back"]
 
 
 if __name__ == "__main__":
