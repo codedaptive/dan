@@ -97,8 +97,9 @@ def git_diff_names(path, strip):
     `--- ` and `+++ ` lines (not /dev/null), the b-side of `diff --git` lines (_b_side), and the names of
     `rename from`, `rename to` and `copy to` lines, each C-unquoted when in double quotes. The `---`, `+++` and
     `diff --git` names drop `strip` leading components, the rename and copy names strip - 1 (none under -p0), as
-    git's apply.c does; a name holding a NUL byte is given whole, unstripped, so a NUL in a component -p drops still
-    reaches the NUL refusal. Every line of the file is read, hunk bodies too, so a hunk line that starts like a header
+    git's apply.c does; a name holding a NUL byte is given whole, unstripped, and a `diff --git` line whose text holds
+    a raw NUL byte, on either side, gives that whole text, so a NUL in a component -p drops still reaches the NUL
+    refusal. Every line of the file is read, hunk bodies too, so a hunk line that starts like a header
     is also taken as a name (over-judging). None when `path` is not a regular file or cannot be read: a FIFO or a
     device is never opened, so the guard cannot hang on it."""
     if not os.path.isfile(path):
