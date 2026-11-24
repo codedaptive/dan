@@ -98,7 +98,7 @@ def landed(team):
 def queue_lines(team):
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        cl.cmd_queue(team, SimpleNamespace())
+        cl.cmd_queue(team, SimpleNamespace(waiting_on=None))
     return output.getvalue().splitlines()
 
 
