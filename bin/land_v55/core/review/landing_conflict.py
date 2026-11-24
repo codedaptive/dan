@@ -4,7 +4,8 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
                      landed_wos: list[str]) -> int:
     """Keep the trees and send the set back. Resolution is a merge of the branch Stage 4 merges into (landing; the
     base in a lab): at once when every conflicting work order has a hashed landed.log row, so it is on that branch
-    already; after it lands when one without is still in its integration run, not landed, and may yet bounce."""
+    already; after it lands when one without is still in its integration run (an earlier entry of the same Stage 4
+    batch), not landed, and may yet bounce."""
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
