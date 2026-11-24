@@ -802,9 +802,10 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   with `and`), or `review, no request recorded`; `its turn (reviewed, N ahead)`; `review <value>`.
   `queue --waiting-on NAME` prints only the entries waiting on NAME's review (any case), oldest request first, or
   `nothing waits on NAME`. A queue entry removed without landing appends a `land/landed.log` row
-  `{time, wos, result}`, with `result` one of `cancelled` (plus `reason`, `land-cancel --reason` else `no reason given`,
-  and `by`), `conflict` (plus `reason`), `review findings` (plus `reason` and `findings`, their ids), `set aside` (plus
-  `reason`; moved to `queue-stale`), or `integration failed` (a batch entry sent back to its zone)
+  `{time, wos, result, reason}`, with `result` one of `cancelled` (`reason` is `land-cancel --reason` else `no reason
+  given`; plus `by`), `conflict`, `review findings` (plus `findings`, their ids), `set aside` (moved to `queue-stale`),
+  or `integration failed` (a batch entry sent back to its zone; `reason` has the commit, the failing steps and, when
+  its diff holds any, the frames)
   (`bin/land_v55/core/queue/cmd_land_hold.py`, `entry_waits.py`, `waiting_rows.py`, `cmd_land_cancel.py`,
   `set_aside_entry.py`; `share/codeteam_batch_send_back.py`).
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
