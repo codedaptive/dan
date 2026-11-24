@@ -66,7 +66,7 @@ def sandbox(tmp_path, monkeypatch):
     team_dir.mkdir()
     team = SimpleNamespace(root=tmp_path, dir=team_dir, repo=repo, v55=True, m={"base": "main"}, notify=Mock(), c=lambda key, default: default)
     monkeypatch.setattr(cl, "jj_config", lambda team: config)
-    monkeypatch.setattr(cl, "approved_commit", lambda team, change: None)
+    monkeypatch.setattr(cl, "approved_commit", lambda team, zone, commit=None: None)
     return SimpleNamespace(repo=repo, zone=zone, config=config, team=team, git=git, jj=command)
 
 

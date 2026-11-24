@@ -15,12 +15,11 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys):
     move = SimpleNamespace(squash="changed", squash_commit="webnew", conflicts={})
     keep = Mock()
     monkeypatch.setattr(cl, "keep_moved_approval", keep, raising=False)
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
     monkeypatch.setattr(cl, "save_approval", Mock())
 
-    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", Path("cfg"))
+    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
 
-    keep.assert_called_once_with(team, "zone/web", move, "main", "webchange", Path("cfg"))
+    keep.assert_called_once_with(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
     team.notify.assert_not_called()
     cl.save_approval.assert_not_called()
     assert capsys.readouterr() == ("", "")

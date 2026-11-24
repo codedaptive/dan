@@ -27,8 +27,9 @@ def _earlier(a, path) -> dict:
         "previous_approval": old.get("previous_approval")}]}
 
 def cmd_send_back(team, a):
-    """Send a change's review findings back to the zone that squashed it (SPEC v5.5 §7.3): record them at the commit
-    Kong read in sent-back/<change_id>.json, remove the change's approval so nothing lands until Kong approves again,
+    """Send a change's review findings back to the zone whose squash out is at its current commit (zone_at_commit;
+    SPEC v5.5 §7.3): record them at the commit Kong read in sent-back/<change_id>.json, remove the zone's approval
+    (drop_approval) so nothing lands until Kong approves again,
     and tell the zone's coordinator to fix them and squash again. No fix work order is opened: the zone owns the fix
     (S-10). Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
     any jj call. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
@@ -42,15 +43,15 @@ def cmd_send_back(team, a):
         change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
         if a.commit != current:
             host.die(f"send-back {a.change}: it is at {current}, not {a.commit}; review it again")
-        zone = host.zone_for_squash(team, change_id, cfg, f"send-back {a.change}")
+        zone = host.zone_at_commit(team, current, cfg, f"send-back {a.change}")
     path = team.dir / "sent-back" / f"{change_id}.json"
     earlier = _earlier(a, path)
     path.parent.mkdir(exist_ok=True)
     findings = [{"where": where, "severity": int(severity), "what": what} for where, severity, what in a.finding]
     host.save_record(path, {
         "change_id": change_id, "commit_id": current, "zone": zone, "findings": findings, "time": host.now(),
-        "previous_approval": host.approved_commit(team, change_id), **earlier})
-    (team.dir / "approvals" / f"{change_id}.json").unlink(missing_ok=True)
+        "previous_approval": host.approved_commit(team, zone, current), **earlier})
+    host.drop_approval(team, zone, current)
     listed = "; ".join(f"{f['where']} severity {f['severity']}: {f['what']}" for f in findings)
     recipient = host.zone_coordinator(team, zone)
     team.notify(recipient, "REQUEST",

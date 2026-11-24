@@ -43,7 +43,7 @@ def _fold(box, change, fix):
 def test_prefold_approval_matches_folded_interdiff_and_lands(sandbox):
     box = sandbox
     change, reviewed, fix = _approve_fix(box)
-    record = json.loads((box.land_dir / "approvals" / f"{change}.json").read_text())
+    record = json.loads((box.land_dir / "approvals" / f"{reviewed}.json").read_text())
     assert record["commit_id"] == reviewed
     assert record["how"] == "review-fix"
     assert record["reviewed"] == reviewed
@@ -61,7 +61,7 @@ def test_prefold_approval_matches_folded_interdiff_and_lands(sandbox):
 def test_unfolded_fix_holds_and_preserves_approval_bytes(sandbox, batch):
     box = sandbox
     change, reviewed, _ = _approve_fix(box)
-    approval = box.land_dir / "approvals" / f"{change}.json"
+    approval = box.land_dir / "approvals" / f"{reviewed}.json"
     before = approval.read_bytes()
     result = box.land("land-change", "--all" if batch else change, expected=3)
     assert result.stderr == f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; fold it into {change}, then land it again\n"
