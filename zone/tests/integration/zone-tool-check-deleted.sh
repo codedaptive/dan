@@ -21,7 +21,7 @@ fail=0
 while IFS='|' read -r label dir want text <&3; do
   rm -f "$R/.git/codeteam-test-guards.json"
   out=$("$HERE/bin/zone-tool" check "$dir" 2>&1); rc=$?
-  if [ "$rc" -eq "$want" ] && { [ "$text" = - ] || [[ "$out" == *"$text"* ]]; }; then
+  if [ "$rc" -eq "$want" ] && { [ "$text" = - ] || [[ "$out" == *"$text"* ]]; } && [[ "$out" != *Traceback* ]]; then
     echo "ok   $label"
   else
     echo "FAIL $label: exit=$rc, wanted exit=$want, text $text; output: $(tail -2 <<<"$out" | tr '\n' '|')"
