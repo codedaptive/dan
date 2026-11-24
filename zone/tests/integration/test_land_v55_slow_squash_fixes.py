@@ -17,7 +17,6 @@ def _ready(box):
     (tree / "app/a.txt").write_text("slow follow-up fix\n")
     box.jj("commit", "-m", "feature", cwd=tree)
     box.land("join", "feature")
-    box.land("folder-remove", "feature")
 
 
 def _followup(box):

@@ -15,7 +15,7 @@ TEAM = SimpleNamespace(c=lambda key, default=None: default)
 def test_check_integration_passes_base_to_reach():
     reach = Mock(return_value=["A"])
     rec = {"tree": "/T", "files": ["own"]}
-    with patch.object(cl, "duplicate_rulings", return_value=[]), patch.object(cl, "reach", reach), \
+    with patch.object(cl, "reach", reach), \
             patch.object(cl, "stage2_steps", return_value=True), patch.object(cl, "compile_steps", return_value=[]), \
             patch.object(cl, "repo_test_steps", return_value=[]), patch.object(cl, "zone_tests", return_value=[]), \
             patch.object(cl, "repo_integration_steps", return_value=[]):

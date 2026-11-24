@@ -36,6 +36,7 @@ def test_add_member_refreshes_joined_request_and_g4(sandbox):
     box.jj("commit", "-m", "application change", cwd=tree)
     box.land("join", "wa", expected=3)
     box.land("join", "wa")
+    tree = box.cut("wa")
     (tree / "app/b.txt").write_text("later application change\n")
     box.land("zit", "app")
     assert receipt.read_text() == "passed"

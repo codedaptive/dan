@@ -175,7 +175,7 @@ check "integration: its checkout, Nagatha and Perkins" "[ \"\$(ls_ $R/integratio
 check "exchange: its checkout and Kong" "[ \"\$(ls_ $R/exchange)\" = 'Kong agent-memory mootx01-ee-integration-exchange ' ]"
 check "session records" "[ \"\$(ls_ $R/integration/Nagatha)\" = 'benchmark-work ledger scratchpad ' ]"
 check "lane worktree name" "[ -d $R/workcrews/AKit/mootx01-ee-exchange-AKit ]"
-check "lane ledger contents" "[ \"\$(ls_ $R/workcrews/AKit/ledger)\" = 'channel.log issues.md memory reports todo.md ' ]"
+check "lane ledger contents" "[ \"\$(ls_ $R/workcrews/AKit/ledger)\" = 'channel.log issues.md memory reports ' ]"
 if [ "$CODETEAM_TEST_GROUP" != validation ]; then
   check "init's Time Machine calls go to the recorder, not the real tmutil" "grep -Fxq -- 'addexclusion $R/workcrews/AKit/scratchpad' '$T/tmutil-calls' && [ \"\$(wc -l < '$T/tmutil-calls' | tr -d ' ')\" = 9 ]"
 else
