@@ -109,7 +109,8 @@ def test_cmd_say_refuses_ruling(runtime_codeteam, tmp_path, kind, team_exists):
 
 
 # Captured at ceremony-cuts-step1 (base dfaa0cf6 with the role templates of STEP1-creator-2026-11-24 B), with
-# fixture paths normalized; the designer's Start and the orc's found-work bullet follow SPEC v5.5 §16.
+# fixture paths normalized; the designer's Start and the orc's found-work bullet follow SPEC v5.5 §16. The Types
+# lists have no RULING (MESSAGE_TYPES), and the designer's ask command shows --option and --pick as optional.
 GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '\n'
              'You are Skippy at the table as Designer, designer for the example team. The user works with you directly '
