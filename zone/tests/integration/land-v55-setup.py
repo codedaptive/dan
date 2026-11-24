@@ -8,10 +8,12 @@ landing set with partner merge shapes and their commit IDs.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
-only defines names. It holds no state, since sys.modules keeps one copy for every file of a run. tests/unit's
+only defines names. It holds no state, since sys.modules keeps one copy for every file of a run (test_land_guard_walls.py
+loads a copy of its own by path, under another name, so tests/unit's module of this name never stands in). tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
 import this module under that name for load_entry. It runs past 150 lines because the G7 helpers at its end, which
-and partner-merge scenarios are kept with the folder's shared land setup rather than in files of their own.
+only test_land_v55_g7_run.py uses, and partner_repo, which only test_land_guard_walls.py uses, are kept with the
+folder's shared land setup rather than in files of their own.
 """
 import importlib.machinery
 import importlib.util
