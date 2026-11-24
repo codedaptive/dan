@@ -1,6 +1,11 @@
 """git's global options, the words between `git` and its subcommand; git_folder.py, archive_outputs.py and
 harness_guard/part_target.py use it."""
 import os
+import sys
+
+sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shell_value import shell_value
 
 # The global options that take the next word as their value (`man git`; git also reads --namespace, --config-env and
 # --attr-source's value from the next word). Any other word starting with `-` is one word: a flag (--no-pager,
@@ -16,15 +21,17 @@ def git_globals(words, envs):
     of the subcommand, len(words) when there is none (a bare `git`, or a value-taking option as the last word); the
     relative core.worktree values given with no git directory (--git-dir or GIT_DIR), which git takes from the git
     directory it discovers from where it runs, so the caller places them; and each `--config-env=core.worktree=VAR`
-    whose VAR `envs` does not assign, a worktree that cannot be known here. Every value is used as written: a `$VAR`
-    in GIT_DIR, GIT_WORK_TREE, an exported value, --git-dir, --work-tree or -C is not expanded (the one variable rule
-    is the fix-forward order guard-path-variables)."""
+    whose VAR `envs` does not assign, a worktree that cannot be known here, followed by each tree or relative
+    core.worktree value that cannot be known either. The caller expands the variables in `words` and in the values of
+    `envs`; a value still holding `$` or a backtick (shell_value) cannot be known, a git directory among them
+    included, which makes the core.worktree joined onto it unknown too."""
     seen, i = _options(words)
     trees = [envs[name] for name in ("GIT_DIR", "GIT_WORK_TREE") if name in envs]
     trees += [value for option, value in seen if option in ("--git-dir", "--work-tree")]
     git_dir = next((value for option, value in reversed(seen) if option == "--git-dir"), envs.get("GIT_DIR"))
     configs, blind = _configs(seen, envs)
     placed, discovered = _core_worktrees(configs, git_dir)
+    blind += [path for path in trees + placed + discovered if shell_value(path, {}) is None]
     return [value for option, value in seen if option == "-C"], trees + placed, i, discovered, blind
 
 
