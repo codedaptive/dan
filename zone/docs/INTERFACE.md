@@ -921,13 +921,18 @@ filtered run alone is not proof of the whole zone's unit run.
 The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_strict`/`_guards_save`) holds a
 `reviews` list. Each row is `{unit, review, verdict, security, findings, time}`; `security` is true when the row
 has findings and every one is kind `"security"`. Each finding has `where` (file:line), `reason`, `kind`
-(`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the folder's zone) and `wo`
-(the work order). The review hook (hooks lane) is to pass each review's review type (`counted`, `join` or `resume`),
-verdict (`PASS` or `FAIL`) and, for a PASS, `findings: []`. record_review stores the unit, the review type (`review`),
-the verdict and the findings (rebuilt with `owner` and `wo`); it checks none of them.
+(`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the `zone` the
+caller passes) and `wo` (the work order). The hooks lane's review hook (it lands with the hooks lane's
+review-verdict-record order) is a PostToolUse hook on Agent/Task calls whose `subagent_type` is `change-reviewer` or
+`spec-guard-check`. It passes the unit from the brief's `Unit:` line; the review type `join` or `resume` from a
+`Review:` line, else `counted`; the verdict `PASS` (change-reviewer PASS or PASS WITH FINDINGS, spec-guard-check
+CLEAR) or `FAIL` (FAIL, FINDINGS); the findings parsed from the return on a FAIL, else `[]`; zone =
+`$CODETEAM_SESSION` (or `"?"`); and wo = the worktree folder's name. When record_review raises, the hook tells the
+lead the review was not recorded and never fails the tool call. record_review stores the unit, the review type
+(`review`), the verdict and the findings (rebuilt with `owner` and `wo`); it checks none of them.
 
 The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_tool/record_review.py, re-exported by
-bin/zone-tool), for the review hook (the PostToolUse hook on change-reviewer calls, hooks lane) to call. `review` is
+bin/zone-tool), for the hooks lane's review hook to call. `review` is
 `{unit, review, verdict, findings}`, each finding `{where, reason, kind, text, severity}`. It collapses the unit's
 whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` and `time`, appends the row (re-read,
 append, then atomic replace through a temp name unique to the write, all under the guard file's lock
