@@ -362,7 +362,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `log --no-graph -r <zone> -T 'commit_id ++ "\n"'` (the zone's tip before it moves); then
   `new <origin> --no-edit -m <message>` (the new change ID read from jj's `Created new commit <change> ...` line;
   when that line cannot be read, `JjError` says the commit was left in place and quotes jj's output),
-  `duplicate <origin>..<zone> --onto <new>` and `squash --from <new>+:: --into <new> -u` (if either fails,
+  `duplicate <origin>..<zone> --onto <new>` and `squash --from <new>+:: --into <new> -u`, so the squash is built from copies and no commit under an open request folder is rewritten (if either fails,
   `abandon <new>::` and the error is raised),
   `log --no-graph -r <new> -T 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\n"'`
   (read back; a line it cannot read raises `JjError` naming `<new>`, which then holds copies of the zone's changes
@@ -370,7 +370,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `bookmark set <zone> -r <new> --allow-backwards`, `new <new>` (so the zone folder sits on the squash) and
   `abandon --retain-bookmarks '(<origin>..<tip before the move>) ~ ::working_copies()'` (the zone's originals no
   working copy sits on are abandoned; those under any working copy, an open request folder's or another workspace's,
-  stay until it joins; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
+  stay until it joins, when the join moves them onto the squash as any join does; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
   folder open on the zone does not hold the squash (SPEC v5.5 §7 step 1). The record is written before the zone moves onto the squash, so a
   failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
@@ -548,7 +548,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `integration` is not used beyond the empty check, and there is no `require_version`.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
-- `FoldersOpen(JjError)`: `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`rework` under `[land] history = "mr"` makes no such check, and `jj_withdraw` makes it under either history; `squash` never waits for open folders),
+- `FoldersOpen(JjError)`: `rework` (also through the divergent check, share/codeteam_jj_divergent.py) or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`rework` under `[land] history = "mr"` makes no such check, and `jj_withdraw` makes it under either history; `squash` never waits for open folders),
   which it would move under their agents (SPEC v5.5 §9 step 4, S-26; `move_zones` makes its own check and reports such a zone as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
