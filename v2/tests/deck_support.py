@@ -261,7 +261,7 @@ def render_snapshot():
               "warms": [{"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}],
               "largest": [{"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}], "procs": {}}
     alerts = [{"key": "build_output:alpha:/t/alpha/wt", "kind": "build_output", "team": "alpha", "session": None,
-               "text": "/t/alpha/wt build output 12.0 GB", "since": NOW - 60},
+               "text": "/t/alpha/wt build output 12.0 GiB", "since": NOW - 60},
               {"key": "blocked:alpha:Coord-a", "kind": "blocked", "team": "alpha", "session": "Coord-a",
                "text": "Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now",
                "since": NOW - 180}]
