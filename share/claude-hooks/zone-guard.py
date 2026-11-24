@@ -23,17 +23,27 @@ get the context and stop hooks (staff_session); the designer and guard sessions 
 package-manager and du/df checks alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
-gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
+gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv, the refusal of a
+git command that moves a zone ref: zone_ref_move.py, which also refuses a ref word the shell expands (`$`, a backtick, a leading `~`),
+a git subcommand word holding `$` or a backtick, and a non-builtin git subcommand whose alias it cannot read: run
+with a git config variable (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR) holding `$`, a backtick
+or `~` in its own VAR= prefix, with a global option word holding `$` or a backtick (a `-c` value only for an alias., include.,
+includeIf. or remote. key, or a key holding `$` or a backtick), or with a -C, --git-dir,
+--work-tree or `-c core.worktree` value starting with `~`; each prints as its own text, not as "outside zone"),
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
 own; its jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
 refused unless it carries exactly `--into '<zone bookmark>..@'`, the bookmark read from the
-folder's land/wo record (zone_guard_absorb.py, S-21); the rest of jj is not checked. A whole-repo lane with no walls
+folder's land/wo record (zone_guard_absorb.py, S-21); a jj bookmark command that can move its zone bookmark
+back or sideways, delete or rename it is refused (zone_bookmark_move.py); the rest of jj is not checked. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
-git add, rm and mv on them; no other git check (git restore, checkout, commit, push and the
-rest are not checked), no make, test or build check, no subagent rule. One whose manifest has no
-orchestrator_owns gets, in pretool, the package-manager and du/df checks alone. One script, one mode per hook
+git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py) and git apply's
+patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
+not checked), and no jj check (check_tool calls check_jj only for
+zoned and walled lanes, so the jj bookmark refusal does not reach it), no make, test or build check, no subagent
+rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
+and du/df checks alone: no git or jj refusal. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
@@ -52,11 +62,15 @@ event (argv[1]):
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
             add, rm or mv), and a package manager as below; its other git commands
-            are not checked. For zoned and
+            are refused only when they move a zone ref (zone_ref_move.py), and its jj is not
+            checked; an unwalled lane without orchestrator_owns gets the package-manager
+            and du/df checks alone. For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
-            bookmark>..@'` is refused (S-21); other jj commands are not checked.
+            bookmark>..@'` is refused (S-21); so is a jj bookmark command that can move
+            a zone bookmark back or sideways, delete or rename it (zone_bookmark_move.py);
+            other jj commands are not checked.
             Every session codeteam starts is refused a package manager (pnpm, npm,
             yarn, npx, bun, corepack and their runners) whose project root (the
             nearest package.json or pnpm-workspace.yaml walking up from the working

@@ -5,7 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict") -> None:
     """G8 for a batch record (SPEC v5.5 §8 step 4): base moves once, to integration, only if it is still where this
-    tool recorded it, and the new position is recorded. Refused: integration goes back to the base where it is now
+    tool recorded it, the new position is recorded and every member zone's approval is marked published
+    (mark_approval_published). Refused: integration goes back to the base where it is now
     (reset_batch) and the batch lands again from G6 after accept-positions (exit 3). Then each member in order is
     saved alone in LANDING_FILE and handed to publish_landing, whose own publish is now a no-op move (base is already
     at integration, its recorded position), so it writes the member's PUBLISHED_FILE row, removes LANDING_FILE,
@@ -23,6 +24,9 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
         host.die(f"publish refused: {e}; integration reset to {e.position}; once the orchestrator accepts the moved "
                  f"{base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
+    # Every member's before any zone moves: the first member's publish_landing moves every zone.
+    for member in host.landing_members(rec):
+        host.mark_approval_published(team, member["zone"])
     exit_code = None
     for member in host.landing_members(rec):
         record = {**member, "base": rec["base"], "time": rec["time"], "review_commit": member["commit"]}
