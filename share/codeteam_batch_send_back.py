@@ -14,7 +14,7 @@ from codeteam_frames_text import frames_text
 
 def batch_send_back(team, land, item: tuple[Path, dict], run: dict, frames: list[list]) -> None:
     """Take item out of the queue, record run["rows"] on its members and tell the first member's zone, naming the
-    matched frames. `land`: codeteam-land's names."""
+    matched frames, and log "integration failed" with its reason. `land`: codeteam-land's names."""
     path, entry = item
     with land.Lock(team):
         path.unlink(missing_ok=True)
