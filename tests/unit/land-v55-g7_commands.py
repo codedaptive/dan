@@ -35,6 +35,12 @@ def team_with_check(value=None):
         {"G7 check: fails in crates/b (b)"},
         ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="warning-not-blamed"),
     pytest.param(
+        ["a=src", "b=crates/b"], "make check",
+        "error[E0425]: x\n --> crates/b/src/x.rs:3:1\nsrc/a.py:12:3: warning: unused\n --> src/w.py:1:1\n",
+        {"G7 check: fails in crates/b (b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "src", "crates/b"], ".", 1,
+        id="place-warning-not-blamed"),
+    pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "warning: `x` generated 3 warnings\ncrates/a/src/y.rs:7 Reason: rule what (quality)\ntool-check: REFUSED\n",
         {"G7 check: fails in crates/a (a)"},

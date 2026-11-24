@@ -5,6 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 # A finding's place as compilers and tm print it: <path>:<line>, maybe followed by :<column>.
 _PLACE = r"([^\s:]+):(\d+)"
+# A place line that is itself a warning (`src/a.py:12:3: warning: unused`).
+_WARNING_PLACE = _PLACE + r"(?::\d+)?:?\s*warning"
 
 
 def cmd_g7_check(team: Team, a: object) -> None:
@@ -50,14 +52,16 @@ def _error_places(output: str) -> list[tuple[str, str]]:
     """The (path, line) of the <path>:<line> places that belong to errors, the path normalized (relative to the
     current folder when absolute): a line beginning "error" starts an error block and one beginning "warning" a
     warning block; places on an error block's lines count, and a line that itself begins with <path>:<line> (tm's
-    `<path>:<line> Reason:` findings) is a finding of its own and counts."""
+    `<path>:<line> Reason:` findings) is a finding of its own and counts, unless its text after the place begins
+    `warning`: that line ends an error block and its places never count."""
     places, in_error = [], False
     for text in output.splitlines():
+        warned = host.re.match(_WARNING_PLACE, text)
         if text.startswith("error"):
             in_error = True
-        elif text.startswith("warning"):
+        elif warned or text.startswith("warning"):
             in_error = False
-        if not (in_error or host.re.match(_PLACE, text)):
+        if warned or not (in_error or host.re.match(_PLACE, text)):
             continue
         for path, line in host.re.findall(_PLACE, text):
             path = host.os.path.relpath(path) if host.os.path.isabs(path) else host.os.path.normpath(path)
