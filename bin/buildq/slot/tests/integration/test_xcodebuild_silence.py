@@ -31,9 +31,11 @@ def test_slot_xcodebuild_silence(fake_xcodebuild, scheme, output):
             stdout, stderr = proc.communicate()
         assert returncode == 124
         assert output in stdout
-        assert any(line.startswith(f"FAILED: {scheme}: ")
-                   and re.search(r"printed nothing for \d+\.\d min \(hung: ", line)
-                   and f"last output: {output}" in line for line in stderr.splitlines())
+        failed = [line for line in stderr.splitlines() if line.startswith("FAILED:")]
+        assert len(failed) == 1
+        assert failed[0].startswith(f"FAILED: {scheme}: ")
+        assert re.search(r"printed nothing for \d+\.\d min \(hung: ", failed[0])
+        assert f"last output: {output}" in failed[0]
         pid = int((fake_xcodebuild / "pid").read_text())
         for _ in range(100):
             try:
