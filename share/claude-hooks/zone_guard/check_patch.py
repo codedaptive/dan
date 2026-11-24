@@ -108,7 +108,7 @@ def check_patch(args, cwd, stdin=None, process=False):
     or a backtick is refused, since patch never expands a header name and check_write skips a path holding `$`. The
     final -d folder is judged after them, and so is the folder patch runs in when a source that counts cannot be read
     (a here-doc, a here-string, a missing file: _diff_names); a pipe it reads from anything but `cat FILE...` is
-    refused (_diff_names)."""
+    refused (_diff_names), and so is a source whose diffs give a name holding a NUL byte (_diff_names)."""
     if process:
         deny("patch with a process substitution: the guard cannot see what it reads or writes")
     if args and all(w == "-v" or long_option(w, _LONG_ALL) in ("--help", "--version") for w in args):
