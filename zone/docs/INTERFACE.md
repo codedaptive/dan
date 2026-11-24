@@ -913,7 +913,8 @@ then atomic replace) and returns it. A guard file that cannot be read or parsed 
 The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by
 bin/zone-tool; load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every
 finding of every recorded review, in record order, each `{"where", "severity", "owner", "text", "wo", "kind",
-"reason"}`. A folder that is gone, or where git finds no repository, returns `[]`, as does one with no guard file or
+"reason"}`. A folder that is gone, or where `git rev-parse` fails (no repository), returns `[]`, as does one with no guard
+file or
 whose guard file has no `reviews`; a row with no `findings` has none. A folder inside a worktree reads that
 worktree's guard file. Anything else that could hide a finding raises rather than reading as none: git missing from
 PATH, a guard file that cannot be read or is not valid JSON, and a damaged one whose `reviews` is not a list, or holds

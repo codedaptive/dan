@@ -28,8 +28,8 @@ def review_findings(folder) -> list[dict]:
     """Every finding of every recorded review row, in file order.
 
     Each is {"where", "severity", "owner", "text", "wo", "kind", "reason"}; land's removal hold is to pick those of
-    kind "security". [] when the folder is gone or git finds no repository at it, and when it has no guard file or
-    the file has no "reviews"; a row with no "findings" has none. A folder inside a worktree reads that worktree's
+    kind "security". [] when the folder is gone or `git rev-parse` fails at it (no repository), and when it has no
+    guard file or the file has no "reviews"; a row with no "findings" has none. A folder inside a worktree reads that worktree's
     guard file. Anything else that could hide a finding raises rather than reading as none: git missing from PATH,
     a guard file that cannot be read or parsed, and one whose "reviews" is not a list of objects or whose rows'
     findings are not lists of objects (ValueError naming the file).
