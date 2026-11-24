@@ -57,7 +57,7 @@ def patrol(self, status, st, now):
     """v1's patrol checks (idle or asleep lanes with queued requests, dead leads, serial leads, branches outside
     the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work, a landing refusal in the
     queue runner's log), plus v2's own (absent lanes with mail waiting, requests not taken up), every patrol_min.
-    New findings of stopped work wake the orchestrator; the rest, waiting reviews among them, ride along with its
+    New findings of stopped work wake the orchestrator (patrol_wakes splits them); the rest, waiting reviews among them, ride along with its
     next prompt (decision 44). A reviewer with reviews waiting gets a REQUEST the first time and as the oldest
     passes 4, 8, 16 and 32 h. A dead lead and a team idle with open work tell Bob as well. A team with
     `[v2] status_lists` on also sends its task lists' "LISTS: " exception lines, which only ride along (once when first seen, again only after one clears and returns), never wake,

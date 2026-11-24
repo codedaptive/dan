@@ -26,7 +26,7 @@ def findings(team, status, st, store, now=None):
     running_lands is read the same way, in patrol_landing.
 
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
-    they ride along once when first seen and never wake (runtime_patrol)."""
+    they ride along once when first seen and never wake (patrol_wakes)."""
     from ..team import v1
     v1._CWDS = None        # v1 caches its lsof listing per process and the loop lives for days: one listing a round
     now = now or time.time()

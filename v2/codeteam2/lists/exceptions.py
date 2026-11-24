@@ -29,7 +29,8 @@ def exceptions(lists: dict[str, list[Task]], milestones: str, now: float, stale_
 
 
 def _task_lines(ref: str, task: Task, by_id: dict[str, Task], now: float, stale_h: float) -> list[str]:
-    """Rules 1-3 and 6: stale, blocked, waiting on Bob, the start of a register."""
+    """Rules 1-3 and 6: stale, blocked, waiting on Bob (an open task whose subject names Bob), the start of a
+    register."""
     subject = task["subject"]
     out = []
     if task["status"] == "in_progress" and now - task["mtime"] > stale_h * 3600:
