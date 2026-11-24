@@ -1,4 +1,5 @@
-# These integration cases share the zone-tool loader and real-git setup.
+# These integration cases share the zone-tool loader fixture (this folder's conftest holds no fixtures: other
+# lanes' tests share it); each runs real git in its own tmp_path.
 import importlib.machinery
 import importlib.util
 import subprocess
