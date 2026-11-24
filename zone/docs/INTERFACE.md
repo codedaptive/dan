@@ -977,7 +977,8 @@ output cannot claim it. That line matching
 `^zone-test: (PASS|FAIL|TIMEOUT) at \d\d:\d\d already recorded` (what `zone-tool test --cached` and `--single` print on a
 hit, an exact one or one that restamped the record), together with a record that exists and says PASS or FAIL, makes the
 job `done` with that record's result and exit, `answered: true`, and no history line. The line is checked first, so a
-restamped (fresh) record is answered too. A run job stopped by the backstop stays broken even if a record exists.
+restamped (fresh) record is answered too. A submitter's fallback settles its own job by the same rule. A run job
+stopped by the backstop stays broken even if a record exists.
 A restart settles every job from the files alone; none runs twice.
 
 **Hang backstop.** The runner judges a run job using the shared hang settings from the job's submitted `env` only,
@@ -1065,7 +1066,10 @@ decision is seen at the next (one tick later).
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
   the test itself (once no live running job it sees holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
-  `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
+  `queued`; a job the runner already started carries on as a wait). The test's output goes to the job's log, printed
+  when the run ends, then the `zone-tool: queued N s, ran M s (job <ticket>)` line and the summary, as `job wait`
+  prints a done job; a fallback whose test was answered from an existing record (`--cached` or `--single`) is settled
+  `answered` by the runner's rule (States, above), with no ran line and the summary `answered from record`. `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,
   `zone-tool: queued N s, ran M s (job <ticket>)` (D433; `(job <ticket>, build B s)` when the job's record holds a
