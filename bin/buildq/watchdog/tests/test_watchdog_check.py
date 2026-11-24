@@ -101,8 +101,8 @@ class CheckTests(unittest.TestCase):
     disk floor ran. Each part of a pass runs, in order, whichever part fails."""
 
     def test_each_part_runs_in_order_when_one_fails(self):
-        # Each row: the part that raises (none: the state write fails), the state file is a full disk's, and the
-        # failure line logged.
+        # Each row: the part that raises (none: the state write fails), whether the state file is a full disk's, the
+        # free GB read (None: unknown), whether the three disk parts run, and whether the pass logs a line.
         rows = {"emergency-fails": (("disk_emergency", FULL), False, 200, True, True),
                 "state-write-fails-on-full-disk": (None, True, 200, True, True),
                 "floor-fails": (("sweep_disk", FULL), False, 200, True, True),

@@ -21,8 +21,8 @@ LISTING = f"Snapshot dates for volume group containing disk /:\n{NEW}\n{OLD}\n"
 SCCACHE = [f"entry{i}" for i in range(5)]       # 100 bytes each, entry0 the oldest
 # Each row: the setup (free GB, tmutil's listing and the dates it refuses to delete, the compile cache's folders and
 # files, sccache's cap with its five entries) and what follows (the snapshot dates deleted, None when tmutil is not
-# asked at all; the lines returned; what stays in the cache and goes to the trash; the sccache entries left; the
-# resulting log and filesystem state).
+# asked at all; the lines returned, None when free space is unknown and one line is logged instead; what stays in
+# the cache and goes to the trash; the sccache entries left).
 ROWS = {
     "at-or-above-20-gb-nothing-is-looked-at": (
         dict(free=20.0, listing=LISTING, folders=["v1.53", "v1.54"]),
