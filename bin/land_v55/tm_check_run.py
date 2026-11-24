@@ -13,11 +13,15 @@ def tm_check_run(top: Path, paths: list[str]) -> subprocess.CompletedProcess:
     finished process whatever its exit code. Each path is resolved from the current folder and given relative to top,
     so the report's paths are relative to the repository top; no paths checks the whole tree.
 
-    Raises RuntimeError when tm is not on PATH (nothing is run), when the run times out (TM_TIMEOUT seconds) or when
-    it cannot be started (OSError)."""
-    tm = host.shutil.which("tm")
+    tm is looked up on PATH, then in ~/.local/bin, where the tools live: a step printed for a person to run by hand
+    may run under a PATH without it.
+
+    Raises RuntimeError when tm is in neither place (nothing is run; the message names both), when the run times out
+    (TM_TIMEOUT seconds) or when it cannot be started (OSError)."""
+    local_bin = host.Path.home() / ".local" / "bin"
+    tm = host.shutil.which("tm") or host.shutil.which("tm", path=str(local_bin))
     if tm is None:
-        raise RuntimeError("tm is not on PATH")
+        raise RuntimeError(f"tm is not on PATH nor in {local_bin}")
     rel = [host.os.path.relpath(host.Path(p).resolve(), top.resolve()) for p in paths]
     try:
         return host.subprocess.run([tm, "check", "--json", "--rules", "temperare.toml", *rel], cwd=top,

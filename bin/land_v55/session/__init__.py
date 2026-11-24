@@ -9,8 +9,9 @@ bin/codeteam's own globals.
 - <name>.py here: the [land] v55 and landing session, role-text, branch-audit, teardown, init (with its tiers,
   worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout),
   status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
-  land_module, its load of codeteam-land for filing findings, and plan_check), package-ownership (R-41) and
-  branch-sweep functions (its backup read and its GitHub-copy delete).
+  land_module, its load of codeteam-land for filing findings, own_files (the files a request changed on jj history,
+  or for a set member only its own commits' files), and plan_check), package-ownership (R-41) and branch-sweep
+  functions (its backup read and its GitHub-copy delete).
 - rt/, watch_agent/, check_team/, type_all/, question/, continue_tool/, own/, check_manifests/: the functions of
   bin/codeteam-rt, bin/watch-agent, bin/codeteam-check-team, bin/codeteam-type-all, bin/codeteam-question,
   bin/codeteam-continue, bin/codeteam-own and bin/codeteam-check-manifests, one per file; each tool loads its own
@@ -90,7 +91,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run", "seed_index_enabled",
          "seed_index", "preflight_lookup_cli", "lane_start", "status_summary", "unowned_packages",
          "refuse_unowned_packages", "sweep_backups", "delete_github_copies", "plan_record_path", "record_plan",
-         "plan_findings", "land_module", "plan_check", "init_tiers", "refuse_landing_checkout",
+         "plan_findings", "land_module", "own_files", "plan_check", "init_tiers", "refuse_landing_checkout",
          "init_worktrees", "api_resume/branch_leftovers", "api_resume/sweep_landed_branches",
          "api_resume/git_error_line", "api_resume/branches_swept_by_loop", "api_resume/run_elsewhere",
          "api_resume/cmd_sweep_branches", "api_resume/cron_lock", "api_resume/newest_mtime",
@@ -102,7 +103,8 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "api_resume/_request_branch", "api_resume/_remote_heads", "api_resume/drop_request_branches",
          "api_resume/_ledger_rows_for", "api_resume/drop_approved_request_branches",
          "api_resume/retire_approved", "api_resume/_remove_wt", "api_resume/_zone_zit_free",
-         "api_resume/_remove_merged_unit", "api_resume/sweep_builds_and_units",
+         "api_resume/_merged_idle_unit", "api_resume/_remove_merged_unit",
+         "api_resume/sweep_builds_and_units",
          "api_resume/tm_exclude_team", "api_resume/cmd_sweep", "teardown/wait_for_exit",
          "teardown/cmd_teardown", "main/main")
 

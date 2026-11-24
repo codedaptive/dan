@@ -73,7 +73,9 @@ zones (g7_owner_zones, else reach) first (check_slot_steps, which compile_steps 
 recorded position is behind base's (a refused publish, then origin moved again), land-change first puts integration on
 base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
-the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, pass publishes the base (§8.4, G8). A
+the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, pass publishes the base (§8.4, G8). g7-run
+(cmd_g7_run) runs the waiting landing's stored G7 steps side by side (step_results) instead of by hand (exit 3: a step
+did not pass). A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
