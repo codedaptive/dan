@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from zone_tool._guards_load import _guards_load
-from zone_tool._guards_save import _guards_save
+from zone_tool.guards_write_back import guards_write_back
 from zone_tool.now import now
 from zone_tool.usage_error import usage_error
 
@@ -22,6 +22,6 @@ def cmd_grant(args):
     g["grants"][key] = int(g["grants"].get(key, 0)) + 1
     g["log"].append({"time": now().isoformat(timespec="seconds"), "key": key, "reason": reason,
                      "by": os.environ.get("CODETEAM_SESSION") or "?"})
-    _guards_save(wt, g)
+    guards_write_back(wt, g)
     print(f"granted one more whole run of {key} in {wt}: {reason}")
     return 0

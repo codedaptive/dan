@@ -2,7 +2,11 @@
 # lanes' tests share it); each runs real git in its own tmp_path.
 import importlib.machinery
 import importlib.util
+import os
+import select
+import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,6 +21,52 @@ def module():
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    templates = tmp_path / "templates"
+    templates.mkdir()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_TEMPLATE_DIR", str(templates))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True, timeout=300)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+         "commit", "--allow-empty", "-m", "initial"],
+        check=True, capture_output=True, timeout=300,
+    )
+    return repo
+
+
+@pytest.fixture
+def writer_script(tmp_path):
+    script = tmp_path / "writer.py"
+    script.write_text('''\
+import importlib.machinery
+import importlib.util
+import sys
+
+loader = importlib.machinery.SourceFileLoader("zone_tool_entry", sys.argv[1])
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(module)
+repo, writer, count = sys.argv[2:5]
+if writer != "check":
+    print("ready", flush=True)
+    sys.stdin.readline()
+for i in range(int(count)):
+    where = f"{writer}-{i}"
+    module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": [
+        {"where": where, "reason": "code-wrong", "text": where}
+    ]}, zone="zonetool", wo="agent-abc")
+''')
+    return script
 
 
 @pytest.mark.parametrize(
@@ -99,18 +149,11 @@ def module():
         pytest.param(None, [], None, id="no-review"),
     ],
 )
-def test_review_findings(tmp_path, module, review, expected, expected_security):
-    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
-    subprocess.run(
-        ["git", "-C", str(tmp_path), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-         "commit", "--allow-empty", "-m", "initial"],
-        check=True,
-        capture_output=True,
-    )
+def test_review_findings(repo, module, review, expected, expected_security):
     if review is not None:
-        row = module.record_review(tmp_path, review, zone="zonetool", wo="agent-abc")
+        row = module.record_review(repo, review, zone="zonetool", wo="agent-abc")
         assert row["security"] == expected_security
-    assert module.review_findings(tmp_path) == expected
+    assert module.review_findings(repo) == expected
 
 
 @pytest.mark.parametrize("folder_name", ["gone", "plain"])
@@ -123,13 +166,12 @@ def test_review_findings_without_repo(tmp_path, monkeypatch, module, folder_name
     assert module.review_findings(folder) == []
 
 
-def test_review_findings_missing_git(tmp_path, monkeypatch, module):
-    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+def test_review_findings_missing_git(tmp_path, repo, monkeypatch, module):
     empty_path = tmp_path / "empty-path"
     empty_path.mkdir()
     monkeypatch.setenv("PATH", str(empty_path))
     with pytest.raises(FileNotFoundError):
-        module.review_findings(tmp_path)
+        module.review_findings(repo)
 
 
 @pytest.mark.parametrize(
@@ -144,17 +186,63 @@ def test_review_findings_missing_git(tmp_path, monkeypatch, module):
         pytest.param("record", b"[]", id="record-not-object"),
     ],
 )
-def test_damaged_guard_file(tmp_path, module, operation, content):
-    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
-    git_dir = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "--absolute-git-dir"], text=True).strip()
+def test_damaged_guard_file(repo, module, operation, content):
+    git_dir = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"], text=True, timeout=300).strip()
     guard = Path(git_dir) / "codeteam-test-guards.json"
     guard.write_bytes(content)
     with pytest.raises(ValueError) as exc:
         if operation == "read":
-            module.review_findings(tmp_path)
+            module.review_findings(repo)
         else:
-            module.record_review(tmp_path, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": []},
+            module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": []},
                                  zone="zonetool", wo="agent-abc")
     assert str(guard) in str(exc.value)
     if operation == "record":
         assert guard.read_bytes() == content
+
+
+def test_concurrent_review_writers(repo, module, writer_script):
+    writers = [subprocess.Popen(
+        [sys.executable, str(writer_script), module.__file__, str(repo), str(writer), "50"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    ) for writer in range(2)]
+    try:
+        for process in writers:
+            assert select.select([process.stdout], [], [], 300)[0], "writer did not become ready"
+            assert process.stdout.readline().strip() == "ready"
+        for process in writers:
+            process.stdin.write("go\n")
+            process.stdin.flush()
+        results = [process.communicate(timeout=300) for process in writers]
+        assert [process.returncode for process in writers] == [0, 0], results
+    finally:
+        for process in writers:
+            if process.poll() is None:
+                process.kill()
+                process.communicate(timeout=300)
+    assert {finding["where"] for finding in module.review_findings(repo)} == {
+        f"{writer}-{i}" for writer in range(2) for i in range(50)
+    }
+
+
+def test_review_writer_avoids_fixed_temp_symlink(tmp_path, repo, module):
+    victim = tmp_path / "victim"
+    victim.write_text("untouched")
+    (repo / ".git" / "codeteam-test-guards.tmp").symlink_to(victim)
+    module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": [
+        {"where": "symlink-finding", "reason": "code-wrong", "text": "symlink-finding"}
+    ]}, zone="zonetool", wo="agent-abc")
+    assert victim.read_text() == "untouched"
+    guard = repo / ".git" / "codeteam-test-guards.json"
+    assert guard.is_file() and not guard.is_symlink()
+    assert [finding["where"] for finding in module.review_findings(repo)] == ["symlink-finding"]
+
+
+def test_review_recorded_during_check_survives(repo, module, writer_script):
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "ZONE_", "HERDR_")) and key != "GROUP"}
+    env["ZONE_CHECK_CMD"] = shlex.join([sys.executable, str(writer_script), module.__file__, str(repo), "check", "1"])
+    result = subprocess.run([module.__file__, "check", "scope"], cwd=repo, env=env,
+                            capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert [finding["where"] for finding in module.review_findings(repo)] == ["check-0"]

@@ -930,7 +930,10 @@ The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_to
 bin/zone-tool), for the review hook (the PostToolUse hook on change-reviewer calls, hooks lane) to call. `review` is
 `{unit, review, verdict, findings}`, each finding `{where, reason, kind, text, severity}`. It collapses the unit's
 whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` and `time`, appends the row (re-read,
-then atomic replace) and returns it. A guard file that cannot be read or parsed raises rather than being replaced.
+append, then atomic replace through a temp name unique to the write, all under the guard file's lock
+`<git_dir>/codeteam-test-guards.json.lock`) and returns it. A guard file that cannot be read or parsed raises rather
+than being replaced. zone-tool's other guard-file writers (the test guards, `zone-tool check`, `zone-tool grant`)
+take the `reviews` rows on disk when they save, under the same lock, so a review recorded meanwhile is kept.
 
 The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by bin/zone-tool;
 load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every finding of every

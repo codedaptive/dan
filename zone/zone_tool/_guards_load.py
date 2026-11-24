@@ -3,7 +3,7 @@ import json
 
 from zone_tool.git_dir import git_dir
 
-# The test guards' state file in a worktree's git dir; _guards_save writes it.
+# The test guards' state file in a worktree's git dir; _guards_save writes it (for record_review and guards_write_back).
 GUARD_FILE = "codeteam-test-guards.json"
 
 
