@@ -4,8 +4,8 @@ The file is <team root>/team/guard-allow.toml. It is Orc's to edit (team/ is out
 only reads it, anew on every call, so a change takes effect on the lane's next call. Each top-level table is keyed by
 a lane name, or "*" for every lane of the team; each holds `write` (edits and shell writes) and `run` (make, test,
 build and package-manager project roots), lists of absolute or `~` paths outside every worktree of this repository.
-A listed folder covers what is under it, except the list file itself, which no entry grants, so a lane can never
-widen its own grants by writing the list (Orc #14673):
+A listed folder covers what is under it, except the list file itself, which no entry grants, and the folders above
+the list file, which no entry grants either, since a copy into or a remove of one reaches the file (Orc #14673):
 
     ["*"]
     run = ["~/devlop/shared-fixtures"]
@@ -26,6 +26,7 @@ import tomllib
 from zone_guard.config import LANE, TEAM_ROOT
 from zone_guard.in_repository import in_repository
 from zone_guard.log import log
+from zone_guard.reaches_allow_file import reaches_allow_file
 from zone_guard.resolve import resolve
 
 
@@ -75,12 +76,13 @@ def guard_allowed(p, kind):
     """Whether the allow list lets this lane at the resolved path p for kind ("write" or "run"). A session with no
     lane worktree has no team root and so no list. A path inside any worktree of this repository is never granted,
     even under a listed folder that holds a worktree (the team root, workcrews/<lane>): the list never widens in-repo
-    walls (Orc #14213). The list file itself is never granted, for either kind, whatever folder above it is listed: a
-    lane that could write it could widen its own grants (Orc #14673); its siblings under team/ stay grantable."""
+    walls (Orc #14213). A path that reaches the list file (reaches_allow_file: the file by identity or case-folded
+    path, or a folder above it) is never granted, for either kind, whatever folder above it is listed (Orc #14673);
+    the file's siblings under team/ stay grantable."""
     if TEAM_ROOT is None:
         return False
     entries = _entries(kind)   # read first, so an in-repo entry's skip line shows on this refusal too
-    if in_repository(p) or p == os.path.realpath(TEAM_ROOT / "team" / "guard-allow.toml"):
+    if in_repository(p) or reaches_allow_file(p):
         return False
     for entry in entries:
         if p == entry or p.startswith(entry + "/"):

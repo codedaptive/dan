@@ -23,9 +23,11 @@ def in_repository(p):
     (worktree_root) under the team root (a folder with a .git entry, or by position this lane's own
     wo/<lane>/<name>, zwt/<lane> or requests/<name> tree, or any .claude/worktrees/<name> tree) or sharing the lane worktree's git
     common dir. A folder outside the team that is its own git repository (a vendored tool's checkout) is not in it
-    (Orc #14213)."""
-    production = os.path.realpath(HOME / "devlop" / "codeteam")
-    if str(p) == production or str(p).startswith(production + "/"):
+    (Orc #14213). Production is matched case-folded: on a case-insensitive disk HOME/devlop/CODETEAM is the same
+    checkout (Orc #14673)."""
+    production = os.path.realpath(HOME / "devlop" / "codeteam").casefold()
+    folded = str(p).casefold()
+    if folded == production or folded.startswith(production + "/"):
         return True
     if lane_copy(p):
         return True
