@@ -9,22 +9,24 @@ starts at a line led by a file:line (past markdown markup and a list marker such
 cross-reference and stays.
 Only a segment with a Reason line is a finding; one without joins the finding before it in the
 same block, and is dropped otherwise (a paragraph after the findings is not part of the last one).
-`*` and backticks are dropped from every line first. `Reason:`, `Kind:` and `Severity:` (or
-`severity N`) marks are read from any line of the finding, first match, and left out of its text.
+`Reason:`, `Kind:` and `Severity:` (or `severity N`) marks, bold or in code marks or not, are read
+from any line of the finding, first match, and left out of its text; the rest of the text is kept
+as the return gives it.
 """
 import re
 
 from review_record_verdict import review_verdict
 
 MARKUP = str.maketrans("", "", "*_`#>")
-# Bold and code marks are dropped from every line first, so `**Kind:** security` and `` `Reason:` x `` read
-# as plain labels; underscores stay, since they belong to file names.
+# The label values are read with bold and code marks dropped, so `**Kind:** security` and `` `Reason:` x ``
+# read as plain labels; the text keeps them, as the return gives it.
 LABEL_MARKUP = str.maketrans("", "", "*`")
 REASON = re.compile(r"\bReason:\s*([A-Za-z-]*)", re.IGNORECASE)
 KIND = re.compile(r"\bKind:\s*([A-Za-z-]+)", re.IGNORECASE)
 SEVERITY = re.compile(r"\bSeverity:?\s*(\d+)", re.IGNORECASE)
-# A mark in running text, with the comma Kong writes after it.
-MARK = re.compile(r"\b(?:Reason:\s*[A-Za-z-]*|Kind:\s*[A-Za-z-]+|Severity:?\s*\d+)[,;]?", re.IGNORECASE)
+# A mark in running text, with the bold or code marks around it and the comma Kong writes after it.
+MARK = re.compile(r"[*`]*\b(?:Reason:[*`]*\s*[*`]*[A-Za-z-]*|Kind:[*`]*\s*[*`]*[A-Za-z-]+"
+                  r"|Severity:?[*`]*\s*[*`]*\d+)[*`]*[,;]?", re.IGNORECASE)
 HEADING = re.compile(r"^(Reasons|Checks):")
 WHERE = re.compile(r"[\w./-]+:\d+")
 LEADS_WITH_WHERE = re.compile(r"^(?:-\s+|\d+[.)]\s+|Finding\s+\d+[.:]\s*)?[\w./-]+:\d+", re.IGNORECASE)
@@ -40,7 +42,6 @@ def _segments(lines: list[str], reviewer: str) -> list[tuple[list[str], bool]]:
     with whether it continues the segment before it in the same block."""
     segments, current, inside = [], [], False
     for line in [*lines, ""]:
-        line = line.translate(LABEL_MARKUP)
         if _ends_block(line, reviewer):
             segments.append((current, inside))
             current, inside = [], False
@@ -55,10 +56,11 @@ def _segments(lines: list[str], reviewer: str) -> list[tuple[list[str], bool]]:
 def _finding(lines: list[str]) -> dict:
     """The fields of one finding's lines."""
     joined = "\n".join(lines)
+    bare = joined.translate(LABEL_MARKUP)
     text = " ".join(MARK.sub("", joined).split())
-    kind = KIND.search(joined)
-    severity = SEVERITY.search(joined)
-    return {"where": (WHERE.search(text) or [""])[0], "reason": REASON.search(joined).group(1),
+    kind = KIND.search(bare)
+    severity = SEVERITY.search(bare)
+    return {"where": (WHERE.search(text) or [""])[0], "reason": REASON.search(bare).group(1),
             "kind": kind.group(1).lower() if kind else None, "text": text,
             "severity": int(severity.group(1)) if severity else None}
 

@@ -65,7 +65,7 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
         pytest.param(
             "change-reviewer", "Agent",
             "FAIL\n\n**share/a.py:1** Secret is exposed.\n**Reason:** code-wrong\n**Kind:** security\n**Severity:** 1\n"
-            "share/b.py:2 Assertion is weak.\n`Reason:` evidence-missing",
+            "share/b.py:2 `*args` is weak.\n`Reason:` evidence-missing",
             False,
             [
                 {"where": "share/a.py:1", "kind": "security", "severity": 1,
@@ -73,8 +73,8 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
                 {"where": "share/b.py:2", "kind": None, "severity": None,
                  "reason": "evidence-missing", "owner": "hooks", "wo": "agent-review-record"},
             ],
-            [(None, "Secret is exposed.", ["Assertion is weak.", "*"], ["kind:", "severity"]),
-             (None, "Assertion is weak.", ["Secret", "`"], ["reason:"])],
+            [("**share/a.py:1** Secret is exposed.", None, [], []),
+             ("share/b.py:2 `*args` is weak.", None, [], [])],
             id="marked-up-labels",
         ),
         pytest.param(
