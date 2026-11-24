@@ -67,4 +67,4 @@ owns = ["crates/user"]
         cl = setup.load_entry("cl_g7_dependent_compile", run=None, env=env, clear=True, register=True)
         team = cl.Team(manifest, create=True)
         steps = cl.g7_commands(team, repo, "HEAD", [changed_path])
-    assert ("compile user (crates/user)" in {step["step"] for step in steps}) is expected_present
+    assert any("crates/user" in step["step"] for step in steps if step["step"].startswith("compile ")) is expected_present
