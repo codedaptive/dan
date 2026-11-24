@@ -34,7 +34,7 @@ def test_fix_folder_removal_commands(history, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
     monkeypatch.setattr(cl, "guard_ledger", Mock(return_value=None))
-    monkeypatch.setattr(cl, "zone_for_squash", Mock(return_value="app"))
+    monkeypatch.setattr(cl, "zone_at_commit", Mock(return_value="app"))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app/src"]))
     monkeypatch.setattr(cl.codeteam_jj, "current_commit", Mock(return_value=(CHANGE, "a" * 40)))
     monkeypatch.setattr(cl.codeteam_jj, "fix_folder", Mock(return_value=(CHANGE, "a" * 40, folder, name)))
