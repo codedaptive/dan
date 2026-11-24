@@ -1,12 +1,19 @@
 import importlib
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, create_autospec
 
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_move_published_test", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 ZoneMove = cl.codeteam_jj.ZoneMove
+
+
+def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None,
+               closed=None) -> dict:
+    """The landed signature of shared's codeteam_jj.move_zones (share/codeteam_jj_move_zones.py at the set's tip,
+    88f0917f), which this tree does not carry yet; the fake below is autospecced on it, so a call with a keyword the
+    library does not take fails."""
 
 
 @pytest.fixture
@@ -16,7 +23,7 @@ def moves(tmp_path, monkeypatch):
     (tmp_path / "wo").mkdir()
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(),
                            c=lambda key, default: default)
-    jj = SimpleNamespace(squash_out=Mock(return_value=None), move_zones=Mock())
+    jj = SimpleNamespace(squash_out=Mock(return_value=None), move_zones=create_autospec(move_zones))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     return team, jj
 
