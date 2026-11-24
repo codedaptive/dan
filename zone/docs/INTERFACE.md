@@ -1556,7 +1556,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   (the `G7 check: fails in <folder>` lines name the reached folders the errors fall in; `G7 check: the failure names no
   reached folder` says none does). The verdict sends back each squash whose changed lines lie on its path
   (`unowned_failure`, V55-BATCH-1) and, when none does, files a fix-forward for the zone owning the failing code (orc on
-  a tie or with no owner); that failure does not fail the landing, which lands through G8 on the other steps' verdict.
+  a tie or with no owner); that failure does not fail the landing, and the members no failure sends back land through G8 on the other steps' verdict.
   A failing check whose output names no `<path>:<line>` lies on no squash: Nagatha judges the verdict on the other
   steps and, once the landing is published, files it to orc as a finding on its first change: `finding <change> --zone
   orc --where "G7 check" --severity 2 --kind test --what "<the check's first error line>"`. The same line says that a
@@ -1742,7 +1742,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `--failure` must start `<file>:<line>` (else exit 2, nothing changes). `bin/land_v55/failing_members.py`
     `failing_members` gives each failure to the members `unowned_failure` names (changed lines on the failing path),
     whatever zone owns the path; it returns those members' failures and the failures no member matched, which
-    `g7_fix_forward` has filed. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
+    `g7_fix_forward` has filed, or found already open. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
     sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest are
     re-merged in order (`land_batch`: a member skipped there holds the later ones) and published through G8; G7 does not run again for them.
   - **A failure of a landing (a batch, or one squash) (V55-BATCH-1, Bob's rule)** is decided by
@@ -1772,11 +1772,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned entry holds it, `.` counting least, so a path
     only one zone's `.` holds stays that zone's; `orc` when none does or on a tie) and sends one REQUEST starting
     `FIX-FORWARD <fid> |` to the owner's coordinator (`finding-drop` withdraws it). It prints
-    `no squash in the batch lies on <file:line>'s path: back to zone/<owner> as <fid>`, and the landing publishes. An
+    `no squash in the batch lies on <file:line>'s path: back to zone/<owner> as <fid>`; this failure alone holds nothing back: the members no failure sends back publish (a batch's rest through G8, or the squash when no failure lies on its path). An
     open `G7` finding with the same `<file:line>` instead prints `<file:line>: fix-forward <fid> is open for it; no
     second fix-forward is sent` and files and sends nothing.
   - **Fail on one squash.** `bin/land_v55/fail_landing.py` `fail_landing`: each `--failure` must start `<path>:<line>`
-    (else exit 2, nothing changes), and `land-verdict fail` with no `--failure` exits 2. When the squash's changed lines
+    (else exit 2 before integration or the squash changes; the G7 slow flag, which runs first, may already have logged), and `land-verdict fail` with no `--failure` exits 2 before that flag. When the squash's changed lines
     lie on no failure's path (`failing_members`) the landing publishes as it stands (`publish_landing`, G8); otherwise
     integration goes back on base and the squash goes back to its zone's coordinator with only the failures on its path.
 - **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
