@@ -1559,14 +1559,15 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     reached by any change), the test is a load failure.
   - **Rule 2, one rerun.** Otherwise `rerun_alone` runs the test once more, alone, after the suite, through `check_at`
     with its own `suite` and `log` (`<C>.rerun-<8 hex>`): a steps tier as its tier suite with `--only <name>` (today a
-    folder step), another tier through its `rerun` command (`{test}` is the name). pass: a load failure. fail or
+    folder step), another tier through its `rerun` command (`{test}` is the name, shell-quoted). pass: a load failure. fail or
     hung: a real failure. No way to rerun, or any other result: a real failure.
   - A load failure gets test result `load` and `load_rule` 1 or 2, files nothing and sends nothing, except rule 4's
     one request; it gets one line in `land/load-failures.jsonl` (`LOAD_FAILURES_FILE`; `append_load_log`, read by
     `load_log_rows`). A real failure is filed as before (`apply_validation_findings` gets only the tests whose result
     is not `load`; an open finding for a load-failed test is left as it is), and `bisect_blame` gets the sorted row.
   - **Rule 3, never a hold.** A fail or hung row whose only failures are load failures becomes result `pass` with
-    `counted_as_passed`, and `stage6_passed` takes a `load` test as passing, so it never holds a promote.
+    `counted_as_passed`, and `stage6_passed` takes a `load` test as passing, so a load failure alone never holds a promote; an open finding
+    filed for that test earlier still refuses a promote until it closes (`check_promotion`).
   - **Rule 4.** A test's third load failure sends its owning zone (`validation_zone`; to `zone_coordinator`) one
     REQUEST, `LOAD-FAILURE <name> | zone <zone> | ...`, asking it to remove the test's dependence on time
     (`load_fix_request`). It is the only one ever for that test; later load failures go to the log only.
@@ -1575,7 +1576,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     file by `test_globs`) nor a validation test (`folder_kind` `validation`, or under `[land] validation_tests`,
     default `tests/validation`) (`unchanged_since_pass`); `due_validation` lets such a commit past a reserved host.
     `skip_validation` appends `{time, commit, result: "pass", seconds: 0, tests: [], skipped: true, last_pass}` (plus
-    `v54` off the lab) to `validation-results.jsonl` and a `skipped run` log line; the promote of C goes ahead.
+    `v54` off the lab) to `validation-results.jsonl` and a `skipped run` log line; the skipped row is a passing row for the promote:
+    `promote_validated` under v5.4, G8's `check_promotion` under v5.5.
   - **The log.** One JSON object per line, each with `time`, `kind`, `rule`, `reason` (a sentence naming the rule and
     citing SPEC v5.5 Stage 7 step N, creator #7311) and `commit`. Kinds: `load failure` (+ `test`, `zone`,
     `run_seconds`, `test_seconds`, `load_average`, `passed_at` (rule 1; null for rule 2), `load_failures`, the count
