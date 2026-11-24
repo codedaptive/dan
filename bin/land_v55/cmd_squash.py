@@ -12,8 +12,8 @@ def cmd_squash(team, a):
     zit has passed. Exit 1 when the squash out is divergent, or not on base yet with no request folder open on it
     (exit 3, the wait line, when one is); nothing moves on these (rework's refusals; the message says what to do).
     Exit 3, with nothing made, for a landing set member whose partner zones' newest commits do not hold the trees
-    its last G4 pass ran with (a
-    partner's new commit with the same tree, such as its own squash, counts as unmoved; a pass recorded without
+    its last G4 pass ran with
+    (a partner's new commit with the same tree, such as its own squash, counts as unmoved; a pass recorded without
     trees is checked by the partners' commit IDs), whose own zone has moved onto a new origin since that pass, or
     that has no G4 pass (with its origin) on record (_require_g4, SPEC v5.5 §17 step 4); a relabel or rework on the
     same origin needs no new pass. A set member then puts back on their own zones only the partner zone folders left
@@ -49,7 +49,7 @@ def cmd_squash(team, a):
                 # The squash copies the joined work and leaves the originals under these folders for their join.
                 names = host.codeteam_jj._log(folder, f"roots({origin}..{key}):: & working_copies() ~ @",
                                               host.codeteam_jj._FOLDER_NAMES, cfg, None)
-                left = tuple(dict.fromkeys(n.strip() for n in names.splitlines() if n.strip()))
+                left = tuple(dict.fromkeys(names.split()))  # codeteam's folder names hold no whitespace
                 verb, made = "squash", host.codeteam_jj.squash(team.repo, folder, origin, key,
                                                           a.message or f"squash {key}", config=cfg,
                                                           lock=lambda path: host.nullcontext())
