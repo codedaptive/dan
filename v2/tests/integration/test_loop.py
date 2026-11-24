@@ -910,6 +910,30 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
         assert not saved.get("bg_until")
 
 
+@pytest.mark.parametrize("selected, mode, stopped, keys", [
+    pytest.param(1, "close", True, [("extract", "1")], id="dialog-exit-and-stop"),
+    pytest.param(2, "unchanged", False, [("extract", "1"), ("extract", "esc")], id="exit-not-selected-dropped"),
+])
+def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, stopped, keys):
+    setup = exit_dialog_setup
+    setup.team._write_state({"extract": {"state_since": NOW - 120}})
+    st = setup.team.load_state()
+    setup.herdr.status["extract"] = "idle"
+    setup.herdr.pane = ExitDialogPane(selected, mode)
+    setup.herdr.screen = setup.herdr.pane.screen()
+    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
+    assert setup.rt.stop(setup.session, st) is stopped
+    assert setup.herdr.keys == keys
+    assert setup.herdr.prompts == []
+    assert "bg_until" not in st["extract"]
+    if stopped:
+        assert st["extract"]["stop_reason"] == "asked"
+        assert st["extract"]["stopping_at"] == NOW
+    else:
+        assert st["extract"]["stopping_at"] is None
+        assert any("exit cancelled, left for a person" in line for line in setup.logs)
+
+
 @pytest.mark.parametrize("selected, mode, reason, reads, holds, keys, bg", [
     pytest.param(2, "close", "sleep", 1, ["exit dialog"], ["3"], True, id="move-to-background-selected"),
     pytest.param(None, None, "sleep", 1, [None], [], False, id="phrases-in-conversation"),

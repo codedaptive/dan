@@ -36,18 +36,7 @@ def confirm_exit(self, s: Session, st):
         rec["exit_confirmed"] = True
     elif getattr(self.team, "halted", lambda: False)() or (self.team.dir / "down").exists():
         return
-    try:
-        screen = self.herdr.agent_read(s.agent, lines=20)
-    except HerdrError as e:
-        if forced:
-            rec["stopping_at"] = None
-        self.log(f"confirm exit {s.display}: {e}" + ("; exit cancelled, left for a person" if forced else ""))
-        return
-    if not exit_dialog(screen):
-        if forced:
-            rec["stopping_at"] = None
-        if pending:
-            self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
+    if _read_dialog(self, s, rec, pending, forced) is None:
         return
     if forced:
         _exit_and_stop(self, s, rec)
@@ -58,6 +47,25 @@ def confirm_exit(self, s: Session, st):
     rec.update({"stopping_at": None, "bg_until": _pkg.ts() + BG_HOLD_S})
     self.log(f"exit {s.display} cancelled: background work is running; left alone for {BG_HOLD_S // 60} min")
     _close_on(self, s, "3. Stay")
+
+
+def _read_dialog(self, s: Session, rec, pending: bool, forced: bool):
+    """Returns the screen when it shows the exit dialog (screen.exit_dialog), else None; on None a forced
+    stop is dropped (stopping_at None) and the failed read, or the missing dialog on a pending stop, is logged."""
+    try:
+        screen = self.herdr.agent_read(s.agent, lines=20)
+    except HerdrError as e:
+        if forced:
+            rec["stopping_at"] = None
+        self.log(f"confirm exit {s.display}: {e}" + ("; exit cancelled, left for a person" if forced else ""))
+        return None
+    if exit_dialog(screen):
+        return screen
+    if forced:
+        rec["stopping_at"] = None
+    if pending:
+        self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
+    return None
 
 
 def _exit_and_stop(self, s: Session, rec):
