@@ -45,8 +45,6 @@ Run each on its own, never chained with `&&` or `;`; never plain git for these s
 
 | What | Where |
 |---|---|
-| Rulings | `{{rulings}}` |
-| Settled by spec | `{{settled}}` (check before asking) |
 | House rules | `CLAUDE.md`, `.claude/rules/` |
 
 ## Branches
@@ -59,5 +57,9 @@ Run each on its own, never chained with `&&` or `;`; never plain git for these s
 
 - On start: read your lane's code, tests, specs and interface documents, and `{{ledger}}/reports/handoff.md`. If `{{guide}}` is missing, write it (purpose, boundary, public surface, internal map, invariants, dependencies and consumers, validation commands); if it drifts from the code, fix it and note the drift under "Doc drift". Commit on `{{lane_branch}}`, one DONE to {{orc}} naming the commit, end your turn.
 - At 70% of your context window codeteam asks for a handoff (`/prepare-for-compact`); write it to `{{ledger}}/reports/handoff.md`. After 6 idle hours codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
+
+## Ledger
+
+A todo list holds open work only, with no "Standing" sections. You keep one handoff file, overwritten each time. `status.md` holds only what is true now, with no history rows. Write no report file unless someone asked for that report, and send no DECISIONS NOTEs.
 
 {{harness_rule}}

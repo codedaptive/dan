@@ -104,7 +104,8 @@ def check_patch(args, cwd, stdin=None, process=False):
     judged alike: with the values of -o/--output and -r/--reject-file, each through as_file (getopt takes the next
     word as a value even when it starts with "-"), and the backup and reject files of those names and the -o values
     (patch_backups), in the final -d folder, and then each -i/--input value. A name patch would write that holds `$`
-    or a backtick is refused, since patch never expands a header name and check_write skips a path holding `$`. The
+    or a backtick is refused, since patch never expands a header name (check_write judges those names as
+    written, `literal`) and the guard will not read it as a shell word. The
     final -d folder is judged after them, and so is the folder patch runs in when a source that counts cannot be read
     (a here-doc, a here-string, a missing file: _diff_names); a pipe it reads from anything but `cat FILE...` is
     refused (_diff_names), and so is a source whose diffs give a name holding a NUL byte (_diff_names)."""
@@ -123,7 +124,9 @@ def check_patch(args, cwd, stdin=None, process=False):
     hidden = next((p for p in writes if "$" in p or "`" in p), None)
     if hidden is not None:
         deny(f"patch writing `{hidden}`: a name holding `$` or a backtick, which patch takes as written")
-    for p in writes + [as_file(v) for v in vals.get("i", [])]:
+    for p in writes:      # a diff's names: no shell expands them
+        check_write(os.path.join(folder, p), cwd, "patch", literal=True)
+    for p in [as_file(v) for v in vals.get("i", [])]:
         check_write(os.path.join(folder, p), cwd, "patch")
     if folder or unreadable:      # after the files, so a refusal names the file when there is one
         check_write(folder or ".", cwd, "patch")

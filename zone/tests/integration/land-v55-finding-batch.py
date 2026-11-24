@@ -151,7 +151,11 @@ def test_v55_docs_request_route_joins_real_folder(route_team):
     subprocess.run(["/opt/homebrew/bin/jj", "commit", "-m", "fix comment"], cwd=folder,
                    env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))), check=True, capture_output=True, text=True)
     cl.cmd_join(team, SimpleNamespace(wo=join.group(1).replace("<wo>", wo)))
-    assert team.wo(wo)["joined"]
+    assert not folder.exists()
+    assert not team.wo_file(wo).exists()
+    retired = json.loads((team.dir / "wo" / f"{wo}.retired.json").read_text())
+    assert retired["joined"]
+    assert retired["removed_by"] == "join"
 
 
 if __name__ == "__main__":

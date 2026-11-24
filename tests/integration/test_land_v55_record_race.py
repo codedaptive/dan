@@ -1,10 +1,10 @@
 """Record retirement/readers and save_wo joined across real OS processes.
 
-The first case drives ZIT's remove_joined boundary, not its build/test gate, and
-folder-remove's real CLI, Git/jj workspaces and shared land/wo. Pipes place the
-retirement after enumeration but before the reader opens that record. The second
-case overlaps two actual save_wo calls at publication. Neither uses sleeps or
-asserts elapsed time. The shared real-jj sandbox checks user config unchanged.
+The first case retires a joined request at join, then drives ZIT's remove_joined
+boundary and folder-remove's real CLI across Git/jj workspaces and shared land/wo.
+Pipes place another request's retirement after enumeration but before the reader
+opens its record. The second case overlaps two actual save_wo calls at publication.
+Neither uses sleeps or asserts elapsed time. The real-jj sandbox checks user config unchanged.
 """
 
 from contextlib import contextmanager
@@ -109,6 +109,9 @@ def test_remove_joined_and_folder_remove_join_real_processes_and_jj(sandbox: Tea
     (joined / "app/a.txt").write_text("joined application edit\n")
     box.jj("commit", "-m", "joined application edit", cwd=joined)
     box.land("join", "zzz-joined")
+    assert not joined.exists()
+    assert box.record("zzz-joined", "retired.json")["joined"]
+    assert box.record("zzz-joined", "retired.json")["removed_by"] == "join"
     retired_tree = box.team / "wo/lib/aaa-retiring"
 
     with _process(box, "folders") as folders:
@@ -116,7 +119,7 @@ def test_remove_joined_and_folder_remove_join_real_processes_and_jj(sandbox: Tea
         with _process(box, "retire") as retire:
             _expect(retire, "retire-staged")
             records = _json_records(box)
-            assert set(records) == {"aaa-retiring.json", "yyy-unjoined.json", "zzz-joined.json"}
+            assert set(records) == {"aaa-retiring.json", "yyy-unjoined.json", "zzz-joined.retired.json"}
             # A real pending write exists, but glob("*.json") cannot expose it.
             assert any(path.name.endswith(".tmp") for path in (box.land_dir / "wo").iterdir())
             stdout, stderr = retire.communicate("publish\n")
@@ -125,14 +128,13 @@ def test_remove_joined_and_folder_remove_join_real_processes_and_jj(sandbox: Tea
         stdout, stderr = folders.communicate("retired\n")
         assert folders.returncode == 0, f"folders exited {folders.returncode}: {stdout}{stderr}"
         assert "folders-finished" in stdout.splitlines()
-        assert "removed request folder zzz-joined" in stdout
 
     records = _json_records(box)
     assert set(records) == {
         "aaa-retiring.retired.json", "yyy-unjoined.json", "zzz-joined.retired.json",
     }
     assert records["aaa-retiring.retired.json"]["removed_by"] == "folder-remove"
-    assert records["zzz-joined.retired.json"]["removed_by"] == "zit"
+    assert records["zzz-joined.retired.json"]["removed_by"] == "join"
     assert records["yyy-unjoined.json"]["wo"] == "yyy-unjoined"
     assert not retired_tree.exists()
     assert not joined.exists()

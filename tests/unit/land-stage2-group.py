@@ -66,7 +66,7 @@ def test_check_integration_records_batch_groups_and_keeps_compile_environment():
             kwargs["on_result"]({"name": name, "outcome": "PASS", "seconds": 1})
         return True, []
 
-    with patch.object(cl, "duplicate_rulings", return_value=[]), patch.object(cl, "reach", return_value=["A"]), \
+    with patch.object(cl, "reach", return_value=["A"]), \
             patch.object(cl, "compile_steps", return_value=[("compile", "c")]), \
             patch.object(cl, "repo_test_steps", return_value=[("units", "u")]), \
             patch.object(cl, "zone_tests", return_value=[("zone integration", "z")]), \

@@ -32,8 +32,8 @@ def build_seed(repo: Path) -> None:
     with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
         git(repo, "init", "-q", "-b", "main")
         quiet_seed(repo)
-        (repo / "DECISIONS.md").write_text("a\n")
-        git(repo, "add", "DECISIONS.md")
+        (repo / "CHANGELOG.md").write_text("a\n")
+        git(repo, "add", "CHANGELOG.md")
         git(repo, "commit", "-qm", "initial")
         git(repo, "branch", "integration")
 
@@ -69,32 +69,33 @@ def test_installed_union_policy_merges_entries_from_two_git_worktrees():
         install_hook(case)
         other = case.root / "x"
         git(case.repo, "worktree", "add", "-q", "-b", "x", str(other), "main")
-        with (other / "DECISIONS.md").open("a") as log:
+        with (other / "CHANGELOG.md").open("a") as log:
             log.write("b\n")
         git(other, "commit", "-qam", "b")
         git(case.repo, "checkout", "-q", "-b", "y")
-        with (case.repo / "DECISIONS.md").open("a") as log:
+        with (case.repo / "CHANGELOG.md").open("a") as log:
             log.write("c\n")
         git(case.repo, "commit", "-qam", "c")
         merged = git(case.repo, "merge", "-q", "--no-edit", "x")
         assert merged.returncode == 0
-        assert (case.repo / "DECISIONS.md").read_text().split() == ["a", "c", "b"]
+        assert (case.repo / "CHANGELOG.md").read_text().split() == ["a", "c", "b"]
 
 
-def test_reinstall_removes_old_rulings_union_policy_from_git_attributes():
+@pytest.mark.parametrize("old_log", ["RULINGS.md", "DECISIONS.md"])
+def test_reinstall_removes_old_union_policy_from_git_attributes(old_log):
     with fixture() as case:
         install_hook(case)
         attrs = case.repo / ".git" / "info" / "attributes"
         attrs.write_text(attrs.read_text().replace("CHANGELOG.md merge=union\n",
-                                                  "CHANGELOG.md merge=union\nRULINGS.md merge=union\n", 1))
+                                                  f"CHANGELOG.md merge=union\n{old_log} merge=union\n", 1))
         install_hook(case)
-        result = git(case.repo, "check-attr", "merge", "--", "docs/RULINGS.md", "docs/CHANGELOG.md").stdout
-        assert "RULINGS.md: merge: unspecified" in result
+        result = git(case.repo, "check-attr", "merge", "--", f"docs/{old_log}", "docs/CHANGELOG.md").stdout
+        assert f"docs/{old_log}: merge: unspecified" in result
         assert "CHANGELOG.md: merge: union" in result
-        assert attrs.read_text().count("merge=union") == 3
+        assert attrs.read_text().count("merge=union") == 2
 
 
-def test_install_keeps_product_changelog_policy_and_unions_decisions_in_git():
+def test_install_keeps_product_changelog_policy_and_leaves_decisions_unspecified_in_git():
     # Orc-Moot #3998 / D358: product policy must not be overridden in info/attributes.
     with fixture() as case:
         (case.repo / ".gitattributes").write_text("**/docs/CHANGELOG.md merge=union\n*.png binary\n")
@@ -107,7 +108,7 @@ def test_install_keeps_product_changelog_policy_and_unions_decisions_in_git():
             "CHANGELOG.md: merge: unspecified",
             "docs/reference/X_SPEC_CHANGELOG.md: merge: unspecified",
             "docs/CHANGELOG.md: merge: union",
-            "DECISIONS.md: merge: union",
+            "DECISIONS.md: merge: unspecified",
         ]
         attrs = case.repo / ".git" / "info" / "attributes"
         assert attrs.exists()
