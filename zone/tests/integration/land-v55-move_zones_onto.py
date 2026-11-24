@@ -11,9 +11,8 @@ ZoneMove = cl.codeteam_jj.ZoneMove
 
 def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None,
                closed=None) -> dict:
-    """The landed signature of shared's codeteam_jj.move_zones (share/codeteam_jj_move_zones.py at the set's tip,
-    88f0917f), which this tree does not carry yet; the fake below is autospecced on it, so a call with a keyword the
-    library does not take fails."""
+    """The signature of shared's codeteam_jj.move_zones (share/codeteam_jj_move_zones.py); the fake below is
+    autospecced on it, so a call with a keyword the library does not take fails."""
 
 
 @pytest.fixture
