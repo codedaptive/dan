@@ -19,7 +19,7 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     failing_test_callees), each from the index's real start and end lines, and a member is on it when one of its diff
     hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read cannot
     answer, the frames alone decide, by file: a member is on the path when its own diff (squash_hunks, not the
-    record's "changed", which for one squash also lists CodeGraph dependents) changed a file a frame names, and one
+    record's "changed", which also lists CodeGraph dependents) changed a file a frame names, and one
     line says so. Two or more members on the path: all of them. None: nothing goes back for it,
     g7_fix_forward files it at the first frame for the failing test's file's fix-forward owner (one finding and one
     REQUEST, none again while that finding is open), and the result is []."""
