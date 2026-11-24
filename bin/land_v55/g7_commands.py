@@ -12,25 +12,39 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its finding's <path>:<line> picks the squash that goes
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
 # code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
-_CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to "
-                "land-verdict fail as a --failure; a check step that prints \"the check could not run:\" names no "
-                "code: hold the verdict and tell the orchestrator")
+# A check error that falls in no reached folder (cmd_g7_check) lies on no squash, so it does not fail the landing:
+# the batch lands through G8 (SPEC v5.5 §8 step 3, Orc #14816). The step has already sent its fix-forward request to
+# the zone that owns the failing code (orc on a tie, with no owner, or when the failure names no place), so only the
+# errors in the folders its "fails in" lines name go to land-verdict fail, and a failure that names no reached folder
+# leaves the verdict to the other steps. Only an error's place is given: a warning in the output is not what failed.
+_CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; a check step that prints "
+                "\"the check could not run:\" names no code: hold the verdict and tell the orchestrator; otherwise a "
+                "failing check step prints \"G7 check: fails in <folder>\" lines naming the reached folders its "
+                "errors fall in: give each error's <path>:<line> (not a warning's) in those folders to land-verdict "
+                "fail as a --failure; its errors in no reached folder lie on no squash: the step has sent their "
+                "fix-forward request to the zone that owns the failing code (the orchestrator on a tie, with no "
+                "owner, or when the failure names no place) and they do not fail the landing; when it prints \"G7 "
+                "check: the failure names no reached folder\" instead, and not \"the check could not run:\", the "
+                "batch lands through G8, so judge the verdict on the other steps, passing when they pass")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
     joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
-    The check slot's steps come first (_check_steps): with owner zones, for those joined with reach over the changed
-    paths that are not documents (the zones holding such a path and every zone whose package depends on one,
-    directly unless [land] reach is "chain"), else for the zones. Then the integration test steps for the zones,
+    The check slot's step comes first (_check_steps, g7_check_step: one g7-check over the folders reached, a g7-check
+    per folder for a make-only team): with owner zones, for those joined with reach over the changed paths that are
+    not documents (the zones holding such a path and every zone whose package depends on one, directly unless [land]
+    reach is "chain"), else for the zones. Then the integration test steps for the zones,
     production's zone_steps with the arguments the queue run's recheck_steps gives it, but with _code_read_view's
     team and paths. Each command runs in a subshell that exports GROUP=integration and
     CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
     `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
     "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". When there are check steps, one
-    more line says how to give their findings to land-verdict fail, and that a check step that could not run names
-    no code, so the verdict is held and the orchestrator told.
+    more line says how to give their errors to land-verdict fail, that a check step that could not run names no
+    code, so the verdict is held and the orchestrator told, and that a failing check step prints lines naming the
+    folders its errors fall in or saying the failure is the batch's; the batch's failure does not fail the landing:
+    its fix-forward request is already sent, and the verdict is judged on the other steps.
     No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:
@@ -65,7 +79,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
 
 
 def _check_steps(team: Team, folder: Path, base: str, paths: list[str], zones: list[str], owned: bool) -> list:
-    """check_slot_steps for the team's check slot: none when [land] check is "" (as in compile_steps) or the team has
+    """g7_check_step for the team's check slot: none when [land] check is "" (as in compile_steps) or the team has
     no slot. When zones are g7_owner_zones' (owned), the slot gets them joined with reach from base over the changed
     paths that are not documents (docs_only_suffixes, as g7_owner_zones tells them): the zones holding such a path
     and every zone whose package depends on one, directly unless [land] reach is "chain" (SPEC v5.5 §8 step 2: the
@@ -76,7 +90,7 @@ def _check_steps(team: Team, folder: Path, base: str, paths: list[str], zones: l
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     if owned and (code := [path for path in paths if not path.endswith(docs)]):
         zones = sorted(set(zones) | set(host.reach(team, folder, code, base=base)))
-    return host.check_slot_steps(team, folder, zones) or []
+    return host.g7_check_step(team, folder, zones) or []
 
 
 def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:

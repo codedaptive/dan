@@ -386,6 +386,12 @@ def interface_repo(tmp_path):
             "sync.add_argument('--dry-run')\n"
             "state = 'state.json'\n"
             "home = os.getenv('CT_HOME')\n"
+            "env = {}\n"
+            "limit = env.get('CODETEAM_LIMIT')\n"
+            "stored = env['CODETEAM_STORE']\n"
+            "WINDOW_ENV = 'CODETEAM_WINDOW'\n"
+            "cfg = {}\n"
+            "mode = cfg.get('mode')\n"
             "def render(): pass\ndef sync_all(): pass\ndef status(): pass\ndef plan(): pass\n"
         ),
         "consumer/bin/helper": (
