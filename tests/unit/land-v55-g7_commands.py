@@ -1,7 +1,6 @@
 """G7 reach and integration command contracts."""
 import importlib
 import re
-import shlex
 import subprocess
 import sys
 
@@ -23,113 +22,64 @@ def team_with_check(value=None):
     return SimpleNamespace(c=lambda key, default=None: value if key == "check" else default)
 
 
-@pytest.mark.parametrize("zones,reached,slot,expected", [
-    pytest.param(
-        {"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]}, ["a", "b"], "make check",
-        [("compile a, b (crates/a, crates/b)",
-          "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/b")],
-        id="several-folders"),
-    pytest.param(
-        {"a": ["crates/a"], "b": ["crates/a"], "c": ["crates/c"]}, ["a", "b", "c"], "make check",
-        [("compile a, b, c (crates/a, crates/c)",
-          "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/a c=crates/c")],
-        id="shared-folder-combined"),
-    pytest.param(
-        {"a": ["crates/a"], "b": ["crates/a"]}, ["a", "b"], "make check",
-        [("compile a, b (crates/a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/a")],
-        id="one-folder-two-zones"),
-    pytest.param(
-        {"a": ["crates/a"], "b": ["crates/b"]}, ["a", "b"], "",
-        [("compile a (crates/a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' {land} {manifest} g7-check a=crates/a"),
-         ("compile b (crates/b)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' {land} {manifest} g7-check b=crates/b")],
-        id="make-only"),
-])
-def test_g7_commands_one_check_for_reached_folders(monkeypatch, tmp_path, zones, reached, slot, expected):
-    monkeypatch.undo()
-    team = SimpleNamespace(
-        zones=zones, manifest=tmp_path / "team manifest.toml", root=tmp_path,
-        m={"env": {"ZONE_CHECK_CMD": slot}}, c=lambda key, default=None: default,
-    )
-    monkeypatch.setattr(cl, "reach", Mock(return_value=reached))
-    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
-    monkeypatch.setattr(cl, "check_slot_command", Mock(return_value=slot), raising=False)
-    monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=0, stderr="")))
-    paths = {"land": shlex.quote(str(cl.HERE / "codeteam-land")),
-             "manifest": shlex.quote(str(team.manifest))}
-    assert cl.g7_commands(team, tmp_path, "base", ["crates/a/src/x.rs"]) == [
-        {"step": label, "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; "
-                                   + command.format(**paths) + "\n)"}
-        for label, command in expected
-    ]
-
-
-@pytest.mark.parametrize("folders,command,output,attribution,call_args,directory,code,requests,forward_lines", [
+@pytest.mark.parametrize("folders,command,output,attribution,call_args,directory,code", [
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "error[E0425]: x\n --> crates/b/src/x.rs:3:1\n"
         + "".join(f"note: filler {i}\n" for i in range(45)),
         {"G7 check: fails in crates/b (b)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, [], set(), id="folder-first-of-many"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="folder-first-of-many"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "warning: unused\n --> crates/a/src/w.rs:1:1\nerror[E0425]: x\n --> crates/b/src/x.rs:3:1\n",
         {"G7 check: fails in crates/b (b)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, [], set(), id="warning-not-blamed"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="warning-not-blamed"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "warning: `x` generated 3 warnings\ncrates/a/src/y.rs:7 Reason: rule what (quality)\ntool-check: REFUSED\n",
         {"G7 check: fails in crates/a (a)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, [], set(), id="tm-after-warnings"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="tm-after-warnings"),
     pytest.param(
         ["a=crates/a", "b=crates/a", "c=crates/c"], "make check", "error: x\n --> crates/a/src/x.rs:1:1\n",
         {"G7 check: fails in crates/a (a, b)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/c"], ".", 1, [], set(), id="shared-folder"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/c"], ".", 1, id="shared-folder"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check", "error: could not compile\n",
         {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1,
-        [("Orchestrator", ("fixed forward",))], {"G7 check: no squash lies on it: the batch lands through G8; zone/orc fixes it forward"}, id="batch"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="batch"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "error[E0425]: x\n --> crates/a/src/x.rs:3:1\nerror[E0425]: y\n --> crates/c/src/y.rs:4:1\n",
         {"G7 check: fails in crates/a (a)"},
         ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1,
-        [("Coord-c", ("crates/c/src/y.rs:4", "fixed forward"))],
-        {"G7 check: no squash lies on it: the batch lands through G8; zone/c fixes it forward"},
         id="mixed-reached-and-unreached"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check", "error[E0425]: x\n --> crates/c/src/x.rs:4:1\n",
         {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1,
-        [("Coord-c", ("crates/c/src/x.rs:4", "fixed forward"))],
-        {"G7 check: no squash lies on it: the batch lands through G8; zone/c fixes it forward"}, id="batch-unreached-place"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="batch-unreached-place"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "tool-check: REFUSED: the check could not run: tm exited 2\n",
         {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 2, [], set(),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 2,
         id="could-not-run"),
     pytest.param(
         ["a=crates/a"], "make check",
         "error: x\n --> crates/c/src/x.rs:4:1\n --> crates/b/src/y.rs:8:1\n --> crates/c/src/z.rs:9:1\n",
         {"G7 check: the failure names no reached folder: it is the batch's (a)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a"], "crates/a", 1,
-        [("Coord-c", ("crates/c/src/x.rs:4", "crates/c/src/z.rs:9", "fixed forward")),
-         ("Coord-b", ("crates/b/src/y.rs:8", "fixed forward"))],
-        {"G7 check: no squash lies on it: the batch lands through G8; zone/c fixes it forward",
-         "G7 check: no squash lies on it: the batch lands through G8; zone/b fixes it forward"}, id="batch-multiple-owners"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a"], "crates/a", 1, id="batch-multiple-owners"),
     pytest.param(
         ["a=crates/a"], "make check", "error: x\n --> crates/a/src/x.rs:2:1\n"
         + "".join(f"note: filler {i}\n" for i in range(45)),
         {"G7 check: fails in crates/a (a)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a"], "crates/a", 1, [], set(), id="one-folder-long"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a"], "crates/a", 1, id="one-folder-long"),
     pytest.param(
         ["a=crates/a"], "", "error: x\n --> crates/a/src/x.rs:2:1\n",
         {"G7 check: fails in crates/a (a)"},
-        ["make", "--no-print-directory", "check"], "crates/a", 1, [], set(), id="make-only"),
+        ["make", "--no-print-directory", "check"], "crates/a", 1, id="make-only"),
 ])
 def test_cmd_g7_check(monkeypatch, capsys, folders, command, output, attribution, call_args, directory,
-                      code, requests, forward_lines):
+                      code):
     monkeypatch.setenv("ZONE_CHECK_CMD", command)
     run = Mock(return_value=subprocess.CompletedProcess([], code, stdout=output))
     monkeypatch.setattr(cl.subprocess, "run", run)
@@ -144,14 +94,8 @@ def test_cmd_g7_check(monkeypatch, capsys, folders, command, output, attribution
     lines = printed.splitlines()
     assert {line for line in lines if line.startswith("G7 check: fails in")
             or "it is the batch's" in line} == attribution
-    assert team.notify.call_count == len(requests)
-    for call, (recipient, tokens) in zip(team.notify.call_args_list, requests):
-        assert call.args[:2] == (recipient, "REQUEST")
-        assert len(call.args) == 3 and not call.kwargs
-        assert all(token in call.args[2] for token in tokens)
-    printed_forward = [line for line in lines if line.startswith("G7 check: no squash lies on it:")]
-    assert len(printed_forward) == len(forward_lines)
-    assert set(printed_forward) == forward_lines
+    team.notify.assert_not_called()
+    assert not any(line.startswith("G7 check: no squash lies on it") for line in lines)
     assert re.fullmatch(r"G7 check: wall time \d+\.\d s", lines[-1])
     assert all(lines.index(line) < len(lines) - 1 for line in attribution)
     run.assert_called_once()

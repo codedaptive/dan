@@ -1,4 +1,4 @@
-"""cmd_g7_check: G7's check over the folders a landing reaches, its failure put on the folder it names."""
+"""cmd_g7_check: G7's check over the folders a landing reaches, its errors put on their folders; sends no message."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -13,10 +13,8 @@ def cmd_g7_check(team: Team, a: object) -> None:
     their order, or, when it is empty (a make-only team), `make --no-print-directory check`. Print its output, then on a
     non-zero exit one line `G7 check: fails in <folder> (<zone>, ...)` per folder an error's <path>:<line> falls in
     (the longest such folder), in a.folders' order, or, when none does, one line saying the failure is the batch's,
-    naming every zone. Then, unless the output says "the check could not run:", the fix-forward requests
-    (_fix_forward) for the errors in no reached folder, or for the failure when it names no place and no folder: no
-    squash lies on those, so they do not fail the landing (SPEC v5.5 §8 step 3, Orc #14816). Last,
-    `G7 check: wall time <s> s`. Exits with the check's exit code."""
+    naming every zone. Last, `G7 check: wall time <s> s`. Sends no message: land-verdict fail attributes the errors
+    and files any fix-forward. Exits with the check's exit code."""
     zones = {}
     for word in a.folders:
         zone, folder = word.split("=", 1)
@@ -31,37 +29,15 @@ def cmd_g7_check(team: Team, a: object) -> None:
     wall = host.time.monotonic() - start
     print(r.stdout, end="" if r.stdout.endswith("\n") or not r.stdout else "\n")
     if r.returncode:
-        places = _error_places(r.stdout)
-        hit = {_holder(path, list(zones)) for path, _ in places} - {None}
+        hit = {_holder(path, list(zones)) for path, _ in _error_places(r.stdout)} - {None}
         failing = [folder for folder in zones if folder in hit]
         for folder in failing:
             print(f"G7 check: fails in {folder} ({', '.join(zones[folder])})")
         if not failing:
             every = dict.fromkeys(zone for owners in zones.values() for zone in owners)
             print(f"G7 check: the failure names no reached folder: it is the batch's ({', '.join(every)})")
-        # A check that could not run says nothing about the code: there is nothing to fix forward, and the verdict
-        # waits for the orchestrator (g7_commands' _CHECK_GUIDE). Otherwise the errors in no reached folder are fixed
-        # forward even beside a reached folder's failure, which goes to land-verdict fail and names only its own.
-        unreached = [place for place in places if _holder(place[0], list(zones)) is None]
-        if "the check could not run:" not in r.stdout and (unreached or not failing):
-            _fix_forward(team, unreached)
     print(f"G7 check: wall time {wall:.1f} s")
     host.sys.exit(r.returncode)
-
-
-def _fix_forward(team: Team, places: list[tuple[str, str]]) -> None:
-    """One REQUEST per fix-forward owner of the places' paths (fix_forward_owner: orc on a tie or no owner), in
-    first-seen order, to its zone_coordinator, naming that owner's <path>:<line> places and that they are fixed
-    forward; with no place at all, one REQUEST to orc's. One line per request."""
-    by_owner: dict[str, list[str]] = {}
-    for path, line in dict.fromkeys(places):
-        by_owner.setdefault(host.fix_forward_owner(team, path), []).append(f"{path}:{line}")
-    for owner, where in by_owner.items() or [("orc", [])]:
-        named = f"{', '.join(where)} failed in G7's check" if where else "G7's check failed, naming no place,"
-        team.notify(host.zone_coordinator(team, owner), "REQUEST",
-                    f"{named} and no squash in the landing lies on it: nothing goes back for it; it is fixed forward "
-                    "in this zone's next squash")
-        print(f"G7 check: no squash lies on it: the batch lands through G8; zone/{owner} fixes it forward")
 
 
 def _holder(path: str, folders: list[str]) -> str | None:
