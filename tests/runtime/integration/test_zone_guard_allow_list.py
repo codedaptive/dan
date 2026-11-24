@@ -71,6 +71,9 @@ def guard(monkeypatch, request):
     pytest.param("AKit", "write", "team-dir", "shell-case", False, id="control-case-shell"),
     pytest.param("AKit", "write", "team-dir", "edit-hardlink", False, id="control-hardlink-edit"),
     pytest.param("AKit", "write", "team-dir", "shell-hardlink", False, id="control-hardlink-shell"),
+    pytest.param("AKit", "write", "no-grant", "edit-hardlink-free", False, id="control-hardlink-free-edit"),
+    pytest.param("AKit", "write", "no-grant", "shell-hardlink-free", False, id="control-hardlink-free-shell"),
+    pytest.param("AKit", "write", "no-grant", "edit-hardlink-own", False, id="control-hardlink-own-edit"),
     pytest.param("AKit", "write", "team-dir", "copy-team-dir", False, id="control-folder-copy"),
     pytest.param("AKit", "write", "team-dir", "remove-team-dir", False, id="control-folder-remove"),
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
@@ -100,6 +103,8 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
     if entry in ("team-root", "team-dir") and operation != "edit-other-worktree":
         listed = str(allow_file.parent.parent if entry == "team-root" else allow_file.parent)
     allow_file.write_text(f'[{json.dumps(table)}]\n{kind} = [{json.dumps(listed)}]\n' if table else "")
+    if entry == "no-grant":
+        allow_file.write_text('[AKit]\nwrite = []\n')
     file_path = folder / ("f.txt" if operation == "edit-other-worktree" else "nested/f.txt")
     if operation in ("edit-allow-file", "shell-allow-file"):
         file_path = allow_file
@@ -107,6 +112,9 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
         file_path = allow_file.parent / "GUARD-ALLOW.TOML"
     if operation in ("edit-hardlink", "shell-hardlink"):
         file_path = allow_file.parent / "x"
+        os.link(allow_file, file_path)
+    if operation in ("edit-hardlink-free", "shell-hardlink-free", "edit-hardlink-own"):
+        file_path = (cwd if operation == "edit-hardlink-own" else home) / "g"
         os.link(allow_file, file_path)
     if operation == "edit-sibling":
         file_path = allow_file.parent / "notes.txt"
@@ -119,12 +127,15 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
         "edit-allow-file": ("Edit", {"file_path": str(file_path)}, cwd),
         "edit-case": ("Edit", {"file_path": str(file_path)}, cwd),
         "edit-hardlink": ("Edit", {"file_path": str(file_path)}, cwd),
+        "edit-hardlink-free": ("Edit", {"file_path": str(file_path)}, cwd),
+        "edit-hardlink-own": ("Edit", {"file_path": str(file_path)}, cwd),
         "edit-sibling": ("Edit", {"file_path": str(file_path)}, cwd),
         "write": ("Write", {"file_path": str(file_path)}, cwd),
         "shell": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "shell-allow-file": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "shell-case": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "shell-hardlink": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
+        "shell-hardlink-free": ("Bash", {"command": f"echo x >> {shlex.quote(str(file_path))}"}, cwd),
         "copy-team-dir": ("Bash", {"command": f"cp source.txt {shlex.quote(str(allow_file.parent))}/"}, cwd),
         "remove-team-dir": ("Bash", {"command": f"rm -rf {shlex.quote(str(allow_file.parent))}"}, cwd),
         "make": ("Bash", {"command": f"make zone-test-one DIR={quoted_folder}"}, cwd),
