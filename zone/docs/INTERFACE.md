@@ -926,8 +926,8 @@ caller passes) and `wo` (the work order). The hooks lane's review hook (it lands
 review-verdict-record order) is a PostToolUse hook on Agent/Task calls whose `subagent_type` is `change-reviewer` or
 `spec-guard-check`. It passes the unit from the brief's `Unit:` line; the review type `join` or `resume` from a
 `Review:` line, else `counted`; the verdict `PASS` (change-reviewer PASS or PASS WITH FINDINGS, spec-guard-check
-CLEAR) or `FAIL` (FAIL, FINDINGS); the findings parsed from the return on a FAIL, else `[]`; zone =
-`$CODETEAM_SESSION` (or `"?"`); and wo = the worktree folder's name. When record_review raises, the hook tells the
+CLEAR) or `FAIL` (FAIL, FINDINGS); every finding parsed from the return on a FAIL, and only its `"security"`-kind findings
+otherwise; zone = `$CODETEAM_SESSION` (or `"?"`); and wo = the worktree folder's name. When record_review raises, the hook tells the
 lead the review was not recorded and never fails the tool call. record_review stores the unit, the review type
 (`review`), the verdict and the findings (rebuilt with `owner` and `wo`); it checks none of them.
 
