@@ -138,7 +138,7 @@ def guard(tmp_path):
     pytest.param("unknownrunner /usr/bin/gi[t] update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="ra-runner-glob-command"),
     pytest.param("unknownrunner $G -C . branch -D zone/x", True, "zone/x", id="ra-runner-variable-globals"),
     pytest.param("cp *.py {inside}/", False, None, id="ra-allow-runner-glob-copy"),
-    pytest.param("mv $A $B", False, None, id="ra-allow-runner-variable-move"),
+    pytest.param("stat $A $B", False, None, id="ra-allow-runner-variable-words"),
     pytest.param("ls $D docs", False, None, id="ra-allow-runner-variable-list"),
     pytest.param("parallel 'echo hi' ::: a", False, None, id="ra-allow-parallel-echo"),
     pytest.param("less +'!git branch -D zone/x' f", True, "zone/x", id="rb-less-shell"),
