@@ -9,6 +9,9 @@ Python has no binding for the key, so osascript reads it through Foundation in a
 the script only as an argument (argv[0] of its run function), never written into the script's text, so no path can
 change what the script does.
 """
+# Annotations stay unevaluated, so the module imports on Apple's /usr/bin/python3 (3.9), which a bare ssh PATH finds.
+from __future__ import annotations
+
 import subprocess
 from os import PathLike
 
