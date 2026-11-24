@@ -19,8 +19,8 @@ def _key(node: ast.AST) -> str | None:
 def _read(node: ast.AST) -> str | None:
     """The literal name read by os.environ.get("X"), os.environ["X"] or os.getenv("X") (any name), or by any other
     mapping's .get("CODETEAM_X") or ["CODETEAM_X"] (env_mapping_key), else None."""
-    if isinstance(node, ast.Subscript) and _environ(node.value):
-        return _key(node.slice)
+    if isinstance(node, ast.Subscript):
+        return _key(node.slice) if _environ(node.value) else env_mapping_key(node)
     if not (isinstance(node, ast.Call) and node.args):
         return None
     func = node.func

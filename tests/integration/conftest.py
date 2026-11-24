@@ -388,6 +388,7 @@ def interface_repo(tmp_path):
             "home = os.getenv('CT_HOME')\n"
             "env = {}\n"
             "limit = env.get('CODETEAM_LIMIT')\n"
+            "stored = env['CODETEAM_STORE']\n"
             "WINDOW_ENV = 'CODETEAM_WINDOW'\n"
             "cfg = {}\n"
             "mode = cfg.get('mode')\n"
