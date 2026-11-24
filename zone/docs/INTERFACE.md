@@ -1157,16 +1157,16 @@ line and the check or submit goes on. An unknown `[land] history` in the manifes
 `JjError` before the widen starts, not a stderr line.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
-`sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after
-it; `bin/py-syntax-check` takes paths, and skips a tracked path no longer on disk. Paths are never pasted into the command string. A `DIR` resolving to the repo
-root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry glob-expanded from the root, as for
-`test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments; `bin/py-syntax-check` then checks
-the whole repo. When non-empty entries match nothing, the check is clean without running. Any other `DIR` is passed as
-given. The `make check` fallback gets no argument, since make would treat it as a target; it sees `DIR` through the
-environment. Either kind of check also gets `GROUP` there: the caller's, else the run's group (`unit` unless
-`CODETEAM_TEST_GROUP` or `GROUP` says otherwise). The command or Makefile determines what is actually checked. A
-stock linter can be the command if it takes the path arguments (one that works per crate or package maps the paths
-itself); a finding (non-zero exit) fails the check, so the test run is refused.
+`sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after it;
+`bin/py-syntax-check` takes paths, and skips a tracked path no longer on disk. Paths are never pasted into the command
+string. A `DIR` resolving to the repo root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry
+glob-expanded from the root, as for `test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments;
+`bin/py-syntax-check` then checks the whole repo. When non-empty entries match nothing, the check is clean without
+running. Any other `DIR` is passed as given. The `make check` fallback gets no argument, since make would treat it as a
+target; it sees `DIR` through the environment. Either kind of check also gets `GROUP` there: the caller's, else the
+run's group (`unit` unless `CODETEAM_TEST_GROUP` or `GROUP` says otherwise). The command or Makefile determines what is
+actually checked. A stock linter can be the command if it takes the path arguments (one that works per crate or package
+maps the paths itself); a finding (non-zero exit) fails the check, so the test run is refused.
 
 The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
 `DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
