@@ -912,7 +912,7 @@ The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findi
 bin/zone-tool; load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every
 finding of every recorded review, in record order, each `{"where", "severity", "owner", "text", "wo", "kind",
 "reason"}`. A folder with no review recorded, no guard file, gone, or not a git worktree returns `[]`. Land's
-removal hold (remove_joined, wo-retire, folder-remove) calls it on a request folder before removing it and keeps
+removal hold (remove_joined, wo-retire, folder-remove) is to call it on a request folder before removing it and keep
 the findings with `kind == "security"`.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)

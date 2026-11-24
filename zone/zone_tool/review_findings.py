@@ -9,9 +9,9 @@ _FIELDS = ("where", "severity", "owner", "text", "wo", "kind", "reason")
 def review_findings(folder) -> list[dict]:
     """Every finding of every recorded review row, in file order.
 
-    Each is {"where", "severity", "owner", "text", "wo", "kind", "reason"}; land's removal hold picks those of
-    kind "security". [] when the folder is gone or not a git worktree, so the hold never crashes on a folder,
-    and when it has no guard file or no reviews.
+    Each is {"where", "severity", "owner", "text", "wo", "kind", "reason"}; land's removal hold is to pick those of
+    kind "security". [] when the folder is gone or not a git worktree (rather than git's error), and when it
+    has no guard file or no reviews.
     """
     try:
         rows = _guards_load(folder).get("reviews", [])
