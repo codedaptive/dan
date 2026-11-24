@@ -109,7 +109,7 @@ def test_nonrequest_folder_is_not_judged(absorb, case, tmp_path, relative):
 
 @pytest.mark.parametrize("bad_record", [
     "missing", "unreadable", "invalid-json", "list", "no-workspace", "no-bookmark", "number-bookmark",
-    "quote-bookmark", "space-bookmark", "dash-bookmark", "trailing-dash-bookmark", "dotdot-bookmark", "wrong-tree", "number-tree",
+    "quote-bookmark", "space-bookmark", "dash-bookmark", "trailing-dash-bookmark", "dotdot-bookmark", "wrong-tree", "number-tree", "nul-tree",
 ])
 def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
     team, folder, record = case
@@ -144,6 +144,8 @@ def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
             data["tree"] = str(team / "elsewhere")
         elif bad_record == "number-tree":
             data["tree"] = 42
+        elif bad_record == "nul-tree":
+            data["tree"] = str(folder) + "\x00"
         record.write_text(json.dumps(data))
     result = absorb(["absorb", "--into", "zone/zone..@"], str(folder), str(team), "zone", VALUE_OPTIONS)
     assert result is not None

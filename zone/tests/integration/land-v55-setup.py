@@ -2,13 +2,15 @@
 holds their one copy; environment and isolated_env, a child's environment with HOME and the build queue in a test
 folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git and git_out, a git command in a
 repository; land_module, bin/codeteam-land loaded for one pytest test; promote_repo, the promotion-intent repo and
-team; run_ok, a command that must exit 0; and cut_request, a seeded repo, its manifest and a request cut by wo-cut.
+team; run_ok, a command that must exit 0; cut_request, a seeded repo, its manifest and a request cut by wo-cut;
+waits_for and FORTY_FINDINGS, G7 steps; and g7_team, a v55 team with G7 steps stored.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
 only defines names. It holds no state, since sys.modules keeps one copy for every file of a run. tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
-import this module under that name for load_entry.
+import this module under that name for load_entry. It runs past 150 lines because the G7 helpers at its end, which
+only test_land_v55_g7_run.py uses, are kept with the folder's shared land setup rather than in a file of their own.
 """
 import importlib.machinery
 import importlib.util
@@ -145,3 +147,29 @@ def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone
                         + manifest_tail)
     folder = Path(run_ok([LAND, manifest, "wo-cut", zone, request], repo, env))
     return SimpleNamespace(env=env, manifest=manifest, folder=folder, repo=repo)
+
+
+def waits_for(name, other):
+    """A step that makes its file, then passes only once the other step's file exists: both pass only side by side."""
+    return {"step": name, "command": (f': > {name}; i=0; while [ ! -f {other} ] && [ "$i" -lt 200 ]; '
+                                      f'do sleep 0.1; i=$((i + 1)); done; [ -f {other} ]')}
+
+
+# A failing step that prints 40 findings: line 1 sits outside step_results' last-30-line tail.
+FORTY_FINDINGS = 'i=1; while [ $i -le 40 ]; do echo "src/a.py:$i finding"; i=$((i+1)); done; exit 1'
+
+
+def g7_team(monkeypatch, tmp_path, steps):
+    """A v55 cl.Team under tmp_path with its integration folder made and steps stored as the landing's g7: (cl, team,
+    folder)."""
+    cl = load_entry("cl_g7_run", run=None, env=isolated_env(tmp_path / "home"), clear=True, register=True)
+    monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "build-queue"))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n[land]\nv55 = true\n')
+    team = cl.Team(manifest, create=True)
+    folder = team.root / cl.INTEGRATION_FOLDER
+    folder.mkdir(parents=True)
+    (team.dir / cl.LANDING_FILE).write_text(json.dumps({"g7": steps}))
+    return cl, team, folder

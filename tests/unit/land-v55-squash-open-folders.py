@@ -35,7 +35,7 @@ def unit(tmp_path, monkeypatch):
 
     fake = SimpleNamespace(JjError=JjError, FoldersOpen=FoldersOpen, zit_lock=zit_lock,
                            squash_out=Mock(return_value=None), squash=Mock(), rework=Mock(),
-                           _FOLDER_NAMES=object(), folder_names="")
+                           _FOLDER_NAMES=object(), folder_names="", history=Mock(return_value="jj"))
 
     def log(folder, revset, template, cfg, limit):
         if revset == "roots(main..zone/app):: & working_copies() ~ @" and template is fake._FOLDER_NAMES:
@@ -55,8 +55,9 @@ def unit(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("folder_names, stderr", [
-    pytest.param("rwt-WO-1\nrwt-WO-2\n",
-                 "squash app: open folders left for their join: rwt-WO-1, rwt-WO-2\n", id="open"),
+    # A request folder and a partner zone's folder left on a G4 merge: both are named, though only the first joins.
+    pytest.param("rwt-WO-1\nzwt-api\n",
+                 "squash app: left in place, folders on the zone's work: rwt-WO-1, zwt-api\n", id="open"),
     pytest.param("", "", id="none"),
 ])
 def test_first_squash_leaves_open_folders_for_join(unit, capsys, folder_names, stderr):

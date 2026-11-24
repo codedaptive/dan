@@ -20,7 +20,6 @@ def state(monkeypatch):
     move = SimpleNamespace(squash="changed", squash_commit="webnew", conflicts={})
     jj = SimpleNamespace(JjError=JjError)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="webold"))
     monkeypatch.setattr(cl, "kept_approval", Mock())
     monkeypatch.setattr(cl, "save_approval", Mock())
     monkeypatch.setattr(cl, "save_kept_approval", Mock(), raising=False)
@@ -29,9 +28,7 @@ def state(monkeypatch):
 
 def test_keep_moved_approval_no_approval_requests_review(state, capsys):
     team, move, jj = state
-    cl.approved_commit.return_value = None
-    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", Path("cfg"))
-    cl.approved_commit.assert_called_once_with(team, "webchange")
+    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", None, Path("cfg"))
     cl.kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()

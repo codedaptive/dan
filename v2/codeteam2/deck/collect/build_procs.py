@@ -1,9 +1,10 @@
 """build_procs: the build processes working in one worktree, and the tools that count as a build."""
 import re
 
-# The tools whose processes count as a build: the list in bin/land_v55/session/watch_agent/build_running.py.
-# A transcript can be silent for many minutes while one of them works.
-BUILD_TOOLS = ("swift-frontend", "swift-build", "swiftc", "cargo", "rustc", "make", "xctest", "swift-test")
+# The tools whose processes count as a build; bin/land_v55/session/watch_agent/build_running.py keeps its own
+# list for watch-agent. A transcript can be silent for many minutes while one of them works (a gated xcodebuild).
+BUILD_TOOLS = ("swift-frontend", "swift-build", "swiftc", "cargo", "rustc", "make", "xctest", "swift-test",
+               "xcodebuild")
 
 
 def build_procs(ps, worktree):

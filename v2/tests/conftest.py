@@ -2,10 +2,13 @@
 import contextlib
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -25,6 +28,29 @@ integration_only = unittest.skipUnless(INTEGRATION, WHY)
 integration_module = pytest.mark.skipif(not INTEGRATION, reason=WHY)
 
 
+@contextlib.contextmanager
+def isolated_git(root: Path):
+    """A git repository at root, made and read with none of the user's git setup.
+
+    For the block's duration the process environment has none of the caller's GIT_* variables (it sets only
+    GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM and GIT_TEMPLATE_DIR), HOME and XDG_CONFIG_HOME point at a throwaway
+    folder outside root, the global config is an empty file there, the system config is off and new
+    repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) runs under
+    the same isolation, so signing, hooks and log settings in the user's config cannot change or break a test."""
+    with tempfile.TemporaryDirectory() as home:
+        config = Path(home) / "gitconfig"
+        config.write_text("")
+        (Path(home) / "template").mkdir()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(HOME=home, XDG_CONFIG_HOME=home, GIT_CONFIG_GLOBAL=str(config), GIT_CONFIG_NOSYSTEM="1",
+                   GIT_TEMPLATE_DIR=str(Path(home) / "template"))
+        with patch.dict(os.environ, env, clear=True):
+            subprocess.run(["git", "init", "-b", "main", str(root)], check=True, capture_output=True)
+            for key, value in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                subprocess.run(["git", "-C", str(root), "config", key, value], check=True, capture_output=True)
+            yield root
+
+
 class Clock:
     def __init__(self):
         self.t = 1000.0
@@ -39,7 +65,7 @@ class Clock:
 
 
 class FakeHerdr:
-    """Just enough of herdr for Runtime.tick: one workspace, labelled panes, agents with a status."""
+    """A herdr stand-in with one workspace, labelled agents and a readable, interactive screen."""
 
     def __init__(self, agents):
         self.status = dict(agents)          # agent name -> status
@@ -52,10 +78,19 @@ class FakeHerdr:
         self.get_calls = []
         self.pane_calls = []
         self.keys = []                      # (agent, key) of every agent_send_keys
-        self.pane = None                    # an AgentListPane: the keys sent change self.screen as it answers
+        self.pane = None                    # a pane model: keys change self.screen as it answers
+        self.reads = []                     # texts agent_read returns, one per call, before self.screen
+        self.fail_after_1 = None            # "read" or "enter": that herdr call raises once "1" was sent
+
+    def _fails(self, call):
+        if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
+            from codeteam2.herdr import HerdrError
+            raise HerdrError("pane gone")
 
     def agent_send_keys(self, target, *keys):
         for k in keys:
+            if k == "enter":
+                self._fails("enter")
             self.keys.append((target, k))
             if self.pane:
                 self.screen = self.pane.press(k)
@@ -108,10 +143,14 @@ class FakeHerdr:
     def agent_rename(self, *a):
         return {}
 
-    screen = None                           # what agent_screen shows (None: nothing readable)
+    screen = None                           # agent_screen returns None when nothing is readable
 
     def agent_screen(self, target, lines=40):
         return self.screen
+
+    def agent_read(self, target, lines=60):
+        self._fails("read")
+        return self.reads.pop(0) if self.reads else self.screen or ""
 
     def pane_run(self, pane, command):
         self.runs.append((pane, command))
@@ -321,6 +360,25 @@ class AgentListPane:
         return self.base.replace(row, "❯ " + row[2:], 1)
 
 
+class ExitDialogPane:
+    """A background-work exit dialog whose digit keys close it or leave it unchanged."""
+
+    def __init__(self, selected, mode):
+        self.mode = mode
+        rows = ("1. Exit and stop tasks", "2. Move to background and exit", "3. Stay")
+        choices = "\n".join(f"  {'❯' if i == selected else ' '} {row}" for i, row in enumerate(rows, 1))
+        self.text = ("  Background work is running\n  The following will stop when you exit:\n\n"
+                     "  agent · request-lead …\n\n" + choices + "\n\n  Enter to confirm · Esc to cancel\n")
+
+    def screen(self):
+        return self.text
+
+    def press(self, key):
+        if key in ("1", "2", "3") and self.mode == "close":
+            self.text = "❯ "
+        return self.text
+
+
 def _record(kind, stamp, content=None, **extra):
     """One Claude Code transcript record, with the fields transcript_state reads."""
     r = {"type": kind, "timestamp": stamp, **extra}
@@ -371,6 +429,33 @@ class DiskTeam(Team, FakeTeam):
 
     def keep_awake(self):
         return set()
+
+
+@contextlib.contextmanager
+def real_store():
+    """A fresh SQLite store closed before its temporary directory is removed."""
+    from codeteam2.store import Store
+
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(Path(d) / "m.db")
+        try:
+            yield store
+        finally:
+            store.db.close()
+
+
+@pytest.fixture
+def exit_dialog_setup():
+    from codeteam2.scheduler import Runtime
+
+    with real_store() as store:
+        team = DiskTeam(store.path.parent, ["extract"])
+        team.t.home = team.dir
+        herdr = FakeHerdr({"extract": "idle"})
+        logs = []
+        rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
+        yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs,
+                              session=team.sessions()[0])
 
 
 class KilledStartSetup:

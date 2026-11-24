@@ -1,6 +1,5 @@
 """The batch queue is ordered by approval, then change ID."""
 import importlib
-import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -12,41 +11,36 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_batch_queue", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
-def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_folders_and_approvals(tmp_path, monkeypatch):
+def queue_team(tmp_path, monkeypatch, squashes, approvals):
+    """A team whose zones have folders and the squashes ({zone: (change, commit)}) and approvals ({zone: time}) given;
+    approval_record answers only for the zone at its squash's commit."""
     team = SimpleNamespace(root=tmp_path, dir=tmp_path / "team")
-    (team.dir / "approvals").mkdir(parents=True)
-    for zone in ["z1", "z2", "z3", "z4", "z5"]:
+    for zone in squashes:
         (team.root / "zwt" / zone).mkdir(parents=True)
-    for change, timestamp in [("Z", "2026-01-02T00:00:00Z"), ("B", "2026-01-01T00:00:00Z"), ("A", "2026-01-01T00:00:00Z")]:
-        (team.dir / "approvals" / (change + ".json")).write_text(json.dumps({"approved": timestamp}))
-    monkeypatch.setattr(cl, "v55_zones", lambda team: ["z1", "z2", "z3", "z4", "z5", "absent"])
-    squash = Mock(side_effect=lambda team, zone, cfg: {"z1": "Z", "z2": "B", "z3": "A", "z4": "N", "z5": None}[zone])
-    monkeypatch.setattr(cl, "zone_squash", squash)
-    monkeypatch.setattr(cl, "approved_commit", lambda team, change: "COMMIT" if change in ("Z", "A", "B") else None)
-    assert list(cl.batch_queue(team, Path("/cfg")).items()) == [("A", "z3"), ("B", "z2"), ("Z", "z1")]
-    assert all(call.args[1] != "absent" for call in squash.call_args_list)
-
-
-@pytest.fixture
-def two_approved_squashes(tmp_path, monkeypatch):
-    team = SimpleNamespace(root=tmp_path, dir=tmp_path / "team")
-    (team.dir / "approvals").mkdir(parents=True)
-    for zone in ["z1", "z2"]:
-        (team.root / "zwt" / zone).mkdir(parents=True)
-    monkeypatch.setattr(cl, "v55_zones", lambda team: ["z1", "z2"])
-    monkeypatch.setattr(cl, "zone_squash", lambda team, zone, cfg: {"z1": "A", "z2": "Y"}[zone])
-    monkeypatch.setattr(cl, "approved_commit", lambda team, change: "COMMIT")
+    monkeypatch.setattr(cl, "v55_zones", lambda team: [*squashes, "absent"])
+    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone, cfg: (squashes[zone] or (None,))[0]))
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone, cfg: (squashes[zone] or (None, None))[1]))
+    monkeypatch.setattr(cl, "approval_record", Mock(side_effect=lambda team, zone, commit: (
+        {"approved": approvals[zone]} if zone in approvals and commit == squashes[zone][1] else None)))
     return team
+
+
+def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_folders_and_approvals(tmp_path, monkeypatch):
+    team = queue_team(tmp_path, monkeypatch,
+                      {"z1": ("Z", "c1"), "z2": ("B", "c2"), "z3": ("A", "c3"), "z4": ("N", "c4"), "z5": None,
+                       "z6": ("D", None)},
+                      {"z1": "2026-01-02T00:00:00Z", "z2": "2026-01-01T00:00:00Z", "z3": "2026-01-01T00:00:00Z",
+                       "z6": "2026-01-01T00:00:00Z"})
+    assert list(cl.batch_queue(team, Path("/cfg")).items()) == [("A", "z3"), ("B", "z2"), ("Z", "z1")]
+    assert all(call.args[1] != "absent" for call in cl.zone_squash.call_args_list)
 
 
 @pytest.mark.parametrize("a, y", [
     pytest.param("2026-01-03T00:00:00Z", "2026-01-01T00:00:00Z", id="approval-before-id"),
     pytest.param("2026-01-01T06:00:00+00:00", "2026-01-01T10:00:00+05:00", id="utc-offsets"),
 ])
-def test_approval_time_orders_squashes(two_approved_squashes, a, y):
-    team = two_approved_squashes
-    (team.dir / "approvals" / "A.json").write_text(json.dumps({"approved": a}))
-    (team.dir / "approvals" / "Y.json").write_text(json.dumps({"approved": y}))
+def test_approval_time_orders_squashes(tmp_path, monkeypatch, a, y):
+    team = queue_team(tmp_path, monkeypatch, {"z1": ("A", "c1"), "z2": ("Y", "c2")}, {"z1": a, "z2": y})
     assert list(cl.batch_queue(team, Path("/cfg")).items()) == [("Y", "z2"), ("A", "z1")]
 
 
