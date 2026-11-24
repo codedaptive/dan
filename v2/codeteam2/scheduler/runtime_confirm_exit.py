@@ -22,7 +22,8 @@ def confirm_exit(self, s: Session, st):
     _close_on), so the work stops with the session; when that choice is not taken (its read fails or shows
     no dialog, "1" cannot be sent, or _close_on cancels with Esc) the stop is dropped (stopping_at None), which
     is how Runtime.stop, reading its forced record after screen_hold, learns the exit did not happen. Any other
-    stop ("sleep", "idle", "swap", "agents"), or no pending stop at all, chooses Stay ("3", then _close_on) and leaves the session alone for BG_HOLD_S.
+    stop ("sleep", "idle", "swap", "agents"), or no pending stop at all, chooses Stay ("3", then _close_on)
+    and leaves the session alone for BG_HOLD_S.
     With no pending stop on a halted team or one going down, nothing is sent: the halt answers the dialog
     itself."""
     rec = st.setdefault(s.key, {})
