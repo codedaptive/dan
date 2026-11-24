@@ -14,12 +14,12 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
 
 
 @pytest.mark.parametrize(
-    "reviewer, tool, response, damaged, expected, text_checks",
+    "reviewer, tool, response, damaged, verdict, expected, text_checks",
     [
         pytest.param(
             "change-reviewer", "Agent",
             "FAIL\n\nshare/x.py:12 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 1",
-            False,
+            False, "FAIL",
             [{"where": "share/x.py:12", "kind": "security", "severity": 1,
               "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
             [("share/x.py:12 Secret is exposed.", None, [], [])],
@@ -30,7 +30,7 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
             {"content": [{"type": "text", "text":
                 "FINDINGS\n\nFinding 1. `share/x.py:12`, severity 1, `Reason: code-wrong`, Kind: security.\n"
                 "The token is logged.\n\nChecks: interface ok"}]},
-            False,
+            False, "FAIL",
             [{"where": "share/x.py:12", "kind": "security", "severity": 1,
               "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
             [(None, "The token is logged.", [], ["kind:", "severity", "reason:"])],
@@ -40,7 +40,7 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
             "spec-guard-check", "Task",
             "FINDINGS\n\nshare/x.py:12, severity 1, Kind: security\nReason: code-wrong\n"
             "The token is logged.\n\nChecks: interface ok",
-            False,
+            False, "FAIL",
             [{"where": "share/x.py:12", "kind": "security", "severity": 1,
               "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
             [(None, "The token is logged.", [], ["kind:", "severity", "reason:"])],
@@ -51,7 +51,7 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
             "FINDINGS\n\nshare/a.py:1, severity 2\nReason: evidence-missing\nAssertion is weak.\n"
             "share/b.py:2, severity 1, Kind: security\nReason: code-wrong\nBreaks X.\n\nChecks: interface ok\n\n"
             "Radius: nothing reached.",
-            False,
+            False, "FAIL",
             [
                 {"where": "share/a.py:1", "kind": None, "severity": 2,
                  "reason": "evidence-missing", "owner": "hooks", "wo": "agent-review-record"},
@@ -66,7 +66,7 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
             "change-reviewer", "Agent",
             "FAIL\n\n**share/a.py:1** Secret is exposed.\n**Reason:** code-wrong\n**Kind:** security\n**Severity:** 1\n"
             "share/b.py:2 `*args` is weak.\n`Reason:` evidence-missing",
-            False,
+            False, "FAIL",
             [
                 {"where": "share/a.py:1", "kind": "security", "severity": 1,
                  "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"},
@@ -77,14 +77,20 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
              ("share/b.py:2 `*args` is weak.", None, [], [])],
             id="marked-up-labels",
         ),
+        pytest.param("change-reviewer", "Agent", "PASS\nReasons: none\nChecks: ok",
+                     False, "PASS", [], [], id="change-reviewer-pass"),
+        pytest.param("change-reviewer", "Agent", "PASS WITH FINDINGS\n\nshare/x.py:3 Nit.\nReason: comment-false",
+                     False, "PASS", [], [], id="change-reviewer-pass-with-findings"),
+        pytest.param("spec-guard-check", "Task", "CLEAR\n\nChecks: interface ok",
+                     False, "PASS", [], [], id="spec-guard-clear"),
         pytest.param(
             "change-reviewer", "Agent",
             "FAIL\n\nshare/x.py:12 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 1",
-            True, [], [], id="damaged-guard",
+            True, "FAIL", [], [], id="damaged-guard",
         ),
     ],
 )
-def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged, expected, text_checks):
+def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged, verdict, expected, text_checks):
     for key in os.environ:
         if key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON")):
             monkeypatch.delenv(key)
@@ -111,6 +117,9 @@ def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged,
     if damaged:
         assert guard.read_bytes() == b"{not json"
         assert result.returncode == 0
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        assert output["hookEventName"] == "PostToolUse"
+        assert "review not recorded" in output["additionalContext"]
         return
 
     loader = importlib.machinery.SourceFileLoader("zone_tool", str(ROOT / "bin/zone-tool"))
@@ -130,11 +139,10 @@ def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged,
             assert fragment not in text
         for fragment in excluded_lower:
             assert fragment not in text.lower()
-    if reviewer == "change-reviewer":
-        reviews = json.loads(guard.read_text())["reviews"]
-        assert len(reviews) == 1
-        assert reviews[0]["verdict"] == "FAIL"
-        # A row is security only when every expected finding is.
-        assert reviews[0]["security"] is all(f["kind"] == "security" for f in expected)
-        assert reviews[0]["unit"] == "review-unit"
+    reviews = json.loads(guard.read_text())["reviews"]
+    assert len(reviews) == 1
+    assert reviews[0]["verdict"] == verdict
+    # A row is security only when it has findings and all are security findings.
+    assert reviews[0]["security"] is (bool(expected) and all(f["kind"] == "security" for f in expected))
+    assert reviews[0]["unit"] == "review-unit"
     assert result.returncode == 0
