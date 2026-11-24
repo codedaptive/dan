@@ -38,8 +38,8 @@ FILES = (
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_owner_zones", "g7_slow_tests",
     "landing_members", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
-    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
-    "squash_hunks", "publish_batch",
+    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "function_ranges",
+    "failing_test_callees", "squash_hunks", "publish_batch",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "folderless_failures", "report_moved_zone",
     "keep_moved_approval", "retry_zone_moves", "moves_record",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
@@ -59,8 +59,8 @@ FILES = (
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
-    # validation finding owner, G7 failure owner, fix-forward owner
-    "path_owner", "specific_owner", "fix_forward_owner", "path_test_owner", "mapped_test_owner", "is_module_name",
+    # validation finding owner, fix-forward owner
+    "path_owner", "fix_forward_owner", "path_test_owner", "mapped_test_owner", "is_module_name",
     # the CodeGraph root a range read uses (V55-BATCH-1)
     "index_root",
     # the [land.contracts] consumers a set of paths reaches (spec v5 §4)

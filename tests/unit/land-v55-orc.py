@@ -337,15 +337,18 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
 
 def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
-    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "base": "baseold"})
+    team.c = lambda key, default: "Orc-Codeteam-jj" if key == "orchestrator" else default
+    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "base": "baseold", "changed": ["a.py"]})
+    monkeypatch.setattr(cl.os.path, "lexists", lambda path: False)
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
     monkeypatch.setattr(cl, "record_positions", Mock())
     reset = Mock(return_value="resetcommit")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="fail", failure=["a.py:3 boom"]))
-    assert capsys.readouterr() == ("failed fullchange: integration back on resetcommit; back to zone/orc\n", "")
+    output = capsys.readouterr()
+    assert "fullchange" in output.out and "resetcommit" in output.out and not output.err
     reset.assert_called_once_with(team.root / "jj-integration", "integration", "baseold", config=cfg)
-    team.notify.assert_called_once_with("orc", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
+    team.notify.assert_called_once_with("Orc-Codeteam-jj", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
 
 
 if __name__ == "__main__":

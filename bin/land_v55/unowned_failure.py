@@ -7,7 +7,8 @@ _FRAME = r"([^\s:]+):(\d+)"
 
 
 def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[str]:
-    """The batch members a G7 failure goes back to when the failing code's zone has no squash in the batch.
+    """The members of a landing (a batch, or one squash) a G7 failure goes back to: the one rule for every G7 failure
+    (SPEC v5.5 §8 step 3).
 
     V55-BATCH-1 (Bob via creator #4703, Orc #4704; Orc #4728 for the two edge cases). This function is the one place
     that holds the rule: every member whose changed lines lie on the failing test's path, by change ID in batch order.
@@ -18,10 +19,9 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     failing_test_callees), each from the index's real start and end lines, and a member is on it when one of its diff
     hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read cannot
     answer, the frames alone decide, by file: a member is on the path when it changed a file a frame
-    names, and one line says so. Two or more members on the path: all of them. None: nothing goes back for it, the
-    failing test's file's fix-forward owner (fix_forward_owner: the one zone whose longest entry holds it, orc when
-    none does or when zones tie) gets a REQUEST to fix it forward, one line says so, and
-    the result is []."""
+    names, and one line says so. Two or more members on the path: all of them. None: nothing goes back for it,
+    g7_fix_forward files it at the first frame for the failing test's file's fix-forward owner (one finding and one
+    REQUEST, none again while that finding is open), and the result is []."""
     frames = [(path, int(line)) for path, line in host.re.findall(_FRAME, failure)]
     members = host.landing_members(rec)
     ranges = _path_ranges(team, folder, frames)
@@ -32,7 +32,7 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     else:
         on_path = [m["change_id"] for m in members if _overlaps(host.squash_hunks(team, m["commit"]), ranges)]
     if not on_path:
-        _fix_forward(team, frames[0], failure)
+        host.g7_fix_forward(team, rec, f"{frames[0][0]}:{frames[0][1]}", failure)
     return on_path
 
 
@@ -59,14 +59,3 @@ def _overlaps(hunks: dict[str, list[tuple[int, int]]], ranges: dict[str, list[tu
     """Whether a hunk of a file lies at least partly inside a function range of the same file."""
     return any(first <= high and low <= last
                for path, spans in hunks.items() for first, last in spans for low, high in ranges.get(path, []))
-
-
-def _fix_forward(team: Team, frame: tuple[str, int], failure: str) -> None:
-    """No member lies on the failure's path: the failing test's file's fix-forward owner fixes it forward
-    (fix_forward_owner: the one zone whose longest entry holds the file, orc when none does or when zones tie)."""
-    where = f"{frame[0]}:{frame[1]}"
-    owner = host.fix_forward_owner(team, frame[0])
-    team.notify(host.zone_coordinator(team, owner), "REQUEST",
-                f"{where} failed in G7 ({failure}), and no squash in the landing batch changes a line on its path: "
-                "nothing goes back for it; it is fixed forward in this zone's next squash")
-    print(f"no squash in the batch lies on {where}'s path: back to zone/{owner}")

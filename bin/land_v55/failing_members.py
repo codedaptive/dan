@@ -5,20 +5,17 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def failing_members(team: Team, folder: Path, rec: dict,
                     failures: list[str]) -> tuple[dict[str, list[str]], list[str]]:
-    """The G7 failures of a batch by the member each goes back to (SPEC v5.5 §8 step 3): {change_id: [failure, ...]}
+    """The G7 failures of a landing by the member each goes back to (SPEC v5.5 §8 step 3): {change_id: [failure, ...]}
     in batch order, each member's failures in the order given, and the failures no member matched. A failure
-    `<path>:<line> ...` goes to the member whose zone is its path's specific owner (specific_owner); when no member's
-    zone is, or the path has none (only whole-repo entries hold it, or zones tie), to the members unowned_failure
-    names, and to the second list when it names none (unowned_failure has then sent its fix-forward REQUEST). A
-    failing member's set partners (members of the batch with the same "v55_set", §17) go back with it, each with an
-    empty failure list."""
+    `<path>:<line> ...` goes to the members whose changed lines lie on its path (unowned_failure), whatever zone owns
+    the path or the folders the landing reaches, and to the second list when none does (unowned_failure has then
+    filed its fix-forward through g7_fix_forward). A failing member's set partners (members of the batch with the same
+    "v55_set", §17) go back with it, each with an empty failure list."""
     members = host.landing_members(rec)
-    by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}
     unmatched = []
     for failure in failures:
-        owner = host.specific_owner(team, failure.split(":", 1)[0])
-        change_ids = [by_zone[owner]] if owner in by_zone else host.unowned_failure(team, folder, rec, failure)
+        change_ids = host.unowned_failure(team, folder, rec, failure)
         if not change_ids:
             unmatched.append(failure)
         for change_id in change_ids:

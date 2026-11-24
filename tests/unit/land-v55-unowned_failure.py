@@ -45,6 +45,8 @@ def setup(tmp_path, monkeypatch):
 ])
 def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, map_lanes, address, shown, capsys, monkeypatch):
     team, folder, rec = setup
+    filing = Mock()
+    monkeypatch.setattr(cl, "g7_fix_forward", filing, raising=False)
     if owner == "dots":
         team.zones = {"data": ["."], "training": ["."], "testing": ["."]}
         team.repo = MagicMock()
@@ -55,12 +57,7 @@ def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, ma
         cl.owning_zone.return_value = owner
     path = "tests/test_train_b.py" if owner == "dots" else "tests/test.py"
     assert cl.unowned_failure(team, folder, rec, f"{path}:3 failed app/a.py:2") == []
-    assert team.notify.call_count == 1
-    recipient, kind, text = team.notify.call_args.args
-    assert (recipient, kind) == (address, "REQUEST")
-    assert f"{path}:3" in text and "no" in text and "squash" in text and "path" in text
-    assert "fixed forward" in text and "next squash" in text
-    assert f"no squash in the batch lies on {path}:3's path: back to zone/{shown}" in capsys.readouterr().out
+    filing.assert_called_once_with(team, rec, f"{path}:3", f"{path}:3 failed app/a.py:2")
 
 
 def test_multiple_frames_and_callees_return_batch_order(setup):
@@ -94,10 +91,14 @@ def test_no_codegraph_falls_back_to_frame_files(setup, missing, capsys, monkeypa
     pytest.param((8, 9), [], id="ends-before-first-line"),
     pytest.param((31, 32), [], id="starts-after-last-line"),
 ])
-def test_hunk_function_boundaries(setup, hunk, expected):
+def test_hunk_function_boundaries(setup, hunk, expected, monkeypatch):
     team, folder, rec = setup
+    filing = Mock()
+    monkeypatch.setattr(cl, "g7_fix_forward", filing, raising=False)
     cl.squash_hunks.side_effect = lambda team, commit: {"app/a.py": [hunk]} if commit == "CA" else {}
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == expected
+    if not expected:
+        filing.assert_called_once_with(team, rec, "tests/test.py:3", "tests/test.py:3 failed app/a.py:12")
 
 
 @pytest.mark.parametrize("line", [10, 12, 30], ids=["first-line", "inside", "last-line"])

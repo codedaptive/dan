@@ -154,6 +154,10 @@ def test_second_verdict_publishes_forward_from_moved_origin(world):
 
 
 def test_failed_verdict_resets_to_landing_base(world):
+    path = world.team.dir / cl.LANDING_FILE
+    record = json.loads(path.read_text())
+    record["changed"] = ["a.py"]
+    path.write_text(json.dumps(record))
     assert verdict(world, "fail") == 0
     assert world.jj.bookmarks["integration"] == "E"
     assert not (world.team.dir / cl.LANDING_FILE).exists()
