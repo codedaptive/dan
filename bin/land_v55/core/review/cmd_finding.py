@@ -4,8 +4,9 @@ def cmd_finding(team, a):
     """Store Stage 3 findings silently until verdict; route backlog and feature findings, and every security finding
     (rule 12: it holds nothing), immediately. A backlog finding (v54-backlog-<zone>) is routed by
     _route_backlog_finding; every other one sends one REQUEST (notify_finding). A security finding may name any work
-    order of its feature with a Stage 3 review row or a landed record. Except for a backlog or security finding, a --wo outside the
-    feature's review that is landed, sent back or held by its set is refused with review_refusal's line.
+    order of its feature with a Stage 3 review row or a landed record. Except for a backlog or security finding, a
+    --wo outside the feature's review that is landed, sent back or held by its set is refused with review_refusal's
+    line.
     stdout is the finding's id. Under [land] v55 a finding names a published change instead (change_finding)."""
     if team.v55:
         return change_finding(team, a)
