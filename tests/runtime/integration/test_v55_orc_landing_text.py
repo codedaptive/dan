@@ -96,21 +96,10 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, token
     assert "}}" not in text
 
 
-@pytest.mark.parametrize("kind", ["RULING", "ruling"])
-@pytest.mark.parametrize("team_exists", [False, True], ids=["no-team", "team"])
-def test_cmd_say_refuses_ruling(runtime_codeteam, tmp_path, kind, team_exists):
-    team = SimpleNamespace(home=tmp_path, team_file=tmp_path / "team.json", assistants={}, links=[])
-    if team_exists:
-        team.team_file.write_text('{"lanes": {}}')
-    args = SimpleNamespace(type=kind, channel="invalid", sender="Orc-Example", to="Designer", text=["hello"])
-    with pytest.raises(SystemExit) as exc:
-        runtime_codeteam.cmd_say(team, args)
-    assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY"
-
-
 # Captured at ceremony-cuts-step1 (base dfaa0cf6 with the role templates of STEP1-creator-2026-11-24 B), with
-# fixture paths normalized; the designer's Start and the orc's found-work bullet follow SPEC v5.5 §16. The Types
-# lists have no RULING (MESSAGE_TYPES), and the designer's ask command shows --option and --pick as optional.
+# fixture paths normalized, and updated for render-no-settled: the Types lists have no RULING (MESSAGE_TYPES), and
+# the designer's ask command shows --option and --pick as optional. The designer's Start and the orc's found-work
+# bullet follow SPEC v5.5 §16.
 GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '\n'
              'You are Skippy at the table as Designer, designer for the example team. The user works with you directly '

@@ -89,8 +89,7 @@ def main(argv):
                 die(f"{a.id} is already used")
             if len(a.option) == 1:
                 die("a question gives at least two options (--option twice or more)")
-            line = ask_line(a, today, me)
-            lines.append(line)
+            lines.append(ask_line(a, today, me))
             print(f"{a.id}: asked; the status bar now shows {len(ids) + 1}")
         else:
             if a.id not in ids:
