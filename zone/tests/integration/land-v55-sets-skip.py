@@ -1,4 +1,4 @@
-"""A skipped set and subsequent squashes wait for the next batch, in real jj."""
+"""A skipped set waits while a later unrelated squash lands, in real jj."""
 import fcntl
 import importlib
 import json
@@ -13,7 +13,7 @@ pytestmark = sets_setup.pytestmark
 prepared = importlib.import_module("land-v55-sets-squashed").skip_prepared
 
 
-def test_land_change_waits_for_locked_set_and_lands_it_next(prepared, monkeypatch):
+def test_land_change_skips_locked_set_and_lands_unrelated_member(prepared, monkeypatch):
     box, changes = prepared
     with monkeypatch.context() as clock:
         for second, zone in enumerate(("lib", "app", "web")):
@@ -27,27 +27,27 @@ def test_land_change_waits_for_locked_set_and_lands_it_next(prepared, monkeypatc
         return notify(team, to, kind, text)
 
     monkeypatch.setattr(_helpers.cl.Team, "notify", record_notify)
-    before = box.git("rev-parse", "integration").stdout.strip()
     lock = box.repo / ".jj/codeteam-zit-zone%2Fapp.lock"
     with lock.open("a+") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
-        result = box.land("land-change", "--all", expected=3)
+        result = box.land("land-change", "--all")
         fcntl.flock(handle, fcntl.LOCK_UN)
     assert "skipped set S" in result.stdout
-    assert box.git("rev-parse", "integration").stdout.strip() == before
-    for zone in ("lib", "app", "web"):
+    landed_lib = f'landed {changes["lib"][0]}'
+    off_lib = f'off integration: {changes["lib"][0]} comes off with set S; it waits for the next batch'
+    landed_web = f'landed {changes["web"][0]}'
+    assert landed_lib in result.stdout
+    assert off_lib in result.stdout
+    assert landed_web in result.stdout
+    assert result.stdout.index(landed_lib) < result.stdout.index(off_lib) < result.stdout.index(landed_web)
+    for zone in ("lib", "app"):
         box.run(["git", "merge-base", "--is-ancestor", changes[zone][1], "integration"], expected=1)
+    box.run(["git", "merge-base", "--is-ancestor", changes["web"][1], "integration"])
     for zone in ("lib", "app"):
         assert not any(changes[zone][0] in text or f"zone/{zone}" in text or to == zone
                        for to, _, text in messages)
-    assert not (box.land_dir / "v55-landing.json").exists()
-    box.land("land-change", "--all")
-    members = json.loads((box.land_dir / "v55-landing.json").read_text())["batch"]
-    assert [member["change_id"] for member in members] == [changes[z][0] for z in ("lib", "app", "web")]
-    assert box.git("rev-parse", f'{members[0]["position"]}^1').stdout.strip() == before
-    for previous, member in zip(members, members[1:]):
-        assert box.git("rev-parse", f'{member["position"]}^1').stdout.strip() == previous["position"]
-    assert box.git("rev-parse", "integration").stdout.strip() == members[-1]["position"]
+    record = json.loads((box.land_dir / "v55-landing.json").read_text())
+    assert record["change_id"] == changes["web"][0]
 
 
 def test_land_change_waits_for_set_member_withdrawn_after_queue(prepared, monkeypatch):
@@ -56,7 +56,6 @@ def test_land_change_waits_for_set_member_withdrawn_after_queue(prepared, monkey
         for second, zone in enumerate(("lib", "app", "web")):
             clock.setattr(_helpers.cl, "now", lambda: f"2026-01-01T00:00:0{second}+00:00")
             box.land("approve", *changes[zone])
-    before = box.git("rev-parse", "integration").stdout.strip()
     batch_queue = _helpers.cl.batch_queue
 
     def queue_then_withdraw(team, cfg):
@@ -68,11 +67,10 @@ def test_land_change_waits_for_set_member_withdrawn_after_queue(prepared, monkey
         return queued
 
     monkeypatch.setattr(_helpers.cl, "batch_queue", queue_then_withdraw)
-    box.land("land-change", "--all", expected=3)
-    assert box.git("rev-parse", "integration").stdout.strip() == before
-    for zone in ("lib", "app", "web"):
+    box.land("land-change", "--all")
+    for zone in ("lib", "app"):
         box.run(["git", "merge-base", "--is-ancestor", changes[zone][1], "integration"], expected=1)
-    assert not (box.land_dir / "v55-landing.json").exists()
+    box.run(["git", "merge-base", "--is-ancestor", changes["web"][1], "integration"])
 
 
 if __name__ == "__main__":

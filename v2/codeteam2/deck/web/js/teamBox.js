@@ -1,9 +1,10 @@
-// One team's box (render._team_box): lanes, mail, broadcasts and cost today, then its session rows. The caption is
-// the 24 h message sparkline and last hour, then `● up · loop 5s`, or the state of a team that is not up. The cursor's
-// team is blue.
+// One team's box (render._team_box): lanes, mail, broadcasts and cost today, the landing queue when the team has
+// one, then its session rows. The caption is the 24 h message sparkline and last hour, then `● up · loop 5s`, or the
+// state of a team that is not up. The cursor's team is blue.
 import { flashIds } from "./flashIds.js";
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
+import { landingLine } from "./landingLine.js";
 import { sessionRow } from "./sessionRow.js";
 import { spark } from "./spark.js";
 
@@ -46,6 +47,7 @@ export function teamBox(t, now, currentId, flash, motion) {
   });
   const isCurrent = sessions.some((s) => `${t.name}/${s.key}` === currentId);
   const title = h.span(t.name || "?", "bold") + h.span(` · ${sessions.length} session${sessions.length === 1 ? "" : "s"}`, "dim");
-  return h.box(title, caption(t), stats(t, sessions) + rows.join(""),
+  const landing = t.landing && typeof t.landing === "object" ? landingLine(t.landing) : "";
+  return h.box(title, caption(t), stats(t, sessions) + landing + rows.join(""),
     isCurrent ? "blue" : "edge", `team:${t.name}`);
 }

@@ -6,6 +6,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import sqlite3
+import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -89,3 +91,59 @@ def test_incomplete_answer_attributes_stack_frame_files(attribution, capsys, cou
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["A"]
     assert capsys.readouterr().out == f"no CodeGraph index in {folder}: matched on the failure's stack frames alone\n"
     team.notify.assert_not_called()
+
+
+@pytest.mark.parametrize("include_on_path, tied, outside_function, expected, unmatched", [
+    (True, False, False, {"A": ["lib/path.py:2 failed"]}, []),
+    (True, True, False, {"B": ["lib/path.py:2 failed"]}, []),
+    (False, True, False, {}, ["lib/path.py:2 failed"]),
+    (False, True, True, {}, ["lib/path.py:2 failed"]),
+], ids=["owner-zone-squash-first", "no-owner-on-path", "no-owner-folder-neighbour-unmatched", "no-owner-same-file-outside-function"])
+def test_failing_members_owner_then_changed_lines(tmp_path, monkeypatch, include_on_path, tied, outside_function, expected, unmatched):
+    setup = importlib.import_module("land-v55-setup")
+    cl = setup.land_module(monkeypatch, tmp_path, "path_attribution_codeteam_land")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    setup.git_out(repo, "init", "-q", "-b", "main")
+    (repo / "lib").mkdir()
+    (repo / "lib/path.py").write_text("def failure():\n    return 0\n\nVALUE = 0\n")
+    (repo / "lib/near.py").write_text("def nearby():\n    return 0\n")
+    setup.git_out(repo, "add", ".")
+    setup.git_out(repo, "commit", "-qm", "base")
+    (repo / "lib/path.py").write_text("def failure():\n    return 1\n\nVALUE = 0\n")
+    setup.git_out(repo, "commit", "-qam", "on path")
+    on_path = setup.git_out(repo, "rev-parse", "HEAD")
+    (repo / "lib/near.py").write_text("def nearby():\n    return 1\n")
+    setup.git_out(repo, "commit", "-qam", "nearby")
+    nearby = setup.git_out(repo, "rev-parse", "HEAD")
+    (repo / "lib/path.py").write_text("def failure():\n    return 1\n\nVALUE = 1\n")
+    setup.git_out(repo, "commit", "-qam", "outside function")
+    outside = setup.git_out(repo, "rev-parse", "HEAD")
+    index = repo / ".codegraph"
+    index.mkdir()
+    with sqlite3.connect(index / "codegraph.db") as db:
+        db.execute("CREATE TABLE nodes (kind TEXT, name TEXT, start_line INTEGER, end_line INTEGER, file_path TEXT)")
+        db.execute("INSERT INTO nodes VALUES ('function', 'failure', 1, 2, 'lib/path.py')")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
+                        '[land]\norchestrator = "Orc-Codeteam-jj"\n'
+                        '[[lanes]]\nname = "lib"\npath = "lib"\n')
+    team = cl.Team(manifest)
+    team.notify = Mock()
+    if tied:
+        team.zones["other"] = ["lib"]
+    members = [{"change_id": "A", "zone": "lib", "commit": nearby, "changed": ["lib/near.py"]}]
+    if include_on_path:
+        members.append({"change_id": "B", "zone": "other", "commit": on_path, "changed": ["lib/path.py"]})
+    if outside_function:
+        members.append({"change_id": "C", "zone": "other", "commit": outside, "changed": ["lib/path.py"]})
+    real_run = subprocess.run
+    monkeypatch.setattr(cl.shutil, "which", lambda command: "/fake/codegraph")
+
+    def run(argv, **kwargs):
+        if argv[0] == cl.CG:
+            return SimpleNamespace(returncode=0, stdout=answer([{"callees": [], "total": 0, "truncated": False}]))
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(cl.subprocess, "run", run)
+    assert cl.failing_members(team, repo, {"batch": members}, ["lib/path.py:2 failed"]) == (expected, unmatched)

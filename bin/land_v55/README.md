@@ -69,27 +69,33 @@ The findings command, which is not a seat command, also lists the findings sent 
 
 land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
 lists what it changed for Nagatha's checks, with the G7 commands (g7_commands, R-39): the check slot's step for the
-zones (g7_owner_zones, else reach) first (g7_check_step: one g7-check over the reached folders (cmd_g7_check), a step per folder for a team with no ZONE_CHECK_CMD; S-54), then the integration tests; when integration's
-recorded position is behind base's (a refused publish, then origin moved again), land-change first puts integration on
-base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
+zones (g7_owner_zones, else reach) first (g7_check_step: one g7-check over the reached folders (cmd_g7_check),
+which prints the folders its errors fall in and sends no message, a step per folder for a team with no
+ZONE_CHECK_CMD; S-54), then the integration tests; when integration's recorded position is behind base's (a
+refused publish, then origin moved again), land-change first puts integration on base. A comment-only squash
+(comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
-the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, pass publishes the base (§8.4, G8). g7-run
+the slow-tests limit (g7_slow_tests, S-37): fail (fail_landing) puts integration back on base and sends the squash
+back when it owns a failure (as below), and otherwise publishes it as a pass does; pass publishes the base
+(§8.4, G8). g7-run
 (cmd_g7_run) runs the waiting landing's stored G7 steps side by side (step_results) instead of by hand (exit 3: a step
 did not pass). A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
 fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
-zone (the member whose zone is the failing path's specific_owner), and lands the rest again and publishes them at
-once, with no second G7. A failure whose path has no specific owner, or whose owner has no squash in the batch, goes
-to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
-Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed
-forward by the failing test's fix_forward_owner; a batch pass moves base once and publishes each member
-(publish_batch). One landing or batch waits at a time, and both
-commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder, and its
-current commit is zone_squash_commit's; the zone whose squash out is at a commit is zone_at_commit's, which
-land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by its
-change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
+zone, and lands the rest again and publishes them at once, with no second G7. A G7 failure, of a batch or of one
+squash, goes first to the member whose zone is the failing path's specific_owner (SPEC v5.5 §8 step 3); when the path
+has no specific owner, or its owner has no squash in the batch, it goes to the members whose changed lines lie on the
+failing test's path (unowned_failure, the one place of Bob's V55-BATCH-1 rule, over function_ranges,
+failing_test_callees and squash_hunks); when none does, nothing goes back for it and g7_fix_forward files it as a G7
+finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files
+nothing more while that finding is open (a failure naming no place, split off by placed_failures, is filed the same
+way to orc); a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a
+time, and both commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's
+folder, and its current commit is zone_squash_commit's; the zone whose squash out is at a commit is zone_at_commit's,
+which land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by
+its change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
 queued it from);
 land-change also holds the zone's ZIT lock while it lands.
 
@@ -171,9 +177,9 @@ It searches each row's own land commit (`landed`), so a batch splits by member; 
 A failing validation test with no other owner goes to the zone the team's test
 owner map names (mapped_test_owner), else to the zone owning its path (path_owner); a tie goes to the orchestrator.
 
-A G7 failure's member rests on a path's specific owner (specific_owner): the zone whose longest owned entry holding
-the path is not the whole repo ("." or ""), none when zones tie at that length (a tied path has no owner for blame,
-but reach runs every tied zone's tests) or only whole-repo entries hold it.
+A G7 failure's member rests first on a path's specific owner (specific_owner): the zone whose longest owned entry
+holding the path is not the whole repo ("." or ""), none when zones tie at that length (a tied path has no owner for
+blame, but reach runs every tied zone's tests) or only whole-repo entries hold it.
 The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one zone whose longest entry holds the path,
 the orchestrator when none does or when zones tie at that length (a tied path has no fix-forward owner). The test owner
 map's zone for a path (path_test_owner, asked with the file stem, or the path as given when the stem has a ".") is

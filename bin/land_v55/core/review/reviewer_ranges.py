@@ -4,8 +4,9 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str],
                     members: list[dict] | None = None) -> dict[str, list[str]]:
     """Each reviewer's unseen commits of the work order. `members` is its landing set (itself alone by default)."""
     ranges = {}
+    tips = partner_tips(rec, members)
     for reviewer in want:
-        new = review_range(team, rec["tip"], previous.get("seen", {}).get(reviewer, []))
+        new = own_commits(team, rec["tip"], tips, previous.get("seen", {}).get(reviewer, []))
         had_findings = previous.get("reviewers", {}).get(reviewer) == "findings"
         if had_findings and not new:
             new = commits_after_findings(team, rec, previous, reviewer, members)
