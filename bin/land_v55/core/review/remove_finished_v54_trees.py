@@ -9,10 +9,12 @@ def remove_finished_v54_trees(team: Team) -> None:
     finished work (Bob, 2026-11-23). A landed or retired order's tree under <team.root>/wo is removed with git, or
     deleted when git's removal leaves the folder, and its record gets "tree_removed". A tree git cannot read as a
     work tree, or one with uncommitted changes (but untracked root test records), is kept, named on one line, with
-    no "tree_removed"; so is one whose removal the file system refuses, and the pass goes on. A live order another
+    no "tree_removed"; so is one whose removal the file system refuses, or whose guard file cannot be read, and the
+    pass goes on. A removed tree's security findings are raised to the orchestrator once its record is saved, and
+    held nothing (raise_security_findings). A live order another
     landing carried (not queued, idle past [land].idle_hours by git_last_activity, a commit of its own since its cut,
-    and none of its commits off landing) is retired with reason "carried"; wo-retire's refusal keeps a tree with
-    uncommitted changes, named on one line."""
+    and none of its commits off landing) is retired with reason "carried" through wo-retire, which raises its
+    security findings itself; wo-retire's refusal keeps a tree with uncommitted changes, named on one line."""
     limit = float(team.c("idle_hours", 6)) * 3600
     for f in (team.dir / "wo").glob("*.json"):
         rec = _remove_finished_v54_trees_record(f)
@@ -43,7 +45,8 @@ def _remove_finished_v54_trees_record(f):
 
 def _remove_finished_v54_trees_remove(team, f, rec):
     """Remove a finished order's tree when it sits under <team.root>/wo, is not a symlink, and git reads it as a work
-    tree with no uncommitted change, and record it in `f`; a tree kept for git or its changes is named on one line."""
+    tree with no uncommitted change, and record it in `f`, then raise its security findings, read before the removal;
+    a tree kept for git, its changes or a guard file that cannot be read is named on one line."""
     tree = Path(rec["tree"])
     if tree.is_symlink() or (team.root / "wo").resolve() not in tree.resolve().parents:
         return
@@ -60,12 +63,18 @@ def _remove_finished_v54_trees_remove(team, f, rec):
     if dirty:
         print(f"kept {rec['wo']}: uncommitted changes in {tree}")
         return
+    try:
+        findings = security_findings(tree)
+    except Exception as e:
+        print(f"kept {rec['wo']}: its review findings cannot be read: {e}")
+        return
     git(team.repo, "worktree", "remove", "--force", "--force", str(tree), check=False)
     if tree.is_dir():      # not (or no longer) a worktree git knows
         shutil.rmtree(tree)
     git(team.repo, "worktree", "prune", check=False)
     rec["tree_removed"] = now()
     save_record(f, rec)
+    raise_security_findings(team, rec, findings, hold=False)
 
 
 def _remove_finished_v54_trees_carried(team, rec, limit):

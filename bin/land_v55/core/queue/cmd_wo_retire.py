@@ -3,7 +3,10 @@
 def cmd_wo_retire(team, a):
     """Close one git work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
     <wo>.retired.json. Refused for a v5.5 request folder (folder-remove closes it) and while queued, and for a tree with
-    uncommitted changes unless --force."""
+    uncommitted changes unless --force. The security findings in the tree's guard file are read before anything is
+    removed (security_findings), and a guard file that cannot be read dies with the tree kept; once the record is
+    retired, each is raised to the orchestrator and held nothing (raise_security_findings), since a retired order's
+    code never lands."""
     if not team.wo_file(a.wo).exists():
         # A tree with no record (a wo-cut that died before writing it): found by its folder, wo/<zone>/<wo>.
         found = [p for p in (team.root / "wo").glob(f"*/{a.wo}") if p.is_dir()]
@@ -16,6 +19,10 @@ def cmd_wo_retire(team, a):
     if entry_path(team, a.wo):
         die(f"{a.wo} is queued: land-cancel it first")
     tree = Path(rec["tree"])
+    try:
+        findings = security_findings(tree) if tree.is_dir() else []
+    except Exception as e:
+        die(f"{a.wo}: its review findings cannot be read: {e}; {tree} kept, nothing recorded")
     if tree.is_dir() and not (tree / ".git").exists():      # never became a git worktree: only a folder to remove
         if not a.force:
             die(f"{a.wo}: {tree} is not a git worktree; --force removes the folder")
@@ -46,4 +53,5 @@ def cmd_wo_retire(team, a):
         rec["retired_reason"] = a.reason
     save_record(team.wo_file(a.wo).with_suffix(".retired.json"), rec)
     team.wo_file(a.wo).unlink()
+    raise_security_findings(team, rec, findings, hold=False)
     print(f"retired {a.wo}" + (f" (branch kept as refs/archive/wo/{a.wo})" if tip else ""))
