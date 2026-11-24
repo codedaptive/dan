@@ -45,9 +45,12 @@ from zone_tool.cmd_warm import cmd_warm
 from zone_tool.usage_error import usage_error
 # Read from this path-loaded module, beside cmd_test above: bin/codeteam-land, zone/tests/test_hang_rule.py,
 # tests/unit/land-queued.py, tests/integration/test_hang_e2e.py, tests/integration/test_zone_tool_print_done_build.py.
+# review_findings is for land's removal hold to read, record_review for the hooks lane's review hook to call.
 from zone_tool._test_one_plan import _test_one_plan  # noqa: F401
 from zone_tool.hang_wait import hang_wait  # noqa: F401
 from zone_tool.print_done import print_done  # noqa: F401
+from zone_tool.record_review import record_review  # noqa: F401
+from zone_tool.review_findings import review_findings  # noqa: F401
 from zone_tool.scope_dirs import scope_dirs  # noqa: F401
 
 
