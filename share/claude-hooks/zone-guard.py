@@ -89,8 +89,8 @@ event (argv[1]):
             refused du and df, through the wrappers the guard strips (strip_prefix.py, strip_keywords.py: env, sudo,
             doas, nice, time,
             timeout, nohup, command, caffeinate, exec and the like; the commands xargs, find -exec, arch, flock,
-            watch, ionice, taskset, the shells (dash, fish, su -c...), setsid, script, chrt, numactl, strace, ltrace,
-            xcrun and sandbox-exec run; a full path; bash -c and eval) (check_disk_space.py).
+            watch, ionice, taskset, the shells (bash, sh, zsh, dash, fish, su -c...), setsid, script, chrt, numactl, strace, ltrace,
+            xcrun and sandbox-exec run; a full path; eval) (check_disk_space.py).
             The designer and guard
             sessions and an unwalled whole-repo lane without orchestrator_owns get
             these two checks alone, on Bash commands (mode_packages.py).

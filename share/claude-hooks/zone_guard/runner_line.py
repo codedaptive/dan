@@ -80,8 +80,9 @@ def runner_line(words, envs):
     -execdir, -ok and -okdir commands joined with ` ; ` (find_commands, which sets " cwd" in `envs` for the -dir
     ones), arch, flock (file_runner), watch, ionice and taskset, the shells and su (SHELL_LINES) and the process
     runners (PROCESS_LINES: setsid, script, chrt, numactl, strace, ltrace, xcrun, sandbox-exec); "" when the runner
-    runs no command, the unknown line (runner_command) when its options or command word cannot be read. A words[0] starting with `-` is the rest of a find that tokens() split at its `\\;` (no command
-    is named `-exec`), read the same way, or else the options of a `time` (_time_rest). None when words[0] is no
+    runs no command, the unknown line (runner_command) when its options or command word cannot be read. A words[0]
+    starting with `-` is the rest of a find that tokens() split at its `\\;` (no command is named `-exec`), read the
+    same way, or else the options of a `time` (_time_rest). None when words[0] is no
     runner, or a find (or its rest) runs no command."""
     base = os.path.basename(words[0])
     if words[0].startswith("-") or base == "find":

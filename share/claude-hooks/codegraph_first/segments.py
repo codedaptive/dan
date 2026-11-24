@@ -9,7 +9,7 @@ _MORE = ("builtin", "-i")
 
 def _bare(words):
     """(words, lines): words without their VAR= and wrapper prefixes, and the command lines a wrapper hands to a
-    shell (env -S, sudo/doas -s, sudo -i, su -c, dash -c) or runs (xargs, find -exec, flock, watch, setsid, script, ...)
+    shell (env -S, sudo/doas -s, sudo -i, bash -c, su -c) or runs (xargs, find -exec, flock, watch, setsid, script, ...)
     with the words after them. strip_prefix's " cwd" (env -C, sudo -D, -i, -R) is ignored: this hook judges a search by
     its pattern and paths, not by the folder it runs in."""
     while True:
