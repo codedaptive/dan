@@ -30,7 +30,7 @@ def module(load_session_module):
 def test_appends_exact_line_with_order_and_duplicates(module):
     result = module.record_plan("/w/t", ["b.py", "a.py", "b.py"])
 
-    assert result is None
+    assert result is True
     assert module.writer.getvalue() == (
         '{"time": "2026-11-18T08:00:00-06:00", '
         '"files": ["b.py", "a.py", "b.py"]}\n'
@@ -59,7 +59,7 @@ def test_oserror_reports_once_and_returns_without_writing(module, capsys, failur
         writer.write.side_effect = OSError("disk unavailable")
         module.path.open.return_value.__enter__.return_value = writer
 
-    assert module.record_plan("/w/t", ["a.py"]) is None
+    assert module.record_plan("/w/t", ["a.py"]) is False
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == (
