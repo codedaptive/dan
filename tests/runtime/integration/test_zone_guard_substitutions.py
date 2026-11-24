@@ -90,6 +90,7 @@ def test_shell_lines(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "f() {{ patch -p0; }}; cat {d} | f", "message:patch -i", id="u2-function-pipe"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "f() {{ patch -p0 < {di}; }}; cat {d} | f", None, id="u2-function-own-redirect-inside"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "function f {{ patch -p0; }}; f < {d}", "message:patch -i", id="u2-function-keyword-redirect"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "f() patch -p0; cat {d} | f", "message:patch -i", id="u2-function-bare-body"),
 ])
 def test_diff_lines(guard, diff, command, refused):
     decide, a, b = guard
