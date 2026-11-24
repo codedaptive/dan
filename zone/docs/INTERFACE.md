@@ -797,15 +797,16 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `"hold": {by, at, because}` (`by` is `CODETEAM_SESSION`, `?` when unset), and a bare `land-hold <wo>` is refused
   (exit 2) naming both forms (`say why, or release: land-hold <wo> --because '<reason>' | land-hold <wo> --release`);
   the two flags cannot be given together. `queue` ends each line with `waits: <state>`, the first that applies:
-  `held by <who> <MM-DD HH:MM>: <reason>`; `held, no reason recorded` (a hold with no record, as `lane_hold_moved`
-  sets); `the batch now running`; `<reviewer>'s review, asked <MM-DD HH:MM> (<age>)` for the reviewers still pending
-  (several joined with `and`), or `review, no request recorded`; `its turn (reviewed, N ahead)`; `review <value>`.
+  `held by <who> <MM-DD HH:MM>: <reason>`; `held, no reason recorded` (a hold of `true`, with no record); `the batch
+  now running`; `<reviewer>'s review, asked <MM-DD HH:MM> (<age>)` for the reviewers still pending (several joined
+  with `and`), or `review, no request recorded`; `its turn (reviewed, N ahead)`; `review <value>`.
   `queue --waiting-on NAME` prints only the entries waiting on NAME's review (any case), oldest request first, or
   `nothing waits on NAME`. A queue entry removed without landing appends a `land/landed.log` row
-  `{time, wos, result, reason}`: `cancelled` (plus `by`; `reason` is `land-cancel --reason`, else `no reason given`),
-  `conflict`, `review findings` (plus `findings`, their ids), or `set aside` (moved to `queue-stale`)
+  `{time, wos, result}`, with `result` one of `cancelled` (plus `reason`, `land-cancel --reason` else `no reason given`,
+  and `by`), `conflict` (plus `reason`), `review findings` (plus `reason` and `findings`, their ids), `set aside` (plus
+  `reason`; moved to `queue-stale`), or `integration failed` (a batch entry sent back to its zone)
   (`bin/land_v55/core/queue/cmd_land_hold.py`, `entry_waits.py`, `waiting_rows.py`, `cmd_land_cancel.py`,
-  `set_aside_entry.py`).
+  `set_aside_entry.py`; `share/codeteam_batch_send_back.py`).
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
