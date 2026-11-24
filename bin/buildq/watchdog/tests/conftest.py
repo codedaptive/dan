@@ -1,6 +1,7 @@
 """The one setup of the watchdog's tests in this folder (test_watchdog_*.py), loaded with runpy.run_path: the loader,
 the watchdog modules the tests patch names in (each name where the module that calls it looks it up), the fakes of
-launchctl and tmutil, and the patches that stand in for the parts of one watchdog pass."""
+launchctl and tmutil, and the patches that stand in for the parts of one watchdog pass. pytest also loads it for the
+integration/ folder's tests, which use its load_watchdog and module."""
 
 import contextlib
 import importlib
@@ -95,15 +96,13 @@ PARTS = (("sweep_queue", "queue"), ("disk_emergency", "emergency"), ("sweep_disk
          ("sweep_stale_targets", "stale"), ("prune_reused_trees", "prune"))
 
 
-def pass_parts(stack, queue, ran, fail=None, calls=None):
-    """Record the pass's parts and optionally their arguments; the named failure raises after recording its call.
+def pass_parts(stack, queue, ran, fail=None):
+    """Record the pass's parts; the named failure raises after recording its call.
     Free space reads 200 GB and the queue is `queue`."""
     check = module("check")
     def part(attr, name):
         def run(*args, **kwargs):
             ran.append(name)
-            if calls is not None:
-                calls.setdefault(name, []).append((args, kwargs))
             if fail and fail[0] == attr:
                 raise fail[1]
         return run
