@@ -442,6 +442,18 @@ Under `[land] history = "mr"` these functions start no jj:
   `(change_id, commit_id)` when the output is exactly one line of two fields; otherwise (the revision names no
   change, or several) raises `JjError("cannot resolve <revision> to one change: <output, stripped, repr>")`. A
   revision jj does not know fails as any jj call does.
+- `commit_of(repo, revision, *, config=None, run=None) -> str`: the full commit ID `revision` names in `repo`, or `""`
+  when it names no single commit (unknown, ambiguous or divergent). Defined in share/codeteam_commit_of.py (`import
+  codeteam_commit_of`). Without `config`, and with `config` for a revision that is not jj-style (a hex commit ID, or a
+  name with a letter outside k-z such as `main`; `sky` is jj-style), it is one plain
+  `git rev-parse --verify -q <revision>^{commit}`: no jj and no jj config; without `config` a bare `@` is `""`, since
+  git would read it as HEAD. With `config` and a jj-style revision (a k-z change ID or prefix, `@...`, or `...-`) it is
+  `resolve_revision(...)[1]`; under `[land] history = "mr"`, mr's squash refs via git and no jj. It raises `JjError`
+  for a config that is not a file, a refused `[land] history`, and under jj a folder with no `.jj` or a missing or
+  too-old jj. A bare k-z word the layer cannot resolve is tried once as a git ref. Under mr a bare `@` (refused before
+  any git call) and a failed layer git call (a missing git included, for a revision that is not a bare k-z word), and
+  under jj a `jj log` failing for any other reason, also read as `""`. `FileNotFoundError` (git missing, or `repo` not
+  a folder) comes only from the plain `git rev-parse` and from that git-ref retry.
 - `put_folder_on(folder, revision, *, config, run=None) -> None`: puts the folder's working copy on a new empty
   change on top of `revision`. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs
   `require_version` in `folder`, then `new <revision>` in `folder`. Takes no lock.
