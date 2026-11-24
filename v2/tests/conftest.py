@@ -65,7 +65,7 @@ class Clock:
 
 
 class FakeHerdr:
-    """Just enough of herdr for Runtime.tick: one workspace, labelled panes, agents with a status."""
+    """A herdr stand-in with one workspace, labelled agents and a readable, interactive screen."""
 
     def __init__(self, agents):
         self.status = dict(agents)          # agent name -> status
@@ -78,7 +78,7 @@ class FakeHerdr:
         self.get_calls = []
         self.pane_calls = []
         self.keys = []                      # (agent, key) of every agent_send_keys
-        self.pane = None                    # an AgentListPane: the keys sent change self.screen as it answers
+        self.pane = None                    # a pane model: keys change self.screen as it answers
 
     def agent_send_keys(self, target, *keys):
         for k in keys:
@@ -134,10 +134,13 @@ class FakeHerdr:
     def agent_rename(self, *a):
         return {}
 
-    screen = None                           # what agent_screen shows (None: nothing readable)
+    screen = None                           # agent_screen returns None when nothing is readable
 
     def agent_screen(self, target, lines=40):
         return self.screen
+
+    def agent_read(self, target, lines=60):
+        return self.screen or ""
 
     def pane_run(self, pane, command):
         self.runs.append((pane, command))
@@ -347,6 +350,25 @@ class AgentListPane:
         return self.base.replace(row, "❯ " + row[2:], 1)
 
 
+class ExitDialogPane:
+    """A background-work exit dialog whose digit keys close it or leave it unchanged."""
+
+    def __init__(self, selected, mode):
+        self.mode = mode
+        rows = ("1. Exit and stop tasks", "2. Move to background and exit", "3. Stay")
+        choices = "\n".join(f"  {'❯' if i == selected else ' '} {row}" for i, row in enumerate(rows, 1))
+        self.text = ("  Background work is running\n  The following will stop when you exit:\n\n"
+                     "  agent · request-lead …\n\n" + choices + "\n\n  Enter to confirm · Esc to cancel\n")
+
+    def screen(self):
+        return self.text
+
+    def press(self, key):
+        if key in ("1", "2", "3") and self.mode == "close":
+            self.text = "❯ "
+        return self.text
+
+
 def _record(kind, stamp, content=None, **extra):
     """One Claude Code transcript record, with the fields transcript_state reads."""
     r = {"type": kind, "timestamp": stamp, **extra}
@@ -397,6 +419,33 @@ class DiskTeam(Team, FakeTeam):
 
     def keep_awake(self):
         return set()
+
+
+@contextlib.contextmanager
+def real_store():
+    """A fresh SQLite store closed before its temporary directory is removed."""
+    from codeteam2.store import Store
+
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(Path(d) / "m.db")
+        try:
+            yield store
+        finally:
+            store.db.close()
+
+
+@pytest.fixture
+def exit_dialog_setup():
+    from codeteam2.scheduler import Runtime
+
+    with real_store() as store:
+        team = DiskTeam(store.path.parent, ["extract"])
+        team.t.home = team.dir
+        herdr = FakeHerdr({"extract": "idle"})
+        logs = []
+        rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
+        yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs,
+                              session=team.sessions()[0])
 
 
 class KilledStartSetup:

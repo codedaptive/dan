@@ -1,7 +1,5 @@
 import json
-import os
 import subprocess
-import sys
 import time
 
 import pytest
@@ -14,33 +12,8 @@ import pytest
         pytest.param("lane other", ["queued", "running"], id="two-lanes"),
     ],
 )
-def test_tick_lane_and_repo_ports(buildq, tmp_path, scratch_queue, second_key, expected_states):
-    q = scratch_queue
-    worktree = tmp_path / "worktree"
-    (worktree / "tests" / "integration").mkdir(parents=True)
-    conf = tmp_path / "queue.toml"
-    conf.write_text("budget = 6\n")
-    release = tmp_path / "release"
-    tool = tmp_path / "tool"
-    tool.write_text(
-        f"#!{sys.executable}\n"
-        "import pathlib, sys, time\n"
-        "started, release, finished = map(pathlib.Path, sys.argv[3:6])\n"
-        "started.touch()\n"
-        "while not release.exists():\n"
-        "    time.sleep(0.05)\n"
-        "finished.touch()\n"
-    )
-    tool.chmod(0o755)
-    for index, key in enumerate(("lane runtime", second_key)):
-        ticket = f"job-{index}"
-        job = {
-            "ticket": ticket, "kind": "run", "class": "pre", "state": "queued", "key": key,
-            "command": [str(tmp_path / f"{ticket}.started"), str(release), str(tmp_path / f"{ticket}.finished")],
-            "submitted": index + 1, "tool": str(tool), "env": {"PATH": os.environ.get("PATH", "")},
-            "record": str(tmp_path / f"{ticket}.record"), "worktree": str(worktree),
-        }
-        (q / f"{ticket}.json").write_text(json.dumps(job))
+def test_tick_lane_and_repo_ports(buildq, tmp_path, lane_jobs, second_key, expected_states):
+    q, conf, release = lane_jobs(second_key)
     runner = buildq.Runner(q, conf)
     try:
         runner.tick()

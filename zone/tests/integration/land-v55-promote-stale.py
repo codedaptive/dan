@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Promotion intent recovery against real Git refs."""
+"""Promotion and intent recovery against real Git refs."""
 import contextlib
 import importlib
 import io
@@ -19,13 +19,13 @@ setup = partial(shared.promote_repo, cl)
 
 def test_promote_stale_resume():
     failed = []
-    for row in ("new-hash", "plain-stuck", "interrupted", "interrupted-same-hash", "fresh-stuck"):
+    for row in ("new-hash", "plain-stuck", "interrupted", "interrupted-same-hash", "fresh-stuck", "fresh-short-hash"):
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                fresh = row == "fresh-stuck"
-                team, path, C, old, H = setup(Path(tmp), row in ("new-hash", "plain-stuck") or fresh, fresh)
+                fresh = row in ("fresh-stuck", "fresh-short-hash")
+                team, path, C, old, H = setup(Path(tmp), row in ("new-hash", "plain-stuck", "fresh-stuck"), fresh)
                 before = None if fresh else path.read_bytes()
-                requested = C if fresh else H if row == "new-hash" else C[:10] if row == "interrupted-same-hash" else None
+                requested = C[:10] if row in ("interrupted-same-hash", "fresh-short-hash") else C if fresh else H if row == "new-hash" else None
                 stderr = io.StringIO()
                 with patch.object(cl, "after_promote"), patch.object(cl, "promoted_notices"), \
                         patch.object(cl, "promotion_stamp"), contextlib.redirect_stderr(stderr):
@@ -56,6 +56,8 @@ def test_promote_stale_resume():
                 else:
                     assert not path.exists()
                     assert git(team.repo, "rev-parse", "integration") == C
+                    if row == "fresh-short-hash":
+                        assert git(team.repo, "rev-parse", "main") == C
         except (Exception, SystemExit) as exc:
             failed.append(row)
             print(f"FAIL {row}: {type(exc).__name__}: {exc}")

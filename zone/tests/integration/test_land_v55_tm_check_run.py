@@ -37,7 +37,7 @@ def test_tm_lookup(monkeypatch, tmp_path, on_path, local_bin, expected):
     run = Mock(return_value=result)
     monkeypatch.setattr(cl.subprocess, "run", run)
     try:
-        got = cl.tm_check_run(tmp_path, [])
+        got = cl.tm_check_run(tmp_path, [], "tools/rules.toml", "base-sha")
     except RuntimeError as exc:
         assert expected is None, f"expected {expected} tm to run, got {exc}"
         assert str(exc).startswith("tm is not on PATH")
@@ -58,8 +58,8 @@ def test_paths_resolve_from_current_subfolder(monkeypatch, tmp_path):
     result = subprocess.CompletedProcess([], 4, "report", "stderr")
     run = Mock(return_value=result)
     monkeypatch.setattr(cl.subprocess, "run", run)
-    assert cl.tm_check_run(tmp_path, ["a.py", "../b.py"]) is result
-    run.assert_called_once_with(["/fake/tm", "check", "--json", "--rules", "temperare.toml", "sub/a.py", "b.py"],
+    assert cl.tm_check_run(tmp_path, ["a.py", "../b.py"], "tools/rules.toml", "base-sha") is result
+    run.assert_called_once_with(["/fake/tm", "check", "--json", "--rules", "tools/rules.toml", "--base", "base-sha", "sub/a.py", "b.py"],
                                 cwd=tmp_path, capture_output=True, text=True, timeout=1800)
 
 
@@ -67,8 +67,8 @@ def test_no_paths_passes_no_extra_arguments(monkeypatch, tmp_path):
     monkeypatch.setattr(cl.shutil, "which", lambda name: "/fake/tm")
     run = Mock(return_value=subprocess.CompletedProcess([], 1))
     monkeypatch.setattr(cl.subprocess, "run", run)
-    assert cl.tm_check_run(tmp_path, []).returncode == 1
-    assert run.call_args.args[0] == ["/fake/tm", "check", "--json", "--rules", "temperare.toml"]
+    assert cl.tm_check_run(tmp_path, [], "tools/rules.toml", "base-sha").returncode == 1
+    assert run.call_args.args[0] == ["/fake/tm", "check", "--json", "--rules", "tools/rules.toml", "--base", "base-sha"]
 
 
 @pytest.mark.parametrize("error", [subprocess.TimeoutExpired("tm", 1800), OSError("cannot execute")], ids=["timeout", "oserror"])
@@ -76,5 +76,5 @@ def test_execution_errors_become_runtime_errors(monkeypatch, tmp_path, error):
     monkeypatch.setattr(cl.shutil, "which", lambda name: "/fake/tm")
     monkeypatch.setattr(cl.subprocess, "run", Mock(side_effect=error))
     with pytest.raises(RuntimeError):
-        cl.tm_check_run(tmp_path, [])
+        cl.tm_check_run(tmp_path, [], "tools/rules.toml", "base-sha")
 
