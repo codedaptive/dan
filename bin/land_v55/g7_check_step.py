@@ -26,5 +26,6 @@ def _step(team: Team, check_cmd: str, pairs: list[tuple[str, str]]) -> tuple[str
     names = ", ".join(dict.fromkeys(zone for zone, _ in pairs))
     label = f"compile {names} ({', '.join(dict.fromkeys(folder for _, folder in pairs))})"
     words = [str(host.HERE / "codeteam-land"), str(team.manifest), "g7-check", *(f"{z}={f}" for z, f in pairs)]
-    # Pinned so a value inherited from the shell that runs the step cannot select another command.
-    return label, f"ZONE_CHECK_CMD={host.shlex.quote(check_cmd)} {host.shlex.join(words)}"
+    # ZONE_CHECK=1 undoes team_env's ZONE_CHECK=0 for a team check that calls zone-tool check (make zone-check), which
+    # skips on 0; the command is pinned so a value inherited from the shell that runs the step cannot select another.
+    return label, f"ZONE_CHECK=1 ZONE_CHECK_CMD={host.shlex.quote(check_cmd)} {host.shlex.join(words)}"

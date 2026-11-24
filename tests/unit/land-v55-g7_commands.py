@@ -27,21 +27,21 @@ def team_with_check(value=None):
     pytest.param(
         {"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]}, ["a", "b"], "make check",
         [("compile a, b (crates/a, crates/b)",
-          "ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/b")],
+          "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/b")],
         id="several-folders"),
     pytest.param(
         {"a": ["crates/a"], "b": ["crates/a"], "c": ["crates/c"]}, ["a", "b", "c"], "make check",
         [("compile a, b, c (crates/a, crates/c)",
-          "ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/a c=crates/c")],
+          "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/a c=crates/c")],
         id="shared-folder-combined"),
     pytest.param(
         {"a": ["crates/a"], "b": ["crates/a"]}, ["a", "b"], "make check",
-        [("compile a, b (crates/a)", "ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/a")],
+        [("compile a, b (crates/a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/a")],
         id="one-folder-two-zones"),
     pytest.param(
         {"a": ["crates/a"], "b": ["crates/b"]}, ["a", "b"], "",
-        [("compile a (crates/a)", "ZONE_CHECK_CMD='' {land} {manifest} g7-check a=crates/a"),
-         ("compile b (crates/b)", "ZONE_CHECK_CMD='' {land} {manifest} g7-check b=crates/b")],
+        [("compile a (crates/a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' {land} {manifest} g7-check a=crates/a"),
+         ("compile b (crates/b)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' {land} {manifest} g7-check b=crates/b")],
         id="make-only"),
 ])
 def test_g7_commands_one_check_for_reached_folders(monkeypatch, tmp_path, zones, reached, slot, expected):
