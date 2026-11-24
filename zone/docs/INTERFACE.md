@@ -1414,8 +1414,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   after a blank line, one line per document (the general line without a path counts as one document), at the highest
   level (`patch` < `minor` < `major`) over those commits and the message together, skipping a line the message already
   states (`with_doc_levels`, called by `cmd_squash`). A rework without `-m` rewrites the description only when that
-  adds a line. Under `[land] history = "mr"` none are carried. The docs pass reads only the squash's description, so
-  a replaced commit's line would otherwise be lost.
+  adds a line. Under `[land] history = "mr"` none are carried. The docs pass reads the squash's description and the
+  landing's own `--doc-level`, not the replaced commits, so a replaced commit's line would otherwise be lost.
 - **The close.** When that squash is published, its entry in `land/v55-fixes.json` is read, and each id still
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
   `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
