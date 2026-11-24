@@ -4,7 +4,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 # A finding's place as compilers and tm print it: <path>:<line>, maybe followed by :<column>.
-_PLACE = r"([^\s:]+):\d+"
+_PLACE = r"([^\s:]+):(\d+)"
 
 
 def cmd_g7_check(team: Team, a: object) -> None:
@@ -13,7 +13,9 @@ def cmd_g7_check(team: Team, a: object) -> None:
     their order, or, when it is empty (a make-only team), `make --no-print-directory check`. Print its output, then on a
     non-zero exit one line `G7 check: fails in <folder> (<zone>, ...)` per folder an error's <path>:<line> falls in
     (the longest such folder), in a.folders' order, or, when none does, one line saying the failure is the batch's,
-    naming every zone; then `G7 check: wall time <s> s`. Exits with the check's exit code."""
+    naming every zone, and then, unless the output says "the check could not run:", the batch's fix-forward requests
+    (_fix_forward): no squash lies on that failure, so it does not fail the landing (SPEC v5.5 §8 step 3, Orc
+    #14816); then `G7 check: wall time <s> s`. Exits with the check's exit code."""
     zones = {}
     for word in a.folders:
         zone, folder = word.split("=", 1)
@@ -34,32 +36,54 @@ def cmd_g7_check(team: Team, a: object) -> None:
         if not failing:
             every = dict.fromkeys(zone for owners in zones.values() for zone in owners)
             print(f"G7 check: the failure names no reached folder: it is the batch's ({', '.join(every)})")
+            # A check that could not run says nothing about the code: there is nothing to fix forward, and the
+            # verdict waits for the orchestrator (g7_commands' _CHECK_GUIDE).
+            if "the check could not run:" not in r.stdout:
+                _fix_forward(team, _error_places(r.stdout))
     print(f"G7 check: wall time {wall:.1f} s")
     host.sys.exit(r.returncode)
 
 
+def _fix_forward(team: Team, places: list[tuple[str, str]]) -> None:
+    """One REQUEST per fix-forward owner of the places' paths (fix_forward_owner: orc on a tie or no owner), in
+    first-seen order, to its zone_coordinator, naming that owner's <path>:<line> places and that they are fixed
+    forward; with no place at all, one REQUEST to orc's. One line per request."""
+    by_owner: dict[str, list[str]] = {}
+    for path, line in dict.fromkeys(places):
+        by_owner.setdefault(host.fix_forward_owner(team, path), []).append(f"{path}:{line}")
+    for owner, where in by_owner.items() or [("orc", [])]:
+        named = f"{', '.join(where)} failed in G7's check" if where else "G7's check failed, naming no place,"
+        team.notify(host.zone_coordinator(team, owner), "REQUEST",
+                    f"{named} and no squash in the landing lies on it: nothing goes back for it; it is fixed forward "
+                    "in this zone's next squash")
+        print(f"G7 check: no squash lies on it: zone/{owner} fixes it forward")
+
+
 def _failing_folders(output: str, folders: list[str]) -> list[str]:
     """The folders, in their order, that some error's <path>:<line> in output falls in; a path falls in the longest
-    folder that is the path itself or one of its parents (normalized; "." holds every path)."""
+    folder that is the path itself or one of its parents ("." holds every path)."""
     hit = set()
-    for path in _error_places(output):
-        path = host.os.path.relpath(path) if host.os.path.isabs(path) else host.os.path.normpath(path)
+    for path, _ in _error_places(output):
         holding = [folder for folder in folders if folder in (".", path) or path.startswith(folder + "/")]
         if holding:
             hit.add(max(holding, key=len))
     return [folder for folder in folders if folder in hit]
 
 
-def _error_places(output: str) -> list[str]:
-    """The paths of the <path>:<line> places that belong to errors: a line beginning "error" starts an error block
-    and one beginning "warning" a warning block; places on an error block's lines count, and a line that itself
-    begins with <path>:<line> (tm's `<path>:<line> Reason:` findings) is a finding of its own and counts."""
+def _error_places(output: str) -> list[tuple[str, str]]:
+    """The (path, line) of the <path>:<line> places that belong to errors, the path normalized (relative to the
+    current folder when absolute): a line beginning "error" starts an error block and one beginning "warning" a
+    warning block; places on an error block's lines count, and a line that itself begins with <path>:<line> (tm's
+    `<path>:<line> Reason:` findings) is a finding of its own and counts."""
     places, in_error = [], False
-    for line in output.splitlines():
-        if line.startswith("error"):
+    for text in output.splitlines():
+        if text.startswith("error"):
             in_error = True
-        elif line.startswith("warning"):
+        elif text.startswith("warning"):
             in_error = False
-        if in_error or host.re.match(_PLACE, line):
-            places.extend(host.re.findall(_PLACE, line))
+        if not (in_error or host.re.match(_PLACE, text)):
+            continue
+        for path, line in host.re.findall(_PLACE, text):
+            path = host.os.path.relpath(path) if host.os.path.isabs(path) else host.os.path.normpath(path)
+            places.append((path, line))
     return places
