@@ -82,6 +82,7 @@ def main(argv):
     p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
     p.add_argument("verdict", choices=("pass", "fail"))
     p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>")
+    sp.add_parser("g7-run")
     p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
     p.add_argument("--release", action="store_true")
     p = sp.add_parser("revert"); p.add_argument("wo")
@@ -121,6 +122,7 @@ def main(argv):
      "fix-folder": cmd_fix_folder,
      "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
+     "g7-run": cmd_g7_run,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
      "keep-sync": cmd_keep_sync,
      "alpha-install": cmd_alpha_install,
