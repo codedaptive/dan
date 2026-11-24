@@ -1567,7 +1567,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     is not `load`; an open finding for a load-failed test is left as it is), and `bisect_blame` gets the sorted row.
   - **Rule 3, never a hold.** A fail or hung row whose only failures are load failures becomes result `pass` with
     `counted_as_passed`, and `stage6_passed` takes a `load` test as passing, so a load failure alone never holds a promote; an open finding
-    filed for that test earlier still refuses a promote until it closes (`check_promotion`).
+    filed for that test earlier still refuses a v5.4 promote (`promote_validated` -> `stage7` -> `check_promotion`,
+    through `unfixed_failures`) until it closes.
   - **Rule 4.** A test's third load failure sends its owning zone (`validation_zone`; to `zone_coordinator`) one
     REQUEST, `LOAD-FAILURE <name> | zone <zone> | ...`, asking it to remove the test's dependence on time
     (`load_fix_request`). It is the only one ever for that test; later load failures go to the log only.
@@ -1576,8 +1577,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     file by `test_globs`) nor a validation test (`folder_kind` `validation`, or under `[land] validation_tests`,
     default `tests/validation`) (`unchanged_since_pass`); `due_validation` lets such a commit past a reserved host.
     `skip_validation` appends `{time, commit, result: "pass", seconds: 0, tests: [], skipped: true, last_pass}` (plus
-    `v54` off the lab) to `validation-results.jsonl` and a `skipped run` log line; the skipped row is a passing row for the promote:
-    `promote_validated` under v5.4, G8's `check_promotion` under v5.5.
+    `v54` off the lab) to `validation-results.jsonl` and a `skipped run` log line; the skipped row is a passing row for the promote
+    under v5.4 (`promote_validated` -> `stage7` -> `check_promotion`); under v5.5 no promote runs, and G8's
+    `publish_landing` calls no validation check.
   - **The log.** One JSON object per line, each with `time`, `kind`, `rule`, `reason` (a sentence naming the rule and
     citing SPEC v5.5 Stage 7 step N, creator #7311) and `commit`. Kinds: `load failure` (+ `test`, `zone`,
     `run_seconds`, `test_seconds`, `load_average`, `passed_at` (rule 1; null for rule 2), `load_failures`, the count
