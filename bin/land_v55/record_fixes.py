@@ -9,8 +9,12 @@ def record_fixes(team: Team, change_id: str, fixes: list[str], zone: str) -> Non
     of its --fixes, in order and once each; the held key is removed. publish_landing closes them (close_fixes). A
     rework keeps the change ID (S-2), so a reworked squash keeps its list. Nothing held and no fixes: no write. The
     file is read and written under FindingsLock: squash calls this after its ZIT lock is released, so another zone's
-    squash (record_fixes), a withdraw (drop_fixes) or a publish (close_fixes) may update the file at the same time."""
+    squash (record_fixes), a withdraw (drop_fixes) or a publish (close_fixes) may update the file at the same time.
+    No fixes and no file: nothing can be held, so it returns before the lock (whose constructor makes the findings
+    folder)."""
     path = team.dir / host.FIXES_FILE
+    if not fixes and not path.is_file():
+        return
     with host.FindingsLock(team):
         record = host.json.loads(path.read_text() or "{}") if path.is_file() else {}
         held = record.pop(f"zone/{zone}", [])
