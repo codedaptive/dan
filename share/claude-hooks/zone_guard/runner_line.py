@@ -12,7 +12,7 @@ from zone_guard.xargs_command import xargs_command
 
 # Each wrapper's options as wrapper_options reads them: (the letters taking a value, the optional ones, the long
 # options with the letter each reads as), from util-linux's flock, ionice and taskset and procps' watch; flock's
-# as file_runner takes them (its -c/--command added there).
+# as file_runner takes them: no optional letters, and its -c taking a value added there.
 _FLOCK = ("wE", {"--command": "c", "--shared": "s", "--exclusive": "x", "--unlock": "u", "--nonblock": "n", "--nb": "n",
                      "--close": "o", "--no-fork": "F", "--timeout": "w", "--wait": "w", "--conflict-exit-code": "E",
                      "--fcntl": "f", "--verbose": "v", "--help": "h", "--version": "V"})

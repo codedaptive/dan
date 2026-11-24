@@ -1,7 +1,7 @@
 # The options of each wrapper strip_prefix looks past (env aside: env_option reads its own), as wrapper_options reads
 # them: (the letters that take an attached value or the next word, the optional ones, the long options with the
 # letter each reads as). From coreutils' nice, timeout, stdbuf and nohup, GNU time and macOS time (-l, -h), and the
-# macOS man pages of caffeinate and the shell's exec and command; chronic (-e, -v) and unbuffer (-p) take flags only.
+# macOS man pages of caffeinate and the shell's exec; command, chronic (-e, -v) and unbuffer (-p) take flags only and have no entry.
 # A letter not listed as valued is a flag, so a wrapper's value is never read as the command it runs.
 _TIMEOUT = ("ks", "", {"--kill-after": "k", "--signal": "s", "--foreground": "f", "--preserve-status": "p",
                        "--verbose": "v", "--help": "h", "--version": "V"})

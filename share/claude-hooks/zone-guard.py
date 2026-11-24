@@ -40,7 +40,7 @@ gets the compaction and note hooks, and its writes (edits and shell writes) in i
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py) and git apply's
 patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
-not checked); of jj only the bookmark refusal (zone_bookmark_move.py), no make, test or build check, no subagent
+not checked); of jj only the bookmark refusals (zone_bookmark_move.py, jj_config_aliases.py), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
 and du/df checks alone: no git or jj refusal. One script, one mode per hook
 event (argv[1]):
@@ -65,8 +65,9 @@ event (argv[1]):
             patch targets are judged as writes (check_git_apply.py); an unwalled lane without
             orchestrator_owns gets the package-manager and du/df checks alone. Every lane
             session that reaches these checks is refused a jj bookmark command that can move
-            a zone bookmark back or sideways, delete or rename it (zone_bookmark_move.py),
-            and a command word holding `$` or a backtick (check_tool.py). For zoned and
+            a zone bookmark back or sideways, delete or rename it (zone_bookmark_move.py), or whose own --config or
+            --config-file defines an alias that runs one (jj_config_aliases.py), and a command word the shell
+            rewrites (check_command_word.py). For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
@@ -88,7 +89,8 @@ event (argv[1]):
             refused du and df, through the wrappers the guard strips (strip_prefix.py, strip_keywords.py: env, sudo,
             doas, nice, time,
             timeout, nohup, command, caffeinate, exec and the like; the commands xargs, find -exec, arch, flock,
-            watch, ionice and taskset run; a full path; bash -c and eval) (check_disk_space.py).
+            watch, ionice, taskset, the shells (dash, fish, su -c...), setsid, script, chrt, numactl, strace, ltrace,
+            xcrun and sandbox-exec run; a full path; bash -c and eval) (check_disk_space.py).
             The designer and guard
             sessions and an unwalled whole-repo lane without orchestrator_owns get
             these two checks alone, on Bash commands (mode_packages.py).
