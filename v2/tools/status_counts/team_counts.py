@@ -24,7 +24,10 @@ def team_counts(team: str, team_root: Path, manifest: Path, projects_root: Path,
     config = tomllib.loads(manifest.read_text())
     orc, designer, log_paths = manifest_roles(config, team_root)
     sources = [str(manifest)]
-    transcripts = team_transcripts(projects_root, team, config["repo"], start.timestamp(), home=home)
+    transcripts = team_transcripts(projects_root, team, config["repo"], start.timestamp(), home=home,
+                                   homes=[Path(seat["home"]) for seat in [*config.get("assistants", []),
+                                                                          *config.get("lanes", [])]
+                                          if "home" in seat])
     lead_ids = {agent["agent_id"] for entry in transcripts for agent in entry["subagents"]
                 if agent["agent_type"] == "request-lead"}
     team_prefix = project_folder(str(home / "devlop" / f"team-{team}")) + "-"

@@ -1,14 +1,16 @@
-"""The main transcripts of one team's sessions (its team folders and its repo folder) and their subagents,
-cut to the files modified at or after a given time. A main transcript modified before that time is kept when one
-of its subagents was modified at or after it."""
+"""The main transcripts of one team's sessions (its team folders, its repo folder and its seats' home folders) and
+their subagents, cut to the files modified at or after a given time. A main transcript modified before that time is
+kept when one of its subagents was modified at or after it."""
 import glob
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 from status_counts.project_folder import project_folder
 
 
-def team_transcripts(projects_root: Path, team: str, repo: str, since: float, *, home: Path) -> list[dict]:
+def team_transcripts(projects_root: Path, team: str, repo: str, since: float, *, home: Path,
+                     homes: Iterable[Path] = ()) -> list[dict]:
     # A coordinator that starts a background lead and ends its turn leaves its own transcript untouched while the
     # lead works, so the lead's activity keeps it.
     return [
@@ -16,7 +18,8 @@ def team_transcripts(projects_root: Path, team: str, repo: str, since: float, *,
             {"path": path, "folder": folder, "session_id": path.stem,
              "subagents": _subagents(folder / path.stem / "subagents", since)}
             for folder in sorted({*_team_folders(projects_root, home / "devlop", team),
-                                  projects_root / project_folder(repo)})
+                                  projects_root / project_folder(repo),
+                                  *(projects_root / project_folder(str(seat)) for seat in homes)})
             for path in sorted(path for path in folder.glob("*.jsonl") if path.is_file())
         ]
         if entry["subagents"] or entry["path"].stat().st_mtime >= since
