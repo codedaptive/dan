@@ -900,8 +900,8 @@ The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_stri
 `reviews` list. Each row is `{unit, review, verdict, security, findings, time}`; `security` is true when the row
 has findings and every one is kind `"security"`. Each finding has `where` (file:line), `reason`, `kind`
 (`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the folder's zone) and `wo`
-(the work order). The review hook records each review's kind (`counted`, `join` or `resume`), verdict (`PASS` or
-`FAIL`) and, for a PASS, `findings: []`; record_review stores the review as given.
+(the work order). The review hook (hooks lane) is to pass each review's kind (`counted`, `join` or `resume`), verdict
+(`PASS` or `FAIL`) and, for a PASS, `findings: []`; record_review stores the review as given and checks none of these.
 
 The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_tool/record_review.py, re-exported by
 bin/zone-tool), for the review hook (the PostToolUse hook on change-reviewer calls, hooks lane) to call. `review` is
