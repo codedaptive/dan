@@ -1,10 +1,11 @@
 #!/bin/bash
-# A deleted tracked Python file is skipped, while syntax errors remain failures.
+# zone-tool check with bin/py-syntax-check in a scratch git repository: a tracked .py file deleted from disk is
+# skipped, while a syntax error beside one still fails. Integration: it runs real git and zone-tool processes.
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES ZONE_CHECK ZONE_CHECK_CMD CODETEAM_OWNS \
       CODETEAM_BUILDQ_TICKET CODETEAM_LANDING ZONE_WHOLE_BUDGET
 export -n GROUP CODETEAM_TEST_GROUP
-HERE=$(cd "$(dirname "$0")/../.." && pwd)
+HERE=$(cd "$(dirname "$0")/../../.." && pwd)
 W=$(mktemp -d)
 trap 'rm -r "$W"' EXIT
 export GIT_CEILING_DIRECTORIES="$W" PYTHONDONTWRITEBYTECODE=1
