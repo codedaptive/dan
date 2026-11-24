@@ -18,7 +18,7 @@ def cmd_squash(team, a):
     on a G4 merge, when their ZIT lock is free (partner_folders_home).
     The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once
     under the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a
-    rework without -m rewrites the description only when that adds a line; under history "mr" it carries none.
+    rework without -m rewrites the description only when that adds a line, and under history "mr" never rewrites it.
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
     them."""
@@ -39,9 +39,8 @@ def cmd_squash(team, a):
         _require_g4(team, a.zone, zone_set, folder, cfg)
         host.partner_folders_home(team, a.zone, zone_set, cfg)
         # On the rework path this range holds the squash out and the work since it, read before rework moves them.
-        # Under history "mr" the squash never reads the zone folder, so nothing is carried.
-        members = "" if host.codeteam_jj.history() == "mr" else host.codeteam_jj._log(
-            folder, f"{origin}..{key}", 'description ++ "\\n"', cfg, None)
+        # member_descriptions reads it from the history the team keeps (git log under "mr", jj log under "jj").
+        members = host.member_descriptions(team, folder, origin, key, cfg)
         try:
             if change := host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
                 # A message becomes the squash's description, carrying the members' Doc-Level lines; with nothing
@@ -70,10 +69,11 @@ def cmd_squash(team, a):
 def _relabel(message: str | None, members: str, folder: Path, change: str, cfg: Path) -> dict:
     """rework's message keyword: a non-empty -m with the members' Doc-Level lines; without one, the squash's current
     description with them, only when that adds a line, so a rework with no new level to state relabels nothing. The
-    description is read only when the members name a level."""
+    description is read only when the members name a level. Under history "mr", without -m, nothing: there is no jj
+    change to read, and rework keeps the squash's current text."""
     if message:
         return {"message": host.with_doc_levels(message, members)}
-    if not host.DOC_LEVEL.search(members):
+    if host.codeteam_jj.history() == "mr" or not host.DOC_LEVEL.search(members):
         return {}
     description = host.codeteam_jj._log(folder, change, "description", cfg, None)
     carried = host.with_doc_levels(description, members)
