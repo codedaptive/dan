@@ -59,8 +59,8 @@ class DiskWatchTest(unittest.TestCase):
         rt.store.add.assert_not_called()
         rt.herdr.notify.assert_not_called()
         self.assertEqual(rt.log.call_count, 3)
-        for call, token in zip(rt.log.call_args_list, ("30 GiB", "18 GiB", "40 GiB")):
-            self.assertIn(token, call.args[0])
+        for logged, token in zip(rt.log.call_args_list, ("30 GiB", "18 GiB", "40 GiB")):
+            self.assertIn(token, logged.args[0])
 
     def test_zero_turns_it_off(self):
         rt, st = self.runtime(), {}
