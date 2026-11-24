@@ -1158,7 +1158,7 @@ line and the check or submit goes on. An unknown `[land] history` in the manifes
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
 `sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after
-it; `bin/py-syntax-check` takes paths. Paths are never pasted into the command string. A `DIR` resolving to the repo
+it; `bin/py-syntax-check` takes paths, and skips a tracked path no longer on disk. Paths are never pasted into the command string. A `DIR` resolving to the repo
 root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry glob-expanded from the root, as for
 `test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments; `bin/py-syntax-check` then checks
 the whole repo. When non-empty entries match nothing, the check is clean without running. Any other `DIR` is passed as
