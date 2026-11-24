@@ -162,7 +162,7 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
         "withdraw return",
         ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
                              "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
-        ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID"), "zit exit", "queue exit",
+        ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID", "app"), "zit exit", "queue exit",
         ("notify", "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"),
     ]
     cl.existing_zone_folder.assert_called_once_with(unit.team, "squash-withdraw", "app")
@@ -182,8 +182,8 @@ def test_drop_fixes_error_warns_and_withdraw_succeeds(unit, capsys, error):
     cl.cmd_squash_withdraw(unit.team, unit.args)
     captured = capsys.readouterr()
     assert captured.out == "withdrew ID COMMIT; kept as refs/archive/squash/ID\n"
-    assert captured.err == "squash-withdraw app: ID withdrawn, but its fixes entry was not dropped: disk\n"
-    cl.drop_fixes.assert_called_once_with(unit.team, "ID")
+    assert captured.err == "squash-withdraw app: ID withdrawn, but its fixes entry was not carried to the zone's next squash: disk\n"
+    cl.drop_fixes.assert_called_once_with(unit.team, "ID", "app")
     unit.team.notify.assert_called_once_with(
         "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"
     )

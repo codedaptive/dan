@@ -21,8 +21,8 @@ def cmd_squash(team, a):
     rework without -m rewrites the description only when that adds a line, and under history "mr" passes no message
     and adds no member level (mr remakes the squash from its caller text).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
-    call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
-    them."""
+    call (exit 1); the squash or rework records them under its change ID (record_fixes), after any its zone holds
+    from a withdrawn squash, and its publish closes them."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
@@ -61,7 +61,7 @@ def cmd_squash(team, a):
     if folders is not None:
         host.die(f"squash {a.zone} waits: folders open on its work: {', '.join(folders)}; join them first: "
                  "the squash waits until they have joined and zit has passed", host.GATE)
-    host.record_fixes(team, made.change_id, fixes)
+    host.record_fixes(team, made.change_id, fixes, a.zone)
     print(f"{verb} {made.change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}")
     if made.conflicted:
         host.sys.exit(host.CONFLICT)
