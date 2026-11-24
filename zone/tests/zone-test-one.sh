@@ -12,7 +12,7 @@ if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
 fi
 # The outer session's make, zone and queue variables must not leak into the scratch runs; the group variables
 # (Stage 2 sets them) stay unexported so the children's record keys do not change.
-unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
+unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES PYTEST_ARGS CODETEAM_ZONE CODETEAM_OWNS \
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
 export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -100,6 +100,7 @@ a|-|-|-C zone-test-one DIR=pkg/tests|0|one pkg/tests owns=|PASS|-|-|-|-|-|9 make
 a|-|-|zone-test-one DIR=. CODETEAM_OWNS=|nz|-|-|-|CODETEAM_OWNS|-|-|-|10 DIR=. CODETEAM_OWNS= on the command line: refused naming CODETEAM_OWNS
 a|pkg|-|zone-test-one DIR=.|0|-|-|-|-|-|-|-|12 DIR=. OWNS=pkg (env): exit 0
 a|pkg:bad|-|zone-test-one DIR=.|nz|-|-|-|test_bad|-|-|-|12 DIR=. OWNS=pkg:bad, unchanged code: runs, fails naming test_bad
+a|pkg:bad:badsh|-|zone-test-one DIR=. PYTEST_ARGS=-ktest_ok|0|one . owns=pkg:bad:badsh pytest=-ktest_ok|PASS|-|-|test_bad|-|-|12 DIR=. PYTEST_ARGS selects passing pytest and skips shell: PASS
 a||-|zone-test-one DIR=.|nz|-|-|-|CODETEAM_OWNS|-|-|-|12 DIR=. OWNS empty, unchanged code: refused naming CODETEAM_OWNS
 a|pkg|-|zone-test-one DIR=./|0|-|-|-|-|test_bad|-|-|13 DIR=./ OWNS=pkg: owned paths only
 a||-|zone-test-one DIR=./|nz|-|-|-|CODETEAM_OWNS|-|-|-|13 DIR=./ OWNS empty: refused naming CODETEAM_OWNS
