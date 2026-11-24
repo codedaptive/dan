@@ -1814,12 +1814,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     sends them back with it, each told which member failed; they do not land again with the rest.
 - **zit's removals, every zone (`bin/land_v55/cmd_zit.py`, `bin/land_v55/remove_joined.py`).** `codeteam-land <m> zit
   <zone>`, a set member's zone or not. On a pass it removes the zone's joined request folders still left (a removal at
-  join that failed), each the way join does. A removal jj refuses ends zit with exit 1 (`zit ZONE: WO: <error>` on
-  stderr), and one whose folder is still there with exit 5, with no `zit ZONE: PASS` line; that record stays live and
-  the next pass tries again. A folder with uncommitted changes other than its root test records is kept with `kept WO:
-  uncommitted changes in TREE`. A folder git cannot read is kept with `kept WO: cannot check for changes in TREE;
-  folder-remove WO --force removes it`. Both keep their records live. The ones removed are retired with `removed_by`
-  "zit".
+  join that failed), each by the same removal join uses. A removal that fails ends zit with the refusal's exit code
+  and its reason on stderr (1 for a jj error, 5 for a refusal that dies with no code of its own), with no `zit ZONE:
+  PASS` line; the folder and its record stay, and the next pass tries again. A folder with uncommitted changes other
+  than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
+  with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it`. Both keep their records live.
+  The ones removed are retired with `removed_by` "zit".
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
