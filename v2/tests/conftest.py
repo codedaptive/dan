@@ -458,6 +458,57 @@ def exit_dialog_setup():
                               session=team.sessions()[0])
 
 
+@pytest.fixture
+def halt_teams(tmp_path, monkeypatch):
+    """build(case, v55): two teams ("halted", "other") with lanes alpha and beta, each lane's ledger file, and in each
+    zone a repo with tracked source.txt and build output; the halted team gets a real Runtime with no session in
+    herdr. Git runs under isolated_git for the whole test, its scratch repo a sibling of the team roots, since an
+    enclosing repo would make no zone its own work tree. Only v1._someone_inside (the process table) is faked."""
+    from codeteam2.scheduler import Runtime
+    from codeteam2.team.load_v1 import v1
+
+    def build(case, v55):
+        roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
+        for root in roots:
+            root.mkdir()
+            (root / "team.toml").write_text(
+                f'product = "fake"\nrepo = {json.dumps(str(root / "repo"))}\n'
+                f'worktree_root = {json.dumps(str(root))}\nrepo_name = "fixture"\nbase = "main"\n'
+                '[[lanes]]\nname = "alpha"\npath = "."\n[[lanes]]\nname = "beta"\npath = "."\n'
+                f'[land]\nv55 = {str(v55).lower()}\n')
+            team = Team(root / "team.toml")
+            team.poll_s = 0
+            team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}, "beta": {"path": "."}}}))
+            teams.append(team)
+            zones.append([root / "workcrews" / lane / f"fixture-exchange-{lane}" for lane in ("alpha", "beta")]
+                         + ([root / "zwt" / lane for lane in ("alpha", "beta")] if v55 else []))
+            for lane in ("alpha", "beta"):
+                ledger = root / "workcrews" / lane / "ledger" / "orders" / "order.txt"
+                ledger.parent.mkdir(parents=True, exist_ok=True)
+                ledger.write_bytes(b"ledger contents\n")
+            for zone in zones[-1]:
+                zone.mkdir(parents=True)
+                (zone / "source.txt").write_bytes(b"tracked source\n")
+                # not-own-work-tree: the halted team's first zone sits inside a repo at its lane folder.
+                enclosed = case == "not-own-work-tree" and zone == zones[0][0]
+                subprocess.run(["git", "init", "-q"], cwd=zone.parent if enclosed else zone, check=True,
+                               capture_output=True)
+                subprocess.run(["git", "add", "source.txt"], cwd=zone, check=True)
+                subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@local",
+                                "commit", "-qm", "source"], cwd=zone, check=True, capture_output=True)
+                for place in (zone, zone.parent) if enclosed else (zone,):
+                    for output in ("cargo-target", "target", ".build"):
+                        (place / output).mkdir()
+                        (place / output / "artifact").write_bytes(b"build output\n")
+        monkeypatch.setattr(v1, "_someone_inside",
+                            lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
+        rt = Runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=store)
+        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt)
+
+    with isolated_git(tmp_path / "scratch"), real_store() as store:
+        yield build
+
+
 class KilledStartSetup:
     def setUp(self):
         import tempfile
