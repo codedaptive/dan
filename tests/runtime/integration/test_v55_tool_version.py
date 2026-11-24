@@ -48,5 +48,5 @@ def test_tool_version_no_home_cwd_local_bin(tmp_path, no_home_cwd_local_bin, loa
 
     result = module.tool_version("faketool")
 
-    assert result == "missing (not on PATH nor in ~/.local/bin)"
+    assert result == "missing (not on PATH nor in ~/.local/bin (not searched: no home known))"
     assert not (tmp_path / "marker").exists()
