@@ -11,13 +11,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = Path("R/.jj/codeteam-squash-zone%2Fapp")
+# The commit record squash writes beside it ("<change> <commit>"); withdraw clears it after the squash record.
+COMMIT_RECORD = Path("R/.jj/codeteam-commit-zone%2Fapp")
 PLACE = ("log", "--no-graph", "-r", "change_id(ID)", "-T", 'commit_id ++ " " ++ if(self.contained_in("::main"), "published", if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
 OPEN = ("log", "--no-graph", "-r", "ID:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"')
-WORK = ("log", "--no-graph", "-r", "ID..zone/app", "-T", 'commit_id ++ "\\n"')
 CONFLICTS = ("log", "--no-graph", "-r", "main..zone/app", "-T", 'if(conflict, commit_id ++ "\\n")')
-BOOKMARK = ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards")
-# The jj calls of a withdraw with work since the squash, in order.
-WITH_WORK = [("--version",), PLACE, OPEN, WORK, ("abandon", "ID"), ("new", "zone/app"), CONFLICTS]
+WITH_WORK = [("--version",), PLACE, OPEN, ("metaedit", "--update-change-id", "ID"), ("new", "zone/app"), CONFLICTS]
 
 
 def load_jj(name):
@@ -47,7 +46,7 @@ def jj():
 
 @pytest.fixture
 def fake(monkeypatch, jj):
-    files = {Path("R/.jj"): None, Path("settings.toml"): "config", RECORD: "ID\n"}
+    files = {Path("R/.jj"): None, Path("settings.toml"): "config", RECORD: "ID\n", COMMIT_RECORD: "ID COMMIT\n"}
     calls = []
     environments = []
     locks = []
@@ -55,10 +54,8 @@ def fake(monkeypatch, jj):
         ("--version",): (0, "jj 0.47.1\n", ""),
         PLACE: (0, "COMMIT current\n", ""),
         OPEN: (0, "", ""),
-        WORK: (0, "COMMIT\n", ""),
-        ("abandon", "ID"): (0, "", ""),
+        ("metaedit", "--update-change-id", "ID"): (0, "", ""),
         ("new", "zone/app"): (0, "", ""),
-        BOOKMARK: (0, "", ""),
         CONFLICTS: (0, "", ""),
     }
 
@@ -97,6 +94,7 @@ def fake(monkeypatch, jj):
         command = tuple(argv[3:])
         calls.append(command)
         environments.append((command, kwargs["env"]["JJ_CONFIG"]))
+        assert command in responses, f"unexpected jj command: {command!r}"
         code, stdout, stderr = responses[command]
         return SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
 
@@ -169,8 +167,8 @@ def test_withdraw_propagates_unreadable_squash_identity(fake, jj):
 def test_withdraw_behind_squash_with_work(fake, jj):
     fake.responses[PLACE] = (0, "COMMIT behind\n", "")
     assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
-    assert fake.calls == [*WITH_WORK, ("unlink", RECORD)]
-    assert RECORD not in fake.files
+    assert fake.calls == [*WITH_WORK, ("unlink", RECORD), ("unlink", COMMIT_RECORD)]
+    assert RECORD not in fake.files and COMMIT_RECORD not in fake.files
 
 
 def test_withdraw_takes_the_zone_lock_once(fake):
@@ -178,24 +176,20 @@ def test_withdraw_takes_the_zone_lock_once(fake):
     assert fake.locks == [Path("R/.jj/codeteam-zit-zone%2Fapp.lock")]
 
 
-@pytest.mark.parametrize("work, failed, steps", [
-    pytest.param("COMMIT\n", ("abandon", "ID"), WITH_WORK[:5], id="abandon"),
-    pytest.param("COMMIT\n", ("new", "zone/app"), WITH_WORK[:6], id="new"),
-    pytest.param("COMMIT\n", CONFLICTS, WITH_WORK, id="conflicts"),
-    pytest.param("", BOOKMARK, [("--version",), PLACE, OPEN, WORK, BOOKMARK], id="bookmark-set"),
+@pytest.mark.parametrize("failed, steps", [
+    pytest.param(("metaedit", "--update-change-id", "ID"), WITH_WORK[:4], id="metaedit"),
+    pytest.param(("new", "zone/app"), WITH_WORK[:5], id="new"),
+    pytest.param(CONFLICTS, WITH_WORK, id="conflicts"),
 ])
-def test_withdraw_keeps_record_when_a_jj_write_fails(fake, jj, work, failed, steps):
-    fake.responses[WORK] = (0, work, "")
+def test_withdraw_keeps_record_when_a_jj_write_fails(fake, jj, failed, steps):
     fake.responses[failed] = (7, "", "operation failed")
     with pytest.raises(jj.JjError):
         fake.withdraw()
     assert fake.calls == steps
-    assert fake.files[RECORD] == "ID\n"
+    assert fake.files[RECORD] == "ID\n" and fake.files[COMMIT_RECORD] == "ID COMMIT\n"
 
 
-@pytest.mark.parametrize("work", ["COMMIT\n", ""])
-def test_withdraw_keep_receives_commit_once_before_any_jj_write(fake, jj, work):
-    fake.responses[WORK] = (0, work, "")
+def test_withdraw_keep_receives_commit_once_before_any_jj_write(fake, jj):
 
     def keep(commit):
         fake.calls.append(("keep", commit))
@@ -205,13 +199,11 @@ def test_withdraw_keep_receives_commit_once_before_any_jj_write(fake, jj, work):
     keep_at = fake.calls.index(("keep", "COMMIT"))
     assert fake.calls.index(PLACE) < fake.calls.index(OPEN) < keep_at
     for index, call in enumerate(fake.calls):
-        if call[0] in ("bookmark", "abandon", "new"):
+        if call[0] in ("metaedit", "new"):
             assert keep_at < index
 
 
-@pytest.mark.parametrize("work", ["COMMIT\n", ""])
-def test_withdraw_keep_failure_propagates_without_writes_or_record_removal(fake, work):
-    fake.responses[WORK] = (0, work, "")
+def test_withdraw_keep_failure_propagates_without_writes_or_record_removal(fake):
     failure = RuntimeError("cannot archive")
     kept = []
 
@@ -224,7 +216,7 @@ def test_withdraw_keep_failure_propagates_without_writes_or_record_removal(fake,
     assert caught.value is failure
     assert kept == ["COMMIT"]
     assert PLACE in fake.calls and OPEN in fake.calls
-    assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
+    assert not any(call[0] in ("metaedit", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
 
 
@@ -249,7 +241,7 @@ def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, jj):
     assert fake.calls.count(PLACE) == 1
     assert (PLACE, "settings.toml") in fake.environments
     assert kept == []
-    assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
+    assert not any(call[0] in ("metaedit", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
 
 

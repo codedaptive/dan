@@ -129,7 +129,7 @@ def test_open_folders_release_locks_before_refusal(unit, capsys, monkeypatch):
         die(message, code)
 
     monkeypatch.setattr(cl, "die", record_die)
-    message = "squash-withdraw app waits: folders open on its work: rwt-WO-1, rwt-WO-2; join them first: the withdraw waits until they have joined and zit has passed"
+    message = "squash-withdraw app refused: folders open on its work: rwt-WO-1, rwt-WO-2; join them, then withdraw again once zit has passed"
     run_refusal(unit, capsys, 3, message)
     assert unit.events[-3:] == ["zit exit", "queue exit", ("die", message, 3)]
     cl.git.assert_not_called()
@@ -162,7 +162,7 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
         "withdraw return",
         ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
                              "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
-        ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID"), "zit exit", "queue exit",
+        ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID", "app"), "zit exit", "queue exit",
         ("notify", "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"),
     ]
     cl.existing_zone_folder.assert_called_once_with(unit.team, "squash-withdraw", "app")
@@ -182,8 +182,8 @@ def test_drop_fixes_error_warns_and_withdraw_succeeds(unit, capsys, error):
     cl.cmd_squash_withdraw(unit.team, unit.args)
     captured = capsys.readouterr()
     assert captured.out == "withdrew ID COMMIT; kept as refs/archive/squash/ID\n"
-    assert captured.err == "squash-withdraw app: ID withdrawn, but its fixes entry was not dropped: disk\n"
-    cl.drop_fixes.assert_called_once_with(unit.team, "ID")
+    assert captured.err == "squash-withdraw app: ID withdrawn, but its fixes entry was not carried to the zone's next squash: disk\n"
+    cl.drop_fixes.assert_called_once_with(unit.team, "ID", "app")
     unit.team.notify.assert_called_once_with(
         "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"
     )
@@ -235,7 +235,7 @@ def test_approved_squash_notifies_nagatha(unit):
 
 def test_conflicted_work_reports_and_exits_two(unit, capsys):
     unit.fake.withdraw.return_value.conflicted = True
-    run_refusal(unit, capsys, 2, "squash-withdraw app: the work moved onto main is conflicted: a lead resolves it, and zit runs again before the next squash")
+    run_refusal(unit, capsys, 2, "squash-withdraw app: the zone's work is conflicted: a lead resolves it, and zit runs again before the next squash")
     assert cl.save_withdrawal.call_count == 1
     assert unit.team.notify.call_count == 1
 

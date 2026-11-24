@@ -43,7 +43,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     return SimpleNamespace(fake=fake, events=events,
-                           team=SimpleNamespace(repo=tmp_path / "repo", m={"base": "main"}),
+                           team=SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path, m={"base": "main"}),
                            args=SimpleNamespace(zone="app", message=None))
 
 
