@@ -24,7 +24,8 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
         pytest.param(
             "spec-guard-check", "Task",
             {"content": [{"type": "text", "text":
-                "FINDINGS\n\nshare/x.py:12 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 1"}]},
+                "FINDINGS\n\nFinding 1. `share/x.py:12`, severity 1, `Reason: code-wrong`, Kind: security.\n"
+                "The token is logged.\n\nChecks: interface ok"}]},
             False, id="spec-guard-findings",
         ),
         pytest.param(
@@ -73,11 +74,15 @@ def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged)
         "where": "share/x.py:12", "kind": "security", "severity": 1,
         "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record",
     }
-    assert isinstance(findings[0]["text"], str)
     if reviewer == "change-reviewer":
+        assert findings[0]["text"] == "share/x.py:12 Secret is exposed."
         reviews = json.loads(guard.read_text())["reviews"]
         assert len(reviews) == 1
         assert reviews[0]["verdict"] == "FAIL"
         assert reviews[0]["security"] is True
         assert reviews[0]["unit"] == "review-unit"
+    else:
+        assert "The token is logged." in findings[0]["text"]
+        assert "Kind:" not in findings[0]["text"]
+        assert "Severity" not in findings[0]["text"]
     assert result.returncode == 0
