@@ -1269,13 +1269,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     team's private base. The public gate, when one is built, reads the open security findings in
     `land/findings/<change>.json` and `land/findings/<wo>.json`.
 - **Tool findings (tatertot 2.3 and 2.5; S-55).** This entry applies on v5.4 and v5.5 alike.
-  - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo) -> list[str]`**, bound into
+  - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo, rules) -> list[str]`**, bound into
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
-    findings on work order `<wo>`. `report` is the stdout of `tm check --json` (Temperare's contract: team-temperare
-    Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
+    findings on work order `<wo>`. `report` is the JSON of `tm check --json` (its stdout;
+    `report_at_top` makes the paths relative to the top when the rule file is in a subfolder; Temperare's contract:
+    team-temperare Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
     next entry), hands it the report of every `tm` run that exits 1, 4 or 6; exit 1's report also holds any
-    security errors. Each finding's `path` must be relative to the repository top (`tm` run at the git top level with
-    the top-level `temperare.toml`); it is used as given.
+    security errors. `rules` is the rule file `tm` ran with, a path relative to the repository top. The caller hands
+    each finding's `path` relative to the top (`tool-check`'s `report_at_top`); it is used as given.
   - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
   - **`bin/land_v55/append_findings.py` `append_findings(team, f, build) -> list[dict]`**, bound into
     `codeteam-land`: under the findings lock (`FindingsLock`) it loads `land/findings/<f>.json` (`load_findings`),
@@ -1313,9 +1314,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     to the lead`. No message: the slot's refusal already sent the work back, and no reader that acts on open findings
     acts on it.
   - **Rules that cover nothing (`tm`'s 6).** Each entry of the report's `covers_nothing` (a repository rule whose paths
-    match no file) is recorded after the error findings, in list order, as an open row against the rule file: kind
-    `rule-file`, `where` `temperare.toml`, `line` null, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
-    the work order, `state` `open`, `closed` and `reason` null, `zone` the fix-forward owner of `temperare.toml` (as above;
+    match no file) is recorded after the error findings, in list order, as an open row against the rule file `rules`: kind
+    `rule-file`, `where` `rules`, `line` null, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
+    the work order, `state` `open`, `closed` and `reason` null, `zone` the fix-forward owner of `rules` (as above;
     `orc` when none). It is a fix-forward on the rule file: with no `wos` it holds no work order and does not count against
     first-time; no message is sent; it is deduped as any row; a fix lands with `--fixes <id>`. An absent or null
     `covers_nothing` lists none. The shape is confirmed by Temperare: entries `{rule, engine}`, the key always
@@ -1332,10 +1333,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     First-time and the Stage 3 hold read `wos`, so a `rule-file` row (`wos` `[]`) counts for neither.
 - **Check command (tatertot 2.1; S-54).**
   - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
-    `tm_check_run.py` and `tool_check_key.py`) is the check a team's `ZONE_CHECK_CMD` calls after
+    `tm_check_run.py`, `tool_check_key.py`, `tool_check_base.py`, `report_at_top.py` and `json_or_none.py`) is the check a
+    team's `ZONE_CHECK_CMD` calls after
     `make --no-print-directory check`, for example `make --no-print-directory check && codeteam-land <m> tool-check`;
     zone-tool hands it the slot's paths. It finds the git top level of the current folder
-    (`git rev-parse --show-toplevel`) and runs `tm check --json --rules temperare.toml <paths relative to the top>`
+    (`git rev-parse --show-toplevel`) and runs `tm check --json --rules <rules> --base <base> <paths relative to the top>`
     there, with a 1800 s timeout. It looks for `tm` on `PATH`, then at `~/.local/bin/tm`. With no paths it checks the whole tree.
   - **Exits.** 0 passes, 1 refuses for a quality error, 2 means the check could not run. `tm`'s 0 passes
     (`tool-check: clean`). `tm`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
@@ -1348,11 +1350,19 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is in neither `PATH` nor `~/.local/bin` (the message is `tm is not on PATH nor in <home>/.local/bin`), times out or
     fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
     not one) equal to `tm`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds a quality `error`
-    finding; or finding the key or recording raises any exception, the recorder's `ValueError`
-    included. In the cases before the record call nothing is recorded.
+    finding; or finding the base fails (`git merge-base` fails, cannot start or runs past 60 s), or finding the key or
+    recording raises any exception, the recorder's `ValueError` included. In the cases before the record call nothing
+    is recorded.
+  - **The rule file and the base.** `<rules>` is `[land] check_rules` (default `temperare.toml`), a path relative to the
+    top. `<base>` limits the findings to lines added since it. It is the `zone_boundary` of the first `land/wo` record
+    (sorted by name) whose tree is the top and whose `zone_boundary` is a non-empty string (a v5.5 request folder);
+    else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
+    `git merge-base`); else `git merge-base HEAD <integration>` run in the top (a v5.4 tree). `tm` reads only the files
+    under the rule file's folder and reports paths relative to it; `tool-check` makes each finding's path relative to
+    the top (`report_at_top`) before it records and prints.
   - **Output** (stdout): on `tm`'s 1, 4 or 6, each `error` finding in report order as
     `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
-    `covers_nothing` entry as `temperare.toml Reason: <rule> covers nothing (rule-file)`; then the verdict line
+    `covers_nothing` entry as `<rules> Reason: <rule> covers nothing (rule-file)`; then the verdict line
     `tool-check: passes with security findings only (recorded: <IDs or none new>)`, `tool-check: REFUSED: tm found a
     quality error (recorded: <IDs or none new>)` or, on 6, `tool-check: passes with rules that cover nothing
     (recorded: <IDs or none new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
