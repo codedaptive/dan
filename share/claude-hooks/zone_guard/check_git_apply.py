@@ -72,8 +72,9 @@ def check_git_apply(args, cwd, stdin=None, process=False):
     PIPED (a pipe from anything but `cat FILE...`) is refused, since git would write what the guard cannot read. Each
     name git_diff_names reads from them under -p (_strip) is joined under the --directory root and judged from the
     git folder; a name holding `$` or a backtick is refused, since git takes a name as written and check_write skips
-    a path holding `$`. When a source cannot be read (stdin_file's UNREAD, a missing file, or stdin None with no patch
-    file), the git folder joined with the root is judged, after the names, as check_patch judges patch's."""
+    a path holding `$`. A source giving a name that holds a NUL byte (raw or quoted) is refused, naming the source.
+    When a source cannot be read (stdin_file's UNREAD, a missing file, or stdin None with no patch file), the git
+    folder joined with the root is judged, after the names, as check_patch judges patch's."""
     folder, i, hidden_c = _git_folder(args, cwd)
     if i >= len(args) or args[i] != "apply":
         return
@@ -89,6 +90,9 @@ def check_git_apply(args, cwd, stdin=None, process=False):
             deny("git apply reading a pipe the guard cannot read: use git apply FILE")
         sources.append(stdin)
     found = [git_diff_names(s, strip) if s else None for s in sources]      # s: a path, UNREAD or None
+    nul = next((s for s, names in zip(sources, found) if names and any("\0" in n for n in names)), None)
+    if nul is not None:
+        deny(f"git apply reading `{nul}`: a diff header name holding a NUL byte")
     unread = any(names is None and (s is not None or not paths) for s, names in zip(sources, found))
     writes = [as_file(os.path.join(root, n)) for names in found if names for n in names] + (
         [as_file(root or ".")] if unread else [])

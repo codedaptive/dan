@@ -79,7 +79,7 @@ def _diff_names(files, vals, folder, cwd, stdin):
     `cat FILE...`) is refused there, since patch would write what the guard cannot read. An unread source counts
     when it is stdin_file's UNREAD or a path that cannot be read, or with no FILE operand, whatever it is; stdin None
     (nothing known about it) beside a FILE operand does not, so a bare `patch FILE` does not judge the folder it runs
-    in."""
+    in. A source whose diffs give a name holding a NUL byte is refused, naming the source."""
     given = vals.get("i", []) or files[1:2]
     sources = [resolve(os.path.join(folder, v), cwd) for v in given if v != "-"]
     if not given or "-" in given:
@@ -89,6 +89,9 @@ def _diff_names(files, vals, folder, cwd, stdin):
     p = vals.get("p", [None])[-1]
     strip = int(p) if p is not None and p.isdigit() else None
     found = [patch_diff_names(s, strip) if s else None for s in sources]      # s: a path, UNREAD or None
+    nul = next((s for s, names in zip(sources, found) if names and any("\0" in n for n in names)), None)
+    if nul is not None:
+        deny(f"patch reading `{nul}`: a diff header name holding a NUL byte")
     unread = any(names is None and (s is not None or not files) for s, names in zip(sources, found))
     return [n for names in found if names for n in names], unread
 

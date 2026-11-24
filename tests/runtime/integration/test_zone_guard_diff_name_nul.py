@@ -1,0 +1,55 @@
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+
+import pytest
+
+
+@pytest.mark.parametrize("command,old,new,expected", [
+    pytest.param("patch -p0 <", b"f\0x", b"f\0x", 2, id="patch-raw-nul"),
+    pytest.param("git apply", b'"a/f\\000x"', b'"b/f\\000x"', 2, id="git-quoted-nul"),
+    pytest.param("git apply", b"a/f\0x", b"b/f\0x", 2, id="git-raw-nul"),
+    pytest.param("patch -p0 <", b"f", b"f", 0, id="patch-inside"),
+    pytest.param("git apply", b"a/f", b"b/f", 0, id="git-inside"),
+    pytest.param("patch -p0 <", b"../../BKit/app/f", b"../../BKit/app/f", 2, id="patch-outside-control"),
+    pytest.param("git apply", b"a/../../BKit/app/f", b"b/../../BKit/app/f", 2, id="git-outside-control"),
+])
+def test_diff_header_names(command, old, new, expected):
+    with tempfile.TemporaryDirectory(prefix="zone-guard-nul-", dir="/private/tmp") as directory:
+        home = Path(directory).resolve()
+        team = home / "devlop/team-x"
+        worktree = team / "workcrews/AKit/repo-AKit"
+        zone = worktree / "packages/kits/AKit/app"
+        other = worktree / "packages/kits/BKit/app"
+        zone.mkdir(parents=True)
+        other.mkdir(parents=True)
+        (zone / "f").write_text("old\n")
+        (other / "f").write_text("old\n")
+        manifest = team / "team/team.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"lanes": {
+            "AKit": {"path": "packages/kits/AKit"},
+            "BKit": {"path": "packages/kits/BKit"},
+        }}))
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("CODETEAM_", "CT_", "GIT_"))}
+        env.update({"HOME": str(home), "CODETEAM_ZONE": "packages/kits/AKit",
+                    "CODETEAM_SESSION": "AKit", "CODETEAM_SWT": str(worktree),
+                    "GIT_CEILING_DIRECTORIES": str(worktree.parent)})
+        subprocess.run(["git", "init", "-q", str(worktree)], env=env, check=True,
+                       capture_output=True, timeout=30)
+        subprocess.run(["git", "-C", str(worktree), "add", "packages"], env=env, check=True,
+                       capture_output=True, timeout=30)
+        diff = home / "change.diff"
+        diff.write_bytes(b"--- " + old + b"\n+++ " + new + b"\n@@ -1 +1 @@\n-old\n+new\n")
+        hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+        result = subprocess.run(
+            ["/opt/homebrew/bin/python3", str(hook), "pretool"],
+            input=json.dumps({"tool_name": "Bash", "tool_input": {
+                "command": f"{command} {shlex.quote(str(diff))}"}, "cwd": str(zone)}),
+            env=env, capture_output=True, text=True, timeout=30,
+        )
+        assert result.returncode == expected, result.stderr
