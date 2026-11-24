@@ -36,8 +36,8 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
         # Q-58, S-11: outside the lock, which other cuts wait on (tmutil can take seconds a folder). Marks, best
         # effort, the build output that exists now; the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
-    # Outside the folder lock too, like the prepare, and the caller (wo_cut_folder) holds none, so the seed may wait
-    # for its copy.
+    # Outside the folder lock too, like the prepare, and the callers (wo_cut_folder, set_member_keys, and
+    # existing_zone_folder for zit and squash) hold no lock, so the seed may wait for its copy.
     host.seed_folder(team, folder)
     return folder, bookmark
 
