@@ -107,7 +107,7 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     assert {tuple(sorted(step.items())) for step in record["g7"]} == {
         tuple(sorted(step.items())) for step in expected_g7
     }
-    assert sum(line.startswith("G7:") for line in output.splitlines()) == 1
+    assert sum(line.startswith("G7: run these commands in ") for line in output.splitlines()) == 1
     assert box.commit_id("integration") == record["position"]
     old_positions = [member["position"] for member in record["batch"]]
     team.notify.reset_mock()

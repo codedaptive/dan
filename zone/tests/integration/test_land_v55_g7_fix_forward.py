@@ -87,3 +87,44 @@ def test_unowned_failure_finding_drop_withdraws_message(batch, monkeypatch):
     assert invoke(cl, manifest, "finding-drop", fid, "--reason", "x") == 0
     withdrawals = [shlex.split(cmd) for cmd in commands if cmd.startswith("echo withdraw ")]
     assert len(withdrawals) == 1 and withdrawals[0][:4] == ["echo", "withdraw", str(manifest), "42"]
+
+
+@pytest.mark.parametrize("placed, returned", [
+    (["app/value.py:1 app error", "web/value.py:1 web error", "api/value.py:1 api error"], True),
+    ([], False),
+], ids=["all-members-return", "no-members-return"])
+def test_placeless_failure_is_filed_at_batch_verdict(batch, placed, returned):
+    cl, team, box, manifest, changes = batch
+    assert invoke(cl, manifest, "land-change") == 0
+    record = json.loads((team.dir / "v55-landing.json").read_text())
+    assert [member["change_id"] for member in record["batch"]] == [change.change_id for change in changes]
+    assert not (team.root / cl.INTEGRATION_FOLDER / ".codegraph").exists()
+    main_before = box.commit_id("main")
+    team.notify.reset_mock()
+    placeless = "G7 check failed: linker error"
+    failures = [arg for failure in [*placed, placeless] for arg in ("--failure", failure)]
+
+    assert invoke(cl, manifest, "land-verdict", "fail", *failures) == 0
+    requests = [call.args for call in team.notify.call_args_list if call.args[1] == "REQUEST"]
+    for change, zone in zip(changes, ("app", "web", "api")):
+        zone_requests = [request for request in requests if request[0] == f"Coord-{zone}"]
+        assert len(zone_requests) == (1 if returned else 0)
+        if returned:
+            assert change.change_id in zone_requests[0][2]
+            assert f"{zone}/value.py:1" in zone_requests[0][2]
+    fid = f"{changes[0].change_id}#1"
+    orc_requests = [request for request in requests if request[0] == "Orc-Codeteam-jj"]
+    assert len(orc_requests) == 1
+    assert orc_requests[0][2].startswith(f"FIX-FORWARD {fid} |")
+    findings = json.loads((team.dir / "findings" / f"{changes[0].change_id}.json").read_text())
+    assert len(findings) == 1
+    assert {key: findings[0][key] for key in ("id", "state", "by", "zone", "where", "kind", "severity", "what")} == {
+        "id": fid, "state": "open", "by": "G7", "zone": "orc", "where": "G7", "kind": "test",
+        "severity": 2, "what": placeless,
+    }
+    if returned:
+        assert box.commit_id("main") == main_before
+    else:
+        published = [json.loads(line) for line in (team.dir / "v55-published.jsonl").read_text().splitlines()]
+        assert [row["change_id"] for row in published] == [change.change_id for change in changes]
+    assert not (team.dir / "v55-landing.json").exists()

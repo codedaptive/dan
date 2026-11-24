@@ -9,11 +9,6 @@ import pytest
 cl = importlib.import_module("land-v55-setup").load_entry("cl_fail_batch", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
-class DieCalled(Exception):
-    def __init__(self, message, code=cl.REFUSED):
-        super().__init__(message, code)
-
-
 @pytest.fixture
 def setup(monkeypatch):
     team = SimpleNamespace(dir=Path("/team"), zones={}, notify=Mock(), c=lambda role, default: "orc-session")
@@ -32,23 +27,9 @@ def setup(monkeypatch):
     return team, rec, rest
 
 
-def test_bad_failure_is_rejected_without_changes(setup, monkeypatch):
-    team, rec, rest = setup
-    def die(message, code=cl.REFUSED):
-        raise DieCalled(message, code)
-    monkeypatch.setattr(cl, "die", die)
-    with pytest.raises(DieCalled) as exc:
-        cl.fail_batch(team, None, rec, Path("/integration"), ["not a path and line"], Path("/cfg"))
-    assert exc.value.args == ("land-verdict fail: each --failure starts <path>:<line>, not: not a path and line", cl.CONFLICT)
-    cl.reset_batch.assert_not_called()
-    cl.land_batch.assert_not_called()
-    team.notify.assert_not_called()
-    cl.save_record.assert_not_called()
-
-
 def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsys):
     team, rec, rest = setup
-    cl.fail_batch(team, None, rec, Path("/integration"), ["app/a.py:3 bad"], Path("/cfg"))
+    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad"], Path("/cfg"))
     team.notify.assert_called_once_with("coord-app", "REQUEST", "A failed: app/a.py:3 bad; it comes back to the zone with the same change ID to fix and squash again")
     assert "failed A: integration back on BASE; back to zone/app" in capsys.readouterr().out
     cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"))
@@ -63,7 +44,7 @@ def test_one_survivor_is_published_as_single(setup):
     cl.failing_members.return_value = ({"A": ["app/a.py:3 bad"], "B": ["lib/b.py:9 bad"]}, [])
     single = {"change_id": "C", "zone": "web", "base": "BASE"}
     cl.land_batch.return_value = (Path("/integration"), single)
-    cl.fail_batch(team, None, rec, Path("/integration"), ["app/a.py:3 bad", "lib/b.py:9 bad"], Path("/cfg"))
+    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad", "lib/b.py:9 bad"], Path("/cfg"))
     cl.publish_landing.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"))
     cl.publish_batch.assert_not_called()
     cl.wait_for_verdict.assert_not_called()

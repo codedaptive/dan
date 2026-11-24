@@ -30,7 +30,7 @@ def cmd_land_verdict(team, a):
             if "batch" in rec:
                 host.g7_slow_tests(team, folder, {**rec, **host.landing_members(rec)[0]})
                 if a.verdict == "fail":
-                    host.fail_batch(team, a.change, rec, folder, a.failure, cfg)
+                    host.fail_batch(team, rec, folder, a.failure, cfg)
                 else:
                     host.publish_batch(team, rec, folder, cfg)
                 return

@@ -4,15 +4,14 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Path) -> None:
-    """G7 fail on one squash (SPEC v5.5 §8 step 3), routed as a batch's is. Each failure must start `<path>:<line>`;
-    one that does not: exit 2 and nothing changes. When the squash's changed lines lie on no failure's path
-    (failing_members; each such failure is filed to fix forward by g7_fix_forward), the landing publishes as it stands
-    (publish_landing, G8). Otherwise integration goes back on base (reset_landing) and the squash goes back to its
-    zone's coordinator with the failures on its path."""
-    unparsed = [failure for failure in failures if not host.re.match(r"[^\s:]+:\d+", failure)]
-    if unparsed:
-        host.die(f"land-verdict fail: each --failure starts <path>:<line>, not: {'; '.join(unparsed)}", host.CONFLICT)
-    owned = host.failing_members(team, folder, rec, failures)[0]
+    """G7 fail on one squash (SPEC v5.5 §8 step 3), routed as a batch's is. A failure that does not start
+    `<path>:<line>` names no place and lies on no squash: each is filed to orc first (g7_fix_forward), and the rest go
+    to failing_members. When the squash's changed lines lie on no failure's path (each such failure is filed to fix
+    forward too), or no failure names a place, the landing publishes as it stands (publish_landing, G8). Otherwise
+    integration goes back on base (reset_landing) and the squash goes back to its zone's coordinator with the failures
+    on its path."""
+    placed = host.placed_failures(team, rec, failures)
+    owned = host.failing_members(team, folder, rec, placed)[0] if placed else {}
     if rec["change_id"] not in owned:
         host.publish_landing(team, rec["change_id"], rec, folder, cfg)
         return
