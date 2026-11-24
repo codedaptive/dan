@@ -10,8 +10,11 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
             print(f"features_due: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
     if not once and time.time() - last_clean > 3600:
         last_clean = time.time()
-        try:
-            clean_idle(team)
-        except (Exception, SystemExit) as ex:      # housekeeping never stops landings (D497); git's die() exits
-            print(f"clean_idle: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
+        # Each in its own try, so one failing stops neither the others nor the landings (D497); git's die() exits.
+        for name, step in (("clean_idle", clean_idle), ("finish_ended_folders", finish_ended_folders),
+                           ("remove_finished_v54_trees", remove_finished_v54_trees)):
+            try:
+                step(team)
+            except (Exception, SystemExit) as ex:
+                print(f"{name}: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
     return last_house, last_clean

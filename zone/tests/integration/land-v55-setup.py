@@ -2,9 +2,9 @@
 holds their one copy; environment and isolated_env, a child's environment with HOME and the build queue in a test
 folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git and git_out, a git command in a
 repository; land_module, bin/codeteam-land loaded for one pytest test; promote_repo, the promotion-intent repo and
-team; run_ok, a command that must exit 0; cut_request, a seeded repo, its manifest and a request cut by wo-cut;
-waits_for and FORTY_FINDINGS, G7 steps; g7_team, a v55 team with G7 steps stored; and partner_repo, a real Git
-landing set with partner merge shapes and their commit IDs.
+team; v55_team, an isolated seeded v5.5 team; run_ok, a command that must exit 0; cut_request, a seeded repo, its
+manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; g7_team, a v55 team with G7 steps
+stored; and partner_repo, a real Git landing set with partner merge shapes and their commit IDs.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
@@ -15,6 +15,7 @@ import this module under that name for load_entry. It runs past 150 lines becaus
 only test_land_v55_g7_run.py uses, and partner_repo and its merge-shape helpers, which only test_land_guard_walls.py
 uses, are kept with the folder's shared land setup rather than in files of their own.
 """
+from contextlib import contextmanager
 import importlib.machinery
 import importlib.util
 import json
@@ -23,7 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 # By path under its own name: that file is also land-v55-setup, so importing the name would return this module.
 _unit_loader = importlib.machinery.SourceFileLoader(
@@ -168,6 +169,30 @@ def partner_repo(cl, root, merge_into, outside=False):
     shapes.get(merge_into, _partner_merge)(root, repo, trees, merge_into)
     commits["merge"] = git_out(trees["A"], "rev-parse", "HEAD")
     return team, trees, commits
+
+
+@contextmanager
+def v55_team(root: Path, cl, *, land_extra: str = "", lane_extra: str = ""):
+    """An isolated environment and seeded v5.5 team, with optional manifest settings, for the context's lifetime."""
+    home = root / "home"
+    home.mkdir()
+    env = {key: value for key, value in isolated_env(home).items() if not key.startswith("JJ_")}
+    env["XDG_CONFIG_HOME"] = str(home / "config")
+    with patch.dict(os.environ, env, clear=True):
+        repo = root / "repo"
+        repo.mkdir()
+        for args in (("init", "-q", "-b", "main"), ("config", "user.name", "Fixture"),
+                     ("config", "user.email", "fixture@local"), ("config", "commit.gpgSign", "false")):
+            git(repo, *args)
+        (repo / "app").mkdir()
+        (repo / "app" / "a.txt").write_text("seed\n")
+        for args in (("add", "."), ("commit", "-qm", "seed"), ("branch", "integration"), ("branch", "landing")):
+            git(repo, *args)
+        manifest = root / "team.toml"
+        manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / "team"))}\n'
+                            f'[land]\nv55 = true\nseed_index = false\n{land_extra}'
+                            f'[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n{lane_extra}')
+        yield cl.Team(manifest)
 
 
 def promote_repo(cl, root, divergent, fresh=False):

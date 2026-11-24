@@ -24,7 +24,6 @@ def test_would_merge_includes_partner_squash(sandbox, conflict, exit_code):
         (tree / path).write_text(content)
         box.jj("commit", "-m", wo, cwd=tree)
         box.land("join", wo)
-        box.land("folder-remove", wo)
         _, change, _ = box.land("squash", zone, "-m", f"squash {zone}").stdout.split()
         changes[zone] = change
     box.land("set", "S", "lib:wl", "app:wa")

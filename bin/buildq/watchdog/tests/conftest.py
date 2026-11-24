@@ -8,12 +8,22 @@ import importlib.machinery
 import importlib.util
 import io
 import os
+import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[3] / "codeteam-watchdog"
+
+
+def unpatched_disk_free(path):
+    raise AssertionError("tests patch free_gb.disk_free_gib")
+
+
+disk_free = ModuleType("codeteam_disk_free")
+disk_free.disk_free_gib = unpatched_disk_free
+sys.modules["codeteam_disk_free"] = disk_free
 
 
 def load_watchdog(name="watchdog_under_test"):
@@ -85,13 +95,15 @@ PARTS = (("sweep_queue", "queue"), ("disk_emergency", "emergency"), ("sweep_disk
          ("sweep_stale_targets", "stale"), ("prune_reused_trees", "prune"))
 
 
-def pass_parts(stack, queue, ran, fail=None):
-    """Patches the sweeps a pass (check) runs before check_teams so each appends its name to `ran`, and the one named in
-    `fail` (attribute, exception) raises after it does; free space reads 200 GB and the queue is `queue`."""
+def pass_parts(stack, queue, ran, fail=None, calls=None):
+    """Record the pass's parts and optionally their arguments; the named failure raises after recording its call.
+    Free space reads 200 GB and the queue is `queue`."""
     check = module("check")
     def part(attr, name):
         def run(*args, **kwargs):
             ran.append(name)
+            if calls is not None:
+                calls.setdefault(name, []).append((args, kwargs))
             if fail and fail[0] == attr:
                 raise fail[1]
         return run
