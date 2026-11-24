@@ -1,9 +1,13 @@
 import os
 import re
 
+from git_globals import git_globals
+from zone_guard.argument_commands import argument_commands
 from zone_guard.check_git import check_git
 from zone_guard.check_jj import check_jj
 from zone_guard.lane_session import lane_session
+from zone_guard.shell_rewrites import shell_rewrites
+from zone_guard.zone_ref_subcommand import _BUILTINS
 
 # The words a runner the guard does not know may fill in or append at run time (parallel's `{}` and `:::` words, a
 # loop's item): one word holding `$`, which zone_ref and the subcommand checks take as unknown.
@@ -11,35 +15,64 @@ INPUT = "$RUNNER_INPUT"
 # A `{...}` placeholder (`{}`, `{1}`, `{.}`): the runner puts its input there.
 _FILLED = re.compile(r"\{[^{}]*\}")
 # Commands that print, search or compare their arguments and never run them: lanes search and print prose about git
-# all the time (`rg 'git push' docs/`, `echo git branch -D x`), so their arguments are not judged. sed, awk, perl
-# and find are left out: they can run a command.
+# all the time (`echo git branch -D x`), so their arguments are not judged. sed, awk, perl and find are left out:
+# they can run a command; so are less (its `+` and `!` commands), man (its -P pager) and rg (its --pre filter).
 _NOT_RUNNERS = frozenset("""
-echo printf rg grep egrep fgrep ggrep cat less more head tail wc man which type whatis apropos ls jq diff cmp column
+echo printf grep egrep fgrep ggrep cat more head tail wc which type whatis apropos ls jq diff cmp column
 cut tr sort uniq nl fold test [
 """.split())
+# The jj subcommands that can move a bookmark, or set an alias that does, as check_jj's zone-bookmark check reads them.
+_JJ_MOVES = {"bookmark", "b", "config"}
+
+
+def _program(program, rest, envs):
+    """What the program word `program` runs with the words `rest` after it: "git" or "jj" by its basename; for a word
+    the shell rewrites (`$G`, `/usr/bin/gi[t]`), which may be either, "git" when a git builtin follows it past git's
+    global options (git_globals, with `envs`: `$G -C . branch`) and "jj" when a jj subcommand that can move a bookmark
+    follows it; else ""."""
+    if not shell_rewrites(program):
+        return os.path.basename(program)
+    words = [program, *rest]
+    sub = git_globals(words, envs)[2]
+    if sub < len(words) and words[sub] in _BUILTINS:
+        return "git"
+    return "jj" if rest[0] in _JJ_MOVES else ""
+
+
+def _judge(program, rest, cwd, envs):
+    """Judges the program word `program` of a command an unlisted runner may run with the words `rest` after it, as
+    _program reads it: git's or jj's words, each `{...}` in them made INPUT and INPUT appended, go to check_git (with
+    `envs`) or check_jj's zone-bookmark check. With no words after it, it runs no subcommand (`which git`) and
+    passes; so does any other program (`cp *.py dest/`, `mv $A $B`)."""
+    if not rest:
+        return
+    name = _program(program, rest, envs)
+    filled = [*(_FILLED.sub(INPUT, w) for w in rest), INPUT]
+    if name == "git":
+        check_git(filled, cwd, envs)
+    elif name == "jj":
+        check_jj(filled, cwd, False)
 
 
 def inner_git(cmd, words, cwd, envs):
     """In a lane session, judges the git and jj commands that the command `words` (its basename `cmd`, neither git
-    nor jj, nor one of _NOT_RUNNERS) may run with its arguments, for a runner nobody listed (`parallel git branch -D ::: zone/x`). An argument
-    whose basename is git or jj starts such a command: the words after it, each `{...}` in them made INPUT and INPUT
-    appended, go to check_git (with `envs`) or check_jj's zone-bookmark check; one with no words after it (`which
-    git`) runs no subcommand and passes. An argument holding a line whose first word is git or jj (`'git branch -D
-    {}'`) is judged as that line by check_command, after the same replacement. Over-refuses an argument of another
-    command that only names such a command."""
+    nor jj, nor one of _NOT_RUNNERS) may run with its arguments, for a runner nobody listed (`parallel git branch -D
+    ::: zone/x`). Each argument is read as the shell would read it (argument_commands: quotes and backslashes
+    removed, split at separators, VAR= and wrappers dropped). A one-word argument is a program the argv words after
+    it may be handed to (_judge). In a longer argument, a line, a command whose program word the shell rewrites
+    (`'$G branch -D zone/x'`) is judged by _judge with its segment's words, and one that runs git or jj, or a runner
+    strip_prefix reads (`'true; git branch -D {}'`, `'env git ...'`), is judged as that command by check_command,
+    after the same replacement. Over-refuses an argument of another command that only names such a command."""
     if cmd in ("git", "jj") or cmd in _NOT_RUNNERS or not lane_session():
         return
     for k, word in enumerate(words[1:], 2):
-        first = word.split(maxsplit=1)
-        program = os.path.basename(first[0]) if first else ""
-        if program not in ("git", "jj"):
+        commands = argument_commands(word)
+        if len(commands) == 1 and len(commands[0][0].split()) == 1:
+            _judge(commands[0][2][0] if commands[0][2] else "", words[k:], cwd, envs)
             continue
-        if len(first) > 1:
-            from zone_guard.check_command import check_command   # here: check_command reaches check_tool, which calls this
-            check_command(f"{_FILLED.sub(INPUT, word)} {INPUT}", cwd)
-        elif words[k:]:
-            rest = [*(_FILLED.sub(INPUT, w) for w in words[k:]), INPUT]
-            if program == "git":
-                check_git(rest, cwd, envs)
-            else:
-                check_jj(rest, cwd, False)
+        for segment, own, rest in commands:
+            if rest and shell_rewrites(rest[0]):
+                _judge(rest[0], rest[1:], cwd, envs)
+            elif own.get(" split") or (rest and os.path.basename(rest[0]) in ("git", "jj")):
+                from zone_guard.check_command import check_command   # here: check_command reaches check_tool, which calls this
+                check_command(f"{_FILLED.sub(INPUT, segment)} {INPUT}", cwd)
