@@ -46,7 +46,9 @@ def test_collect_landing(tmp_path, case, want):
     elif case == "running":
         put_file(tmp_path / "run" / "restart" / "stages" / "integration.json",
                  json.dumps({"name": "integration step of a", "pid": 4242}))
-    with patch.dict(os.environ, {"HOME": str(tmp_path)}):
+    # The team row's free space would run osascript; this test is about the land records.
+    with patch.dict(os.environ, {"HOME": str(tmp_path)}), \
+            patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0):
         snapshot = collect.collect(now=1_700_000_000, herdr=ReadOnlyHerdr([], []),
                                    ps_text=" 4242 00:10 integration\n", tasks_dir=tmp_path / "tasks", **dirs)
     assert len(snapshot["teams"]) == 1
