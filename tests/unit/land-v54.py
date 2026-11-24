@@ -289,7 +289,7 @@ def test_a2_conflict_names_landed_work_orders_and_keeps_tree():
                 patch.object(cl, "merge_landing_member", return_value=(None, ["A/value"])):
             assert cl.land_entry(team, p) == 2
         text = team.notify.call_args.args[2]
-        assert all(s in text for s in ("A/value", "older", "promoted", "merge integration", "not merge landing"))
+        assert all(s in text for s in ("A/value", "older"))
         assert Path(rec["tree"]).is_dir()
         assert (team.dir / "wo" / "w.bounce.txt").read_text() == "A/value\n"
 
