@@ -2,9 +2,11 @@ import importlib.machinery
 import importlib.util
 import json
 from pathlib import Path
+import pwd
 import shutil
 import subprocess
 import sys
+from unittest.mock import Mock
 
 import pytest
 
@@ -70,9 +72,17 @@ def tool_environment(tmp_path_factory):
 
 
 @pytest.fixture
-def tool_module(tool_environment, request, monkeypatch):
+def tool_module(tool_environment, request, monkeypatch, tmp_path):
     checkout, home, root = tool_environment
-    tools = root / request.param
+    scenario = request.param
+    tools = root / ("not-installed" if scenario in ("local-bin", "no-home") else scenario)
+    if scenario == "local-bin":
+        home = tmp_path / "home"
+        local_bin = home / ".local" / "bin"
+        local_bin.mkdir(parents=True)
+        tn = local_bin / "tn"
+        tn.write_text("#!/bin/sh\necho 'tn 0.1.0'\n")
+        tn.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
@@ -80,4 +90,13 @@ def tool_module(tool_environment, request, monkeypatch):
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
-    return module, root / "decoy-mortar"
+    if scenario == "no-home":
+        local_bin = tmp_path / "~" / ".local" / "bin"
+        local_bin.mkdir(parents=True)
+        tn = local_bin / "tn"
+        tn.write_text("#!/bin/sh\n: > marker\necho 'tn 0.1.0'\n")
+        tn.chmod(0o755)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("HOME")
+        monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
+    return module, root / "decoy-mortar", home / ".local" / "bin", tmp_path / "marker"

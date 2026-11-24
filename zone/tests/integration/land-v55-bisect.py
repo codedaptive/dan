@@ -80,8 +80,9 @@ def validation(monkeypatch):
 
 def published(ctx, rows):
     (ctx.team.dir / "v55-published.jsonl").write_text("".join(
-        json.dumps({"time": "t", "commit": commit, "change_id": change, "zone": zone}) + "\n"
-        for commit, change, zone in rows))
+        json.dumps({"time": "t", "commit": commit, "change_id": change, "zone": zone,
+                    **({"landed": landed[0]} if landed else {})}) + "\n"
+        for commit, change, zone, *landed in rows))
 
 
 def passing(ctx, commit=P):
@@ -128,6 +129,18 @@ def test_nothing_skipped(validation, capsys):
     assert capsys.readouterr() == ("", "")
     finding(validation, "web", fails("web", C2), "2222222222")
     assert not (validation.team.dir / "v55-bisect.jsonl").exists()
+
+
+def test_batch_break_belongs_to_later_member(validation, capsys):
+    published(validation, [(P, "change-p", "app"), (C2, "change-one", "app", C1),
+                           (C2, "change-two", "web", C2)])
+    passing(validation)
+    validation.results.update({C2: [("fail", "web")], C1: [("pass", "")]})
+    cl.validate_one(validation.team, TIER, C2)
+    assert validation.commits == [C2, C1]
+    assert capsys.readouterr() == ("bisect pppppppppp..2222222222: 1111111111 pass\n", "")
+    finding(validation, "web", fails("web", C2) + "; bisect pppppppppp..2222222222 names 2222222222, squash change-two from zone/web",
+            "2222222222", {"from": P, "to": C2, "breaking": C2, "reason": None})
 
 
 def test_skipped_break_in_older_squash(validation, capsys):
@@ -316,6 +329,54 @@ def test_switch_off_does_not_bisect(validation, capsys):
     assert capsys.readouterr() == ("", "")
     finding(validation, "web", fails("web", C3), "3333333333")
     assert not (validation.team.dir / "v55-bisect.jsonl").exists()
+
+
+@pytest.mark.parametrize("rows, expected", [
+    ([(C2, "change-a", "app"), (C2, "change-b", "web")], None),
+    ([(C2, "change-b", "web")], "web"),
+], ids=["batch", "single"])
+def test_published_zone_batch_and_single(validation, rows, expected):
+    published(validation, rows)
+    assert cl.published_zone(validation.team, C2) == expected
+
+
+def test_open_batch_finding_without_blame_routes_to_test_owner(validation):
+    published(validation, [(C2, "change-a", "app"), (C2, "change-b", "web")])
+    cl.apply_validation_findings(validation.team, C2, [{"name": "web", "result": "fail"}], "t")
+    finding(validation, "web", "web fails in validation at C 2222222222", "2222222222")
+
+
+@pytest.mark.parametrize("rows, failed, results, runs, c10, what, bisect", [
+    (
+        [(P, "change-p", "app"), (C2, "change-a", "app"), (C2, "change-b", "web")],
+        C2, {C2: [("fail", "web")]},
+        ["2222222222222222222222222222222222222222"], "2222222222",
+        "web fails in validation at C 2222222222; log: h:~/land-check-logs/2222222222222222222222222222222222222222.log"
+        "; bisect undecided (2 squashes share C 2222222222): C 2222222222 publishes squashes "
+        "change-a from zone/app, change-b from zone/web: sent to the zone that owns the failing code",
+        {"from": "pppppppppppppppppppppppppppppppppppppppp", "to": "2222222222222222222222222222222222222222",
+         "breaking": None, "reason": "2 squashes share C 2222222222"},
+    ),
+    (
+        [(P, "change-p", "app"), (C1, "change-one", "app"), (C2, "change-x", "app"),
+         (C2, "change-y", "web"), (C3, "change-three", "app")],
+        C3, {C3: [("fail", "web")], C1: [("pass", "")], C2: [("fail", "web"), ("fail", "web")]},
+        ["3333333333333333333333333333333333333333", "1111111111111111111111111111111111111111",
+         "2222222222222222222222222222222222222222", "2222222222222222222222222222222222222222"], "3333333333",
+        "web fails in validation at C 3333333333; log: h:~/land-check-logs/3333333333333333333333333333333333333333.log"
+        "; bisect pppppppppp..3333333333 names 2222222222, which lands squashes "
+        "change-x from zone/app, change-y from zone/web: sent to the zone that owns the failing code",
+        {"from": "pppppppppppppppppppppppppppppppppppppppp", "to": "3333333333333333333333333333333333333333",
+         "breaking": "2222222222222222222222222222222222222222", "reason": None},
+    ),
+], ids=["shared-failing-commit", "shared-breaking-commit"])
+def test_validate_one_shared_legacy_batch(validation, rows, failed, results, runs, c10, what, bisect):
+    published(validation, rows)
+    passing(validation)
+    validation.results.update(results)
+    cl.validate_one(validation.team, TIER, failed)
+    assert validation.commits == runs
+    finding(validation, "web", what, c10, bisect)
 
 
 if __name__ == "__main__":
