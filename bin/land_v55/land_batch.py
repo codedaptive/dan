@@ -16,7 +16,7 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
 
     A member whose zone is in a landing set (zone_set, §17) carries "v55_set": the set's name. Each member's zone and
     set come from member_set: from `zones` ({change_id: zone}, the queue) when given, so a member withdrawn after
-    queueing is still known as its set's member, and one of no zone is skipped alone; else from the zone whose squash
+    queueing is still known as its set's member; else from the zone whose squash
     out it is now, and a member no squash out holds is skipped and, its set unknown, every later member is held. When
     a set member is skipped or conflicts, the set's members landed so far come off integration (reset_integration
     onto each one's predecessor, newest first) and out of the waiting record (LANDING_FILE rewritten, or removed when
@@ -36,7 +36,7 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
         zone, name = host.member_set(team, change_id, zones, cfg)
         if zone is None:  # without the queue its set is unknown: no later member lands, so no set lands split
             print(f"skipped {change_id}: it waits for the next batch")
-            held = None if zones is not None else change_id
+            held = change_id
             continue
         if name in gone:
             _left_out(team, name, gone[name], change_id, zone)
