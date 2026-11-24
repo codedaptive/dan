@@ -3,7 +3,7 @@ import os
 from brace_words import brace_words
 from zone_guard.check_write import check_write
 from zone_guard.expand_target import expand_target
-from zone_guard.glob_matches import glob_matches
+from glob_matches import glob_matches
 from zone_guard.hard_link import hard_link
 from zone_guard.holds_zone import holds_zone
 from zone_guard.path_args import path_args

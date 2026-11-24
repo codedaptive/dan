@@ -1,7 +1,7 @@
 from harness_guard.in_harness import in_harness
 from harness_guard.resolve import resolve
 from harness_guard.unknown import unknown
-from zone_guard.glob_matches import glob_matches
+from glob_matches import glob_matches
 
 
 def placed(word, roots, where):

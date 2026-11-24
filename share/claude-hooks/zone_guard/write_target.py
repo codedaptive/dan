@@ -4,7 +4,7 @@ from brace_words import brace_words
 from zone_guard.config import ORC_ZONE
 from zone_guard.deny import deny
 from zone_guard.expand_target import expand_target
-from zone_guard.glob_matches import glob_matches
+from glob_matches import glob_matches
 from zone_guard.glob_names_allow_list import glob_names_allow_list
 
 _STREAMS = ("/dev/null", "/dev/stdout", "/dev/stderr")

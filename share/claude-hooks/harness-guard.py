@@ -33,7 +33,7 @@ V=/outer/dd), since the guard does not know which names are exported. That cover
 folder, the git trees and -C folders below, and a `cd $NAME`. Each word after a command's prefixes is first replaced
 by the words its braces expand to (`{a,b}`, `{1..3}`; brace_words.py), as the shells do before expanding variables,
 so `touch {X,Y}` writes both X and Y; a word holding *, ? or [ is then read as the files it matches in the folder the
-part runs in (zone_guard/glob_matches.py), each judged, and as written when it matches none; one whose braces give too
+part runs in (glob_matches.py), each judged, and as written when it matches none; one whose braces give too
 many words cannot be known, nor can a word still
 holding `$` or a backtick after that, even where a `..` after it would normalise it away: a redirect's file, a write
 verb's word (tee, cp, touch...), a tar's -C folder or a git archive's output that cannot be known refuses the write

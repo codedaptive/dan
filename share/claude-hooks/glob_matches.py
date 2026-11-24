@@ -1,5 +1,8 @@
 import glob
 import os
+import sys
+
+sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 
 _GLOB = "*?["   # the characters that make a shell word a pattern the shell expands before the command runs
 
