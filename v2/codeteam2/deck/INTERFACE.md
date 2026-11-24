@@ -54,8 +54,8 @@ subagent folders and status-line logs; each build queue's job files, `queue.toml
 worktree's warm lock; the milestone task lists; the savings files; the free space of each team's root; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
-It also reads land's record files under each team's `<root>/land` (`queue/*.json`, `reviews/*.json`, `landed.log` and
-`v55-published.jsonl`), and each build queue's `<parent>/restart/stages/*.json` stage records for the integration batch
+It also reads land's record files in each team's land folder (see `landing` under A team row): `queue/*.json`, `reviews/*.json`, `landed.log` and
+`v55-published.jsonl`, and each build queue's `<parent>/restart/stages/*.json` stage records for the integration batch
 running now. It runs none of land's commands or code.
 
 It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
