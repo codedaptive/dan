@@ -1,8 +1,9 @@
 # cmd_promote: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def cmd_promote(team: Team, args) -> str:
-    """Finish a leftover promote.json, or promote the requested (resolved to its full commit when it names one) or
-    newest eligible validated landing. A leftover is refused, its file kept, when HASH names a different commit from
-    its C, and when its replay is refused. Refused under [land] v55, where the base moves at publish (G8)."""
+    """Finish a leftover promote.json, or promote the requested (resolved by commit_of to its full commit when it
+    names one; a bare @ names none) or newest eligible validated landing. A leftover is refused, its file kept, when
+    HASH names a different commit from its C, and when its replay is refused. Refused under [land] v55, where the base
+    moves at publish (G8)."""
     if team.v55:
         die("promote is not used under [land] v55: the base moves at publish (G8)")
 
