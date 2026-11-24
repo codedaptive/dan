@@ -59,6 +59,7 @@ CASES = [
         ("pnpm install", (("{home}/pnpm-workspace.yaml", "packages: []"),), True, "{home}/pnpm-workspace.yaml", "ancestor-pnpm-workspace"),
         ("npm install", (("{home}/pnpm-workspace.yaml", "packages: []"),), True, "{home}/pnpm-workspace.yaml", "ancestor-npm-pnpm-workspace"),
         ("npm install", (("{home}/package.json", '{"workspaces": []}'),), True, "{home}/package.json", "ancestor-npm-workspaces"),
+        ("npm install", (("{home}/package.json", "[" * 200000),), True, "{home}/package.json|outside your walls", "ancestor-nested-package"),
         ("pnpm install", (("{home}/package.json", '{"workspaces": []}'),), True, "{home}/package.json", "ancestor-pnpm-workspaces"),
         ("npm install", (("{home}/package.json", "{}"),), False, "", "ancestor-plain-package"),
         ("npm --workspace {b} install", (), True, "{b}", "npm-workspace-before-outside"),
