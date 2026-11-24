@@ -56,8 +56,8 @@ def _landing(land_dir):
 
 
 def _commit(jj_dir, suffix, cid):
-    # The commit ID in the sibling commit record (shared's "<change_id> <commit_id>" line) when it is readable and
-    # names the same change ID; else None, and the squash is matched by zone only.
+    # The commit ID in the sibling commit record (share/codeteam_jj_record_commit.py's "<change_id> <commit_id>" line)
+    # when it is readable and names the same change ID; else None, and the squash is matched by zone only.
     try:
         words = (jj_dir / f"{_COMMIT_PREFIX}{suffix}").read_text().split()
     except (OSError, UnicodeDecodeError):
@@ -100,13 +100,13 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
     landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Approved means an
     approval file named by the squash's change ID, or an unpublished approval record of the squash's zone at the commit
-    in its commit record (codeteam-commit-<zone>, when readable and of the same change ID); published, withdrawn and
-    landing are matched by change ID.
+    in its commit record (codeteam-commit-zone%2F<zone>, when readable and of the same change ID); published,
+    withdrawn and landing are matched by change ID.
 
     Two gaps: (1) with no usable commit record the match is by zone only, so an approval at an earlier commit of the
     zone hides the squash. (2) land's kept_approval (an unchanged diff, or only Kong's recorded fix, since the approved
     commit) needs a jj diff, so it is not read here: a squash whose earlier-commit approval land would keep shows held
-    until that approval is re-recorded at its current commit (codeteam-land approve)."""
+    until that approval is re-recorded at its current commit (codeteam-land approve, or land's own check at landing)."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
