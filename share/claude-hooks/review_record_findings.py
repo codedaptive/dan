@@ -9,17 +9,17 @@ starts at a line led by a file:line (past markdown markup and a list marker such
 cross-reference and stays.
 Only a segment with a Reason line is a finding; one without joins the finding before it in the
 same block, and is dropped otherwise (a paragraph after the findings is not part of the last one).
-`Reason:`, `Kind:` and `Severity:` (or `severity N`) marks, bold or in code marks or not, are read
-from any line of the finding, first match, and left out of its text; the rest of the text is kept
-as the return gives it.
+`Reason:`, `Kind:` and `Severity:` (or `severity N`) marks, plain, bold or in backticks, are read
+from any line of the finding, first match, and left out of its text; the rest of the text keeps its
+bold and code marks, with whitespace collapsed.
 """
 import re
 
 from review_record_verdict import review_verdict
 
 MARKUP = str.maketrans("", "", "*_`#>")
-# The label values are read with bold and code marks dropped, so `**Kind:** security` and `` `Reason:` x ``
-# read as plain labels; the text keeps them, as the return gives it.
+# The label values are read with bold and code marks dropped, so `**Kind:** security` and
+# `` `Reason:` x `` read as plain labels; the text keeps those marks.
 LABEL_MARKUP = str.maketrans("", "", "*`")
 REASON = re.compile(r"\bReason:\s*([A-Za-z-]*)", re.IGNORECASE)
 KIND = re.compile(r"\bKind:\s*([A-Za-z-]+)", re.IGNORECASE)
