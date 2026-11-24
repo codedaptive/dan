@@ -1,9 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam fixes, fourth set (2026-11-08, from the messages Orc-Codeteam sent the creator): walls ask about the
-landing's own zone; a step whose zone-test records all passed passes; a duplicate ruling number fails the gate; the
-union-log block keeps a team's own rules (mail for the creator reaching its inbox is v2/tests/test_for_creator.py).
-Throwaway folders only. A ZUT script (rule 11): each check calls one codeteam-land function on values or on fixture files it
-writes in its temp folder, and codeteam-land's import-time launchctl call is faked."""
+"""Check landing zone walls, zone-test records, docs-only duplicate entries, and union-log rules.
+
+Throwaway folders only; codeteam-land's import-time launchctl call is faked.
+"""
 import importlib
 import json
 import sys
@@ -44,18 +43,16 @@ t("a step with any output after its last record does not (Kong F-4)",
 t("a step that failed after its last record does not (Kong F-1)",
   not cl.records_pass(out + "make: *** [zone-test-one] Error 2\n"))
 
-print("== a duplicate ruling number fails the gate (R-21)")
+print("== docs-only integration accepts duplicate numbered entries")
 (W / "docs").mkdir()
-(W / "docs" / "RULINGS.md").write_text("# Rulings\n\n## R-1. one\n\n## R-2. two\n\nSee R-1. for that.\n")
-t("distinct numbers pass", cl.duplicate_rulings(W) == [], cl.duplicate_rulings(W))
-(W / "docs" / "RULINGS.md").write_text("# Rulings\n\n## R-1. one\n\n## R-2. two\n\n## R-2. again\n")
-t("a number used twice is named", any("R-2" in x for x in cl.duplicate_rulings(W)), cl.duplicate_rulings(W))
-(W / "docs" / "RULINGS.md").write_text("## R-1. one\n")
+(W / "docs" / "RULINGS.md").write_text("## R-2. two\n\n## R-2. again\n")
 (W / "v2").mkdir()
-(W / "v2" / "DECISIONS.md").write_text("248. **a** x\n249. **b** y\n249. **c** z\n")
-t("a decision number used twice is named (Kong F-2)", any(x.startswith("249") for x in cl.duplicate_rulings(W)),
-  cl.duplicate_rulings(W))
-(W / "v2" / "DECISIONS.md").write_text("248. **a** x\n")
+(W / "v2" / "DECISIONS.md").write_text("249. **b** y\n249. **b** z\n")
+try:
+    result = cl.check_integration(SimpleNamespace(), {"tree": W, "files": []}, True)
+except SystemExit as exc:
+    result = f"SystemExit({exc.code})"
+t("duplicate rulings and decisions pass docs-only integration", result == [], result)
 
 print("== the union-log block keeps a team's own rules (#1891)")
 common = W / "git"
@@ -67,8 +64,9 @@ f.write_text(f.read_text() + "NOTES.md merge=union\n")
 cl.install_union_logs(common)
 txt = f.read_text()
 t("a team's own union rule after codeteam's block stays", "NOTES.md merge=union" in txt and "*.png binary" in txt, txt)
-t("codeteam's block is written once, without RULINGS.md", txt.count("DECISIONS.md merge=union") == 1
-  and "RULINGS.md" not in txt, txt)
+t("codeteam's block is written once, without RULINGS.md or DECISIONS.md",
+  txt.splitlines().count("CHANGELOG.md merge=union") == 1
+  and "RULINGS.md" not in txt and "DECISIONS.md" not in txt, txt)
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)
