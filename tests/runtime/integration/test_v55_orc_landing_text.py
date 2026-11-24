@@ -16,7 +16,8 @@ LEGACY_DESIGNER = (
     f"{L} queue", f"{L} findings --open", "/fixture/team/rulings.md",
 )
 LEGACY_ORC = (
-    f"{L} queue-run", f"{L} land-next <wo>", f"{L} land-hold <wo>",
+    f"{L} queue-run", f"{L} land-next <wo>",
+    f"{L} land-hold <wo> --because '<reason>'", f"{L} land-hold <wo> --release",
     f"{L} land <wo> --with <wo2>", f"{L} validate-run", f"{L} promote [HASH]",
     f"{L} wo-cut orc <name>", f"{L} land <name>", f"{L} migrate-v54",
     "docs/design/SPEC-branch-flow-v5.4.md", "/fixture/team/rulings.md",
@@ -210,7 +211,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'no Backporter, or in a flow with no promote, nothing here hands code to one. A security finding holds '
         "nothing on the private branches. Other findings go back to the zone's coordinator and nothing lands; "
         'reviewed work orders are merged onto the landing branch (Stage 4). You do not sequence or hold landings '
-        'unless you choose to (`land-next`, `land-hold`).\n'
+        "unless you choose to (`land-next`, `land-hold <wo> --because '<reason>'`, `land-hold <wo> --release`).\n"
         "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
         "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished "
         'work.\n'
@@ -239,7 +240,8 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '`integration` is a copy of `main` that work order trees are cut from.\n'
         '\n'
         '1. Queue and order: `codeteam-land /fixture/team.toml queue`, `codeteam-land /fixture/team.toml land-next '
-        '<wo>`, `codeteam-land /fixture/team.toml land-hold <wo>`.\n'
+        "<wo>`, `codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), `codeteam-land "
+        '/fixture/team.toml land-hold <wo> --release` (release).\n'
         '2. A work order that bounces with call sites in other zones (an interface change): open a work order in '
         'each affected zone for its part, and have the set queued together: `codeteam-land /fixture/team.toml land '
         '<wo> --with <wo2> ...`.\n'
@@ -368,7 +370,8 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
               'v5.4). `integration` is a copy of `main` that work order trees are cut from.\n'
               '\n'
               '1. Queue and order: `codeteam-land /fixture/team.toml queue`, `codeteam-land /fixture/team.toml '
-              'land-next <wo>`, `codeteam-land /fixture/team.toml land-hold <wo>`.\n'
+              "land-next <wo>`, `codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), "
+              '`codeteam-land /fixture/team.toml land-hold <wo> --release` (release).\n'
               '2. A work order that bounces with call sites in other zones (an interface change): open a work '
               'order in each affected zone for its part, and have the set queued together: `codeteam-land '
               '/fixture/team.toml land <wo> --with <wo2> ...`.\n'

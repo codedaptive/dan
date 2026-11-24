@@ -10,7 +10,8 @@ def landing_promotion(t):
     lab = host.lab_lands(t)
     onto = t.base if lab else host.landing_branch(t)
     steps = [
-        f"Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo>`.",
+        f"Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo> --because '<reason>'` (hold), "
+        f"`{L} land-hold <wo> --release` (release).",
         f"A work order that bounces with call sites in other zones (an interface change): open a work order in "
         f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.",
         f"Before landing: Stage 2 checks the work order in its own tree at `{L} land` (the merge of integration, the "
