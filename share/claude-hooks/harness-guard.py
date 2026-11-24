@@ -32,11 +32,13 @@ the names set before the command (bash when the name is a plain shell variable: 
 V=/outer/dd), since the guard does not know which names are exported. That covers an env -C
 folder, the git trees and -C folders below, and a `cd $NAME`. Each word after a command's prefixes is first replaced
 by the words its braces expand to (`{a,b}`, `{1..3}`; brace_words.py), as the shells do before expanding variables,
-so `touch {X,Y}` writes both X and Y; one whose braces give too many words cannot be known, nor can a word still
+so `touch {X,Y}` writes both X and Y; a word holding *, ? or [ is then read as the files it matches in the folder the
+part runs in (zone_guard/glob_matches.py), each judged, and as written when it matches none; one whose braces give too
+many words cannot be known, nor can a word still
 holding `$` or a backtick after that, even where a `..` after it would normalise it away: a redirect's file, a write
 verb's word (tee, cp, touch...), a tar's -C folder or a git archive's output that cannot be known refuses the write
-wherever the part runs; a part run in such a folder (after `cd $UNSET` or a cd whose dirs' braces give more than one
-word, until a cd to an absolute folder; an unknown env -C or git -C) has every write the guard reads refused, and a
+wherever the part runs; a part run in such a folder (after `cd $UNSET` or a cd given several dirs or dirs whose braces
+give more than one word, until a cd to an absolute folder; an unknown env -C or git -C) has every write the guard reads refused, and a
 git write given such a tree or git directory is refused; a part that writes nothing (`echo $UNSET`) is allowed. Such
 a refusal names the word the guard cannot read and the Edit tool as the way to make the change.
 A write runs in its git command's `-C <dir>` when
