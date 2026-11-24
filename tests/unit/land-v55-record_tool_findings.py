@@ -26,7 +26,8 @@ def recorder(tmp_path, monkeypatch):
     store = {}
     events = []
     locked = [False]
-    team = SimpleNamespace(zones={"app": ["app", "a:b.py"], "cli": ["cli", "temperare.toml", "tools/rules.toml"]},
+    team = SimpleNamespace(zones={"app": ["app", "a:b.py"], "cli": ["cli", "temperare.toml"],
+                                  "tools": ["tools/rules.toml"]},
                            repo=tmp_path, manifest="team.toml", v55=True, c=lambda key, default: default)
 
     class Lock:
@@ -296,7 +297,7 @@ def test_covers_nothing_duplicate_rules_in_one_report_record_once(recorder):
 
 @pytest.mark.parametrize("rules,zone", [
     pytest.param("temperare.toml", "cli", id="root-rule-file"),
-    pytest.param("tools/rules.toml", "cli", id="nested-rule-file"),
+    pytest.param("tools/rules.toml", "tools", id="nested-rule-file"),
 ])
 def test_covers_nothing_second_call_does_not_save(recorder, rules, zone):
     report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"own-x"}]}'
