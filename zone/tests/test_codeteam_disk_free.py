@@ -9,7 +9,7 @@ from codeteam_disk_free import disk_free_gib
 
 @pytest.fixture
 def fake_run(monkeypatch):
-    """Installs a fake subprocess.run that answers (returncode, stdout) or raises error; returns the argv list."""
+    """Installs a fake subprocess.run that answers (returncode, stdout) or raises error; the installer returns the argv list."""
     calls = []
 
     def install(returncode, stdout, error=None):
