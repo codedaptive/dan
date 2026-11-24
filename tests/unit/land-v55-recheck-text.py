@@ -1,6 +1,7 @@
 """Notification contracts for recheck failures across landing versions."""
 import importlib
 import json
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -51,3 +52,7 @@ def test_recheck_checkout_notice_text(team, v55):
         assert "Stage 6 waits" not in text
     else:
         assert "Stage 6 waits for it" in text
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
