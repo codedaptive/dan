@@ -38,7 +38,8 @@ def cmd_sleep(team, rt, a):
 
 def _left_running_line(s, st, base, force):
     """Why rt.stop left the session running. A forced stop that set or moved the hold (bg_until later than in
-    base) met the exit dialog and had it answered Stay, so that cause is named instead of the generic one."""
+    base) met an exit dialog its stop had already answered, so confirm_exit answered Stay; that cause is named
+    instead of the generic one. A forced stop's own answer is Exit and stop tasks and sets no hold."""
     bg_until = st.get(s.key, {}).get("bg_until") or 0
     held = bg_until > (base.get(s.key, {}).get("bg_until") or 0)
     if force and held:
