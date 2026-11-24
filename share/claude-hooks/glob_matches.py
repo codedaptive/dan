@@ -24,8 +24,8 @@ def glob_matches(word, cwd):
     filesystem: [word] when it holds no *, ? or [, or when it is relative with cwd unknown (there is no folder to read
     it in); else the paths it matches, written as the pattern is (relative to cwd for a relative one), [] when none.
     A pattern with a `**` component whose walk passes a cap stops there and gives a str (not a list) naming the cap
-    it passed, which its callers refuse: "matches more than GLOB_CAP files", or "walks more than FOLDER_CAP folders" (every
-    folder the walk reads counts, whether or not anything in it matches). A `**` component matches any number of
+    it passed, which its callers refuse: "matches more than GLOB_CAP files", or "walks more than FOLDER_CAP folders"
+    (every folder the walk reads counts, whether or not anything in it matches). A `**` component matches any number of
     folders, as zsh (the Bash tool's shell) reads `**/`, hidden ones and symlinked ones left out (zsh's `**/` follows
     no links, so a link out of the tree or back up it adds nothing), so the matches are zsh's. Bash reads `**` as
     `*`, which follows a symlinked folder one level deep; the walk does not, so it is not a superset of bash's

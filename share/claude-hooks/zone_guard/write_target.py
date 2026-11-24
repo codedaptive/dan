@@ -38,8 +38,8 @@ def _lane_paths(word, cwd, how):
     #15471); a pattern that could name the list or a folder above it (glob_names_allow_list); a recursive (`**`)
     pattern past one of glob_matches' caps (more than GLOB_CAP files matched or FOLDER_CAP folders walked; the
     refusal names the one passed); a pattern that matches no file. Else the
-    word, or each file its pattern matches (glob_matches), each judged by check_write as a write; a relative word with
-    cwd unknown comes back as written, and check_write refuses it (Orc #15525)."""
+    word, or each file its pattern matches (glob_matches), each judged by check_write as a write; a relative word
+    with cwd unknown comes back as written, and check_write refuses it (Orc #15525)."""
     if ("$" in word or "`" in word) and os.path.basename(word.rstrip("/")).casefold() == "guard-allow.toml":
         deny(f"{how} `{word}`: a path holding `$` or a backtick named as the team's allow list may be the list; {_LIST}")
     known = expand_target(word)
