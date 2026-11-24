@@ -5,10 +5,14 @@ from zone_guard.drop_comments import drop_comments
 
 # ---------------------------------------------------------------- shell parsing
 
-# A here-doc: `<<` or `<<-`, its delimiter bare, quoted or after a backslash (`<<\EOF`), the rest of that line, then
-# the body up to the line holding the delimiter alone. The lookahead keeps `<<\'EOF'` out: there the quote is a word.
+# A here-doc: `<<` or `<<-` (the group dash), blanks, its delimiter (the group word) bare, quoted (the group quote) or
+# after a backslash (`<<\EOF`), the rest of that line, then the body up to the first line that is exactly the
+# delimiter, or for `<<-` tabs and then the delimiter: blanks around it do not end the body in bash or zsh. The
+# lookahead keeps `<<\'EOF'` out: there the quote is a word.
 _HEREDOC = re.compile(
-    r"<<-?\s*(?:\\(?=[A-Za-z_]))?(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S
+    r"<<(?P<dash>-)?[ \t]*(?:\\(?=[A-Za-z_]))?(?P<quote>['\"]?)(?P<word>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)[^\n]*\n"
+    r"(?:.*?\n)??(?(dash)\t*)(?P=word)(?=\n|\Z)",
+    re.S,
 )
 
 
