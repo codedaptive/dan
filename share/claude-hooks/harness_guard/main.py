@@ -16,7 +16,11 @@ def main():
         data = json.load(sys.stdin)
     except ValueError:
         return
-    what = refusal(data.get("tool_name", ""), data.get("tool_input") or {}, data.get("cwd") or os.getcwd(),
-                   harness_roots())
+    try:
+        what = refusal(data.get("tool_name", ""), data.get("tool_input") or {}, data.get("cwd") or os.getcwd(),
+                       harness_roots())
+    except (ValueError, RecursionError) as e:   # uncaught, Python exits 1, which Claude Code treats as non-blocking
+        what = (f"the harness guard cannot read the input ({type(e).__name__}: {e}): a path holding a NUL byte, "
+                f"or a command nested too deep to judge")
     if what:
         deny(what)
