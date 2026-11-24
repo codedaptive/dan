@@ -1,8 +1,9 @@
 #!/bin/bash
 # zone.mk's targets, run by make against a stub zone-tool that records the arguments make gave it. Each row of ROWS:
 # its label, the environment (VAR=value words), make's arguments, and what the stub got: rec (a call), none (no call),
-# has / lacks TEXT, once TEXT (exactly once), warm TEXT (has it, and make exits 0), gone DIR (removed by make),
-# or plain / suite (the same as zone-test-one DIR=pkg / zone-test with nothing set).
+# has / lacks TEXT, once TEXT (exactly once), warm TEXT (has it, and make exits 0), or plain / suite (the same as
+# zone-test-one DIR=pkg / zone-test with nothing set); or gone DIR, which checks the tree, not the stub: DIR, made
+# before make runs, is absent after it.
 # zone-test and zone-test-one record nothing under make -n, -t or -q (GR1, 2026-10-25). 15-17: each submits to the
 # build queue with its class (#1189). 18-19: warm in a tree whose session names no lane worktree and no exchange (an
 # orchestrator's or a staff session's work order tree) warms from the tree itself (Orc-Tessera #3953, 2026-11-12).
