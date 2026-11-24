@@ -1314,8 +1314,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     rows), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
     `reason`. `zone` is the path's fix-forward owner (`bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned
-    entry holds it, `.` counting least, so a path only one zone's `.` holds stays that zone's; `orc` when none does; on a tie the zone
-    the `test_owners` map gives the file's stem (the path as given when the stem has a `.`), else `orc`).
+    entry holds it, `.` counting least, so a path only one zone's `.` holds stays that zone's; `orc` when none does; `orc` on a tie).
   - **Severity 2.** On the 1|2|3 scale a 1 is a reviewer's "exploitable now, or secrets exposed" (perkins-land), which
     a rule hit cannot judge.
   - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
@@ -1553,16 +1552,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same saved steps.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
-  to give each error's `<path>:<line>` (not a warning's) in a reached folder (a `G7 check: fails in <folder>` line) of a
-  failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
-  `failing_members` by the zone that is the path's specific owner (`bin/land_v55/specific_owner.py`: the zone whose
-  longest owned entry holding the path is not `.`; a path held only by `.` entries, or tied between zones, has none),
-  else `unowned_failure` (V55-BATCH-1). Errors in no reached folder lie on no squash: unless the output says
-  `the check could not run:`, which sends none, the step has already sent their fix-forward request to the zone that
-  owns the failing code (orc on a tie, with no owner, or when the failure names no place), and they do not fail the
-  landing, even beside a fails-in line. When the step prints
-  `G7 check: the failure names no reached folder` instead, and not `the check could not run:`, the batch lands through
-  G8: Nagatha judges the verdict on the other steps, passing when they pass. The same line says that a
+  to give each error's `<path>:<line>` (not a warning's) to `land-verdict fail` as a `--failure`, wherever it falls
+  (the `G7 check: fails in <folder>` lines name the reached folders the errors fall in; `G7 check: the failure names no
+  reached folder` says none does). The verdict sends back each squash whose changed lines lie on its path
+  (`unowned_failure`, V55-BATCH-1) and, when none does, files a fix-forward for the zone owning the failing code (orc on
+  a tie or with no owner); that failure does not fail the landing, which lands through G8 on the other steps' verdict.
+  A failing check whose output names no `<path>:<line>` lies on no squash: Nagatha judges the verdict on the other
+  steps and, once the landing is published, files it to orc as a finding on its first change: `finding <change> --zone
+  orc --where "G7 check" --severity 2 --kind test --what "<the check's first error line>"`. The same line says that a
   check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
   and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
@@ -1611,13 +1608,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `G7 check: fails in <folder> (<zone>, ...)` for each folder an error's `<path>:<line>` falls in (the longest folder
   holding it; `.` holds every path; an absolute path is read relative to the current folder). A line starting `error`
   opens an error block and one starting `warning` a warning block; places on an error block's lines count, and a line
-  that itself begins with `<path>:<line>` (tm's findings) counts wherever it is. When no error falls in a reached
-  folder the step prints `G7 check: the failure names no reached folder: it is the batch's (<zones>)`. Unless the
-  output says `the check could not run:`, it sends a fix-forward REQUEST to each zone owning an error's path in no reached folder (orc on a
-  tie, no owner, or no place named; a reached folder's errors get none), prints
-  `G7 check: no squash lies on it: the batch lands through G8; zone/<owner> fixes it forward`, and does not fail the
-  landing. The errors in no reached folder get these REQUESTs also beside a reached folder's failure. There is one
-  REQUEST per owner (`fix_forward_owner`), to its `zone_coordinator`, and one printed line per request. Last, always,
+  that itself begins with `<path>:<line>` (tm's findings) counts unless its text after the place (past an optional
+  `:<column>` and `:`, and any white space) begins `warning`: such a line ends an error block and its places never
+  count. When no error falls in a reached folder the step prints
+  `G7 check: the failure names no reached folder: it is the batch's (<zones>)`. It sends no message: `land-verdict fail`
+  attributes the errors and files any fix-forward. Last, always,
   `G7 check: wall time <s> s`. The step's exit code is still the check's.
 - **The approval and its recorded fix (SPEC v5.5 §7.3-7.4, S-3, S-64).**
   - **`codeteam-land <m> approve CHANGE [COMMIT]`** records Kong's approval of CHANGE at COMMIT, which must be its
@@ -1745,13 +1740,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     batch target.
   - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, change, rec, folder, failures, cfg)`: each
     `--failure` must start `<file>:<line>` (else exit 2, nothing changes). `bin/land_v55/failing_members.py`
-    `failing_members` gives each failure to the squash of the zone that is the file's specific owner
-    (`bin/land_v55/specific_owner.py`), and a failure with none (a path only `.` entries hold, or a tie) or whose zone has no
-    squash in the batch to the members `unowned_failure` names; it returns those members' failures and the failures
-    no member matched. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
+    `failing_members` gives each failure to the members `unowned_failure` names (changed lines on the failing path),
+    whatever zone owns the path; it returns those members' failures and the failures no member matched, which
+    `g7_fix_forward` has filed. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
     sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest are
     re-merged in order (`land_batch`: a member skipped there holds the later ones) and published through G8; G7 does not run again for them.
-  - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
+  - **A failure of a landing (a batch, or one squash) (V55-BATCH-1, Bob's rule)** is decided by
     `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
     every `<file>:<line>` in the failure text (the test's file:line first, then its stack) plus, with a CodeGraph
     index in the folder, or in `team.repo` when the folder has no `.codegraph` (a symlink, broken or not, counts as
@@ -1769,14 +1763,22 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     not truncated and listing at least its total. A member is on the path when one of its diff hunks
     (`bin/land_v55/squash_hunks.py`
     `squash_hunks`) overlaps one of those functions. Without a CodeGraph index in either place, or
-    when a CodeGraph call cannot answer, the frames alone decide, by file, and it prints `no CodeGraph index in
+    when a CodeGraph call cannot answer, the frames alone decide, by file: a member is on the path when its own diff
+    (`squash_hunks`, not the record's `changed`) changed a file a frame names, and it prints `no CodeGraph index in
     <folder>: matched on the failure's stack frames alone`. Every member on the path goes back with the failure by
-    file:line. None on the path: nothing goes back for it, the coordinator of the
-    file's fix-forward owner (`bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned entry holds it, `.`
-    counting least, so a path only one zone's `.` holds stays that zone's; the orchestrator when none does; on a tie
-    the zone the `test_owners` map gives the file's stem (the path as given when the stem has a `.`); the
-    orchestrator when the map gives none) gets a fix-forward REQUEST, it prints
-    `no squash in the batch lies on <file:line>'s path: back to zone/<owner>`, and the batch lands.
+    file:line. None on the path: nothing goes back for it, and
+    `bin/land_v55/g7_fix_forward.py` `g7_fix_forward(team, rec, where, failure)` files a finding by `G7` in
+    `findings/<first member's change ID>.json` (severity 2, kind test, `zone` the file's fix-forward owner,
+    `bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned entry holds it, `.` counting least, so a path
+    only one zone's `.` holds stays that zone's; `orc` when none does or on a tie) and sends one REQUEST starting
+    `FIX-FORWARD <fid> |` to the owner's coordinator (`finding-drop` withdraws it). It prints
+    `no squash in the batch lies on <file:line>'s path: back to zone/<owner> as <fid>`, and the landing publishes. An
+    open `G7` finding with the same `<file:line>` instead prints `<file:line>: fix-forward <fid> is open for it; no
+    second fix-forward is sent` and files and sends nothing.
+  - **Fail on one squash.** `bin/land_v55/fail_landing.py` `fail_landing`: each `--failure` must start `<path>:<line>`
+    (else exit 2, nothing changes), and `land-verdict fail` with no `--failure` exits 2. When the squash's changed lines
+    lie on no failure's path (`failing_members`) the landing publishes as it stands (`publish_landing`, G8); otherwise
+    integration goes back on base and the squash goes back to its zone's coordinator with only the failures on its path.
 - **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
   - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`bin/land_v55/cmd_set.py` `cmd_set`) names a set in
     `land/v55-sets.json` (`SETS_FILE`): `{NAME: {"members": [{"zone", "wo"}, ...], "named", "g4": {}}}`, the members
@@ -1864,4 +1866,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   leaves out the integration and validation test folders whether or not the key is set; unset, it leaves nothing else out.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-code_read_docs.py`, `tests/unit/land-v55-doc_fix_crew_docs.py`, `tests/unit/land-v55-doc_fix_crew_refusal.py`, `tests/unit/land-doc-fix-code-read.py`, `tests/unit/land-stage3-doc-fix-refusals.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`, `tests/unit/land-v55-kept_approval.py`, `tests/unit/land-v55-report_moved_zone.py`, `tests/unit/land-v55-keep_moved_approval.py`, `tests/unit/land-v55-check_landing_approval.py`, `tests/unit/land-v55-rerecord_approval.py`, `tests/unit/land-v55-save_approval.py`, `tests/unit/land-v55-save_kept_approval.py`, `tests/unit/land-v55-approval_record.py`, `tests/unit/land-v55-cmd_approve.py`, `tests/unit/land-v55-index_root.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_g7_code_read_docs.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`, `zone/tests/integration/test_land_v55_kong_fix_real.py`, `zone/tests/integration/land-v55-keep-moved-approval.py`, `zone/tests/integration/land-v55-approval-keep-composed.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`, `zone/tests/integration/land-v55-sets-stage12.py`, `zone/tests/integration/land-v55-sets-g4.py`, `zone/tests/integration/land-v55-sets-g5-origin.py`, `zone/tests/integration/land-v55-sets-landing.py`, `zone/tests/integration/land-v55-sets-skip.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-code_read_docs.py`, `tests/unit/land-v55-doc_fix_crew_docs.py`, `tests/unit/land-v55-doc_fix_crew_refusal.py`, `tests/unit/land-doc-fix-code-read.py`, `tests/unit/land-stage3-doc-fix-refusals.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`, `tests/unit/land-v55-kept_approval.py`, `tests/unit/land-v55-report_moved_zone.py`, `tests/unit/land-v55-keep_moved_approval.py`, `tests/unit/land-v55-check_landing_approval.py`, `tests/unit/land-v55-rerecord_approval.py`, `tests/unit/land-v55-save_approval.py`, `tests/unit/land-v55-save_kept_approval.py`, `tests/unit/land-v55-approval_record.py`, `tests/unit/land-v55-cmd_approve.py`, `tests/unit/land-v55-index_root.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_g7_code_read_docs.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`, `zone/tests/integration/test_land_v55_kong_fix_real.py`, `zone/tests/integration/land-v55-keep-moved-approval.py`, `zone/tests/integration/land-v55-approval-keep-composed.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`, `zone/tests/integration/test_land_v55_g7_fix_forward.py`, `zone/tests/integration/test_land_v55_g7_check_folders.py`, `zone/tests/integration/land-v55-sets-stage12.py`, `zone/tests/integration/land-v55-sets-g4.py`, `zone/tests/integration/land-v55-sets-g5-origin.py`, `zone/tests/integration/land-v55-sets-landing.py`, `zone/tests/integration/land-v55-sets-skip.py`.
