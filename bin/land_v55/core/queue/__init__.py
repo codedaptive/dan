@@ -67,6 +67,8 @@ ORDER = (
     "check_and_queue",
     "stage2_entry",
     "owe_member_moves",
+    "running_batch_wos",
+    "entry_waits",
     "cmd_queue",
     "cmd_land_hold",
     "cmd_land_cancel",

@@ -1,8 +1,17 @@
 # cmd_land_hold: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def cmd_land_hold(team, a):
+    """Hold a queue entry out of queue-run with who held it, when and why (queue prints it), or release it. A hold
+    needs a reason, so a held entry never leaves other sessions guessing why it does not land."""
     p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
     e = json.loads(p.read_text())
-    e["hold"] = not e.get("hold")
+    if a.release:
+        e.pop("hold", None) or die(f"{a.wo} is not held", 2)
+        p.write_text(json.dumps(e, indent=1) + "\n")
+        print(f"{a.wo}: released")
+        return
+    because = (a.because or "").strip() or die(
+        f"say why, or release: land-hold {a.wo} --because '<reason>' | land-hold {a.wo} --release", 2)
+    e["hold"] = {"by": os.environ.get("CODETEAM_SESSION", "?"), "at": now(), "because": because}
     p.write_text(json.dumps(e, indent=1) + "\n")
-    print(f"{a.wo}: {'held' if e['hold'] else 'released'}")
+    print(f"{a.wo}: held ({because})")
