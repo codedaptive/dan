@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """The status bar shows exactly the questions the user owes an answer to (Bob, 2026-11-09): codeteam-question is the
 one way in and out of questions.md, and codeteam-statusline counts only its lines. A throwaway team folder."""
+import datetime
 import os
 import subprocess
 import sys
@@ -61,5 +62,35 @@ r = q("withdraw", "Q-4", "--reason", "the disk has room again")
 t("withdraw takes a question out with its reason", r.returncode == 0 and "Questions" not in bar()
   and "withdrawn: the disk has room again" in (QF.parent / "questions-closed.md").read_text(), r.stderr)
 t("a closed id cannot be reused", q(*ASK[:2], "Q-4", *ASK[3:]).returncode == 2)
+
+today = datetime.date.today().isoformat()
+r = q("ask", "--id", "Q-5", "--problem", "If Bob does not answer by Friday we ship option a.")
+plain = f"- Q-5 | {today} Designer-X | If Bob does not answer by Friday we ship option a."
+listed = q("list")
+t("a plain sentence is written and listed without options or recommendation",
+  r.returncode == 0 and QF.read_text().splitlines().count(plain) == 1
+  and listed.returncode == 0 and listed.stdout.splitlines() == [plain, "1 open question for the user"], r.stderr)
+
+r = q("ask", "--id", "Q-6", "--problem", "Which option?", "--option", "ship", "--option", "wait")
+options = f"- Q-6 | {today} Designer-X | Which option? | Options: (a) ship; (b) wait"
+t("two options without a pick are written without a recommendation",
+  r.returncode == 0 and QF.read_text().splitlines().count(options) == 1, r.stderr)
+
+r = q("ask", "--id", "Q-7", "--problem", "If Bob does not answer by Friday we ship option a.",
+      "--pick", "ship option a")
+pick = f"- Q-7 | {today} Designer-X | If Bob does not answer by Friday we ship option a. | Recommend: ship option a"
+t("a pick without options is written as a recommendation",
+  r.returncode == 0 and QF.read_text().splitlines().count(pick) == 1, r.stderr)
+
+r = q(*ASK[:2], "Q-8", *ASK[3:])
+listed = q("list")
+checked = q("check")
+status = bar()
+t("list and statusline count plain and option-form entries together",
+  r.returncode == 0 and listed.returncode == 0 and listed.stdout.splitlines()[-1] == "4 open questions for the user"
+  and all(line in listed.stdout.splitlines() for line in (plain, options, pick))
+  and "Questions: 4" in status and "not in question form" not in status
+  and checked.returncode == 0 and "4 in form, 0 not" in checked.stdout,
+  f"list={listed.stdout!r}, status={status!r}, check={checked.stdout!r}")
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)

@@ -61,7 +61,7 @@ carry them too), so no partner commit reaches the zone. A conflicted commit of t
 join or an earlier one, exits 2. After a clean rebase, or when the folder is not on a merge of the request's last
 commit with each partner zone's newest commit (a partner zone that moved since counts as not), it exits 3 and puts
 the folder on that merge, where G1 runs; joined again with nothing new on that merge, it moves the zone bookmark to
-the request's last commit and puts the folder on a new partner merge.
+the request's last commit and puts the folder on a new partner merge, which join then removes with the folder.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 
