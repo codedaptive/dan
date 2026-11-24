@@ -75,6 +75,8 @@ def test_wo_pull_landing(tmp_path, monkeypatch, mode):
         assert set(cl.check_work_order(team, rec)) == {"A/value", "A/w"}
         commit, conflicts = cl.merge_landing_member(team, rec["base"], landing_tip, rec, git(tree, "rev-parse", "HEAD"))
         assert commit and not conflicts
+        assert cl.move_landing(team, commit, landing_tip) is True
+        assert git(repo, "rev-parse", landing) == commit
     elif mode == "integration":
         assert (tree / "A/integration").read_text() == "integration only\n"
         assert not (tree / "A/older").exists()

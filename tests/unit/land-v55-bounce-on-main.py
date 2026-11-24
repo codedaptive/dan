@@ -16,7 +16,7 @@ cl = setup.load_entry("cl_bounce_on_main")
     pytest.param(True, "older", {"hash": "X", "wos": ["older"], "range": "B..X"},
                  ("A/value", "older", "on main already", "merge main now (wo-pull w)"), (), id="lab-on-main"),
     pytest.param(False, "cause", None,
-                 ("conflicts with cause, in its integration run, not landed", "wo-pull w --landing"),
+                 ("conflicts with cause, in its integration run, not landed", "merge landing (wo-pull w --landing)"),
                  ("not merge landing", "promoted"), id="team-in-run"),
     pytest.param(False, "older", {"hash": "X", "wos": ["older"], "range": "B..X"},
                  ("A/value", "older", "on landing already", "wo-pull w --landing"),
