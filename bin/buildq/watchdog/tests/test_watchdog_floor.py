@@ -89,9 +89,11 @@ class LandCloneFloorTests(unittest.TestCase):
             self.assertEqual(busy, {("/m/teams/t.toml", "validate")})
 
     def test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held(self):
-        for name, free, removed, logged in (("above-land-floor", 100.0, False, False),
-                                             ("below-one-third", 20.0, True, True),
-                                             ("unknown", None, False, True)):
+        # Each row: free GB (None: unknown), whether the idle itest clone's target goes, and the token logged (None:
+        # nothing printed).
+        for name, free, removed, logged in (("above-land-floor", 100.0, False, None),
+                                             ("below-one-third", 20.0, True, "removed"),
+                                             ("unknown", None, False, "unknown")):
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 teams, q, root = base / "teams", base / "queue", base / "team-t"
@@ -115,7 +117,10 @@ class LandCloneFloorTests(unittest.TestCase):
                     lines = self.watchdog.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: free,
                                                      land_min_gb=53.7, devlop=base / "none")
                 self.assertFalse([argv for argv in calls if any("herdr" in str(a) or "codeteam2" in str(a) for a in argv)])
-                self.assertEqual(bool(out.getvalue().strip()), logged)
+                if logged is None:
+                    self.assertEqual(out.getvalue().strip(), "")
+                else:
+                    self.assertIn(logged, out.getvalue())
                 self.assertTrue(all(line in out.getvalue() for line in lines))
                 self.assertEqual((root / "land" / "itest" / "target").exists(), not removed)
                 self.assertTrue((root / "land" / "validate" / "target").is_dir())

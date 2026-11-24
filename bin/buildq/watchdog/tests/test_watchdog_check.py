@@ -102,12 +102,14 @@ class CheckTests(unittest.TestCase):
 
     def test_each_part_runs_in_order_when_one_fails(self):
         # Each row: the part that raises (none: the state write fails), whether the state file is a full disk's, the
-        # free GB read (None: unknown), whether the three disk parts run, and whether the pass logs a line.
-        rows = {"emergency-fails": (("disk_emergency", FULL), False, 200, True, True),
-                "state-write-fails-on-full-disk": (None, True, 200, True, True),
-                "floor-fails": (("sweep_disk", FULL), False, 200, True, True),
-                "low-disk": (None, False, 12, True, False),
-                "unknown-disk": (None, False, None, False, True)}
+        # free GB read (None: unknown; an exception: the read raises it), whether the three disk parts run, and the
+        # tokens the pass logs (None: it prints nothing).
+        rows = {"emergency-fails": (("disk_emergency", FULL), False, 200, True, ("disk_emergency failed", "OSError")),
+                "state-write-fails-on-full-disk": (None, True, 200, True, ("check_teams failed", "OSError")),
+                "floor-fails": (("sweep_disk", FULL), False, 200, True, ("sweep_disk failed", "OSError")),
+                "low-disk": (None, False, 12, True, None),
+                "unknown-disk": (None, False, None, False, ("unknown",)),
+                "free-read-raises": (None, False, OSError("osascript not found"), False, ("free_gb failed", "OSError"))}
         for name, (fail, full, free, disk, logged) in rows.items():
             with (self.subTest(name), tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack):
                 watchdog, _ = SETUP["load_watchdog"]()
@@ -115,7 +117,8 @@ class CheckTests(unittest.TestCase):
                 ran, out, state = [], io.StringIO(), Path(tmp) / "state.json"
                 SETUP["pass_parts"](stack, Path(tmp) / "queue", ran, fail)
                 teams = watchdog.check_teams
-                with (patch.object(check, "free_gb", return_value=free),
+                read = {"side_effect": free} if isinstance(free, Exception) else {"return_value": free}
+                with (patch.object(check, "free_gb", **read),
                       patch.object(check, "check_teams", side_effect=lambda: (ran.append("teams"), teams())),
                       patch.object(in_teams, "STATE", FullState(Path(tmp)) if full else state),
                       patch.object(check, "manifests", return_value=[]),
@@ -124,7 +127,10 @@ class CheckTests(unittest.TestCase):
                     watchdog.check()
                 self.assertEqual(ran, (["queue", "emergency", "disk", "stale", "prune", "teams"] if disk
                                        else ["queue", "prune", "teams"]))
-                self.assertEqual(bool(out.getvalue().strip()), logged)
+                if logged is None:
+                    self.assertEqual(out.getvalue().strip(), "")
+                for token in logged or ():
+                    self.assertIn(token, out.getvalue())
                 if not full:
                     self.assertEqual(json.loads(state.read_text()), {})
 

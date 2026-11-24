@@ -21,14 +21,16 @@ from buildq.watchdog.sweep_queue import sweep_queue
 
 def check():
     """One pass: the build queue sweep, the disk emergency (D420), the disk floor, the stale target sweep (a
-    <tree>/target beside cargo-target in a CODETEAM_CARGO_TARGET=1 team, at any free space), the prune of old cargo
-    copies and incremental folders in idle landing clones (prune_reused_trees, at any free space), then each team's
-    loop and landing runners. Free space is read once per pass (free_gb is slow) and given to the three disk parts;
-    when it is unknown, one line is logged and those three are skipped this pass, the others still run. Each part runs
-    even when one before it fails, and the failure is logged when the log can be written: on a full disk the state
-    file cannot be written, and the floor after it must still run (Orc-Moot #4108, D403)."""
+    <tree>/target beside cargo-target in a CODETEAM_CARGO_TARGET=1 team, whatever the free space, once it is known),
+    the prune of old cargo copies and incremental folders in idle landing clones (prune_reused_trees, which reads no
+    free space), then each team's loop and landing runners. Free space is read once per pass (free_gb is slow) and
+    given to the three disk parts: the emergency, the floor and the stale target sweep, which needs the number for its
+    log line. When it is unknown (free_gb returns None, or raises, which is logged), one line is logged and those three
+    are skipped this pass; the build queue sweep, the prune and the teams check run every pass. Each part runs even
+    when one before it fails, and the failure is logged when the log can be written: on a full disk the state file
+    cannot be written, and the floor after it must still run (Orc-Moot #4108, D403)."""
     q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
-    have = free_gb()
+    have = _free()
     disk = (("disk_emergency", lambda: disk_emergency(free=lambda: have)),
             ("sweep_disk", lambda: sweep_disk(free=lambda: have)),
             ("sweep_stale_targets", lambda: sweep_stale_targets(
@@ -44,6 +46,14 @@ def check():
             part()
         except Exception as e:
             _log(f"{name} failed: {type(e).__name__}: {e}")
+
+
+def _free():
+    try:
+        return free_gb()
+    except Exception as e:
+        _log(f"free_gb failed: {type(e).__name__}: {e}")
+        return None
 
 
 def _log(line):

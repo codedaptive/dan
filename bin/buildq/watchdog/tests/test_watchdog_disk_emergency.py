@@ -22,7 +22,7 @@ SCCACHE = [f"entry{i}" for i in range(5)]       # 100 bytes each, entry0 the old
 # Each row: the setup (free GB, tmutil's listing and the dates it refuses to delete, the compile cache's folders and
 # files, sccache's cap with its five entries) and what follows (the snapshot dates deleted, None when tmutil is not
 # asked at all; the lines returned, None when free space is unknown and one line is logged instead; what stays in
-# the cache and goes to the trash; the sccache entries left).
+# the cache and goes to the trash; the sccache entries left; a token every returned line holds).
 ROWS = {
     "at-or-above-20-gb-nothing-is-looked-at": (
         dict(free=20.0, listing=LISTING, folders=["v1.53", "v1.54"]),
@@ -33,7 +33,7 @@ ROWS = {
     "snapshots-deleted-oldest-first": (
         dict(listing=LISTING), dict(deleted=[OLD, NEW], lines=2)),
     "snapshots-that-will-not-go-are-logged": (
-        dict(listing=LISTING, refuse={OLD, NEW}), dict(deleted=[OLD, NEW], lines=2)),
+        dict(listing=LISTING, refuse={OLD, NEW}), dict(deleted=[OLD, NEW], lines=2, line_has="not deleted")),
     "compile-cache-generations-but-the-newest-go-and-nothing-else": (
         dict(folders=["v1.9", "v1.10", "v1.53", "v1.54", "notes"], files=["lock", "v1.validation"]),
         dict(lines=1, left=["lock", "notes", "v1.54", "v1.validation"], trashed=["v1.10", "v1.53", "v1.9"])),
@@ -50,7 +50,8 @@ class Emergency(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory(prefix="disk-emergency-") as tmp:
                 self.check_row(Path(tmp), {"free": 12.0, "listing": "", "refuse": (), "folders": [], "files": [],
                                            "cap": 10 ** 12, **given},
-                               {"deleted": [], "lines": 0, "left": [], "trashed": [], "sccache": SCCACHE, **want})
+                               {"deleted": [], "lines": 0, "left": [], "trashed": [], "sccache": SCCACHE,
+                                "line_has": "", **want})
 
     def check_row(self, root, given, want):
         wd, _ = SETUP["load_watchdog"]()
@@ -87,6 +88,7 @@ class Emergency(unittest.TestCase):
             self.assertTrue(out.getvalue().strip())
         else:
             self.assertEqual(len(lines), want["lines"], lines)
+        self.assertTrue(all(want["line_has"] in line for line in lines), lines)
         self.assertEqual(sorted(p.name for p in cache.iterdir()), want["left"])
         trashed = sorted(p.name.split("-", 2)[2] for p in trash.iterdir()) if trash.exists() else []
         self.assertEqual(trashed, want["trashed"])
