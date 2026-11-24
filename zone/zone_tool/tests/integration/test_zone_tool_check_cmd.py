@@ -1,6 +1,7 @@
 """Type-check scope and cache behavior through the zone-tool check command."""
 import json
 import os
+import shlex
 import subprocess
 
 import pytest
@@ -87,8 +88,10 @@ def test_check_target_cache(cli_repo, tmp_path, root):
     assert result.returncode == 0, result.stderr
     assert "zone-check: clean" in result.stdout
     assert (tmp_path / "cargo-cwd").read_text().splitlines() == [str(repo)]
-    assert "crates/x target=x86_64-unknown-linux-gnu" in json.loads(
-        (repo / ".git/codeteam-test-guards.json").read_text())["checks"]
+    checks = json.loads((repo / ".git/codeteam-test-guards.json").read_text())["checks"]
+    assert "crates/x target=x86_64-unknown-linux-gnu" in checks
+    assert shlex.split(checks["crates/x target=x86_64-unknown-linux-gnu"]["cmd"])[0] == str(
+        (root / "bin/cargo").resolve())
     result = subprocess.run([*command, linux], cwd=repo, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert cargo_log.read_text().splitlines() == ["check", "--manifest-path", "crates/x/Cargo.toml", "--all-targets",
