@@ -2,6 +2,9 @@
 import ast
 import re
 
+from interface.env_constants import env_constants
+from interface.env_mapping_key import env_mapping_key
+
 SHELL_VAR = re.compile(r"\$\{?([A-Z_][A-Z0-9_]*)")
 
 
@@ -14,9 +17,10 @@ def _key(node: ast.AST) -> str | None:
 
 
 def _read(node: ast.AST) -> str | None:
-    """The constant name read by os.environ.get("X"), os.environ["X"] or os.getenv("X"), else None."""
-    if isinstance(node, ast.Subscript) and _environ(node.value):
-        return _key(node.slice)
+    """The literal name read by os.environ.get("X"), os.environ["X"] or os.getenv("X") (any name), or by any other
+    mapping's .get("CODETEAM_X") or ["CODETEAM_X"] (env_mapping_key), else None."""
+    if isinstance(node, ast.Subscript):
+        return _key(node.slice) if _environ(node.value) else env_mapping_key(node)
     if not (isinstance(node, ast.Call) and node.args):
         return None
     func = node.func
@@ -24,12 +28,15 @@ def _read(node: ast.AST) -> str | None:
         return _key(node.args[0])
     if (isinstance(func, ast.Attribute) and func.attr == "getenv") or (isinstance(func, ast.Name) and func.id == "getenv"):
         return _key(node.args[0])
-    return None
+    return env_mapping_key(node)
 
 
 def env_items(tree: ast.Module | None, shell_text: str | None) -> set[str]:
-    """From a Python tree, the constant names read through os.environ or os.getenv (writes count too, since
-    os.environ["X"] = ... is a subscript as well); from a shell script, every upper-case $X or ${X...}."""
+    """From a Python tree, the literal names _read finds (writes count too, since os.environ["X"] = ... is a
+    subscript as well), plus every CODETEAM_X a top-level constant binds (env_constants). The constant rule is
+    file-wide rather than tied to a key use because one file is read at a time, and such a constant is often
+    defined in one module and used as a key in another (share/codeteam_hang.py's CPU_ENV, read by
+    share/codeteam_hang_settings.py). From a shell script, every upper-case $X or ${X...}."""
     if tree is not None:
-        return {name for name in map(_read, ast.walk(tree)) if name}
+        return {name for name in map(_read, ast.walk(tree)) if name} | env_constants(tree)
     return set(SHELL_VAR.findall(shell_text or ""))

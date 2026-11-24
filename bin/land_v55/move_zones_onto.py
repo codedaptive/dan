@@ -21,13 +21,14 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     omit, and a put-off zone with no folder, leave the record. Which zones have a folder is decided once, by the
     snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
     object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
-    are read before the moves."""
+    (by zone, or an old-form approval at the squash's commit before the move) are read before the moves."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {z: team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
     squashes = {f"zone/{z}": change_id for z, folder in folders.items()
                 if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, f"zone/{z}", config=cfg))}
-    approved = {key: commit for key, change_id in squashes.items() if (commit := host.approved_commit(team, change_id))}
+    approved = {key: commit for key, change_id in squashes.items()
+                if (commit := host.approved_commit(team, key.removeprefix("zone/"), _commit(team, change_id, cfg)))}
     kept = host.folderless_failures(zones, set(folders), previous)
     closed = host.closed_folders(team, zones)
     marked = [z for z in host.unmoved_published(previous) if z in folders and z != published]
@@ -39,7 +40,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
         for key, move in moves.items():
             zone = key.removeprefix("zone/")
             mark = host.PUBLISHED_MARK if zone == named else ""
-            value = _kept_value(team, key, move, previous.get(zone), mark, (base, squashes.get(key), cfg))
+            report = (base, squashes.get(key), approved.get(key), cfg)
+            value = _kept_value(team, key, move, previous.get(zone), mark, report)
             if value:
                 kept[zone] = value
     if kept:
@@ -48,12 +50,23 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
         path.unlink(missing_ok=True)
 
 
+def _commit(team: Team, change_id: str, cfg: Path) -> str | None:
+    """The squash's current commit ID, for approved_commit to match an old-form approval, which needs its commit; or
+    None when it does not resolve to one (a divergent squash, which move_zones reports as a failed move), and then
+    only the zone's own unpublished approval matches."""
+    try:
+        return host.codeteam_jj.resolve_revision(team.repo, change_id, config=cfg)[1]
+    except host.codeteam_jj.JjError:
+        return None
+
+
 def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object, mark: str,
-                report: tuple[str, str | None, Path]) -> str | None:
+                report: tuple[str, str | None, str | None, Path]) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A failure is printed and sent to the orchestrator as a NOTE, and a published zone's conflict printed and
     reported, only when `before` (the previous record's value) is not that value; any other conflicted or moved zone
-    is printed and goes to report_moved_zone with `report` (base, its squash out, the jj config)."""
+    is printed and goes to report_moved_zone with `report` (base, its squash out, its approved commit, the jj
+    config)."""
     if move.status in ("later", "requests"):
         print(f"{key}: {move.status}, moved at a later pass")
         return mark + move.status

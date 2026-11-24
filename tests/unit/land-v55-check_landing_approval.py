@@ -15,8 +15,7 @@ def state(monkeypatch):
     team = SimpleNamespace(repo=Path("repo"))
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="A"))
-    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"reviewed": "R", "fix": "fix\n"}))
+    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "A", "reviewed": "R", "fix": "fix\n"}))
     monkeypatch.setattr(cl, "kept_approval", Mock())
     monkeypatch.setattr(cl, "save_kept_approval", Mock(), raising=False)
     monkeypatch.setattr(cl, "save_approval", Mock())
@@ -27,9 +26,10 @@ def state(monkeypatch):
 def test_kept_fix_approval_is_saved_by_helper(state):
     team, jj = state
     cl.kept_approval.return_value = ("re-record-fix", "R")
-    cl.check_landing_approval(team, "short", "id", "C", Path("cfg"))
-    cl.kept_approval.assert_called_once_with(team, "id", "A", "C", Path("cfg"))
-    cl.save_kept_approval.assert_called_once_with(team, "id", "C", ("re-record-fix", "R"), "A")
+    cl.check_landing_approval(team, "short", "id", "app", "C", Path("cfg"))
+    cl.approval_record.assert_called_once_with(team, "app", "C")
+    cl.kept_approval.assert_called_once_with(team, "app", "A", "C", Path("cfg"))
+    cl.save_kept_approval.assert_called_once_with(team, "app", "id", "C", ("re-record-fix", "R"), "A")
     cl.save_approval.assert_not_called()
     cl.die.assert_not_called()
 
@@ -39,10 +39,10 @@ def test_unfolded_recorded_fix_holds_without_writing(state, current):
     team, jj = state
     jj.unchanged_since.return_value = True
     with pytest.raises(SystemExit) as exc:
-        cl.check_landing_approval(team, "short", "id", current, Path("cfg"))
+        cl.check_landing_approval(team, "short", "id", "app", current, Path("cfg"))
     assert exc.value.code == 3
     cl.die.assert_called_once_with("land-change short: held: the fix approved with it at R is not folded in yet; fold it into id, then land it again", cl.GATE)
-    jj.unchanged_since.assert_called_once_with(team.repo, "id", "R", config=Path("cfg"))
+    jj.unchanged_since.assert_called_once_with(team.repo, current, "R", config=Path("cfg"))
     cl.kept_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
@@ -51,7 +51,7 @@ def test_unfolded_recorded_fix_holds_without_writing(state, current):
 def test_plain_current_approval_returns_without_jj(state):
     team, jj = state
     cl.approval_record.return_value = {"commit_id": "A"}
-    cl.check_landing_approval(team, "short", "id", "A", Path("cfg"))
+    cl.check_landing_approval(team, "short", "id", "app", "A", Path("cfg"))
     jj.unchanged_since.assert_not_called()
     jj.show.assert_not_called()
     cl.kept_approval.assert_not_called()

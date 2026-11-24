@@ -160,6 +160,7 @@ def test_clean_hung_commit_record_is_failure(cli_repo):
 
 @pytest.mark.parametrize("case,clean,jj_workspace", [
     pytest.param("sparse-src", True, (), id="sparse-untouched-with-cargo-output"),
+    pytest.param("sparse-merge", True, (), id="clean-sparse-two-parent-merge"),
     pytest.param("tracked-src", False, (), id="tracked-src"),
     pytest.param("untracked-src", False, (), id="untracked-src"),
     pytest.param("full-sparse", True, (), id="full-sparse-cargo-output"),
@@ -172,6 +173,19 @@ def test_clean_hung_commit_record_is_failure(cli_repo):
 def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
     ws, git, jj, tool = jj_workspace
     before = git(ws, "rev-parse", "HEAD")
+    if case == "sparse-merge":
+        (ws.parent / "wo").mkdir()
+        (ws.parent / "wo" / "ws.json").write_text(json.dumps({"tree": str(ws), "v55_set": "S"}))
+        jj(ws, "new", "main", "-m", "partner")
+        (ws / "src/p.txt").write_text("partner\n")
+        partner = jj(ws, "log", "-r", "@", "--no-graph", "-T", "commit_id")
+        jj(ws, "new", "main", "-m", "own")
+        own = jj(ws, "log", "-r", "@", "--no-graph", "-T", "commit_id")
+        jj(ws, "new", own, partner)
+        parents = jj(ws, "log", "-r", "@", "--no-graph", "-T", 'parents.map(|p| p.commit_id()).join("\\n")').splitlines()
+        assert parents == [own, partner]
+        assert "The working copy has no changes." in jj(ws, "status")
+        assert git(ws, "rev-parse", "HEAD") == own
     if case.startswith("full-sparse"):
         jj(ws, "sparse", "set", "--add", ".")
     edits = {"tracked-src": "src/a.txt", "untracked-src": "src/new.txt", "full-sparse-tracked-cargo": "cargo-target/x",
@@ -194,5 +208,8 @@ def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
     assert record.returncode == (0 if clean else 2), record.stdout + record.stderr
     assert not clean or record.stdout.startswith("PASS ")
     head = git(ws, "rev-parse", "HEAD")
-    assert head == before == jj(ws, "--ignore-working-copy", "log", "-r", "@-", "--no-graph", "-T", "commit_id")
+    if case == "sparse-merge":
+        assert head == parents[0]
+    else:
+        assert head == before == jj(ws, "--ignore-working-copy", "log", "-r", "@-", "--no-graph", "-T", "commit_id")
     assert not clean or head in record.stdout
