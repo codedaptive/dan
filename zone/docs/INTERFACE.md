@@ -378,8 +378,9 @@ Under `[land] history = "mr"` these functions start no jj:
   for the lock) holds `<change_id> <commit_id>` and a newline, written atomically (`_record_commit`,
   share/codeteam_jj_record_commit.py: a temp file whose name starts with `.` in the same folder, then `os.replace`). It
   is written by `squash` (jj and mr), by `rework` (both paths; the S-2 record is never rewritten), and by `move_zones`
-  under jj when a squash is still out after the move (under mr through `rework`'s re-squash); `withdraw` clears it
-  with the S-2 record.
+  under jj when a squash is still out after the move (under mr through `rework`'s re-squash); `codeteam_jj.withdraw` clears it
+  with the S-2 record; `bin/land_v55/jj_withdraw.py` (below) clears only the S-2 record, so a commit record can outlive a
+  withdrawal there (readers match it by change ID).
 - `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
   out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
   same string given to `squash`, `rework` and `jj_withdraw` (bin/land_v55/jj_withdraw.py; codeteam-land passes `zone/<zone>`); it names the record
@@ -400,7 +401,7 @@ Under `[land] history = "mr"` these functions start no jj:
   when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty), and no `require_version`.
 - `withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`
   (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it runs the steps
-  described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below), and clears the commit record too. Under `[land] history = "mr"`, after the
+  described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below), and itself also clears the commit record (`jj_withdraw` does not). Under `[land] history = "mr"`, after the
   `ValueError`s for an empty `origin` or `zone`: under `zit_lock(repo, zone)`, `git rev-parse
   refs/mortar/squash/<zone without "zone/">` in `repo` (failing: `JjError("zone <zone> has no squash to withdraw")`),
   `keep(<that commit>)` when given, then `mr withdraw <zone without "zone/">` in `repo`, after which it clears the S-2 and commit records. Returns `Squash(<mr's
@@ -582,7 +583,7 @@ Under `[land] history = "mr"` these functions start no jj:
   SPEC v5.5 §9 step 3); or `"failed"` (a `JjError` in
   this zone; the next zones still run); or, under history "mr" only, `"conflicted"` (mr left the zone in place: its
   replay conflicts). `conflicts` maps each commit ID still conflicted after the union step to a
-  tuple of its paths, oldest commit first. `squash` is None (no squash made by this move; under history "mr" also a zone answered current whose squash is still out and was left alone, its approval standing), `"unchanged"` (S-3 holds: the caller
+  tuple of its paths, oldest commit first. `squash` is None (no squash out: none recorded, or it is on origin or gone; also a zone not moved, and under history "mr" a zone left in place, or answered current with its squash still out and left alone, its approval standing), `"unchanged"` (S-3 holds: the caller
   re-records the approval against `squash_commit`), `"changed"` (the interdiff is not empty: Kong reviews it
   unless `kept_approval` keeps the approval, which it does when the only change since the commit he reviewed is his
   recorded fix),
