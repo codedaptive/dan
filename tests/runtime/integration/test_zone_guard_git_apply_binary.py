@@ -53,11 +53,12 @@ def _git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, timeout=30, capture_output=True).stdout
 
 
-@pytest.mark.parametrize("zone,refused", [
-    pytest.param("BKit", True, id="other-zone-denied"),
-    pytest.param("AKit", False, id="own-zone-allowed"),
+@pytest.mark.parametrize("zone,refused,quoted_tab", [
+    pytest.param("BKit", True, False, id="other-zone-denied"),
+    pytest.param("AKit", False, False, id="own-zone-allowed"),
+    pytest.param("BKit", True, True, id="quoted-tab-other-zone-denied"),
 ])
-def test_git_apply_binary_custom_prefixes(guard, zone, refused):
+def test_git_apply_binary_custom_prefixes(guard, zone, refused, quoted_tab):
     decide, home, a, b = guard
     repo = home / "patch-repo"
     repo.mkdir()
@@ -72,6 +73,12 @@ def test_git_apply_binary_custom_prefixes(guard, zone, refused):
     assert lines[0].startswith(b"diff --git old/")
     assert b"GIT binary patch" in lines
     assert not any(line.startswith((b"--- ", b"+++ ")) for line in lines)
+    if quoted_tab:
+        assert lines[0] == b"diff --git old/blob.bin new/blob.bin"
+        patch.write_bytes(patch.read_bytes().replace(
+            b"diff --git old/blob.bin new/blob.bin\n",
+            b'diff --git "old/blob.bin"\t"new/blob.bin"\n', 1,
+        ))
 
     target = b if zone == "BKit" else a
     (target / "blob.bin").write_bytes(b"\x00original binary\n")

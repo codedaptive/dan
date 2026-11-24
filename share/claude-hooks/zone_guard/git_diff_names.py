@@ -63,7 +63,7 @@ def _b_side(rest, strip):
     header whose rename lines give its names. None when there is no b-side to find."""
     if rest.startswith('"'):
         quoted = _unquote(rest)
-        after = quoted[1].lstrip(" ") if quoted else ""
+        after = quoted[1].lstrip(" \t") if quoted else ""
     elif '"' in rest:       # git quotes a name holding `"`, so an unquoted a-side has none
         after = rest[rest.index('"'):]
     else:
