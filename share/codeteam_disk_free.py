@@ -2,7 +2,7 @@
 
 It returns the volume's available capacity for important usage (NSURLVolumeAvailableCapacityForImportantUsageKey),
 bytes / 1024**3, or None when the value cannot be read. That key counts purgeable space (local snapshots, caches the
-system will evict), which is space a build can have. statvfs, df and du leave purgeable space out, so they report a
+system will evict), which is space a build can have. statvfs, df and du leave purgeable space out, so they can report a
 volume as full when it is not; they never judge free space here, not even as a fallback (Bob's ruling, 2026-11-23).
 
 Python has no binding for the key, so osascript reads it through Foundation in a fixed JXA script. The path reaches
@@ -28,11 +28,12 @@ def disk_free_gib(path: str | PathLike[str]) -> float | None:
     """The available capacity for important usage of the volume holding `path`, in GiB; None when osascript fails,
     times out or prints no whole number of bytes."""
     try:
-        # osascript answers in well under a second; 10 s bounds a hung Foundation call without failing a busy machine.
+        # osascript answers in about a second; 10 s bounds a hung Foundation call without failing a busy machine.
         done = subprocess.run(
             ["osascript", "-l", "JavaScript", "-e", _SCRIPT, str(path)], capture_output=True, text=True, timeout=10
         )
-    except (OSError, subprocess.SubprocessError):
+    # ValueError: a NUL byte in the path, or output that is not UTF-8 (UnicodeDecodeError).
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
         return None
