@@ -7,12 +7,13 @@ def finding_work_orders(team: Team, feature: str, wos: list[str],
     rows = review_records(team)
     pending = {wo: row for wo, row in rows.items() if row["state"] == "pending" and row.get("feature", wo) == feature}
     if me:
-        # A --with set lands in one step, and its Stage 3 request has the set's commits read together. While the filer
-        # still owes a verdict on one member, a finding may name any member, and that verdict sends the whole set
-        # back (D390, Orc-Moot #4078: Kong found GLK's classifier wrong, finding refused it, and the set landed).
-        for path in entries(team):
-            members = json.loads(path.read_text())["wos"]
-            if any(rows.get(m, {}).get("state") == "pending" and rows[m]["reviewers"].get(me) == "pending"
-                   for m in members):
-                pending.update({m: rows[m] for m in members if m in rows and rows[m].get("feature", m) == feature})
+        # A --with set lands in one step, and its Stage 3 request has the set's commits read together; each member's
+        # review row names its partners in "with", so the set is read from the rows, not the queue. While the filer
+        # still owes a verdict on one member, a finding may name any partner that row names, and that verdict sends
+        # the whole set back (D390, Orc-Moot #4078: Kong found GLK's classifier wrong, finding refused it, and the
+        # set landed).
+        for row in rows.values():
+            if row["state"] == "pending" and row["reviewers"].get(me) == "pending":
+                pending.update({o["wo"]: rows[o["wo"]] for o in row.get("with", [])
+                                if o["wo"] in rows and rows[o["wo"]].get("feature", o["wo"]) == feature})
     return in_feature | pending.keys(), pending
