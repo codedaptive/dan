@@ -15,9 +15,10 @@ def apply_recheck_findings(team: Team, row: dict, owner: Callable[[dict], tuple[
     steps failed for one cause outside their zones (a missing tool, say), not for their code. They are counted as one
     failing test, "compile batch (<cause>)", opened against the first failing step's owner but with zone orc, so one
     REQUEST goes to the orchestrator instead of one finding per step per zone. Passing steps still close theirs.
-    An open compile batch finding stays open while any step of a recheck still refuses with its cause, whatever the
-    other steps do; a recheck where no step refuses with that cause closes it."""
-    refused = {_batch_name(cause) for test in tests if (cause := _refusal_cause(test))}
+    An open compile batch finding stays open while any failing step of a recheck still refuses with its cause,
+    whatever the other steps do; a recheck where no failing step refuses with that cause closes it, even when a
+    passing step's output prints the marker."""
+    refused = {_batch_name(cause) for test in tests if test["result"] != "pass" and (cause := _refusal_cause(test))}
     tests, owner = _batch_refusals(tests, owner)
     # The lookup and creation share the findings lock so another writer cannot allocate the same id.
     with FindingsLock(team):
@@ -54,7 +55,7 @@ def _batch_name(cause: str) -> str:
 
 def _batches_passing(open_fixes: list[dict], refused: set[str]) -> list[dict]:
     """A passing row for each open compile batch finding's test that is not in refused, the batch test names of the
-    causes this recheck's steps still refuse with."""
+    causes this recheck's failing steps still refuse with."""
     return [{"name": fix["test"], "result": "pass"} for fix in open_fixes
             if (fix["test"] or "").startswith(_BATCH) and fix["test"] not in refused]
 

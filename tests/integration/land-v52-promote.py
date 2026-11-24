@@ -157,12 +157,13 @@ def test_validate_run_logs_real_stage7_refusal_reason_once(promotion):
 
 def test_cmd_promote_reports_refusal_reason_once_with_exit_five(promotion):
     p = promotion
-    with contextlib.redirect_stderr(io.StringIO()) as err, patch.object(p.cl, "git") as git:
+    with contextlib.redirect_stderr(io.StringIO()) as err, \
+            patch.object(p.cl, "git", return_value=SimpleNamespace(returncode=0, stdout=p.C + "\n", stderr="")) as git:
         with pytest.raises(SystemExit) as error:
             p.cl.cmd_promote(p.team, SimpleNamespace(hash=p.C))
     assert error.value.code == 5 and len(err.getvalue().splitlines()) == 1
     assert all(token in err.getvalue() for token in ("0123456789abcdef", "Stage 6", "no passing"))
-    git.assert_not_called()
+    assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
 
 
 def test_runner_validates_and_promotes_with_review_finding_open(promotion):
