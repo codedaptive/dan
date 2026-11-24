@@ -837,7 +837,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   not the queue, while the filer owes a pending verdict on one member; a lone work order (no `with`) of the feature that
   the filer passed at its tip counts too; its finding is routed at once unless its review is still pending. `--kind
   security` takes any `--wo` with a review row of the feature or a landed record of the feature, whatever its review
-  state. A work order with no review row that has not landed keeps `<wo> is not waiting for a Stage 3 review by <R>`.
+  state. A work order in none of these states keeps its refusal: `reviewed` says `<wo> is not waiting for a Stage 3
+  review by <R>`; `finding` says `<wo>: not landed work orders of feature <feature> (...)`, or `feature <feature> has no
+  work orders under review (...)` when the feature has none.
 - Tests: `zone/tests/integration/land-moved-tip.py`, `zone/tests/integration/test_lane_branch_head.py` and
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
