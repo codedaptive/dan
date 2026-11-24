@@ -1,5 +1,6 @@
-"""In real colocated jj workspaces the clean check drops a merge partner's staged files
-and keeps the member's own changes."""
+"""In real colocated jj workspaces the clean check drops a landing-set member's merge partner staged files
+and keeps the member's own changes, a partner file edited on disk, a one-parent @'s staged edit and the
+partner files of a two-parent @ outside a set."""
 
 import importlib
 import json
@@ -18,7 +19,7 @@ pytestmark = pytest.mark.skipif(
 # Dropped from sys.modules around each test so each case imports them fresh
 # (as test_codeteam_jj_folder_sparse_fs.py does).
 MODULES = ("codeteam_jj_seen_changes", "codeteam_jj_git_noise", "codeteam_jj_at_parents", "codeteam_partner_delta",
-           "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
+           "codeteam_set_member", "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
 
 
 @pytest.fixture
