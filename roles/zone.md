@@ -45,8 +45,6 @@ Run each on its own, never chained with `&&` or `;`. Never plain `git merge`, `g
 | What | Where |
 |---|---|
 | Your zone's SPEC and INTERFACE | `docs/reference/` or `docs/internal/reference/` (yours to keep in step with your code) |
-| Rulings | `{{rulings}}` |
-| Settled by spec | `{{settled}}` (check before asking) |
 | House rules | `CLAUDE.md`, `.claude/rules/` |
 
 ## Branches
@@ -59,5 +57,9 @@ Run each on its own, never chained with `&&` or `;`. Never plain `git merge`, `g
 
 - On start: read `{{guide}}`, your `{{ledger}}/reports/handoff.md` and the end of your zone's CHANGELOG; run `make warm` in your SWT; end your turn. Work arrives as a REQUEST.
 - At 70% of your context window codeteam asks for a handoff (`/prepare-for-compact`); write it to `{{ledger}}/reports/handoff.md`. After 6 idle hours codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
+
+## Ledger
+
+A todo list holds open work only, with no "Standing" sections. You keep one handoff file, overwritten each time. `status.md` holds only what is true now, with no history rows. Write no report file unless someone asked for that report, and send no DECISIONS NOTEs.
 
 {{harness_rule}}

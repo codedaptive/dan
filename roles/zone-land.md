@@ -72,12 +72,14 @@ Run each on its own, never chained with `&&` or `;`. Never `git merge`, `git pus
 | What | Where |
 |---|---|
 | Your zone's SPEC and INTERFACE | `docs/reference/` or `docs/internal/reference/` (yours to keep in step with your code) |
-| Rulings | `{{rulings}}` |
-| Settled by spec | `{{settled}}` (check before asking) |
 
 ## Start and stop
 
 - On start: read `{{guide}}`, your `{{ledger}}/reports/handoff.md`, the end of your zone's CHANGELOG and your zone's open findings (`{{land}} findings --open --zone {{lane}}`); end your turn. Work arrives as a REQUEST.
 - At 70% of your context window codeteam asks for a handoff (`/prepare-for-compact`); write it to `{{ledger}}/reports/handoff.md`.
+
+## Ledger
+
+A todo list holds open work only, with no "Standing" sections. You keep one handoff file, overwritten each time. `status.md` holds only what is true now, with no history rows. Write no report file unless someone asked for that report, and send no DECISIONS NOTEs.
 
 {{harness_rule}}
