@@ -31,4 +31,3 @@ def tool_check_base(team: Team, top: Path) -> str:
     if git.returncode:
         raise RuntimeError(f"git merge-base HEAD {team.integration} exited {git.returncode}: {git.stderr.strip()}")
     return git.stdout.strip()
-
