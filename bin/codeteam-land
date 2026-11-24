@@ -120,6 +120,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              integration folder, the first squash waiting for a verdict; else the
                                              folder's name) (exit 0: clean or security findings only; 1: a quality
                                              error; 2: the check could not run)
+  codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
+                                             check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change
   codeteam-land MANIFEST layers --change CHANGE [--json]   [land] v55: the layer violations the published change added
 

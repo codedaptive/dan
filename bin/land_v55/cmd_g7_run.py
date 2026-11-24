@@ -10,7 +10,7 @@ def cmd_g7_run(team: Team, a: object) -> None:
     """Run the waiting landing's G7 steps (its record's "g7" list of {"step", "command"}) concurrently through
     step_results in team.root / INTEGRATION_FOLDER, with the integration group's team_env, and print each step as it
     ends: a "PASS" step's step_lines; any other step's outcome line, then every line of its output prefixed "  | ",
-    since a check step's <path>:<line> findings, all of which land-verdict fail --failure needs, can sit before the
+    since a check step's error <path>:<line> findings, which land-verdict fail --failure needs, can sit before the
     last 30 lines step_lines prints. Each command is run as stored: it already exports GROUP=integration in its own subshell,
     and its make zone-test-one submits to the build queue.
 
