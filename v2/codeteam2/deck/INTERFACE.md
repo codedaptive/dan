@@ -55,7 +55,7 @@ worktree's warm lock; the milestone task lists; the savings files; the free spac
 and of herdr's `pane list` and `agent list`.
 
 It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
-are `ps` and herdr's two list commands. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
+are `ps`, herdr's two list commands and, through shared's `disk_free_gib`, `osascript` once per volume per pass. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
 it makes no v2 folder. `collect` itself writes no file. The one file the deck writes is each team's
 `<team home>/v2/deck/disk.json`, and `DiskScanner` writes it (a `.tmp` file, then a rename; it creates only the `deck`
 folder, and only when `v2` exists), in the live deck's background thread, never in `collect`. A source that fails gives
