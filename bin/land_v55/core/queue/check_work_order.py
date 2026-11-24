@@ -7,7 +7,8 @@ def check_work_order(team: Team, rec: dict, partners=()) -> list[str]:
     A generated file outside the zone lands with the change that edits its input, unless the manifest's
     orchestrator_owns names it (SPEC v5.5 §18; g1_outside_walls). partners are the other set members' records: a
     commit on a partner's own first-parent chain and not on rec's is the partner's, walled in the partner's check;
-    every other commit, a fast-forward onto a partner's tip included, is rec's (work_order_files)."""
+    every other commit, a fast-forward onto a partner's tip included, is rec's, and so is an edit made in a merge
+    commit itself (work_order_files, own_commits)."""
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec, partners)

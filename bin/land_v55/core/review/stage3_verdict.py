@@ -8,7 +8,7 @@ def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
     row["seen"].setdefault(reviewer, []).append(row["tip"])
     row["reviewers"][reviewer] = "findings" if findings else "pass"
     if findings:
-        row["state"] = "findings"
+        row.update(state="findings", sent_back=now())
         save_record(path, row)
         send_review_back(team, row, findings, reviewer)
     elif all(value == "pass" for value in row["reviewers"].values()):
