@@ -14,7 +14,7 @@ class _Feeds:
     """The pipes in force while piped_segments walks a line: `pending`, the source of a pipe whose segment has not
     started; `loose`, whether a pipeline-ending separator came while it was pending; `live`, the source of the pipe
     that fed the current pipeline's latest segment; `grouped`, the sources of pipes that fed a group, a compound
-    command or a `$(` or backtick substitution, kept to the line's end."""
+    command, a `$(` or backtick substitution or a `<(` or `>(` process substitution, kept to the line's end."""
 
     def __init__(self):
         self.pending, self.loose, self.live, self.grouped = None, False, [], []
@@ -39,8 +39,9 @@ class _Feeds:
             self.grouped.append(self.pending)
 
     def substitution(self):
-        """A `$(` or backtick substitution opens in the current segment: its commands read the stdin of that segment,
-        so the `live` sources join `grouped`, which keeps them past the `;`, `&`, `&&` or `||` inside it."""
+        """A `$(`, backtick, `<(` or `>(` substitution opens in the current segment: its commands read the stdin of
+        that segment, so the `live` sources join `grouped`, which keeps them past the `;`, `&`, `&&` or `||` inside
+        it."""
         self.grouped.extend(s for s in self.live if s not in self.grouped)
 
     def segment(self, seg):
@@ -69,8 +70,9 @@ def piped_segments(toks):
     leaves c unfed. A pipe into a brace group, a subshell or a compound command (_COMPOUND)
     feeds every command in it; brackets are not matched (tokens are quote-stripped, so `echo ")"` would read as a
     closer), so its source stays on every later segment of the line, not direct: `a | { b; c; }; d` marks c and d
-    with a's source, which over-judges d only. A `$(` or backtick substitution opened in a pipe-fed segment does the
-    same (_Feeds.substitution): `a | echo $(b; c); d` marks c and d with a's source, not direct."""
+    with a's source, which over-judges d only. A `$(` or backtick substitution or a `<(` or `>(` process substitution
+    (a word token of its own) opened in a pipe-fed segment does the same (_Feeds.substitution): `a | echo $(b; c); d`
+    marks c and d with a's source, not direct."""
     feeds, segs, out, inside, prev = _Feeds(), segments(toks), [], False, None
     for t in toks:
         if not segments([t]):
@@ -80,7 +82,7 @@ def piped_segments(toks):
             if not inside:
                 out.append(feeds.segment(segs[len(out)]))
                 inside = True
-            if "`" in t:
+            if "`" in t or t in ("<(", ">("):
                 feeds.substitution()
         prev = t
     return out
