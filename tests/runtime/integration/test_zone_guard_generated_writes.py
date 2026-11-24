@@ -194,6 +194,8 @@ def test_pretool_generated_writes(generated_write_folder, edited, tool, path, re
     pytest.param("lone-rebased-joined", 0, id="lone-rebased-joined"),
     pytest.param("boundary-sibling", 2, id="boundary-sibling"),
     pytest.param("boundary-own", 0, id="boundary-own"),
+    pytest.param("bad-boundary-own", 2, id="bad-boundary-own"),
+    pytest.param("null-boundary-own", 2, id="null-boundary-own"),
     pytest.param("no-boundary-sibling", 0, id="no-boundary-sibling"),
 ])
 def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario, exit_code):
@@ -236,6 +238,8 @@ def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario,
             partner = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
             jj("new", own, partner)
             data["merge_parents"] = [own, partner]
+    if scenario in ("bad-boundary-own", "null-boundary-own"):
+        data["zone_boundary"] = "bad" if scenario == "bad-boundary-own" else None
     record.write_text(json.dumps(data))
     path = "other/Generated.swift"
     payload = {"tool_name": "Write", "tool_input": {"file_path": str(request / path)}, "cwd": str(request)}
