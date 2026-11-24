@@ -19,9 +19,11 @@ def prune_entry(team: Team, p: Path) -> list[str]:
     except (OSError, ValueError, KeyError, TypeError):
         wos, why = ["(unreadable entry)"], "cannot be read as a queue entry"
     if set_aside_entry(team, p, f"{why}; moved to queue-stale"):
+        told = "cannot be read" if wos == ["(unreadable entry)"] else \
+            f"named work orders with no record ({', '.join(map(str, wos))})"
         try:
             team.notify(team.c("orchestrator", "orc"), "NOTE",
-                        f"A landing queue entry {why} ({', '.join(map(str, wos))}); it is moved "
+                        f"A landing queue entry {told}; it is moved "
                         f"to {team.dir / 'queue-stale' / p.name} and the queue goes on. Queue the work order again with land if it is real.")
         except OSError:
             pass
