@@ -1,5 +1,5 @@
-# These integration cases share the zone-tool loader fixture (this folder's conftest holds no fixtures: other
-# lanes' tests share it); each runs real git in its own tmp_path.
+# These integration cases share the fixtures defined here: the zone-tool loader, a git repo and the writer script (this
+# folder's conftest holds no fixtures: other lanes' tests share it); each runs real git in its own tmp_path.
 import importlib.machinery
 import importlib.util
 import os
