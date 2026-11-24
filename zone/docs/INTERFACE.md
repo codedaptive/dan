@@ -11,10 +11,10 @@ lane (an unwalled `.` lane is checked only for orchestrator-owned paths, see the
 owner; push-up takes no generated-file exception, so it lists such a file as refused. Import it by path: put
 `<CODETEAM_HOME>/share` on `sys.path` and `import lane_walls`. Pure stdlib, Python 3.11. Importing it reads no environment and no file.
 
-The zone guard adds one more exception, which push-up does not take: the team's `team/guard-allow.toml`, read anew on every call.
+The zone guard adds one more exception, which push-up does not take: the team's `team/guard-allow.toml`, read anew on every call (Bob #13922).
 Its tables are `["*"]` (every lane) and `[<lane>]`, each with `write = [...]` and `run = [...]`: absolute or `~` paths
 outside the repository, where a listed folder covers what is under it. An entry inside any worktree of the repository is
-ignored (walls come only from the manifest's `owns`, Bob #13922).
+ignored (walls come only from the manifest's `owns`, Orc #14213).
 
 - `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
   `"lanes"` as is (an entry may lack `owns` or `path`; one that is not a dict is skipped); `zone_docs` is
