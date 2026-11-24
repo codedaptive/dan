@@ -3,21 +3,23 @@ holds their one copy; environment and isolated_env, a child's environment with H
 folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git and git_out, a git command in a
 repository; land_module, bin/codeteam-land loaded for one pytest test; promote_repo, the promotion-intent repo and
 team; v55_team, an isolated seeded v5.5 team; run_ok, a command that must exit 0; cut_request, a seeded repo, its
-manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; and g7_team, a v55 team with G7 steps
-stored.
+manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; g7_team, a v55 team with G7 steps
+stored; and failing_zit_team, a v55 team whose ZIT passes until a fail-zit file exists.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
 only defines names. It holds no state, since sys.modules keeps one copy for every file of a run. tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
-import this module under that name for load_entry. It runs past 150 lines because the G7 helpers at its end, which
-only test_land_v55_g7_run.py uses, are kept with the folder's shared land setup rather than in a file of their own.
+import this module under that name for load_entry. It runs past 150 lines because the G7 helpers and
+failing_zit_team at its end, each used by one test file (test_land_v55_g7_run.py,
+test_land_v55_folder_join_removes.py), are kept with the folder's shared land setup rather than in files of their own.
 """
 from contextlib import contextmanager
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -199,3 +201,12 @@ def g7_team(monkeypatch, tmp_path, steps):
     folder.mkdir(parents=True)
     (team.dir / cl.LANDING_FILE).write_text(json.dumps({"g7": steps}))
     return cl, team, folder
+
+
+# The folder-join tests' team: its ZIT command fails once the test writes root/"fail-zit".
+@contextmanager
+def failing_zit_team(root: Path, cl):
+    """v55_team under root whose app lane's ZIT passes until root/"fail-zit" exists, for the context's lifetime."""
+    command = shlex.join(["test", "!", "-e", str(root / "fail-zit")])
+    with v55_team(root, cl, lane_extra=f'test = {json.dumps(command)}\n') as team:
+        yield team
