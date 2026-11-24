@@ -168,3 +168,12 @@ The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one z
 the orchestrator when none does or when zones tie at that length (a tied path has no fix-forward owner). The test owner
 map's zone for a path (path_test_owner, asked with the file stem, or the path as given when the stem has a ".") is
 used by G7's owners (g7_owner_zones), not by fix_forward_owner.
+
+## Validation load failures
+
+SPEC v5.5 Stage 7 steps 1, 4, 5 (creator #7311), v5.4 and v5.5 alike. validate_one sorts a failed run's tests
+(sort_failures) by history (load_history, changed_since, touches_test) and one rerun alone (rerun_alone) into load
+failures, logged with the load average (load_average) to LOAD_FAILURES_FILE (load_log_rows, append_load_log) and never
+filed, the third asking the test's zone once for a fix (load_fix_request), and real ones, filed as before, while a
+commit with no product or validation-test change since the last pass gets a skip row instead of a run
+(unchanged_since_pass, skip_validation).

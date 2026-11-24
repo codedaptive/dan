@@ -97,7 +97,7 @@ def main(argv):
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
-    sp.add_parser("validate-suite")
+    sp.add_parser("validate-suite").add_argument("--only", action="append", dest="only")
     sp.add_parser("migrate-v54")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
                                                                    "retire"))

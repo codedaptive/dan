@@ -1,7 +1,8 @@
 # run_land_check: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
-    """Run the installed land-check and decode its final result line."""
-    suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
+def run_land_check(team: Team, a: dict, h: str, group: str, suite: str | None = None, log: str | None = None) -> dict:
+    """Run the installed land-check and decode its final result line. suite, when given, runs instead of the tier's;
+    log, when given, names land-check's log instead of h (LAND_LOG), so a rerun at h keeps h's log."""
+    suite = (suite or a["suite"]).replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
     keep = " ".join(a.get("keep", []))
     # ssh does not inherit the local team environment: pass the hang rule and selected group explicitly.
     settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
@@ -10,8 +11,9 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
     # CARGO_INCREMENTAL=0 as team_env sets it, which ssh does not carry; for the same reason a remote tier also gets
     # CODETEAM_KINDS_BY_NAME=1 when the team's switch is on (D495), and nothing added when it is off.
     kinds = "CODETEAM_KINDS_BY_NAME=1 " if not a.get("local") and kinds_by_name(getattr(team, "m", {}).get("env", {})) else ""
+    land_log = f"LAND_LOG={shlex.quote(log)} " if log else ""
     cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} GROUP={shlex.quote(group)} "
-           f"CODETEAM_TEST_GROUP={shlex.quote(group)} CARGO_INCREMENTAL=0 {kinds}"
+           f"CODETEAM_TEST_GROUP={shlex.quote(group)} CARGO_INCREMENTAL=0 {kinds}{land_log}"
            f"{'' if a.get('local') else settings + ' '}~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):

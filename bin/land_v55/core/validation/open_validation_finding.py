@@ -1,6 +1,7 @@
 # open_validation_finding: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: dict | None = None) -> None:
-    """Allocate and route one failure while the caller holds FindingsLock. Under [land] v55 a failure at a published
+    """Allocate and route one real failure while the caller holds FindingsLock; a load failure never reaches it
+    (sort_failures; SPEC v5.5 Stage 7 step 5, creator #7311). Under [land] v55 a failure at a published
     commit goes to the zone whose squash made it when one squash alone published that commit (§10; published_zone);
     otherwise, a batch's commit included, to the zone the test belongs to (validation_zone:
     the test owner map's zone, else the zone owning its path, the orchestrator on a tie). A bisect's blame
