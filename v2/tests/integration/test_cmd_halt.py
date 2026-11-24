@@ -73,8 +73,7 @@ def test_cmd_halt(tmp_path, case, v55):
     cmd_halt(teams[0], rt, SimpleNamespace(reason="test halt", wait=0, grace=0))
 
     if case == "halted-build-output":
-        checked = zones[0][2:] if v55 else zones[0]
-        assert [str(zone / output) for zone in checked for output in ("cargo-target", "target", ".build")
+        assert [str(zone / output) for zone in zones[0] for output in ("cargo-target", "target", ".build")
                 if (zone / output).exists()] == []
     elif case == "source-and-ledger":
         assert [(zone / "source.txt").read_bytes() for zone in zones[0]] == [b"tracked source\n"] * 2

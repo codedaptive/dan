@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from ..team.constants import CT_HOME
 from ..team.load_v1 import v1
@@ -13,8 +14,8 @@ def cmd_halt(team, rt, a):
     """Shut the team down and keep it down (Bob, 2026-11-04: one command for it): write team/HALTED, send every
     session /exit, answer Claude Code's "Background work is running" with "Exit and stop tasks", and after
     --grace seconds interrupt a session still mid-turn (Esc, then /exit). Waits up to --wait seconds and says
-    who is left, then removes the build output of every zone folder (`make zone-clean`). `codeteam2 unhalt`
-    undoes the halt."""
+    who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
+    `codeteam2 unhalt` undoes the halt."""
     from types import SimpleNamespace
     halted = team.t.home / "HALTED"
     halted.write_text(a.reason or f"Halted by Bob {dt.datetime.now():%Y-%m-%d %H:%M} (codeteam2 halt). "
@@ -56,16 +57,29 @@ def cmd_halt(team, rt, a):
 
 
 def _clean_build_output(team):
-    """Run land's `make zone-clean` in each zone folder of the team: every lane's worktree and, under branch flow
-    v5.5, each folder in zwt/. zone.mk's CLEAN_DIRS says which folders are build output, so v2 keeps no list."""
+    """Run land's `make zone-clean` in each zone folder of the team: each lane's standing worktree and, under
+    branch flow v5.5, each folder in zwt/. zone.mk's CLEAN_DIRS says which folders are build output, so v2 keeps
+    no list. A folder that is not its own git work tree is skipped, and so is one a process is working in (the
+    sweep's check), since the timeout exit gets here with sessions still running."""
     folders = [v1.lane_wt(team.t, name, rec) for name, rec in team.team_json()["lanes"].items()]
     if v1.land_v55(team.t) and (team.t.root / "zwt").is_dir():
         folders += sorted(d for d in (team.t.root / "zwt").iterdir() if d.is_dir())
     env = dict(os.environ, MAKEFILES=str(CT_HOME / "zone" / "zone.mk"), CODETEAM_HOME=str(CT_HOME))
     for folder in folders:
-        if not folder.is_dir():
+        if not _own_work_tree(folder):
+            continue
+        if v1._someone_inside(folder):
+            print(f"{team.product}: left build output in {folder} (a process is working there)")
             continue
         done = subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=folder, env=env,
                               capture_output=True)
         print(f"{team.product}: build output cleaned in {folder}" if done.returncode == 0
               else f"{team.product}: make zone-clean failed in {folder}")
+
+
+def _own_work_tree(folder):
+    """zone.mk cleans under `git rev-parse --show-toplevel`, so a folder inside an enclosing repo would clean that
+    repo's top level: only a folder that is its own work tree's top level is cleaned (resolved, as macOS's /var is
+    /private/var)."""
+    top = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return top.returncode == 0 and Path(top.stdout.strip()).resolve() == folder.resolve()
