@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """v5.4 landing refuses queue-time tips whose work-order branches moved."""
 import contextlib
+import datetime as dt
 import importlib
 import io
 import json
@@ -73,9 +74,12 @@ LANDING_STEPS = ("v54_orc_refusal", "integration_holders", "merge_landing_member
 
 
 def assert_moved_hold(hold, moved):
-    """share/lane_hold_moved.py writes {"by": "codeteam-land", "at", "because"} naming the moved members."""
+    """share/lane_hold_moved.py writes {"by": "codeteam-land", "at", "because"} naming the moved members, "at" as local
+    ISO time to the second with its UTC offset."""
     assert isinstance(hold, dict), hold
-    assert hold["by"] == "codeteam-land" and hold["at"], hold
+    assert hold["by"] == "codeteam-land", hold
+    at = dt.datetime.fromisoformat(hold["at"])
+    assert at.tzinfo is not None and at.microsecond == 0, hold
     assert hold["because"] == f"branches moved past their queued tips: {moved}", hold
 
 
