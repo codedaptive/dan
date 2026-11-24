@@ -1266,8 +1266,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **Tool findings (tatertot 2.3 and 2.5; S-55).** This entry applies on v5.4 and v5.5 alike.
   - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo, rules) -> list[str]`**, bound into
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
-    findings on work order `<wo>`. `report` is the stdout of `tm check --json` (Temperare's contract: team-temperare
-    Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
+    findings on work order `<wo>`. `report` is the JSON of `tm check --json` (its stdout;
+    `report_at_top` makes the paths relative to the top when the rule file is in a subfolder; Temperare's contract:
+    team-temperare Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
     next entry), hands it the report of every `tm` run that exits 1, 4 or 6; exit 1's report also holds any
     security errors. `rules` is the rule file `tm` ran with, a path relative to the repository top. The caller hands
     each finding's `path` relative to the top (`tool-check`'s `report_at_top`); it is used as given.
