@@ -15,7 +15,8 @@ def cmd_down(team, rt, a):
     for s in team.sessions():
         if obs.get(s.key, ("absent",))[0] != "absent":
             if not rt.stop(s, st):
-                print(f"{s.display}: left running (unsent text in its input box, or herdr refused /exit)")
+                print(f"{s.display}: left running (unsent text in its input box, herdr refused /exit, "
+                      f"or its exit question went before it was answered)")
     if a.close:
         time.sleep(3)
         rt.herdr.workspace_close(ws)

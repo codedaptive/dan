@@ -2,7 +2,7 @@ import copy
 import sys
 import time
 
-from ..scheduler import READY
+from ..scheduler import READY, STOP_GRACE_S
 
 # A fresh restart may be starting a lead; an /exit then raises Claude Code's background-work dialog.
 RESTART_GRACE_S = 300
@@ -39,8 +39,14 @@ def cmd_sleep(team, rt, a):
 def _left_running_line(s, st, base, force):
     """Why rt.stop left the session running. A forced stop that set or moved the hold (bg_until later than in
     base) met an exit dialog its stop had already answered, so confirm_exit answered Stay; that cause is named
-    instead of the generic one. A forced stop's own answer is Exit and stop tasks and sets no hold."""
-    bg_until = st.get(s.key, {}).get("bg_until") or 0
+    instead of the generic one. A forced stop's own answer is Exit and stop tasks and sets no hold. A forced
+    stop left pending (its exit question gone before confirm_exit answered it) says the loop answers it if it
+    shows again within STOP_GRACE_S."""
+    rec = st.get(s.key, {})
+    if force and rec.get("stopping_at") and not rec.get("exit_confirmed") and rec.get("stop_reason") == "asked":
+        return (f"{s.display}: not ended yet: its exit question went before it was answered; the loop answers "
+                f"Exit and stop tasks if it shows again within {STOP_GRACE_S} s")
+    bg_until = rec.get("bg_until") or 0
     held = bg_until > (base.get(s.key, {}).get("bg_until") or 0)
     if force and held:
         return (f"{s.display}: left running: background work is running in it and its exit question was answered "

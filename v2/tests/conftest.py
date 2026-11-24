@@ -79,9 +79,18 @@ class FakeHerdr:
         self.pane_calls = []
         self.keys = []                      # (agent, key) of every agent_send_keys
         self.pane = None                    # a pane model: keys change self.screen as it answers
+        self.reads = []                     # texts agent_read returns, one per call, before self.screen
+        self.fail_after_1 = None            # "read" or "enter": that herdr call raises once "1" was sent
+
+    def _fails(self, call):
+        if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
+            from codeteam2.herdr import HerdrError
+            raise HerdrError("pane gone")
 
     def agent_send_keys(self, target, *keys):
         for k in keys:
+            if k == "enter":
+                self._fails("enter")
             self.keys.append((target, k))
             if self.pane:
                 self.screen = self.pane.press(k)
@@ -140,7 +149,8 @@ class FakeHerdr:
         return self.screen
 
     def agent_read(self, target, lines=60):
-        return self.screen or ""
+        self._fails("read")
+        return self.reads.pop(0) if self.reads else self.screen or ""
 
     def pane_run(self, pane, command):
         self.runs.append((pane, command))

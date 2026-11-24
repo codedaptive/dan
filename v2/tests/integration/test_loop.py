@@ -13,7 +13,6 @@ from types import SimpleNamespace
 import pytest
 
 from codeteam2 import cli, scheduler  # noqa: E402
-from codeteam2.herdr import HerdrError  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import RUNTIME, Store  # noqa: E402
 from conftest import (  # noqa: E402
@@ -911,40 +910,46 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
         assert not saved.get("bg_until")
 
 
-@pytest.mark.parametrize("selected, mode, fails, stopped, keys", [
-    pytest.param(1, "close", None, True, [("extract", "1")], id="dialog-exit-and-stop"),
-    pytest.param(2, "unchanged", None, False, [("extract", "1"), ("extract", "esc")],
-                 id="exit-not-selected-dropped"),
-    pytest.param(1, "unchanged", "agent_read", False, [("extract", "1")], id="read-after-exit-fails-dropped"),
-    pytest.param(1, "unchanged", "agent_send_keys", False, [("extract", "1")], id="enter-after-exit-fails-dropped"),
+_CANCELLED = "exit cancelled, left for a person"
+_DROPPED = {"stopping_at": None}
+_PENDING = {"stop_reason": "asked", "stopping_at": NOW}
+
+
+@pytest.mark.parametrize("selected, mode, fails, reads, stopped, keys, fields, log, then", [
+    pytest.param(1, "close", None, [], True, [("extract", "1")], _PENDING, None, None, id="dialog-exit-and-stop"),
+    pytest.param(2, "unchanged", None, [], False, [("extract", "1"), ("extract", "esc")], _DROPPED, _CANCELLED,
+                 None, id="exit-not-selected-dropped"),
+    pytest.param(1, "unchanged", "read", [], False, [("extract", "1")], _DROPPED, _CANCELLED, None,
+                 id="read-after-exit-fails-dropped"),
+    pytest.param(1, "unchanged", "enter", [], False, [("extract", "1")], _DROPPED, _CANCELLED, None,
+                 id="enter-after-exit-fails-dropped"),
+    # screen_hold's read shows the dialog, confirm_exit's read right after does not: the stop stays pending,
+    # and the dialog's next showing gets "1".
+    pytest.param(1, "close", None, ["❯ "], False, [], {**_PENDING, "exit_confirmed": False}, None,
+                 [("extract", "1")], id="dialog-gone-on-confirm-stays-pending"),
 ])
-def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails, stopped, keys):
+def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails, reads, stopped, keys, fields,
+                          log, then):
     setup = exit_dialog_setup
     setup.team._write_state({"extract": {"state_since": NOW - 120}})
     st = setup.team.load_state()
     setup.herdr.status["extract"] = "idle"
     setup.herdr.pane = ExitDialogPane(selected, mode)
     setup.herdr.screen = setup.herdr.pane.screen()
+    setup.herdr.fail_after_1 = fails
+    setup.herdr.reads = list(reads)
     monkeypatch.setattr(scheduler, "ts", lambda: NOW)
-    if fails:
-        # herdr fails on the named call once "1" was sent: the read of the screen, or the Enter key after it.
-        real = getattr(setup.herdr, fails)
-
-        def failing(target, *args, **kw):
-            if ("extract", "1") in setup.herdr.keys and (fails == "agent_read" or args == ("enter",)):
-                raise HerdrError("pane gone")
-            return real(target, *args, **kw)
-        monkeypatch.setattr(setup.herdr, fails, failing)
     assert setup.rt.stop(setup.session, st) is stopped
     assert setup.herdr.keys == keys
     assert setup.herdr.prompts == []
     assert "bg_until" not in st["extract"]
-    if stopped:
-        assert st["extract"]["stop_reason"] == "asked"
+    assert {k: st["extract"].get(k) for k in fields} == fields
+    if log:
+        assert any(log in line for line in setup.logs)
+    if then:
+        assert setup.rt.screen_hold(setup.session, st) == "exit dialog"
+        assert setup.herdr.keys == then
         assert st["extract"]["stopping_at"] == NOW
-    else:
-        assert st["extract"]["stopping_at"] is None
-        assert any("exit cancelled, left for a person" in line for line in setup.logs)
 
 
 @pytest.mark.parametrize("selected, mode, reason, reads, holds, keys, bg", [

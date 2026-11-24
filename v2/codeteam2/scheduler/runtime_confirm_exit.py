@@ -57,8 +57,8 @@ def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
     forced stop (stopping_at None) and is logged. A read without the dialog on a pending stop whose /exit is
     recent (under STOP_GRACE_S) puts it back to pending (exit_confirmed False, stopping_at kept), since Claude
     may show the dialog a moment after the /exit; that is logged once per stop (dialog_awaited holds the
-    stopping_at it was logged for). Once the /exit is older, a read without the dialog drops a forced stop and
-    logs the missing dialog on a pending one."""
+    stopping_at it was logged for). Once the /exit is older, a read without the dialog drops a forced stop and,
+    on a pending one, logs "unexpected dialog left for a person"."""
     try:
         screen = self.herdr.agent_read(s.agent, lines=20)
     except HerdrError as e:
