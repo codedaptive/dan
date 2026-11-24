@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from conftest import branch_team as team
+
 
 LANES = {"lanes": {"cli": {}, "v2": {}, "pinned": {"ref": "abc"}}}
 OFF_MANIFESTS = [
@@ -13,14 +15,6 @@ OFF_MANIFESTS = [
     {"branch_keep": ["stable/1.0.x"], "land": {"v55": "true"}},
     {"branch_keep": ["stable/1.0.x"], "land": {"v55": 1}},
 ]
-
-
-def team(manifest, repo):
-    return SimpleNamespace(
-        m=manifest, repo=repo, base="main", lab=False, exchange="exchange",
-        integration="integration", prefix="lane/", product="codeteam",
-        backup=False, target="exchange",
-    )
 
 
 @pytest.mark.parametrize("manifest", OFF_MANIFESTS, ids=["absent", "missing", "false", "string", "integer"])
@@ -70,32 +64,6 @@ def test_branch_leftovers_zone_bookmarks(runtime_codeteam, tmp_path, fake_branch
     result = runtime_codeteam.branch_leftovers(team({"land": {"v55": v55}}, tmp_path), {"lanes": {"cli": {}}})
     assert result[0] == extra
     assert result[2] == unmirrored
-
-
-@pytest.fixture
-def branch_git(runtime_codeteam, monkeypatch):
-    def install(local, heads, backup="", worktrees="", merge_base=None):
-        calls = []
-        responses = {
-            ("worktree", "list", "--porcelain"): worktrees,
-            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"): local,
-            ("ls-remote", "--heads", "origin"): heads,
-            ("ls-remote", "origin", "refs/backup/*"): backup,
-        }
-
-        responses.update(merge_base or {})
-
-        def run(argv, **kwargs):
-            calls.append(argv)
-            args = tuple(argv[3:])
-            if args not in responses:
-                pytest.fail(f"unexpected git call: {argv}")
-            return SimpleNamespace(returncode=0, stdout=responses[args])
-
-        monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
-        return calls
-
-    return install
 
 
 @pytest.mark.parametrize("heads,backup,merge_base,expected", [

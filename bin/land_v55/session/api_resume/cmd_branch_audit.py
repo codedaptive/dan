@@ -12,7 +12,7 @@ def cmd_branch_audit(t: Team, args):
     progress here means a branch that a worktree has checked out, or a name matching the
     manifest's `branch_allow` globs; under [land] v55 the integration and landing branches are
     allowed too, and a wo/* branch is work in progress until the landing tool's record of its
-    work order says it is finished (published or retired), checked out or not.
+    work order says it is finished (a retired record, <wo>.retired.json), checked out or not.
     Lists, never deletes; exits 1 when there is anything to clean up. Under [land] v55 it also lists the
     backups that are behind their local branch (the next push catches them up); those alone do not make it exit 1."""
     extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind = host.branch_leftovers(t, host.load_team(t))

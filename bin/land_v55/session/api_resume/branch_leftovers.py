@@ -10,10 +10,11 @@ def branch_leftovers(t, team):
     refs/backup/<branch>); the base, branch_keep and allow-glob names stay on refs/heads and are compared there, and
     their backups are never leftovers. Also under v55 the team's integration and landing branches are allowed, here
     and on GitHub (refs/heads and refs/backup alike), and a wo/* ref here, on GitHub's refs/heads or as a backup is
-    allowed until the landing tool's record of its work order says it is finished (v55_wo_finished), whatever git
-    says of its ancestry and whether a worktree has it checked out. Backup behind lists the allowed branches whose
-    GitHub copy differs only because it is an ancestor of the local tip (v55_mirror's behind): the next push catches
-    them up, so they are not in the not-mirrored list. Without v55 it is always empty."""
+    allowed until the landing tool's records of its work order say it is finished (v55_wo_finished: a retired record,
+    <wo>.retired.json), whatever git says of its ancestry and whether a worktree has it checked out. Backup behind
+    lists the allowed branches whose GitHub copy differs only because it is an ancestor of the local tip
+    (v55_mirror's behind): the next push catches them up, so they are not in the not-mirrored list. Without v55 it is
+    always empty."""
     repo = str(t.repo)
     def lines(*a):
         r = host.subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
