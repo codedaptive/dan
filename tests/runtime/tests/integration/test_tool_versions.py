@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
         pytest.param("not-installed", "  PASS mr 0.2.0 is current (v0.2.0)", False, id="current-mr"),
         pytest.param("not-installed", "  INFO tn not installed (not on PATH nor in {local_bin})", False, id="not-installed-tn"),
         pytest.param("local-bin", "  PASS tn 0.1.0 is current (v0.1.0)", False, id="local-bin-tn"),
-        pytest.param("no-home", "  INFO tn not installed (not on PATH nor in ~/.local/bin)", False, id="no-home-tn"),
+        pytest.param("no-home", "  INFO tn not installed (not on PATH nor in ~/.local/bin (not searched: no home known))", False, id="no-home-tn"),
         pytest.param("no-version", "  INFO tn installed unknown, newest v0.1.0", False, id="no-version-tn"),
         pytest.param("version-read", "  PASS tn 0.1.0 is current (v0.1.0)", False, id="version-read-tn"),
         pytest.param("not-installed", "  INFO ts 0.1.0, newest release unknown", False, id="no-release-tag-ts"),

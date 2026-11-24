@@ -1,11 +1,12 @@
 #!/opt/homebrew/bin/python3
 """py-syntax-check [paths...]: compile every tracked .py file (or those under the paths) without writing anything;
-exit 1 with each error. codeteam's type-check for Python teams (ZONE_CHECK_CMD; Bob, 2026-11-06)."""
-import subprocess, sys
+a tracked file missing from disk (deleted, not yet committed) is skipped. Exit 1 with each error. codeteam's
+type-check for Python teams (ZONE_CHECK_CMD; Bob, 2026-11-06)."""
+import os, subprocess, sys
 files = subprocess.run(["git", "ls-files", "-z", "--", *(sys.argv[1:] or ["."])], capture_output=True,
                        text=True).stdout.split("\0")
 bad = 0
-for f in (f for f in files if f.endswith(".py")):
+for f in (f for f in files if f.endswith(".py") and os.path.exists(f)):
     try:
         compile(open(f, encoding="utf-8", errors="replace").read(), f, "exec")
     except SyntaxError as e:

@@ -3,14 +3,12 @@ the open work-order records the patrol already read, and gives stalled_waits wha
 that one check never fails the patrol.
 """
 import datetime as dt
-import functools
 import json
 import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
-from .bounce_waits import bounce_waits
 from .stalled_waits import stalled_waits
 
 
@@ -97,23 +95,17 @@ def _sets(land: Path, open_wos: set[str]) -> list[tuple[list[str], float, set[st
     return list(newest.values())
 
 
-def _quiet(v1: Any, land: Path, lab: bool) -> Callable[[Mapping], tuple[bool, float, float | None] | None]:
+def _quiet(v1: Any) -> Callable[[Mapping], tuple[bool, float, float | None] | None]:
     """quiet(rec) for stalled_waits: (someone inside, last activity, last commit or None) of rec's tree, or None when
-    the tree is missing or the record waits on a bounce."""
-    from . import patrol          # imported here: patrol imports this module
-    promoted = functools.cache(lambda: patrol.last_promote(land))     # read at most once, only for a bounce
+    the tree is missing."""
 
     def quiet(rec: Mapping) -> tuple[bool, float, float | None] | None:
         tree = Path(rec["tree"])
         if not tree.is_dir():
             return None
-        activity = v1._last_activity(tree)
-        # Judged against the tree's last activity rather than its last commit.
-        if bounce_waits(land, rec["wo"], activity, lab, promoted):
-            return None
         # _someone_inside reads its lsof listing once per patrol round: patrol.findings clears v1._CWDS at the
         # start of each round.
-        return v1._someone_inside(tree), activity, _commit_time(tree)
+        return v1._someone_inside(tree), v1._last_activity(tree), _commit_time(tree)
 
     return quiet
 
@@ -130,7 +122,6 @@ def patrol_stalled_waits(t: _Team, lanes: Mapping[str, Any], records: Iterable[M
             return []
         records = [r for r in records if r["zone"] not in held]
         sets = _sets(land, {r["wo"] for r in records})
-        quiet = _quiet(v1, land, bool(getattr(t, "lab", False)))   # a lab never promotes (D468)
-        return stalled_waits(records, _waits(v1, t, lanes, held), sets, quiet, now, skip=frozenset(landing))
+        return stalled_waits(records, _waits(v1, t, lanes, held), sets, _quiet(v1), now, skip=frozenset(landing))
     except Exception:      # a patrol never fails on one check
         return []

@@ -54,6 +54,10 @@ subagent folders and status-line logs; each build queue's job files, `queue.toml
 worktree's warm lock; the milestone task lists and loop's task-list lines; the savings files; the free space of the volume holding each team's root; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
+It also reads land's record files in each team's land folder (see `landing` under A team row): `queue/*.json`, `reviews/*.json`, `landed.log` and
+`v55-published.jsonl`, and each build queue's `<parent>/restart/stages/*.json` stage records for the integration batch
+running now. It runs none of land's commands or code.
+
 It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
 are `ps`, herdr's two list commands and, through shared's `disk_free_gib`, `osascript` once per loaded team per pass. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
 it makes no v2 folder. `collect` itself writes no file. The one file the deck writes is each team's
@@ -69,6 +73,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 - ps: at most every 5 s. messages.db, each team's milestone list and task-list lines, the build queues and runner states: at most every 5 s.
   Each session's transcript, status-line record and subagents: at most every 5 s.
 - Warm locks: every 10 s. Compaction counts and the search of every projects folder for a missing transcript: every 30 s.
+- Landing records: at most every 5 s, for each team. The build queues' stage records are read at every refresh.
 - Savings: at most every 30 s, for the whole deck.
 
 ## The snapshot
@@ -93,7 +98,7 @@ A manifest that loads as a v2 team (its `v2/launch` folder exists) gives:
 `state` (`"HALTED"`, `"up"`, `"down"` or `"?"`, from the marker files), `heartbeat_age_s` (None when `v2/heartbeat` is
 unreadable), `cap`, `running` (sessions whose herdr status is not `"absent"` or `"?"`), `lanes_running`, `mail_waiting`
 (queued plus held, ride-along mail not counted), `broadcasts_waiting`, `msgs_last_hour`, `messages`, `disk`, `sessions`, `free_gb` and, only when
-present, `milestones` and `task_lists`. `mail_waiting`, `broadcasts_waiting`, `msgs_last_hour` and `messages` are None when the team has no
+present, `milestones`, `task_lists` and `landing`. `mail_waiting`, `broadcasts_waiting`, `msgs_last_hour` and `messages` are None when the team has no
 messages.db.
 
 - `messages`: the messages.db summary without its `recent` list (`queued`, `held`, `broadcasts_waiting` and the `by_target`
@@ -112,10 +117,19 @@ messages.db.
   `milestone_lines(team, now)` (one line per milestone tag). It is `"?"` when those functions cannot be imported or
   either raises. The key is absent when `[v2] status_lists` is not true (nothing is imported or called) or both lists
   are empty. Read at most every 5 s per team.
+- `landing`: `{"review_waiting", "review_oldest_s", "held", "promoted_age_s"}`, from land's records in its land folder.
+  `review_waiting` counts the landing-queue entries waiting for review: not held, with no work order in the
+  integration batch running now, review `"pending"`, and a review record of one of its work orders with a reviewer
+  still `"pending"` and a `requested` time (land's "waits: <Name>'s review"). `review_oldest_s` is the seconds since
+  the earliest such request, else None. `held` counts the entries with a hold (`true`, or `{by, at, because}`).
+  `promoted_age_s` is the seconds since the newest promote in `landed.log` or publish in `v55-published.jsonl`, else
+  None. `review_waiting` and `held` are None when `land/queue` cannot be listed. The land folder is the one land
+  reads (and `codeteam-land queue`): the manifest's `worktree_root` (with `~` expanded), else `~/devlop/team-<stem>`,
+  then `land`. The key is present only when the team row loaded, its manifest can be read, and that folder exists.
 
 A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manifest`, `home`, `root`, `state` (`"v1"`),
 `heartbeat_age_s` (None), `cap` (None), `running` (0), `lanes_running` (0), `mail_waiting` (None), `msgs_last_hour`
-(None), `messages` (None), `disk`, `sessions` (`[]`) and `free_gb`. It has no `broadcasts_waiting`, no `milestones` and no `task_lists`.
+(None), `messages` (None), `disk`, `sessions` (`[]`), `free_gb` and, only when present, `landing`. It has no `broadcasts_waiting`, no `milestones` and no `task_lists`.
 
 A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
 `error` (the message), `sessions` (`[]`) and `disk` (None, unless the disk scan has an entry for its name). It has no `free_gb`.

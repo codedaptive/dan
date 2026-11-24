@@ -84,8 +84,7 @@ class Checks(unittest.TestCase):
             events.append(f"start {command}")
             return {"first": first, "second": second}[command]
 
-        with patch.object(cl, "duplicate_rulings", return_value=[]), \
-                patch.object(cl, "reach", return_value=["A", "B"]), \
+        with patch.object(cl, "reach", return_value=["A", "B"]), \
                 patch.object(cl, "compile_steps", return_value=steps), \
                 patch.object(cl, "team_env", return_value={}), \
                 patch.object(cl, "run_steps", wraps=cl.run_steps) as run, \
@@ -102,8 +101,7 @@ class Checks(unittest.TestCase):
     def test_check_integration_compiles_reached_zones_then_units_without_integration_steps(self):
         obj = team()
         rec = {"tree": "tree", "files": ["a/x.py"]}
-        with patch.object(cl, "duplicate_rulings", return_value=[]), \
-                patch.object(cl, "reach", return_value=["B", "A"]), \
+        with patch.object(cl, "reach", return_value=["B", "A"]), \
                 patch.object(cl, "compile_steps", return_value=[]) as compile_, \
                 patch.object(cl, "zone_tests", return_value=[('tests A', 'run A')]) as zone, \
                 patch.object(cl, "repo_integration_steps", return_value=[('integration tests (tests/integration)', 'run repo')], create=True) as repo, \
@@ -254,8 +252,7 @@ class LandingSet(unittest.TestCase):
         self.assertEqual(set(notices), {"Coord-A", "Coord-B"})
         self.assertIn("b/file", notices["Coord-B"])
         self.assertIn("resolve", notices["Coord-B"])
-        self.assertIn("not merge landing", notices["Coord-B"])
-        self.assertIn("promoted", notices["Coord-B"])
+        self.assertIn("--landing", notices["Coord-B"])
         self.assertNotIn("b/file", notices["Coord-A"])
         self.assertNotIn("resolve in", notices["Coord-A"])
         self.assertIn("two", notices["Coord-A"])

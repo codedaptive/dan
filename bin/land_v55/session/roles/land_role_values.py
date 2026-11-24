@@ -48,10 +48,10 @@ def land_role_values(t) -> dict[str, str]:
         "stage4_step": (
             "**Stage 4: Landing.** The landing runner merges one reviewed entry at a time into current `landing`, "
             "and moves `landing` only if it has not moved meanwhile. A conflict comes back to the lead with the "
-            "files and the landed work orders it conflicts with. The lead never merges `landing`: the work order "
-            f"waits until that work is promoted (you are told, step 7), then merges `{Ib}` (`{L} wo-pull <wo>` or "
-            "land's Stage 2), resolves the conflict and runs land again. Once landed, the work order is never sent "
-            "back; overlapping changes to tested zones go to a recheck line (Stage 5)."),
+            "files and the landed work orders it conflicts with. The lead merges `landing` "
+            f"(`{L} wo-pull <wo> --landing`) at once when the conflicting work is on it, or after it lands when it "
+            "is still in its integration run, resolves the conflict and runs land again. Once landed, the work order "
+            "is never sent back; overlapping changes to tested zones go to a recheck line (Stage 5)."),
         "after_landing_step": (
             "**After landing.** Stage 5 rechecks overlapping landings and Stage 6 validates on the build box; a "
             "failure in either opens a fix work order for the zone that owns the test. Stage 7 promotes to "

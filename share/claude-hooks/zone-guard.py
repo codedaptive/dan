@@ -56,7 +56,7 @@ event (argv[1]):
             that lane or "*" (never that file or a folder above it), read on each call (guard_allow.py); a write or run
             refusal of a path outside the repository's worktrees, and not one that reaches the list file (never
             that file or a folder above it), ends with how to ask Orc to add one. A write to that file by a lane (not the orchestrator's zone) is
-            refused wherever a path the guard reads lies (not one holding `$`), a hard link included
+            refused wherever a path the guard reads lies, a hard link included
             (is_allow_file.py), with no such ask.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
@@ -118,7 +118,8 @@ orchestrator_owns, reference docs in docs/reference, docs/_public/reference and
 docs/internal/reference, lockfiles) is decided by lane_walls.py, which `codeteam push-up` shares (ruling R-3);
 the guard keeps the rest (shell, make, git, worktree housekeeping).
 
-Fails open on its own errors (logged): a bug here must not stop the team.
+Fails open on its own errors (logged): a bug here must not stop the team. The one exception: a ValueError or
+RecursionError a check raises on its input refuses the call (decide.py, mode_packages.py, unreadable_input.py).
 Hooks cost no tokens; only the text they add to a context does.
 """
 import sys

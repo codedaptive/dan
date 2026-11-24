@@ -9,9 +9,8 @@ def make_session_folders(t, name, channel=True):
     led = t.ledger(name)
     (led / "reports").mkdir(parents=True, exist_ok=True)
     (led / "memory").mkdir(parents=True, exist_ok=True)
-    for f, title in (("todo.md", "Todo"), ("issues.md", "Issues")):
-        if not (led / f).exists():
-            (led / f).write_text(f"# {title}\n\n## Open\n\n## Closed\n")
+    if not (led / "issues.md").exists():
+        (led / "issues.md").write_text("# Issues\n\n## Open\n\n## Closed\n")
     if channel:
         (led / "channel.log").touch()
     sp = t.scratchpad(name)

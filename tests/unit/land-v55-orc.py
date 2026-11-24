@@ -209,24 +209,6 @@ def test_orc_step_wo_cut(orc_unit, monkeypatch, capsys):
         "zone": "orc", "paths": ["."], "bookmark": "zone/orc", "zone_folder": "team/zwt/orc"}
 
 
-def test_orc_step_join(orc_unit, monkeypatch, capsys):
-    team, cfg = orc_unit.team, orc_unit.cfg
-    rec = {"wo": "w", "zone": "orc", "tree": "team/wo/orc/w", "workspace": "rwt-w", "bookmark": "zone/orc", "paths": ["."]}
-    team.wo = lambda wo: rec
-    monkeypatch.setattr(cl, "uncommitted", Mock(return_value=""))
-    monkeypatch.setattr(cl, "now", Mock(return_value="joined-time"))
-    join = Mock(return_value=SimpleNamespace(status="joined", conflicts={}))
-    monkeypatch.setattr(cl.codeteam_jj, "join", join)
-    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value="zone-commit"))
-    cl.cmd_join(team, SimpleNamespace(wo="w"))
-    assert capsys.readouterr() == ("joined w: zone/orc\n", "")
-    assert join.call_args.args == (team.repo, "team/wo/orc/w", "@-", "zone/orc")
-    assert join.call_args.kwargs.keys() == {"config", "lock"} and join.call_args.kwargs["config"] == cfg
-    assert isinstance(join.call_args.kwargs["lock"](team.repo), contextlib.nullcontext)
-    saved = team.save_wo.call_args.args[0]
-    assert (saved["joined"], saved["zone_boundary"]) == ("joined-time", "zone-commit")
-
-
 def test_orc_step_zit(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     rec = {"wo": "w", "zone": "orc", "tree": "team/wo/orc/w", "workspace": "rwt-w", "joined": "earlier"}
@@ -336,20 +318,29 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="pass", failure=[]))
     assert capsys.readouterr() == ("published fullchange to main at target1\nzone/app: moved\nzone/orc: moved\n", "")
     publish.assert_called_once_with(team.root / "jj-integration", "main", "integration", "baseold", config=cfg)
-    moves.assert_called_once_with(team.repo, "main", {"zone/app": team.root / "zwt" / "app", "zone/orc": team.root / "zwt" / "orc"}, config=cfg, approved={})
+    moves.assert_called_once_with(team.repo, "main", {"zone/app": team.root / "zwt" / "app", "zone/orc": team.root / "zwt" / "orc"}, config=cfg, approved={},
+                                  published="zone/orc", closed={})
 
 
 def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
-    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "commit": "commit1", "zone": "orc", "base": "baseold"})
+    team.c = lambda key, default: "Orc-Codeteam-jj" if key == "orchestrator" else default
+    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "commit": "commit1", "zone": "orc", "base": "baseold", "changed": ["a.py"]})
+    monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"a.py": [(3, 3)]}), raising=False)
+    monkeypatch.setattr(cl.os.path, "lexists", lambda path: False)
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
     monkeypatch.setattr(cl, "record_positions", Mock())
     reset = Mock(return_value="resetcommit")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="fail", failure=["a.py:3 boom"]))
-    assert capsys.readouterr() == ("failed fullchange: integration back on resetcommit; back to zone/orc\n", "")
+    output = capsys.readouterr()
+    assert output.out.splitlines() == [
+        "no CodeGraph index in team/jj-integration: matched on the failure's stack frames alone",
+        "failed fullchange: integration back on resetcommit; back to zone/orc",
+    ]
+    assert not output.err
     reset.assert_called_once_with(team.root / "jj-integration", "integration", "baseold", config=cfg)
-    team.notify.assert_called_once_with("orc", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
+    team.notify.assert_called_once_with("Orc-Codeteam-jj", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
 
 
 if __name__ == "__main__":
