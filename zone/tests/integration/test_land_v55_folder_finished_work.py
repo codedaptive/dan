@@ -24,13 +24,16 @@ def team(tmp_path):
         yield team
 
 
-@pytest.mark.parametrize("state, removed_by", [("committed", "join"), ("uncommitted", "abandoned")])
-def test_finish_ended_folders(team, monkeypatch, state, removed_by):
+@pytest.mark.parametrize("state, removed_by", [
+    ("committed", "join"), ("uncommitted", None), ("untouched", "abandoned"),
+])
+def test_finish_ended_folders(team, monkeypatch, capsys, state, removed_by):
     cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False))
     rec = team.wo("w")
     folder = Path(rec["tree"])
     before = setup.git_out(team.repo, "rev-parse", "zone/app")
-    (folder / "app" / "a.txt").write_text("finished work\n")
+    if state != "untouched":
+        (folder / "app" / "a.txt").write_text("finished work\n")
     expected = before
     if state == "committed":
         env = dict(os.environ, JJ_CONFIG=str(cl.jj_config(team)))
@@ -45,17 +48,24 @@ def test_finish_ended_folders(team, monkeypatch, state, removed_by):
 
     cl.finish_ended_folders(team)
 
-    assert not folder.exists()
-    assert not team.wo_file("w").exists()
-    retired = json.loads((team.dir / "wo" / "w.retired.json").read_text())
-    assert retired["removed_by"] == removed_by
+    retired = team.dir / "wo" / "w.retired.json"
+    if state == "uncommitted":
+        assert folder.is_dir()
+        assert (folder / "app" / "a.txt").read_text() == "finished work\n"
+        assert team.wo_file("w").is_file()
+        assert not retired.exists()
+        assert f"kept w: uncommitted changes in {folder}" in capsys.readouterr().out.splitlines()
+    else:
+        assert not folder.exists()
+        assert not team.wo_file("w").exists()
+        assert json.loads(retired.read_text())["removed_by"] == removed_by
     assert setup.git_out(team.repo, "rev-parse", "zone/app") == expected
     team.notify.assert_not_called()
     send.assert_not_called()
 
 
-@pytest.mark.parametrize("state", ["landed", "retired", "carried"])
-def test_remove_finished_v54_trees(team, state):
+@pytest.mark.parametrize("state", ["landed", "retired", "carried", "landed-dirty"])
+def test_remove_finished_v54_trees(team, capsys, state):
     folder = cl.wo_cut_git(team, "app", "w")
     record = team.wo_file("w")
     if state == "carried":
@@ -66,13 +76,22 @@ def test_remove_finished_v54_trees(team, state):
         assert tip != team.wo("w")["base"]
         setup.git_out(team.repo, "update-ref", "refs/heads/landing", tip)
     else:
+        status = "landed" if state == "landed-dirty" else state
         rec = team.wo("w")
-        rec[state] = "2026-11-22 12:00"
+        rec[status] = "2026-11-22 12:00"
         record.write_text(json.dumps(rec))
-        record = record.rename(team.dir / "wo" / f"w.{state}.json")
+        record = record.rename(team.dir / "wo" / f"w.{status}.json")
+        if state == "landed-dirty":
+            (folder / "app" / "a.txt").write_text("uncommitted work\n")
 
     cl.remove_finished_v54_trees(team)
 
+    if state == "landed-dirty":
+        assert folder.is_dir()
+        assert (folder / "app" / "a.txt").read_text() == "uncommitted work\n"
+        assert "tree_removed" not in json.loads(record.read_text())
+        assert f"kept w: uncommitted changes in {folder}" in capsys.readouterr().out.splitlines()
+        return
     assert not folder.exists()
     if state == "carried":
         assert not record.exists()

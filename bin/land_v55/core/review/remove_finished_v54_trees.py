@@ -7,11 +7,12 @@ from codeteam_unlanded_commits import unlanded_commits
 def remove_finished_v54_trees(team: Team) -> None:
     """Remove the git worktrees of finished v5.4 work orders (records without "workspace"): the tool's own folders of
     finished work (Bob, 2026-11-23). A landed or retired order's tree under <team.root>/wo is removed with git, or
-    deleted when git's removal leaves the folder, and its record gets "tree_removed"; a removal the file system
-    refuses keeps the tree, named on one line, and the pass goes on. A live order another landing carried (not queued,
-    idle past [land].idle_hours by git_last_activity, a commit of its own since its cut, and none of its commits off
-    landing) is retired with reason "carried"; wo-retire's refusal keeps a tree with uncommitted changes, named on one
-    line."""
+    deleted when git's removal leaves the folder, and its record gets "tree_removed". A tree git cannot read as a
+    work tree, or one with uncommitted changes (but untracked root test records), is kept, named on one line, with
+    no "tree_removed"; so is one whose removal the file system refuses, and the pass goes on. A live order another
+    landing carried (not queued, idle past [land].idle_hours by git_last_activity, a commit of its own since its cut,
+    and none of its commits off landing) is retired with reason "carried"; wo-retire's refusal keeps a tree with
+    uncommitted changes, named on one line."""
     limit = float(team.c("idle_hours", 6)) * 3600
     for f in (team.dir / "wo").glob("*.json"):
         rec = _remove_finished_v54_trees_record(f)
@@ -41,9 +42,17 @@ def _remove_finished_v54_trees_record(f):
 
 
 def _remove_finished_v54_trees_remove(team, f, rec):
-    """Remove a finished order's tree when it sits under <team.root>/wo and is not a symlink, and record it in `f`."""
+    """Remove a finished order's tree when it sits under <team.root>/wo, is not a symlink, and git reads it as a work
+    tree with no uncommitted change, and record it in `f`; a tree kept for git or its changes is named on one line."""
     tree = Path(rec["tree"])
     if tree.is_symlink() or (team.root / "wo").resolve() not in tree.resolve().parents:
+        return
+    if git(tree, "rev-parse", "--is-inside-work-tree", check=False).returncode:
+        print(f"kept {rec['wo']}: cannot check for changes in {tree}")
+        return
+    # A v5.4 record has no "paths", so every path in the tree counts.
+    if uncommitted(rec, except_records=True):
+        print(f"kept {rec['wo']}: uncommitted changes in {tree}")
         return
     git(team.repo, "worktree", "remove", "--force", "--force", str(tree), check=False)
     if tree.is_dir():      # not (or no longer) a worktree git knows

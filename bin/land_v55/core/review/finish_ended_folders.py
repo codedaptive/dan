@@ -8,10 +8,11 @@ def finish_ended_folders(team: Team) -> None:
     zone's ZIT lock is held (its ZITs are running): then it waits for the next pass. A join that exits (3 rebased onto
     a moved zone; 2 conflicted) leaves the folder, named on one line. A join that rebased marks the live record
     "finish_moved", since the request's tests run again (G1) before it joins: a later pass leaves a marked folder,
-    named on one line, and never joins or abandons it. A folder with commits of its own and uncommitted changes is left,
-    named on one line. A folder with no commit of its own is removed and its record retired as
-    "abandoned". A removal jj, the tool or the file system refuses leaves the folder, named on one line, and the pass
-    goes on. Sends no message. Live v5.5 records only, never a joined, landing set member's or held one."""
+    named on one line, and never joins or abandons it. A folder with uncommitted changes (but the zone tool's test
+    records) is left, its record live, named on one line, whether or not it has commits of its own. A folder with no
+    commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal jj, the
+    tool or the file system refuses leaves the folder, named on one line, and the pass goes on. Sends no message.
+    Live v5.5 records only, never a joined, landing set member's or held one."""
     limit = float(team.c("idle_hours", 6)) * 3600
     cfg = None
     for f in (team.dir / "wo").glob("*.json"):
@@ -45,7 +46,7 @@ def _finish_ended_folders_record(f):
 
 
 def _finish_ended_folders_finish(team, rec, cfg):
-    """Join an ended folder's committed work, leave one holding both commits and uncommitted changes, else abandon it;
+    """Join an ended folder's committed work, leave one holding uncommitted changes, and abandon one holding neither;
     a folder an earlier pass's join rebased is left."""
     if rec.get("finish_moved"):
         print(f"kept {rec['wo']}: rebased onto its zone; its tests run again before it joins")
@@ -56,6 +57,8 @@ def _finish_ended_folders_finish(team, rec, cfg):
         print(f"kept {rec['wo']}: commits and uncommitted changes")
     elif own:
         _finish_ended_folders_join(team, rec)
+    elif dirty:
+        print(f"kept {rec['wo']}: uncommitted changes in {rec['tree']}")
     else:
         remove_request_tree(team, rec, cfg)
         retire_request(team, rec, "abandoned")
