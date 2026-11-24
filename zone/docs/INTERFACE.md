@@ -1467,8 +1467,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `g7_check_step` (`bin/land_v55/g7_check_step.py`), one `codeteam-land <manifest> g7-check <zone>=<folder> ...` step
   over the distinct folders of those zones (a step per folder for a team whose check slot is `make check` alone, which
   takes no folders), labelled `compile <zone>, ... (<folder>, ...)`, run with `ZONE_CHECK=1` and the manifest's
-  `ZONE_CHECK_CMD` (`check_slot_command`) pinned in front of it; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
-  `[land] check` is `""`. When the zones are `g7_owner_zones`' (not None), the check slot gets them joined with `reach`
+  `ZONE_CHECK_CMD` (`check_slot_command`) pinned in front of it; none when the team has no `make check` and no `ZONE_CHECK_CMD`, and
+  `g7_commands` adds none when `[land] check` is `""`. When the zones are `g7_owner_zones`' (not None), the check slot gets them joined with `reach`
   from base over the changed paths that are not documents (`docs_only_suffixes`, default `.md`): for a code file, the zone
   holding it and every zone whose package depends on it, directly unless `[land] reach` is `"chain"`; for a test file a
   zone owns, the zones tied at the longest owned entry, and no dependents; and the consumers of a `[land.contracts]`
