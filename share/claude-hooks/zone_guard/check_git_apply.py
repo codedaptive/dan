@@ -5,6 +5,7 @@ from zone_guard.as_file import as_file
 from zone_guard.check_write import check_write
 from zone_guard.deny import deny
 from zone_guard.git_diff_names import git_diff_names
+from zone_guard.refuse_nul_names import refuse_nul_names
 from zone_guard.resolve import resolve
 from zone_guard.stdin_file import PIPED
 
@@ -90,9 +91,7 @@ def check_git_apply(args, cwd, stdin=None, process=False):
             deny("git apply reading a pipe the guard cannot read: use git apply FILE")
         sources.append(stdin)
     found = [git_diff_names(s, strip) if s else None for s in sources]      # s: a path, UNREAD or None
-    nul = next((s for s, names in zip(sources, found) if names and any("\0" in n for n in names)), None)
-    if nul is not None:
-        deny(f"git apply reading `{nul}`: a diff header name holding a NUL byte")
+    refuse_nul_names("git apply", sources, found)
     unread = any(names is None and (s is not None or not paths) for s, names in zip(sources, found))
     writes = [as_file(os.path.join(root, n)) for names in found if names for n in names] + (
         [as_file(root or ".")] if unread else [])

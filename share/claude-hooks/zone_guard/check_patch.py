@@ -6,6 +6,7 @@ from zone_guard.deny import deny
 from zone_guard.long_option import long_option
 from zone_guard.patch_backups import patch_backups
 from zone_guard.patch_diff_names import patch_diff_names
+from zone_guard.refuse_nul_names import refuse_nul_names
 from zone_guard.resolve import resolve
 from zone_guard.stdin_file import PIPED
 
@@ -89,9 +90,7 @@ def _diff_names(files, vals, folder, cwd, stdin):
     p = vals.get("p", [None])[-1]
     strip = int(p) if p is not None and p.isdigit() else None
     found = [patch_diff_names(s, strip) if s else None for s in sources]      # s: a path, UNREAD or None
-    nul = next((s for s, names in zip(sources, found) if names and any("\0" in n for n in names)), None)
-    if nul is not None:
-        deny(f"patch reading `{nul}`: a diff header name holding a NUL byte")
+    refuse_nul_names("patch", sources, found)
     unread = any(names is None and (s is not None or not files) for s, names in zip(sources, found))
     return [n for names in found if names for n in names], unread
 

@@ -8,16 +8,21 @@ import tempfile
 import pytest
 
 
-@pytest.mark.parametrize("command,old,new,expected", [
-    pytest.param("patch -p0 <", b"f\0x", b"f\0x", 2, id="patch-raw-nul"),
-    pytest.param("git apply", b'"a/f\\000x"', b'"b/f\\000x"', 2, id="git-quoted-nul"),
-    pytest.param("git apply", b"a/f\0x", b"b/f\0x", 2, id="git-raw-nul"),
-    pytest.param("patch -p0 <", b"f", b"f", 0, id="patch-inside"),
-    pytest.param("git apply", b"a/f", b"b/f", 0, id="git-inside"),
-    pytest.param("patch -p0 <", b"../../BKit/app/f", b"../../BKit/app/f", 2, id="patch-outside-control"),
-    pytest.param("git apply", b"a/../../BKit/app/f", b"b/../../BKit/app/f", 2, id="git-outside-control"),
+NUL_MESSAGE = "a diff header name holding a NUL byte"
+
+
+@pytest.mark.parametrize("command,old,new,expected,expected_message", [
+    pytest.param("patch -p0 <", b"f\0x", b"f\0x", 2, NUL_MESSAGE, id="patch-raw-nul"),
+    pytest.param("git apply", b'"a/f\\000x"', b'"b/f\\000x"', 2, NUL_MESSAGE, id="git-quoted-nul"),
+    pytest.param("git apply", b"a/f\0x", b"b/f\0x", 2, NUL_MESSAGE, id="git-raw-nul"),
+    pytest.param("patch -p1 <", b"x\0/f", b"x\0/f", 2, NUL_MESSAGE, id="patch-stripped-nul"),
+    pytest.param("git apply", b"a\0/f", b"b\0/f", 2, NUL_MESSAGE, id="git-stripped-nul"),
+    pytest.param("patch -p0 <", b"f", b"f", 0, None, id="patch-inside"),
+    pytest.param("git apply", b"a/f", b"b/f", 0, None, id="git-inside"),
+    pytest.param("patch -p0 <", b"../../BKit/app/f", b"../../BKit/app/f", 2, None, id="patch-outside-control"),
+    pytest.param("git apply", b"a/../../BKit/app/f", b"b/../../BKit/app/f", 2, None, id="git-outside-control"),
 ])
-def test_diff_header_names(command, old, new, expected):
+def test_diff_header_names(command, old, new, expected, expected_message):
     with tempfile.TemporaryDirectory(prefix="zone-guard-nul-", dir="/private/tmp") as directory:
         home = Path(directory).resolve()
         team = home / "devlop/team-x"
@@ -53,3 +58,6 @@ def test_diff_header_names(command, old, new, expected):
             env=env, capture_output=True, text=True, timeout=30,
         )
         assert result.returncode == expected, result.stderr
+        if expected_message is not None:
+            assert expected_message in result.stderr
+            assert str(diff) in result.stderr
