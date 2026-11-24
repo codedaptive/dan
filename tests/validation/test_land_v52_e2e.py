@@ -206,8 +206,8 @@ def test_a_conflict_at_stage_3_goes_back_to_the_zone(team):
         [r["wos"] for r in team.landed_log() if r.get("result") == "conflict"] == [["x2"]]
     told = [line for line in team.notices() if line.startswith("NOTE Coord-A ") and "x2 did not land" in line]
     assert len(told) == 1 and "A/value" in told[0], team.notices(0)
-    # A2: it names the landed work order it met and says to wait for its promote, then merge integration.
-    assert "x1" in told[0] and "wait until those are promoted" in told[0] and "merge integration" in told[0], told[0]
+    # A2: it names the landed work order it met and says to merge landing now (wo-pull x2 --landing).
+    assert "x1" in told[0] and "wo-pull x2 --landing" in told[0], told[0]
 
 
 def test_a_real_overlap_writes_one_recheck_line(team):

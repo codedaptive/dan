@@ -3,8 +3,9 @@ keep.
 
 The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
 lsof or any git command (it runs `ps`, herdr's list commands, DiskScanner's `du`, and shared's disk_free_gib
-(osascript) once per loaded team per pass for the free space). Each build queue is read from
-its job files, queue.toml and queue-runner.json. The one thing written is DiskScanner's per-team cache
+(osascript) once per loaded team per pass for the free space). Each build queue is read from its job files,
+queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record files. The one
+thing written is DiskScanner's per-team cache
 `<team home>/v2/deck/disk.json` (via a .tmp file, creating only the `deck` folder). Every reader returns None, an
 empty value or "?" when its source fails, so one broken source never stops a refresh. The snapshot is plain JSON
 (str paths, epoch floats, ints, bools, None). collect is defined here, so codeteam2.deck.collect.collect is the
@@ -27,6 +28,7 @@ from ._builds import _builds
 from ._load_team import _load_team
 from ._start_herdr import _start_herdr
 from ._team_row import _team_row
+from .add_landing import add_landing
 from .cache import Cache
 from .disk_scanner import DiskScanner
 from .queue_dirs import queue_dirs
@@ -64,7 +66,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     each folder that holds a job or has a live runner, labelled with its checkout's name; a folder that is missing,
     or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list. state_dir holds
     the tools' savings.jsonl folders (else ~/.local/state); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
-    "savings" (no key when none of their lines fall in those days)."""
+    "savings" (no key when none of their lines fall in those days). A loaded team whose land folder (the manifest's
+    worktree_root, else ~/devlop/team-<stem>, + land) is a folder gets "landing" (add_landing)."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
@@ -94,6 +97,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
         ctx.alive = None if ps is None else set(ps)
         for team in teams:
             team["disk"] = ((disk or {}).get("teams") or {}).get(team["name"]) or team.get("disk")
+        add_landing(ctx, teams, now)
         disks = [t["disk"]["at"] for t in teams if t.get("disk") and t["disk"].get("at")]
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
                 "volume": {"free_gb": next((t["free_gb"] for t in teams if t.get("free_gb") is not None), None)},
