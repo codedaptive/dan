@@ -30,7 +30,7 @@ def unit(tmp_path):
     spec.loader.exec_module(module)
     host = SimpleNamespace(current_commit=Mock(return_value=(CHANGE, "b" * 40)), _add_folder=Mock(),
                            _log=Mock(return_value=COMMIT + "\n"), JjError=JjError,
-                           _LIST_COMMITS='commit_id ++ "\\n"')
+                           _LIST_COMMITS='commit_id ++ "\\n"', history=Mock(return_value="jj"))
     module.host = host
     return SimpleNamespace(module=module, host=host, repo=tmp_path / "repo", parent=tmp_path / "guard",
                            config=object(), run=object(), lock=object(), paths=["zone/src", "Makefile"])

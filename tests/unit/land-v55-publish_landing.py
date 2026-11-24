@@ -70,7 +70,7 @@ def test_close_notes_and_review_follow_published_row_and_precede_moves(unit):
     cl.close_fixes.side_effect = close
     unit.team.notify.side_effect = lambda *args: events.append("note")
     cl.ask_review.side_effect = ask
-    cl.move_zones_onto.side_effect = lambda *args: events.append("moves")
+    cl.move_zones_onto.side_effect = lambda *args, **kwargs: events.append("moves")
     cl.mark_approval_published.side_effect = lambda *args: events.append(("published", *args))
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
     assert events == [("published", unit.team, "app"), "close", "note", "review", "moves"]
