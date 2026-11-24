@@ -33,17 +33,30 @@ def assert_raise(team):
     assert all(part in text for part in ("sev 2", "bin/x.py:12", "owner land", "agent-w1"))
 
 
-@pytest.mark.parametrize("joined", [True, False], ids=["joined", "not-joined"])
-def test_remove_request_tree(team, tmp_path, monkeypatch, joined):
+@pytest.mark.parametrize("joined,fails", [(True, False), (False, False), (True, True)],
+                         ids=["joined", "not-joined", "joined-removal-dies"])
+def test_remove_request_tree(team, tmp_path, monkeypatch, joined, fails):
     tree = tmp_path / "request"
     tree.mkdir()
     rec = {"wo": "agent-w1", "zone": "land", "tree": str(tree), "workspace": "workspace-w1"}
     if joined:
         rec["joined"] = "2026-11-24"
+    held = team.dir / "security-held" / "land.jsonl"
+    if fails:
+        def remove(*args, **kwargs):
+            assert any(json.loads(line)["where"] == "bin/x.py:12" for line in held.read_text().splitlines())
+            raise SystemExit(1)
+        monkeypatch.setattr(cl.codeteam_jj, "remove_folder", remove)
+        with pytest.raises(SystemExit) as exc:
+            cl.remove_request_tree(team, rec, tmp_path / "config")
+        assert exc.value.code == 1
+        assert tree.exists()
+        assert not held.exists() or all(json.loads(line)["where"] != "bin/x.py:12"
+                                        for line in held.read_text().splitlines())
+        return
     monkeypatch.setattr(cl.codeteam_jj, "remove_folder", lambda *args, **kwargs: shutil.rmtree(tree))
     cl.remove_request_tree(team, rec, tmp_path / "config")
     assert not tree.exists()
-    held = team.dir / "security-held" / "land.jsonl"
     if joined:
         assert held.exists(), "joined security finding not held"
         rows = [json.loads(line) for line in held.read_text().splitlines()]
