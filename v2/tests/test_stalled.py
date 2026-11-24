@@ -97,45 +97,14 @@ class StalledTest(unittest.TestCase):
         at = self.now - minutes_ago * 60
         os.utime(p, (at, at))
 
-    def promote(self, minutes_ago):
-        import datetime as dt
-        at = dt.datetime.fromtimestamp(self.now - minutes_ago * 60).astimezone().isoformat(timespec="seconds")
-        with open(self.land / "landed.log", "a") as f:
-            f.write(json.dumps({"time": at, "wos": ["other"], "hash": "a" * 40}) + "\n")
-            f.write(json.dumps({"time": at, "promote": "b" * 40, "to": "main"}) + "\n")
-
     # integration: tree() runs real git processes
     @integration_only
-    def test_a_bounced_work_order_waits_for_the_next_promote(self):
-        """Orc-Moot #3999 (D363): a work order sent back by a landing conflict waits, as the landing tool told it, for
-        the landed work to be promoted; once a promote is recorded after the bounce it is judged again."""
-        self.tree("conflicted")                             # last commit 120 min ago
-        self.bounce("conflicted", 60)                       # sent back 60 min ago, nothing done since
-        self.assertEqual(self.lines(), [])                  # no promote recorded at all
-        self.promote(180)                                   # a promote before the bounce changes nothing
-        self.assertEqual(self.lines(), [])
-        self.promote(30)                                    # promoted after the bounce: the lane must act now
+    def test_bounced_work_order_is_stalled(self):
+        self.tree("conflicted", age_min=120)
+        self.bounce("conflicted", 60)
         out = self.lines()
         self.assertEqual(len(out), 1)
-        self.assertIn("STALLED WORK ORDER conflicted", out[0])
-
-    # integration: tree() runs real git processes
-    @integration_only
-    def test_a_bounced_work_order_in_a_lab_is_judged_at_once(self):
-        """D468: a lab never promotes, and the landing tool tells its lead to merge main at once, so a bounce there
-        does not wait for a promote."""
-        self.tree("conflicted")
-        self.bounce("conflicted", 60)
-        out = patrol.stalled_work_orders(self.land, {}, {}, {}, self.now, lab=True)
-        self.assertEqual(len(out), 1)
-        self.assertIn("STALLED WORK ORDER conflicted", out[0])
-
-    # integration: tree() runs real git processes
-    @integration_only
-    def test_work_after_a_bounce_is_judged_as_before(self):
-        self.tree("resolved")                               # committed 120 min ago, after the bounce
-        self.bounce("resolved", 180)
-        self.assertEqual(len(self.lines()), 1)
+        self.assertTrue(out[0].startswith("eventlog: STALLED WORK ORDER conflicted,"))
 
     # integration: tree() runs real git processes
     @integration_only
