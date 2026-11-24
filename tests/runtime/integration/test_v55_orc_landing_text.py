@@ -62,30 +62,35 @@ def test_v54_outputs_match_base_golden(runtime_codeteam, role_team, manifest):
 
 
 @pytest.mark.parametrize(
-    "role,manifest,tokens,forbidden",
+    "role,manifest,lab,tokens,forbidden",
     [
-        pytest.param("Designer", {"land": {"enabled": True, "v55": True}}, (
+        pytest.param("Designer", {"land": {"enabled": True, "v55": True}}, False, (
             f"{L} wo-cut orc <name> --paths <docs>", f"{L} join <name>",
         ), (" land <name>", "promote"), id="designer-v55"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": True}}, (
+        pytest.param("orc", {"land": {"enabled": True, "v55": True}}, False, (
             f"{L} zit <zone>", f"{L} squash <zone>",
             f"{L} wo-cut orc <name> --paths", f"{L} join <name>",
             f"{L} zit orc", f"{L} squash orc", f"{L} approve <change>",
             f"{L} land-change", "--all", f"{L} land-verdict pass",
             f"{L} land-verdict fail --failure", "zone/<zone>",
         ), (" land <name>", "queue-run", "land-next", "land-hold", f"{L} promote"), id="orc-v55"),
-        pytest.param("Designer", {"land": {"enabled": True}}, LEGACY_DESIGNER, (), id="designer-absent"),
-        pytest.param("orc", {"land": {"enabled": True}}, LEGACY_ORC, (), id="orc-absent"),
-        pytest.param("Designer", {"land": {"enabled": True, "v55": False}}, LEGACY_DESIGNER, (), id="designer-false"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": False}}, LEGACY_ORC, (), id="orc-false"),
-        pytest.param("Designer", {"land": {"enabled": True, "v55": "true"}}, LEGACY_DESIGNER, (), id="designer-string"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": "true"}}, LEGACY_ORC, (), id="orc-string"),
-        pytest.param("Designer", {"land": {"enabled": True, "v55": 1}}, LEGACY_DESIGNER, (), id="designer-integer"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": 1}}, LEGACY_ORC, (), id="orc-integer"),
+        pytest.param("Designer", {"land": {"enabled": True}}, False, LEGACY_DESIGNER, (), id="designer-absent"),
+        pytest.param("orc", {"land": {"enabled": True}}, False, LEGACY_ORC, (), id="orc-absent"),
+        pytest.param("orc", {"land": {"enabled": True}}, True, (
+            "`land-hold <wo> --because '<reason>'`", "`land-hold <wo> --release`",
+            f"{L} land-hold <wo> --because '<reason>'", f"{L} land-hold <wo> --release",
+        ), ("`land-hold`)", "land-hold <wo>`"), id="orc-lab"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": False}}, False, LEGACY_DESIGNER, (), id="designer-false"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": False}}, False, LEGACY_ORC, (), id="orc-false"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_DESIGNER, (), id="designer-string"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_ORC, (), id="orc-string"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": 1}}, False, LEGACY_DESIGNER, (), id="designer-integer"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": 1}}, False, LEGACY_ORC, (), id="orc-integer"),
     ],
 )
-def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, tokens, forbidden):
+def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, lab, tokens, forbidden):
     role_team.m = manifest
+    role_team.lab = lab
     runtime_codeteam.render_roles(role_team, {"lanes": {}})
     text = (role_team.home / "roles" / f"{role}.md").read_text()
     for token in tokens:
@@ -96,7 +101,7 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, token
     assert "}}" not in text
 
 
-# Captured from base a5f2282, with fixture paths normalized; the designer's Start and the orc's found-work
+# Pinned render of this tree, with fixture paths normalized; the designer's Start and the orc's found-work
 # bullet follow SPEC v5.5 §16.
 GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '\n'
