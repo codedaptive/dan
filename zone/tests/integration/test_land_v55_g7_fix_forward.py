@@ -21,7 +21,7 @@ invoke = _batch.invoke
     ("lib/test_lib.py:2 boom", "Coord-lib", "lib", "lib/test_lib.py:2"),
     ("G7 check failed: linker error", "Orc-Codeteam-jj", "orc", "G7"),
 ], ids=["placed", "placeless"])
-def test_unowned_failure_single_squash_publishes(batch, failure, recipient, zone, where):
+def test_single_squash_off_path_failure_publishes(batch, failure, recipient, zone, where):
     cl, team, box, manifest, changes = batch
     for change in changes[1:]:
         (team.dir / "approvals" / f"{change.change_id}.json").unlink()
