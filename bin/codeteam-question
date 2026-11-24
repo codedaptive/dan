@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3
 """codeteam-question: the one way a question for Bob enters or leaves a team's questions.md.
 
-  codeteam-question MANIFEST ask --id ID --problem TEXT --option TEXT --option TEXT [--option TEXT ...] --pick TEXT
+  codeteam-question MANIFEST ask --id ID --problem TEXT [--option TEXT --option TEXT ...] [--pick TEXT]
                                  [--detail PATH]
   codeteam-question MANIFEST answered ID "Bob's answer"
   codeteam-question MANIFEST withdraw ID --reason TEXT
@@ -9,10 +9,11 @@
   codeteam-question MANIFEST check
 
 Bob, 2026-11-09: "The status bar is LAW: it must always show exactly the number of questions I owe you answers for."
-The status bar (codeteam-statusline) counts the lines this tool writes and nothing else. A question is a problem, at
-least two options and the asker's pick, one line, short. A notice, a report, a thing that waits on something else, and
-a question already answered are not questions: they do not go in, and `answered` or `withdraw` takes a line out the
-moment it stops being one (it is kept in questions-closed.md beside the file, so nothing is lost).
+The status bar (codeteam-statusline) counts the lines this tool writes and nothing else. A question is one line,
+short: either one plain sentence saying what the team will do if Bob does not answer (a pick, if given, is the default
+the team takes), or a problem ending in the question with two or more options and, optionally, the asker's pick.
+A notice, a report, a thing that waits on something else, and a question already answered are not questions: they do
+not go in, and `answered` or `withdraw` takes a line out the moment it stops being one (it is kept in questions-closed.md beside the file, so nothing is lost).
 Who may write: the team's designers; the orchestrator in a team with no designer; a person at a terminal.
 Exit codes: 0 done; 1 check found lines that are not questions; 2 refused.
 """
@@ -44,7 +45,7 @@ def main(argv):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("ask")
     p.add_argument("--id", required=True); p.add_argument("--problem", required=True)
-    p.add_argument("--option", action="append", default=[]); p.add_argument("--pick", required=True)
+    p.add_argument("--option", action="append", default=[]); p.add_argument("--pick")
     p.add_argument("--detail")
     p = sub.add_parser("answered"); p.add_argument("id"); p.add_argument("answer")
     p = sub.add_parser("withdraw"); p.add_argument("id"); p.add_argument("--reason", required=True)
@@ -85,13 +86,15 @@ def main(argv):
                 die("the id is letters, digits, '.', '_' and '-' only")
             if a.id in ids or (closed.exists() and re.search(rf"^- {re.escape(a.id)} \| ", closed.read_text(), re.M)):
                 die(f"{a.id} is already used")
-            if len(a.option) < 2:
+            if len(a.option) == 1:
                 die("a question gives at least two options (--option twice or more)")
-            prob = one_line(a.problem, "problem")
-            if not prob.endswith("?"):
-                die("the problem ends with the question itself, and a question mark")
-            opts = "; ".join(f"({chr(97 + n)}) {one_line(o, 'option')}" for n, o in enumerate(a.option))
-            line = f"- {a.id} | {today} {me or 'Bob'} | {prob} | Options: {opts} | Recommend: {one_line(a.pick, 'pick')}"
+            line = f"- {a.id} | {today} {me or 'Bob'} | {one_line(a.problem, 'problem')}"
+            if a.option:
+                if not line.endswith("?"):
+                    die("the problem ends with the question itself, and a question mark")
+                line += " | Options: " + "; ".join(f"({chr(97 + n)}) {one_line(o, 'option')}" for n, o in enumerate(a.option))
+            if a.pick is not None:
+                line += f" | Recommend: {one_line(a.pick, 'pick')}"
             if a.detail:
                 line += f" | Detail: {' '.join(a.detail.split())}"
             lines.append(line)
