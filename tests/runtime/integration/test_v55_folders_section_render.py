@@ -18,6 +18,8 @@ def test_folders_section(runtime_codeteam, tmp_path, has_todo):
     if has_todo:
         assert str(ledger / "retired") in text
         assert str(ledger / "todo.md") in text
+        assert f"move the file to `{ledger / 'retired' / 'todo.md'}`" in text
+        assert "never delete" in text
     else:
         assert "todo.md" not in text
         assert "task list" in text

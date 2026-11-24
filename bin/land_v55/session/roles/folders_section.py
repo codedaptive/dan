@@ -46,18 +46,11 @@ def folders_section(t, team, name):
     if name in team["lanes"] and not team["lanes"][name].get("ref") and not host.landing(t):
         steps.append(f"When {t.orc_name()} approves a feature, remove its worker worktree with "
                      f"`{t.cmd('retire')} {name} <feature>`.")
-    # Role text, not launch code: roles re-render at every launch, and only the seat sees its
-    # task list, so only the seat knows the items are on it before the file moves.
-    retire = ""
-    if (led / "todo.md").exists():
-        retire = (f"\n\nOnce, at this start: put the open items of `{led / 'todo.md'}` on your task list, then "
-                  f"`mkdir -p {led / 'retired'}` and move the file to `{led / 'retired' / 'todo.md'}` "
-                  "(if a file of that name is already there, add today's date to the new name); never delete it.")
     steps += [f"Empty `{sp}`.",
               "Move finished items in `issues.md` under `## Closed`, with the date, and mark done tasks "
               "completed on your task list.",
               f"Move reports for {'landed' if host.lab_lands(t) else 'promoted'} work into `{led / 'reports' / 'archive'}`."]
     steps_txt = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1))
     return ("\n## Your folders\n\nWork only in these folders.\n\n| Folder | Use |\n|---|---|\n"
-            f"{table}{retire}\n\n## Housekeeping\n\nAfter each {'landing' if host.landing(t) else 'push-up'} or finished job, "
+            f"{table}{host.retire_todo_step(led)}\n\n## Housekeeping\n\nAfter each {'landing' if host.landing(t) else 'push-up'} or finished job, "
             f"no message about it:\n\n{steps_txt}\n")
