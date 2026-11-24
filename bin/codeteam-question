@@ -12,7 +12,7 @@ Bob, 2026-11-09: "The status bar is LAW: it must always show exactly the number 
 The status bar (codeteam-statusline) counts the lines this tool writes and nothing else. A question is one line,
 short: either one plain sentence saying what the team will do if Bob does not answer (a pick, if given, is the default
 the team takes), or a problem ending in the question with two or more options and, optionally, the asker's pick.
-The tool writes any one-line problem it is given, so the asker keeps out what is not a question: a notice, a report,
+The tool does not judge what a plain sentence says, so the asker keeps out what is not a question: a notice, a report,
 a thing that waits on something else, a question already answered. `answered` or `withdraw` takes a line out the
 moment it stops being one (it is kept in questions-closed.md beside the file, so nothing is lost).
 Who may write: the team's designers; the orchestrator in a team with no designer; a person at a terminal.
