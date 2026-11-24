@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from .. import patrol as _patrol
+from ..lists.exception_lines import exception_lines
 from ..patrol_landing import patrol_landing
 from ..patrol_stalled_waits import patrol_stalled_waits
 from .unanswered_requests import DAY_S
@@ -22,7 +23,10 @@ def findings(team, status, st, store, now=None):
     those two and waiting_reviews, work_order_records, lane_lines and patrol_squash_held,
     integration/test_patrol_queue_refusals_findings.py queue_refusals, and it runs unanswered_requests unpatched
     (test_findings_unanswered_requests_skip_held_and_display_name_reply).
-    running_lands is read the same way, in patrol_landing."""
+    running_lands is read the same way, in patrol_landing.
+
+    A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
+    they ride along and never wake (runtime_patrol)."""
     from ..team import v1
     v1._CWDS = None        # v1 caches its lsof listing per process and the loop lives for days: one listing a round
     now = now or time.time()
@@ -85,6 +89,10 @@ def findings(team, status, st, store, now=None):
     except Exception:      # a patrol never fails on one check
         pass
     flags += _patrol.patrol_squash_held(t, now)
+    try:
+        flags += exception_lines(team, now)
+    except Exception:      # a patrol never fails on one check
+        pass
     try:
         el, er, um, *_ = v1.branch_leftovers(t, tj)
         if el or er or um:

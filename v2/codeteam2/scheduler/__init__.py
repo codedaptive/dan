@@ -43,7 +43,9 @@ facts instead of guesses:
   go with the next prompt that delivers real mail;
 - a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to, a
   session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text;
-- v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
+- v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride
+  along to the orchestrator and a changed milestone summary to each designer, waking no one; a turn that ends on an
+  API error is reported once.
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 
 Each public function lives in its own file of this package; each public method of Runtime is in its own
