@@ -33,7 +33,7 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
             False,
             [{"where": "share/x.py:12", "kind": "security", "severity": 1,
               "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
-            [(None, "The token is logged.", [], ["kind:", "severity"])],
+            [(None, "The token is logged.", [], ["kind:", "severity", "reason:"])],
             id="spec-guard-findings",
         ),
         pytest.param(
@@ -43,7 +43,7 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
             False,
             [{"where": "share/x.py:12", "kind": "security", "severity": 1,
               "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
-            [(None, "The token is logged.", [], ["kind:", "severity"])],
+            [(None, "The token is logged.", [], ["kind:", "severity", "reason:"])],
             id="spec-guard-multiline",
         ),
         pytest.param(
@@ -58,8 +58,8 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
                 {"where": "share/b.py:2", "kind": "security", "severity": 1,
                  "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"},
             ],
-            [(None, "Assertion is weak.", ["Breaks X."], []),
-             (None, "Breaks X.", ["Assertion is weak.", "Radius"], [])],
+            [(None, "Assertion is weak.", ["Breaks X."], ["reason:"]),
+             (None, "Breaks X.", ["Assertion is weak.", "Radius"], ["reason:"])],
             id="spec-guard-two-entries",
         ),
         pytest.param(
