@@ -28,8 +28,9 @@ def patch_diff_names(path, strip):
     written, with no quoting (checked on this patch, Apple 2.0-12u11), skipping /dev/null and context hunk ranges.
     A name holding a NUL byte is given whole, unstripped, so a NUL in a component -p drops still reaches the NUL
     refusal. Every line of the file is read, hunk bodies too, so a removed or added line whose text begins "-- " or
-    "++ ", or a context line whose text begins with a marker, is also taken as a name (over-judging). None when `path` is not a regular file or cannot be read: a FIFO or a device such as
-    /dev/zero is never opened, so the guard cannot hang on it."""
+    "++ ", or a context line whose text begins with a marker, is also taken as a name (over-judging). None when
+    `path` is not a regular file or cannot be read: a FIFO or a device such as /dev/zero is never opened, so the guard
+    cannot hang on it."""
     if not os.path.isfile(path):
         return None
     try:
