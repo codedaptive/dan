@@ -1,4 +1,4 @@
-"""Unknown free space leaves real scratch landing targets intact and starts no subprocess."""
+"""Unknown free space leaves real scratch landing targets, idle for two hours, intact and starts no subprocess."""
 
 import os
 import time
