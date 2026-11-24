@@ -53,7 +53,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 5. **A comment-only request does not go through the crew** (Bob, 2026-11-18, creator #4750, D574: "Only changes to code go back through the entire process"; creator RULING #6257, 2026-11-19). #6257 reads: "A comment-only change goes through codeteam-land doc-fix (Bob, 11-18); make sure the v5.5 leads route it there." Creator clarified it (RULING #6460, 2026-11-19): #6257 named the wrong tool and meant "not the full request crew"; `doc-fix` stays Kong's own, for his findings. A comment-only change is committed by the zone coordinator in the request folder and goes up by the normal v5.5 road; no new tool.
    - **What takes it:** a request that only rewords comments or docs, including a fix-forward for a comment or doc finding. The test is §8 step 5's, applied to the request's change, with its code exceptions and its spec and rule `.md` files, both listed there. Anything else is code and goes through the whole of this stage.
    - **Who:** the zone coordinator owns it from start to join. One comment-integrity run makes the edit in the RWT, and the coordinator commits it there (creator #6460); it goes up by Stage 2 and the zone's squash. No lead, preflight, test-writer, coder or change reviewer is started, and the lead's Kong check (`spec-guard-check`) does not run. G1 and G2 do not run, nor G1 again at Stage 2 step 2. The coordinator joins it to the zone as Stage 2 says, in the lead's place.
-   - **Not settled this way:** a comment-integrity FAIL, a join conflict, or a G4 failure the change is traced to makes it an ordinary request: the coordinator starts a lead in the same RWT with the record, and this stage runs whole.
+   - **Not settled this way:** a comment-integrity FAIL, a join conflict, or a G4 failure the change is traced to makes it an ordinary request: the coordinator starts a lead with the record, in the same RWT (for a G4 failure, in a new one: Stage 3 step 3), and this stage runs whole.
    - **What still runs:** Kong's approval of the zone's squash (G5) reads it like any other change (§8 step 5), and G9 tests it with the rest whenever Stage 7 starts a run (Stage 7 step 1 starts none for landings that changed neither product code nor a validation test).
 
 ## 5. Stage 2: Join the zone
@@ -65,7 +65,8 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - A conflict is recorded in the commit and listed. The lead resolves it, then runs G1 again.
    - Tests fail: back to the coders.
 3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). No push: the zone only moves forward.
-4. The RWT is removed when G4 passes: `jj workspace remove <RWT>`.
+4. The join removes the RWT and its build output as soon as step 3 succeeds (`jj workspace remove <RWT>`): its commits are in the zone by then, so nothing is lost. A request that is closed or withdrawn has its RWT removed the same way. The tool does this, and no agent is told (Bob, 2026-11-23, creator #14918 part 4 and #14925: "work is done and committed, then pushed to the zone worktree, and it's gone").
+5. A lead joins finished, committed work at once, even if something else is not ready: the zone's squash is what waits. A folder whose lead has ended without joining is joined by the tool if its work is committed, and abandoned otherwise; no message wakes anyone for it (Bob, creator #14925).
 
 ## 6. Stage 3: Zone integration tests
 
@@ -73,7 +74,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 1. Put the ZWT on the zone's newest commit (`jj new <zone>`).
 2. **G4, ZITs.** Run the zone's ZITs, inside the zone only. While they run, no request joins (G3 waits).
-3. Fail: the same request lead is resumed with the records.
+3. Fail: the same request lead is resumed with the records, in a new RWT made at the zone's newest commit (Stage 1 step 1), which holds its joined commits; its old RWT went at its join (Stage 2 step 4; Bob, creator #14925).
 4. Pass: the zone may send its work to Kong (Stage 4).
 5. If the ZWT was moved onto a new origin since its last ZIT pass (Stage 8 step 3), G4 runs again before Stage 4.
 
@@ -86,7 +87,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - `jj squash --from '<origin>..<zone>' --into <squash>`
    This moves the zone's changes, not its files, so work that landed meanwhile is never overwritten. The zone's emptied commits are abandoned.
    Then the zone's bookmark is set on the squash and the ZWT is put on it (`jj bookmark set <zone> -r <squash>`, `jj new <squash>`), so the zone keeps its work until it is published (Stage 6 step 2).
-   A squash takes only the work that has joined, and a zone may be squashed while request folders are open (Bob, 2026-11-23, creator #14219; replaces R-40 item 2's wait for the squash). With a folder open, the squash is built from copies of the joined commits, and the originals under every open request folder stay untouched until that folder joins; its join then moves it onto the squash, as any join does. Open folders are never rebased at squash time: jj would move them under their agents (§9 step 4), which split mortar's WO-join-1c into a divergent change (S-26). The builder's real-jj test proves it: open a folder, squash, edit in the folder, then join it, with no divergent change.
+   A squash takes only the work that has joined, and a zone may be squashed while request folders are open (Bob, 2026-11-23, creator #14219; replaces R-40 item 2's wait for the squash). With a folder open, the squash is built from copies of the joined commits, and the originals under every open request folder stay untouched until that folder joins; its join then moves its commits onto the squash, as any join does, and removes the folder (Stage 2 step 4). Open folders are never rebased at squash time: jj would move them under their agents (§9 step 4), which split mortar's WO-join-1c into a divergent change (S-26). The builder's real-jj test proves it: open a folder, squash, edit in the folder, then join it, with no divergent change.
    A squash is reworked only when no request folder is open on it, that is, cut from the squash or from work above it (`<squash>::`): rewriting the squash would move such a folder under its agent. A folder still on the originals, opened before the squash, is not moved by a rework, so it does not hold one (Designer-CodeteamJJ, 2026-11-23, S-95, on Orc-Codeteam-jj #14767).
    A zone whose joined change waits on another zone may keep that change back and squash the rest (§19).
 2. Message Kong "ready for approval" with the squash's change ID.
@@ -133,7 +134,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 1. Tell the zones whose code, or code they call, the published squashes changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
 2. Each publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
-3. Every other ZWT that is not running ZITs and has no request folder open is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined. A request folder that has joined and has no change of its own since, committed or on its disk, is not open: it is done work, its lead has handed back, and it does not hold its zone's move (Orc-Codeteam-jj, #14365, fact 21992ca0, from Bob's R-28 item 2). Its working copy holds nothing the zone lacks and moves with the zone; the folder's files are not touched, and it picks the move up at its next jj command (step 5) or is removed when G4 passes (Stage 2 step 4). A lead resumed in it after a failed G4 (Stage 3 step 3) makes it open again from its first change (Designer-CodeteamJJ, 2026-11-23, S-96, on Orc-Codeteam-jj #14774).
+3. Every other ZWT that is not running ZITs and has no request folder open is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined. A request folder is removed by its join (Stage 2 step 4), so a joined one never holds its zone's move (Bob, 2026-11-23, creator #14925; it replaces Orc-Codeteam-jj's #14365, fact 21992ca0, and S-96).
 4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2).
 5. `snapshot.auto-update-stale = true`, so a moved folder picks up the move at its next jj command.
 6. **Review after landing** (Bob, 2026-11-14). The script asks Nagatha to review each published squash: her round after landing in v5.4 (SPEC v5.4: "Nagatha's rounds after landing"), once for each squash. She reads the squash and edits nothing. Each finding becomes fix work for the zone that owns the code, in the work orders step 7 gives. Nothing waits for her: the review is not a gate, and steps 1 to 5, the next landing and Stage 7 go on without it.
@@ -180,7 +181,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G1 | ZUTs; none for a comment-only request (§4 step 5); a set member's on the merge with its partners (§17); only listed generated files cross the walls (§18) | request lead | RWT | root cause, fix or return |
 | G2 | Change review; none for a comment-only request (§4 step 5) | change reviewer | RWT | lead reworks, 3 tries |
 | G3 | Join the zone | request lead | RWT onto zone | back to the coders |
-| G4 | ZITs; a set member's on the merge with its partners (§17); again on a squash that keeps a change back (§19) | zone coordinator | ZWT | same lead resumed |
+| G4 | ZITs; a set member's on the merge with its partners (§17); again on a squash that keeps a change back (§19) | zone coordinator | ZWT | same lead resumed, in a new RWT |
 | G5 | Approval; the first review is the whole review | Kong | squash, read-only; each fix in its own folder (§7 step 3) | code findings back to the zone (a `roles/` finding is code); doc and comment findings fixed, misfiled tests moved, by Kong's helpers; a `docs/design/` or `rules/` `.md` finding, which his doc fix refuses, a fix-forward for its owner after publish, nothing back (§7 step 3) |
 | G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone (a set: every member, §17); the rest go on |
 | G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone (a set: every member, §17); integration back to origin; the rest land through G8 |
