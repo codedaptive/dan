@@ -22,10 +22,12 @@ from zone_tool.whole_rerun_clears import whole_rerun_clears
 #      ZONE_CHECK_CMD, means no gate. One result is kept per scope (DIR, plus CODETEAM_OWNS at the root and a group
 #      other than unit) for the current tree hash and check command; only a clean result is reused. A key with no
 #      DIR checks the lane's zone (D354).
-#   2. after a whole-zone FAIL whose last lines or failing_files name an existing path under DIR, the next whole
-#      run of that DIR waits for a passing run of the failing tests (a filter, or one of those named paths), a whole
-#      pass of a wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked).
-#      A FAIL that names no existing path under DIR does not lock, since no exact clearing command can be printed.
+#   2. after a whole-zone FAIL whose failure lines (test-one's FAIL, pytest's FAILED and ERROR, read from the run's
+#      whole log and its last lines) or failing_files name an existing path under DIR, the next whole run of that
+#      DIR waits for a passing run of the failing tests (a filter, or one of those named paths), a whole pass of a
+#      wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked). A FAIL
+#      with no failure line names every existing path among the words of its last lines. A FAIL that names no
+#      existing path under DIR does not lock, since no exact clearing command can be printed.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 
