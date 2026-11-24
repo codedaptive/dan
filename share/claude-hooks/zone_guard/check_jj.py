@@ -4,6 +4,7 @@ from zone_guard_absorb import absorb_refusal                     # jj absorb in 
 from zone_guard.config import JJ_ROUTE, LANE, TEAM_ROOT
 from zone_guard.denied import Denied
 from zone_guard.deny import deny
+from zone_guard.jj_config_aliases import jj_config_aliases
 from zone_guard.lane_copy import lane_copy
 from zone_guard.lane_session import lane_session
 from zone_guard.protected import protected
@@ -38,7 +39,9 @@ def _jj_words(args):
 def check_jj(args, cwd, folders):
     """In a lane session (an unwalled whole-repo lane's too), first refuse a jj bookmark command that can move a zone bookmark back
     or sideways, delete or rename it, or a `jj config set` of an alias that runs one, wherever it
-    runs (zone_bookmark_move). Then, when `folders` (check_tool passes it for zoned and walled lanes), refuse the
+    runs (zone_bookmark_move), and a command whose own --config or --config-file defines an alias
+    that runs one (jj_config_aliases). Then, when `folders` (check_tool passes it for zoned and walled lanes), refuse
+    the
     lead's jj commands (diff, log, status/st, commit/ci, absorb, resolve) in a folder that is not
     one of the lane's own. Only these are judged by folder: the v5.5 agent files give the lead
     these, and the seat-reserved ones (bookmark, workspace, rebase, git, squash, ...) run through
@@ -48,11 +51,11 @@ def check_jj(args, cwd, folders):
     request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
     (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
     without them is not judged on it.
-    Not judged: aliases in jj's config files (written with an editor,
+    Not judged: aliases in jj's own config files (written with an editor,
     redefining a default alias such as st or b, or a file JJ_CONFIG names on the command), since this gets the
     command's words without its VAR= prefix."""
     if lane_session():
-        refusal = zone_bookmark_move(args, _JJ_VALUE_OPTIONS)
+        refusal = zone_bookmark_move(args, _JJ_VALUE_OPTIONS) or jj_config_aliases(args, cwd, _JJ_VALUE_OPTIONS)
         if refusal:
             raise Denied(JJ_ROUTE + refusal)
     sub, repo = _jj_words(args)

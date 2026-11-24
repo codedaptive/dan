@@ -1,6 +1,8 @@
 import re
 
+from zone_guard.jj_rewritten_word import jj_rewritten_word
 from zone_guard.long_option import long_option
+from zone_guard.shell_rewrites import shell_rewrites
 from zone_guard.zone_bookmark_alias import zone_bookmark_alias
 from zone_guard.zone_bookmark_sub import zone_bookmark_sub
 from zone_guard.zone_bookmark_words import zone_bookmark_words
@@ -16,11 +18,11 @@ _PATTERN = re.compile(r"[a-z][a-z-]*:", re.IGNORECASE)   # glob:, substring:, re
 
 def _dangerous(name):
     """A name that is, or may match, a zone bookmark: zone/... (case aside) after an optional exact:, or any other
-    pattern: a kind: prefix, or a glob character (jj reads a bare name as a glob); or one holding `$` or a backtick,
-    which the shell expands to a name the guard cannot see."""
+    pattern: a kind: prefix, or a glob character (jj reads a bare name as a glob); or one the shell rewrites
+    (shell_rewrites: `$B`, a backtick, `{zone/x,main}`) to a name the guard cannot see."""
     exact = name.removeprefix("exact:")
     return (exact.lower().startswith("zone/") or (exact == name and _PATTERN.match(name) is not None)
-            or any(c in name for c in "*?[$`"))
+            or "[" in name or shell_rewrites(name))   # shell_rewrites holds the glob's * and ?; a lone [ is jj's
 
 
 def _sub_args(rest, longs):
@@ -52,14 +54,19 @@ def zone_bookmark_move(args, value_options):
     Refused: set or move with -B/--allow-backwards and a zone name, move with no names (--from alone moves every
     bookmark at those revisions), delete and forget with a zone name, rename from or to one. A zone name is any name
     _dangerous judges may match zone/<x>. `jj config set` of an alias that runs one of these subcommands is refused
-    too (zone_bookmark_alias).
+    too (zone_bookmark_alias), and so is a command or bookmark subcommand word the shell rewrites
+    (jj_rewritten_word).
     Forward moves stay allowed: jj 0.47.1's set and move refuse a backwards or sideways move without -B, and a
     forward move only shrinks own_changes (`::@ ~ ::zone`), so it cannot widen what counts as the request's own; the
     coordinator's `jj bookmark move <zone> --to @-` (SPEC-tatertot-stage5 G4) needs it.
     Not judged: jj undo, op restore and op revert, jj git fetch and git import, rewrites that carry a bookmark along
     (rebase, abandon), and aliases in jj's config files (written by `jj config edit` or another editor, redefining a
-    default alias such as st or b, or in a file JJ_CONFIG names on the command: check_jj gets no VAR= prefix)."""
+    default alias such as st or b, or in a file JJ_CONFIG names on the command: check_jj gets no VAR= prefix); the
+    aliases a command's own --config or --config-file defines are check_jj's (jj_config_aliases)."""
     words = zone_bookmark_words(args, value_options)
+    rewritten = jj_rewritten_word(words)
+    if rewritten:
+        return rewritten
     run = zone_bookmark_sub(words)
     if run is None:
         return zone_bookmark_alias(words, value_options)
@@ -74,5 +81,4 @@ def zone_bookmark_move(args, value_options):
     if name is None:
         return None
     return (f"jj bookmark {sub} on `{name}`: a lane may not move its zone bookmark back, delete or rename it "
-            "(the guard's generated-write check reads the request's base from it when the Mortar record has no "
-            "`base`)")
+            "(the guard's generated-write check reads the request's base from it)")

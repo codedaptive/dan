@@ -2,18 +2,12 @@ import os
 import re
 import shlex
 
-from zone_guard.env_option import env_option
 from zone_guard.long_option import long_option
 from zone_guard.runner_line import runner_line
+from zone_guard.skip_wrapper_options import skip_wrapper_options
 
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer", "noglob", "nocorrect", "!"}
-# zsh's precommand modifiers noglob and nocorrect, and the shell's `!` that negates a pipeline's status, take no
-# options, so a `-` word after one is never dropped as its option.
-_BARE = {"noglob", "nocorrect", "!"}
-# The options of nice and timeout, caffeinate's -t and -w and exec's -a, that take the next word as their value.
-_WRAPPER_VALUED = {**{base: {"-n", "-s", "-k", "--adjustment"} for base in ("nice", "timeout", "gtimeout")},
-                   "caffeinate": {"-t", "-w"}, "exec": {"-a"}}
 
 # sudo's options that take a value, from its man page source (/usr/share/man/man8/sudo.8, whose BSD-auth sections
 # -a/--auth-type and -c/--login-class the rendered page hides; -r and -t are Linux's), and doas's (its OpenBSD manual:
@@ -104,10 +98,11 @@ def _su_command(base, words, i, envs):
 def strip_prefix(words):
     """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...). sudo -e and
     sudoedit return their files after "sudoedit --", which the guard judges as writes; the `--` keeps a file
-    starting with `-` from being read as an option when the words are read again. The runners runner_line reads
-    (xargs, find -exec and the rest of a find, arch, flock, watch, ionice, taskset) put the line they run under
-    " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no command puts an
-    empty line there. Not after an env -S line, whose words after it are that line's arguments."""
+    starting with `-` from being read as an option when the words are read again. A wrapper's options are skipped
+    as skip_wrapper_options reads them. The runners runner_line reads (xargs, find -exec and the rest of a find,
+    arch, flock, watch, ionice, taskset, dash and the other shells, su, setsid, script, xcrun, ...) put the line
+    they run under " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no
+    command puts an empty line there. Not after an env -S line, whose words after it are that line's arguments."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
@@ -125,7 +120,7 @@ def strip_prefix(words):
                 return envs, command
             continue
         if base in _WRAPPERS:
-            i = _skip_wrapper_options(base, words, i + 1, envs)
+            i = skip_wrapper_options(base, words, i + 1, envs)
             continue
         line = None if " split" in envs else runner_line(words[i:], envs)
         if line is not None:
@@ -133,17 +128,3 @@ def strip_prefix(words):
             return envs, []
         break
     return envs, words[i:]
-
-
-def _skip_wrapper_options(base, words, i, envs):
-    """Skips the options of the wrapper `base` from words[i] (none for _BARE's), with the values nice and timeout
-    take and timeout's duration; env's go through env_option. Returns the index of the word after them."""
-    while base not in _BARE and i < len(words) and words[i].startswith("-"):
-        opt, i = words[i], i + 1
-        if base == "env":
-            i = env_option(opt, words, i, envs)
-        elif opt in _WRAPPER_VALUED.get(base, ()) and i < len(words):
-            i += 1
-    if base in ("timeout", "gtimeout") and i < len(words) and re.fullmatch(r"[0-9.]+[smhd]?", words[i]):
-        i += 1
-    return i

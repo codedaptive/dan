@@ -38,7 +38,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("lane", "xargs du", 2, id="a1-xargs-du"),
     pytest.param("lane", r"find . -exec du {} +", 2, id="a1-find-du"),
     pytest.param("lane", "caffeinate -t 60 ls", 0, id="a1-allow-caffeinate-ls"),
-    pytest.param("lane", "rm ../../../f", 2, id="a1-caffeinate-outside-control"),
+    pytest.param("lane", "rm ../../../f", 2, id="outside-control"),
 ])
 def test_integration_zone_guard_du_df(session, command, exit_code):
     with tempfile.TemporaryDirectory(prefix="zone-guard-disk-", dir="/private/tmp") as temp:
@@ -67,7 +67,7 @@ def test_integration_zone_guard_du_df(session, command, exit_code):
                                 text=True, capture_output=True, env=env, check=False)
         assert result.returncode == exit_code
         if command == "rm ../../../f":
-            assert "f" in result.stderr
+            assert str(repo / "f") in result.stderr
         elif exit_code:
             assert result.stderr == "Zone guard: Disk space is the tools' job: they measure it correctly and clean up. Don't check it, and don't stop work for it.\n"
         else:

@@ -1,15 +1,23 @@
 import os
 import shlex
 
+from zone_guard.file_runner import file_runner
 from zone_guard.find_commands import find_commands
+from zone_guard.long_option import long_option
+from zone_guard.process_lines import PROCESS_LINES
+from zone_guard.shell_lines import SHELL_LINES
 from zone_guard.wrapper_options import wrapper_options
+from zone_guard.wrapper_tables import WRAPPER_TABLES
 from zone_guard.xargs_command import xargs_command
 
 # Each wrapper's options as wrapper_options reads them: (the letters taking a value, the optional ones, the long
-# options with the letter each reads as), from util-linux's flock, ionice and taskset and procps' watch.
-_FLOCK = ("wE", "", {"--shared": "s", "--exclusive": "x", "--unlock": "u", "--nonblock": "n", "--nb": "n",
+# options with the letter each reads as), from util-linux's flock, ionice and taskset and procps' watch; flock's
+# as file_runner takes them (its -c/--command added there).
+_FLOCK = ("wE", {"--command": "c", "--shared": "s", "--exclusive": "x", "--unlock": "u", "--nonblock": "n", "--nb": "n",
                      "--close": "o", "--no-fork": "F", "--timeout": "w", "--wait": "w", "--conflict-exit-code": "E",
                      "--fcntl": "f", "--verbose": "v", "--help": "h", "--version": "V"})
+# GNU time's letters and macOS time's (-l, -h): a word of only these leading a segment is the rest of a `time`.
+_TIME_LETTERS = "afhlopqvV"
 _WATCH = ("nqs", "d", {"--beep": "b", "--color": "c", "--no-color": "C", "--differences": "d", "--errexit": "e",
                        "--chgexit": "g", "--interval": "n", "--precise": "p", "--equexit": "q", "--no-rerun": "r",
                        "--shotsdir": "s", "--no-title": "t", "--no-wrap": "w", "--exec": "x", "--help": "h",
@@ -25,15 +33,6 @@ def _arch(words):
     while i < len(words) and words[i].startswith("-"):
         i += 2 if words[i] in ("-arch", "-d", "-e") else 1
     return shlex.join(words[i:])
-
-
-def _flock(words):
-    """flock [options] FILE COMMAND..., or FILE -c LINE (run by a shell, raw); a lone FILE (a descriptor) runs none."""
-    i, _ = wrapper_options(words, 0, *_FLOCK)
-    rest = words[i + 1:]
-    if rest[:1] in (["-c"], ["--command"]):
-        return rest[1] if len(rest) > 1 else ""
-    return shlex.join(rest)
 
 
 def _watch(words):
@@ -54,19 +53,39 @@ def _taskset(words):
     return "" if "p" in opts else shlex.join(words[i + 1:])
 
 
-_LINES = {"arch": _arch, "flock": _flock, "watch": _watch, "ionice": _ionice, "taskset": _taskset}
+def _time_rest(words):
+    """The line a `time` runs when strip_keywords dropped the reserved word and left its options leading the segment
+    (`time -o FILE git ...`): bash and zsh run `-o` as the command then, but `command time` and /usr/bin/time read
+    them, so they are read as time's options (WRAPPER_TABLES), an over-refusal at worst. None when words[0] is not
+    one of time's options: a word of _TIME_LETTERS up to its first valued letter, or one of time's long options."""
+    valued, _, longs = WRAPPER_TABLES["time"]
+    word = words[0]
+    if word.startswith("--"):
+        known = long_option(word.partition("=")[0], longs) is not None
+    else:
+        letters = next((word[1:k + 2] for k, c in enumerate(word[1:]) if c in valued), word[1:])
+        known = bool(letters) and all(c in _TIME_LETTERS for c in letters)
+    return shlex.join(words[wrapper_options(words, 0, *WRAPPER_TABLES["time"])[0]:]) if known else None
+
+
+_LINES = {"arch": _arch, "flock": lambda words: file_runner(words, *_FLOCK), "watch": _watch, "ionice": _ionice,
+          "taskset": _taskset, **SHELL_LINES, **PROCESS_LINES}
 
 
 def runner_line(words, envs):
     """The shell line the runner in words[0] runs, for strip_prefix's " split": xargs (xargs_command), find's -exec,
     -execdir, -ok and -okdir commands joined with ` ; ` (find_commands, which sets " cwd" in `envs` for the -dir
-    ones), and arch, flock, watch, ionice and taskset; "" when the runner runs no command. A words[0] starting with
-    `-` is the rest of a find that tokens() split at its `\\;` (no command is named `-exec`), read the same way. None
-    when words[0] is no runner, or a find (or its rest) runs no command."""
+    ones), arch, flock (file_runner), watch, ionice and taskset, the shells and su (SHELL_LINES) and the process
+    runners (PROCESS_LINES: setsid, script, chrt, numactl, strace, ltrace, xcrun, sandbox-exec); "" when the runner
+    runs no command. A words[0] starting with `-` is the rest of a find that tokens() split at its `\\;` (no command
+    is named `-exec`), read the same way, or else the options of a `time` (_time_rest). None when words[0] is no
+    runner, or a find (or its rest) runs no command."""
     base = os.path.basename(words[0])
     if words[0].startswith("-") or base == "find":
         commands = find_commands(words[1:] if base == "find" else words, envs)
-        return " ; ".join(map(shlex.join, commands)) if commands else None
+        if commands:
+            return " ; ".join(map(shlex.join, commands))
+        return None if base == "find" else _time_rest(words)
     if base == "xargs":
         return shlex.join(xargs_command(words[1:]))
     line = _LINES.get(base)
