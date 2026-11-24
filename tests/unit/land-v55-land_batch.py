@@ -17,8 +17,14 @@ def setup(tmp_path, monkeypatch):
         (tmp_path / "zwt" / z).mkdir(parents=True)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "lib", "bad", "locked"])
     monkeypatch.setattr(cl, "zone_squash", lambda team, z, cfg: {"app": "A", "lib": "B", "bad": "C", "locked": "D"}[z])
+    zone_for_squash = cl.zone_for_squash
+    def find_zone(team, change_id, cfg, what):
+        if change_id == "X":
+            raise SystemExit(5)
+        return zone_for_squash(team, change_id, cfg, what)
+    monkeypatch.setattr(cl, "zone_for_squash", find_zone)
     def land(team, change, change_id, zone, cfg):
-        if change == "D":
+        if change in ("D", "X"):
             raise SystemExit(3)
         if change == "C":
             return Path("/integration"), "CC", SimpleNamespace(landed=False, resolved=[], conflicts=["x.py"])
@@ -66,6 +72,24 @@ def test_conflict_lets_the_rest_go_on(setup):
         "changed": ["a.py", "shared.py"], "time": "TIME"})]
     assert cl.refuse_conflicted_landing.call_count == 1
     assert cl.refuse_conflicted_landing.call_args.kwargs["go_on"] is True
+
+
+@pytest.mark.parametrize("zones,attempted", [(None, []), ({"X": "lib", "A": "app"}, ["X", "A"])],
+                         ids=["without-queue", "with-queue"])
+def test_unknown_member_waits_for_later_members_only_without_queue(setup, capsys, zones, attempted):
+    team, saves = setup
+    folder, rec = cl.land_batch(team, ["X", "A"], Path("/cfg"), zones=zones)
+    assert [c.args[1] for c in cl.land_under_zit_lock.call_args_list] == attempted
+    output = capsys.readouterr().out
+    assert "skipped X" in output
+    if zones is None:
+        assert (folder, rec) == (None, None)
+        assert saves == []
+        assert "held A: X was skipped; it waits for the next batch" in output
+    else:
+        assert folder == Path("/integration")
+        assert rec["change_id"] == "A"
+        assert "landed A" in output
 
 
 if __name__ == "__main__":
