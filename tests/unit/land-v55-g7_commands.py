@@ -88,7 +88,7 @@ def test_g7_commands_one_check_for_reached_folders(monkeypatch, tmp_path, zones,
         ["a=crates/a", "b=crates/b"], "make check", "error: could not compile\n",
         {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
         ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1,
-        [("orc", ("fixed forward",))], {"G7 check: no squash lies on it: the batch lands through G8; zone/orc fixes it forward"}, id="batch"),
+        [("Orchestrator", ("fixed forward",))], {"G7 check: no squash lies on it: the batch lands through G8; zone/orc fixes it forward"}, id="batch"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "error[E0425]: x\n --> crates/a/src/x.rs:3:1\nerror[E0425]: y\n --> crates/c/src/y.rs:4:1\n",
@@ -134,7 +134,8 @@ def test_cmd_g7_check(monkeypatch, capsys, folders, command, output, attribution
     run = Mock(return_value=subprocess.CompletedProcess([], code, stdout=output))
     monkeypatch.setattr(cl.subprocess, "run", run)
     team = SimpleNamespace(zones={"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]},
-                           c=lambda key, default=None: default, notify=Mock())
+                           c=lambda key, default=None: "Orchestrator" if key == "orchestrator" else default,
+                           notify=Mock())
     with pytest.raises(SystemExit) as exit_info:
         cl.cmd_g7_check(team, SimpleNamespace(folders=folders))
     assert exit_info.value.code == code
