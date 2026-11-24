@@ -19,8 +19,11 @@ def confirm_exit(self, s: Session, st):
     overwrite the stop record; screen_hold calls it on the same terms when its read shows the dialog, since
     herdr can show such a session working rather than blocked. Answer only that dialog (screen.exit_dialog).
     A pending stop with stop_reason "asked" (a forced end) chooses "Exit and stop tasks" ("1", then
-    _close_on), so the work stops with the session. Any other stop ("sleep", "idle", "swap", "agents"), or
-    no pending stop at all, chooses Stay ("3", then _close_on) and leaves the session alone for BG_HOLD_S.
+    _close_on), so the work stops with the session; when that choice is not taken (its read fails or shows
+    no dialog, "1" cannot be sent, or _close_on cancels with Esc) the stop is dropped (stopping_at None), which
+    is how Runtime.stop, reading its forced record after screen_hold, learns the exit did not happen. Any other
+    stop ("sleep", "idle", "swap", "agents"), or no pending stop at all, chooses Stay ("3", then _close_on)
+    and leaves the session alone for BG_HOLD_S.
     With no pending stop on a halted team or one going down, nothing is sent: the halt answers the dialog
     itself."""
     rec = st.setdefault(s.key, {})
@@ -28,25 +31,15 @@ def confirm_exit(self, s: Session, st):
     # stop's exit_confirmed is not.
     rec["dialog_checked"] = rec.get("state_since")
     pending = bool(rec.get("stopping_at")) and not rec.get("exit_confirmed")
+    forced = pending and rec.get("stop_reason") == "asked"
     if pending:
         rec["exit_confirmed"] = True
     elif getattr(self.team, "halted", lambda: False)() or (self.team.dir / "down").exists():
         return
-    try:
-        screen = self.herdr.agent_read(s.agent, lines=20)
-    except HerdrError as e:
-        self.log(f"confirm exit {s.display}: {e}")
+    if not _dialog_shown(self, s, rec, pending, forced):
         return
-    if not exit_dialog(screen):
-        if pending:
-            self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
-        return
-    if pending and rec.get("stop_reason") == "asked":
-        self.herdr.agent_send_keys(s.agent, "1")
-        if _close_on(self, s, "1. Exit and stop tasks") == "esc":
-            self.log(f"confirm exit {s.display}: Exit and stop tasks not selected; exit cancelled, left for a person")
-        else:
-            self.log(f"confirm exit {s.display}: background work stopped")
+    if forced:
+        _exit_and_stop(self, s, rec)
         return
     # Not a forced end: its background work (a run, a build, its own land) matters more. The hold is
     # recorded before the follow-up read, so a read that fails still leaves the session alone.
@@ -54,6 +47,40 @@ def confirm_exit(self, s: Session, st):
     rec.update({"stopping_at": None, "bg_until": _pkg.ts() + BG_HOLD_S})
     self.log(f"exit {s.display} cancelled: background work is running; left alone for {BG_HOLD_S // 60} min")
     _close_on(self, s, "3. Stay")
+
+
+def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
+    """Whether the session's screen shows the exit dialog (screen.exit_dialog). When it does not, a forced
+    stop is dropped (stopping_at None) and the failed read, or the missing dialog on a pending stop, is logged."""
+    try:
+        screen = self.herdr.agent_read(s.agent, lines=20)
+    except HerdrError as e:
+        if forced:
+            rec["stopping_at"] = None
+        self.log(f"confirm exit {s.display}: {e}" + ("; exit cancelled, left for a person" if forced else ""))
+        return False
+    if exit_dialog(screen):
+        return True
+    if forced:
+        rec["stopping_at"] = None
+    if pending:
+        self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
+    return False
+
+
+def _exit_and_stop(self, s: Session, rec):
+    """Answers "1. Exit and stop tasks"; drops the stop (stopping_at None) when the choice is not taken."""
+    try:
+        self.herdr.agent_send_keys(s.agent, "1")
+    except HerdrError as e:
+        rec["stopping_at"] = None
+        self.log(f"confirm exit {s.display}: {e}; exit cancelled, left for a person")
+        return
+    if _close_on(self, s, "1. Exit and stop tasks") == "esc":
+        rec["stopping_at"] = None
+        self.log(f"confirm exit {s.display}: Exit and stop tasks not selected; exit cancelled, left for a person")
+    else:
+        self.log(f"confirm exit {s.display}: background work stopped")
 
 
 def _close_on(self, s: Session, choice: str):
