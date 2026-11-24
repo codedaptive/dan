@@ -10,6 +10,7 @@ from status_counts.log_messages import log_messages
 from status_counts.manifest_roles import manifest_roles
 from status_counts.project_folder import project_folder
 from status_counts.read_records import read_records
+from status_counts.seat_homes import seat_homes
 from status_counts.session_name import session_name
 from status_counts.store_messages import store_messages
 from status_counts.team_transcripts import team_transcripts
@@ -25,9 +26,7 @@ def team_counts(team: str, team_root: Path, manifest: Path, projects_root: Path,
     orc, designer, log_paths = manifest_roles(config, team_root)
     sources = [str(manifest)]
     transcripts = team_transcripts(projects_root, team, config["repo"], start.timestamp(), home=home,
-                                   homes=[Path(seat["home"]) for seat in [*config.get("assistants", []),
-                                                                          *config.get("lanes", [])]
-                                          if "home" in seat])
+                                   homes=seat_homes(config))
     lead_ids = {agent["agent_id"] for entry in transcripts for agent in entry["subagents"]
                 if agent["agent_type"] == "request-lead"}
     team_prefix = project_folder(str(home / "devlop" / f"team-{team}")) + "-"
