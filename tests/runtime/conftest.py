@@ -297,12 +297,11 @@ def set_member_plan_check(plan_check_sandbox):
             jj("commit", "-m", "first")
             jj("bookmark", "set", "zone/cli", "-r", "@-")
             (tree / "own.txt").write_text("own\n")
-            # wo-cut records base on every request. A joined record with no zone_boundary takes the bookmark, not
-            # base, so joined-old-record leaves first.txt out of its count.
+            # A joined record with no zone_boundary takes its base.
             record.update(joined="2026-01-02T03:04:05+00:00", base=zone)
             if shape == "joined-plain":
                 record["zone_boundary"] = zone
-                files.insert(0, "first.txt")
+            files.insert(0, "first.txt")
         elif shape == "unjoined-hand-rebased":
             (tree / "own.txt").write_text("own\n")
             jj("commit", "-m", "own")

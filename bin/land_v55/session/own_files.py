@@ -9,12 +9,14 @@ _FILES = 'self.diff().files().map(|e| e.path() ++ "\\n").join("")'
 def own_files(tree: str, record: dict) -> list[str] | None:
     """The files request tree changed on jj history: since its base, by jj diff; or, for a landing-set member (a record
     with a non-empty merge_parents), its own commits' files, sorted: those in ::@ that neither the base nor its merge
-    partners (merge_parents[1:]) reach. The base is the record's zone_boundary once it is joined and carries one, else
-    its bookmark. None after printing why when jj cannot start or exits non-zero."""
-    # A join moves the bookmark onto the request's own commits, so after one zone_boundary bounds them, as in
-    # share/codeteam_own_files.py. Before a join the bookmark is used: wo-cut records zone_boundary as the cut base,
-    # and the bookmark still excludes a zone the folder was rebased onto by hand.
-    base = record["zone_boundary"] if "joined" in record and record.get("zone_boundary") else record["bookmark"]
+    partners (merge_parents[1:]) reach. The base is, once the record is joined, its zone_boundary, or its base when it
+    has no zone_boundary key; before a join, its bookmark. None after printing why when jj cannot start or exits
+    non-zero."""
+    # A join moves the bookmark onto the request's last commit, so bookmark..@ would drop the joined work; after one,
+    # land's zone_boundary bounds the request, and base stands in for a record written before zone_boundary was. The
+    # rule of share/codeteam_own_files.py's _references.
+    key = "bookmark" if "joined" not in record else "zone_boundary" if "zone_boundary" in record else "base"
+    base = record[key]
     if not record.get("merge_parents"):
         return _jj_diff(tree, base)
     # Not a range `jj diff`: across a partner merge it errors "Cannot diff revsets with gaps" or counts the partner's
