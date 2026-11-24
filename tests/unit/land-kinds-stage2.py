@@ -37,7 +37,7 @@ def drive(on, names, current=None):
     with contextlib.ExitStack() as stack:
         for name, kwargs in {
             "entry_path": {"return_value": None}, "put_back_set_merge": {}, "carried_check": {"return_value": None},
-            "check_work_order": {"side_effect": lambda team, rec: ["a/x"] if rec["wo"] == "one" else ["b/x"]},
+            "check_work_order": {"side_effect": lambda team, rec, *_: ["a/x"] if rec["wo"] == "one" else ["b/x"]},
             "no_build_kind": {"return_value": None},
             "current_units": {"side_effect": current or (lambda team, tree, zone, files=(): on)},
             "unit_folders": {"return_value": ["a"]}, "lane_owns_join": {"return_value": "a"},
