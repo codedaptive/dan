@@ -44,10 +44,14 @@ def test_history_failure_becomes_load_and_run_passes(tmp_path, v55):
 
 @pytest.mark.parametrize('v55', [False, True])
 @pytest.mark.parametrize('rerun,result,rule,kind', [('pass', 'load', 2, 'load failure'), ('fail', 'fail', None, 'real failure'), (None, 'fail', None, 'real failure')])
-def test_no_history_rerun_result_and_log(tmp_path, v55, rerun, result, rule, kind):
+# History present but git cannot say what changed since (changed_since None): rule 1 cannot apply, so it goes to the
+# rerun exactly as with no history.
+@pytest.mark.parametrize('history', [[], [{'commit': 'P', 'result': 'pass', 'tests': [{'name': 'a', 'result': 'pass'}]}]])
+def test_no_history_rerun_result_and_log(tmp_path, v55, rerun, result, rule, kind, history):
     team = SimpleNamespace(dir=tmp_path, repo=tmp_path, v55=v55, notify=Mock())
     row = {'result': 'fail', 'seconds': 20, 'tests': [{'name': 'a', 'result': 'fail', 'seconds': 7}]}
-    with patch.object(cl, 'validation_rows', return_value=[]), \
+    with patch.object(cl, 'validation_rows', return_value=history), \
+         patch.object(cl, 'changed_since', return_value=None, create=True), \
          patch.object(cl, 'rerun_alone', return_value=rerun, create=True) as retry, \
          patch.object(cl, 'validation_zone', return_value='app'), \
          patch.object(cl, 'load_average', return_value=1.2, create=True), \

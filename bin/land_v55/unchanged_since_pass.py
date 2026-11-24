@@ -8,7 +8,7 @@ def unchanged_since_pass(team: Team, rows: list[dict], C: str) -> str | None:
     Stage 7 step 1, creator #7311: no run without product or validation-test changes). Product code is any file that
     is neither a document nor a test file; a validation test is a file in a validation folder or under the team's
     validation_tests. A document changes nothing a validation run checks; a test outside the validation folders was
-    run by its zone when it landed. None too when there is no passing run or git cannot say what changed."""
+    run before it landed (a zone ZUT or ZIT at its gate, a RIT at G7). None too when there is no passing run or git cannot say what changed."""
     P = next((row["commit"] for row in reversed(rows) if row["commit"] != C and host.stage6_passed(rows, row["commit"])),
              None)
     if P is None or (files := host.changed_since(team, P, C)) is None:

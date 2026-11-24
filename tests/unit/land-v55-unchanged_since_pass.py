@@ -29,6 +29,15 @@ def test_no_passing_history_runs():
     assert cl.unchanged_since_pass(team, [], 'C') is None
 
 
+def test_last_pass_is_the_newest_passing_run():
+    # F, the newest run, failed: the last pass is P, and P..C has product code, so C runs.
+    team = SimpleNamespace(c=lambda key, default: default)
+    rows = [{'commit': 'P', 'result': 'pass', 'tests': []}, {'commit': 'F', 'result': 'fail', 'tests': []}]
+    changed = {'P': ['app/x.py'], 'F': ['README.md']}
+    with patch.object(cl, 'changed_since', side_effect=lambda team, base, C: changed[base], create=True):
+        assert cl.unchanged_since_pass(team, rows, 'C') is None
+
+
 def test_validation_folder_outside_default_path_runs():
     team = SimpleNamespace(c=lambda key, default: default)
     rows = [{'commit': 'P', 'result': 'pass', 'tests': []}]

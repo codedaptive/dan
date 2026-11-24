@@ -16,12 +16,13 @@ with patch.object(subprocess, 'run', return_value=SimpleNamespace(stdout='', ret
 
 
 @pytest.mark.parametrize('v55', [False, True])
-def test_skip_writes_pass_and_log_without_notification(tmp_path, v55):
-    team = SimpleNamespace(dir=tmp_path, v55=v55, lab=v55, notify=Mock())
+@pytest.mark.parametrize('lab', [False, True])
+def test_skip_writes_pass_and_log_without_notification(tmp_path, v55, lab):
+    team = SimpleNamespace(dir=tmp_path, v55=v55, lab=lab, notify=Mock())
     with patch.object(cl, 'now', return_value='now'):
         row = cl.skip_validation(team, 'C', 'P')
     expected = {'time': 'now', 'commit': 'C', 'result': 'pass', 'seconds': 0, 'tests': [], 'skipped': True, 'last_pass': 'P'}
-    if not v55:
+    if not lab:
         expected['v54'] = True
     assert row == expected
     assert json.loads((tmp_path / 'validation-results.jsonl').read_text()) == expected

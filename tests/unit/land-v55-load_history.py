@@ -14,12 +14,15 @@ with patch.object(subprocess, 'run', return_value=SimpleNamespace(stdout='', ret
     loader.exec_module(cl)
 
 
-def test_history_ignores_skips_and_explicit_load():
-    rows = [
-        {'commit': 'old', 'result': 'pass', 'tests': [{'name': 'a', 'result': 'pass'}]},
+@pytest.mark.parametrize('later_rows', [
+    [
         {'commit': 'failure', 'result': 'fail', 'tests': [{'name': 'a', 'result': 'load'}]},
         {'commit': 'skip', 'result': 'pass', 'skipped': True, 'tests': []},
-    ]
+    ],
+    [{'commit': 'counted', 'result': 'pass', 'tests': [{'name': 'a', 'result': 'load'}]}],
+], ids=['failed-load-and-skip', 'counted-load'])
+def test_history_ignores_skips_and_explicit_load(later_rows):
+    rows = [{'commit': 'old', 'result': 'pass', 'tests': [{'name': 'a', 'result': 'pass'}]}] + later_rows
     assert cl.load_history(rows, 'a') == 'old'
 
 
