@@ -14,28 +14,61 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
 
 
 @pytest.mark.parametrize(
-    "reviewer, tool, response, damaged",
+    "reviewer, tool, response, damaged, expected, text_checks",
     [
         pytest.param(
             "change-reviewer", "Agent",
             "FAIL\n\nshare/x.py:12 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 1",
-            False, id="change-reviewer-fail",
+            False,
+            [{"where": "share/x.py:12", "kind": "security", "severity": 1,
+              "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
+            [("share/x.py:12 Secret is exposed.", None, [], [])],
+            id="change-reviewer-fail",
         ),
         pytest.param(
             "spec-guard-check", "Task",
             {"content": [{"type": "text", "text":
                 "FINDINGS\n\nFinding 1. `share/x.py:12`, severity 1, `Reason: code-wrong`, Kind: security.\n"
                 "The token is logged.\n\nChecks: interface ok"}]},
-            False, id="spec-guard-findings",
+            False,
+            [{"where": "share/x.py:12", "kind": "security", "severity": 1,
+              "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
+            [(None, "The token is logged.", [], ["kind:", "severity"])],
+            id="spec-guard-findings",
+        ),
+        pytest.param(
+            "spec-guard-check", "Task",
+            "FINDINGS\n\nshare/x.py:12, severity 1, Kind: security\nReason: code-wrong\n"
+            "The token is logged.\n\nChecks: interface ok",
+            False,
+            [{"where": "share/x.py:12", "kind": "security", "severity": 1,
+              "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
+            [(None, "The token is logged.", [], ["kind:", "severity"])],
+            id="spec-guard-multiline",
+        ),
+        pytest.param(
+            "spec-guard-check", "Task",
+            "FINDINGS\n\nshare/a.py:1, severity 2\nReason: evidence-missing\nAssertion is weak.\n"
+            "share/b.py:2, severity 1, Kind: security\nReason: code-wrong\nBreaks X.\n\nChecks: interface ok\n\nRadius: nothing reached.",
+            False,
+            [
+                {"where": "share/a.py:1", "kind": None, "severity": 2,
+                 "reason": "evidence-missing", "owner": "hooks", "wo": "agent-review-record"},
+                {"where": "share/b.py:2", "kind": "security", "severity": 1,
+                 "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"},
+            ],
+            [(None, "Assertion is weak.", ["Breaks X."], []),
+             (None, "Breaks X.", ["Assertion is weak.", "Radius"], [])],
+            id="spec-guard-two-entries",
         ),
         pytest.param(
             "change-reviewer", "Agent",
             "FAIL\n\nshare/x.py:12 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 1",
-            True, id="damaged-guard",
+            True, [], [], id="damaged-guard",
         ),
     ],
 )
-def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged):
+def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged, expected, text_checks):
     for key in os.environ:
         if key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON")):
             monkeypatch.delenv(key)
@@ -69,20 +102,22 @@ def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     findings = module.review_findings(folder)
-    assert len(findings) == 1
-    assert {key: findings[0][key] for key in ("where", "kind", "severity", "reason", "owner", "wo")} == {
-        "where": "share/x.py:12", "kind": "security", "severity": 1,
-        "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record",
-    }
+    assert [{key: finding[key] for key in ("where", "kind", "severity", "reason", "owner", "wo")}
+            for finding in findings] == expected
+    for finding, (exact, contains, excluded, excluded_lower) in zip(findings, text_checks, strict=True):
+        text = finding["text"]
+        if exact is not None:
+            assert text == exact
+        if contains is not None:
+            assert contains in text
+        for fragment in excluded:
+            assert fragment not in text
+        for fragment in excluded_lower:
+            assert fragment not in text.lower()
     if reviewer == "change-reviewer":
-        assert findings[0]["text"] == "share/x.py:12 Secret is exposed."
         reviews = json.loads(guard.read_text())["reviews"]
         assert len(reviews) == 1
         assert reviews[0]["verdict"] == "FAIL"
         assert reviews[0]["security"] is True
         assert reviews[0]["unit"] == "review-unit"
-    else:
-        assert "The token is logged." in findings[0]["text"]
-        assert "Kind:" not in findings[0]["text"]
-        assert "Severity" not in findings[0]["text"]
     assert result.returncode == 0
