@@ -89,8 +89,6 @@ class Team(host._TeamSessions, host._TeamTiers, host._TeamPaths):
         self.env = m.get("env", {})
         # Other teams whose orchestrators share a channel with this one.
         self.links = m.get("links", [])
-        # The rulings register, inside the repo.
-        self.rulings = m.get("rulings", "docs/RULINGS.md")
         # start_lanes_in_batches = N: launch starts the orchestrator and staff;
         # the orchestrator's first task starts the lanes N at a time.
         self.batch = int(m.get("start_lanes_in_batches", 0))

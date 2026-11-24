@@ -7,8 +7,6 @@ def render_roles(t, team):
     host.sync_lanes(t, team)
     outd = t.home / "roles"
     outd.mkdir(parents=True, exist_ok=True)
-    if not (t.home / "settled.md").exists():   # the settled-by-spec ledger (the user, 2026-10-24)
-        (t.home / "settled.md").write_text(host.SETTLED_HEADER)
     lanes = team["lanes"]
     common = host.common_values(t)
     rows = "\n".join(
