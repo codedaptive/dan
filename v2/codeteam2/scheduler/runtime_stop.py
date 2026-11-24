@@ -8,24 +8,48 @@ from .background_tasks import background_tasks
 from .constants import READY
 from .runtime_confirm_exit import BG_HOLD_S
 
+_STOP_FIELDS = ("stopping_at", "exit_confirmed", "stop_reason")
+
 
 def stop(self, s: Session, st, reason="asked"):
     """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
-    that agent, not the session): then False, with no key sent (the walk back to main is deliver's). While it
-    shows Claude's "Background work is running" question, stop sends no /exit: False (screen_hold answers the
-    dialog through confirm_exit when plan would: a pending stop, or once per episode). With the keyboard in
-    the background-tasks list it sends Esc back to the input box only when the session's recorded herdr
-    status is idle or done (Esc would interrupt a turn), otherwise no key; either way False. plan passes over
-    a lane recorded in a subagent's view or with a draft until the tick clears the record (its screen read,
-    or the session no longer running; DECISIONS 104).
-    reason: "asked" (sleep --force, down, halt) stops background work too; "sleep", "idle", "swap" and "agents"
-    (the missing-agent check's resume) leave a session whose background work runs (see confirm_exit).
-    Those four first check for that work and send no key at all while its hold (bg_until) runs or its
-    transcript shows a background task started since it started and not yet ended: then False, and a task seen
-    sets the hold to BG_HOLD_S, since an /exit there opens Claude's "Background work is running" dialog."""
+    that agent, not the session): then False, with no key sent (the walk back to main is deliver's). With the
+    keyboard in the background-tasks list it sends Esc back to the input box only when the session's recorded
+    herdr status is idle or done (Esc would interrupt a turn), otherwise no key; either way False. plan passes
+    over a lane recorded in a subagent's view or with a draft until the tick clears the record (its screen
+    read, or the session no longer running; DECISIONS 104).
+    While it shows Claude's "Background work is running" question, stop sends no /exit. A forced stop
+    (reason "asked": sleep --force, down, halt) on a session whose stop is not already answered records itself
+    as a pending asked stop before the screen read, so screen_hold has confirm_exit answer "1. Exit and stop
+    tasks" (D578): True when that answer was given (stopping_at kept, exit_confirmed True), False when
+    confirm_exit gave it up (stopping_at None). When confirm_exit's own read does not show the dialog that
+    screen_hold's read showed, nothing is answered and no /exit stands behind the pending record: the stop
+    fields go back as they were, that is logged, and it is False, the dialog left for a person. Any other
+    hold, a screen read that raises, or an /exit herdr refuses puts the stop fields back as they were too.
+    Every other reason meets the dialog with False, and screen_hold answers it Stay through confirm_exit when
+    plan would (a pending stop, or once per episode).
+    reason: "asked" stops background work too; "sleep", "idle", "swap" and "agents" (the missing-agent check's
+    resume) leave a session whose background work runs (see confirm_exit). Those four first check for that
+    work and send no key at all while its hold (bg_until) runs or its transcript shows a background task
+    started since it started and not yet ended: then False, and a task seen sets the hold to BG_HOLD_S, since
+    an /exit there opens Claude's "Background work is running" dialog."""
     if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
         return False
-    if self.screen_hold(s, st, esc_ok=st.get(s.key, {}).get("status") in READY):
+    saved = _force(st, s) if reason == "asked" else None
+    try:
+        hold = self.screen_hold(s, st, esc_ok=st.get(s.key, {}).get("status") in READY)
+    except Exception:
+        _restore(st, s, saved)
+        raise
+    if hold == "exit dialog" and saved is not None:
+        rec = st[s.key]
+        if rec.get("stopping_at") and not rec.get("exit_confirmed"):
+            _restore(st, s, saved)
+            self.log(f"stop {s.display}: its exit question went before it was answered; left for a person")
+            return False
+        return bool(rec.get("stopping_at"))
+    if hold:
+        _restore(st, s, saved)
         return False
     try:
         self.herdr.agent_prompt(s.agent, "/exit")
@@ -33,8 +57,31 @@ def stop(self, s: Session, st, reason="asked"):
         self.log(f"stop {s.display} (/exit, {reason})")
         return True
     except HerdrError as e:
+        _restore(st, s, saved)
         self.log(f"stop {s.display}: {e}")
         return False
+
+
+def _force(st, s):
+    """Records a pending asked stop and returns the stop fields it replaced, exactly as present; None (nothing
+    recorded) when the session's stop is already answered (a dialog already answered is not answered again)."""
+    prior = st.get(s.key, {})
+    if prior.get("stopping_at") and prior.get("exit_confirmed"):
+        return None
+    rec = st.setdefault(s.key, {})
+    saved = {k: rec[k] for k in _STOP_FIELDS if k in rec}
+    rec.update({"stopping_at": _pkg.ts(), "exit_confirmed": False, "stop_reason": "asked"})
+    return saved
+
+
+def _restore(st, s, saved):
+    """Puts the stop fields back as _force found them; absent ones stay absent (saved None: nothing forced)."""
+    if saved is None:
+        return
+    rec = st[s.key]
+    for k in _STOP_FIELDS:
+        rec.pop(k, None)
+    rec.update(saved)
 
 
 def _background_held(self, s, st):

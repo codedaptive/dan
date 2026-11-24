@@ -41,7 +41,7 @@ def _approved_squash(box, zone="app", name="feature", path="app/a.txt",
     (tree / path).write_text(contents)
     box.jj("commit", "-m", name, cwd=tree)
     box.land("join", name)
-    # Retire joined request workspaces through the public protocol before §9.
+    # Join retires the request workspace; run ZIT before §9.
     box.land("zit", zone)
     verb, change, commit = box.land("squash", zone, "-m", name).stdout.split()
     assert verb == "squash"
@@ -171,7 +171,7 @@ def test_fail_verdict_resets_real_merge_and_returns_reworkable_permanent_change(
     (tree / "app" / "b.txt").write_text("fix after failed integration\n")
     box.jj("commit", "-m", "repair", cwd=tree)
     box.land("join", "repair")
-    # S-26: a rework refuses while a request folder sits on the squash; zit removes the joined one.
+    # S-26: a rework refuses while a request folder sits on the squash; join removed this one.
     box.land("zit", "app")
     verb, returned, rewritten = box.land("squash", "app", "-m", "repair").stdout.split()
     assert verb == "rework"
@@ -210,8 +210,8 @@ def test_pass_verdict_publishes_locally_moves_newer_zone_work_and_rerecords_appr
     box.git("merge-base", "--is-ancestor", published, moved)
     assert box.jj("interdiff", "--from", approved, "--to", library).stdout == ""
     assert box.jj("file", "show", "-r", library, "lib/l.txt").stdout == "approved library update\n"
-    approval = _record(box, f"approvals/{library}.json")
-    assert approval["change_id"] == library
+    approval = _record(box, f"approvals/{moved}.json")
+    assert approval["zone"] == "lib"
     assert approval["commit_id"] == moved
     assert approval["previous"] == approved
     assert approval["how"] == "re-record"
@@ -290,7 +290,9 @@ def test_publish_defers_locked_or_requested_zone_and_queue_pass_retries(sandbox,
     assert moved != before
     box.git("merge-base", "--is-ancestor", published, moved)
     assert box.jj("file", "show", "-r", library, "lib/l.txt").stdout == "waiting library change\n"
-    assert _record(box, f"approvals/{library}.json")["commit_id"] == moved
+    record = _record(box, f"approvals/{moved}.json")
+    assert record["zone"] == "lib"
+    assert record["commit_id"] == moved
     assert not (box.land_dir / "v55-moves.json").exists()
 
 
@@ -419,9 +421,9 @@ def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_re
     assert "app/a.txt" in whole and "reviewed feature" in whole
     assert "app/b.txt" not in whole
     box.land("approve", change, approved)
-    approval = box.land_dir / "approvals" / f"{change}.json"
+    approval = box.land_dir / "approvals" / f"{approved}.json"
     record = json.loads(approval.read_text())
-    assert record["change_id"] == change
+    assert record["zone"] == "app"
     assert record["commit_id"] == approved
     assert record["how"] == "review" and record["previous"] is None
     assert record["approved"]
@@ -432,7 +434,7 @@ def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_re
 
     fix = commit_request(box, "fix", "app/b.txt", "finding fixed\n")
     box.land("join", "fix")
-    # S-26: a rework refuses while a request folder sits on the squash; zit removes the joined one.
+    # S-26: a rework refuses while a request folder sits on the squash; join removed this one.
     box.land("zit", "app")
     assert not fix.exists()
     reworked = box.land("squash", "app").stdout.split()
@@ -452,7 +454,7 @@ def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_re
     assert "review it again" in stale.stderr
     assert approval.read_bytes() == unchanged
     box.land("approve", change, current)
-    assert json.loads(approval.read_text())["previous"] == approved
+    assert json.loads((box.land_dir / "approvals" / f"{current}.json").read_text())["previous"] == approved
 
     # Change only the squash's base, not its own diff. S-3 must update the
     # approved commit without another explicit COMMIT and preserve change ID.
@@ -467,7 +469,7 @@ def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_re
     assert box.land("show", change, "--since-approval").stdout == ""
     rerecorded = box.land("approve", change)
     assert rerecorded.stdout == f"re-recorded {change} {rebased} (no change since {current})\n"
-    record = json.loads(approval.read_text())
-    assert (record["change_id"], record["commit_id"], record["previous"], record["how"]) == (
-        change, rebased, current, "re-record",
+    record = json.loads((box.land_dir / "approvals" / f"{rebased}.json").read_text())
+    assert (record["zone"], record["commit_id"], record["previous"], record["how"]) == (
+        "app", rebased, current, "re-record",
     )

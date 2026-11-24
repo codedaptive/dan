@@ -17,14 +17,17 @@ def cmd_check(args):
 
     ZONE_CHECK_CMD gets DIR's paths (root forms mean CODETEAM_OWNS matches); `make check`
     gets DIR in its environment. For ZONE_CHECK_CMD, empty root owns passes no paths and
-    unmatched owns skips the command. A jj request folder is widened first (jj_widen_request).
+    unmatched owns skips the command. A TARGET in the environment (a rustup triple) makes it the cross check
+    `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <TARGET>` through bin/cargo instead, its
+    clean result kept apart per triple. A jj request folder is widened first (jj_widen_request).
     """
     root = top()
     # A v5.5 request folder cut under an older manifest gains new root_files and deps entries here
     # (codeteam-land folder-widen), before ZONE_CHECK_CMD runs.
     jj_widen_request(root, os.environ)
     g = _guards_load(root)
-    ok, tail, shown = run_check(root, args[0] if args and args[0] else _zone_dir(), code_hash(root, None, snapshot(root)), g)
+    ok, tail, shown = run_check(root, args[0] if args and args[0] else _zone_dir(), code_hash(root, None, snapshot(root)), g,
+                                os.environ.get("TARGET") or None)
     _guards_save(root, g)
     if ok is None:
         print("zone-check: this team has no type-check (no `make check` and no ZONE_CHECK_CMD)")

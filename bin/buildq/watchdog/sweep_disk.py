@@ -14,7 +14,6 @@ from buildq.watchdog.free_gb import free_gb
 from buildq.watchdog.land_clones import land_clones
 from buildq.watchdog.last_active import last_active
 from buildq.watchdog.manifests import manifests
-from buildq.watchdog.notify import notify
 from buildq.watchdog.queued_trees import queued_trees
 from buildq.watchdog.runs_from import runs_from
 
@@ -24,11 +23,16 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
     nothing touched for idle_s is moved to its team's .trash and removed in the background, oldest tree first. Below
     land_min_gb, the landing tool's own clones (land_clones) are swept the same way, except one a live Stage 5 or 6
     run holds (busy_land_clones). A team whose runners run another checkout's tool (runs_from) has its builds read from
-    that checkout's queue too, and its landing clones are left alone (D413). Returns the lines it logged."""
+    that checkout's queue too, and its landing clones are left alone (D413). Each removal is a line in the watchdog's
+    log; nobody is messaged. When free space is unknown (free returns None) it logs one line and touches nothing.
+    Returns the lines it logged."""
     min_gb = float(os.environ.get("CODETEAM_DISK_MIN_GB", DISK_MIN_GB)) if min_gb is None else min_gb
     land_min_gb = LAND_DISK_MIN_GB if land_min_gb is None else land_min_gb
     idle_s = DISK_IDLE_S if idle_s is None else idle_s
     have = (free or free_gb)()
+    if have is None:
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} disk: free space unknown; skipped", flush=True)
+        return []
     if have >= min_gb:
         return []
     q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
@@ -74,6 +78,4 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
     stamp = time.strftime('%Y-%m-%d %H:%M:%S')
     for line in done:
         print(f"{stamp} disk ({have:.0f} GB free): {line}", flush=True)
-    if have < min_gb / 3:
-        notify("codeteam watchdog: disk", f"{have:.0f} GB free; {len(done)} idle build folders removed")
     return done

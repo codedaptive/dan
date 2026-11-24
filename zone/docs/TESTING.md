@@ -31,8 +31,11 @@ and untracked files, failed results, per-key newest results, group filtering and
 these integration cases use scratch git repos, the real `bin/zone-tool` and stub test commands, with no real waits (v52-zone Ruling 1).
 Its table `test_jj_workspace_commit_evidence` runs the real `bin/zone-tool` and `/opt/homebrew/bin/jj` in a scratch
 sparse jj workspace with untracked `cargo-target/` output: a passing run is logged as unit evidence at git HEAD, which
-equals jj's `@-` and is unchanged by the run; an edit inside the sparse paths is not logged; with no team jj config
-(`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is not logged. Rows with a tracked
+equals jj's `@-` (the first parent when `@` is a merge) and is unchanged by the run; an edit inside the sparse paths is
+not logged; with no team jj config (`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is
+not logged. A row whose `@` is a clean merge of the folder's own commit and a partner commit that adds a file inside
+the sparse paths, in a folder land's request record names as a landing-set member, shows that a partner file staged
+on a set member's clean merge does not make the run unclean. Rows with a tracked
 `.test-record*` file, at the root or in a subfolder of the sparse paths, show that the file's change does not make the
 run unclean, while an edit to a tracked source file beside it still does.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
@@ -66,7 +69,10 @@ file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`
 (the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the warm lock record).
 `zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py` checks that `run_check` reuses a clean result only for the same command: a
 changed command runs and its failure is returned, the same command is answered from the stored result, a result
-without a command is not reused, and the stored command quotes the path.
+without a command is not reused, and the stored command quotes the path; `test_check_target_cache` checks that a
+`TARGET` runs `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>` at the root through this
+checkout's `bin/cargo` (the stored command starts with it), is answered
+from its own result, and never answers a native check or another triple.
 Each test-run refusal names the command that clears it: `make zone-check DIR=<dir>` (`test_zone_check_linter.py`),
 `make zone-test-one DIR=<path>` with the key's group words (`test_zone_tool_guard_paths.py`) and `zone-tool grant`
 (`zone/tests/zone-tool-guards.sh`).

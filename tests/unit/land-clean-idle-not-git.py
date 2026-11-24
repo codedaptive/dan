@@ -24,7 +24,7 @@ NOT_GIT = SimpleNamespace(returncode=128, stdout="", stderr="fatal: not a git re
 
 class FakeTeam:
     def __init__(self, root):
-        self.dir = root
+        self.dir = self.root = root     # root holds no zwt/, so clean_idle's zone-folder pass finds none
         (root / "wo").mkdir()
         self.saved, self.told = [], []
 
@@ -71,6 +71,8 @@ class QueueMaintenanceTests(unittest.TestCase):
         team = SimpleNamespace()
         err = io.StringIO()
         with patch.object(cl, "prune_queue"), patch.object(cl, "features_due_locked"), \
+                patch.object(cl, "finish_ended_folders", create=True), \
+                patch.object(cl, "remove_finished_v54_trees", create=True), \
                 patch.object(cl, "clean_idle", side_effect=SystemExit(1)), contextlib.redirect_stderr(err):
             house, clean = cl.queue_maintenance(team, False, 0.0, 0.0)
         self.assertGreater(clean, 0.0, "the hourly clean still counts as run, so it is not retried every pass")
@@ -79,6 +81,8 @@ class QueueMaintenanceTests(unittest.TestCase):
     def test_a_clean_idle_that_raises_does_not_end_the_runner(self):
         err = io.StringIO()
         with patch.object(cl, "prune_queue"), patch.object(cl, "features_due_locked"), \
+                patch.object(cl, "finish_ended_folders", create=True), \
+                patch.object(cl, "remove_finished_v54_trees", create=True), \
                 patch.object(cl, "clean_idle", side_effect=OSError("disk")), contextlib.redirect_stderr(err):
             cl.queue_maintenance(SimpleNamespace(), False, 0.0, 0.0)
         self.assertIn("clean_idle: OSError: disk", err.getvalue())

@@ -18,7 +18,7 @@ def test_withdraw_joins_review_records_to_git_archive_without_jj_import(sandbox:
     change, commit = initial_squash(box)
     box.land("send-back", change, commit, "--finding", "app/a.txt:1", "2", "replace this squash")
     box.land("approve", change, commit)
-    approval = box.land_dir / "approvals" / f"{change}.json"
+    approval = box.land_dir / "approvals" / f"{commit}.json"
     sent_back = box.land_dir / "sent-back" / f"{change}.json"
     assert approval.is_file() and sent_back.is_file()
 
@@ -56,7 +56,7 @@ def test_withdraw_joins_review_cleanup_to_land_change_and_show_refusal(sandbox: 
     # The archived commit still resolves even though its change ID is hidden;
     # these refusals must come from retired squash/review state, not failed lookup.
     refused = box.land("land-change", commit, expected=5)
-    assert f"no zone's squash record holds {change}" in refused.stderr
+    assert f"no zone's squash out is at {commit}" in refused.stderr
     refused = box.land("show", commit, "--since-approval", expected=5)
     assert "no approval recorded" in refused.stderr
     assert box.git("rev-parse", "integration").stdout == integration
@@ -87,14 +87,14 @@ def test_withdraw_joins_land_change_pending_record_to_refusal_and_preserves_verd
     pending = box.land_dir / "v55-landing.json"
     waiting = pending.read_bytes()
     assert json.loads(waiting)["change_id"] == change
-    approval = (box.land_dir / "approvals" / f"{change}.json").read_bytes()
+    approval = (box.land_dir / "approvals" / f"{commit}.json").read_bytes()
     integration = box.git("rev-parse", "integration").stdout
 
     refused = box.land("squash-withdraw", "app", "--reason", "not before verdict", expected=5)
 
     assert f"{change} is on integration waiting for its verdict" in refused.stderr
     assert pending.read_bytes() == waiting
-    assert (box.land_dir / "approvals" / f"{change}.json").read_bytes() == approval
+    assert (box.land_dir / "approvals" / f"{commit}.json").read_bytes() == approval
     assert box.git("rev-parse", "integration").stdout == integration
     assert box.commit_id(change) == commit
     assert (box.repo / ".jj/codeteam-squash-zone%2Fapp").read_text() == f"{change}\n"
@@ -122,9 +122,11 @@ def test_withdraw_joins_open_jj_workspace_to_gate_exit_and_allows_retry(sandbox:
 def test_withdraw_joins_real_rebase_conflict_to_exit_two_and_recorded_retirement(sandbox: TeamSandbox) -> None:
     box = sandbox
     change, commit = initial_squash(box)
-    commit_request(box, "later-edit", "app/a.txt", "later edit depends on reviewed feature\n")
+    tree = commit_request(box, "later-edit", "app/a.txt", "later edit depends on reviewed feature\n")
     box.land("join", "later-edit")
-    box.land("folder-remove", "later-edit")
+    assert not tree.exists()
+    assert box.record("later-edit", "retired.json")["joined"]
+    assert box.record("later-edit", "retired.json")["removed_by"] == "join"
 
     result = box.land("squash-withdraw", "app", "--reason", "resolve without reviewed feature", expected=2)
 
@@ -143,9 +145,11 @@ def test_withdraw_joins_next_squash_command_to_fresh_change_identity(sandbox: Te
     box = sandbox
     withdrawn, archived = initial_squash(box)
     box.land("squash-withdraw", "app", "--reason", "replace rather than rework")
-    commit_request(box, "replacement", "app/b.txt", "independent replacement\n")
+    tree = commit_request(box, "replacement", "app/b.txt", "independent replacement\n")
     box.land("join", "replacement")
-    box.land("folder-remove", "replacement")
+    assert not tree.exists()
+    assert box.record("replacement", "retired.json")["joined"]
+    assert box.record("replacement", "retired.json")["removed_by"] == "join"
 
     result = box.land("squash", "app", "-m", "replacement approach")
 
