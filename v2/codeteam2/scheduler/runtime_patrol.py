@@ -61,7 +61,7 @@ def patrol(self, status, st, now):
     New findings of stopped work wake the orchestrator; the rest, waiting reviews among them, ride along with its
     next prompt (decision 44). A reviewer with reviews waiting gets a REQUEST the first time and as the oldest
     passes 4, 8, 16 and 32 h. A dead lead and a team idle with open work tell Bob as well. A team with
-    `[v2] status_lists` on also sends its task lists' "LISTS: " exception lines, which only ride along, never wake,
+    `[v2] status_lists` on also sends its task lists' "LISTS: " exception lines, which only ride along (once when first seen, again only after one clears and returns), never wake,
     and each designer gets the milestone summary riding along when it changes."""
     every = getattr(self.team, "patrol_min", 0)
     if not every:

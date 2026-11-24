@@ -9,7 +9,7 @@ from herdr, not v1's guesses. Findings are recorded in team/v2/patrol.json, show
 the new ones ride along with the orchestrator's next prompt, and only those whose kind is in WAKES wake it (spend
 analysis, 2026-10-25: Opus request leads waited 276 h in total; report stalls without waking the orchestrator each
 time). A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (codeteam2.lists), which
-only ride along whatever their text holds.
+only ride along (once when first seen, again only after one clears and returns), whatever their text holds.
 
 One function per file here. The checks findings and stalled_work_orders call are names on this package, which
 they read at call time, so tests patch them here (findings.py names the tests).

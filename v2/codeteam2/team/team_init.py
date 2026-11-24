@@ -43,7 +43,7 @@ def __init__(self, manifest):
     # (not ride-along) mail is queued for it.
     self.typing_guard = bool(self.cfg.get("typing_guard", True))
     self.draft_alert_min = float(self.cfg.get("draft_alert_min", 10))
-    # v1's patrol checks, every patrol_min (0: off); findings ride along, never wake.
+    # v1's patrol checks, every patrol_min (0: off); findings ride along; only kinds in WAKES wake.
     self.patrol_min = float(self.cfg.get("patrol_min", 30))
     # Push the team's branches to GitHub this often (v1's backup rules; 0: off).
     self.backup_min = float(self.cfg.get("backup_min", 60))
