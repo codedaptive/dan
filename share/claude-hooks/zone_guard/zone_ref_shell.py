@@ -4,9 +4,9 @@ import shlex
 from zone_guard.config import GIT_ROUTE
 from zone_guard.deny import deny
 
-# A zone ref in a shell alias's text: `zone/` (any case) starting a word or a refspec part, after an optional
-# refs/heads/ or heads/. The match runs to the end of the word (whitespace, a quote, a backtick or a shell operator
-# ends it), so the refusal can name the ref.
+# A zone ref in a shell alias's text once _QUOTING is removed from it: `zone/` (any case) starting a word or a refspec
+# part, after an optional refs/heads/ or heads/. The match runs to the end of the word (whitespace, a backtick or a
+# shell operator ends it), so the refusal can name the ref.
 _ZONE_TEXT = re.compile(r"(?<![\w/.-])(?:refs/heads/|heads/)?zone/[^\s'\"`;|&()<>]*", re.IGNORECASE)
 # `git` as a word anywhere in the raw text, quoted or not: `sh -c 'git ...'`, `$(which git)`, `/usr/bin/git`, `G=git`.
 _GIT_WORD = re.compile(r"(?<![\w.-])git(?![\w.-])")
@@ -70,12 +70,13 @@ def zone_ref_shell(name, text, folder):
     found = _ZONE_TEXT.search(_QUOTING.sub("", text))
     if found and _may_run_git(text.removeprefix("!")):
         deny(GIT_ROUTE + f"git alias `{name}` runs a shell command on `{found.group()}`: a lane may not move its "
-             "zone ref (the guard's generated-write check reads the request's base from it)")
+             "zone ref (the guard's generated-write check reads the request's base from it when the Mortar "
+             "record has no `base`)")
     word = _variable_word(text.removeprefix("!"))
     if word:
         deny(GIT_ROUTE + f"git alias `{name}` runs git in a shell command with `{word}`, which the shell fills in: "
              "the guard cannot read the ref it names, and a lane may not move its zone ref (the guard's "
-             "generated-write check reads the request's base from it)")
+             "generated-write check reads the request's base from it when the Mortar record has no `base`)")
     if name.lower() in _JUDGING:
         return
     from zone_guard.check_command import check_command   # here, not at the top: check_command reaches this module

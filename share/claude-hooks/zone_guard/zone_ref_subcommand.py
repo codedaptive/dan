@@ -39,11 +39,12 @@ def _readable(name, unknown):
     if "$" in name or "`" in name:   # the shell makes the subcommand: the guard cannot know what runs
         deny(GIT_ROUTE + f"git `{name}`: a subcommand set from `$` or a backtick cannot be judged; a lane may not "
              "run one that could move its zone ref (the guard's generated-write check reads the request's base "
-             "from it)")
+             "from it when the Mortar record has no `base`)")
     if unknown:
         deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)}: the variable is not set on "
              "the command (or is set from `$` or a backtick), so the guard cannot read the alias, and a lane may not "
-             "move its zone ref (the guard's generated-write check reads the request's base from it)")
+             "move its zone ref (the guard's generated-write check reads the request's base from it when the "
+             "Mortar record has no `base`)")
 
 
 def _config_words(given):
@@ -85,7 +86,7 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     hands them to the shell, goes to zone_ref_shell, judged as run at `folder`. Refused before a lookup: a name
     holding `$` or a backtick (the shell makes it, so the hook cannot know what runs), and a --config-env for an
     alias., include., includeIf. or remote. key whose variable the command's prefix does not
-    set. A limit: an unquoted `$` in a global option's value (`-c user.name=$X`, `-C $D`) may word-split into extra
+    set (or sets from `$` or a backtick). A limit: an unquoted `$` in a global option's value (`-c user.name=$X`, `-C $D`) may word-split into extra
     words, the subcommand among them, and the guard cannot tell it from a quoted one, so it reads the value as one
     word (Orc ruling (f) keeps `-c user.name=$X` allowed).
     `envs` is the VAR=value prefix check_tool hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,

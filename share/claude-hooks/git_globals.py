@@ -1,5 +1,5 @@
-"""git's global options, the words between `git` and its subcommand; git_folder.py, archive_outputs.py and
-harness_guard/part_target.py use it."""
+"""git's global options, the words between `git` and its subcommand; git_folder.py, archive_outputs.py,
+harness_guard/part_target.py and zone_guard/zone_ref_subcommand.py, read_config.py and unreadable_config.py use it."""
 import os
 
 # The global options that take the next word as their value (`man git`; git also reads --namespace, --config-env and
