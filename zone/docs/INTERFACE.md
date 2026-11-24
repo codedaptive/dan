@@ -1527,14 +1527,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same saved steps.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
-  to give each `<path>:<line>` the step counts as an error (a place on a line of an `error` block, or a line that
-  itself begins with `<path>:<line>`, as tm's findings do; no other place in a `warning` block) in a reached folder
-  (a `G7 check: fails in <folder>` line) of a failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
+  to give each error's `<path>:<line>` (not a warning's) in a reached folder (a `G7 check: fails in <folder>` line) of a
+  failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
   `failing_members` by the zone that is the path's specific owner (`bin/land_v55/specific_owner.py`: the zone whose
   longest owned entry holding the path is not `.`; a path held only by `.` entries, or tied between zones, has none),
   else `unowned_failure` (V55-BATCH-1). Errors in no reached folder lie on no squash: unless the output says
-  `the check could not run:`, which sends none, the step has already sent their fix-forward request to the zone that owns the failing code (orc on a tie, with no owner, or when the failure names no
-  place), and they do not fail the landing, even beside a fails-in line. When the step prints
+  `the check could not run:`, which sends none, the step has already sent their fix-forward request to the zone that
+  owns the failing code (orc on a tie, with no owner, or when the failure names no place), and they do not fail the
+  landing, even beside a fails-in line. When the step prints
   `G7 check: the failure names no reached folder` instead, and not `the check could not run:`, the batch lands through
   G8: Nagatha judges the verdict on the other steps, passing when they pass. The same line says that a
   check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
