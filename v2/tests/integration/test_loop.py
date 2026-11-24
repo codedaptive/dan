@@ -881,8 +881,8 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
                  id="recent-restart-forced"),
     pytest.param("working", 400, False, [("extract", "/exit")], None, "/exit sent", None, "asked", False,
                  id="restart-window-passed-forced"),
-    pytest.param("idle", None, True, [], "3", "left running: background work", "unsent text", None, True,
-                 id="forced-dialog-answered"),
+    pytest.param("idle", None, True, [], "1", "ends with its background work", "left running", "asked", False,
+                 id="forced-dialog-exit-and-stop"),
 ])
 def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts, first_key, included, excluded,
                         reason, bg):
@@ -898,7 +898,7 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
     out = capsys.readouterr().out
     saved = setup.team.load_state()["extract"]
     assert setup.herdr.prompts == prompts
-    assert (setup.herdr.keys[0][1] if setup.herdr.keys else None) == first_key
+    assert setup.herdr.keys == ([("extract", first_key)] if first_key else [])
     assert included in out
     if excluded:
         assert excluded not in out
@@ -906,6 +906,8 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
         assert saved["stop_reason"] == reason
     if bg:
         assert saved["bg_until"] > now
+    else:
+        assert not saved.get("bg_until")
 
 
 @pytest.mark.parametrize("selected, mode, reason, reads, holds, keys, bg", [
