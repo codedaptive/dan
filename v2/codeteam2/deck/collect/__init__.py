@@ -3,7 +3,8 @@ keep.
 
 The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
 lsof or any git command (it runs `ps`, herdr's list commands and DiskScanner's `du`). Each build queue is read from
-its job files, queue.toml and queue-runner.json. The one thing written is DiskScanner's per-team cache
+its job files, queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record
+files. The one thing written is DiskScanner's per-team cache
 `<team home>/v2/deck/disk.json` (via a .tmp file, creating only the `deck` folder). Every reader returns None, an
 empty value or "?" when its source fails, so one broken source never stops a refresh. The snapshot is plain JSON
 (str paths, epoch floats, ints, bools, None). collect is defined here, so codeteam2.deck.collect.collect is the
@@ -29,7 +30,9 @@ from ._team_row import _team_row
 from .cache import Cache
 from .disk_scanner import DiskScanner
 from .queue_dirs import queue_dirs
+from .read_landing import read_landing
 from .read_ps import read_ps
+from .read_running_batch import read_running_batch
 from .team_manifests import team_manifests
 
 # The herdr session codeteam teams run in unless their manifest says otherwise (herdr.Herdr's default); its
@@ -63,7 +66,9 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     each folder that holds a job or has a live runner, labelled with its checkout's name; a folder that is missing,
     or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list. state_dir holds
     the tools' savings.jsonl folders (else ~/.local/state); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
-    "savings" (no key when none of their lines fall in those days)."""
+    "savings" (no key when none of their lines fall in those days). A team whose root holds a `land` folder gets
+    "landing", read_landing of it at most every 5 s, with the wos of the integration batches the build queues' stage
+    records show running now (read_running_batch)."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
@@ -91,8 +96,13 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
         if ps_error:
             errors.append(ps_error)
         ctx.alive = None if ps is None else set(ps)
+        running = read_running_batch([folder for _label, folder in ctx.queue_dirs()], ctx.alive)
         for team in teams:
             team["disk"] = ((disk or {}).get("teams") or {}).get(team["name"]) or team.get("disk")
+            land = Path(team["root"]) / "land" if isinstance(team.get("root"), str) else None
+            if land and land.is_dir():
+                team["landing"] = ctx.cache.every(("landing", team["root"]), now, 5,
+                                                  partial(read_landing, land, running, now))
         disks = [t["disk"]["at"] for t in teams if t.get("disk") and t["disk"].get("at")]
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
                 "volume": {"free_gb": next((t["free_gb"] for t in teams if t.get("free_gb") is not None), None)},
