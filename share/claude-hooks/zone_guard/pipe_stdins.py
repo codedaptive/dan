@@ -30,7 +30,7 @@ def _ends_line(path):
 
 
 def pipe_stdins(source, segs, starts):
-    """The stdins a pipe gives the segment it feeds, `source` being piped_segments' answer for it: the index in
+    """The stdins a pipe gives the segment it feeds, `source` being one of piped_segments' sources for it: the index in
     `segs` (segments()) of the segment the pipe reads from, or UNKNOWN. When that segment's command (after
     strip_keywords, split_redirects and strip_prefix) is `cat` with at least one operand and every operand is plain
     (_plain), the absolute path of each operand, read against starts[source], the folder the segment started in;
