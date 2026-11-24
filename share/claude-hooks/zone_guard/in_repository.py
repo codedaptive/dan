@@ -2,7 +2,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from zone_guard.config import SWT, TEAM_ROOT
+from zone_guard.config import HOME, SWT, TEAM_ROOT
 from zone_guard.lane_copy import lane_copy
 from zone_guard.worktree_root import worktree_root
 
@@ -18,11 +18,15 @@ def _common_dir(folder):
 
 
 def in_repository(p):
-    """Whether the resolved path p is inside any worktree of this repository: one of this lane's copies, or a
-    worktree (worktree_root) under the team root (a folder with a .git entry, or by position this lane's own
+    """Whether the resolved path p is inside any worktree of this repository: production's checkout
+    HOME/devlop/codeteam (live for every team, whatever its git), one of this lane's copies, or a worktree
+    (worktree_root) under the team root (a folder with a .git entry, or by position this lane's own
     wo/<lane>/<name>, zwt/<lane> or requests/<name> tree, or any .claude/worktrees/<name> tree) or sharing the lane worktree's git
     common dir. A folder outside the team that is its own git repository (a vendored tool's checkout) is not in it
     (Orc #14213)."""
+    production = os.path.realpath(HOME / "devlop" / "codeteam")
+    if str(p) == production or str(p).startswith(production + "/"):
+        return True
     if lane_copy(p):
         return True
     wt = worktree_root(p)

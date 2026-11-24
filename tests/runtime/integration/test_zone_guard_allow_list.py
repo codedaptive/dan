@@ -62,6 +62,11 @@ def guard(monkeypatch, request):
     pytest.param("AKit", "run", "r", "make-other-worktree", False, id="run-make-other-worktree-sibling"),
     pytest.param("AKit", "write", "parent-of-worktree", "edit-other-worktree", False, id="parent-of-worktree"),
     pytest.param("AKit", "write", "team-root", "edit-other-worktree", False, id="team-root"),
+    pytest.param("AKit", "write", "team-root", "edit-allow-file", False, id="control-team-root-edit"),
+    pytest.param("AKit", "write", "team-root", "shell-allow-file", False, id="control-team-root-shell"),
+    pytest.param("AKit", "write", "team-dir", "edit-allow-file", False, id="control-team-dir-edit"),
+    pytest.param("AKit", "write", "team-dir", "shell-allow-file", False, id="control-team-dir-shell"),
+    pytest.param("AKit", "write", "team-dir", "edit-sibling", True, id="control-team-dir-sibling"),
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
     pytest.param(None, "run", "r", "cargo", False, id="unlisted-run-cargo-build"),
     pytest.param("AKit", "run", "r", "npm", True, id="run-npm-root"),
@@ -86,14 +91,23 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
     listed = entry if entry.startswith("~") else str(folder)
     if operation == "edit-other-worktree":
         listed = str(wt.parent if entry == "parent-of-worktree" else home / "devlop/team-x")
+    if operation in ("edit-allow-file", "shell-allow-file", "edit-sibling"):
+        listed = str(allow_file.parent.parent if entry == "team-root" else allow_file.parent)
     allow_file.write_text(f'[{json.dumps(table)}]\n{kind} = [{json.dumps(listed)}]\n' if table else "")
     file_path = folder / ("f.txt" if operation == "edit-other-worktree" else "nested/f.txt")
+    if operation in ("edit-allow-file", "shell-allow-file"):
+        file_path = allow_file
+    if operation == "edit-sibling":
+        file_path = allow_file.parent / "notes.txt"
     quoted_folder = shlex.quote(str(folder))
     calls = {
         "edit": ("Edit", {"file_path": str(file_path)}, cwd),
         "edit-other-worktree": ("Edit", {"file_path": str(file_path)}, cwd),
+        "edit-allow-file": ("Edit", {"file_path": str(file_path)}, cwd),
+        "edit-sibling": ("Edit", {"file_path": str(file_path)}, cwd),
         "write": ("Write", {"file_path": str(file_path)}, cwd),
         "shell": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
+        "shell-allow-file": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "make": ("Bash", {"command": f"make zone-test-one DIR={quoted_folder}"}, cwd),
         "make-relative": ("Bash", {"command": "make zone-test-one DIR=sub"}, folder),
         "make-other-worktree": ("Bash", {"command": "make zone-test-one DIR=../AKit"}, folder),
@@ -125,6 +139,7 @@ def test_decide_reads_allow_list_on_every_call(guard):
     pytest.param("other-lane", id="in-repo-no-sentence"),
     pytest.param("in-repo-listed", id="in-repo-entry-skipped"),
     pytest.param("other-worktree-listed", id="other-worktree-entry-skipped"),
+    pytest.param("production-listed", id="production-entry-skipped"),
     pytest.param("allowed-edit", id="allowed-edit-audit"),
 ])
 def test_mode_pretool_allow_list(guard, capsys, case):
@@ -134,8 +149,13 @@ def test_mode_pretool_allow_list(guard, capsys, case):
         other = wt / "packages/kits/BKit/app"
         other.mkdir(parents=True)
         (wt / ".git").mkdir()
-    path = other / "f.txt" if case in ("other-lane", "in-repo-listed", "other-worktree-listed") else outside / "w/nested/f.txt"
-    if case in ("in-repo-listed", "other-worktree-listed"):
+    if case == "production-listed":
+        production = home / "devlop/codeteam"
+        other = production / "x"
+        other.mkdir(parents=True)
+        (production / ".git").mkdir()
+    path = other / "f.txt" if case in ("other-lane", "in-repo-listed", "other-worktree-listed", "production-listed") else outside / "w/nested/f.txt"
+    if case in ("in-repo-listed", "other-worktree-listed", "production-listed"):
         allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(other))}]\n')
     kind = "write"
     tool, tool_input = "Edit", {"file_path": str(path)}
@@ -164,6 +184,8 @@ def test_mode_pretool_allow_list(guard, capsys, case):
         assert any("guard-allow" in line and str(other) in line for line in stderr.splitlines())
         if case == "other-worktree-listed":
             assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
+    elif case == "production-listed":
+        assert any("guard-allow: skipped" in line and str(other) in line for line in stderr.splitlines())
     elif case == "other-lane":
         assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
     else:
