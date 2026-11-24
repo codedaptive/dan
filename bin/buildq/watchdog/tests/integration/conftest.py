@@ -50,7 +50,10 @@ def commands(monkeypatch):
 
 @pytest.fixture
 def tmutil(tmp_path, monkeypatch):
-    """Return the initially absent file where fake PATH tmutil appends its argv; it prints no snapshot dates."""
+    """Return the initially absent file where fake PATH tmutil appends its arguments, one line per call.
+
+    The fake prints no snapshot dates.
+    """
     tools = tmp_path / "tools"
     tools.mkdir()
     record = tmp_path / "tmutil-calls"

@@ -1,4 +1,5 @@
-"""Run a real watchdog pass with fake free-space reads and tmutil, checking disk outcomes and silence."""
+"""Run a real watchdog pass with fake free-space reads and tmutil, checking disk outcomes and that no herdr or
+codeteam2 command runs."""
 
 import json
 

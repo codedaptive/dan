@@ -1,7 +1,7 @@
 """The one setup of the watchdog's tests in this folder (test_watchdog_*.py), loaded with runpy.run_path: the loader,
 the watchdog modules the tests patch names in (each name where the module that calls it looks it up), the fakes of
-launchctl and tmutil, and the patches that stand in for the parts of one watchdog pass. pytest also loads it for the
-integration/ folder's tests, which use its load_watchdog and module."""
+launchctl and tmutil, and the patches that stand in for the parts of one watchdog pass. The integration/ folder's
+conftest loads it the same way and uses its load_watchdog and module."""
 
 import contextlib
 import importlib
