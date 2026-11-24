@@ -88,7 +88,7 @@ zone-test:
 # in a repo with none; a team may set ZONE_TEST_ONE_CMD instead.
 # SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach a repo Makefile's test-one (moot's
 # moot-test reads PYTEST_ARGS), and all three key the record. zone.mk's own test-one reads only
-# PYTEST_ARGS, in zone-tool test-one's environment: its words end each pytest command, and with
+# PYTEST_ARGS, in zone-tool test-one's environment: its words join each pytest command before the test paths, and with
 # them DIR's scripts and .sh files do not run (a filter names pytest tests). Exported PYTEST_ADDOPTS reaches zone.mk's
 # pytest as command-line options, not the scripts' environment; a repo Makefile controls whether it reaches pytest there. Keying it distinguishes
 # narrowed runs subject to the collision limits below.
@@ -142,7 +142,7 @@ zone-test-status:
 # then this rule is not defined and the repo's own test-one is the only one.
 # zone-tool test-one runs pytest and the tests/*.sh of DIR, from the root, and the scripts in
 # tests/unit, tests/integration and tests/validation (the repo's, and DIR's own tests/<kind>) as the landing tool
-# does, each in its own group. DIR=. (or any DIR
+# does, each in its own group. A non-blank PYTEST_ARGS (see zone-test-one above) limits the run to the pytest legs and adds its words to pytest. DIR=. (or any DIR
 # that resolves to the root, such as ./) means the lane's owned paths (CODETEAM_OWNS, colon-separated): in a repo shared by several lanes a
 # lane's zone path is `.`, so a zone-test of `.` must run only the paths that lane owns, not
 # every lane's tests. With CODETEAM_OWNS empty zone-tool refuses rather than pass on no
