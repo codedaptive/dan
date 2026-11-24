@@ -35,8 +35,9 @@ def isolated_git(root: Path):
     For the block's duration the process environment has none of the caller's GIT_* variables (it sets only
     GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM and GIT_TEMPLATE_DIR), HOME and XDG_CONFIG_HOME point at a throwaway
     folder outside root, the global config is an empty file there, the system config is off and new
-    repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) runs under
-    the same isolation, so signing, hooks and log settings in the user's config cannot change or break a test."""
+    repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) or a tool
+    that runs git (cmd_halt's `make zone-clean`) runs under the same isolation, so signing, hooks and log settings
+    in the user's config cannot change or break a test."""
     with tempfile.TemporaryDirectory() as home:
         config = Path(home) / "gitconfig"
         config.write_text("")
@@ -463,7 +464,8 @@ def halt_teams(tmp_path, monkeypatch):
     """build(case, v55): two teams ("halted", "other") with lanes alpha and beta, each lane's ledger file, and in each
     zone a repo with tracked source.txt and build output; the halted team gets a real Runtime with no session in
     herdr. Git runs under isolated_git for the whole test, its scratch repo a sibling of the team roots, since an
-    enclosing repo would make no zone its own work tree. Only v1._someone_inside (the process table) is faked."""
+    enclosing repo would make no zone its own work tree. Faked: herdr (FakeHerdr, no agents) and v1._someone_inside
+    (the process table); the store is real."""
     from codeteam2.scheduler import Runtime
     from codeteam2.team.load_v1 import v1
 
