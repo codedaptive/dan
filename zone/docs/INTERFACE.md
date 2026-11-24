@@ -776,21 +776,25 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
       lock skips the folder until the next pass.
     - finish_ended_folders takes each live v5.5 request folder that is not joined, not a landing set member and not
       held, idle past `idle_hours` (the newer of git's reading and jj's `@`). It leaves a folder it cannot read (git
-      cannot read it, or git lists more than 5000 changed paths), printing nothing. A folder with a commit of its own
-      past its zone, and no uncommitted change except the zone tool's test records, is joined; while the zone's ZIT
-      lock is held it is skipped silently until the next pass. A join that exits prints `kept WO: join exit N`; exit 3
-      (rebased onto a moved zone) also marks the record "finish_moved", and every later pass then prints `kept WO:
-      rebased onto its zone; its tests run again before it joins` and never joins or removes it. A folder with commits
-      of its own and uncommitted changes is kept with `kept WO: commits and uncommitted changes`. A folder with no
-      commit of its own is removed even with uncommitted changes, unlike folder-remove; its record is retired as
-      "abandoned", and it prints `removed request folder WO (WORKSPACE)`. A refused removal prints `kept WO:
-      <reason>`, and the pass goes on. It sends no message.
+      cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" below never
+      counts the zone tool's root test records. A folder with a commit of its own past its zone and no uncommitted
+      changes is joined; while the zone's ZIT lock is held it is skipped silently until the next pass. A join that
+      exits prints `kept WO: join exit N`; exit 3 (rebased onto a moved zone) also marks the record "finish_moved",
+      and every later pass then prints `kept WO: rebased onto its zone; its tests run again before it joins` and never
+      joins or removes it. A folder with commits of its own and uncommitted changes is kept with `kept WO: commits and
+      uncommitted changes`. A folder with no commit of its own and uncommitted changes is kept with `kept WO:
+      uncommitted changes in TREE`; its record stays live. A folder with no commit of its own and no uncommitted
+      changes is removed, its record retired as "abandoned", printing `removed request folder WO (WORKSPACE)`. A
+      refused removal prints `kept WO: <reason>`, and the pass goes on. It sends no message.
     - remove_finished_v54_trees removes the tree of a v5.4 record (no "workspace") that is landed or retired: `git
       worktree remove --force --force`, or deletes the folder when git leaves it, then `git worktree prune`, and the
       record gets "tree_removed". A tree that is a symlink, or not under `<root>/wo`, is left, printing nothing. A
-      live record that is not queued, idle past `idle_hours`, has a commit at or after its cut, and has none of its
-      commits off landing is retired as `wo-retire WO --reason carried` (without --force); a dirty tree is kept with
-      `kept WO: wo-retire exit N`, a file-system error with `kept WO: <error>`.
+      tree git cannot read as its own work tree, or whose `git status` fails, is kept with `kept WO: cannot check for
+      changes in TREE`; one with uncommitted changes other than untracked root test records is kept with `kept WO:
+      uncommitted changes in TREE`; kept trees get no "tree_removed". A live record that is not queued, idle past
+      `idle_hours`, has a commit at or after its cut, and has none of its commits off landing is retired as `wo-retire
+      WO --reason carried` (without --force); a dirty tree is kept with `kept WO: wo-retire exit N`, a file-system
+      error with `kept WO: <error>`.
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
