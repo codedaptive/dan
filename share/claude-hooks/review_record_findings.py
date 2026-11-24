@@ -1,4 +1,4 @@
-"""The findings of a reviewer's FAIL, as record_review takes them (SPEC-tatertot-stage4 §4.2).
+"""The findings in a reviewer's return, as record_review takes them (SPEC-tatertot-stage4 §4.2).
 
 The return splits into blocks at blank lines, the verdict line and `Reasons:` or `Checks:` lines.
 Both reviewers start each finding with its file:line: the change-reviewer writes "file:line, what is

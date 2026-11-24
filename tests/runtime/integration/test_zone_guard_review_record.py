@@ -1,3 +1,4 @@
+# The single review-record table covers both reviewers' verdict and finding formats.
 import importlib.machinery
 import importlib.util
 import json
@@ -83,6 +84,37 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
                      False, "PASS", [], [], id="change-reviewer-pass-with-findings"),
         pytest.param("spec-guard-check", "Task", "CLEAR\n\nChecks: interface ok",
                      False, "PASS", [], [], id="spec-guard-clear"),
+        pytest.param(
+            "change-reviewer", "Agent",
+            "PASS WITH FINDINGS\n\nshare/x.py:12 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 2",
+            False, "PASS",
+            [{"where": "share/x.py:12", "kind": "security", "severity": 2,
+              "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
+            [("share/x.py:12 Secret is exposed.", None, [], [])], id="change-reviewer-pass-security",
+        ),
+        pytest.param(
+            "spec-guard-check", "Task",
+            "CLEAR\n\nshare/x.py:12, severity 1, Kind: security\nReason: code-wrong\n"
+            "The token is logged.\n\nChecks: interface ok",
+            False, "PASS",
+            [{"where": "share/x.py:12", "kind": "security", "severity": 1,
+              "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
+            [(None, "The token is logged.", [], [])], id="spec-guard-clear-security",
+        ),
+        pytest.param(
+            "change-reviewer", "Agent",
+            "PASS WITH FINDINGS\n\nshare/a.py:1 Nit.\nReason: comment-false\n"
+            "share/b.py:2 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 1",
+            False, "PASS",
+            [{"where": "share/b.py:2", "kind": "security", "severity": 1,
+              "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"}],
+            [("share/b.py:2 Secret is exposed.", None, [], [])], id="change-reviewer-pass-mixed",
+        ),
+        pytest.param(
+            "spec-guard-check", "Task",
+            "CLEAR\n\nshare/x.py:4, severity 3\nReason: comment-false\nWording.\n\nChecks: interface ok",
+            False, "PASS", [], [], id="spec-guard-clear-other",
+        ),
         pytest.param(
             "change-reviewer", "Agent",
             "FAIL\n\nshare/x.py:12 Secret is exposed.\nReason: code-wrong\nKind: security\nSeverity: 1",

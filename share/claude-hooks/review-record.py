@@ -2,10 +2,12 @@
 """PostToolUse hook on Agent|Task: records each review's verdict and findings (SPEC-tatertot-stage4 §4.2).
 
 When a change-reviewer or a spec-guard-check returns, its unit (`Unit: <name>` in the brief), its
-review kind (`Review: join|resume`, else counted), its verdict and, on a FAIL, its findings go to
+review kind (`Review: join|resume`, else counted), its verdict and its findings go to
 zone-tool's record_review, which appends them to the worktree's guard file. The findings' owner is
 the lane's codeteam session ($CODETEAM_SESSION, "?" outside one) and their work order the
-worktree's folder name. A return with no verdict, or a folder outside git, records nothing.
+worktree's folder name. A FAIL records all its findings; any other verdict records only its
+security-kind findings, since a security finding is recorded whatever the verdict. A return with
+no verdict, or a folder outside git, records nothing.
 
 A guard file record_review cannot read is never overwritten: the lead is told the review was not
 recorded. A hook must never break the tool call: any other unexpected error gives no output and exit 0.
@@ -58,7 +60,8 @@ def main():
         return
     unit, review = review_brief(tool_input.get("prompt") or "")
     entry = {"unit": unit, "review": review, "verdict": verdict,
-             "findings": review_findings(text, reviewer) if verdict == "FAIL" else []}
+             "findings": [finding for finding in review_findings(text, reviewer)
+                          if verdict == "FAIL" or finding["kind"] == "security"]}
     record_review = zone_tool().record_review
     try:
         record_review(folder, entry, zone=os.environ.get("CODETEAM_SESSION") or "?",
