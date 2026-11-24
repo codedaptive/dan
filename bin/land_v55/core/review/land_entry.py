@@ -8,7 +8,8 @@ def land_entry(team: Team, p: Path) -> int:
     entry = json.loads(p.read_text())
     # advance_queue holds a moved owed entry first; the hold here catches a lone entry and a move during a batch run.
     if lane_entry_refused(p, entry, entry_current,
-                          lambda q: set_aside_entry(team, q, "no current Stage 2 or Stage 3 record; moved to queue-stale"),
+                          lambda q: set_aside_entry(team, q, "no current Stage 2 or Stage 3 record; "
+                                                    "moved to queue-stale"),
                           lambda q, e: lane_hold_moved(team, q, e, entry_members(e), zone_session, lane_branch_head)):
         return REFUSED
     members = entry_members(entry)
@@ -25,7 +26,8 @@ def land_entry(team: Team, p: Path) -> int:
     commits, files, conflict = merge_chain(old, members,
         lambda cur, wo, tip: merge_landing_member(team, entry["base"], cur, recs[wo], tip))
     if conflict is not None:
-        # merge_chain merged the members before the conflicting one in memory only: name those that share a file.
+        # merge_chain merged the members before the conflicting one without moving any branch: name those that
+        # share a file.
         before = [wo for wo, _ in members[:[wo for wo, _ in members].index(conflict)]
                   if set(files) & set(recs[wo].get("files", []))]
         return landing_conflict(team, p, list(recs.values()), files, conflict,

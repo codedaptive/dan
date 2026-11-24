@@ -7,7 +7,8 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
     it in this landing, not landed): merge that member's branch into its tree; one without a hashed landed.log row
     (an earlier entry of the same Stage 4 batch, in its integration run, not landed, may yet bounce): merge the
     branch Stage 4 merges into (landing; the base in a lab) after it lands; one with a hashed row: merge that branch
-    now. The branch is called "on it already" only when every named work order is landed and there is one."""
+    now, or after a running one lands when one is named too. The branch is called "on it already" only when every
+    named work order is landed and there is one."""
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
@@ -29,7 +30,7 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
 
 def _conflict_text(team: Team, wo: str, files: list[str], named: list[str], set_wos: list[str]) -> str:
     """wo's notice: each work order in named sorted into in its set (in set_wos), landed (a hashed landed.log row)
-    or running (neither), with the steps for each kind in that order. With none named it says no landed work order
+    or running (neither), with the steps for them (_steps). With none named it says no landed work order
     is recorded and asks for a merge of team.landing now; "already" only when every named one is landed."""
     on_base = {w for row in read_landing_rows(team) if row.get("hash") for w in row.get("wos", [])}
     in_set = [w for w in named if w in set_wos]
@@ -58,7 +59,8 @@ def _kinds(in_set: list[str], running: list[str], landed: list[str]) -> str:
 
 
 def _steps(team: Team, in_set: list[str], running: list[str], landed: list[str], pull: str) -> str:
-    """The resolution, one step per kind present, in-set first; a merge of team.landing waits for a running one."""
+    """The resolution, in-set step first; then one merge of team.landing, after the running ones land or bounce when
+    any are named, else now for the landed ones."""
     steps = []
     if in_set:
         branches = f"{in_set[0]}'s branch" if len(in_set) == 1 else f"the branches of {', '.join(in_set)}"
