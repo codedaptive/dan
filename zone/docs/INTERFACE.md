@@ -361,35 +361,28 @@ Under `[land] history = "mr"` these functions start no jj:
   change ID recorded in `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock) is
   still out by `squash_out`'s place read (current, behind or divergent; see `squash_out`); refuses with
   `JjError("zone <zone> has nothing to squash since <origin>")` when `<origin>..<zone>` is empty;
-  `log --no-graph -r 'roots(<origin>..<zone>):: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
-  (another folder's working copy on the commits the squash would rewrite; `~ @` leaves out the zone folder's own),
-  refusing with `FoldersOpen` naming each workspace it prints (unique, in jj's order) when it prints any, with no jj
-  write made and the S-2 record not written (SPEC v5.5 §9 step 4, S-26); then
+  `log --no-graph -r <zone> -T 'commit_id ++ "\n"'` (the zone's tip before it moves); then
   `new <origin> --no-edit -m <message>` (the new change ID read from jj's `Created new commit <change> ...` line;
   when that line cannot be read, `JjError` says the commit was left in place and quotes jj's output),
-  `squash --from <origin>..<zone> --into <new> -u` (if it fails, `abandon <new>` and the error is raised),
+  `duplicate <origin>..<zone> --onto <new>` and `squash --from <new>+:: --into <new> -u`, so the squash is built from copies and no commit under an open request folder is rewritten (if either fails,
+  `abandon <new>::` and the error is raised),
   `log --no-graph -r <new> -T 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\n"'`
-  (read back; a line it cannot read raises `JjError` naming `<new>`, which then holds the zone's changes while
-  the zone bookmark is back on origin), the full change ID recorded in the state file and the change and commit IDs in the commit record (below), then
-  `bookmark set <zone> -r <new>` and `new <new>`
-  (so the zone folder sits on the squash). The records are written before the zone moves onto the squash, so a
+  (read back; a line it cannot read raises `JjError` naming `<new>`, which then holds copies of the zone's changes
+  while the zone bookmark and its commits are untouched), the full change ID recorded in the state file and, beside it, the commit record (change ID and commit ID), then
+  `bookmark set <zone> -r <new> --allow-backwards`, `new <new>` (so the zone folder sits on the squash) and
+  `abandon --retain-bookmarks '(<origin>..<tip before the move>) ~ ::working_copies()'` (the zone's originals no
+  working copy sits on are abandoned; those under an open request folder's working copy
+  stay until it joins, when the join moves them onto the squash as any join does; those under another workspace's stay where they are, and no later step abandons them; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
+  folder open on the zone does not hold the squash (SPEC v5.5 §7 step 1). Both records are written before the zone moves onto the squash, so a
   failure after them never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call. Under `[land] history = "mr"`, after the
-  `ValueError`s, with no `repo/.jj` check, `require_version` or `FoldersOpen` check: under `zit_lock(repo, zone)`,
+  `ValueError`s, with no `require_version`: under `zit_lock(repo, zone)`,
   `mr squash <zone without "zone/"> --message=<message>` in `repo` (mr keeps the squash at
   `refs/mortar/squash/<zone without "zone/">`); `zone_folder` is not used and `origin` only checked non-empty. mr's
   outcome `"nothing-to-squash"` raises `JjError("zone <zone> has nothing to squash since its origin")`; any mr refusal
-  raises `JjError`; neither writes a record. Otherwise it writes the S-2 record (`<repo>/.git/codeteam-squash-<zone>`,
-  `.git` being the state folder) and the commit record from mr's `change_id` and `commit`, and returns
+  raises `JjError`; neither writes a record. Otherwise it writes the S-2 record and the commit record from mr's `change_id` and commit and returns
   `Squash(<mr's change_id>, <mr's commit>, False)`.
-  The commit record: `<state folder>/codeteam-commit-<zone>` (`SQUASH_COMMIT_PREFIX`; the zone name percent-encoded as
-  for the lock) holds `<change_id> <commit_id>` and a newline, written atomically (`_record_commit`,
-  share/codeteam_jj_record_commit.py: a temp file whose name starts with `.` in the same folder, then `os.replace`). It
-  is written by `squash` (jj and mr), by `rework` (both paths; the S-2 record is never rewritten), and by `move_zones`
-  under jj when a squash is still out after the move (under mr through `rework`'s re-squash); `codeteam_jj.withdraw` clears it
-  with the S-2 record; `bin/land_v55/jj_withdraw.py` (below) clears only the S-2 record, so a commit record can outlive a
-  withdrawal there (readers match it by change ID).
 - `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
   out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
   same string given to `squash`, `rework` and `jj_withdraw` (bin/land_v55/jj_withdraw.py; codeteam-land passes `zone/<zone>`); it names the record
@@ -520,7 +513,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `JjError("zone <zone> has nothing to fold into <squash>")`. Then, on both paths, before any jj write:
   `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
   (the fold and the `describe` each rewrite the squash itself, so a folder on the squash or on anything above it
-  counts; `~ @` leaves out the zone folder's own), refusing with `FoldersOpen` as `squash` does, with no jj write
+  counts; `~ @` leaves out the zone folder's own), refusing with `FoldersOpen` naming each workspace it prints (unique, in jj's order), with no jj write
   made. Empty with a `message`: no `squash` runs. Not empty:
   `squash --from <squash>..<zone> --into <squash> -u` (the change ID stays, the commit ID is new, and the zone
   bookmark, the folder's working copy and its unsaved edits follow onto the squash). Then, on both paths:
@@ -569,8 +562,8 @@ Under `[land] history = "mr"` these functions start no jj:
   `integration` is not used beyond the empty check, and there is no `require_version`.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
-- `FoldersOpen(JjError)`: `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`squash` and `rework` under `[land] history = "mr"` make no such check),
-  which it would move under their agents (SPEC v5.5 §9 step 4, S-26; the same test `move_zones` reports as
+- `FoldersOpen(JjError)`: `rework` (also through the divergent check, share/codeteam_jj_divergent.py) or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (under `[land] history = "mr"` neither `rework` nor `jj_withdraw` makes the check; `squash` never waits for open folders),
+  which it would move under their agents (SPEC v5.5 §9 step 4, S-26; `move_zones` makes its own check and reports such a zone as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
@@ -1565,6 +1558,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   states (`with_doc_levels`, called by `cmd_squash`). A rework without `-m` rewrites the description only when that
   adds a line. Under `[land] history = "mr"` none are carried. The docs pass reads the squash's description and the
   landing's own `--doc-level`, not the replaced commits, so a replaced commit's line would otherwise be lost.
+  A first squash does not wait for request folders open on the zone's work: it squashes the
+  joined work (from copies, per `codeteam_jj.squash`) and leaves those folders where they are. stdout is
+  `squash <change> <commit>[ conflicted]`. When any were left, stderr carries
+  `squash <zone>: left in place, folders on the zone's work: <name>, <name>` (the workspace names whose working copies sit on
+  `roots(<origin>..zone/<zone>):: & working_copies() ~ @`, read under the ZIT lock before the squash, none under history `mr`;
+  a request folder's join later moves it onto the squash, any other workspace stays). Exit 3 with the
+  wait line `squash <zone> waits: folders open on its squash out: <names>; join them first: a fold into a squash out waits until they have joined and zit has passed`
+  is only for a fold into a squash already out (`rework`) while folders are open on it.
 - **The close.** When that squash is published, its entry in `land/v55-fixes.json` is read, and each id still
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
   `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
