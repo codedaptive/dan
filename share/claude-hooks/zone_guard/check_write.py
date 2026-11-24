@@ -12,7 +12,7 @@ from zone_guard.resolve import resolve
 
 
 def check_write(path, cwd, how):
-    """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A lane is refused the
+    """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the
     team's allow list file wherever a path the guard reads lies, a hard link in a free path or its own zone included
     (is_allow_file, Orc #14673); a path holding `$` is not read (the early return below). Otherwise a path refuses_write refuses, except a generated file its v5.5 request may carry
     (generated_write, SPEC v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
