@@ -51,6 +51,6 @@ def test_integration_zone_guard_du_df(session, command, exit_code):
                                 text=True, capture_output=True, env=env, check=False)
         assert result.returncode == exit_code
         if exit_code:
-            assert "Disk space is the tools' job: they measure it correctly and clean up. Don't check it, and don't stop work for it." in result.stderr
+            assert result.stderr == "Zone guard: Disk space is the tools' job: they measure it correctly and clean up. Don't check it, and don't stop work for it.\n"
         else:
             assert result.stderr == ""
