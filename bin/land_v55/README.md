@@ -68,8 +68,8 @@ The findings command, which is not a seat command, also lists the findings sent 
 ## Landing
 
 land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
-lists what it changed for Nagatha's checks, with the G7 commands (g7_commands, R-39): the check slot's steps for the
-zones (g7_owner_zones, else reach) first (check_slot_steps, which compile_steps shares; S-54), then the integration tests; when integration's
+lists what it changed for Nagatha's checks, with the G7 commands (g7_commands, R-39): the check slot's step for the
+zones (g7_owner_zones, else reach) first (g7_check_step: one g7-check over the reached folders (cmd_g7_check), a step per folder for a team with no ZONE_CHECK_CMD; S-54), then the integration tests; when integration's
 recorded position is behind base's (a refused publish, then origin moved again), land-change first puts integration on
 base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
@@ -143,6 +143,7 @@ fix_forward_owner, a security finding open and raised through security_fix_forwa
 rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
 git top (tm_check_run) and hands a report of exit 1, 4 or 6 to record_tool_findings under tool_check_key's key. The
+rule file is [land] check_rules (default temperare.toml), and --base is tool_check_base's commit. The
 findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under

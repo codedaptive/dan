@@ -77,10 +77,11 @@ them ("third FAIL: stop and return the findings to the coordinator").
   counts once.
 - **The security raise to the orchestrator** is the landing tool's own finding route, and a security finding must
   outlive the request worktree whose guard file first holds it (the guard file is in the worktree's git-dir,
-  `bin/zone-tool` `_guards_save`; a passing v5.5 ZIT removes the zone's joined request folders before the squash
-  publishes, `bin/land_v55/remove_joined.py`).
-  - **v5.5: held, then filed at publish by the landing tool.** Before it removes a joined request folder,
-    `remove_joined` (and any other command that removes a request folder) appends each security finding in that
+  `bin/zone-tool` `_guards_save`; on v5.5 the join removes the request folder as soon as it succeeds, long before
+  the squash publishes: SPEC v5.5 Stage 2 step 4, Bob, 2026-11-23, creator #14925).
+  - **v5.5: held, then filed at publish by the landing tool.** Before it removes a request folder, the join (and any
+    other command that removes a request folder: a close, a withdraw, the cleanup of a folder whose lead ended
+    without joining) appends each security finding in that
     folder's guard file to the zone's held record, `<land dir>/security-held/<zone>.jsonl` (`team.dir`), with its
     file:line, severity, owner (the zone), text and the work order it came from, and raises each to the
     orchestrator at once with one NOTE (severity, file:line, owner, work order): rule 12's raise does not wait for
@@ -118,7 +119,7 @@ them ("third FAIL: stop and return the findings to the coordinator").
   add to the three. The proof quotes `zone-tool test-status` three times: after a join FAIL (shown uncounted, with
   its findings), after a security FAIL (shown uncounted, with its findings, severity and owner), and after a grant
   is given and spent (shown with who, why and the spend). On v5.5 it also shows the security finding in
-  `security-held/<zone>.jsonl` after the ZIT removes the request folder, then filed on the published change
+  `security-held/<zone>.jsonl` after the join removes the request folder, then filed on the published change
   (`findings <change>`) with the coordinator's REQUEST and the held record empty.
 
 ## 4.3 A subagent's return is checked for its fields
