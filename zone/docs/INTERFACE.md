@@ -894,6 +894,27 @@ Without `--key`, any key counts, including a filtered run. For proof of the zone
 run's key: zone-test-one's normalized `one <DIR> ...` key, or the zone suite's empty key (`--key ""`). A passing
 filtered run alone is not proof of the whole zone's unit run.
 
+## bin/zone-tool review_findings: review findings in a request folder's guard file (SPEC-tatertot-stage4 §4.2)
+
+The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load`/`_guards_save`) holds a `reviews`
+list. Each row is `{unit, review, verdict, security, findings, time}`: `review` is `counted`, `join` or `resume`;
+`verdict` is `PASS` or `FAIL`; `security` is true when the row has findings and every one is kind `"security"`.
+Each finding has `where` (file:line), `reason`, `kind` (`"security"`, another kind, or null), `text`, `severity`
+(1, 2, 3 or null), `owner` (the folder's zone) and `wo` (the work order). A PASS has `findings: []`.
+
+The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_tool/record_review.py, re-exported by
+bin/zone-tool), for the review hook (the PostToolUse hook on change-reviewer calls, hooks lane) to call. `review` is
+`{unit, review, verdict, findings}`, each finding `{where, reason, kind, text, severity}`. It collapses the unit's
+whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` and `time`, appends the row (re-read,
+then atomic replace) and returns it.
+
+The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by
+bin/zone-tool; load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every
+finding of every recorded review, in record order, each `{"where", "severity", "owner", "text", "wo", "kind",
+"reason"}`. A folder with no review recorded, no guard file, gone, or not a git worktree returns `[]`. Land's
+removal hold (remove_joined, wo-retire, folder-remove) calls it on a request folder before removing it and keeps
+the findings with `kind == "security"`.
+
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
 Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bin/codeteam-slot`) is one job file in the
