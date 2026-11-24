@@ -18,6 +18,30 @@ import pytest
 
 
 @pytest.fixture
+def target_check_repo(cli_repo, tmp_path, root):
+    repo, env, _, git = cli_repo
+    (repo / "crates/x").mkdir(parents=True)
+    (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+    git("add", "crates/x/Cargo.toml")
+    git("commit", "-qm", "add crate")
+    cargo_log = tmp_path / "cargo.log"
+    cargo_log.write_text("")
+    cargo = tmp_path / "cargo"
+    cargo.write_text('#!/bin/sh\npwd >> "$CARGO_CWD"\nprintf "%s\\n" "$@" >> "$CARGO_LOG"\n')
+    cargo.chmod(0o755)
+    native_log = tmp_path / "native.log"
+    native_log.write_text("")
+    native = tmp_path / "native"
+    native.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$NATIVE_LOG"\n')
+    native.chmod(0o755)
+    env.pop("TARGET", None)
+    env.update(MAKEFILES=str(root / "zone/zone.mk"), ZONE_TOOL=str(root / "bin/zone-tool"),
+               CODETEAM_HOME=str(root), CODETEAM_SLOT_HELD="1", PATH=f"{tmp_path}{os.pathsep}{env['PATH']}",
+               CARGO_LOG=str(cargo_log), CARGO_CWD=str(tmp_path / "cargo-cwd"), NATIVE_LOG=str(native_log))
+    return repo, env, cargo_log, native_log, native
+
+
+@pytest.fixture
 def unresponsive_runner(cli_repo):
     """A scratch queue with a stale runner beat and its runner lock held."""
     _, env, _, _ = cli_repo
