@@ -1,6 +1,6 @@
 """Interface extraction and its public check command against real source/config files.
 
-Over 150 lines to retain the full extraction snapshot and all 15 public-command mutation rows,
+Over 150 lines to retain the full extraction snapshot and all 17 public-command mutation rows,
 including the seven provider-scope regressions; setup remains in the folder's shared conftest.
 """
 
@@ -22,7 +22,7 @@ def test_extract(interface_repo, interface_api):
         ],
         "Fixed paths": ["bin/tool", "share/libmod.py", "share/team.py", "share/zone.py"],
         "Records and state files": ["state.json"],
-        "Environment variables": ["CT_HOME"],
+        "Environment variables": ["CODETEAM_LIMIT", "CODETEAM_WINDOW", "CT_HOME"],
     }
     assert set(result) == {"a", "b"}
     assert list(result["a"]) == list(expected)
@@ -147,6 +147,22 @@ def test_extract(interface_repo, interface_api):
             1,
             ["MISSING a Environment variables: CT_HOME"],
             id="environment",
+        ),
+        pytest.param(
+            "bin/tool",
+            "limit = env.get('CODETEAM_LIMIT')\n",
+            "",
+            1,
+            ["MISSING a Environment variables: CODETEAM_LIMIT"],
+            id="environment-mapping",
+        ),
+        pytest.param(
+            "bin/tool",
+            "WINDOW_ENV = 'CODETEAM_WINDOW'\n",
+            "",
+            1,
+            ["MISSING a Environment variables: CODETEAM_WINDOW"],
+            id="environment-constant",
         ),
     ],
 )
