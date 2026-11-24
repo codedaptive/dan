@@ -769,7 +769,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   queueing would not land. A member has moved when `refs/heads/<branch>` (its
   record's `branch`) resolves to a commit other than its queued tip; a record with no branch, or a branch git cannot
   resolve, is not moved (`share/lane_branch_head.py`, `share/lane_moved_tips.py`, `share/lane_entry_moved.py`).
-- **Stage 4 (`land_entry`):** a current entry reviewed `land` with a moved member is held, not landed: `"hold": true`
+- **Stage 4 (`land_entry`):** a current entry reviewed `land` with a moved member is held, not landed: a `"hold"`
   is written to the entry, each moved member's zone gets one NOTE (`<wo>: its branch moved past the tip queued for
   landing (<tip 10> -> <head 10>), so its queue entry is held. To land the new commits: land-cancel <wo>, then land
   <wo>.`), stderr names each moved member as `<wo> <tip 10> -> <head 10>` and `land-cancel <entry wo>, then land
