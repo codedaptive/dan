@@ -9,14 +9,18 @@ from zone_guard.is_allow_file import is_allow_file
 from zone_guard.manifest import manifest
 from zone_guard.refuses_write import refuses_write
 from zone_guard.resolve import resolve
+from zone_guard.write_target import write_target
 
 
 def check_write(path, cwd, how):
-    """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the
+    """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. The path is first read
+    by write_target: HOME and CODETEAM_* expanded, a lane refused a `$` path named as the allow list, and a path
+    still unknown after that not read (Orc #14963). A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the
     team's allow list file wherever a path the guard reads lies, a hard link in a free path or its own zone included
-    (is_allow_file, Orc #14673); a path holding `$` is not read (the early return below). Otherwise a path refuses_write refuses, except a generated file its v5.5 request may carry
-    (generated_write, SPEC v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
-    if not path or path.startswith("-") or "$" in path or path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
+    (is_allow_file, Orc #14673). Otherwise a path refuses_write refuses, except a generated file its v5.5 request may
+    carry (generated_write, SPEC v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
+    path = write_target(path, how)
+    if path is None:
         return
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
