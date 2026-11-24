@@ -9,11 +9,11 @@ from zone_guard.stdin_file import stdin_file
 from zone_guard.strip_keywords import strip_keywords
 
 
-def _stdins(stdin, group, fed, extra):
-    """The stdins a segment is judged under, in order: its group's stdin, else `stdin` unless a pipe feeds it; then
-    `fed`, the stdins its pipe gives; then each of `extra` not already listed."""
-    own = ([] if fed and group is None else [stdin if group is None else group]) + fed
-    return own + [s for s in extra if s not in own]
+def _stdins(stdin, group, fed, direct, extra):
+    """The stdins a segment is judged under, each once, in order: its group's stdin, else `stdin` unless a pipe feeds
+    it directly (`direct`); then `fed`, the stdins its pipes give; then `extra`."""
+    own = [] if direct and group is None else [stdin if group is None else group]
+    return list(dict.fromkeys(own + fed + extra))
 
 
 def judge_segments(toks, cwd, stdin, judge):
@@ -27,9 +27,10 @@ def judge_segments(toks, cwd, stdin, judge):
     - inside brace groups or subshells with a stdin redirect after their closing bracket (group_redirects), that
       redirect, read from the folder the shell was in when the group started; an inner group's wins over an outer's;
     - else `stdin`;
-    - and, when a pipe feeds it or may (piped_segments), each stdin pipe_stdins gives for the pipe's source (the
+    - and, when pipes feed it or may (piped_segments), each stdin pipe_stdins gives for each pipe's source (the
       files of a plain `cat FILE...` whose files but the last end in a newline, read from the folder that segment
-      started in, else PIPED): alone in place of `stdin`, beside a group's stdin;
+      started in, else PIPED): alone in place of `stdin` when a pipe feeds it directly, else beside `stdin`, and
+      beside a group's stdin;
     - and, as a net under group_redirects, which matches brackets on quote-stripped tokens (`echo ")"` closes a
       subshell early), each stdin closer_stdins finds after any
       closing bracket on the line, read from the folder the line starts in. Only patch and git apply read stdin, and
@@ -48,8 +49,9 @@ def judge_segments(toks, cwd, stdin, judge):
             group = stdin_file(redirects, starts[first], group)
         for inner in process_substitution(seg):
             judge(inner, cwd, None)
-        fed = [] if piped is None else pipe_stdins(piped, segs, starts)
-        for sin in _stdins(stdin, group, fed, extra):
+        sources, direct = piped
+        fed = [sin for source in sources for sin in pipe_stdins(source, segs, starts)]
+        for sin in _stdins(stdin, group, fed, direct, extra):
             for other in other_readings(seg):
                 judge(other, cwd, sin)
             here = judge(seg, cwd, sin)
