@@ -774,8 +774,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   unknown work order, a v5.5 request folder (`wo-pull merges into git work order trees only`), or a tree with
   uncommitted changes to tracked files.
 - The Stage 4 conflict notice (`bin/land_v55/core/review/landing_conflict.py`, `_conflict_text`) on a non-lab team
-  names `wo-pull <wo> --landing`: now when the work it conflicts with is landed, or, when that work is still in its
-  integration run, after it lands; in a lab it still names `wo-pull <wo>`.
+  names `wo-pull <wo> --landing` and says to merge landing now, since the landed work orders it conflicts with are on
+  landing already; in a lab it still names `wo-pull <wo>`.
 
 ## bin/codeteam-land: a queued work order whose branch moved (v5.4 Stage 4, `land`, `finding`)
 
