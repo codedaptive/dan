@@ -28,11 +28,12 @@ def review_findings(folder) -> list[dict]:
     """Every finding of every recorded review row, in file order.
 
     Each is {"where", "severity", "owner", "text", "wo", "kind", "reason"}; land's removal hold is to pick those of
-    kind "security". [] when the folder is gone or git says it is not a git repository, and when it has no guard
-    file or the file has no "reviews"; a row with no "findings" has none. A folder inside a worktree reads that
-    worktree's guard file. Anything else that could hide a finding raises rather than reading as none: git missing
-    from PATH, a guard file that cannot be read or parsed, and one whose "reviews" is not a list of objects or whose
-    rows' findings are not lists of objects (ValueError naming the file).
+    kind "security". [] when the folder is gone or git's English message says it is not a git repository (a
+    localized git raises), and when it has no guard file or the file has no "reviews"; a row with no "findings" has
+    none. A folder inside a worktree reads that worktree's guard file. Anything else that could hide a finding
+    raises rather than reading as none: git missing from PATH, a guard file that cannot be read or parsed, and one
+    whose "reviews" is not a list of objects or whose rows' findings are not lists of objects (ValueError naming the
+    file).
     """
     if not Path(folder).is_dir():
         return []
@@ -41,8 +42,8 @@ def review_findings(folder) -> list[dict]:
     except subprocess.CalledProcessError as e:
         # Only git's search finding no repository ("not a git repository (or any of the parent directories)") means
         # no guard file can exist. Any other failure (dubious ownership, a .git file pointing at a missing git dir,
-        # which git reports as "not a git repository: <path>", or this text in another locale) raises: the folder
-        # may hold findings.
+        # which git reports as "gitfile does not point to a valid repository: <path>", or this text in another
+        # locale) raises: the folder may hold findings.
         if "not a git repository (or any of the parent directories)" in (e.stderr or ""):
             return []
         raise
