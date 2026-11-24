@@ -7,14 +7,15 @@ def land_entry(team: Team, p: Path) -> int:
     that check keeps its branch and tree (cleanup_landing)."""
     entry = json.loads(p.read_text())
     # advance_queue holds a moved owed entry first; the hold here catches a lone entry and a move during a batch run.
-    if lane_entry_refused(p, entry, entry_current, lambda q: set_aside_entry(team, q),
+    if lane_entry_refused(p, entry, entry_current,
+                          lambda q: set_aside_entry(team, q, "no current Stage 2 or Stage 3 record; moved to queue-stale"),
                           lambda q, e: lane_hold_moved(team, q, e, entry_members(e), zone_session, lane_branch_head)):
         return REFUSED
     members = entry_members(entry)
     recs = {wo: team.wo(wo) for wo, _ in members}
     refusal = v54_orc_refusal(team, [wo for wo, _ in members])
     if refusal:                         # set aside, so advance_queue does not pick the entry again
-        set_aside_entry(team, p)
+        set_aside_entry(team, p, refusal)
         print(refusal, file=sys.stderr)
         return REFUSED
     holders = integration_holders(team)
