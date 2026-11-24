@@ -1,11 +1,12 @@
 from zone_guard.closer_stdins import closer_stdins
+from zone_guard.function_bodies import function_bodies
 from zone_guard.group_redirects import group_redirects
 from zone_guard.other_readings import other_readings
 from zone_guard.pipe_stdins import pipe_stdins
 from zone_guard.piped_segments import piped_segments
 from zone_guard.process_substitution import process_substitution
 from zone_guard.segments import segments
-from zone_guard.stdin_file import stdin_file
+from zone_guard.stdin_file import PIPED, stdin_file
 from zone_guard.strip_keywords import strip_keywords
 
 
@@ -35,11 +36,14 @@ def judge_segments(toks, cwd, stdin, judge):
       subshell early), each stdin closer_stdins finds after any
       closing bracket on the line, read from the folder the line starts in. Only patch and git apply read stdin, and
       their own redirect still wins inside stdin_file, so this over-judges only a patch or git apply with no stdin
-      redirect of its own on a line that has a group redirect it is not inside."""
+      redirect of its own on a line that has a group redirect it is not inside;
+    - and, from the line's first shell function definition to its end (function_bodies), PIPED: the shell runs a
+      function's body with whatever stdin each call gets, which the guard cannot read. Brackets are not matched
+      there either, which over-judges only a patch or git apply with no stdin redirect of its own after the body."""
     extra = closer_stdins(toks, cwd)
     segs = segments(toks)
     starts = []     # the folder each segment starts in
-    for seg, groups, piped in zip(segs, group_redirects(toks), piped_segments(toks)):
+    for seg, groups, piped, body in zip(segs, group_redirects(toks), piped_segments(toks), function_bodies(toks)):
         starts.append(cwd)
         seg = strip_keywords(seg)
         if not seg:
@@ -51,7 +55,7 @@ def judge_segments(toks, cwd, stdin, judge):
             judge(inner, cwd, None)
         sources, direct = piped
         fed = [sin for source in sources for sin in pipe_stdins(source, segs, starts)]
-        for sin in _stdins(stdin, group, fed, direct, extra):
+        for sin in _stdins(stdin, group, fed, direct, extra + [PIPED] if body else extra):
             for other in other_readings(seg):
                 judge(other, cwd, sin)
             here = judge(seg, cwd, sin)

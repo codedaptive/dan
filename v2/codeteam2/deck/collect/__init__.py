@@ -2,9 +2,10 @@
 keep.
 
 The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
-lsof or any git command (it runs `ps`, herdr's list commands and DiskScanner's `du`). Each build queue is read from
-its job files, queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record
-files. The one thing written is DiskScanner's per-team cache
+lsof or any git command (it runs `ps`, herdr's list commands, DiskScanner's `du`, and shared's disk_free_gib
+(osascript) once per loaded team per pass for the free space). Each build queue is read from its job files,
+queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record files. The one
+thing written is DiskScanner's per-team cache
 `<team home>/v2/deck/disk.json` (via a .tmp file, creating only the `deck` folder). Every reader returns None, an
 empty value or "?" when its source fails, so one broken source never stops a refresh. The snapshot is plain JSON
 (str paths, epoch floats, ints, bools, None). collect is defined here, so codeteam2.deck.collect.collect is the

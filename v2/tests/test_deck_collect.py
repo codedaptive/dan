@@ -10,8 +10,8 @@ from unittest.mock import patch
 import pytest
 
 from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,
-                          ReadOnlyHerdr, assert_same, job, put_file, put_job, queue_class, silent_lane_fixture,
-                          tickets, write_manifest, write_runner)
+                          ReadOnlyHerdr, assert_same, job, put_file, put_job, queue_class, quiet_disk_free,
+                          silent_lane_fixture, tickets, write_manifest, write_runner)
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
 PS_RUNNER = "  111 00:10 codeteam-buildq\n"
@@ -49,9 +49,10 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
         kwargs["queue_conf"] = override
     elif source == "environment-conf":
         monkeypatch.setenv("CODETEAM_QUEUE_CONF", str(override))
-    snap = collect(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
-                   metrics_dir=tmp_path / "metrics", projects_dir=tmp_path / "projects",
-                   state_dir=tmp_path / "state", **kwargs)
+    with patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0):
+        snap = collect(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
+                       metrics_dir=tmp_path / "metrics", projects_dir=tmp_path / "projects",
+                       state_dir=tmp_path / "state", **kwargs)
     assert "queue" not in snap["builds"]
     queues = snap["builds"]["queues"]
     if source != "discovery":
@@ -76,6 +77,7 @@ class QueueCollectTests(QueueReadCase):
         super().setUp()
         from codeteam2.deck import collect
         self.c = collect
+        quiet_disk_free(self)
         self.run = self.root / "run"
         self.queue = self.run / "queue"
         self.queue.mkdir(parents=True)
