@@ -62,13 +62,12 @@ def findings(team, status, st, store, now=None):
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += _patrol.stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
-                                                 landing=landing, lab=bool(getattr(t, "lab", False)),
-                                                 held=held, records=records)
+                                                 landing=landing, held=held, records=records)
     except Exception:      # a patrol never fails on one check
         pass
     flags += patrol_stalled_waits(t, tj["lanes"], records, held, landing, now)
     try:
-        flags += _patrol.waiting_reviews(t.root / "land", now)
+        flags += _patrol.waiting_reviews(t.root / "land", now, team.manifest)
     except Exception:      # a patrol never fails on one check
         pass
     try:

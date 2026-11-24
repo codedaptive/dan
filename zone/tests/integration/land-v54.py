@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
@@ -162,13 +164,41 @@ def test_hook_refuses_unmarked_and_out_of_rule_moves():
         assert [git(team.repo, "rev-parse", branch) for branch in ("landing", "main", "integration")] == [landed, landed, landed]
 
 
-failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
-    try:
-        test()
-        print(f"  PASS {test.__name__}")
-    except (Exception, SystemExit) as exc:
-        failed += 1
-        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-print(f"{failed} failed" if failed else "all passed")
-sys.exit(1 if failed else 0)
+def test_finding_and_verdict_after_doc_fix_and_cancel(monkeypatch):
+    with fixture() as (team, base, old):
+        git(team.repo, "branch", "landing", base)
+        cl.cmd_wo_cut(team, SimpleNamespace(zone="A", wo="reviewed-work"))
+        rec = team.wo("reviewed-work")
+        tree = Path(rec["tree"])
+        source = tree / "A" / "change.py"
+        source.write_text("# Original comment\nvalue = 1\n")
+        git(tree, "add", "A/change.py")
+        git(tree, "commit", "-qm", "Add code")
+        tip = git(tree, "rev-parse", "HEAD")
+        rec.update(tip=tip, files=["A/change.py"])
+        team.save_wo(rec)
+        entry = {"wos": ["reviewed-work"], "wo": "reviewed-work", "tip": tip,
+                 "base": rec["base"], "zones": ["A"], "queued": "now", "state": "waiting"}
+        cl.queue_stage3(team, [rec], entry, "now")
+        monkeypatch.setenv("CODETEAM_SESSION", "Kong")
+        source.write_text("# Corrected comment\nvalue = 1\n")
+        cl.cmd_doc_fix(team, SimpleNamespace(wo="reviewed-work", message="Correct comment"))
+        fixed_tip = git(tree, "rev-parse", "HEAD")
+        assert fixed_tip != tip
+        cl.cmd_land_cancel(team, SimpleNamespace(wo="reviewed-work", reason="cancel"))
+        team.notify.reset_mock()
+        args = SimpleNamespace(feature="reviewed-work", wo=["reviewed-work"], zone="A",
+                               where="A/change.py:2", severity=2, kind="spec", what="wrong value",
+                               belongs="", same_as=None)
+        cl.cmd_finding(team, args)
+        assert [item["id"] for item in cl.load_findings(team, "reviewed-work")] == ["reviewed-work#1"]
+        team.notify.assert_not_called()
+        cl.cmd_reviewed(team, SimpleNamespace(feature="reviewed-work"))
+        row = json.loads((team.dir / "reviews" / "reviewed-work.json").read_text())
+        assert row["reviewers"]["Kong"] == "findings"
+        assert row["seen"]["Kong"][-1] == fixed_tip
+        assert row["sent_back"]
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

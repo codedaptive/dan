@@ -5,15 +5,16 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def remove_joined(team: Team, zone: str, cfg: Path) -> None:
     """Remove the zone's joined request folders through remove_request_tree and retire their records once it
-    returns. A folder with uncommitted work stays, and so does one git cannot read as its own work tree (its changes
+    returns. A folder with uncommitted work stays (its root test records are not work, as for join: the removal
+    deletes them), and so does one git cannot read as its own work tree (its changes
     cannot be checked; folder-remove --force removes it); both keep their records live and the pass goes on. A
     record that vanishes or is torn as it is read is skipped. A JjError from the removal stops the pass, naming the
     work order, and leaves its record live."""
     for path in sorted((team.dir / "wo").glob("*.json")):
         if path.name.endswith((".landed.json", ".retired.json")):
             continue
-        # Safe to skip: other zones' zits, folder-remove and wo-retire retire records without this zone's lock, and a
-        # join writes its record after it leaves it; a skipped record that is joined stays for the next pass.
+        # Safe to skip: other zones' zits, joins, folder-remove and wo-retire retire records without this zone's lock,
+        # and a join writes its record after it leaves it; a skipped record that is joined stays for the next pass.
         try:
             rec = host.json.loads(path.read_text())
         except (FileNotFoundError, ValueError):
@@ -25,7 +26,7 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
             print(f"kept {rec['wo']}: cannot check for changes in {rec['tree']}; "
                   f"folder-remove {rec['wo']} --force removes it")
             continue
-        if host.uncommitted(rec):
+        if host.uncommitted(rec, except_records=True):
             print(f"kept {rec['wo']}: uncommitted changes in {rec['tree']}")
             continue
         try:

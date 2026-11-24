@@ -38,7 +38,6 @@ def test_patrol_glue_reads_ledger_and_reports_stalled_target():
             mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
             mock.patch.object(v1, "_someone_inside", return_value=False), \
             mock.patch.object(v1, "_last_activity", return_value=NOW - 5 * 3600), \
-            mock.patch.object(patrol, "last_promote", return_value=0.0), \
             mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value="A · waits for B · -\n"), \
             mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]), \
             mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 5 * 3600):
@@ -74,7 +73,6 @@ def _moot_review_lines(partner_state, partner_commit, target_commit=-3600, partn
             mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
             mock.patch.object(v1, "_someone_inside", side_effect=lambda path: partner_live and path == Path("/trees/mootx01")), \
             mock.patch.object(v1, "_last_activity", side_effect=activity.__getitem__), \
-            mock.patch.object(patrol, "last_promote", return_value=0.0), \
             mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value=""), \
             mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=rows), \
             mock.patch("codeteam2.patrol_stalled_waits._commit_time", side_effect=commits.__getitem__):
@@ -114,34 +112,34 @@ def test_patrol_glue_live_partner_with_commit_is_ready():
     assert "mootx01 wait for it" in lines[0]
 
 
-def _bounced_glue_lines(lab, promoted=0.0):
-    t = SimpleNamespace(root=Path("/team"), lab=lab)
-    with mock.patch.object(Path, "is_dir", return_value=True), \
-            mock.patch.object(Path, "stat", return_value=SimpleNamespace(st_mtime=NOW - 4 * 3600)), \
-            mock.patch.object(v1, "landing", return_value=True), \
-            mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")), \
-            mock.patch.object(v1, "_someone_inside", return_value=False), \
-            mock.patch.object(v1, "_last_activity", return_value=NOW - 5 * 3600), \
-            mock.patch.object(patrol, "last_promote", return_value=promoted), \
-            mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value="A · waits for B · -\n"), \
-            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]), \
-            mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 5 * 3600):
-        return patrol_stalled_waits(t, {"z": {}}, RECORDS, frozenset(), frozenset(), NOW)
+def test_patrol_reports_bounced_wait_target():
+    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True}},
+                        lane_dir=lambda name: Path("/ledger"))
+    bounce = Path("/team/land/wo/B.bounce.txt")
+    ledger = Path("/ledger/.ledger.md")
+    old = NOW - 5 * 3600
 
+    def stat(path, **kwargs):
+        if path == bounce:
+            return SimpleNamespace(st_mtime=NOW - 4 * 3600)
+        raise FileNotFoundError(path)
 
-def test_patrol_glue_lab_judges_bounced_target_before_promote():
-    lines = _bounced_glue_lines(True)
+    def read(path, **kwargs):
+        if path == ledger:
+            return "A · waits for B · -\n"
+        raise FileNotFoundError(path)
 
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
+    def run(args, **kwargs):
+        return SimpleNamespace(stdout=str(int(old)) if "log" in args else "")
 
-
-def test_patrol_glue_non_lab_waits_for_promote_after_bounce():
-    assert _bounced_glue_lines(False) == []
-
-
-def test_patrol_glue_judges_bounced_target_after_promote():
-    lines = _bounced_glue_lines(False, promoted=NOW - 3 * 3600)
+    with mock.patch.object(Path, "is_dir", lambda path: path in {Path("/team/land/wo"), Path("/trees/B")}), \
+            mock.patch.object(Path, "stat", stat), \
+            mock.patch.object(Path, "lstat", return_value=SimpleNamespace(st_mtime=old)), \
+            mock.patch.object(Path, "glob", return_value=[]), \
+            mock.patch.object(Path, "read_text", read), \
+            mock.patch.object(v1, "_CWDS", None), \
+            mock.patch("subprocess.run", side_effect=run):
+        lines = patrol_stalled_waits(t, {"z": {}}, RECORDS, frozenset(), frozenset(), NOW)
 
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on B:")

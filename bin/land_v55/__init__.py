@@ -38,10 +38,10 @@ FILES = (
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_owner_zones", "g7_slow_tests",
     "landing_members", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
-    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
-    "squash_hunks", "publish_batch",
+    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures",
+    "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "folderless_failures", "report_moved_zone",
-    "keep_moved_approval", "retry_zone_moves", "moves_record",
+    "keep_moved_approval", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",

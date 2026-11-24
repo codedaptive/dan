@@ -1,7 +1,7 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
 test's git team fixture, the zone guard's generated-writes request folder, the plan-check sandbox and the set-member
-plan-check run on it, the manifest-history checker run, and the v5.5 session-env tests' team, set_manifest, calls,
-launch and jj_calls."""
+plan-check run on it, the manifest-history checker run, the v5.5 session-env tests' team, set_manifest, calls,
+launch and jj_calls, and the no-home cwd local-bin fixture."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
@@ -12,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+import pwd
 import shutil
 import subprocess
 import sys
@@ -73,6 +74,20 @@ def load_session_module(monkeypatch):
         spec.loader.exec_module(module)
         return module
     return load
+
+
+@pytest.fixture
+def no_home_cwd_local_bin(tmp_path, monkeypatch):
+    path_dir = tmp_path / "path"
+    path_dir.mkdir()
+    monkeypatch.setenv("PATH", str(path_dir))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HOME", raising=False)
+    monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
+    tool = tmp_path / "~" / ".local" / "bin" / "faketool"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\nprintf ran > marker\nprintf 'faketool 1.2.3\\n'\n")
+    tool.chmod(0o755)
 
 
 @pytest.fixture

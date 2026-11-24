@@ -39,7 +39,7 @@ def folders_section(t, team, name):
             rows.append((host.Path(r["workdir"]).expanduser(), "Your data folder, outside git"))
     for lname, target in t.session_links.items():
         rows.append((t.session_dir(name) / lname, f"Link to `{t.expand(target)}`"))
-    rows.append((led, "Medium-term records: `channel.log`, `todo.md`, `issues.md`, `reports/`, `memory/`"))
+    rows.append((led, "Medium-term records: `channel.log`, `issues.md`, `reports/`, `memory/`"))
     rows.append((sp, "Temporary files. `TMPDIR` points here. Excluded from Time Machine."))
     table = "\n".join(f"| `{p_}` | {u} |" for p_, u in rows)
     steps = []
@@ -47,9 +47,10 @@ def folders_section(t, team, name):
         steps.append(f"When {t.orc_name()} approves a feature, remove its worker worktree with "
                      f"`{t.cmd('retire')} {name} <feature>`.")
     steps += [f"Empty `{sp}`.",
-              "Move finished items in `todo.md` and `issues.md` under `## Closed`, with the date.",
+              "Move finished items in `issues.md` under `## Closed`, with the date, and mark done tasks "
+              "completed on your task list.",
               f"Move reports for {'landed' if host.lab_lands(t) else 'promoted'} work into `{led / 'reports' / 'archive'}`."]
     steps_txt = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1))
     return ("\n## Your folders\n\nWork only in these folders.\n\n| Folder | Use |\n|---|---|\n"
-            f"{table}\n\n## Housekeeping\n\nAfter each {'landing' if host.landing(t) else 'push-up'} or finished job, "
+            f"{table}{host.retire_todo_step(led)}\n\n## Housekeeping\n\nAfter each {'landing' if host.landing(t) else 'push-up'} or finished job, "
             f"no message about it:\n\n{steps_txt}\n")
