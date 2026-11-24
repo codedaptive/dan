@@ -3,7 +3,7 @@
 def cmd_queue(team, a):
     """List the queue in the order queue-run takes it (D575): land-next's entries, then priority, then queue order.
     Each line ends with `waits: <state>` (entry_waits). --waiting-on NAME keeps the entries waiting on NAME's review,
-    oldest request first; the loop parses these lines, so their form stays as it is."""
+    oldest request first; sessions and tools read these lines, so their form stays as it is."""
     prune_queue(team)
     queued = {p: json.loads(p.read_text()) for p in entries(team)}
     if not queued and not a.waiting_on:
