@@ -1,4 +1,7 @@
-"""Setup for zone-tool's integration tests."""
+"""Setup for zone-tool's integration tests.
+
+Past 150 lines: this is the folder's one shared setup file (small-files rule 4), so every fixture here lives together.
+"""
 import errno
 import fcntl
 import json
