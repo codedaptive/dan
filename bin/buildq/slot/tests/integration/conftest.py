@@ -19,7 +19,7 @@ def fake_xcodebuild(tmp_path):
 
 @pytest.fixture
 def run_slot(fake_xcodebuild):
-    """Runs codeteam-slot on the fake xcodebuild with a 2 s silence limit; returns (returncode, stdout, stderr)."""
+    """Yields run(scheme): runs codeteam-slot on the fake xcodebuild with a 2 s silence limit and returns (returncode, stdout, stderr)."""
     env = os.environ.copy()
     env.update(PATH=f"{fake_xcodebuild}:/usr/bin:/bin", CODETEAM_SLOT_HELD="1", CODETEAM_XCODEBUILD_SILENCE="2")
     env.pop("CODETEAM_BUILDQ_TICKET", None)
