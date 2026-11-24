@@ -46,7 +46,7 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              again); -m names the first squash, or on a rework
                                              replaces its description; the squash's message carries its members'
                                              Doc-Level lines, one per document at its highest level (a rework
-                                             without -m under history "mr" keeps its description); --fixes: the open
+                                             without -m under history "mr" adds none); --fixes: the open
                                              findings and slow-tests follow-ups it
                                              fixes, closed when it publishes (exit 1: not an open finding or
                                              follow-up)

@@ -18,7 +18,8 @@ def cmd_squash(team, a):
     on a G4 merge, when their ZIT lock is free (partner_folders_home).
     The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once
     under the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a
-    rework without -m rewrites the description only when that adds a line, and under history "mr" never rewrites it.
+    rework without -m rewrites the description only when that adds a line, and under history "mr" passes no message
+    and adds no member level (mr remakes the squash from its caller text).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
     them."""
@@ -69,8 +70,8 @@ def cmd_squash(team, a):
 def _relabel(message: str | None, members: str, folder: Path, change: str, cfg: Path) -> dict:
     """rework's message keyword: a non-empty -m with the members' Doc-Level lines; without one, the squash's current
     description with them, only when that adds a line, so a rework with no new level to state relabels nothing. The
-    description is read only when the members name a level. Under history "mr", without -m, nothing: there is no jj
-    change to read, and rework keeps the squash's current text."""
+    description is read only when the members name a level. Under history "mr", without -m, nothing: no jj
+    change to read, no member level added (mr remakes the squash from its caller text)."""
     if message:
         return {"message": host.with_doc_levels(message, members)}
     if host.codeteam_jj.history() == "mr" or not host.DOC_LEVEL.search(members):
