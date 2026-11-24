@@ -197,6 +197,7 @@ def test_finding_and_verdict_after_doc_fix_and_cancel(monkeypatch):
         row = json.loads((team.dir / "reviews" / "reviewed-work.json").read_text())
         assert row["reviewers"]["Kong"] == "findings"
         assert row["seen"]["Kong"][-1] == fixed_tip
+        assert row["sent_back"]
 
 
 if __name__ == "__main__":

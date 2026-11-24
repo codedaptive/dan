@@ -13,7 +13,7 @@ def review_refusal(team: Team, wo: str) -> str | None:
         at = row.get("sent_back") or dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone().isoformat(
             timespec="seconds")
         return f"{wo} was sent back at {at} and has not been queued again: nothing to record"
-    if row.get("with"):
+    if row.get("with") and row.get("state") != "pending":
         return (f"{wo} is a member of the set {' + '.join([wo, *(o['wo'] for o in row['with'])])}, "
                 "which holds its verdict already")
     return None

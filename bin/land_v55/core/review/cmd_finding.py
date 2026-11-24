@@ -4,7 +4,7 @@ def cmd_finding(team, a):
     """Store Stage 3 findings silently until verdict; route backlog and feature findings, and every security finding
     (rule 12: it holds nothing), immediately. A backlog finding (v54-backlog-<zone>) is routed by
     _route_backlog_finding; every other one sends one REQUEST (notify_finding). A security finding may name any work
-    order with a Stage 3 review row or a landed record. Except for a backlog or security finding, a --wo outside the
+    order of its feature with a Stage 3 review row or a landed record. Except for a backlog or security finding, a --wo outside the
     feature's review that is landed, sent back or held by its set is refused with review_refusal's line.
     stdout is the finding's id. Under [land] v55 a finding names a published change instead (change_finding)."""
     if team.v55:
@@ -15,9 +15,10 @@ def cmd_finding(team, a):
     # validate_finding reports a missing --kind; until then an absent kind is not a security finding.
     security = getattr(a, "kind", None) == "security"
     if security:
-        # Rule 12: a security finding is recorded and raised whatever the review state of the work it names.
+        # Rule 12: a security finding is recorded and raised whatever the review state of the feature's work it names.
         rows = review_records(team)
-        in_feature |= {wo for wo in a.wo or [] if wo in rows or landed_rec(team, wo)}
+        in_feature |= {wo for wo in a.wo or [] if (wo in rows and rows[wo].get("feature", wo) == a.feature)
+                       or ((rec := landed_rec(team, wo)) and feature_of(rec) == a.feature)}
     # A work order outside the feature's review that is landed, sent back, or held by its set is refused by name.
     named = [] if backlog or security else [line for wo in a.wo or [] if wo not in in_feature
                                                         if (line := review_refusal(team, wo))]
