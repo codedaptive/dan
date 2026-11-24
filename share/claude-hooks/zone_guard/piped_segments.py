@@ -12,32 +12,35 @@ _COMPOUND = frozenset({"if", "while", "until", "for", "case", "select"})
 
 class _Feeds:
     """The pipes in force while piped_segments walks a line: `pending`, the source of a pipe whose segment has not
-    started; `live`, the source of the pipe that fed the current pipeline's latest segment; `grouped`, the sources
-    of pipes that fed a group or compound command, kept to the line's end."""
+    started; `loose`, whether a pipeline-ending separator came while it was pending; `live`, the source of the pipe
+    that fed the current pipeline's latest segment; `grouped`, the sources of pipes that fed a group or compound
+    command, kept to the line's end."""
 
     def __init__(self):
-        self.pending, self.live, self.grouped = None, [], []
+        self.pending, self.loose, self.live, self.grouped = None, False, [], []
 
     def separator(self, t, prev, count):
         """Takes in the separator token `t`, `prev` the token before it and `count` the segments started so far. `;`,
-        `&`, `&&` and `||` end the pipeline, so `live` is cleared; `pending` is kept, since `|` then the `;` tokens()
-        makes of a newline still pipes into the next line. A pipe sets `pending`; an opening `(` or `{` while a pipe
-        is pending makes it a group's feed."""
+        `&`, `&&` and `||` end the pipeline, so `live` is cleared. A real pipe is never followed by `&`, `&&`, `||` or
+        a written `;`, and tokens() reads a newline, which a pipe continues across, as `;` too; so one of them while a
+        pipe is pending makes it `loose`: the `|` was a newline-continued pipe or a quoted `"|"` or `\\|`, a word that
+        tokens() reads as a pipe, and its source is kept but its segment keeps the inherited stdin. A pipe sets
+        `pending`; an opening `(` or `{` while a pipe is pending makes it a group's feed."""
         core = t.replace("||", ";").replace("|&", "|")
         if ";" in core or "&" in core:
-            self.live = []
+            self.live, self.loose = [], self.pending is not None
         if "|" in core:
             word_before = t.startswith("|") and prev is not None and bool(segments([prev]))
-            self.pending, self.live = (count - 1 if word_before else UNKNOWN), []
+            self.pending, self.loose, self.live = (count - 1 if word_before else UNKNOWN), False, []
         if ("(" in t or t == "{") and self.pending is not None and self.pending not in self.grouped:
             self.grouped.append(self.pending)
 
     def segment(self, seg):
-        """The (sources, direct) of the segment `seg` starting now: direct when a pending pipe feeds it, its sources
-        that pipe's (else `live`), then each of `grouped` not already listed."""
-        direct = self.pending is not None
-        if direct:
-            self.live, self.pending = [self.pending], None
+        """The (sources, direct) of the segment `seg` starting now: direct when a pending pipe that is not `loose`
+        feeds it, its sources the pending pipe's (else `live`), then each of `grouped` not already listed."""
+        direct = self.pending is not None and not self.loose
+        if self.pending is not None:
+            self.live, self.pending, self.loose = [self.pending], None, False
             lead = seg[:len(seg) - len(strip_keywords(seg)) + 1]
             if _COMPOUND & set(lead) and self.live[0] not in self.grouped:
                 self.grouped.append(self.live[0])
@@ -51,9 +54,11 @@ def piped_segments(toks):
     source is the index of the segment the token right before the pipe belongs to, when that token is a word and the
     pipe starts its own token; else UNKNOWN (`{ a; b; } | c` and `( a )| c`). A token is a separator when segments()
     drops it (segments([t]) is empty), which keeps the two aligned, empty segments skipped alike.
-    A pipe feeds directly the segment right after it (past any `!`, `{` or `(`); later segments of its pipeline,
-    after `{`, `(`, `!`, `)` or `}` tokens, keep its source but are not direct, and `;`, `&`, `&&` and `||` end the
-    pipeline, so `a | b; c` leaves c unfed. A pipe into a brace group, a subshell or a compound command (_COMPOUND)
+    A pipe feeds directly the segment right after it (past any `!`, `{` or `(`), unless `;`, `&`, `&&` or `||`
+    stands between them (_Feeds.separator: a newline-continued pipe or a quoted `"|"`), when that segment keeps the
+    pipe's source but is not direct, which over-judges only. Later segments of its pipeline, after `{`, `(`, `!`, `)`
+    or `}` tokens, keep its source but are not direct, and `;`, `&`, `&&` and `||` end the pipeline, so `a | b; c`
+    leaves c unfed. A pipe into a brace group, a subshell or a compound command (_COMPOUND)
     feeds every command in it; brackets are not matched (tokens are quote-stripped, so `echo ")"` would read as a
     closer), so its source stays on every later segment of the line, not direct: `a | { b; c; }; d` marks c and d
     with a's source, which over-judges d only."""
