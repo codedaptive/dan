@@ -46,6 +46,26 @@ def resolve(path, cwd):
     pytest.param([("cd one >/dev/null", ["cd", "one", ">/dev/null"], ";"), ("cmd", ["cmd"], "")], [ ("cd one >/dev/null", ["cd", "one", ">/dev/null"], "/work"), ("cmd", ["cmd"], "/work/one")], id="cd_skips_glued_write_redirect"),
     pytest.param([("cd one 2> /dev/null", ["cd", "one", "2>", "/dev/null"], ";"), ("cmd", ["cmd"], "")], [ ("cd one 2> /dev/null", ["cd", "one", "2>", "/dev/null"], "/work"), ("cmd", ["cmd"], "/work/one")], id="cd_skips_separate_write_redirect_operand"),
     pytest.param([("cd 2>/dev/null", ["cd", "2>/dev/null"], ";"), ("cmd", ["cmd"], "")], [ ("cd 2>/dev/null", ["cd", "2>/dev/null"], "/work"), ("cmd", ["cmd"], "/home/user")], id="cd_with_only_redirect_goes_home"),
+    pytest.param([("cd $ONE", ["cd", "$ONE"], ";"), ("pwd", ["pwd"], "")], [("cd $ONE", ["cd", "$ONE"], "/work"), ("pwd", ["pwd"], "/work/one")], id="cd_variable_is_expanded"),
+    pytest.param([("cd ${ONE}/two", ["cd", "${ONE}/two"], ";"), ("pwd", ["pwd"], "")], [("cd ${ONE}/two", ["cd", "${ONE}/two"], "/work"), ("pwd", ["pwd"], "/work/one/two")], id="cd_braced_variable_is_expanded"),
+    pytest.param([("cd $NOPE/..", ["cd", "$NOPE/.."], ";"), ("pwd", ["pwd"], "")], [("cd $NOPE/..", ["cd", "$NOPE/.."], "/work"), ("pwd", ["pwd"], "$NOPE/..")], id="cd_unset_variable_is_unknown_not_normalised"),
+    pytest.param([("cd `pwd`", ["cd", "`pwd`"], ";"), ("pwd", ["pwd"], "")], [("cd `pwd`", ["cd", "`pwd`"], "/work"), ("pwd", ["pwd"], "`pwd`")], id="cd_backtick_is_unknown"),
+    pytest.param([("cd $NOPE", ["cd", "$NOPE"], ";"), ("cd ..", ["cd", ".."], ";"), ("a", ["a"], ";"), ("cd /abs", ["cd", "/abs"], ";"), ("b", ["b"], "")], [("cd $NOPE", ["cd", "$NOPE"], "/work"), ("cd ..", ["cd", ".."], "$NOPE"), ("a", ["a"], "$NOPE"), ("cd /abs", ["cd", "/abs"], "$NOPE"), ("b", ["b"], "/abs")], id="unknown_folder_lasts_until_an_absolute_cd"),
+    pytest.param([("command cd one", ["command", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("command cd one", ["command", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="command_cd_moves_the_folder"),
+    pytest.param([("time -p cd one", ["time", "-p", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("time -p cd one", ["time", "-p", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="time_cd_moves_the_folder"),
+    pytest.param([("nohup cd one", ["nohup", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("nohup cd one", ["nohup", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work")], id="nohup_cd_moves_nothing"),
 ])
 def test_part_folders(parts, expected):
-    assert list(part_folders(parts, "/work", "/home/user", resolve)) == expected
+    assert list(part_folders(parts, "/work", "/home/user", resolve, {"ONE": "one"})) == expected
+
+
+def test_part_folders_reads_variables_set_while_judging():
+    variables = {}
+    parts = part_folders([("export ONE=one", ["export", "ONE=one"], ";"), ("cd $ONE", ["cd", "$ONE"], ";"),
+                          ("pwd", ["pwd"], "")], "/work", "/home/user", resolve, variables)
+    folders = []
+    for _, words, folder in parts:
+        folders.append(folder)
+        if words[0] == "export":
+            variables["ONE"] = "one"
+    assert folders == ["/work", "/work", "/work/one"]
