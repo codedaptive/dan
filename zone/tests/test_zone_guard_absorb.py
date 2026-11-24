@@ -108,7 +108,7 @@ def test_nonrequest_folder_is_not_judged(absorb, case, tmp_path, relative):
 
 
 @pytest.mark.parametrize("bad_record", [
-    "missing", "unreadable", "invalid-json", "list", "no-workspace", "no-bookmark", "number-bookmark",
+    "missing", "unreadable", "invalid-json", "nested-record", "list", "no-workspace", "no-bookmark", "number-bookmark",
     "quote-bookmark", "space-bookmark", "dash-bookmark", "trailing-dash-bookmark", "dotdot-bookmark", "wrong-tree", "number-tree", "nul-tree",
 ])
 def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
@@ -121,6 +121,8 @@ def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
         record.mkdir()
     elif bad_record == "invalid-json":
         record.write_text("{")
+    elif bad_record == "nested-record":
+        record.write_text("[" * 200000)
     elif bad_record == "list":
         record.write_text("[]")
     else:
@@ -147,6 +149,9 @@ def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
         elif bad_record == "nul-tree":
             data["tree"] = str(folder) + "\x00"
         record.write_text(json.dumps(data))
-    result = absorb(["absorb", "--into", "zone/zone..@"], str(folder), str(team), "zone", VALUE_OPTIONS)
+    try:
+        result = absorb(["absorb", "--into", "zone/zone..@"], str(folder), str(team), "zone", VALUE_OPTIONS)
+    except RecursionError:
+        result = None
     assert result is not None
     assert str(record) in result

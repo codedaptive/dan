@@ -59,6 +59,7 @@ CASES = [
         ("pnpm install", (("{home}/pnpm-workspace.yaml", "packages: []"),), True, "{home}/pnpm-workspace.yaml", "ancestor-pnpm-workspace"),
         ("npm install", (("{home}/pnpm-workspace.yaml", "packages: []"),), True, "{home}/pnpm-workspace.yaml", "ancestor-npm-pnpm-workspace"),
         ("npm install", (("{home}/package.json", '{"workspaces": []}'),), True, "{home}/package.json", "ancestor-npm-workspaces"),
+        ("npm install", (("{home}/package.json", "[" * 200000),), True, "{home}/package.json|outside your walls", "ancestor-nested-package"),
         ("pnpm install", (("{home}/package.json", '{"workspaces": []}'),), True, "{home}/package.json", "ancestor-pnpm-workspaces"),
         ("npm install", (("{home}/package.json", "{}"),), False, "", "ancestor-plain-package"),
         ("npm --workspace {b} install", (), True, "{b}", "npm-workspace-before-outside"),
@@ -212,7 +213,10 @@ def guard(monkeypatch, request):
 def test_package_manager_project_root(guard, command, scenario, files, refused, token, absent):
     decide, cwd, paths = guard
     command = command.format(**{key: shlex.quote(value) for key, value in paths.items()})
-    result = decide("Bash", {"command": command}, str(cwd))
+    try:
+        result = decide("Bash", {"command": command}, str(cwd))
+    except RecursionError:
+        result = None
     if refused:
         assert result is not None
         for part in filter(None, token.split("|")):

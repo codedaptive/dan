@@ -21,7 +21,7 @@ def read_request_record(record: Path, root: Path) -> tuple[str | None, str | Non
         data = json.loads(record.read_text())
     except OSError as e:
         return None, f"it cannot be read ({e.strerror or e})"
-    except ValueError:
+    except (ValueError, RecursionError):
         return None, "it is not JSON"
     if not isinstance(data, dict):
         return None, "it is not a JSON object"
