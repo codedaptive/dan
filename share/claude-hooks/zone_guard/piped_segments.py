@@ -1,7 +1,7 @@
 from zone_guard.segments import segments
 from zone_guard.strip_keywords import strip_keywords
 
-# What piped_segments gives a segment whose pipe is fed by something it cannot name as one segment: a separator stands
+# What piped_segments gives as the source of a pipe fed by something it cannot name as one segment: a separator stands
 # right before the pipe (a group's `}` or `)`, so several commands feed it) or the line starts with the pipe.
 UNKNOWN = "unknown"
 
