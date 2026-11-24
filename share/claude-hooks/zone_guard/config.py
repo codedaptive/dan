@@ -36,7 +36,8 @@ ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"
 # A test-route refusal starts with this, so mode_pretool prints it as the test guard's text.
 TEST_ROUTE = "TEST:"
 JJ_ROUTE = "JJ:"   # a jj refusal printed as its own text, not as "in another lane's folder"
-PKG_ROUTE = "PKG:"   # a package-manager, disk-space (du, df) or unreadable-path refusal printed as its own text, same for every session
+# A package-manager, disk-space (du, df) or unreadable-path (resolve) refusal starts with this: printed as its own text.
+PKG_ROUTE = "PKG:"
 
 # The JavaScript package managers and their runners: each walks up to the nearest project root and to any workspace
 # file above it, and may install there, so every session codeteam starts (the orchestrator, designers, Kong and every
