@@ -7,6 +7,13 @@ import pytest
 TAIL = "FAIL pk/A/test_a.py (exit 1)"
 CLEAR = "make zone-test-one DIR=pk/A/test_a.py"
 FILES = ["pk/A/test_a.py"]
+MULTI_TAIL = [
+    "FAIL pk/A (exit 1, 2.0 s)",
+    "test-one: run bash pk/A/tests/guard.sh",
+    "ok   pk/A/tests/guard.sh (0.1 s)",
+    "test-one: 1 legs ok, 1 failed: pk/A",
+]
+MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_TAIL) + "\n"
 
 
 # files: the FAIL record's failing_files. clearing: the command a refused submit prints on a line of its own.
@@ -17,6 +24,11 @@ FILES = ["pk/A/test_a.py"]
     pytest.param("one pk/A", TAIL, [], "one ./pk/A/test_a.py", True, None, id="relative-tail-dot-pass"),
     pytest.param("one pk/A", TAIL, [], "deleted", True, None, id="deleted-failure"),
     pytest.param("one pk/A", TAIL, [], None, False, CLEAR, id="existing-failure"),
+    pytest.param("one pk/A", (MULTI_TAIL, MULTI_LOG), [], None, False, CLEAR, id="pytest-failure-in-log"),
+    pytest.param("one pk/A", (MULTI_TAIL, MULTI_LOG), [], "one pk/A/test_a.py", True, None,
+                 id="pytest-failure-in-log-cleared"),
+    pytest.param("one pk/A", (MULTI_TAIL, MULTI_LOG), [], "one pk/A/tests/guard.sh", False, CLEAR,
+                 id="passing-script-pass-does-not-clear"),
     # A FAIL that names no existing path under DIR does not lock: no clearing command could be printed for it.
     pytest.param("one pk/A", "boom", [], None, True, None, id="unnamed-failure"),
     # failing_files name paths too, and a pass of the one printed clears it.
@@ -42,12 +54,17 @@ def test_submit_whole_after_failure(cli_repo, key, tail, files, passed, allowed,
     repo, env, tool, _ = cli_repo
     env.update(ZONE_CHECK="0", CODETEAM_BUILDQ_LAUNCH="/nonexistent")
     failure = repo / "pk/A/test_a.py"
+    if isinstance(tail, tuple):
+        (repo / "pk/A/tests").mkdir()
+        (repo / "pk/A/tests/guard.sh").write_text("exit 0\n")
 
     def save(record_key, result, time):
         path = repo / (".test-record-" + hashlib.sha256(record_key.encode()).hexdigest()[:12] + ".json")
-        lines = [tail.format(abs=failure)] if result == "FAIL" else []
+        lines = (tail[0] if isinstance(tail, tuple) else [tail.format(abs=failure)]) if result == "FAIL" else []
         path.write_text(json.dumps({"key": record_key, "result": result, "time": time, "tail": lines,
                                     "failing_files": files if result == "FAIL" else []}))
+        if result == "FAIL" and isinstance(tail, tuple):
+            path.with_suffix(".log").write_text(tail[1])
 
     save(key, "FAIL", "2026-11-06T10:00:00+00:00")
     if passed == "deleted":
@@ -60,6 +77,8 @@ def test_submit_whole_after_failure(cli_repo, key, tail, files, passed, allowed,
     assert ("command-ran" in result.stdout.splitlines()) == allowed
     if clearing:
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
+    if isinstance(tail, tuple):
+        assert "DIR=pk/A/tests/guard.sh" not in result.stdout
 
 
 @pytest.mark.parametrize("verb,zone,args,expected", [
