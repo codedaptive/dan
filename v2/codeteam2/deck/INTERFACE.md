@@ -102,7 +102,7 @@ messages.db.
   `delivered_today`, `last` (the newest 10 `{id, ts, sender, kind, recipient, target, text}`), `by_target` (per target
   `{waiting, held, delivered_today, oldest_waiting_ts, broadcasts, oldest_mail_ts}`) and `max_id`.
 - `disk`: `{"size_gb", "worktrees", "at"}` from the scanner or `disk.json`, else None; `worktrees` is up to 5
-  `{path, size_gb, parts}` with `parts` mapping a folder name to GB.
+  `{path, size_gb, parts}` with `parts` mapping a folder name to GiB.
 - `milestones`: the team's `<product>-milestones` task list, a list of `{"id", "subject", "status"}`. `status` is `pending`,
   `in_progress`, `completed` or `?`. Ids that are 1 to 18 ASCII digits come first, ascending as numbers; the rest follow
   by id as text. The key is absent when `[v2] status_lists` is not true (the folder is then not touched), the list's folder is
@@ -115,7 +115,7 @@ A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manif
 A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
 `error` (the message), `sessions` (`[]`) and `disk` (None, unless the disk scan has an entry for its name). It has no `free_gb`.
 
-`free_gb` is the free space of the team's `root` in GB, rounded to 2 places, or None.
+`free_gb` is the free space of the team's `root` in GiB, rounded to 2 places, or None.
 
 ### A session row
 

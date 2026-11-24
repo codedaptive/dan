@@ -1,7 +1,7 @@
                          CODETEAM DECK · 1 UP · 2 HALTED · 1 LANES WORKING · ▲ 2 ALERTS · 15:00                         
        ■ orc   ■ designer   ■ guard   ■ lane   ■ crew   ● working   ◐ between turns   ○ idle   ✓ done   ■ blocked       
                                                                                                                         
-╭─ FLEET · 3 teams ──────────────────────────────────────────────────────────────────── 300G free · loops all beating ─╮
+╭─ FLEET · 3 teams ────────────────────────────────────────────────────────────────── 300GiB free · loops all beating ─╮
 │ ● alpha                               ■ beta                                ■ gamma                                  │
 │ ▰▰▰▱▱▱ 1/2                            down                                  halted                                   │
 │ ✉2 7/h                                loop off                              ✉3                                       │
@@ -38,7 +38,7 @@
                                                                    │ from Orc-Alpha 5  Coord-a 3                       │
                                                                    │ to Coord-a 4                                      │
                                                                    ╰───────────────────────────────────────────────────╯
-                                                                   ╭─ DISK ────────────────────── 300G free · 10m ago ─╮
+                                                                   ╭─ DISK ──────────────────── 300GiB free · 10m ago ─╮
                                                                    │ gamma      ▕████████████▏   95.0G                 │
                                                                    │ alpha      ▕██████████▏ ▏   80.0G                 │
                                                                    │   wt 40.0G  cargo-target 12.0G                    │
@@ -47,7 +47,7 @@
                                                                    │ largest 12.0G cargo-target wt                     │
                                                                    ╰───────────────────────────────────────────────────╯
 ╭─ ALERTS ────────────────────────────────────────────────────────────────────────────────────────────── newest first ─╮
-│ ▲ 14:59 alpha      /t/alpha/wt build output 12.0 GB                                                                  │
+│ ▲ 14:59 alpha      /t/alpha/wt build output 12.0 GiB                                                                 │
 │ ▲ 14:57 alpha      Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                           ↑↓ j k move   ⏎ expand   a all agents   t team   d disk now   q quit                          
