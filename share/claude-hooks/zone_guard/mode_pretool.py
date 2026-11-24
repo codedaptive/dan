@@ -3,7 +3,7 @@ import sys
 
 from zone_guard import state
 from zone_guard.ask_orc import ask_orc
-from zone_guard.config import JJ_ROUTE, LANE, ORC, ORC_ZONE, PKG_ROUTE, TEST_ROUTE, ZONE
+from zone_guard.config import GIT_ROUTE, JJ_ROUTE, LANE, ORC, ORC_ZONE, PKG_ROUTE, TEST_ROUTE, ZONE
 from zone_guard.decide import decide
 from zone_guard.log import log
 from zone_guard.orc_only import orc_only
@@ -22,6 +22,8 @@ def _refusal_text(why):
         return f"Zone guard: {why[len(JJ_ROUTE):]}{tail}"
     if why.startswith(PKG_ROUTE):
         return f"Zone guard: {why[len(PKG_ROUTE):]}{tail}"
+    if why.startswith(GIT_ROUTE):   # a zone ref move (zone_ref_move): its own text, not "outside zone"
+        return f"Zone guard: {why[len(GIT_ROUTE):]}{tail}"
     if ORC_ZONE:   # why carries orc_package_refusal's reason and the lane (D587)
         return f"Zone guard: {why}{tail}"
     if orc_only():

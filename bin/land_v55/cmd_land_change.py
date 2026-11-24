@@ -21,10 +21,10 @@ def cmd_land_change(team, a):
     after it wait for the next batch) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any
     landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
-    The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
-    then held, taken without waiting, from a second look at the squash and a second resolve of its commit ID through
-    the approval check and the land, so no join, squash, rework or withdraw changes the squash between the commit approved and
-    the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
+    The change named is resolved once, to its change ID, which names it in the printed lines, and its commit, whose
+    zone (zone_at_commit) is the one whose squash out lands. That zone's ZIT lock is then held, taken without waiting,
+    from a second read of the squash's commit (zone_squash_commit) through the approval check and the land, so no join,
+    squash, rework or withdraw changes the squash between the commit approved and the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
     long as the zone's tests run."""
     host.require_v55("land-change", team)
     every = getattr(a, "all", False)
@@ -77,8 +77,8 @@ def _land_one(team: Team, change: str, cfg: Path) -> None:
     """Land one named change and leave it waiting for its verdict, or published when it is comment-only."""
     what = f"land-change {change}"
     with host.jj_failures(what):
-        change_id = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[0]
-        zone = host.zone_for_squash(team, change_id, cfg, what)
+        change_id, commit = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
+        zone = host.zone_at_commit(team, commit, cfg, what)
         held = host.zone_set(team, zone)
         if held is not None:
             host.die(f"{what}: {change_id} is in set {held['name']}; the set lands whole: land-change --all",

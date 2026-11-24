@@ -182,8 +182,9 @@ def tick(self):
                 keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
     if (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)():
         # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
-        # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start and type
-        # nothing. Mail is still taken in and patrol still records; nothing reaches a session.
+        # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start, prompt and stop
+        # nothing. Claude's exit question is still answered (confirm_exit; the screen pass above answers it
+        # too) and alerts still go. Mail is still taken in and patrol still records; no mail reaches a session.
         acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
     waited = 0
     for a in acts:

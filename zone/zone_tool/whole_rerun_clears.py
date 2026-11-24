@@ -5,6 +5,7 @@ from pathlib import Path
 from lane_rel_path import lane_rel_path
 from lane_tail_paths import lane_tail_paths
 from lane_whole_unlocked import lane_whole_unlocked
+from zone_tool._failed_test_files import _failed_test_files
 from zone_tool._key_env import _key_env
 from zone_tool._key_groups import _key_groups
 from zone_tool._key_parts import _key_parts
@@ -19,13 +20,23 @@ def _under(p: str, d: str) -> bool:
 
 def whole_rerun_clears(root: Path, key: str, d: str, rec: dict) -> list[str]:
     """[] when a whole rerun of key (DIR d) may follow its FAIL record rec; else one clearing command per existing
-    path under d that the failure's last lines or failing_files name, sorted. A FAIL that names no existing path
-    under d does not lock, since no exact clearing command can be printed for it."""
+    path under d that the failure names, sorted. The failure lines of the run's whole log and its last lines name
+    the paths (_failed_test_files), with its failing_files; when neither holds a failure line, every word of the last
+    lines and failing_files that is a path counts. A FAIL that names no existing path under d does not lock, since no
+    exact clearing command can be printed for it."""
     d = lane_rel_path(d, root)
-    tail = [*(rec.get("tail") or []), *(rec.get("failing_files") or [])]
-    named = sorted(p for p in lane_tail_paths(tail, root) if _under(p, d) and (root / p).exists())
-    # lane_whole_unlocked reads the narrower DIRs it accepts from "tail" alone; failing_files go in too so a pass
-    # of a printed DIR unlocks (lane_failures_gone already counts them, so twice is harmless).
-    if not named or lane_whole_unlocked(root, key, d, {**rec, "tail": tail}, _key_parts, _key_groups):
+    files = rec.get("failing_files") or []
+    failed = _failed_test_files(root, key, d, rec)
+    # lane_whole_unlocked reads the narrower DIRs it accepts from "tail" alone, so "tail" carries the printed paths.
+    if failed is None:
+        tail = [*(rec.get("tail") or []), *files]
+        named = sorted(p for p in lane_tail_paths(tail, root) if _under(p, d) and (root / p).exists())
+        unlock_rec = {**rec, "tail": tail}
+    else:
+        named = sorted(p for p in failed if _under(p, d) and (root / p).exists())
+        # Only the named paths go in "tail": a pass of a script the failing run passed unlocks nothing. The record's
+        # failing_files stay beside them for lane_failures_gone's deleted-files check.
+        unlock_rec = {**rec, "tail": named, "failing_files": [*named, *files]}
+    if not named or lane_whole_unlocked(root, key, d, unlock_rec, _key_parts, _key_groups):
         return []
     return [f"{_key_env(key)}make zone-test-one DIR={p}" for p in named]

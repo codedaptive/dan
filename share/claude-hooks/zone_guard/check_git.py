@@ -7,11 +7,13 @@ from zone_guard.config import CT_HOME, ORC_ZONE, SWT
 from zone_guard.deny import deny
 from zone_guard.holds_zone import holds_zone
 from zone_guard.in_lane_scratch import in_lane_scratch
+from zone_guard.lane_session import lane_session
 from zone_guard.manifest import manifest
 from zone_guard.orc_only import orc_only
 from zone_guard.path_args import path_args
 from zone_guard.refuses_write import refuses_write
 from zone_guard.resolve import resolve
+from zone_guard.zone_ref_move import zone_ref_move
 
 
 def check_git(args, cwd, envs=None):
@@ -56,6 +58,8 @@ def check_git(args, cwd, envs=None):
         if why:
             deny(why)
         return
+    if lane_session():   # a zone ref moved, deleted or repointed (zone_ref_move names its limits); else on to R-1
+        zone_ref_move(args, where[0], aliases, envs or {})
     if not orc_only() and any(in_lane_scratch(w) for w in where):
         sub = args[i]
         if sub == "config":
