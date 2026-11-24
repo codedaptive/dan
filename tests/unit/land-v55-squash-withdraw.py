@@ -235,7 +235,7 @@ def test_approved_squash_notifies_nagatha(unit):
 
 def test_conflicted_work_reports_and_exits_two(unit, capsys):
     unit.fake.withdraw.return_value.conflicted = True
-    run_refusal(unit, capsys, 2, "squash-withdraw app: the work moved onto main is conflicted: a lead resolves it, and zit runs again before the next squash")
+    run_refusal(unit, capsys, 2, "squash-withdraw app: the zone's work is conflicted: a lead resolves it, and zit runs again before the next squash")
     assert cl.save_withdrawal.call_count == 1
     assert unit.team.notify.call_count == 1
 

@@ -4,12 +4,12 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_squash_withdraw(team, a):
-    """Abandon the zone's squash out and put the zone's work since it on base (jj_withdraw), keeping the
-    squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason, closing its
-    review and dropping its fixes entry; tells Kong, and Nagatha when it was approved. Exit 0 done, 1 a jj or library
-    refusal (a divergent squash among them), or the squash's commit could not be kept (then nothing is withdrawn), 2 a
-    blank --reason or the moved work conflicted, 3 the zone's ZIT lock held or folders open on its work (join them
-    first), 5 no squash out or it waits on integration for its verdict."""
+    """Take the zone's squash out of review (jj_withdraw), retiring its change ID while its work stays on the zone,
+    keeping the squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason,
+    closing its review and dropping its fixes entry; tells Kong, and Nagatha when it was approved. Exit 0 done, 1 a jj
+    or library refusal (a divergent squash among them), or the squash's commit could not be kept (then nothing is
+    withdrawn), 2 a blank --reason or the zone's work conflicted, 3 the zone's ZIT lock held or folders open on its
+    work (join them first), 5 no squash out or it waits on integration for its verdict."""
     host.require_v55("squash-withdraw", team)
     if not a.reason.strip():
         host.die(f"squash-withdraw {a.zone}: --reason must give the reason", host.CONFLICT)
@@ -29,8 +29,8 @@ def cmd_squash_withdraw(team, a):
     print(f"withdrew {change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}; "
           f"kept as refs/archive/squash/{change_id}")
     if made.conflicted:
-        host.die(f"squash-withdraw {a.zone}: the work moved onto {origin} is conflicted: a lead resolves it, and zit "
-                 "runs again before the next squash", host.CONFLICT)
+        host.die(f"squash-withdraw {a.zone}: the zone's work is conflicted: a lead resolves it, and zit runs again "
+                 "before the next squash", host.CONFLICT)
 
 
 def _withdraw_under_locks(team, a, folder, origin, cfg):
@@ -57,8 +57,9 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
         ref = f"refs/archive/squash/{change_id}"
 
         def keep(commit):
-            # Not a ref jj imports, so the abandoned commit stays reachable and jj util gc keeps it. Written before the
-            # abandon: a failure here leaves the squash out and its review standing for a rerun.
+            # Not a ref jj imports, so the archived commit (the squash's pre-withdraw commit, which jj hides once its
+            # change ID is retired) stays reachable and jj util gc keeps it. Written before any jj write: a failure
+            # here leaves the squash out and its review standing for a rerun.
             r = host.git(team.repo, "update-ref", ref, commit, check=False)
             if r.returncode != 0:
                 host.die(f"squash-withdraw {a.zone}: could not keep {commit} as {ref}: {r.stderr.strip()}; nothing is "
