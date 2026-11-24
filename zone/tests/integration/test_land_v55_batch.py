@@ -160,7 +160,7 @@ def test_batch_review_requests_read_each_members_squash(batch, capsys):
 def test_one_waiting_squash_keeps_single_record_shape(batch, capsys):
     cl, team, box, manifest, changes = batch
     for change in changes[1:]:
-        (team.dir / "approvals" / f"{change.change_id}.json").unlink()
+        (team.dir / "approvals" / f"{change.commit_id}.json").unlink()
     capsys.readouterr()
     assert invoke(cl, manifest, "land-change") == 0
     record = json.loads((team.dir / "v55-landing.json").read_text())

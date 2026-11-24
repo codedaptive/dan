@@ -30,7 +30,13 @@ The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
-change's current commit, holding the paths of the zone whose squash it is. An approval holds at a later commit of the change while
+change's current commit, holding the paths of the zone whose squash it is. An approval is kept in
+approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):
+approval_record finds the zone's newest approval not yet published (a publish marks it published,
+mark_approval_published), or an approval written before by change ID only at its own commit; a send-back, a
+withdraw and a G7 fail drop it (drop_approval). Each command resolves the change ID or commit it is given once;
+land-change, approve, show, send-back and fix-folder then find the zone whose squash out is at that commit
+(zone_at_commit). An approval holds at a later commit of the squash while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
 (kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
@@ -78,15 +84,19 @@ publish tells the zones it reaches and moves every zone with a folder onto it (�
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
 fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
-zone, and lands the rest again and publishes them at once, with no second G7. Every G7 failure, of a batch or of one
-squash, goes to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
-Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), whatever zone owns the path or
-folder; when none does, nothing goes back for it and g7_fix_forward files it as a G7 finding for the failing test's
-fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files nothing more while that
-finding is open (a failure naming no place, split off by placed_failures, is filed the same way to orc); a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
-commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
-holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
-(a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
+zone, and lands the rest again and publishes them at once, with no second G7. A G7 failure, of a batch or of one
+squash, goes first to the member whose zone is the failing path's specific_owner (SPEC v5.5 §8 step 3); when the path
+has no specific owner, or its owner has no squash in the batch, it goes to the members whose changed lines lie on the
+failing test's path (unowned_failure, the one place of Bob's V55-BATCH-1 rule, over function_ranges,
+failing_test_callees and squash_hunks); when none does, nothing goes back for it and g7_fix_forward files it as a G7
+finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files
+nothing more while that finding is open (a failure naming no place, split off by placed_failures, is filed the same
+way to orc); a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a
+time, and both commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's
+folder, and its current commit is zone_squash_commit's; the zone whose squash out is at a commit is zone_at_commit's,
+which land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by
+its change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
+queued it from);
 land-change also holds the zone's ZIT lock while it lands.
 
 Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved and queues it whole in set order

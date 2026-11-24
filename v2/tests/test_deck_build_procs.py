@@ -1,8 +1,9 @@
-"""Tests for collect/build_procs.py: the build processes that name a worktree."""
+"""Tests for worktree build processes and their effect on stalled agents via model/agent_flags.py."""
 import unittest
 
 from codeteam2.deck.collect.build_procs import build_procs
 from codeteam2.deck.collect.read_ps import read_ps
+from codeteam2.deck.model.agent_flags import agent_flags
 
 
 class CollectTests(unittest.TestCase):
@@ -29,3 +30,17 @@ class CollectTests(unittest.TestCase):
             with self.subTest(name):
                 procs = build_procs(read_ps(text), "/a/wt")
                 self.assertEqual({p["pid"]: p["etime_s"] for p in procs}, want)
+
+    def test_xcodebuild_keeps_silent_agent_from_stalling(self):
+        rows = [
+            ("xcodebuild", " 4001 03:00 /usr/bin/xcodebuild build -project /a/wt/App.xcodeproj\n", False),
+            ("non-build process", " 4001 03:00 tail -f /a/wt/log\n", True),
+        ]
+        agent = {"id": "a1", "finished": False, "last_write": 100, "worktree": "/a/wt", "last_state": "in-turn"}
+        sess = {"cwd": "/a/wt", "herdr": {"status": "working"}}
+        for name, line, stalled in rows:
+            with self.subTest(name):
+                procs = build_procs(read_ps("  PID ELAPSED ARGS\n" + line), "/a/wt")
+                flags = agent_flags(agent, [agent], sess, {"/a/wt": [p["pid"] for p in procs]}, 1000,
+                                    {"stall_s": 720, "child_grace_s": 30})
+                self.assertIs(flags["stalled"], stalled)
