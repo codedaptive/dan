@@ -12,12 +12,11 @@ def cmd_squash(team, a):
     zit has passed. Exit 1 when the squash out is divergent, or not on base yet with no request folder open on it
     (exit 3, the wait line, when one is); nothing moves on these (rework's refusals; the message says what to do).
     Exit 3, with nothing made, for a landing set member whose partner zones' newest commits do not hold the trees
-    its last G4 pass ran with
-    (a partner's new commit with the same tree, such as its own squash, counts as unmoved; a pass recorded without
-    trees is checked by the partners' commit IDs), whose own zone has moved onto a new origin since that pass, or
-    that has no G4 pass (with its origin) on record (_require_g4, SPEC v5.5 §17 step 4); a relabel or rework on the
-    same origin needs no new pass. A set member then puts back on their own zones only the partner zone folders left
-    on a G4 merge, when their ZIT lock is free (partner_folders_home).
+    its last G4 pass ran with (a partner's new commit with the same tree, such as its own squash, counts as unmoved;
+    a pass recorded without trees is checked by the partners' commit IDs), whose own zone has moved onto a new
+    origin since that pass, or that has no G4 pass (with its origin) on record (_require_g4, SPEC v5.5 §17 step 4); a
+    relabel or rework on the same origin needs no new pass. A set member then puts back on their own zones only the
+    partner zone folders left on a G4 merge, when their ZIT lock is free (partner_folders_home).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
     them."""
@@ -49,7 +48,7 @@ def cmd_squash(team, a):
                 # The squash copies the joined work and leaves the originals under these folders for their join.
                 names = host.codeteam_jj._log(folder, f"roots({origin}..{key}):: & working_copies() ~ @",
                                               host.codeteam_jj._FOLDER_NAMES, cfg, None)
-                left = tuple(dict.fromkeys(names.split()))  # codeteam's folder names hold no whitespace
+                left = tuple(dict.fromkeys(filter(None, map(str.strip, names.splitlines()))))
                 verb, made = "squash", host.codeteam_jj.squash(team.repo, folder, origin, key,
                                                           a.message or f"squash {key}", config=cfg,
                                                           lock=lambda path: host.nullcontext())
