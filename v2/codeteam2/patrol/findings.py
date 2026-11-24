@@ -68,7 +68,7 @@ def findings(team, status, st, store, now=None):
         pass
     flags += patrol_stalled_waits(t, tj["lanes"], records, held, landing, now)
     try:
-        flags += _patrol.waiting_reviews(t.root / "land", now)
+        flags += _patrol.waiting_reviews(t.root / "land", now, team.manifest)
     except Exception:      # a patrol never fails on one check
         pass
     try:

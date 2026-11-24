@@ -3,7 +3,6 @@ ORDER = (
     "integration_holders",
     "move_landing",
     "prepare",
-    "duplicate_rulings",
     "records_pass",
     "step_patterns",
     "queued_seconds",

@@ -38,17 +38,19 @@ def _stale(tree, busy, since):
     return t
 
 
-def sweep_stale_targets(manifests, q, queued_trees, runs_from, have_gb, now=None, quiet_s=1800,
+def sweep_stale_targets(manifests, q, queued_trees, runs_from, have_gb: float | None, now=None, quiet_s=1800,
                         popen=subprocess.Popen) -> list[str]:
     """For each opted-in team, moves every stale tree/target (_stale) among its work order trees (order_trees) to the
     root's .trash, then empties each .trash that received one in the background. A team whose runners run another
     checkout's tool (runs_from) has its builds read from that checkout's queue too. Prints and returns one line per
-    folder removed. When q is not a folder it removes nothing and reads no manifest: with no queue to read it cannot
-    tell a tree with a build queued or running from an idle one."""
+    folder removed. have_gb is the caller's free-space figure, printed rounded in each line as "<n> GB free"; None
+    means the free space is unknown, and the sweep runs the same. When q is not a folder it removes nothing and reads
+    no manifest: with no queue to read it cannot tell a tree with a build queued or running from an idle one."""
     if not Path(q).is_dir():
         return []
     now = time.time() if now is None else now
     stamp = time.localtime(now)
+    free = "free unknown" if have_gb is None else f"{have_gb:.0f} GB free"
     done, emptied = [], set()
     for m in manifests:
         root = _opted_in_root(m)
@@ -67,7 +69,7 @@ def sweep_stale_targets(manifests, q, queued_trees, runs_from, have_gb, now=None
                 continue
             emptied.add(root)
             line = f"removed {t} (beside cargo-target; no build queued or running)"
-            print(f"{time.strftime('%Y-%m-%d %H:%M:%S', stamp)} disk ({have_gb:.0f} GB free): {line}", flush=True)
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S', stamp)} disk ({free}): {line}", flush=True)
             done.append(line)
     for root in sorted(emptied):
         popen(["sh", "-c", f"rm -rf {shlex.quote(str(root / '.trash'))}/*"], stdout=subprocess.DEVNULL,

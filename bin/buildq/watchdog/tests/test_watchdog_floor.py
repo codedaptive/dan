@@ -26,6 +26,15 @@ class LandCloneFloorTests(unittest.TestCase):
         self.watchdog, _ = SETUP["load_watchdog"]()
         self.busy, self.floor = SETUP["module"]("busy_land_clones"), SETUP["module"]("sweep_disk")
 
+    def test_free_gb(self):
+        for name, path, gib, expected in (("specified", Path("/scratch"), 100.0, 107.3741824),
+                                          ("home", None, 100.0, 107.3741824),
+                                          ("unknown", None, None, None)):
+            with self.subTest(name), patch.object(SETUP["module"]("free_gb"), "disk_free_gib", return_value=gib) as helper, \
+                    patch("os.statvfs", side_effect=AssertionError("statvfs fallback")):
+                self.assertEqual(self.watchdog.free_gb(path), expected)
+                helper.assert_called_once_with(path if path is not None else Path.home())
+
     def test_manifests_adds_an_up_team_whose_manifest_lives_in_its_own_clone(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -80,35 +89,42 @@ class LandCloneFloorTests(unittest.TestCase):
             self.assertEqual(busy, {("/m/teams/t.toml", "validate")})
 
     def test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            teams, q, root = base / "teams", base / "queue", base / "team-t"
-            teams.mkdir()
-            q.mkdir()
-            manifest = teams / "t.toml"
-            manifest.write_text(f'worktree_root = "{root}"\n[land]\nenabled = true\n')
-            for kind in ("itest", "validate"):
-                (root / "land" / kind / "target" / "debug").mkdir(parents=True)
-            stages = base / "restart" / "stages"
-            stages.mkdir(parents=True)
-            (stages / "9-0.json").write_text(json.dumps({"stage": "Stage 6", "name": "validation at abc", "pid": 9}))
-            ran = {9: f"python3 codeteam-land {manifest} validate-run"}
-            with (patch.object(self.floor, "last_active", return_value=0.0),
-                  patch.object(self.busy, "pid_alive", side_effect=lambda pid: pid in ran),
-                  patch.object(self.busy, "command_of", side_effect=ran.get),
-                  patch("subprocess.Popen"), patch.object(self.floor, "notify"),
-                  contextlib.redirect_stdout(io.StringIO())):
-                above = self.watchdog.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 100.0,
-                                                 land_min_gb=53.7, devlop=base / "none")
-                self.assertEqual(above, [])
-                self.assertTrue((root / "land" / "itest" / "target").is_dir())
-                below = self.watchdog.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 20.0,
-                                                 land_min_gb=53.7, devlop=base / "none")
-            self.assertEqual(len(below), 1, below)
-            self.assertIn(str(root / "land" / "itest" / "target"), below[0])
-            self.assertFalse((root / "land" / "itest" / "target").exists())
-            self.assertTrue((root / "land" / "validate" / "target").is_dir(), "Stage 6 holds the validate clone")
-            self.assertTrue((root / "land" / "itest").is_dir(), "the clone itself stays")
+        # Each row: free GB (None: unknown), whether the idle itest clone's target goes, and the token logged (None:
+        # nothing printed).
+        for name, free, removed, logged in (("above-land-floor", 100.0, False, None),
+                                             ("below-one-third", 20.0, True, "removed"),
+                                             ("unknown", None, False, "unknown")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                teams, q, root = base / "teams", base / "queue", base / "team-t"
+                teams.mkdir()
+                q.mkdir()
+                manifest = teams / "t.toml"
+                manifest.write_text(f'worktree_root = "{root}"\n[land]\nenabled = true\n')
+                for kind in ("itest", "validate"):
+                    (root / "land" / kind / "target" / "debug").mkdir(parents=True)
+                stages = base / "restart" / "stages"
+                stages.mkdir(parents=True)
+                (stages / "9-0.json").write_text(json.dumps({"stage": "Stage 6", "name": "validation at abc", "pid": 9}))
+                ran = {9: f"python3 codeteam-land {manifest} validate-run"}
+                calls, out = [], io.StringIO()
+                with (patch.object(self.floor, "last_active", return_value=0.0),
+                      patch.object(self.busy, "pid_alive", side_effect=lambda pid: pid in ran),
+                      patch.object(self.busy, "command_of", side_effect=ran.get),
+                      patch("subprocess.run", side_effect=lambda argv, **kw: calls.append(argv)),
+                      patch("subprocess.Popen", side_effect=lambda argv, **kw: calls.append(argv)),
+                      contextlib.redirect_stdout(out)):
+                    lines = self.watchdog.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: free,
+                                                     land_min_gb=53.7, devlop=base / "none")
+                self.assertFalse([argv for argv in calls if any("herdr" in str(a) or "codeteam2" in str(a) for a in argv)])
+                if logged is None:
+                    self.assertEqual(out.getvalue().strip(), "")
+                else:
+                    self.assertIn(logged, out.getvalue())
+                self.assertTrue(all(line in out.getvalue() for line in lines))
+                self.assertEqual((root / "land" / "itest" / "target").exists(), not removed)
+                self.assertTrue((root / "land" / "validate" / "target").is_dir())
+                self.assertTrue((root / "land" / "itest").is_dir())
 
 
 class RunsFromTests(unittest.TestCase):
@@ -180,7 +196,7 @@ class RunsFromTests(unittest.TestCase):
                                                                         "worktree": str(root / "wo" / "A" / "busy")}))
             with (patch.object(self.floor, "runs_from", return_value=(other, other / "teams" / "t.toml")),
                   patch.object(self.floor, "last_active", return_value=0.0),
-                  patch("subprocess.Popen"), patch.object(self.floor, "notify"),
+                  patch("subprocess.Popen"),
                   contextlib.redirect_stdout(io.StringIO())):
                 done = self.watchdog.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 20.0,
                                                 land_min_gb=53.7, devlop=base / "none")

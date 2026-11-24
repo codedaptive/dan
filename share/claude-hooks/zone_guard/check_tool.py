@@ -3,6 +3,7 @@ import os
 from zone_guard.active import active
 from zone_guard.check_build_tool import check_build_tool
 from zone_guard.check_command_word import check_command_word
+from zone_guard.check_copy import check_copy
 from zone_guard.check_dir_helper import check_dir_helper
 from zone_guard.check_git import check_git
 from zone_guard.check_git_apply import check_git_apply
@@ -13,11 +14,9 @@ from zone_guard.check_patch import check_patch
 from zone_guard.check_sed_perl import check_sed_perl
 from zone_guard.check_write import check_write
 from zone_guard.config import DIR_HELPERS, ORC_ZONE
-from zone_guard.holds_zone import holds_zone
 from zone_guard.inner_git import inner_git
 from zone_guard.orc_only import orc_only
 from zone_guard.path_args import path_args
-from zone_guard.resolve import resolve
 from zone_guard.walls import walls
 
 
@@ -48,19 +47,8 @@ def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
             check_write(a, cwd, "writing")
     elif cmd in ("sed", "gsed", "perl"):
         check_sed_perl(cmd, args, cwd)
-    elif cmd in ("cp", "mv", "rsync", "install", "ln", "ditto"):
-        pa = path_args(args)
-        if pa:
-            dest = pa[-1]
-            dp = resolve(dest, cwd) if (cwd or os.path.isabs(dest)) and "$" not in dest else None
-            if dp and os.path.isdir(dp) and holds_zone(dp) and len(pa) > 1:
-                for src in pa[:-1]:      # into a folder: judge each file where it lands
-                    check_write(os.path.join(dp, os.path.basename(src)), cwd, f"{cmd} into")
-            else:
-                check_write(dest, cwd, f"{cmd} into")
-        if cmd == "mv":
-            for a in pa[:-1]:
-                check_write(a, cwd, "mv from")
+    elif cmd in ("cp", "mv", "rsync", "install", "ln", "ditto", "link"):
+        check_copy(cmd, args, cwd)
     elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "sudoedit"):
         for a in path_args(args):   # sudoedit: strip_prefix gives it "--" and then only files
             check_write(a, cwd, cmd)

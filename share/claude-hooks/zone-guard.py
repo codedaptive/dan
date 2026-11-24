@@ -55,7 +55,7 @@ event (argv[1]):
             that lane or "*" (never that file or a folder above it), read on each call (guard_allow.py); a write or run
             refusal of a path outside the repository's worktrees, and not one that reaches the list file (never
             that file or a folder above it), ends with how to ask Orc to add one. A write to that file by a lane (not the orchestrator's zone) is
-            refused wherever a path the guard reads lies (not one holding `$`), a hard link included
+            refused wherever a path the guard reads lies, a hard link included
             (is_allow_file.py), with no such ask.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
