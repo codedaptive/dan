@@ -87,8 +87,8 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     lower-cased) and then in git's config as the command reads it at `folder` (_config_alias), until a builtin or
     a name with no alias is left; the expansion's words, after any global options it carries, replace the name. A
     name met twice in one chain is an alias loop, which git refuses to run: the words are returned as they are then.
-    Empty when there is no subcommand or the alias runs a shell command (`!`); a shell alias whose text names a zone
-    ref is refused (zone_ref_shell), and so is a subcommand word (or alias expansion word) holding `$` or a backtick:
+    Empty when there is no subcommand or the alias runs a shell command (`!`); a shell alias with a command that runs git and
+    names a zone ref is refused (zone_ref_shell), and so is a subcommand word (or alias expansion word) holding `$` or a backtick:
     the shell makes it, so the hook cannot know what runs.
     `envs` is the VAR=value prefix check_tool hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
     `bash -c`, `eval`) does not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""

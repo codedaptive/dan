@@ -27,7 +27,8 @@ gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and
 git command that moves a zone ref: zone_ref_move.py, which also refuses a ref word the shell expands (`$`, a backtick, a leading `~`),
 a git subcommand word holding `$` or a backtick, and a non-builtin git subcommand whose alias it cannot read: run
 with a git config variable (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR) holding `$`, a backtick
-or `~` in its own VAR= prefix, with any global option word holding `$` or a backtick, or with a -C, --git-dir,
+or `~` in its own VAR= prefix, with a global option word holding `$` or a backtick (a `-c` value only for an alias., include.,
+includeIf. or remote. key), or with a -C, --git-dir,
 --work-tree or `-c core.worktree` value starting with `~`; each prints as its own text, not as "outside zone"),
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
