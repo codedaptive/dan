@@ -1,7 +1,8 @@
-"""_v2_team: the row of a team on codeteam2: its flags, mail, milestones and session rows."""
+"""_v2_team: the row of a team on codeteam2: its flags, mail, milestones, task-list lines and session rows."""
 from types import SimpleNamespace
 
 from ..team_milestones import team_milestones
+from ..team_task_lists import team_task_lists
 from ._messages import _messages
 from ._no_git import _no_git
 from ._session_row import _session_row
@@ -93,6 +94,8 @@ def _v2_team(ctx, path, v1t, t2):
     # The milestone list every 5 s, like messages.db: {} (no key) unless `[v2] status_lists` is the boolean true.
     milestones = ctx.cache.every(("milestones", str(t2.dir)), ctx.now, 5,
                                  lambda: team_milestones(t2.cfg, t2.product, ctx.tasks))
+    # Loop's `codeteam2 lists` lines, read at most every 5 s: they are reads of the whole task folder.
+    task_lists = ctx.cache.every(("task_lists", str(t2.dir)), ctx.now, 5, lambda: team_task_lists(t2, ctx.now))
     return {"name": t2.product, "manifest": str(path), "home": str(v1t.home), "root": str(v1t.root),
             **team_flags(v1t.home, ctx.now), "cap": t2.cap, "running": len(running),
             "lanes_running": sum(r["role"] == "lane" for r in running),
@@ -100,4 +103,5 @@ def _v2_team(ctx, path, v1t, t2):
             "broadcasts_waiting": messages and messages["broadcasts_waiting"],
             "msgs_last_hour": messages and messages["last_hour"],
             "messages": messages and {k: v for k, v in messages.items() if k != "recent"},
-            "disk": _state_file(ctx.cache, t2.dir / "deck" / "disk.json"), "sessions": rows, **milestones}
+            "disk": _state_file(ctx.cache, t2.dir / "deck" / "disk.json"), "sessions": rows, **milestones,
+            **task_lists}
