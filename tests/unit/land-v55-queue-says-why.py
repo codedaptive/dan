@@ -8,33 +8,6 @@ import pytest
 setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_queue_says_why")
 
-
-class FakeTeam:
-    wo_file = cl.Team.wo_file
-    wo = cl.Team.wo
-    save_wo = cl.Team.save_wo
-
-    def __init__(self, path):
-        self.dir = path
-        self.repo = path
-        for folder in ("wo", "queue", "reviews", "findings"):
-            (path / folder).mkdir()
-
-
-def enqueue(team, rows):
-    for number, (wo, review, hold, reviewer, requested) in enumerate(rows, 1):
-        team.save_wo({"wo": wo, "zone": "Z", "tree": "/x", "base": "b"})
-        entry = {"wo": wo, "wos": [wo], "tip": "abc", "base": "b", "zones": ["Z"],
-                 "review": review, "queued": "2026"}
-        if hold is not None:
-            entry["hold"] = hold
-        (team.dir / "queue" / f"{number:02}-{wo}.json").write_text(json.dumps(entry))
-        if reviewer:
-            record = {"stage": 3, "wo": wo, "requested": requested,
-                      "reviewers": {reviewer: "pending"}, "state": "pending"}
-            (team.dir / "reviews" / f"{wo}.json").write_text(json.dumps(record))
-
-
 READY = [("w", "land", None, None, None)]
 PENDING = [
     ("wA", "pending", None, "Kong", "2026-11-20T10:00:00-06:00"),
@@ -61,14 +34,16 @@ FILTERED = (
                  "01-w  prio 1  HELD 2026  w  waits: held by Orc-Moot 11-21 12:18: quiet window for aimodel\n", id="held-reason"),
     pytest.param([("w", "land", True, None, None)], None, False,
                  "01-w  prio 1  HELD 2026  w  waits: held, no reason recorded\n", id="held-legacy"),
-    pytest.param(READY, None, True, "01-w  prio 1  2026  w  waits: the batch now running\n", id="running"),
+    pytest.param([("w", "findings", None, None, None)], None, False,
+                 "01-w  prio 1  2026  w  waits: review findings\n", id="review-value"),
+    pytest.param(READY, None, True,"01-w  prio 1  2026  w  waits: the batch now running\n", id="running"),
     pytest.param(PENDING, "Kong", False, FILTERED, id="filter"),
     pytest.param(PENDING, "kong", False, FILTERED, id="filter-case"),
     pytest.param(READY, "Kong", False, "nothing waits on Kong\n", id="filter-empty"),
 ])
 def test_cmd_queue(tmp_path, monkeypatch, capsys, rows, waiting_on, running, expected):
-    team = FakeTeam(tmp_path)
-    enqueue(team, rows)
+    team = setup.FakeTeam(cl, tmp_path)
+    setup.enqueue(team, rows)
     monkeypatch.setattr(cl, "now", lambda: "2026-11-21T12:41:00-06:00")
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "run" / "queue"))
     if running:
@@ -89,8 +64,8 @@ def test_cmd_queue(tmp_path, monkeypatch, capsys, rows, waiting_on, running, exp
     pytest.param(None, False, None, None, "", 2, id="reason-required"),
 ])
 def test_cmd_land_hold(tmp_path, monkeypatch, capsys, because, release, initial, expected_hold, expected_out, exit_code):
-    team = FakeTeam(tmp_path)
-    enqueue(team, [("w", "land", initial, None, None)])
+    team = setup.FakeTeam(cl, tmp_path)
+    setup.enqueue(team, [("w", "land", initial, None, None)])
     path = team.dir / "queue" / "01-w.json"
     original = path.read_text()
     monkeypatch.setattr(cl, "now", lambda: "2026-11-21T12:41:00-06:00")

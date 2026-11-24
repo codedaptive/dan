@@ -30,6 +30,10 @@ cl = setup.load_entry("cl_v55_removal_log")
         "time": "2026-11-21T12:41:00-06:00", "wos": ["w"], "result": "set aside",
         "reason": "names work orders with no record; moved to queue-stale",
     }, id="missing-work-order"),
+    pytest.param("review", {
+        "time": "2026-11-21T12:41:00-06:00", "wos": ["w"], "result": "review findings",
+        "reason": "Stage 3 findings by Kong", "findings": ["F-1"],
+    }, id="review-findings"),
 ])
 def test_removed_queue_entry_is_logged(tmp_path, monkeypatch, removal, expected):
     (tmp_path / "wo").mkdir()
@@ -54,6 +58,8 @@ def test_removed_queue_entry_is_logged(tmp_path, monkeypatch, removal, expected)
         cl.cmd_land_cancel(team, SimpleNamespace(wo="w", reason=reason))
     elif removal == "conflict":
         cl.landing_conflict(team, entry, [rec], ["a.py", "b.py"], "w", [])
+    elif removal == "review":
+        cl.send_review_back(team, {"wo": "w", "zone": "Z"}, [{"id": "F-1", "where": "a.py:1", "what": "x"}], "Kong")
     else:
         cl.prune_queue(team)
 

@@ -92,8 +92,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              slow-tests follow-ups the landing closes, replacing an earlier land's;
                                              a land without --fixes keeps the list
   codeteam-land MANIFEST queue [--waiting-on NAME]   the queue in take order; each line ends with what the entry
-                                             waits for and since when; --waiting-on lists the entries waiting on
-                                             that reviewer, oldest first
+                                             waits for and since when, where its record says; --waiting-on lists
+                                             the entries waiting on that reviewer, oldest first
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  hold a work order on purpose: patrol's
                                              STALLED WORK ORDER skips it; --release also lifts a land-hold
   codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
