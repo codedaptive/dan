@@ -57,8 +57,8 @@ def _judge(program, rest, cwd, envs):
 def inner_git(cmd, words, cwd, envs):
     """In a lane session, judges the git and jj commands that the command `words` (its basename `cmd`, neither git
     nor jj, nor one of _NOT_RUNNERS) may run with its arguments, for a runner nobody listed (`parallel git branch -D
-    ::: zone/x`). Each argument is read as the shell would read it (argument_commands: quotes and backslashes
-    removed, split at separators, VAR= and wrappers dropped). A one-word argument is a program the argv words after
+    ::: zone/x`). Each argument is split the way the shell splits it, its quotes removed for that reading
+    (argument_commands: quotes and backslashes removed, split at separators, VAR= and wrappers dropped). A one-word argument is a program the argv words after
     it may be handed to (_judge). In a longer argument, a line, a command whose program word the shell rewrites
     (`'$G branch -D zone/x'`) is judged by _judge with its segment's words. When a command of the line runs git or
     jj, or a runner strip_prefix reads (`'true; git branch -D {}'`, `'env git ...'`, `'sh -c "git ..."'`), the
