@@ -43,8 +43,8 @@ def zone_ref_shell(name, text):
     """Refuses (deny) the shell alias `name` (git's `!` alias) when its text `text` names a zone ref and may run git
     (_may_run_git): the hook cannot judge the git command a shell runs, so naming the ref is enough. A text that
     cannot run git cannot move a ref (`!ls zone/docs` reads a path), so its zone words are not judged (Orc #15041).
-    Not seen: git run by a script file the text names (`!sh do.sh` with the ref inside the file, or a ref the text
-    does not name)."""
+    Not seen: git run by a script file the text names (`!sh do.sh` with the ref inside the file), and a ref the text
+    names through a variable or a backtick (`!git branch -D $Z`): neither is judged here."""
     found = _ZONE_TEXT.search(text)
     if found and _may_run_git(text.removeprefix("!")):
         deny(GIT_ROUTE + f"git alias `{name}` runs a shell command on `{found.group()}`: a lane may not move its "
