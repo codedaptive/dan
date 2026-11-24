@@ -56,6 +56,7 @@ def env(load_session_module):
         plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
+    host.own_files = load_session_module("own_files", host).own_files
     module = load_session_module("plan_check", host)
     return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
@@ -70,7 +71,15 @@ def test_v54_refused_without_running_jj(env):
     env.host.land_module.assert_not_called()
 
 
-@pytest.mark.parametrize("record", [None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}'])
+@pytest.mark.parametrize("record", [
+    None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}',
+    pytest.param(json.dumps({"tree": "/tree", "bookmark": "base", "joined": "yes", "base": "a" * 40,
+                             "zone_boundary": "zone/cli|all()"}), id="invalid-zone-boundary"),
+    pytest.param(json.dumps({"tree": "/tree", "bookmark": "base", "joined": "yes",
+                             "base": "zone/cli|all()"}), id="invalid-joined-base"),
+    pytest.param(json.dumps({"tree": "/tree", "bookmark": "base",
+                             "merge_parents": ["a" * 40, "zone/cli|all()"]}), id="invalid-merge-parent"),
+])
 def test_invalid_request_record_refused(env, record):
     if record is None:
         del env.files[RECORD]

@@ -2,7 +2,8 @@
 """codeteam zone guard (2026-10-23, the user's ruling): a lane session, and every
 agent it starts, works in its own zone and nowhere else. The whole repo is in the
 lane's worktree only so its zone can build; nothing outside the zone is the lane's
-to edit, build alone, test or run.
+to edit, build alone, test or run, except the paths <team root>/team/guard-allow.toml
+lists for that lane or "*" (see pretool below).
 
 Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
 orchestrator's session (ORC_ZONE: CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT; D587:
@@ -19,7 +20,7 @@ what it recognises; its accepted
 limits (`cd $VAR`, xargs, find -exec and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session); the designer and guard sessions get, in pretool, the
-package-manager check alone (mode_packages.py). A lane on a zone (not ".") gets
+package-manager and du/df checks alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
@@ -32,7 +33,7 @@ gets the compaction and note hooks, and its writes (edits and shell writes) in i
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; no other git check (git restore, checkout, commit, push and the
 rest are not checked), no make, test or build check, no subagent rule. One whose manifest has no
-orchestrator_owns gets, in pretool, the package-manager check alone. One script, one mode per hook
+orchestrator_owns gets, in pretool, the package-manager and du/df checks alone. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
@@ -40,6 +41,13 @@ event (argv[1]):
             (exit 2; the reason goes back to the agent); an edit or shell write (including shell rm, unlink
             and mv) of a generated file whose input the v5.5 request already changes is let through
             (generated_write.py, SPEC v5.5 §18); git add, rm and mv of it stay refused.
+            A lane's walls, for writes (not git add, rm or mv) and for runs (make, test, build,
+            package-manager roots), also take in the paths <team root>/team/guard-allow.toml lists for
+            that lane or "*" (never that file or a folder above it), read on each call (guard_allow.py); a write or run
+            refusal of a path outside the repository's worktrees, and not one that reaches the list file (never
+            that file or a folder above it), ends with how to ask Orc to add one. A write to that file by a lane (not the orchestrator's zone) is
+            refused wherever a path the guard reads lies (not one holding `$`), a hard link included
+            (is_allow_file.py), with no such ask.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
@@ -62,9 +70,13 @@ event (argv[1]):
             a global install (-g, --global (any value but false), short flags run
             together carrying g, --location global, npm_config_global or
             npm_config_location=global in front of it, or yarn's `global`
-            subcommand) (check_package_manager.py). The designer and guard
+            subcommand) (check_package_manager.py). Every session codeteam starts is also
+            refused du and df, through the wrappers the guard strips (strip_prefix.py, strip_keywords.py: env, sudo,
+            doas, nice, time,
+            timeout, nohup, command, exec and the like; a full path; bash -c and eval) (check_disk_space.py).
+            The designer and guard
             sessions and an unwalled whole-repo lane without orchestrator_owns get
-            this check alone, on Bash commands (mode_packages.py).
+            these two checks alone, on Bash commands (mode_packages.py).
             For the orchestrator, besides that, only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
             one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push

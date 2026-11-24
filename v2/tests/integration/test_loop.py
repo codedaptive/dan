@@ -1,4 +1,7 @@
-"""The loop's tick tests against a fake herdr over a real SQLite store and temp dir, so they are in the integration group."""
+"""Loop ticks, sleep and exit-dialog interactions with a fake herdr and real stores, and Store.recent matching.
+
+The sleep and dialog cases also use real team state files; all belong in the integration group.
+"""
 import datetime as dt
 import os
 import tempfile
@@ -9,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from codeteam2 import cli, scheduler  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import RUNTIME, Store  # noqa: E402
 from conftest import (  # noqa: E402
@@ -18,11 +22,14 @@ from conftest import (  # noqa: E402
     SCREEN_SUGGESTION,
     SCREEN_TYPED,
     WRAPPED_PROMPT,
+    NOW,
     AgentListPane,
+    ExitDialogPane,
     FakeHerdr,
     FakeTeam,
     _jsonl,
     _record,
+    real_store,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -236,7 +243,6 @@ class LoopTests(unittest.TestCase):
             "  Enter to confirm · Esc to cancel\n"
         )
         self.herdr.status["a"] = "working"
-        self.herdr.agent_read = self.herdr.agent_screen
         for name, screen in (("dialog", dialog), ("no dialog", SCREEN_MAIN_VIEW)):
             with self.subTest(name=name):
                 now = time.time()
@@ -868,3 +874,121 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
         assert herdr.prompts == []
         assert (store.get(m)["state"], store.get(m)["attempts"]) == ("queued", 0)
     store.db.close()
+
+
+@pytest.mark.parametrize("status, age, dialog, prompts, first_key, included, excluded, reason, bg", [
+    pytest.param("working", 60, False, [], None, "restarted", "/exit sent", None, False,
+                 id="recent-restart-forced"),
+    pytest.param("working", 400, False, [("extract", "/exit")], None, "/exit sent", None, "asked", False,
+                 id="restart-window-passed-forced"),
+    pytest.param("idle", None, True, [], "1", "ends with its background work", "left running", "asked", False,
+                 id="forced-dialog-exit-and-stop"),
+])
+def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts, first_key, included, excluded,
+                        reason, bg):
+    setup = exit_dialog_setup
+    now = time.time()
+    rec = {"state_since": now - 120} if dialog else {"starting_at": now - age}
+    setup.team._write_state({"extract": rec})
+    setup.herdr.status["extract"] = status
+    if dialog:
+        setup.herdr.pane = ExitDialogPane(1, "close")
+        setup.herdr.screen = setup.herdr.pane.screen()
+    cli.cmd_sleep(setup.team, setup.rt, SimpleNamespace(name="Coord-extract", force=True))
+    out = capsys.readouterr().out
+    saved = setup.team.load_state()["extract"]
+    assert setup.herdr.prompts == prompts
+    assert setup.herdr.keys == ([("extract", first_key)] if first_key else [])
+    assert included in out
+    if excluded:
+        assert excluded not in out
+    if reason:
+        assert saved["stop_reason"] == reason
+    if bg:
+        assert saved["bg_until"] > now
+    else:
+        assert not saved.get("bg_until")
+
+
+@pytest.mark.parametrize("selected, mode, stopped, keys", [
+    pytest.param(1, "close", True, [("extract", "1")], id="dialog-exit-and-stop"),
+    pytest.param(2, "unchanged", False, [("extract", "1"), ("extract", "esc")], id="exit-not-selected-dropped"),
+])
+def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, stopped, keys):
+    setup = exit_dialog_setup
+    setup.team._write_state({"extract": {"state_since": NOW - 120}})
+    st = setup.team.load_state()
+    setup.herdr.status["extract"] = "idle"
+    setup.herdr.pane = ExitDialogPane(selected, mode)
+    setup.herdr.screen = setup.herdr.pane.screen()
+    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
+    assert setup.rt.stop(setup.session, st) is stopped
+    assert setup.herdr.keys == keys
+    assert setup.herdr.prompts == []
+    assert "bg_until" not in st["extract"]
+    if stopped:
+        assert st["extract"]["stop_reason"] == "asked"
+        assert st["extract"]["stopping_at"] == NOW
+    else:
+        assert st["extract"]["stopping_at"] is None
+        assert any("exit cancelled, left for a person" in line for line in setup.logs)
+
+
+@pytest.mark.parametrize("selected, mode, reason, reads, holds, keys, bg", [
+    pytest.param(2, "close", "sleep", 1, ["exit dialog"], ["3"], True, id="move-to-background-selected"),
+    pytest.param(None, None, "sleep", 1, [None], [], False, id="phrases-in-conversation"),
+    pytest.param(1, "unchanged", "asked", 2, ["exit dialog", "exit dialog"], ["1", "enter"], False,
+                 id="asked-answered-once"),
+])
+def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, mode, reason, reads, holds, keys, bg):
+    setup = exit_dialog_setup
+    rec = {"stop_reason": reason, "stopping_at": NOW - 1, "exit_confirmed": False, "state_since": NOW - 120}
+    setup.team._write_state({"extract": rec})
+    st = setup.team.load_state()
+    if selected:
+        setup.herdr.pane = ExitDialogPane(selected, mode)
+        setup.herdr.screen = setup.herdr.pane.screen()
+    else:
+        setup.herdr.screen = ("A previous dialog looked like this:\n```\nBackground work is running\n"
+                              "❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n```\n"
+                              "That was a quote, not a live dialog.\n────────────────────────────────\n"
+                              "❯\n────────────────────────────────\n")
+    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
+    assert [setup.rt.screen_hold(setup.session, st) for _ in range(reads)] == holds
+    assert setup.herdr.keys == [("extract", key) for key in keys]
+    rec = st["extract"]
+    if bg:
+        assert rec["bg_until"] == NOW + 600
+        assert setup.logs == ["exit Coord-extract cancelled: background work is running; left alone for 10 min"]
+    else:
+        assert "bg_until" not in rec
+        assert not any("cancelled" in line for line in setup.logs)
+    assert not rec.get("draft_since")
+
+
+@pytest.mark.parametrize("mode, keys", [
+    pytest.param("close", ["1"], id="asked-close"),
+    pytest.param("unchanged", ["1", "enter"], id="asked-unchanged-selected"),
+])
+def test_real_confirm_exit(exit_dialog_setup, mode, keys):
+    setup = exit_dialog_setup
+    setup.team._write_state({"extract": {"stop_reason": "asked", "stopping_at": NOW - 1,
+                                         "exit_confirmed": False, "state_since": NOW - 120}})
+    setup.herdr.pane = ExitDialogPane(1, mode)
+    setup.herdr.screen = setup.herdr.pane.screen()
+    setup.rt.confirm_exit(setup.session, setup.team.load_state())
+    assert setup.herdr.keys == [("extract", key) for key in keys]
+
+
+class StoreRecentTests(unittest.TestCase):
+    def test_recent_matches_unicode_sender_case(self):
+        cases = [  # (stored sender, stored target, query target, expected ids)
+            ("coord-équipe", "other", "Coord-Équipe", [1]),
+            ("Orc", "coord-équipe", "Coord-Équipe", []),
+            ("Orc", "other", "OTHER", []),
+        ]
+        for sender, stored, target, expected in cases:
+            with self.subTest(sender=sender, stored=stored, target=target):
+                with real_store() as store:
+                    store.add("general", sender, "NOTE", stored, stored, "message")
+                    self.assertEqual([row["id"] for row in store.recent(target=target, limit=20)], expected)

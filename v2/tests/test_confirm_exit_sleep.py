@@ -1,4 +1,9 @@
-"""Exit confirmations for voluntary and forced sleep."""
+"""Detect live exit dialogs with either choice selected, but not quoted dialogs or a closed dialog.
+
+confirm_exit presses Stay and holds the exit for non-forced stops while background work runs; with no exit pending it
+does the same. It presses nothing on a halted team with no exit pending, or on a permission prompt. The forced
+("asked") answers and screen_hold's reads are proven for real in integration/test_loop.py
+(test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.scheduler import Runtime  # noqa: E402
+from codeteam2.screen import exit_dialog  # noqa: E402
 
 NOW = 1_000_000.0
 SESSION = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
@@ -24,7 +30,8 @@ DIALOG = """  Background work is running
 """
 
 
-@pytest.mark.parametrize("dialog, reason, reads, expected_hold, expected_keys, bg_hold", [
+@pytest.mark.parametrize("screen, expected", [
+    pytest.param(DIALOG, True, id="live-dialog"),
     pytest.param("""  Background work is running
   The following will stop when you exit:
 
@@ -35,7 +42,7 @@ DIALOG = """  Background work is running
     3. Stay
 
   Enter to confirm · Esc to cancel
-""", "sleep", 1, "exit dialog", ["3"], True, id="move-to-background-selected"),
+""", True, id="move-to-background-selected"),
     pytest.param("""A previous dialog looked like this:
 ```
 Background work is running
@@ -46,37 +53,11 @@ That was a quote, not a live dialog.
 ────────────────────────────────
 ❯
 ────────────────────────────────
-""", "sleep", 1, None, [], False, id="phrases-in-conversation"),
-    pytest.param(DIALOG, "asked", 2, "exit dialog", ["1", "enter"], False,
-                 id="asked-answered-once"),
+""", False, id="phrases-in-conversation"),
+    pytest.param("❯ ", False, id="dialog-closed"),
 ])
-def test_screen_hold_exit_dialog(tmp_path, dialog, reason, reads, expected_hold, expected_keys, bg_hold):
-    keys, logs, screen = [], [], [dialog]
-
-    def send(agent, key):
-        keys.append(key)
-        if key == "3" and reason == "sleep":
-            screen[0] = "❯ "
-
-    rt = Runtime.__new__(Runtime)
-    rt.herdr = SimpleNamespace(agent_screen=lambda agent: screen[0],
-                               agent_read=lambda agent, lines: screen[0], agent_send_keys=send)
-    rt.team = SimpleNamespace(halted=lambda: False, dir=tmp_path, typing_guard=True, draft_alert_min=10)
-    rt.log = logs.append
-    rec = {"stop_reason": reason, "stopping_at": NOW - 1,
-           "exit_confirmed": False, "state_since": NOW - 120}
-    st = {"a": rec}
-    with patch("codeteam2.scheduler.ts", return_value=NOW):
-        holds = [rt.screen_hold(SESSION, st) for _ in range(reads)]
-    assert keys == expected_keys
-    assert holds == [expected_hold] * reads
-    if bg_hold:
-        assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
-        assert rec["bg_until"] == NOW + 600
-    else:
-        assert "bg_until" not in rec
-        assert not any("cancelled" in line for line in logs)
-    assert not rec.get("draft_since")
+def test_exit_dialog(screen, expected):
+    assert exit_dialog(screen) is expected
 
 
 @pytest.mark.parametrize("reason, pending, mode, halted, expected_keys, check_hold", [
@@ -85,9 +66,6 @@ def test_screen_hold_exit_dialog(tmp_path, dialog, reason, reads, expected_hold,
     ("swap", True, "close", False, ["3"], True),
     ("agents", True, "close", False, ["3"], True),
     ("sleep", False, "close", False, ["3"], False),
-    pytest.param("asked", True, "close", False, ["1"], False, id="asked-close"),
-    pytest.param("asked", True, "unchanged", False, ["1", "enter"], False,
-                 id="asked-unchanged-selected"),
     ("sleep", True, "unchanged", False, ["3", "esc"], True),
     ("sleep", True, "selected", False, ["3", "enter"], True),
     ("sleep", False, "close", True, [], False),
@@ -99,7 +77,7 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
 
     def send(agent, key):
         keys.append(key)
-        if key in ("1", "3") and mode == "close":
+        if key == "3" and mode == "close":
             screen[0] = "❯ "
         elif key == "3" and mode == "selected":
             screen[0] = DIALOG.replace("❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")

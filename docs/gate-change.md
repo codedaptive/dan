@@ -116,7 +116,7 @@ An accepted push-up also writes the python3 and git versions it ran with into th
     python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['features']['gate1']['tool_versions'][-1])" "$SCRATCH/team/team/team.json"
 
 Each entry holds the exchange commit, and `python3` and `git` as `<first line of --version> (<path>)`, resolved
-under the PATH bin/codeteam gave the gate. Quote it with the push-up line: it shows which python3 the gate ran.
+on the PATH bin/codeteam gave the gate, then in ~/.local/bin. Quote it with the push-up line: it shows which python3 the gate ran.
 
 **7. Remove the team, then the scratch folder.** `teardown` removes the team's worktrees, sessions and branches. It
 also unregisters the CodeGraph projects `init` pinned for the team's worktrees, and any project CodeGraph registered

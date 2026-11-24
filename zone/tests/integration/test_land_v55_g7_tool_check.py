@@ -26,7 +26,9 @@ def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_pa
     marker = tmp_path / "tm-marker"
     report = tmp_path / "tm-report"
     code = tmp_path / "tm-code"
-    fake.write_text(f'#!/bin/sh\necho fake >> "{marker}"\ncat "{report}"\nexit "$(cat "{code}")"\n')
+    argv = tmp_path / "tm-argv"
+    fake.write_text(f'#!/bin/sh\necho fake >> "{marker}"\nprintf "%s\\n" "$@" > "{argv}"\ncat "{report}"\n'
+                    f'exit "$(cat "{code}")"\n')
     fake.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     command = f"{sys.executable} {ROOT}/bin/codeteam-land {manifest} tool-check"
@@ -51,6 +53,12 @@ def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_pa
     result = subprocess.run(step, shell=True, cwd=folder, capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, result.stdout + result.stderr
     assert marker.read_text().splitlines() == ["fake"]
+    # In G7 the base is the waiting landing's base, not the integration folder's merge base with integration.
+    args = argv.read_text().splitlines()
+    assert args[args.index("--base") + 1] == record["base"]
+    merge_base = subprocess.run(["git", "merge-base", "HEAD", team.integration], cwd=folder, capture_output=True,
+                                text=True, timeout=60)
+    assert record["base"] != merge_base.stdout.strip()
     rows = json.loads((team.dir / "findings" / f"{changes[0].change_id}.json").read_text())
     assert any(row["by"] == "Temperare" and row["kind"] == "security" and row["state"] == "open" for row in rows)
     finding.update(rule="style_x", kind="quality", line=7, what="bad")

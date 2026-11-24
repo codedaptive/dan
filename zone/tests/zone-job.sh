@@ -269,7 +269,8 @@ launch() {  # $1 the case's number, then its function: a repo (a copy of the tem
 
 stage="cases running"
 # STALE=60 (03, 04, 26) keeps a never-starting runner off the stale-runner branch, and zt's START_WAIT the job off
-# the run-here fallback, so only the wait's own budget ends it: the job stays queued and the wait expires.
+# the run-here fallback, so only the wait's own budget ends it: the job stays queued and the wait expires. Case 04's
+# --wait 1 also caps the runner's start, so it starts the runner first and the submit finds it beating.
 # Case 22's runner never beats fresh, so its submit waits out zt's 120 s START_WAIT before its fallback finds the job
 # claimed: G=600 exceeds that, so the guard never decides the result.
 while IFS='~' read -r n label mode zx steps want last post <&3; do
@@ -278,7 +279,7 @@ done 3<<'CASES'
 01~submit prints its ticket, writes the job file and starts the runner~never~~o job submit --class dev --key "one pkg" --scope pkg --timeout 5400 -- true; tk=$(ticket $c/o.out)~0~^TICKET$~fields
 02~submit of an unknown class~never~~o job submit --class bogus -- true~2~~! ls $Q/*.json
 03~job wait on a queued job~never~CODETEAM_BUILDQ_STALE=60~sub -- true; o job wait $tk --max 1~4~^WAITING: zone-tool job wait TK$~grep -Eq '^WAITING: queued, number [0-9]+ in class dev' $c/o.out
-04~submit --wait 1 on a queued job names a queued ticket~never~CODETEAM_BUILDQ_STALE=60~o job submit --wait 1 -- true~4~^WAITING: zone-tool job wait TICKET$~jx $Q/$(tail -n 1 $c/o.out | cut -d' ' -f5).json 'd["state"] == "queued"'
+04~submit --wait 1 on a queued job names a queued ticket~never~CODETEAM_BUILDQ_STALE=60~start_runner && o job submit --wait 1 -- true~4~^WAITING: zone-tool job wait TICKET$~jx $Q/$(tail -n 1 $c/o.out | cut -d' ' -f5).json 'd["state"] == "queued"'
 05~submit --single: an identical queued job answers with its ticket, another command gets its own~never~~sub --single -- true; t1=$tk; sub --single -- true; t2=$tk; o job submit --single -- sh -c 'echo other'~0~^TICKET$~[ $t1 != none ] && [ $t2 = $t1 ] && [ "$(ticket $c/o.out)" != $t1 ] && [ $(ls $Q | grep -c '\.json$') = 2 ]
 06~job status: a budget and swap header, no load, a line per queued job; job status <ticket>~never~~sub -- true; zt job status > $c/st.out; o job status $tk~0~^TK dev queued~head -n 1 $c/st.out | grep -Eq '^budget [0-9]+/[0-9]+ swap [0-9.]+/[0-9.]+' && ! head -n 1 $c/st.out | grep -q load && [ $(wc -l < $c/st.out) = 2 ] && grep -Eq "^$tk dev queued .*queued [0-9]+ s" $c/st.out
 07~job status with no runner~-~~o job status~0~~[ "$(head -n 1 $c/o.out)" = "runner: not running" ]
