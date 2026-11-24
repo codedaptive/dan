@@ -482,3 +482,30 @@ class KilledStartSetup:
         self.rt.workspace = lambda create=True: "w1"
         self.cmd_up = cli.cmd_up
         self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
+
+
+def review_patrol_team(tmp_path):
+    """A one-session team (kong, shown as Kong) set up for patrol's review requests."""
+    team = DiskTeam(tmp_path, ["kong"])
+    team.patrol_min = 30
+    team.manifest = team.t.manifest = "/m/team.toml"
+    team.t.m = {}
+    team.t.team_file = tmp_path / "team.json"
+    team.t.team_file.write_text(json.dumps({"lanes": {}}))
+    team.session("kong").display = "Kong"
+    return team
+
+
+def write_review(land, wo, reviewers, requested, stage=3, state="pending"):
+    """Write land/reviews/<wo>.json, a review request record; requested is an ISO time string."""
+    row = {"wo": wo, "zone": "eventlog", "reviewers": reviewers, "requested": requested, "state": state}
+    if stage is not None:
+        row["stage"] = stage
+    (land / "reviews").mkdir(parents=True, exist_ok=True)
+    (land / "reviews" / f"{wo}.json").write_text(json.dumps(row))
+
+
+def write_held_order(land, row):
+    """Write the work order record row to land/wo/<wo>.json."""
+    (land / "wo").mkdir(parents=True, exist_ok=True)
+    (land / "wo" / f"{row['wo']}.json").write_text(json.dumps(row))
