@@ -225,4 +225,5 @@ names other deck modules read, so `codeteam2.deck.collect.collect`, `collect.Cac
 paths. `app.py` holds `main`, the `codeteam2 deck` command; the live curses screen is `_live.py`, and the refresh it
 shares with `server/` (the `--web` page) is `_refresh.py`, `_follow_teams.py` and `_log.py`. `read_savings.py`,
 `savings_teams.py`, `savings_team.py` and `savings_by_day.py` build `savings`; `team_milestones.py` and
-`read_task_list.py` build `milestones`; `team_task_lists.py` builds `task_lists`.
+`read_task_list.py` build `milestones`; `team_task_lists.py` builds `task_lists`; `milestones_panel_rows.py` lays out both for the panel.
+`collect/add_landing.py` (with `collect/read_landing.py`, `collect/read_running_batch.py` and `collect/landing_summary.py`) builds `landing`; `render/_landing_line.py` and `web/js/landingLine.js` show it.
