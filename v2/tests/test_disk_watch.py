@@ -11,8 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 
-M = "/teams/x.toml"
-
 
 @pytest.mark.parametrize("free, warned, options, expected, check", [
     pytest.param(120, None, {}, (None, None), "pair", id="plenty"),
@@ -35,7 +33,7 @@ def test_disk_warning_cases(free, warned, options, expected, check):
 
 class DiskWatchTest(unittest.TestCase):
     def runtime(self):
-        team = SimpleNamespace(t=SimpleNamespace(root=Path("/"), orc_name=lambda: "Orc-X", manifest=M), product="x")
+        team = SimpleNamespace(t=SimpleNamespace(root=Path("/")))
         return SimpleNamespace(team=team, store=Mock(), herdr=Mock(), log=Mock())
 
     def test_low_disk_is_logged_without_messages(self):
@@ -47,7 +45,7 @@ class DiskWatchTest(unittest.TestCase):
         rt.log.assert_called_once()
         self.assertIn("30 GiB", rt.log.call_args.args[0])
 
-    def test_checked_once_a_minute_and_told_once(self):
+    def test_checked_once_a_minute_and_logged_once(self):
         rt, st = self.runtime(), {}
         with patch.object(patrol, "free_gib", return_value=30.0) as free:
             Runtime.disk_watch(rt, st, 1000.0)

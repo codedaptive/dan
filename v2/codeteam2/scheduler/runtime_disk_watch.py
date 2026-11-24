@@ -4,8 +4,8 @@ from .. import patrol as patrol_mod
 
 def disk_watch(self, st, now):
     """Every disk_check_s (60 s), whatever patrol_min says: a disk can fill in minutes. A low disk is logged once per
-    level until free space has stayed above the re-arm level for 2 h (patrol.disk_warning; "above_since" is when it
-    last rose there). 0 turns it off."""
+    level until free space has stayed at or above the re-arm level for 2 h (patrol.disk_warning; "above_since" is when
+    it last rose there). 0 turns it off."""
     every_s = getattr(self.team, "disk_check_s", 60)
     if not every_s:
         return
