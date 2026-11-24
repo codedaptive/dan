@@ -5,15 +5,15 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Path) -> None:
     """G7 fail on a batch (SPEC v5.5 §8 step 3). A failure that does not start `<path>:<line>` names no place and lies
-    on no squash: each is filed to orc first (g7_fix_forward, on the first member's change ID, so it is filed even
-    when every member goes back), and only the rest go to failing_members (none: no member fails). Integration goes
-    back on base (reset_batch, which removes LANDING_FILE), each failing member (failing_members) has its approval
-    dropped (drop_approval of its zone, at its landed commit for an old-form record), so land-change --all never
-    lands it again unchanged, and goes back to its zone's coordinator with only its own failures; a set partner
+    on no squash: each is filed to orc first (g7_fix_forward, on the first member's change ID, so it is filed even when
+    every member goes back), and only the rest go to failing_members (none: no member fails). Integration goes back on
+    base (reset_batch, which removes LANDING_FILE), each member with failures of its own (failing_members) has its
+    approval dropped (drop_approval of its zone, at its landed commit for an old-form record), so land-change --all
+    never lands it again unchanged, and goes back to its zone's coordinator with only its own failures; a set partner
     failing_members adds (§17: the set goes back whole) keeps its approval, as its squash did not fail, and is told it
-    comes back with its set and which member failed; the rest land again (land_batch: skips and conflicts as at G6)
-    and go through G8 at once, with no second G7 (_publish_rest). A failure no member matched sends nothing more
-    here: unowned_failure has already filed its fix-forward (g7_fix_forward)."""
+    comes back with its set and which member failed; the rest land again (land_batch: skips and conflicts as at G6) and
+    go through G8 at once, with no second G7 (_publish_rest). A failure no member matched sends nothing more here:
+    unowned_failure has already filed its fix-forward (g7_fix_forward)."""
     placed = host.placed_failures(team, rec, failures)
     failing = host.failing_members(team, folder, rec, placed)[0] if placed else {}
     members = host.landing_members(rec)

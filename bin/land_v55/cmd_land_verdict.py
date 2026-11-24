@@ -10,9 +10,9 @@ def cmd_land_verdict(team, a):
     limit (g7_slow_tests), which never holds the verdict. Exit 0 done, 2 a fail without failures, 3 publish refused,
     5 refused.
 
-    The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the verdict is on whatever
-    waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is raised once, naming the
-    first member; fail is fail_batch, pass is publish_batch."""
+    The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
+    verdict is on whatever waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is
+    raised once, naming the first member; fail is fail_batch, pass is publish_batch."""
     what = "land-verdict" if a.change is None else f"land-verdict {a.change}"
     host.require_v55("land-verdict", team)
     with host.Lock(team):

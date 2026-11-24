@@ -14,16 +14,16 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     V55-BATCH-1 (Bob via creator #4703, Orc #4704; Orc #4728 for the two edge cases). This function is the one place
     that holds that tier: every member whose changed lines lie on the failing test's path, by change ID in batch order.
     The frames are the failure text's `<path>:<line>` tokens: the first, which starts the text (fail_batch and
-    fail_landing split placeless failures off before this runs), is the failing test's file:line, any more its
-    stack. With a CodeGraph index under the root index_root picks (folder, or team.repo when folder has no .codegraph), and the CLI on PATH, the path is the
-    innermost function enclosing each frame and each callee of the one enclosing the first (function_ranges,
-    failing_test_callees), each from the index's real start and end lines, and a member is on it when one of its diff
-    hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read cannot
-    answer, the frames alone decide, by file: a member is on the path when its own diff (squash_hunks, not the
-    record's "changed", which also lists CodeGraph dependents) changed a file a frame names, and one
-    line says so. Two or more members on the path: all of them. None: nothing goes back for it,
-    g7_fix_forward files it at the first frame for the failing test's file's fix-forward owner (one finding and one
-    REQUEST, none again while that finding is open), and the result is []."""
+    fail_landing split placeless failures off before this runs), is the failing test's file:line, any more its stack.
+    With a CodeGraph index under the root index_root picks (folder, or team.repo when folder has no .codegraph), and the
+    CLI on PATH, the path is the innermost function enclosing each frame and each callee of the one enclosing the first
+    (function_ranges, failing_test_callees), each from the index's real start and end lines, and a member is on it when
+    one of its diff hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read
+    cannot answer, the frames alone decide, by file: a member is on the path when its own diff (squash_hunks, not the
+    record's "changed", which also lists CodeGraph dependents) changed a file a frame names, and one line says so. Two
+    or more members on the path: all of them. None: nothing goes back for it, g7_fix_forward files it at the first frame
+    for the failing test's file's fix-forward owner (one finding and one REQUEST, none again while that finding is
+    open), and the result is []."""
     frames = [(path, int(line)) for path, line in host.re.findall(_FRAME, failure)]
     members = host.landing_members(rec)
     ranges = _path_ranges(team, folder, frames)
