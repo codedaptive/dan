@@ -69,7 +69,7 @@ class DiskWatchTest(unittest.TestCase):
             Runtime.disk_watch(rt, st, 1000.0)
         free.assert_not_called()
 
-    def test_an_unreadable_volume_is_logged_not_raised(self):
+    def test_an_unreadable_volume_is_logged_and_skipped(self):
         rt, st = self.runtime(), {}
         with patch.object(runtime_disk_watch, "disk_free_gib", return_value=None) as free:
             Runtime.disk_watch(rt, st, 1000.0)
@@ -77,6 +77,9 @@ class DiskWatchTest(unittest.TestCase):
         rt.store.add.assert_not_called()
         rt.herdr.notify.assert_not_called()
         rt.log.assert_called_once()
+        self.assertIn("skipped", rt.log.call_args.args[0])
+        self.assertNotIn("GiB", rt.log.call_args.args[0])
+        self.assertNotIn("warned", st["_disk"])
 
 
 if __name__ == "__main__":
