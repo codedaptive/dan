@@ -1,21 +1,12 @@
 import fcntl
 import json
-import os
 import threading
 import time
 
 
-def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, monkeypatch):
-    monkeypatch.setenv("CODETEAM_BUILDQ_TICK", "0.05")
-    load = tmp_path / "load"
-    load.write_text("x 0.0")
-    monkeypatch.setenv("CODETEAM_BUILDQ_LOAD_FILE", str(load))
-    q = tmp_path / "queue"
-    q.mkdir()
-    job = q / "ticket.json"
-    job.write_text(json.dumps({"ticket": "ticket", "kind": "slot", "class": "dev", "state": "queued",
-                               "key": "one pkg", "command": [], "submitted": 1, "cost": 1,
-                               "tool": "cargo", "pid": os.getpid(), "worktree": str(tmp_path)}))
+def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, scratch_queue, slot_job):
+    q = scratch_queue
+    job = slot_job()
     runner = buildq.Runner(q, tmp_path / "queue.toml")
     beat = tmp_path / "queue-runner.json"
     with (q / ".lock").open("w") as lock:
@@ -38,19 +29,10 @@ def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, monkeypatch):
     assert json.loads(job.read_text())["state"] == "running"
 
 
-def test_tick_after_raise_does_not_beat_while_waiting(buildq, tmp_path, monkeypatch):
-    monkeypatch.setenv("CODETEAM_BUILDQ_TICK", "0.05")
-    load = tmp_path / "load"
-    load.write_text("x 0.0")
-    monkeypatch.setenv("CODETEAM_BUILDQ_LOAD_FILE", str(load))
-    q = tmp_path / "queue"
-    q.mkdir()
-    job = q / "ticket.json"
+def test_tick_after_raise_does_not_beat_while_waiting(buildq, tmp_path, scratch_queue, slot_job):
+    q = scratch_queue
     warm = tmp_path / "warm.lock"
-    job.write_text(json.dumps({"ticket": "ticket", "kind": "slot", "class": "dev", "state": "queued",
-                               "key": "one pkg", "command": [], "submitted": 1, "cost": None,
-                               "tool": "cargo", "pid": os.getpid(), "worktree": str(tmp_path),
-                               "warm_lock": str(warm), "started": "bad"}))
+    job = slot_job(cost=None, warm_lock=str(warm), started="bad")
     runner = buildq.Runner(q, tmp_path / "queue.toml")
     beat = tmp_path / "queue-runner.json"
     errors = []
