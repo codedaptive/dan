@@ -375,11 +375,12 @@ Under `[land] history = "mr"` these functions start no jj:
   failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call. Under `[land] history = "mr"`, after the
-  `ValueError`s, with no `require_version` or S-2 record: under `zit_lock(repo, zone)`,
+  `ValueError`s, with no `require_version`: under `zit_lock(repo, zone)`,
   `mr squash <zone without "zone/"> --message <message>` in `repo` (mr keeps the squash at
   `refs/mortar/squash/<zone without "zone/">`); `zone_folder` is not used and `origin` only checked non-empty. mr's
   outcome `"nothing-to-squash"` raises `JjError("zone <zone> has nothing to squash since its origin")`; any mr refusal
-  raises `JjError`. Returns `Squash(<mr's change_id>, <mr's commit>, False)`.
+  raises `JjError`; neither writes a record. Otherwise it writes the S-2 record from mr's `change_id` and returns
+  `Squash(<mr's change_id>, <mr's commit>, False)`.
 - `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
   out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
   same string given to `squash`, `rework` and `jj_withdraw` (bin/land_v55/jj_withdraw.py; codeteam-land passes `zone/<zone>`); it names the record
