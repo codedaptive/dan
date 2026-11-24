@@ -1,0 +1,25 @@
+"""set_member: whether a jj folder belongs to a landing set, read from land's request record, for jj_seen_changes
+(zone-tool's clean check, which puts share/ on sys.path)."""
+
+from collections.abc import Mapping
+import json
+import os
+from pathlib import Path
+
+import codeteam_jj
+from team_jj_config import team_jj_config
+
+
+def set_member(root, environ: Mapping[str, str]) -> bool:
+    """True when land's record for this folder (<team>/land/wo/<folder name>.json, beside the team's jj config at
+    <team>/land/jj-config.toml) is a JSON object with a non-empty "v55_set" and a "tree" naming this folder.
+
+    SPEC v5.5 §17: only a landing-set member has a merge folder. False when no team jj config is found, the record
+    cannot be read or is not JSON, or it names no set or another tree."""
+    try:
+        record = json.loads((team_jj_config(environ).parent / "wo" / f"{Path(root).name}.json").read_text())
+    except (codeteam_jj.JjError, OSError, ValueError):
+        return False
+    if not isinstance(record, dict) or not record.get("v55_set") or not isinstance(record.get("tree"), str):
+        return False
+    return os.path.realpath(record["tree"]) == os.path.realpath(root)

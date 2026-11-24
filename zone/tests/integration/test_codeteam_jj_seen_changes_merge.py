@@ -2,6 +2,7 @@
 and keeps the member's own changes."""
 
 import importlib
+import json
 import os
 import subprocess
 import sys
@@ -69,15 +70,20 @@ def workspace(tmp_path, monkeypatch):
             sys.modules.pop(name, None)
 
 
-@pytest.mark.parametrize("case,expected", [
-    pytest.param("clean", None, id="clean-two-parent-merge"),
-    pytest.param("partner-disk", "src/p.txt", id="partner-file-edited-on-disk"),
-    pytest.param("own-staged", "src/a.txt", id="own-staged-edit-in-merge"),
-    pytest.param("own-staged-partner", "src/p.txt", id="own-staged-edit-on-partner-path"),
-    pytest.param("one-parent", "src/a.txt", id="one-parent-staged-edit"),
+@pytest.mark.parametrize("case,expected,member", [
+    pytest.param("clean", None, True, id="clean-two-parent-merge"),
+    pytest.param("partner-disk", "src/p.txt", True, id="partner-file-edited-on-disk"),
+    pytest.param("own-staged", "src/a.txt", True, id="own-staged-edit-in-merge"),
+    pytest.param("own-staged-partner", "src/p.txt", True, id="own-staged-edit-on-partner-path"),
+    pytest.param("one-parent", "src/a.txt", False, id="one-parent-staged-edit"),
+    pytest.param("outside-set", "src/p.txt", False, id="two-parent-outside-set"),
 ])
-def test_jj_seen_changes_merge(workspace, case, expected):
+def test_jj_seen_changes_merge(workspace, case, expected, member):
     ws, git, jj, seen_changes = workspace
+    if member:
+        record = ws.parent / "wo" / "ws.json"
+        record.parent.mkdir()
+        record.write_text(json.dumps({"tree": str(ws), "v55_set": "S"}))
     if case != "one-parent":
         jj("new", "main", "-m", "partner", cwd=ws)
         (ws / "src/p.txt").write_text("partner\n")
