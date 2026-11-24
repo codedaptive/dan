@@ -17,9 +17,9 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # same way.
 _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to "
                 "land-verdict fail as a --failure; a check step that prints \"the check could not run:\" names no "
-                "code: hold the verdict and tell the orchestrator; a check step over several folders ends with "
-                "\"G7 check: fails in <folder>\" lines naming the folders its findings fall in, or with \"G7 check: "
-                "the failure names no reached folder\": that failure is the batch's and names no <path>:<line>, so "
+                "code: hold the verdict and tell the orchestrator; a check step over several folders prints "
+                "\"G7 check: fails in <folder>\" lines naming the folders its findings fall in, or \"G7 check: the "
+                "failure names no reached folder\": that failure is the batch's and names no <path>:<line>, so "
                 "hold the verdict and tell the orchestrator")
 
 
@@ -27,7 +27,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
     joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
-    The check slot's step comes first (_check_steps, g7_check_step: one check over every folder reached): with owner
+    The check slot's step comes first (_check_steps, g7_check_step: one check over the folders reached, a step per folder for a make-only team): with owner
     zones, for those joined with reach over the changed paths that are not documents (the zones holding such a path
     and every zone whose package depends on one, directly unless [land] reach is "chain"), else for the zones. Then the integration test steps for the zones,
     production's zone_steps with the arguments the queue run's recheck_steps gives it, but with _code_read_view's
@@ -35,7 +35,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
     `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
     "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". When there are check steps, one
-    more line says how to give their findings to land-verdict fail, that a combined check step ends with lines
+    more line says how to give their findings to land-verdict fail, that a check step over several folders prints lines
     naming the folders its findings fall in or saying the failure is the batch's, and that a check step that could
     not run, or a failure that is the batch's, names no code, so the verdict is held and the orchestrator told.
     No paths, or no steps: one line that no integration tests reach, and []."""
