@@ -527,7 +527,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `integration` is not used beyond the empty check, and there is no `require_version`.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
-- `FoldersOpen(JjError)`: `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`rework` under `[land] history = "mr"` makes no such check; `squash` never waits for open folders),
+- `FoldersOpen(JjError)`: `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`rework` and `jj_withdraw` under `[land] history = "mr"` make no such check; `squash` never waits for open folders),
   which it would move under their agents (SPEC v5.5 §9 step 4, S-26; `move_zones` makes its own check and reports such a zone as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
