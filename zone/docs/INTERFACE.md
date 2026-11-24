@@ -932,7 +932,7 @@ once the runner marks it running (a gated xcodebuild is exec'd into `bin/buildq/
 | `team` str or null | the first `team-<x>` folder in `worktree`. The runner takes a job's team from this field when it is a non-empty string, else from that folder; a job with neither has no team |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
-| `pid` int or null | run: the `zone-tool test` child (null from marking to spawn); slot: the waiting `codeteam-slot` process, which execs the tool and keeps the pid (for a gated xcodebuild the pid is the watch's process, with xcodebuild its child) |
+| `pid` int or null | run: the `zone-tool test` child (null from marking to spawn); slot: the waiting `codeteam-slot` process, which execs the tool (for a gated xcodebuild, its watch, `bin/buildq/slot/xcodebuild_watch.py`, which runs xcodebuild as its child) and keeps the pid |
 | `state` | `"queued"`, `"running"`, `"done"`, `"broken"` |
 | `record` str or null | run: absolute path of the record `zone-tool test` writes; slot: null |
 | `cost` float or null | CPU units against the budget; see build-queue.md |
@@ -976,7 +976,7 @@ one process table per decision for all running run jobs, excluding the runner an
 low-CPU window stops a run job, with TERM then KILL after 10 seconds on a later decision. A restarted runner starts
 a fresh watch window. The runner never kills a slot job: its output is not visible to the runner, so it cannot prove
 silence under the full hang rule. A gated xcodebuild is ended by its own watch (`bin/buildq/slot/xcodebuild_watch.py`)
-when it prints nothing and its tree's CPU is under `CODETEAM_HANG_CPU_PCT` for `CODETEAM_XCODEBUILD_SILENCE` seconds:
+when it prints nothing and its tree's CPU stays under `CODETEAM_HANG_CPU_PCT` percent of one CPU (1 by default) for `CODETEAM_XCODEBUILD_SILENCE` seconds:
 the watch writes `FAILED: <scheme>: xcodebuild printed nothing for <M.m> min (<reason>); last output: <line>` on
 stderr, TERMs the tree, KILLs what survives after 10 s, and exits 124. A slot job settles done only when its pid is gone or no longer runs its tool.
 
