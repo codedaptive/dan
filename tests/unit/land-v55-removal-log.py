@@ -30,6 +30,10 @@ cl = setup.load_entry("cl_v55_removal_log")
         "time": "2026-11-21T12:41:00-06:00", "wos": ["w"], "result": "set aside",
         "reason": "names work orders with no record; moved to queue-stale",
     }, id="missing-work-order"),
+    pytest.param("unreadable", {
+        "time": "2026-11-21T12:41:00-06:00", "wos": ["(unreadable entry)"], "result": "set aside",
+        "reason": "cannot be read as a queue entry; moved to queue-stale",
+    }, id="unreadable-entry"),
     pytest.param("review", {
         "time": "2026-11-21T12:41:00-06:00", "wos": ["w"], "result": "review findings",
         "reason": "Stage 3 findings by Kong", "findings": ["F-1"],
@@ -52,6 +56,8 @@ def test_removed_queue_entry_is_logged(tmp_path, monkeypatch, removal, expected)
         team.save_wo(rec)
     entry = tmp_path / "queue" / "2026-w.json"
     entry.write_text(json.dumps({"wo": "w", "wos": ["w"], "tip": "tip", "base": "base", "zones": ["land"]}))
+    if removal == "unreadable":
+        entry.write_text("{not json")
 
     if removal.startswith("cancel"):
         reason = "superseded by w2" if removal == "cancel-reason" else None

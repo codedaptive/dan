@@ -2,7 +2,6 @@
 """2026-11-09 (Bob: tessera used 540 GB of disk; moot's gate ran two hours and timed out): the watchdog removes the
 build output of idle work order trees when the disk runs low; the build queue gives the landing gate's jobs more
 compile threads and the CPU ahead of leads' own builds. Throwaway folders only."""
-import importlib
 import json
 import os
 import runpy
@@ -14,7 +13,6 @@ from pathlib import Path
 
 load = runpy.run_path(str(Path(__file__).resolve().parents[1] / "buildq-pysetup.py"))["load"]
 wd = load("codeteam-watchdog", "wd")
-importlib.import_module("buildq.watchdog.sweep_disk").notify = lambda *a: None
 bq = load("codeteam-buildq", "bq")
 W = Path(tempfile.mkdtemp(prefix="disk-and-gate-"))
 fails = 0

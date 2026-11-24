@@ -2,7 +2,8 @@
 
 def prune_entry(team: Team, p: Path) -> list[str]:
     """Prune one entry; return work orders of an unchecked entry only if it was moved aside (set_aside_entry
-    logs the reason)."""
+    logs the reason: an unreadable entry and one naming work orders with no record each get their own)."""
+    why = "names work orders with no record"
     try:
         entry = json.loads(p.read_text())
         wos = entry["wos"]
@@ -16,11 +17,13 @@ def prune_entry(team: Team, p: Path) -> list[str]:
             p.unlink(missing_ok=True)
             return []
     except (OSError, ValueError, KeyError, TypeError):
-        wos = ["(unreadable entry)"]
-    if set_aside_entry(team, p, "names work orders with no record; moved to queue-stale"):
+        wos, why = ["(unreadable entry)"], "cannot be read as a queue entry"
+    if set_aside_entry(team, p, f"{why}; moved to queue-stale"):
+        told = "cannot be read" if wos == ["(unreadable entry)"] else \
+            f"named work orders with no record ({', '.join(map(str, wos))})"
         try:
             team.notify(team.c("orchestrator", "orc"), "NOTE",
-                        f"A landing queue entry named work orders with no record ({', '.join(map(str, wos))}); it is moved "
+                        f"A landing queue entry {told}; it is moved "
                         f"to {team.dir / 'queue-stale' / p.name} and the queue goes on. Queue the work order again with land if it is real.")
         except OSError:
             pass
