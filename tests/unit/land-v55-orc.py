@@ -252,7 +252,6 @@ def test_orc_step_squash(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     squash = Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt", conflicted=False))
     monkeypatch.setattr(cl.codeteam_jj, "squash", squash)
-    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))
     assert capsys.readouterr() == ("squash chg cmt\n", "")
     assert squash.call_args.args == (team.repo, team.root / "zwt" / "orc", "main", "zone/orc", "squash zone/orc")
@@ -266,7 +265,6 @@ def orc_squash(team, monkeypatch, capsys):
     monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     monkeypatch.setattr(cl.codeteam_jj, "squash", Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt",
                                                                                      conflicted=False)))
-    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))
     verb, change, commit = capsys.readouterr().out.split()
     assert verb == "squash"

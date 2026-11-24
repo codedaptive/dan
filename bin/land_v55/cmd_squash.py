@@ -7,9 +7,10 @@ def cmd_squash(team, a):
     """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
     out, fold the new work into that squash (settled S-2); a non-empty -m then also replaces that squash's
     description. Exit 0 clean, 2 conflicted. A first squash takes the joined work and leaves in place the folders
-    whose working copies sit on the zone's work (folders_on_work), naming them on stderr; a fold into a squash already
-    out exits 3 while other folders' working copies sit on that squash: the wait line (stderr) names them; run squash
-    again once they have joined and zit has passed. Exit 1 when the squash out is divergent, or not on base yet with
+    whose working copies sit on the zone's work (folders_on_work), naming them on stderr (none under history "mr",
+    whose squash leaves the zone where it is); a fold into a squash already out exits 3 while other folders'
+    working copies sit on that squash: the wait line (stderr) names them; run squash again once they have joined and
+    zit has passed. Exit 1 when the squash out is divergent, or not on base yet with
     no request folder open on it (exit 3, the wait line, when one is); nothing moves on these (rework's refusals; the
     message says what to do). Exit 3, with nothing made, for a landing set member whose partner zones' newest
     commits do not hold the trees its last G4 pass ran with (a partner's new commit with the same tree, such as its
