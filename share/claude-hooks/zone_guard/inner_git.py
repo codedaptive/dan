@@ -62,7 +62,10 @@ def inner_git(cmd, words, cwd, envs):
     it may be handed to (_judge). In a longer argument, a line, a command whose program word the shell rewrites
     (`'$G branch -D zone/x'`) is judged by _judge with its segment's words, and one that runs git or jj, or a runner
     strip_prefix reads (`'true; git branch -D {}'`, `'env git ...'`), is judged as that command by check_command,
-    after the same replacement. Over-refuses an argument of another command that only names such a command."""
+    after the same replacement. Over-refuses an argument of another command that only names such a command.
+    Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
+    node -e, awk system(), osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
+    make -f)."""
     if cmd in ("git", "jj") or cmd in _NOT_RUNNERS or not lane_session():
         return
     for k, word in enumerate(words[1:], 2):

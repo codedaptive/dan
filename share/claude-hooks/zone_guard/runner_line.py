@@ -83,7 +83,10 @@ def runner_line(words, envs):
     runs no command, the unknown line (runner_command) when its options or command word cannot be read. A words[0]
     starting with `-` is the rest of a find that tokens() split at its `\\;` (no command is named `-exec`), read the
     same way, or else the options of a `time` (_time_rest). None when words[0] is no
-    runner, or a find (or its rest) runs no command."""
+    runner, or a find (or its rest) runs no command.
+    Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
+    node -e, awk system(), osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
+    make -f)."""
     base = os.path.basename(words[0])
     if words[0].startswith("-") or base == "find":
         commands = find_commands(words[1:] if base == "find" else words, envs)
