@@ -14,12 +14,12 @@ from zone_guard.write_target import write_target
 
 def check_write(path, cwd, how):
     """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. The path is first read
-    by write_target: HOME and CODETEAM_* expanded, a lane refused a `$` path named as the allow list, and a path
-    still unknown after that not read (Orc #14963). A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the
-    team's allow list file wherever a path the guard reads lies, a hard link in a free path or its own zone included
-    (is_allow_file, Orc #14673). Otherwise a path refuses_write refuses, except a generated file its v5.5 request may
+    by write_target: HOME and CODETEAM_* expanded, a lane refused a `$` or backtick path named as the allow list and
+    a pattern that could name the list or a folder above it, and a path still unknown after that not read (Orc
+    #14963). A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the team's allow list file wherever a path
+    the guard reads lies, a hard link in a free path or its own zone included (is_allow_file, Orc #14673). Otherwise a path refuses_write refuses, except a generated file its v5.5 request may
     carry (generated_write, SPEC v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
-    path = write_target(path, how)
+    path = write_target(path, cwd, how)
     if path is None:
         return
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):

@@ -86,6 +86,13 @@ def guard(monkeypatch, request):
     pytest.param("AKit", "write", "no-grant", "symlink-production", True, id="symlink-production"),
     pytest.param("AKit", "write", "no-grant", "link-own", True, id="link-own"),
     pytest.param("AKit", "write", "team-root", "copy-root-notes", True, id="copy-root-notes"),
+    pytest.param("AKit", "write", "team-root", "glob-copy", False, id="glob-copy-list"),
+    pytest.param("AKit", "write", "team-root", "glob-move", False, id="glob-move-list"),
+    pytest.param("AKit", "write", "team-root", "glob-redirect", False, id="glob-redirect-list"),
+    pytest.param("AKit", "write", "team-root", "glob-folder", False, id="glob-folder-list"),
+    pytest.param("AKit", "write", "w", "glob-copy-granted", True, id="glob-copy-granted"),
+    pytest.param("AKit", "write", "team-root", "backtick-redirect", False, id="backtick-redirect-list"),
+    pytest.param("AKit", "write", "team-root", "backtick-copy", False, id="backtick-copy-list"),
     pytest.param("AKit", "write", "team-root", "copy-root-list", False, id="copy-root-list"),
     pytest.param("AKit", "write", "team-root", "remove-root", False, id="remove-root"),
     pytest.param("AKit", "write", "team-root", "ditto-root", False, id="ditto-root"),
@@ -146,6 +153,10 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         (production / "source.txt").write_text("x")
     if operation == "link-own":
         (cwd / "a").write_text("x")
+    stage = cwd / "staged"
+    stage.mkdir()
+    for path in (stage / "guard-allow.toml", stage / "notes.txt", cwd / "f", allow_file.parent / "source.txt"):
+        path.write_text("x")
     quoted_folder = shlex.quote(str(folder))
     team_root = shlex.quote(str(allow_file.parent.parent))
     own_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/app"
@@ -177,6 +188,13 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         "symlink-production": ("Bash", {"command": f"ln -s {shlex.quote(str(home / 'devlop/codeteam/source.txt'))} b"}, cwd),
         "link-own": ("Bash", {"command": "ln a b"}, cwd),
         "copy-root-notes": ("Bash", {"command": f"cp notes.txt {team_root}/"}, cwd),
+        "glob-copy": ("Bash", {"command": f"cp staged/* {team_root}/team/"}, cwd),
+        "glob-move": ("Bash", {"command": f"mv staged/* {team_root}/team/"}, cwd),
+        "glob-redirect": ("Bash", {"command": f"echo x > {team_root}/team/guard-*.toml"}, cwd),
+        "glob-folder": ("Bash", {"command": f"cp f {shlex.quote(str(home / 'devlop'))}/team-*/team/guard-allow.toml"}, cwd),
+        "glob-copy-granted": ("Bash", {"command": f"cp staged/*.txt {quoted_folder}/"}, cwd),
+        "backtick-redirect": ("Bash", {"command": f"echo x > `echo {team_root}/team`/guard-allow.toml"}, cwd),
+        "backtick-copy": ("Bash", {"command": "cp source.txt `pwd`/guard-allow.toml"}, allow_file.parent),
         "copy-root-list": ("Bash", {"command": f"cp guard-allow.toml {team_root}/team/"}, cwd),
         "remove-root": ("Bash", {"command": f"rm -r {team_root}"}, cwd),
         "ditto-root": ("Bash", {"command": f"ditto local-folder {team_root}/"}, cwd),

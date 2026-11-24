@@ -16,14 +16,16 @@ def _landings(dest, srcs):
 def _targets(cmd, pa, cwd):
     """The paths a copy, move or link of the path args pa writes, as check_write is to judge them. Two or more path
     args into an existing folder that holds the zone or reaches the allow list: each landing name dest/basename(src)
-    (a source ending in "/" lands as the folder itself). A destination still unknown after expand_target: itself and
-    each landing name, so a source named as the list is refused (write_target's `$` rule). ditto merges a folder's
-    contents onto the destination, so it is judged there alone, as is any other destination."""
+    (a source ending in "/" lands as the folder itself; a pattern source lands as a pattern, which write_target
+    refuses when it could name the list). A destination holding a backtick or still unknown after expand_target:
+    itself and each landing name, so a source named as the list is refused (write_target's `$` and backtick rule).
+    ditto merges a folder's contents onto the destination, so it is judged there alone, as is any other
+    destination."""
     dest, srcs = pa[-1], pa[:-1]
     if cmd == "ditto" or not srcs:
         return [dest]
     known = expand_target(dest)
-    if known is None:
+    if known is None or "`" in dest:
         return [dest, *_landings(dest, srcs)]
     dp = resolve(known, cwd) if cwd or os.path.isabs(known) else None
     if dp and os.path.isdir(dp) and (holds_zone(dp) or reaches_allow_file(dp)):
