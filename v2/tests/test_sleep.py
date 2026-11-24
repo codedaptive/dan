@@ -1,11 +1,11 @@
 """`sleep` on a working session ends nothing and queues nothing, and says so (Orc-Tessera #4027, D373: the old reply,
 "it is ended once idle", read as a pending sleep that would end a coordinator, and its two background leads, between
 turns). `sleep` without --force sends /exit with the reason "sleep" (background work is spared) and --force with
-"asked", and each prints a line saying which; `sleep` never stops a session the loop restarted in the last
-RESTART_GRACE_S. The team and the runtime are fakes."""
+"asked", and each prints a line saying which. The refusal to stop a session the loop just restarted, and the forced
+exit-dialog answer, are proven for real in integration/test_loop.py (test_real_cmd_sleep). The team and the runtime
+are fakes."""
 import io
 import sys
-import time
 import pytest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -18,17 +18,14 @@ COORD = SimpleNamespace(key="coord-extract", display="Coord-extract")
 
 
 class FakeTeam:
-    def __init__(self, starting_age=None):
+    def __init__(self):
         self.saved = []
-        self.rec = {"sid": "s1"}
-        if starting_age is not None:
-            self.rec["starting_at"] = time.time() - starting_age
 
     def session(self, name):
         return COORD if name == "Coord-extract" else None
 
     def load_state(self):
-        return {"coord-extract": self.rec.copy()}
+        return {"coord-extract": {"sid": "s1"}}
 
     def save_state(self, st, base=None):
         self.saved.append(st)
@@ -54,21 +51,16 @@ class FakeRuntime:
         return True
 
 
-@pytest.mark.parametrize("status, force, background, starting_age, stopped, saved_count, reasons, included, excluded", [
-    pytest.param("working", False, False, None, [], 0, None, ["not ended, and nothing is queued"], ["ended once idle"],
+@pytest.mark.parametrize("status, force, background, stopped, saved_count, reasons, included, excluded", [
+    pytest.param("working", False, False, [], 0, None, ["not ended, and nothing is queued"], ["ended once idle"],
                  id="working"),
-    pytest.param("idle", False, False, None, ["coord-extract"], 1, ["sleep"], ["background work", "--force"], [], id="idle"),
-    pytest.param("working", True, False, None, ["coord-extract"], None, ["asked"], [], [], id="forced"),
-    pytest.param("idle", False, True, None, ["coord-extract"], 1, ["sleep"],
+    pytest.param("idle", False, False, ["coord-extract"], 1, ["sleep"], ["background work", "--force"], [], id="idle"),
+    pytest.param("working", True, False, ["coord-extract"], None, ["asked"], [], [], id="forced"),
+    pytest.param("idle", False, True, ["coord-extract"], 1, ["sleep"],
                  ["background work", "--force"], ["unsent text"], id="background-held"),
-    pytest.param("working", True, False, 60, [], None, None, ["restarted"], ["/exit sent"], id="recent-restart-forced"),
-    pytest.param("working", True, False, 400, ["coord-extract"], None, ["asked"], [], [],
-                 id="restart-window-passed-forced"),
-    pytest.param("idle", True, True, None, ["coord-extract"], None, ["asked"],
-                 ["left running: background work"], ["unsent text"], id="forced-dialog-answered"),
 ])
-def test_cmd_sleep(status, force, background, starting_age, stopped, saved_count, reasons, included, excluded):
-    team, rt, out = FakeTeam(starting_age), FakeRuntime(status, background), io.StringIO()
+def test_cmd_sleep(status, force, background, stopped, saved_count, reasons, included, excluded):
+    team, rt, out = FakeTeam(), FakeRuntime(status, background), io.StringIO()
     with redirect_stdout(out):
         cli.cmd_sleep(team, rt, SimpleNamespace(name="Coord-extract", force=force))
     assert rt.stopped == stopped
