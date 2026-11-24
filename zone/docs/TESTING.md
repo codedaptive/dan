@@ -31,8 +31,10 @@ and untracked files, failed results, per-key newest results, group filtering and
 these integration cases use scratch git repos, the real `bin/zone-tool` and stub test commands, with no real waits (v52-zone Ruling 1).
 Its table `test_jj_workspace_commit_evidence` runs the real `bin/zone-tool` and `/opt/homebrew/bin/jj` in a scratch
 sparse jj workspace with untracked `cargo-target/` output: a passing run is logged as unit evidence at git HEAD, which
-equals jj's `@-` and is unchanged by the run; an edit inside the sparse paths is not logged; with no team jj config
-(`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is not logged. Rows with a tracked
+equals jj's `@-` (the first parent when `@` is a merge) and is unchanged by the run; an edit inside the sparse paths is
+not logged; with no team jj config (`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is
+not logged. A row whose `@` is a clean merge of the folder's own commit and a partner commit that adds a file inside
+the sparse paths shows that the partner's staged files do not make the run unclean. Rows with a tracked
 `.test-record*` file, at the root or in a subfolder of the sparse paths, show that the file's change does not make the
 run unclean, while an edit to a tracked source file beside it still does.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,

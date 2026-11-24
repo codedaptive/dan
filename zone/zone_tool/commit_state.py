@@ -16,13 +16,15 @@ from zone_tool.record_path import RECORD
 def commit_state(root: Path) -> tuple[str | None, bool]:
     """Judge start-of-run cleanliness independently of the code hash's exclusions: (commit, clean).
 
-    The commit is git HEAD; in a colocated jj workspace that is jj's @-, the commit landing's Stage 2 reads. No HEAD
-    gives (None, False). In a plain git worktree, clean means git status shows no tracked change and no untracked
-    file. In a jj workspace, clean means the same over only the paths jj's working copy sees (jj_seen_changes): files
-    outside the sparse paths, which git reports deleted, and untracked cargo-target/ output do not count. jj is only
-    asked for its sparse paths, never to snapshot. In both, the run's own files (the test record and names starting
-    .test-record, the ledger and its closed mark, the review mark) and .codegraph/ never count as untracked, and a
-    tracked file whose name starts .test-record, at any depth, never counts as a tracked change."""
+    The commit is git HEAD; in a colocated jj workspace that is jj's @- (its first parent when @ is a merge), the
+    commit landing's Stage 2 reads. No HEAD gives (None, False). In a plain git worktree, clean means git status shows
+    no tracked change and no untracked file. In a jj workspace, clean means the same over only the paths jj's working
+    copy sees (jj_seen_changes): files outside the sparse paths, which git reports deleted, and untracked cargo-target/
+    output do not count. When @ is a merge, the partners' files git shows staged do not count either. jj is asked only
+    for its sparse paths and, for a merge, @'s parents, never to snapshot. In both, the run's own files (the test
+    record and names starting .test-record, the ledger and its closed mark, the review mark) and .codegraph/ never
+    count as untracked, and a tracked file whose name starts .test-record, at any depth, never counts as a tracked
+    change."""
     try:
         commit = git("rev-parse", "--verify", "HEAD^{commit}", cwd=root).strip()
     except subprocess.CalledProcessError:
