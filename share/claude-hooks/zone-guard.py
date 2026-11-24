@@ -38,8 +38,9 @@ folder's land/wo record (zone_guard_absorb.py, S-21); a jj bookmark command that
 back or sideways, delete or rename it is refused (zone_bookmark_move.py); the rest of jj is not checked. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
-git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py), no other git
-check (git restore, commit and the rest are not checked), and no jj check (check_tool calls check_jj only for
+git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py) and git apply's
+patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
+not checked), and no jj check (check_tool calls check_jj only for
 zoned and walled lanes, so the jj bookmark refusal does not reach it), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
 and du/df checks alone: no git or jj refusal. One script, one mode per hook
@@ -63,7 +64,7 @@ event (argv[1]):
             add, rm or mv), and a package manager as below; its other git commands
             are refused only when they move a zone ref (zone_ref_move.py), and its jj is not
             checked; an unwalled lane without orchestrator_owns gets the package-manager
-            check alone. For zoned and
+            and du/df checks alone. For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
