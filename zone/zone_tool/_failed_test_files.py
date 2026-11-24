@@ -21,8 +21,9 @@ def _line_words(line: str) -> list[str] | None:
 def _failed_test_files(root: Path, key: str, d: str, rec: dict) -> set[str] | None:
     """The paths (lane_rel_path's spelling) the failure lines of key's FAIL record rec name, plus its failing_files;
     None when neither its whole log nor its last lines hold a failure line. The whole log is read because the last
-    lines lose pytest's FAILED lines once later legs print. A word that does not exist under root but does under DIR
-    d is taken as d/word: pytest names files from its rootdir, which can be an ini folder below the root."""
+    lines (the last 40) lose pytest's FAILED lines once more than 40 lines follow them. A word that does not exist
+    under root but does under DIR d is taken as d/word: pytest names files from its rootdir, which can be an ini
+    folder below the root."""
     log = record_path(root, key).with_suffix(".log")
     lines = [*(log.read_text(errors="replace").splitlines() if log.exists() else []), *(rec.get("tail") or [])]
     failures = [words for words in (_line_words(lane_strip_colour(l)) for l in lines) if words is not None]

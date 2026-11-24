@@ -46,7 +46,7 @@ def cmd_test_one(args):
     pytest runs every test it collects, every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
     A PYTEST_ARGS whose shlex words are not empty (make zone-test-one PYTEST_ARGS=...) narrows the run to pytest: its
     words join each pytest command before the test paths, after PYTEST_ADDOPTS's, the children's environment leaves it out, and the planned
-    scripts and .sh files do not run, with one line counting them (_pytest_args). Blank or unset, it changes nothing.
+    scripts and .sh files do not run, with one line counting them (_pytest_args). Blank or unset, it changes nothing; one shlex cannot split is refused (exit 2).
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
     CODETEAM_LANDING, CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,

@@ -27,6 +27,8 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     pytest.param("one pk/A", (MULTI_TAIL, MULTI_LOG), [], None, False, CLEAR, id="pytest-failure-in-log"),
     pytest.param("one pk/A", (MULTI_TAIL, MULTI_LOG), [], "one pk/A/test_a.py", True, None,
                  id="pytest-failure-in-log-cleared"),
+    pytest.param("one pk/A", (MULTI_TAIL, MULTI_LOG), [], "one pk/A/tests/guard.sh", False, CLEAR,
+                 id="passing-script-pass-does-not-clear"),
     # A FAIL that names no existing path under DIR does not lock: no clearing command could be printed for it.
     pytest.param("one pk/A", "boom", [], None, True, None, id="unnamed-failure"),
     # failing_files name paths too, and a pass of the one printed clears it.
