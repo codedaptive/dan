@@ -27,12 +27,11 @@ from ._builds import _builds
 from ._load_team import _load_team
 from ._start_herdr import _start_herdr
 from ._team_row import _team_row
+from .add_landing import add_landing
 from .cache import Cache
 from .disk_scanner import DiskScanner
 from .queue_dirs import queue_dirs
-from .read_landing import read_landing
 from .read_ps import read_ps
-from .read_running_batch import read_running_batch
 from .team_manifests import team_manifests
 
 # The herdr session codeteam teams run in unless their manifest says otherwise (herdr.Herdr's default); its
@@ -66,9 +65,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     each folder that holds a job or has a live runner, labelled with its checkout's name; a folder that is missing,
     or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list. state_dir holds
     the tools' savings.jsonl folders (else ~/.local/state); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
-    "savings" (no key when none of their lines fall in those days). A team whose root holds a `land` folder gets
-    "landing", read_landing of it at most every 5 s, with the wos of the integration batches the build queues' stage
-    records show running now (read_running_batch)."""
+    "savings" (no key when none of their lines fall in those days). A loaded team whose land folder (the manifest's
+    worktree_root, else ~/devlop/team-<stem>, + land) is a folder gets "landing" (add_landing)."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
@@ -96,13 +94,9 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
         if ps_error:
             errors.append(ps_error)
         ctx.alive = None if ps is None else set(ps)
-        running = read_running_batch([folder for _label, folder in ctx.queue_dirs()], ctx.alive)
         for team in teams:
             team["disk"] = ((disk or {}).get("teams") or {}).get(team["name"]) or team.get("disk")
-            land = Path(team["root"]) / "land" if isinstance(team.get("root"), str) else None
-            if land and land.is_dir():
-                team["landing"] = ctx.cache.every(("landing", team["root"]), now, 5,
-                                                  partial(read_landing, land, running, now))
+        add_landing(ctx, teams, now)
         disks = [t["disk"]["at"] for t in teams if t.get("disk") and t["disk"].get("at")]
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
                 "volume": {"free_gb": next((t["free_gb"] for t in teams if t.get("free_gb") is not None), None)},

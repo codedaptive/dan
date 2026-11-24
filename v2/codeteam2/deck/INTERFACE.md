@@ -112,15 +112,15 @@ messages.db.
   `in_progress`, `completed` or `?`. Ids that are 1 to 18 ASCII digits come first, ascending as numbers; the rest follow
   by id as text. The key is absent when `[v2] status_lists` is not true (the folder is then not touched), the list's folder is
   missing, or it holds no readable task. A task file that cannot be read or is not a JSON object is skipped.
-- `landing`: `{"review_waiting", "review_oldest_s", "held", "promoted_age_s"}`, from land's records under `<root>/land`.
+- `landing`: `{"review_waiting", "review_oldest_s", "held", "promoted_age_s"}`, from land's records in its land folder.
   `review_waiting` counts the landing-queue entries waiting for review: not held, with no work order in the
   integration batch running now, review `"pending"`, and a review record of one of its work orders with a reviewer
   still `"pending"` and a `requested` time (land's "waits: <Name>'s review"). `review_oldest_s` is the seconds since
   the earliest such request, else None. `held` counts the entries with a hold (`true`, or `{by, at, because}`).
   `promoted_age_s` is the seconds since the newest promote in `landed.log` or publish in `v55-published.jsonl`, else
-  None. `review_waiting` and `held` are None when `land/queue` cannot be listed. The key is present only when
-  `<root>/land` is a folder. `root` is the manifest's `worktree_root`; land's own default without one is
-  `~/devlop/team-<stem>`, so for a manifest without `worktree_root` the deck may look in another folder than land.
+  None. `review_waiting` and `held` are None when `land/queue` cannot be listed. The land folder is the one land
+  reads (and `codeteam-land queue`): the manifest's `worktree_root` (with `~` expanded), else `~/devlop/team-<stem>`,
+  then `land`. The key is present only when the team row loaded, its manifest can be read, and that folder exists.
 
 A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manifest`, `home`, `root`, `state` (`"v1"`),
 `heartbeat_age_s` (None), `cap` (None), `running` (0), `lanes_running` (0), `mail_waiting` (None), `msgs_last_hour`

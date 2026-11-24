@@ -1,13 +1,5 @@
 """landing_summary: a team's landing queue, its review waits and holds, and its last promote, from land's records."""
-from datetime import datetime
-
-
-def _epoch(iso):
-    """The epoch seconds of an ISO time with its offset, or None when it is not one."""
-    try:
-        return datetime.fromisoformat(iso).timestamp()
-    except (TypeError, ValueError):
-        return None
+from ._epoch import _epoch
 
 
 def _known(times):
