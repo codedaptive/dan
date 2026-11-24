@@ -130,6 +130,8 @@ zone-test-one:
 # test targets exist only for their GROUP compiles them; zone-tool keeps each group's clean result apart (D352).
 # A plain zone-check passes the run's group (unit unless CODETEAM_TEST_GROUP or GROUP says otherwise); which targets
 # that compiles is the product's `make check` (Orc-Moot #3982).
+# A command-line TARGET=<rustup triple>, with DIR a crate, makes it `cargo check --manifest-path <DIR>/Cargo.toml
+# --all-targets --target <triple>` through bin/cargo (the build queue) instead; its clean result is kept apart per triple.
 zone-check:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) check $(DIR)
 
