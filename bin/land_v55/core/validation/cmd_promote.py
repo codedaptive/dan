@@ -7,7 +7,8 @@ def cmd_promote(team: Team, args) -> str:
         die("promote is not used under [land] v55: the base moves at publish (G8)")
 
     def commit(x: str) -> str:
-        return git(team.repo, "rev-parse", "--verify", "-q", f"{x}^{{commit}}", check=False).stdout.strip()
+        from codeteam_commit_of import commit_of
+        return commit_of(team.repo, x)
 
     try:
         pending = team.dir / "promote.json"

@@ -33,30 +33,27 @@ def test_validation_promotion(landing, monkeypatch, v55):
 @pytest.mark.parametrize(
     "v55,requested,full",
     [
-        pytest.param(False, "def5a149130f0000000000000000000000000000", "def5a149130f0000000000000000000000000000", id="v54-promotes"),
-        pytest.param(False, "def5a149", "def5a149130f0000000000000000000000000000", id="v54-short-hash-resolves"),
+        pytest.param(False, "def5a149", "def5a149130f0000000000000000000000000000", id="v54-promotes"),
         pytest.param(True, "def5a149", "def5a149130f0000000000000000000000000000", id="v55-refuses"),
     ],
 )
 def test_manual_promote(landing, monkeypatch, capsys, v55, requested, full):
     landing.team.v55 = v55
     monkeypatch.setattr(cl, "v54_unmoved", lambda team: False)
-    def resolve(repo, *args, check):
-        assert (repo, args, check) == (landing.team.repo, ("rev-parse", "--verify", "-q", f"{requested}^{{commit}}"), False)
-        return SimpleNamespace(stdout=full + "\n", returncode=0)
-    git = Mock(side_effect=resolve)
-    monkeypatch.setattr(cl, "git", git)
+    commit_of = Mock(return_value=full)
+    monkeypatch.setitem(sys.modules, "codeteam_commit_of", SimpleNamespace(commit_of=commit_of))
     stage = Mock(return_value="commit")
     monkeypatch.setattr(cl, "stage7", stage)
     if not v55:
         assert cl.cmd_promote(landing.team, SimpleNamespace(hash=requested)) == "commit"
+        commit_of.assert_called_once_with(landing.team.repo, requested)
         stage.assert_called_once_with(landing.team, full)
     else:
         with pytest.raises(SystemExit) as exc:
             cl.cmd_promote(landing.team, SimpleNamespace(hash=requested))
         assert exc.value.code == 5
         assert capsys.readouterr() == ("", "promote is not used under [land] v55: the base moves at publish (G8)\n")
-        git.assert_not_called()
+        commit_of.assert_not_called()
         stage.assert_not_called()
 
 
