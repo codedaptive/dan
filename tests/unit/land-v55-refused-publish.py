@@ -153,11 +153,8 @@ def test_second_verdict_publishes_forward_from_moved_origin(world):
     assert world.jj.bookmarks["main"] != "O"
 
 
-def test_failed_verdict_resets_to_landing_base(world):
-    path = world.team.dir / cl.LANDING_FILE
-    record = json.loads(path.read_text())
-    record["changed"] = ["a.py"]
-    path.write_text(json.dumps(record))
+def test_failed_verdict_resets_to_landing_base(world, monkeypatch):
+    monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"a.py": [(1, 1)]}), raising=False)
     assert verdict(world, "fail") == 0
     assert world.jj.bookmarks["integration"] == "E"
     assert not (world.team.dir / cl.LANDING_FILE).exists()
