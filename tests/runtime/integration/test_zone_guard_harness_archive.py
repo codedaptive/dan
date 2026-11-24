@@ -172,6 +172,23 @@ def harness(tmp_path):
     pytest.param("time cd {R} && touch f", "O", "deny", id="time-cd-harness"),
     pytest.param("sudo -e {R}/f", "O", "deny", id="sudo-edit-harness"),
     pytest.param("sudo -e {S}/f", "O", "allow", id="sudo-edit-outside"),
+    pytest.param("X=/x$(true); touch $X/f", "O", "deny", id="unknown-assigned-touch"),
+    pytest.param("touch $NOPE_UNSET_VAR/f", "O", "deny", id="unknown-variable-touch"),
+    pytest.param("touch `pwd`/f", "O", "deny", id="unknown-backtick-touch"),
+    pytest.param("tar -xf t -C $NOPE_UNSET_VAR", "O", "deny", id="unknown-variable-tar"),
+    pytest.param("touch $HOME/f", "O", "allow", id="home-variable-touch"),
+    pytest.param("echo $NOPE_UNSET_VAR", "O", "allow", id="unknown-variable-read"),
+    pytest.param("noglob cd {R} && touch f", "O", "deny", id="noglob-cd-harness"),
+    pytest.param("nocorrect cd {R} && touch f", "O", "deny", id="nocorrect-cd-harness"),
+    pytest.param("builtin cd {R} && touch f", "O", "deny", id="builtin-cd-harness"),
+    pytest.param("! cd {R}; touch f", "O", "deny", id="negated-cd-harness"),
+    pytest.param("noglob cd {S} && touch f", "O", "allow", id="noglob-cd-outside"),
+    pytest.param("GIT_WORK_TREE=$CODETEAM_HOME git commit -m x", "O", "deny", id="var-git-work-tree-harness"),
+    pytest.param("CODETEAM_HOME={S} GIT_WORK_TREE=$CODETEAM_HOME git commit -m x",
+                 "O", "deny", id="prefix-work-tree-outer-harness"),
+    pytest.param("export H={R} && H={S} GIT_DIR=$H/.git git commit -m x",
+                 "O", "deny", id="prefix-git-dir-outer-harness"),
+    pytest.param("H={S} GIT_DIR={S}/repo/.git git commit -m x", "O", "allow", id="prefix-git-dir-literal-outside"),
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness

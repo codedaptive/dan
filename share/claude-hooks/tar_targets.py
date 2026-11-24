@@ -4,6 +4,7 @@ import sys
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shell_value import shell_value
 from zone_guard.long_option import long_option
 
 # GNU tar's short options that take a value (tar --help). In a cluster the letters after one of these are its value
@@ -30,8 +31,11 @@ def tar_targets(words, folder, resolve):
     """The folders a tar among `words` extracts into: each -C / --directory / --cd folder (`-C D`, `-CD`,
     `--directory D`, `--directory=D`, or a unique prefix such as `--dir=D`), resolved with the caller's
     `resolve(path, cwd)` against the one before it as tar changes into each in turn, else `folder`, where it runs.
-    [] when it is not tar, not extracting (an `x` in a short cluster or in an old-style first word such as `xf`,
-    `--extract`, GNU tar's `--get`), or extracting to stdout (-O, --to-stdout)."""
+    `words` come with their variables expanded by the caller; a folder that cannot be known (a dir, or `folder`,
+    still holding `$` or a backtick: shell_value) is returned as written, before `$X/..` could be normalised to a
+    known folder, and the dirs after it stay so. [] when it is not tar, not extracting (an `x` in a short cluster or
+    in an old-style first word such as `xf`, `--extract`, GNU tar's `--get`), or extracting to stdout (-O,
+    --to-stdout)."""
     if not words or os.path.basename(words[0]) != "tar":
         return []
     flags, dirs = _options(_old_style(words[1:]))
@@ -39,7 +43,8 @@ def tar_targets(words, folder, resolve):
         return []
     out = []
     for d in dirs:
-        folder = resolve(d, folder)
+        if shell_value(folder, {}) is not None:
+            folder = d if shell_value(d, {}) is None else resolve(d, folder)
         out.append(folder)
     return out or [folder]
 

@@ -11,8 +11,9 @@ from shell_value import shell_value
 
 _PIPES = {"|", "|&"}
 _LIST_ENDS = {";", "&"}
-# The words that may come before a cd it follows: `command` and `time` run it in the shell itself.
-_IN_SHELL = {"command", "time"}
+# The words that may come before a cd it follows, each running it in the shell itself: `command`, `time`, `builtin`,
+# zsh's precommand modifiers `noglob` and `nocorrect`, and `!`, which negates the cd's status.
+_IN_SHELL = {"command", "time", "builtin", "noglob", "nocorrect", "!"}
 
 
 def part_folders(parts, cwd, home, resolve, variables):
@@ -22,43 +23,51 @@ def part_folders(parts, cwd, home, resolve, variables):
     - after a part ending in `&` the folder goes back to where its and-or list (the parts since the last `;` or `&`)
       started, since bash runs that list in the background;
     - after `cd X ||`, the parts joined by `||`, `|` or `|&` (a pipeline binds tighter than `||`) up to the first part
-      ending otherwise run only if the cd failed: they
-      are judged in the folder before the cd, a cd among them moves nothing, and the parts after them run in X.
+      ending otherwise run only if the cd failed: they are judged in the folder before the cd, a cd among them moves
+      nothing, and the parts after them run in X. After a negated `! cd X` the same holds of `&&` in place of `||`,
+      since its status is the cd's turned over.
     A cd's dirs are its words apart from options and redirects (`2>&1`, `> /dev/null`). Its folder: `home` with no dir;
     unchanged for `cd -` (OLDPWD is not tracked); else its last dir, its $NAME and ${NAME} expanded from the mapping
     `variables` (shell_value; read as each cd is reached, so names the caller adds while judging earlier parts count),
     resolved against the folder the cd ran in with the caller's `resolve(path, cwd)`. A dir shell_value cannot know
     gives a folder that cannot be known, carried as the dir as written (it holds `$` or a backtick); a relative cd
     from such a folder leaves it so, and only a cd to an absolute or `~` dir, or home, leaves it."""
-    # held: X of a `cd X ||` while the parts that run only if it failed are judged
-    folder, start, before, held = cwd, cwd, ";", None
+    # held: X of a `cd X ||` while the parts that run only if it failed are judged; failed: the operator after the
+    # cd whose parts run only if it failed (`||`, or `&&` after a negated cd)
+    folder, start, before, held, failed = cwd, cwd, ";", None, "||"
     for seg, words, sep in parts:
         if before in _LIST_ENDS:
             start = folder
         yield seg, words, folder
         if held is not None:
-            folder, held = (folder, held) if sep == "||" or sep in _PIPES else (held, None)
+            folder, held = (folder, held) if sep == failed or sep in _PIPES else (held, None)
         elif before not in _PIPES and sep not in _PIPES and \
-                (new := _cd_folder(words, folder, home, resolve, variables)) is not None:
-            folder, held = (folder, new) if sep == "||" else (new, None)
+                (cd := _cd_folder(words, folder, home, resolve, variables)) is not None:
+            new, failed = cd
+            folder, held = (folder, new) if sep == failed else (new, None)
         if sep == "&":
             folder = start
         before = sep
 
 
 def _cd_folder(words, folder, home, resolve, variables):
-    """The folder a `cd` part goes to from `folder`, or None when the part is not a cd. Only assignments, `command`,
-    `time` and their options may come before it; a cd behind any other wrapper is not followed (`env cd X` and
-    `nohup cd X` run cd as a program in a child process, which moves nothing)."""
+    """The folder a `cd` part goes to from `folder` and the operator after it whose parts run only if the cd failed
+    (`&&` when an odd number of `!` negate it, else `||`), or None when the part is not a cd. Only assignments,
+    _IN_SHELL's words and their options may come before it; a cd behind any other wrapper is not followed (`env cd X`
+    and `nohup cd X` run cd as a program in a child process, which moves nothing). strip_prefix leaves `builtin` in
+    place, so it is dropped here."""
     plain = redirects(words)[0]
     args = command_words(plain)[1]
-    if args[:1] != ["cd"] or not all("=" in w or w in _IN_SHELL or w.startswith("-")
-                                     for w in plain[:len(plain) - len(args)]):
+    if args[:1] == ["builtin"]:
+        args = args[1:]
+    prefix = plain[:len(plain) - len(args)]
+    if args[:1] != ["cd"] or not all("=" in w or w in _IN_SHELL or w.startswith("-") for w in prefix):
         return None
+    failed = "&&" if prefix.count("!") % 2 else "||"
     dirs = [a for a in args[1:] if a == "-" or not a.startswith("-")]
     if not dirs:
-        return home
-    return folder if dirs[-1] == "-" else _moved(dirs[-1], folder, resolve, variables)
+        return home, failed
+    return (folder if dirs[-1] == "-" else _moved(dirs[-1], folder, resolve, variables)), failed
 
 
 def _moved(word, folder, resolve, variables):

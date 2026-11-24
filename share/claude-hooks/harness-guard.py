@@ -24,15 +24,19 @@ noglob, `!`, sudo...) are dropped first, through the zone guard's strip_prefix, 
 (or `sudo -D D`) runs the command in D, and a line `env -S` or `sudo -s` hands on is judged as a command of its own.
 Each word is expanded first ($NAME and ${NAME}, shell_value.py) from the names set before it on the command line, else
 the hook's environment: an `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE
-words, gives NAME, its value expanded as it is recorded, to the parts after it, under their own prefixes (leading
-prefixes expanded in turn, as the shell does). That covers an env -C folder, the git trees and -C folders below, and
-a `cd $NAME`. A word still holding `$` or a backtick after that cannot be known, even where a `..` after it would
-normalise it away: a part run in such a folder (after `cd $UNSET`, until a cd to an absolute folder; an unknown env -C
-or git -C) has every write the guard reads refused, and a git write given such a tree or git directory is refused; a
-part that writes nothing is allowed. A write runs in its git command's `-C <dir>` when given, else in the folder
-part_folders follows the command's `cd`s to (each cd taken to succeed; one in a pipeline, a background list or after
-`cd X ||` moves nothing, and only assignments, `command` and `time` may come before a cd it follows: `env cd X` and
-`nohup cd X` run cd as a program, which moves nothing), else in the session's cwd. A redirect's write target is
+words, gives NAME, its value expanded as it is recorded, to the parts after it, under their own prefixes. A part's
+leading prefixes are read both ways a shell reads them, and a write either reading lands in the harness is refused:
+zsh assigns them left to right, each seeing those before it, while bash expands every prefix value before assigning
+any. That covers an env -C folder, the git trees and -C folders below, and a `cd $NAME`. A word still holding `$` or
+a backtick after that cannot be known, even where a `..` after it would normalise it away: a redirect's file, a write
+verb's word (tee, cp, touch...), a tar's -C folder or a git archive's output that cannot be known refuses the write
+wherever the part runs; a part run in such a folder (after `cd $UNSET`, until a cd to an absolute folder; an unknown
+env -C or git -C) has every write the guard reads refused, and a git write given such a tree or git directory is
+refused; a part that writes nothing (`echo $UNSET`) is allowed. A write runs in its git command's `-C <dir>` when
+given, else in the folder part_folders follows the command's `cd`s to (each cd taken to succeed; one in a pipeline,
+a background list or after `cd X ||` (`! cd X &&` when negated) moves nothing, and only assignments, `command`,
+`time`, `builtin`, `noglob`, `nocorrect` and `!` may come before a cd it follows, each running cd in the shell
+itself: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the session's cwd. A redirect's write target is
 checked in every part, one running codeteam's own tools included, whose other words are never read as writes; git is
 judged by its own outputs.
 

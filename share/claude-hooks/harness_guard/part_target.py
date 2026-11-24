@@ -9,6 +9,7 @@ from git_globals import git_globals
 from harness_guard.config import HOME
 from harness_guard.discovered_git_dir import discovered_git_dir
 from harness_guard.in_harness import in_harness
+from harness_guard.prefix_readings import prefix_readings
 from harness_guard.resolve import resolve
 from part_folders import part_folders
 from redirects import redirects
@@ -30,39 +31,33 @@ _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", 
 
 def part_target(words, folder, roots, exported):
     """The harness path one part of a Bash command writes to, or None, as harness-guard.py's header says. Its words
-    are expanded first (_expanded) from `exported` (what earlier assignments and `export`s set, refusal.py) over the
-    hook's environment. Each file a redirect writes is checked against `folder`, where the part runs (as part_folders
-    follows the cds), whatever it runs; then each line an `env -S` or `sudo -s` hands on, run in the part's folder
-    (_run_folder: its env -C or sudo -D folder, if any); then the program's own writes (_plain_target), its variables
-    being its VAR=value prefixes over `exported`. In a folder the guard cannot know (shell_value) every write it reads
-    is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the harness, never writes. A
-    stdout write redirect makes a part other than git's a write; git is judged by its own outputs: a `git archive`'s
-    -o/--output file, and for a git write (commit, add, push...) the folder it runs in (its -C, git_folder) and the
-    trees git_globals finds, one that cannot be known refusing the write as that word. The program a part runs is
-    not what it writes: `uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644)."""
+    are expanded first from `exported` (what earlier assignments and `export`s set, refusal.py) over the hook's
+    environment, once for each way bash and zsh read its VAR=value prefixes (prefix_readings), and it is refused if
+    either reading writes in the harness. Each file a redirect writes is checked against `folder`, where the part runs
+    (as part_folders follows the cds), whatever it runs; then each line an `env -S` or `sudo -s` hands on, run in the
+    part's folder (_run_folder: its env -C or sudo -D folder, if any); then the program's own writes (_plain_target),
+    its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
+    or a git archive's output that cannot be known (shell_value) refuses the write, and in a folder the guard cannot
+    know every write it reads is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the
+    harness, never writes. A stdout write redirect makes a part other than git's a write; git is judged by its own
+    outputs: a `git archive`'s -o/--output file, and for a git write (commit, add, push...) the folder it runs in (its
+    -C, git_folder) and the trees git_globals finds, one that cannot be known refusing the write as that word. The
+    program a part runs is not what it writes: `uv pip install --python <venv>/bin/python` writes into the venv
+    (aimodel #4644)."""
     variables = ChainMap(exported, os.environ)
-    plain, targets = redirects(_expanded(words, variables))
+    return next((t for expanded in prefix_readings(words, variables)
+                 if (t := _reading_target(expanded, words, folder, roots, exported))), None)
+
+
+def _reading_target(expanded, words, folder, roots, exported):
+    """The harness path the part `words` writes to read as `expanded` (one of prefix_readings), or None."""
+    plain, targets = redirects(expanded)
     envs, plain, cwd, lines = command_words(plain)
-    here = _run_folder(cwd, folder, variables)
+    here = _run_folder(cwd, folder, ChainMap(exported, os.environ))
     envs = {**exported, **envs}
-    return (next((t for t in targets if _lands(resolve(t, folder), roots, folder)), None)
+    return (next((t for t in targets if shell_value(t, {}) is None or _lands(resolve(t, folder), roots, folder)), None)
             or _line_target(lines, here, roots, envs)
             or _plain_target(plain, words, here, roots, envs))
-
-
-def _expanded(words, variables):
-    """`words` expanded from `variables` (shell_value), a word it cannot know kept as written. Leading VAR=value words
-    see the ones before them, as bash and zsh assign them; the rest see only `variables`, as the shell expands them."""
-    scope, out = ChainMap({}, variables), []
-    for word in words:
-        value = shell_value(word, scope)
-        out.append(word if value is None else value)
-        name, eq, _ = word.partition("=")
-        if scope is not variables and eq and name.isidentifier():
-            scope.maps[0][name] = out[-1].partition("=")[2]
-        else:
-            scope = variables
-    return out
 
 
 def _run_folder(cwd, folder, variables):
@@ -100,8 +95,9 @@ def _plain_target(plain, words, folder, roots, envs):
         return blind[0]
     redirected = os.path.basename(plain[0]) != "git" and any(map(_stdout_write, words))
     named = archive_outputs(plain) + tar_targets(plain, where, resolve)
-    named += _written(plain, where, redirected or wrote, trees)
-    return next((p for p in named if _lands(resolve(p, where), roots, where)), None)
+    written, verb = _written(plain, where, redirected or wrote, trees)
+    return (next((p for p in named + (written if verb else []) if shell_value(p, {}) is None), None)
+            or next((p for p in named + written if _lands(resolve(p, where), roots, where)), None))
 
 
 def _stdout_write(word):
@@ -111,18 +107,21 @@ def _stdout_write(word):
 
 
 def _written(plain, where, lands_here, trees):
-    """The words a part writes to, in the order a refusal should name them; [] when it writes nothing. A part writes
-    when `lands_here` (a stdout write redirect in a part that is not git, or a git write) or when _WRITES matches its
-    plain words. Then its absolute or `~` paths and its relative words that are not options (resolved against
-    `where`) are its targets. The folder it runs in is one too when the write lands there whatever the arguments: a
-    redirected part, whose program may write anywhere it runs (unzip, curl -o), a git write, or an `ln` given one
-    target, which links into it. A git write's `trees` (_git_writes) are targets as well, since git writes in them."""
+    """The words a part writes to, in the order a refusal should name them, and whether a write verb (_WRITES) names
+    them, so that one of them that cannot be known refuses the write; ([], False) when it writes nothing. A part
+    writes when `lands_here` (a stdout write redirect in a part that is not git, or a git write) or when _WRITES
+    matches its plain words. Then its absolute or `~` paths and its relative words that are not options (resolved
+    against `where`) are its targets. The folder it runs in is one too when the write lands there whatever the
+    arguments: a redirected part, whose program may write anywhere it runs (unzip, curl -o), a git write, or an `ln`
+    given one target, which links into it. A git write's `trees` (_git_writes) are targets as well, since git writes
+    in them. Without a write verb the words are placed but not refused for being unknown: a git commit's message
+    or an echo's text is no file."""
     writes = list(_WRITES.finditer(" ".join(plain)))
     if not (writes or lands_here):
-        return []
+        return [], False
     args = [w for w in plain[1:] if not w.startswith("-")]
     here = [where] if lands_here or _one_target_ln(writes, args) else []
-    return [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))] + here + trees + args
+    return [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))] + here + trees + args, bool(writes)
 
 
 def _one_target_ln(writes, args):

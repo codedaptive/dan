@@ -54,6 +54,14 @@ def resolve(path, cwd):
     pytest.param([("command cd one", ["command", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("command cd one", ["command", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="command_cd_moves_the_folder"),
     pytest.param([("time -p cd one", ["time", "-p", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("time -p cd one", ["time", "-p", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="time_cd_moves_the_folder"),
     pytest.param([("nohup cd one", ["nohup", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("nohup cd one", ["nohup", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work")], id="nohup_cd_moves_nothing"),
+    pytest.param([("env cd one", ["env", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("env cd one", ["env", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work")], id="env_cd_moves_nothing"),
+    pytest.param([("noglob cd one", ["noglob", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("noglob cd one", ["noglob", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="noglob_cd_moves_the_folder"),
+    pytest.param([("nocorrect cd one", ["nocorrect", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("nocorrect cd one", ["nocorrect", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="nocorrect_cd_moves_the_folder"),
+    pytest.param([("builtin cd one", ["builtin", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("builtin cd one", ["builtin", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="builtin_cd_moves_the_folder"),
+    pytest.param([("! cd one", ["!", "cd", "one"], ";"), ("pwd", ["pwd"], "")], [("! cd one", ["!", "cd", "one"], "/work"), ("pwd", ["pwd"], "/work/one")], id="negated_cd_moves_the_folder"),
+    pytest.param([("! cd one", ["!", "cd", "one"], "&&"), ("a", ["a"], ";"), ("b", ["b"], "")], [("! cd one", ["!", "cd", "one"], "/work"), ("a", ["a"], "/work"), ("b", ["b"], "/work/one")], id="negated_cd_and_runs_one_part_in_original_folder"),
+    pytest.param([("! cd one", ["!", "cd", "one"], "||"), ("a", ["a"], "")], [("! cd one", ["!", "cd", "one"], "/work"), ("a", ["a"], "/work/one")], id="negated_cd_or_runs_in_changed_folder"),
+    pytest.param([("! ! cd one", ["!", "!", "cd", "one"], "||"), ("a", ["a"], ";"), ("b", ["b"], "")], [("! ! cd one", ["!", "!", "cd", "one"], "/work"), ("a", ["a"], "/work"), ("b", ["b"], "/work/one")], id="twice_negated_cd_or_runs_in_original_folder"),
 ])
 def test_part_folders(parts, expected):
     assert list(part_folders(parts, "/work", "/home/user", resolve, {"ONE": "one"})) == expected
