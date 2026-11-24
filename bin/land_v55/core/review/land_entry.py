@@ -25,8 +25,12 @@ def land_entry(team: Team, p: Path) -> int:
     commits, files, conflict = merge_chain(old, members,
         lambda cur, wo, tip: merge_landing_member(team, entry["base"], cur, recs[wo], tip))
     if conflict is not None:
+        # merge_chain merged the members before the conflicting one in memory only: name those that share a file.
+        before = [wo for wo, _ in members[:[wo for wo, _ in members].index(conflict)]
+                  if set(files) & set(recs[wo].get("files", []))]
         return landing_conflict(team, p, list(recs.values()), files, conflict,
-                                conflicting_landings(team, entry["base"], old, files, [dict(members)[conflict]]))
+                                conflicting_landings(team, entry["base"], old, files, [dict(members)[conflict]])
+                                + before)
     if not move_landing(team, commits[-1][1], old):
         return REFUSED
     p.unlink()                          # landing moved: cleanup errors must not queue these tips again
