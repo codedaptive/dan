@@ -9,6 +9,11 @@ whose "Ms" holds an ancestor of the candidate, and a pruned unlanded commit woul
 every promotion. A finding opens with "Ms" empty; Stage 5's recheck of the landed work adds a landed M, closes it or
 leaves it. Nothing is closed here. Bookkeeping must not
 undo a landing that already happened, so an error is logged, never raised.
+
+A step whose tail holds "the check could not run: <why>" failed because its check could not run, not for its code, so
+its REQUEST asks for a finding-drop, never a work order. When every failing step refuses with the same cause, they
+count as one step, "compile batch (<cause>)", whose finding is for orc: one REQUEST to the orchestrator instead of one
+per step per zone.
 """
 
 from pathlib import Path
@@ -16,6 +21,40 @@ from pathlib import Path
 from codeteam_callees_incomplete_clause import callees_incomplete_clause
 from codeteam_open_test_findings import open_test_findings
 from codeteam_step_zone import step_zone
+
+# codeteam-land's tool check prints this, then the reason, as the last line of a check its tool could not run.
+_COULD_NOT_RUN = "the check could not run:"
+
+
+def _refusal_cause(result: dict) -> str | None:
+    """The text from the could-not-run marker to the end of the last tail line holding it, stripped; None if none."""
+    for line in reversed(result.get("tail") or []):
+        if _COULD_NOT_RUN in line:
+            return line[line.index(_COULD_NOT_RUN):].strip()
+    return None
+
+
+def _batch_refusals(failing: list[dict]) -> list[dict]:
+    """One compile batch step in place of the failing steps when every one shares one refusal cause; otherwise
+    failing unchanged. The batch step carries its "cause", which marks it as the batch step: its zone is orc and its
+    REQUEST says it is no verdict on the code."""
+    causes = {_refusal_cause(result) for result in failing}
+    if not failing or None in causes or len(causes) != 1:
+        return failing
+    cause = causes.pop()
+    batch = {"name": f"compile batch ({cause})", "outcome": "FAIL", "cause": cause}
+    if "log" in failing[0]:
+        batch["log"] = failing[0]["log"]
+    return [batch]
+
+
+def _route(team, result: dict, fid: str) -> str:
+    """The REQUEST's ask: a finding-drop for the batch step or a step that refused, since a check that did not
+    complete is no verdict on the code; else a work order that fixes the finding."""
+    if cause := result.get("cause") or _refusal_cause(result):
+        return (f"Its check did not complete ({cause}), so this is no verdict on the code; not real: "
+                f"codeteam-land {team.manifest} finding-drop {fid} --reason <why>.")
+    return f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}."
 
 
 def _what(team, result: dict, commit: str) -> str:
@@ -35,7 +74,8 @@ def _what(team, result: dict, commit: str) -> str:
 def _record(team, land, items: list[tuple[Path, dict]], run: dict, result: dict,
             wos: list[str]) -> tuple[str, str] | None:
     """Set run["commit"] as the step's open test finding's "batch_commit", or open one on the newest entry's
-    feature; the session and REQUEST text for a new finding, else None. The caller holds FindingsLock."""
+    feature in the step's zone (orc for the batch step); the session and REQUEST text for a new finding, else None.
+    The caller holds FindingsLock."""
     name, commit = result["name"], run["commit"]
     existing = next((fix for fix in open_test_findings(land.all_findings(team)) if fix["test"] == name), None)
     if existing:
@@ -44,7 +84,9 @@ def _record(team, land, items: list[tuple[Path, dict]], run: dict, result: dict,
         next(fix for fix in listed if fix["id"] == existing["id"])["batch_commit"] = commit
         land.save_findings(team, feature, listed)
         return None
-    zone = step_zone(name, land.is_test_step, lambda step: land.step_owner(team, step)) or "orc"
+    # step_zone would read "batch" out of "compile batch (<cause>)" as a zone name.
+    zone = "orc" if "cause" in result else step_zone(name, land.is_test_step,
+                                                     lambda step: land.step_owner(team, step)) or "orc"
     newest = land.entry_members(items[-1][1])[0][0]
     feature = land.feature_of(land.landed_rec(team, newest) or team.wo(newest))
     findings = land.load_findings(team, feature)
@@ -56,17 +98,18 @@ def _record(team, land, items: list[tuple[Path, dict]], run: dict, result: dict,
     land.save_findings(team, feature, findings)
     return (land.zone_session(team, zone),
             f"FIX-FORWARD {fid} | zone {zone} | test {name} | M {commit[:10]} | work orders {', '.join(wos)} | "
-            f"{what}. Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}.")
+            f"{what}. {_route(team, result, fid)}")
 
 
 def batch_fix_finding(team, land, items: list[tuple[Path, dict]], run: dict) -> None:
     """Record each failing step of run["results"] as a test finding against the landed batch items and send each new
-    one to its zone. `land`: codeteam-land's names."""
+    one to its zone; failing steps that all refuse with one could-not-run cause are one compile batch step, with one
+    finding for orc. `land`: codeteam-land's names."""
     wos = [wo for _, entry in items for wo, _ in land.entry_members(entry)]
     try:
+        failing = _batch_refusals([result for result in run["results"] if result["outcome"] != "PASS"])
         with land.FindingsLock(team):
-            requests = [_record(team, land, items, run, result, wos)
-                        for result in run["results"] if result["outcome"] != "PASS"]
+            requests = [_record(team, land, items, run, result, wos) for result in failing]
         for request in filter(None, requests):
             team.notify(request[0], "REQUEST", request[1])
     except Exception as ex:

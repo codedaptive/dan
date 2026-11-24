@@ -1,4 +1,5 @@
-"""The loop's tick tests against a fake herdr over a real SQLite store and temp dir, so they are in the integration group."""
+"""The loop's tick tests against a fake herdr over a real SQLite store and temp dir, and `Store.recent`'s sender
+matching on a real store, so they are in the integration group."""
 import datetime as dt
 import os
 import tempfile
@@ -868,3 +869,18 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
         assert herdr.prompts == []
         assert (store.get(m)["state"], store.get(m)["attempts"]) == ("queued", 0)
     store.db.close()
+
+
+class StoreRecentTests(unittest.TestCase):
+    def test_recent_matches_unicode_sender_case(self):
+        cases = [  # (stored sender, stored target, query target, expected ids)
+            ("coord-équipe", "other", "Coord-Équipe", [1]),
+            ("Orc", "coord-équipe", "Coord-Équipe", []),
+            ("Orc", "other", "OTHER", []),
+        ]
+        for sender, stored, target, expected in cases:
+            with self.subTest(sender=sender, stored=stored, target=target):
+                with tempfile.TemporaryDirectory() as d:
+                    store = Store(Path(d) / "m.db")
+                    store.add("general", sender, "NOTE", stored, stored, "message")
+                    self.assertEqual([row["id"] for row in store.recent(target=target, limit=20)], expected)
