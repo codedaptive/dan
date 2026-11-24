@@ -36,7 +36,7 @@ FORM = re.compile(r"^- ([A-Za-z0-9._-]+) \| ")
 _SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
 _spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
 _spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
-_tool._tool_load(globals(), _SESSION / "question", "question", ("die", "one_line"))
+_tool._tool_load(globals(), _SESSION / "question", "question", ("die", "one_line", "ask_line"))
 
 
 def main(argv):
@@ -89,15 +89,7 @@ def main(argv):
                 die(f"{a.id} is already used")
             if len(a.option) == 1:
                 die("a question gives at least two options (--option twice or more)")
-            line = f"- {a.id} | {today} {me or 'Bob'} | {one_line(a.problem, 'problem')}"
-            if a.option:
-                if not line.endswith("?"):
-                    die("the problem ends with the question itself, and a question mark")
-                line += " | Options: " + "; ".join(f"({chr(97 + n)}) {one_line(o, 'option')}" for n, o in enumerate(a.option))
-            if a.pick is not None:
-                line += f" | Recommend: {one_line(a.pick, 'pick')}"
-            if a.detail:
-                line += f" | Detail: {' '.join(a.detail.split())}"
+            line = ask_line(a, today, me)
             lines.append(line)
             print(f"{a.id}: asked; the status bar now shows {len(ids) + 1}")
         else:
