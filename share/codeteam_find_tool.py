@@ -8,6 +8,11 @@ def find_tool(name: str) -> tuple[str | None, tuple[str, str]]:
     else None; places is ("PATH", <that local bin dir>), the two places looked, for the caller's refusal text
     (e.g. f"not on {places[0]} nor in {places[1]}").
 
-    Never raises. expanduser leaves "~" as it is when no home is known, where Path.home() would raise."""
+    Never raises. expanduser leaves "~" as it is when no home is known, where Path.home() would raise. The local
+    dir is searched only when it expands to an absolute path: with no known home it stays "~/.local/bin", and a
+    relative dir would be searched under the current folder."""
     local_bin = os.path.expanduser("~/.local/bin")
-    return shutil.which(name) or shutil.which(name, path=local_bin), ("PATH", local_bin)
+    path = shutil.which(name)
+    if path is None and os.path.isabs(local_bin):
+        path = shutil.which(name, path=local_bin)
+    return path, ("PATH", local_bin)
