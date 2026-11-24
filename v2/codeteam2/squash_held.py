@@ -95,6 +95,23 @@ def _sent_back(land_dir, cid):
         return None
 
 
+def _approved(approved, zone, commit):
+    # At the squash's commit when its commit record gave one; else any unpublished approval of the zone.
+    return commit in approved.get(zone, ()) if commit else zone in approved
+
+
+def _waits(back, zone_commits, commit):
+    # What the held squash waits on: Kong's send-back first, then an approval of the zone at another commit.
+    if back:
+        return (f"sent back by Kong at {back[0]} with {back[2]} finding(s); waits on the zone to fix them and "
+                "squash again")
+    others = sorted(c for c in zone_commits if c is not None)
+    if commit and others:
+        return (f"approved at {', '.join(others)}, not at its commit {commit}; waits on codeteam-land approve to keep "
+                f"that approval, or on Kong's review of {commit}")
+    return "waits on Kong's review (no approval or send-back recorded)"
+
+
 def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str], now: float,
                 hours: float = _HELD_H) -> list[str]:
     """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
@@ -106,15 +123,15 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     Two gaps: (1) with no usable commit record the match is by zone only, so an approval at an earlier commit of the
     zone hides the squash. (2) land's kept_approval (an unchanged diff, or only Kong's recorded fix, since the approved
     commit) needs a jj diff, so it is not read here: a squash whose earlier-commit approval land would keep shows held
-    until that approval is re-recorded at its current commit (codeteam-land approve, or land's own check at landing)."""
+    until that approval is re-recorded at its current commit (codeteam-land approve, or land's own check at landing);
+    its line names the zone's approved commits and the squash's commit."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
     published, landing, approved = _published(land_dir), _landing(land_dir), _approvals(land_dir)
     out = []
     for zone, cid, mtime, commit in _records(jj_dir):
-        if (cid in published or cid == landing
-                or (commit in approved.get(zone, ()) if commit else zone in approved)
+        if (cid in published or cid == landing or _approved(approved, zone, commit)
                 or (land_dir / "withdrawn" / f"{cid}.json").exists()
                 or (land_dir / "approvals" / f"{cid}.json").exists()):
             continue
@@ -122,9 +139,8 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
         touched = max(mtime, back[1]) if back else mtime
         if now - touched < hours * 3600:
             continue
-        waits = (f"sent back by Kong at {back[0]} with {back[2]} finding(s); waits on the zone to fix them and "
-                 "squash again" if back else "waits on Kong's review (no approval or send-back recorded)")
         since = dt.datetime.fromtimestamp(touched).astimezone().isoformat(timespec="seconds")
-        out.append(f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {since}: {waits}. "
+        out.append(f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {since}: "
+                   f"{_waits(back, approved.get(zone, ()), commit)}. "
                    "Find out why; codeteam does not ask again.")
     return out
