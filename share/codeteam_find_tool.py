@@ -12,7 +12,7 @@ def find_tool(name: str) -> tuple[str | None, tuple[str, str]]:
     Never raises. expanduser leaves "~" as it is when no home is known, where Path.home() would raise. The local
     dir is searched only when it expands to an absolute path, since a relative dir would be searched under the
     current folder. The second place is that expanded dir when it was searched, and
-    "~/.local/bin (not searched: no home known)" when it was not."""
+    "~/.local/bin (not searched: no home known)" when it was not (a relative home gives the same text)."""
     local_bin = os.path.expanduser("~/.local/bin")
     if not os.path.isabs(local_bin):
         return shutil.which(name), ("PATH", "~/.local/bin (not searched: no home known)")
