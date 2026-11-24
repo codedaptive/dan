@@ -91,7 +91,9 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     own under every folder and stdin a segment of `cmd` was judged under, and under `cwd` and `stdin`; that
     over-judges a substitution against the other segments' folders and stdins. After a folder the guard cannot know
     (cwd None, as after `cd $VAR`) a relative path is not read, as in check_write. A substitution the guard cannot
-    read, or whose inner command tokens() cannot read, is refused outside packages_only and skipped under it.
+    read, or whose inner command tokens() cannot read, is refused outside packages_only and skipped under it. That
+    includes an inner command holding a `$'...'` with an escaped quote, since tokens() has no `$'` support, while
+    the same text at the top level fails open as below.
 
     A line tokens() cannot read is refused when it holds a `#` that may start a comment (trailing_comment), outside
     packages_only; otherwise its substitutions are judged under `cwd` and `stdin`, and the rest of the line fails
