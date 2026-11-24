@@ -21,6 +21,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "reset_batch", Mock(), raising=False)
     events = []
+    monkeypatch.setattr(cl, "mark_approval_published", Mock(side_effect=lambda team, zone: events.append(("published", zone))))
     monkeypatch.setattr(cl, "save_record", Mock(side_effect=lambda path, rec: events.append(("save", path, rec.copy()))))
     monkeypatch.setattr(cl, "publish_landing", Mock(side_effect=lambda team, change, rec, folder, cfg, step: events.append(("publish", change, rec.copy()))))
     return team, rec, jj, events
@@ -32,6 +33,7 @@ def test_moves_base_once_then_saves_and_publishes_each_member_in_order(setup):
     jj.publish.assert_called_once_with(Path("/integration"), "main", "integration", "BASE", config=Path("/cfg"))
     cl.record_positions.assert_called_once_with(team, {"refs/heads/main": "TARGET"}, "publish")
     assert events == [
+        ("published", "app"), ("published", "lib"),
         ("save", team.dir / cl.LANDING_FILE, {"change_id": "A", "zone": "app", "position": "P1", "commit": "CA", "base": "BASE", "time": "TIME", "review_commit": "CA"}),
         ("publish", "A", {"change_id": "A", "zone": "app", "position": "P1", "commit": "CA", "base": "BASE", "time": "TIME", "review_commit": "CA"}),
         ("save", team.dir / cl.LANDING_FILE, {"change_id": "B", "zone": "lib", "position": "P2", "commit": "CB", "no_build": "comment-only", "base": "BASE", "time": "TIME", "review_commit": "CB"}),

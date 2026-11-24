@@ -8,7 +8,7 @@ def sent_back_open(team: Team, zone: str | None) -> list[dict]:
     """Each finding of each open round of the sent-back/<change_id>.json records, sorted by change ID, rounds oldest
     first within one and each round's findings in order; with zone, only that zone's rounds.
 
-    A round is closed when the change's approval is at or after its time (_approved_since), or when a later round of
+    A round is closed when an approval of its zone is at or after its time (_approved_since), or when a later round of
     the same change has a previous_approval: send-back removes the approval, so an approval there postdates the
     earlier round. The rounds come from sent_back_records, which skips whole any record that cannot be read, is not
     JSON or is malformed, since the listing's printer and --json readers rely on every field."""
@@ -33,14 +33,19 @@ def _unsuperseded(rounds: list[dict]) -> list[dict]:
 
 
 def _approved_since(team: Team, record: dict) -> bool:
-    """Whether the change's approval is at or after the round's time.
+    """Whether an approval of the round's zone (approval_files: any record with its "zone", published or not), or the
+    old-form approvals/<change_id>.json of its change, is at or after the round's time.
 
     send-back removes the approval, so an approval newer than the round can only be Kong approving again; a newer
     commit alone (a re-squash) does not resolve the findings. Any bad data here keeps the round listed, so a finding
     is never hidden by it."""
     try:
-        approved = host.json.loads((team.dir / "approvals" / f"{record['change_id']}.json").read_text())["approved"]
         sent = host.dt.datetime.fromisoformat(record["time"])
-        return sent.tzinfo is not None and host.dt.datetime.fromisoformat(approved) >= sent
+        if sent.tzinfo is None:
+            return False
+        return any(host.dt.datetime.fromisoformat(approval["approved"]) >= sent
+                   for path, approval in host.approval_files(team)
+                   if approval.get("zone") == record["zone"]
+                   or ("zone" not in approval and path.stem == record["change_id"]))
     except (OSError, ValueError, KeyError, TypeError):
         return False

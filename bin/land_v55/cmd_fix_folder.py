@@ -7,7 +7,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_fix_folder(team, a):
     """Cut Kong's fix folder on the current commit of the change a.change names (a change ID or a commit ID of it),
-    holding the paths of the zone whose squash record holds the change, beside the guard's ledger (else in
+    holding the paths of the zone whose squash out is at that commit (zone_at_commit), beside the guard's ledger (else in
     exchange/<guard>), and print it with the removal to run after the fold. The parent folder is made only once the
     change, its zone and the zone's paths are found. A refusal before the workspace is added leaves no fix folder; a
     failure after it (a failed sparse set, or the read of the folder's commit) leaves the folder and its workspace;
@@ -18,8 +18,8 @@ def cmd_fix_folder(team, a):
     cfg = host.jj_config(team)
     what = f"fix-folder {a.change}"
     with host.jj_failures(what):
-        change, _ = host.codeteam_jj.current_commit(team.repo, a.change, config=cfg)
-        paths = host.zone_folder_paths(team, host.zone_for_squash(team, change, cfg, what))
+        change, current = host.codeteam_jj.current_commit(team.repo, a.change, config=cfg)
+        paths = host.zone_folder_paths(team, host.zone_at_commit(team, current, cfg, what))
         ledger = host.guard_ledger(team)
         parent = (Path(host.os.path.expanduser(ledger)).parent if ledger
                   else team.root / "exchange" / team.c("kong", team.m.get("guard", "Kong")))

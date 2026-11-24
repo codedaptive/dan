@@ -90,6 +90,7 @@ class BroadcastCollectTests(unittest.TestCase):
         from codeteam2.deck import collect
         from codeteam2.store import Store
         self.c = collect
+        deck_support.quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         state = {key: {"status": "working", "state_since": NOW - 600, "sid": f"sid-{key}"}
@@ -182,6 +183,7 @@ class TeamMessageTargetTests(unittest.TestCase):
         from codeteam2.store import Store
 
         self.c = collect
+        deck_support.quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)

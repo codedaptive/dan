@@ -12,6 +12,6 @@ def orc_only():
     found or cannot be known, that has a workspace file above that root outside its walls,
     that names a --workspace, -w, --filter or -F folder outside them, that is `corepack enable`
     without an --install-directory inside them, or whose npm_config_global or
-    npm_config_location=global makes it global (check_package_manager). git restore, checkout, commit, push and other git subcommands are
-    not checked, and no zone fence, test route, make or build check applies to it."""
+    npm_config_location=global makes it global (check_package_manager). A git command that moves a zone ref is refused (zone_ref_move); git restore, checkout, commit,
+    push and other git subcommands are not checked otherwise, and no zone fence, test route, make or build check applies to it."""
     return ZONE == "." and lane_session() and not lane_rule().walled() and bool(lane_rule().orchestrator_owns)

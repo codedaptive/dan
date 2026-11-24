@@ -51,11 +51,11 @@ over a fixture passes its own.
 It reads the manifests, each team's `team.json`, `v2/state.json`, `v2/messages.db` (read-only; immutable when there is
 no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers and `v2/deck/disk.json`; transcripts,
 subagent folders and status-line logs; each build queue's job files, `queue.toml` and `queue-runner.json`; each
-worktree's warm lock; the milestone task lists; the savings files; the free space of each team's root; the output of `ps`
+worktree's warm lock; the milestone task lists; the savings files; the free space of the volume holding each team's root; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
 It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
-are `ps` and herdr's two list commands. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
+are `ps`, herdr's two list commands and, through shared's `disk_free_gib`, `osascript` once per loaded team per pass. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
 it makes no v2 folder. `collect` itself writes no file. The one file the deck writes is each team's
 `<team home>/v2/deck/disk.json`, and `DiskScanner` writes it (a `.tmp` file, then a rename; it creates only the `deck`
 folder, and only when `v2` exists), in the live deck's background thread, never in `collect`. A source that fails gives
@@ -116,7 +116,7 @@ A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manif
 A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
 `error` (the message), `sessions` (`[]`) and `disk` (None, unless the disk scan has an entry for its name). It has no `free_gb`.
 
-`free_gb` is the free space of the team's `root` in GiB, rounded to 2 places, or None.
+`free_gb` is the free space of the volume holding the team's `root` in GiB, as macOS counts it (purgeable space included), rounded to 2 places, or None.
 
 ### A session row
 
