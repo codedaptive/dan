@@ -2,6 +2,7 @@ from zone_guard import state
 from zone_guard.check_command import check_command
 from zone_guard.check_write import check_write
 from zone_guard.denied import Denied
+from zone_guard.unreadable_input import unreadable_input
 
 
 def decide(name, inp, cwd):
@@ -16,4 +17,6 @@ def decide(name, inp, cwd):
     except Denied as e:
         state.ASK = e.ask
         return str(e)
+    except (ValueError, RecursionError) as e:   # raised past here, zone-guard.py's catch-all would let the call run
+        return unreadable_input(e)
     return None

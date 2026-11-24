@@ -78,6 +78,10 @@ def test_diff_header_names(command, old, new, expected, expected_message):
     pytest.param("Bash", "command", 'cd "{zone}/a\0b" && echo x > f', 2, True, id="cd-nul"),
     pytest.param("Bash", "command", 'cd "{zone}/a" && echo x > f', 0, False, id="cd-inside"),
     pytest.param("Bash", "command", 'cd "{other}" && echo x > f', 2, False, id="cd-outside"),
+    pytest.param("Bash", "command", 'cd "$X" && echo x > "~a\0b"', 2, True, id="redirect-tilde-nul"),
+    pytest.param("Bash", "command", "make DIR=x\0y help", 2, True, id="make-dir-nul"),
+    pytest.param("Bash", "command", "eval " * 300 + 'echo x > "{zone}/f"', 2, True, id="eval-too-deep"),
+    pytest.param("Bash", "command", "eval " * 3 + 'echo x > "{zone}/f"', 0, False, id="eval-inside"),
 ])
 def test_unreadable_nul_paths(tool, field, value, expected, nul):
     with tempfile.TemporaryDirectory(prefix="zone-guard-path-nul-", dir="/private/tmp") as directory:
@@ -115,4 +119,4 @@ def test_unreadable_nul_paths(tool, field, value, expected, nul):
         )
         assert result.returncode == expected, result.stderr
         if nul:
-            assert "cannot read the path" in result.stderr
+            assert "cannot read the" in result.stderr

@@ -213,10 +213,7 @@ def guard(monkeypatch, request):
 def test_package_manager_project_root(guard, command, scenario, files, refused, token, absent):
     decide, cwd, paths = guard
     command = command.format(**{key: shlex.quote(value) for key, value in paths.items()})
-    try:
-        result = decide("Bash", {"command": command}, str(cwd))
-    except RecursionError:
-        result = None
+    result = decide("Bash", {"command": command}, str(cwd))
     if refused:
         assert result is not None
         for part in filter(None, token.split("|")):

@@ -149,9 +149,6 @@ def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
         elif bad_record == "nul-tree":
             data["tree"] = str(folder) + "\x00"
         record.write_text(json.dumps(data))
-    try:
-        result = absorb(["absorb", "--into", "zone/zone..@"], str(folder), str(team), "zone", VALUE_OPTIONS)
-    except RecursionError:
-        result = None
+    result = absorb(["absorb", "--into", "zone/zone..@"], str(folder), str(team), "zone", VALUE_OPTIONS)
     assert result is not None
     assert str(record) in result
