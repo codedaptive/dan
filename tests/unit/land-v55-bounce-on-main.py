@@ -25,13 +25,15 @@ def team_at(tmp_path, lab):
 
 
 @pytest.mark.parametrize("lab, causes, landed, present, absent", [
-    pytest.param(True, ["cause"], None, ("conflicts with cause, in its integration run, not landed",),
-                 ("on main", "already"), id="lab-in-run"),
+    pytest.param(True, ["cause"], None, ("conflicts with cause, in its integration run, not landed",
+                                          "until it lands or bounces"),
+                 ("on main", "already", "merge main now"), id="lab-in-run"),
     pytest.param(True, ["older"], {"hash": "X", "wos": ["older"], "range": "B..X"},
                  ("A/value", "older", "on main already", "merge main now (wo-pull w)"), (), id="lab-on-main"),
     pytest.param(False, ["cause"], None,
-                 ("conflicts with cause, in its integration run, not landed", "merge landing (wo-pull w --landing)"),
-                 ("not merge landing", "promoted"), id="team-in-run"),
+                 ("conflicts with cause, in its integration run, not landed", "until it lands or bounces",
+                  "merge landing (wo-pull w --landing)"),
+                 ("not merge landing", "promoted", "merge landing now"), id="team-in-run"),
     pytest.param(False, ["older"], {"hash": "X", "wos": ["older"], "range": "B..X"},
                  ("A/value", "older", "on landing already", "wo-pull w --landing"),
                  ("not merge landing", "promoted"), id="team-on-landing"),
@@ -67,7 +69,8 @@ def test_landing_conflict_notice(tmp_path, lab, causes, landed, present, absent)
 
 @pytest.mark.parametrize("w1_files, present, absent", [
     (["A/value"], ("w1, a member of its own set merged before it in this landing, not landed",
-                   "run land again with the set"), ("already",)),
+                   "merge w1's branch into this work order's tree", "run land again with the set"),
+     ("already", "merge landing now")),
     (["A/other"], ("no landed work order that changed these files is recorded",),
      ("already", "member of its own set")),
 ], ids=["overlap", "no-overlap"])
