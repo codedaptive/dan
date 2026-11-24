@@ -89,3 +89,7 @@ def test_move_previously_published_first(moves, status, record):
     assert second.args[2] == {"zone/web": team.root / "zwt/web"}
     assert second.kwargs["published"] == "zone/web"
     assert (json.loads(path.read_text()) if path.exists() else {}) == record
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))

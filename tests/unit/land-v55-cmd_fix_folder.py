@@ -45,7 +45,7 @@ def test_fix_folder_removal_commands(history, tmp_path, monkeypatch, capsys):
     if history == "mr":
         save = next((i for i, line in enumerate(lines) if "mr save" in line), None)
         remove = next((i for i, line in enumerate(lines)
-                       if f"mr folder remove {folder} --actor GuardOverride" in line), None)
+                       if f"mr folder remove {folder} --actor codeteam-land" in line), None)
         assert save is not None
         assert remove is not None and save < remove
         assert not any("jj workspace remove" in line for line in lines)

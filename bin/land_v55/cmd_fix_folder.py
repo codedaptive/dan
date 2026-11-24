@@ -14,17 +14,16 @@ def cmd_fix_folder(team, a):
     and fix_folder can leave a parent folder this made empty. When a.change is neither a
     prefix of the change nor of its current commit, a line says the folder is on the current commit, which Kong
     reviews again before approving. The removal printed is `jj workspace remove <name>`; under history mr it is a
-    `mr save` in the folder, then `mr folder remove <folder> --actor <guard>`, as mr removes no unsaved folder."""
+    `mr save` in the folder, then `mr folder remove <folder> --actor codeteam-land`, as mr removes no unsaved folder."""
     host.require_v55("fix-folder", team)
     cfg = host.jj_config(team)
     what = f"fix-folder {a.change}"
-    guard = team.c("kong", team.m.get("guard", "Kong"))
     with host.jj_failures(what):
         change, _ = host.codeteam_jj.current_commit(team.repo, a.change, config=cfg)
         paths = host.zone_folder_paths(team, host.zone_for_squash(team, change, cfg, what))
         ledger = host.guard_ledger(team)
         parent = (Path(host.os.path.expanduser(ledger)).parent if ledger
-                  else team.root / "exchange" / guard)
+                  else team.root / "exchange" / team.c("kong", team.m.get("guard", "Kong")))
         parent.mkdir(parents=True, exist_ok=True)
         change, commit, folder, name = host.codeteam_jj.fix_folder(team.repo, parent, change, paths, config=cfg)
     print(f"folder: {folder}")
@@ -37,7 +36,7 @@ def cmd_fix_folder(team, a):
     if host.codeteam_jj.history() == "mr":
         print("after the fold, save the folder, then remove it:")
         print(f'cd {folder} && mr save "<sentence>"')
-        print(f"mr folder remove {folder} --actor {guard}")
+        print(f"mr folder remove {folder} --actor {host.codeteam_jj.ACTOR}")
         return
     print("after the fold, remove the workspace:")
     print(f"jj workspace remove {name}")
