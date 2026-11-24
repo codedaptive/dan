@@ -2,14 +2,15 @@
 
 The return splits into blocks at blank lines, the verdict line and `Reasons:` or `Checks:` lines.
 Both reviewers start each finding with its file:line: the change-reviewer writes "file:line, what is
-wrong, ..." and ends at a `Reason:` line (review-verdicts); Kong writes "`file:line`, severity N,
-Reason:, what is wrong, what correct looks like". So inside a block a new finding starts at a line
-led by a file:line (past markdown markup and a list marker such as `-`, `2.` or `Finding 2:`) once
-the current one has its Reason line; before that, such a line is a cross-reference and stays.
+wrong, what correct looks like" and a `Reason:` line (review-verdicts); Kong writes "`file:line`,
+severity N, Reason:, what is wrong, what correct looks like". So inside a block a new finding
+starts at a line led by a file:line (past markdown markup and a list marker such as `-`, `2.` or
+`Finding 2:`) once the current one has its Reason line; before that, such a line is a
+cross-reference and stays.
 Only a segment with a Reason line is a finding; one without joins the finding before it in the
 same block, and is dropped otherwise (a paragraph after the findings is not part of the last one).
-`Reason:`, `Kind:` and `Severity:` (or `severity N`) marks are read from any line of the finding,
-first match, and left out of its text.
+`*` and backticks are dropped from every line first. `Reason:`, `Kind:` and `Severity:` (or
+`severity N`) marks are read from any line of the finding, first match, and left out of its text.
 """
 import re
 
