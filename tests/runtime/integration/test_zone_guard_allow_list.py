@@ -173,6 +173,7 @@ def test_decide_reads_allow_list_on_every_call(guard):
     pytest.param("production-case-listed", id="production-case-entry-skipped"),
     pytest.param("allow-file", id="allow-file-no-sentence"),
     pytest.param("allowed-edit", id="allowed-edit-audit"),
+    pytest.param("mv-lifted-dest-refused-source", id="mv-lifted-dest-refused-source"),
 ])
 def test_mode_pretool_allow_list(guard, capsys, case):
     _, mode_pretool, home, allow_file, cwd, other, outside = guard
@@ -198,15 +199,21 @@ def test_mode_pretool_allow_list(guard, capsys, case):
         kind = "run"
         target = os.path.relpath(path, cwd) if case == "outside-make-relative" else str(path)
         tool, tool_input = "Bash", {"command": f"make zone-test-one DIR={shlex.quote(target)}"}
-    if case == "allowed-edit":
+    if case in ("allowed-edit", "mv-lifted-dest-refused-source"):
         allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(outside / "w"))}]\n')
+        if case == "mv-lifted-dest-refused-source":
+            source = outside / "refused/a.txt"
+            source.parent.mkdir()
+            source.write_text("x")
+            path = outside / "w/b"
+            tool, tool_input = "Bash", {"command": f"mv {shlex.quote(str(source))} {shlex.quote(str(path))}"}
         try:
             result = mode_pretool({"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
         except SystemExit as exc:
             result = exc.code
-        assert result is None
+        assert result == (2 if case == "mv-lifted-dest-refused-source" else None)
         lines = (home / ".claude/audit/hook-events.log").read_text().splitlines()
-        assert any("lane=AKit" in line and str(path) in line and "kind=write" in line for line in lines)
+        assert any(line.rsplit(" | ", 1)[-1] == f"guard-allow lifted lane=AKit path={path} kind=write" for line in lines)
         return
     try:
         result = mode_pretool({"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
