@@ -29,10 +29,10 @@ FILES = (
     # landing sets (§17)
     "zone_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
     "cmd_squash", "with_doc_levels", "member_descriptions", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
-    "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
+    "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
-    "integration_folder", "zone_squash", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
+    "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_owner_zones", "g7_slow_tests",
@@ -70,7 +70,7 @@ FILES = (
     # findings store
     "append_findings",
     # the approval and its recorded fix (S-3, S-64)
-    "approval_record", "kept_approval", "save_kept_approval",
+    "approval_files", "zone_approvals", "approval_record", "kept_approval", "save_kept_approval",
     # request folder widened on use
     "widen_request_folder", "generated_targets", "cmd_folder_widen",
     # the docs stamp's name (v5.4 and v5.5)

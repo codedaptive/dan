@@ -162,14 +162,14 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
         "withdraw return",
         ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
                              "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
-        ("drop", unit.team, "ID"), ("drop fixes", unit.team, "ID"), "zit exit", "queue exit",
+        ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID"), "zit exit", "queue exit",
         ("notify", "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"),
     ]
     cl.existing_zone_folder.assert_called_once_with(unit.team, "squash-withdraw", "app")
     cl.jj_config.assert_called_once_with(unit.team)
     unit.fake.zit_lock.assert_called_once_with(Path("/repo"), "zone/app", lock=cl.try_exclusive)
     unit.fake.squash_out.assert_called_once_with(Path("/repo"), Path("/folder"), "main", "zone/app", config=Path("/config"))
-    cl.approved_commit.assert_called_once_with(unit.team, "ID")
+    cl.approved_commit.assert_called_once_with(unit.team, "app", "COMMIT")
     call = unit.fake.withdraw.call_args
     assert call.args == (Path("/repo"), Path("/folder"), "main", "zone/app")
     assert call.kwargs["config"] == Path("/config")
@@ -221,7 +221,7 @@ def test_withdraw_keep_retry_after_git_failure_finishes_normally(unit, capsys):
         "change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
         "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None,
     })
-    cl.drop_squash_review.assert_called_once_with(unit.team, "ID")
+    cl.drop_squash_review.assert_called_once_with(unit.team, "app", "COMMIT", "ID")
     unit.team.notify.assert_called_once_with(
         "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change")
 
