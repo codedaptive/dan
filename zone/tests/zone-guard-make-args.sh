@@ -77,8 +77,11 @@ expect 2 'make zone-test-one ZONE_TOOL+=x' '' 'ZONE_TOOL append assignment refus
 expect 2 'ZONE_TOOL=x make zone-test-one' '' 'ZONE_TOOL environment prefix refused'
 expect 2 'make zone-test-one ZONE=packages/kits/BKit' '' 'other ZONE refused'
 expect 0 'make zone-test-one ZONE=packages/kits/AKit/' '' 'own ZONE trailing slash allowed'
-# DIR containing $ bypasses target checks, but not the earlier variable or lane-copy checks.
-expect 0 "make build DIR='\$X'" '' 'variable DIR bypasses target check today'
+# A variable DIR skips path resolution, not target, variable or lane-copy checks.
+expect 2 "make build DIR='\$X'" '' 'variable DIR does not bypass build target check'
+expect 2 "make install DIR='\$X'" '' 'lane copy variable DIR install refused'
+expect 0 "make zone-test-one DIR='\$X'" '' 'lane copy variable DIR zone-test-one allowed'
+expect 2 "make -C '\$X' install" '' 'regression: variable -C install refused'
 expect 2 "make build DIR='\$X' ZONE_TOOL=x" '' 'locked variable checked before variable DIR'
 expect 2 "make -C $T/non-lane build DIR='\$X'" '' 'lane copy checked before variable DIR'
 expect_msg 2 "make -C $T/non-lane build" '' "make in \`$(cd "$T/non-lane" && pwd -P)\` (not one of this lane's worktrees)" 'non-lane directory refusal text'
@@ -95,5 +98,10 @@ expect 0 'make zone-test-one DIR=tests/test_a.py' '' 'owned file path still allo
 expect_msg 2 'make zone-test-one DIR=tests.test_b' '' 'make DIR=tests.test_b' 'other lane dotted module refused'
 expect_msg 2 'make zone-test-one DIR=tests.test_a,tests.test_b' '' 'make DIR=tests.test_b' 'dotted module list names other lane item'
 expect_msg 2 'make zone-test-one DIR=tests.nothing' '' 'make DIR=tests.nothing' 'missing dotted module refused'
+# Add the run allowance last, after the unlisted-folder checks above.
+printf '[AKit]\nrun = ["%s"]\n' "$T/non-lane" > "$T/team-x/team/guard-allow.toml"
+expect 2 "make -C $T/non-lane install DIR='\$X'" '' 'listed folder variable DIR install refused'
+expect 0 "make -C $T/non-lane zone-test-one DIR='\$X'" '' 'listed folder variable DIR zone-test-one allowed'
+expect 2 "make -C $T/non-lane install" '' 'listed folder literal install refused'
 echo "== zone-guard-make-args: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

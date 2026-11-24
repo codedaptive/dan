@@ -21,7 +21,6 @@ def test_skipped_squash_holds_later_squash_until_next_batch(sandbox, monkeypatch
         (tree / path).write_text(f"{zone} work\n")
         box.jj("commit", "-m", wo, cwd=tree)
         box.land("join", wo)
-        box.land("folder-remove", wo)
         _, change, commit = box.land("squash", zone, "-m", f"squash {zone}").stdout.split()
         changes[zone] = (change, commit)
     with monkeypatch.context() as clock:

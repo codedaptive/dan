@@ -5,9 +5,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def uncommitted(rec: dict, *, except_records: bool = False) -> str:
     """The `git status --porcelain` lines of a request folder's uncommitted changes inside its sparse paths; "" when it
-    has none or the folder is gone. A new file never added is work too; with except_records (join) a test record the
-    zone tool wrote at the folder's root (an untracked root-level `.test-record*`, which the team's jj config keeps
-    untracked) is not; without it (folder removal) such a record still counts, so its folder stays. Git sees every file
+    has none or the folder is gone. A new file never added is work too; with except_records (join, remove_joined,
+    finish_ended_folders, remove_finished_v54_trees) a test record the zone tool wrote at the folder's root (an
+    untracked root-level `.test-record*`, which the team's jj config keeps untracked) is not; without it
+    (folder-remove) such a record still counts, so its folder stays. Git sees every file
     outside the sparse paths as deleted, so only changes inside them count. Both status columns count, except for
     the partner-merge delta in a landing set member's folder (its record has "v55_set"; SPEC v5.5 §17 step 2): sitting
     on its merge, its git HEAD is only the merge's first parent (the zone, or the request's last commit), so the

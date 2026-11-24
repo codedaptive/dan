@@ -65,7 +65,6 @@ def stage2():
     team = make_team({"unit_tests": "custom/unit"})
     rec = {"tree": "tree", "files": ["a/file.py"]}
     with ExitStack() as stack:
-        stack.enter_context(patch.object(cl, "duplicate_rulings", return_value=[]))
         stack.enter_context(patch.object(cl, "reach", return_value=["A", "B"]))
         stack.enter_context(patch.object(cl, "compile_steps", return_value=[("compile", "check")]))
         stack.enter_context(patch.object(cl, "zone_tests", side_effect=[[('zone A', 'run A')], [('zone B', 'run B')]]))
