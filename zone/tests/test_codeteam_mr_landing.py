@@ -269,7 +269,6 @@ def test_withdraw_jj(jj_case):
     assert kept[0][1] == calls[:3]
     assert calls == [(command, folder) for command in [("--version",), place,
         ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
-        ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
-        ("bookmark", "set", "zone/a", "-r", "main", "--allow-backwards"), ("abandon", "nxrrlxty"),
+        ("metaedit", "--update-change-id", "nxrrlxty"),
         ("new", "zone/a"), ("log", "--no-graph", "-r", "main..zone/a", "-T", 'if(conflict, commit_id ++ "\\n")')]]
     assert not record.exists()
