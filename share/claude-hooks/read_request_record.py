@@ -1,10 +1,11 @@
 """read_request_record: the zone bookmark from a v5.5 request folder's record, `<team>/land/wo/<name>.json`.
 
-The record is written by bin/land_v55/wo_cut_folder.py and re-recorded at each join (cmd_join.py, set_join.py); this
-module only reads it. It does not read `zone_boundary`: share/codeteam_own_files.py does, and refuses a joined record
-whose zone_boundary is present but not a commit id, null included (moot fact 1354fdbe: "refuse a writer whose input
-it cannot read"; Orc #14544). A bad record is answered, never raised, because the zone guard lets a command through
-on its own exceptions. Pure stdlib.
+The record is written by bin/land_v55/wo_cut_folder.py, re-recorded at each join (cmd_join.py, set_join.py) and
+saved again by restamp_set_member.py; this module only reads it. It does not read `zone_boundary`:
+share/codeteam_own_files.py does, and refuses a joined record whose zone_boundary is present but not a commit id, null
+included: the guard refuses a writer whose input it cannot read (moot fact 1354fdbe, as fact 22ae5e5e cites it). A
+bad record is answered, never raised, because the zone guard lets a command through on its own exceptions. Pure
+stdlib.
 """
 import json
 import os
