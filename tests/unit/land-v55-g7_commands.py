@@ -1,6 +1,8 @@
 """G7 reach and integration command contracts."""
 import importlib
+import re
 import shlex
+import subprocess
 import sys
 
 import pytest
@@ -21,24 +23,90 @@ def team_with_check(value=None):
     return SimpleNamespace(c=lambda key, default=None: value if key == "check" else default)
 
 
-def test_g7_commands_one_check_for_reached_folders(monkeypatch, tmp_path):
+@pytest.mark.parametrize("zones,reached,slot,expected", [
+    pytest.param(
+        {"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]}, ["a", "b"], "make check",
+        [("compile a, b (crates/a, crates/b)",
+          "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/b")],
+        id="several-folders"),
+    pytest.param(
+        {"a": ["crates/a"], "b": ["crates/a"], "c": ["crates/c"]}, ["a", "b", "c"], "make check",
+        [("compile a, b, c (crates/a, crates/c)",
+          "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {land} {manifest} g7-check a=crates/a b=crates/a c=crates/c")],
+        id="shared-folder-combined"),
+    pytest.param(
+        {"a": ["crates/a"], "b": ["crates/a"]}, ["a", "b"], "make check",
+        [("compile a, b (crates/a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {tool} check crates/a")],
+        id="one-folder-two-zones"),
+    pytest.param(
+        {"a": ["crates/a"], "b": ["crates/b"]}, ["a", "b"], "",
+        [("compile a (crates/a)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' {tool} check crates/a"),
+         ("compile b (crates/b)", "ZONE_CHECK=1 ZONE_CHECK_CMD='' {tool} check crates/b")],
+        id="make-only"),
+])
+def test_g7_commands_one_check_for_reached_folders(monkeypatch, tmp_path, zones, reached, slot, expected):
     monkeypatch.undo()
     team = SimpleNamespace(
-        zones={"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]},
-        manifest=tmp_path / "team manifest.toml", root=tmp_path,
-        m={"env": {"ZONE_CHECK_CMD": "make check"}},
-        c=lambda key, default=None: default,
+        zones=zones, manifest=tmp_path / "team manifest.toml", root=tmp_path,
+        m={"env": {"ZONE_CHECK_CMD": slot}}, c=lambda key, default=None: default,
     )
-    monkeypatch.setattr(cl, "reach", Mock(return_value=["a", "b"]))
+    monkeypatch.setattr(cl, "reach", Mock(return_value=reached))
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
-    monkeypatch.setattr(cl, "check_slot_command", Mock(return_value="make check"), raising=False)
+    monkeypatch.setattr(cl, "check_slot_command", Mock(return_value=slot), raising=False)
     monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=0, stderr="")))
-    assert cl.g7_commands(team, tmp_path, "base", ["crates/a/src/x.rs"]) == [{
-        "step": "compile a, b (crates/a, crates/b)",
-        "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; "
-                   f"ZONE_CHECK=1 ZONE_CHECK_CMD='make check' {shlex.quote(str(cl.HERE / 'codeteam-land'))} "
-                   f"{shlex.quote(str(team.manifest))} g7-check a=crates/a b=crates/b\n)",
-    }]
+    paths = {"land": shlex.quote(str(cl.HERE / "codeteam-land")),
+             "manifest": shlex.quote(str(team.manifest)), "tool": shlex.quote(str(cl.HERE / "zone-tool"))}
+    assert cl.g7_commands(team, tmp_path, "base", ["crates/a/src/x.rs"]) == [
+        {"step": label, "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; "
+                                   + command.format(**paths) + "\n)"}
+        for label, command in expected
+    ]
+
+
+@pytest.mark.parametrize("folders,output,attribution,check_folders", [
+    pytest.param(
+        ["a=crates/a", "b=crates/b"],
+        "error[E0425]: x\n --> crates/b/src/x.rs:3:1\n"
+        + "".join(f"note: filler {i}\n" for i in range(45)),
+        {"G7 check: fails in crates/b (b)"}, ["crates/a", "crates/b"], id="folder-first-of-many"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"],
+        "warning: unused\n --> crates/a/src/w.rs:1:1\nerror[E0425]: x\n --> crates/b/src/x.rs:3:1\n",
+        {"G7 check: fails in crates/b (b)"}, ["crates/a", "crates/b"], id="warning-not-blamed"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"],
+        "warning: `x` generated 3 warnings\ncrates/a/src/y.rs:7 Reason: rule what (quality)\ntool-check: REFUSED\n",
+        {"G7 check: fails in crates/a (a)"}, ["crates/a", "crates/b"], id="tm-after-warnings"),
+    pytest.param(
+        ["a=crates/a", "b=crates/a", "c=crates/c"], "error: x\n --> crates/a/src/x.rs:1:1\n",
+        {"G7 check: fails in crates/a (a, b)"}, ["crates/a", "crates/c"], id="shared-folder"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "error: could not compile\n",
+        {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
+        ["crates/a", "crates/b"], id="batch"),
+])
+def test_cmd_g7_check(monkeypatch, capsys, folders, output, attribution, check_folders):
+    monkeypatch.setenv("ZONE_CHECK_CMD", "make check")
+    run = Mock(return_value=subprocess.CompletedProcess([], 1, stdout=output))
+    monkeypatch.setattr(cl.subprocess, "run", run)
+    team = SimpleNamespace(zones={"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]})
+    with pytest.raises(SystemExit) as exit_info:
+        cl.cmd_g7_check(team, SimpleNamespace(folders=folders))
+    assert exit_info.value.code == 1
+    printed = capsys.readouterr().out
+    assert printed.startswith(output)
+    lines = printed.splitlines()
+    assert {line for line in lines if line.startswith("G7 check: fails in")
+            or "it is the batch's" in line} == attribution
+    assert re.fullmatch(r"G7 check: wall time \d+\.\d s", lines[-1])
+    assert all(lines.index(line) < len(lines) - 1 for line in attribution)
+    run.assert_called_once()
+    call = run.call_args
+    assert call.args[0] == ["sh", "-c", 'make check "$@"', "zone-check", *check_folders]
+    assert call.kwargs["env"]["DIR"] == "."
+    assert call.kwargs["stdout"] == subprocess.PIPE
+    assert call.kwargs["stderr"] == subprocess.STDOUT
+    assert call.kwargs["text"] is True
 
 
 def test_empty_paths_skip_reach_and_steps(monkeypatch, tmp_path, capsys):
