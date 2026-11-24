@@ -112,10 +112,12 @@ def test_main_refuses_explicit_hash_without_validation(promotion):
     p = promotion
     (p.team.dir / "green").write_text(p.C + "\n")
     with patch.object(p.cl, "Team", return_value=p.team), p.ready(None) as (git, _), \
-            contextlib.redirect_stderr(io.StringIO()):
+            patch("codeteam_commit_of.commit_of", return_value=p.C), \
+            contextlib.redirect_stderr(io.StringIO()) as err:
         with pytest.raises(SystemExit) as error:
             p.cl.main([str(p.team.manifest), "promote", p.C])
-    assert error.value.code != 0
+    assert error.value.code == 5
+    assert all(token in err.getvalue() for token in ("0123456789abcdef", "Stage 6", "no passing"))
     assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
 
 
