@@ -135,6 +135,7 @@ fix_forward_owner, a security finding open and raised through security_fix_forwa
 rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
 git top (tm_check_run) and hands a report of exit 1, 4 or 6 to record_tool_findings under tool_check_key's key. The
+rule file is [land] check_rules (default temperare.toml), and --base is tool_check_base's commit. The
 findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under

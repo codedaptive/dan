@@ -10,30 +10,35 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 # other code (2 setup, 3 a rule not available, 5 an engine failed, a signal) means the check did not run whole, so it
 # is never clean.
 CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING = 0, 1, 4, 6
-# The rule file tm_check_run passes to tm as --rules, named on each covers_nothing line.
+# The default of [land] check_rules: the rule file tm_check_run passes to tm as --rules, relative to the repository
+# top, and named on each covers_nothing line.
 RULES_FILE = "temperare.toml"
 PASS, REFUSE, COULD_NOT_RUN = 0, 1, 2
 TAIL = 12
 
 
 def cmd_tool_check(team: Team, a: object) -> None:
-    """Run tm check at the git top of the current folder on a.paths (tm_check_run) and exit through sys.exit: 0 when
-    tm exits 0, 4 or 6, 1 when it exits 1, 2 when the check could not run. Everything goes to stdout.
+    """Run tm check at the git top of the current folder on a.paths (tm_check_run), with [land] check_rules
+    (RULES_FILE by default) as the rule file and tool_check_base's commit as the base, and exit through sys.exit: 0
+    when tm exits 0, 4 or 6, 1 when it exits 1, 2 when the check could not run. Everything goes to stdout.
 
-    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 the report is recorded with record_tool_findings under
-    tool_check_key(team, top, a.wo); then each severity-"error" finding is printed in report order as `<path>:<line>
-    Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each covers_nothing entry as
-    `temperare.toml Reason: <rule> covers nothing (rule-file)`; then a last line that names the recorded IDs:
+    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 each finding's path is made relative to the repository top
+    (report_at_top: tm gives it relative to the rule file's folder), so the paths recorded and printed are relative to
+    the top; the report is recorded with record_tool_findings under tool_check_key(team, top, a.wo), at the rule file;
+    then each severity-"error" finding is printed in report order
+    as `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
+    covers_nothing entry as `<rule file> Reason: <rule> covers nothing (rule-file)`; then a last line naming the IDs:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
-    "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tm_check_run raises RuntimeError, tm
-    exits with any other code, its stdout is not a JSON object whose int (not bool) "exit" equals its exit code, an
-    exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding whose kind is not
-    "security", or the key or the recorder raises an Exception: then, after the last 12 lines of tm's stderr when tm
-    ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
+    "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tool_check_base or tm_check_run
+    raises RuntimeError, tm exits with any other code, its stdout is not a JSON object whose int (not bool) "exit"
+    equals its exit code, an exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding
+    whose kind is not "security", or the key or the recorder raises an Exception: then, after the last 12 lines of
+    tm's stderr when tm ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
     Nothing is recorded when tm's exit code or report is wrong."""
     top = _top()
+    rules = team.c("check_rules", RULES_FILE)
     try:
-        r = host.tm_check_run(top, a.paths)
+        r = host.tm_check_run(top, a.paths, rules, host.tool_check_base(team, top))
     except RuntimeError as e:
         _could_not_run(str(e))
     if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
@@ -46,7 +51,8 @@ def cmd_tool_check(team: Team, a: object) -> None:
     if r.returncode == CLEAN:
         print("tool-check: clean")
         host.sys.exit(PASS)
-    _record(team, top, a.wo, r, report)
+    report, stdout = host.report_at_top(report, r.stdout, rules)
+    _record(team, top, a.wo, r, report, stdout, rules)
 
 
 def _top() -> Path:
@@ -74,16 +80,18 @@ def _check_covers_nothing(report: dict, r: subprocess.CompletedProcess) -> None:
         _could_not_run("tm exited 6 but its report holds a quality error", r.stderr)
 
 
-def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProcess, report: dict) -> NoReturn:
-    """Record the findings of a run that exited 1, 4 or 6, print the error ones, the rules that cover nothing and
-    the last line, and exit."""
+def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProcess, report: dict, stdout: str,
+            rules: str) -> NoReturn:
+    """Record the findings of a run that exited 1, 4 or 6 (report, and stdout its JSON, with paths relative to the
+    repository top), print the error ones, the rules that cover nothing (in rule file rules) and the last line, and
+    exit."""
     # tm's exit 1 wins over 4, so a run with a quality error and a security error exits 1: the recorder runs on both,
     # so the security finding is recorded open either way (fact eff0e06b).
     try:
-        ids = host.record_tool_findings(team, r.stdout, host.tool_check_key(team, top, wo))
+        ids = host.record_tool_findings(team, stdout, host.tool_check_key(team, top, wo), rules=rules)
     except Exception as e:  # findings that are not recorded are not counted, so the run is never clean
         _could_not_run(f"recording the findings failed: {e}", r.stderr)
-    _print_findings(report)
+    _print_findings(report, rules)
     recorded = ", ".join(ids) or "none new"
     if r.returncode == SECURITY_ONLY:
         # Rule 12: a security finding never refuses; it is recorded open and fixed forward.
@@ -97,8 +105,8 @@ def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProces
     host.sys.exit(REFUSE)
 
 
-def _print_findings(report: dict) -> None:
-    """Print each error finding, then each rule that covers nothing."""
+def _print_findings(report: dict, rules: str) -> None:
+    """Print each error finding, then each rule that covers nothing, at rule file rules."""
     # The recorder has checked the report: findings is a list of objects, each error one with its fields, and
     # covers_nothing: absent or null lists no rule; otherwise a list of objects each with a str rule.
     for f in report["findings"]:
@@ -106,7 +114,7 @@ def _print_findings(report: dict) -> None:
             where = f["path"] if f["line"] is None else f"{f['path']}:{f['line']}"
             print(f"{where} Reason: {f['rule']} {f['what']} ({f['kind']})")
     for entry in report.get("covers_nothing") or []:
-        print(f"{RULES_FILE} Reason: {entry['rule']} covers nothing (rule-file)")
+        print(f"{rules} Reason: {entry['rule']} covers nothing (rule-file)")
 
 
 def _report(stdout: str) -> dict | None:

@@ -9,22 +9,20 @@ BY = "Temperare"
 SEVERITY = 2
 REFUSED = "refused by the check slot; sent back to the lead"
 TEXT_FIELDS = ("rule", "kind", "path", "what")
-# The --rules file tm_check_run passes, at the repository top.
-RULE_FILE = "temperare.toml"
 
 
-def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
+def record_tool_findings(team: Team, report: str, wo: str, rules: str) -> list[str]:
     """Record tm check --json's findings of severity "error" (exactly that string), then one row per covers_nothing
     rule, in findings/<wo>.json as <wo>#<n>, by Temperare, in that order, and return the new IDs in that order;
     every other finding is dropped.
 
-    The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top, so each path is
-    relative to it; the path is used as given, to name the zone (fix_forward_owner: the one zone whose longest entry
-    holds the path, orc when none does or when zones tie) and the where, which is
-    <path>:<line>, or the path alone when the line is null.
-    A covers_nothing rule is recorded open as kind "rule-file" at temperare.toml, its zone that file's
-    fix_forward_owner, with no wos: the rule file is at fault, not the work order, so the row neither holds the
-    work order nor counts against its first time.
+    The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top with rules as its
+    rule file, each finding's path relative to the repository top; the path is used as given, to name the zone
+    (fix_forward_owner: the one zone whose longest entry holds the path, orc when none does or when zones tie) and
+    the where, which is <path>:<line>, or the path alone when the line is null.
+    A covers_nothing rule is recorded open as kind "rule-file" at rules, the rule file tm ran with (a path relative
+    to the repository top), its zone that file's fix_forward_owner, with no wos: the rule file is at fault, not the
+    work order, so the row neither holds the work order nor counts against its first time.
     A row is skipped when a Temperare row of the file, one recorded earlier in this call included, has the same
     what and the same path (_row_path: the row's where without its recorded :<line>, or the where itself when its line
     is null), so the same hit on another line is recorded once.
@@ -37,8 +35,8 @@ def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
     object, has no findings list, holds a finding that is not an object, holds an "error" finding without a str
     rule, kind, path and what and a line that is an int (a bool is not one) or null, or has a covers_nothing that is
     neither absent nor null (no rules) nor a list of objects each with a str rule."""
-    errors, rules = _checked(report)
-    new = host.append_findings(team, wo, lambda items: _new_rows(team, errors, rules, wo, items))
+    errors, uncovered = _checked(report)
+    new = host.append_findings(team, wo, lambda items: _new_rows(team, errors, uncovered, wo, items, rules))
     m = f"codeteam-land {team.manifest}"
     for row in new:
         if row["kind"] == "security":
@@ -86,18 +84,20 @@ def _rules(covers: object) -> list[str]:
     return [c["rule"] for c in covers]
 
 
-def _new_rows(team: Team, errors: list[dict], rules: list[str], wo: str, items: list[dict]) -> list[dict]:
-    """The rows for errors, then rules, not already in items or made earlier in this call, numbered on from items."""
+def _new_rows(team: Team, errors: list[dict], uncovered: list[str], wo: str, items: list[dict],
+              rules: str) -> list[dict]:
+    """The rows for errors, then the uncovered rules at rule file rules, not already in items or made earlier in this
+    call, numbered on from items."""
     time = host.now()
     new = []
     for f in errors:
         what = f"Reason: {f['rule']} {f['what']}"
         if not any(_same(row, what, f["path"]) for row in items + new):
             new.append(_row(team, f, wo, f"{wo}#{len(items) + len(new) + 1}", time, what))
-    for rule in rules:
+    for rule in uncovered:
         what = f"Reason: {rule} covers nothing"
-        if not any(_same(row, what, RULE_FILE) for row in items + new):
-            new.append(_rule_row(team, wo, f"{wo}#{len(items) + len(new) + 1}", time, what))
+        if not any(_same(row, what, rules) for row in items + new):
+            new.append(_rule_row(team, wo, f"{wo}#{len(items) + len(new) + 1}", time, what, rules))
     return new
 
 
@@ -130,9 +130,9 @@ def _row(team: Team, f: dict, wo: str, fid: str, time: str, what: str) -> dict:
             "closed": None if security else time, "reason": None if security else REFUSED}
 
 
-def _rule_row(team: Team, wo: str, fid: str, time: str, what: str) -> dict:
-    """The open rule-file row for a covers_nothing rule; no wos, so it holds no work order."""
+def _rule_row(team: Team, wo: str, fid: str, time: str, what: str, rules: str) -> dict:
+    """The open rule-file row at rule file rules for a covers_nothing rule; no wos, so it holds no work order."""
     return {"id": fid, "time": time, "by": BY, "also": [], "feature": wo, "wos": [],
-            "zone": host.fix_forward_owner(team, RULE_FILE),
-            "where": RULE_FILE, "line": None, "severity": SEVERITY, "kind": "rule-file", "what": what,
+            "zone": host.fix_forward_owner(team, rules),
+            "where": rules, "line": None, "severity": SEVERITY, "kind": "rule-file", "what": what,
             "belongs": None, "fixed_by": None, "state": "open", "closed": None, "reason": None}
