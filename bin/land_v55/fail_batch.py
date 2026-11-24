@@ -27,7 +27,8 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
     rest = [member for member in members if member["change_id"] not in failing]
     if not rest:
         return
-    folder, landed = host.land_batch(team, [member["change_id"] for member in rest], cfg)
+    folder, landed = host.land_batch(team, [member["change_id"] for member in rest], cfg,
+                                     zones={member["change_id"]: member["zone"] for member in rest})
     if landed is not None:
         _publish_rest(team, rest, landed, folder, cfg)
 
