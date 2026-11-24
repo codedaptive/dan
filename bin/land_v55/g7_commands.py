@@ -13,7 +13,8 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
 # code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
 # A combined check's failure that falls in no reached folder (cmd_g7_check) is the batch's: like a check that could
-# not run, it names no <path>:<line> for land-verdict fail to send back, so the verdict waits the same way.
+# not run, it names no <path>:<line> in a reached folder for land-verdict fail to send back, so the verdict waits the
+# same way.
 _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to "
                 "land-verdict fail as a --failure; a check step that prints \"the check could not run:\" names no "
                 "code: hold the verdict and tell the orchestrator; a check step over several folders ends with "
