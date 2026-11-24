@@ -70,7 +70,7 @@ file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`
 `zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py` checks that `run_check` reuses a clean result only for the same command: a
 changed command runs and its failure is returned, the same command is answered from the stored result, a result
 without a command is not reused, and the stored command quotes the path; `test_check_target_cache` checks that a
-`TARGET` runs `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>` at the root through this
+command-line `TARGET` runs `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>` at the root through this
 checkout's `bin/cargo` (the stored command starts with it), is answered
 from its own result, and never answers a native check or another triple.
 Each test-run refusal names the command that clears it: `make zone-check DIR=<dir>` (`test_zone_check_linter.py`),
