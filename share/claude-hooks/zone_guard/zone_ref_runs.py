@@ -30,9 +30,8 @@ _OPTIONS = {
     "web--browse": ("bt", ("--browser", "--tool"), "c", "", "--config"),
 }
 # The subcommands that run their line in the folder git was run in: grep (its pager), clone (run outside any
-# repository) and the scripts git runs without going to the top. The others run it from the repository's top, where
-# git goes before it runs a subcommand that needs one (scratch run, git 2.56.0, from a subfolder: rebase -x, bisect
-# run and difftool -x each printed the top for `pwd`).
+# repository) and the scripts git runs without going to the top. The others are judged at the repository top, where
+# git runs these lines.
 _FROM_FOLDER = {"grep", "clone", "send-email", "instaweb", "web--browse"}
 # send-email's --smtp-server runs the program its value names when that is a full path (`git send-email --help`).
 _SMTP = ("", ("--smtp-server",), "", "", ())

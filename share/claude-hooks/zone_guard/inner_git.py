@@ -2,7 +2,7 @@ import os
 import re
 
 from git_globals import git_globals
-from zone_guard.argument_commands import argument_commands
+from zone_guard.argument_commands import _ESCAPE, argument_commands
 from zone_guard.check_git import check_git
 from zone_guard.check_jj import check_jj
 from zone_guard.lane_session import lane_session
@@ -60,9 +60,11 @@ def inner_git(cmd, words, cwd, envs):
     ::: zone/x`). Each argument is read as the shell would read it (argument_commands: quotes and backslashes
     removed, split at separators, VAR= and wrappers dropped). A one-word argument is a program the argv words after
     it may be handed to (_judge). In a longer argument, a line, a command whose program word the shell rewrites
-    (`'$G branch -D zone/x'`) is judged by _judge with its segment's words, and one that runs git or jj, or a runner
-    strip_prefix reads (`'true; git branch -D {}'`, `'env git ...'`), is judged as that command by check_command,
-    after the same replacement. Over-refuses an argument of another command that only names such a command.
+    (`'$G branch -D zone/x'`) is judged by _judge with its segment's words. When a command of the line runs git or
+    jj, or a runner strip_prefix reads (`'true; git branch -D {}'`, `'env git ...'`, `'sh -c "git ..."'`), the
+    quote-stripped reading only decides that: check_command judges the argument as written, its leading `+` or `!`
+    dropped (argument_commands' _ESCAPE), after the same replacement, so the guard's own tokenizer reads its quotes.
+    Over-refuses an argument of another command that only names such a command.
     Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
     node -e, awk system(), osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
     make -f)."""
@@ -73,9 +75,12 @@ def inner_git(cmd, words, cwd, envs):
         if len(commands) == 1 and len(commands[0][0].split()) == 1:
             _judge(commands[0][2][0] if commands[0][2] else "", words[k:], cwd, envs)
             continue
-        for segment, own, rest in commands:
+        runs = False
+        for _, own, rest in commands:
             if rest and shell_rewrites(rest[0]):
                 _judge(rest[0], rest[1:], cwd, envs)
             elif own.get(" split") or (rest and os.path.basename(rest[0]) in ("git", "jj")):
-                from zone_guard.check_command import check_command   # here: check_command reaches check_tool, which calls this
-                check_command(f"{_FILLED.sub(INPUT, segment)} {INPUT}", cwd)
+                runs = True
+        if runs:
+            from zone_guard.check_command import check_command   # here: check_command reaches check_tool, which calls this
+            check_command(f"{_FILLED.sub(INPUT, _ESCAPE.sub('', word))} {INPUT}", cwd)

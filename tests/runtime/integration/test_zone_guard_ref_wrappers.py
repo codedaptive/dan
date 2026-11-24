@@ -132,6 +132,8 @@ def guard(tmp_path):
     pytest.param("parallel '\"git\" branch -D zone/x' ::: a", True, "zone/x", id="ra-parallel-quoted-git"),
     pytest.param("parallel 'true; git branch -D zone/x' ::: a", True, "zone/x", id="ra-parallel-shell-segment"),
     pytest.param("parallel 'env git branch -D zone/x' ::: a", True, "zone/x", id="ra-parallel-env"),
+    pytest.param("parallel 'sh -c \"git branch -D zone/x\"' ::: a", True, "zone/x", id="ra-parallel-shell-quoted"),
+    pytest.param("parallel 'bash -c \"git status\"' ::: a", False, None, id="ra-allow-parallel-shell-status"),
     pytest.param("unknownrunner $G branch -D zone/x", True, "zone/x", id="ra-runner-variable-command"),
     pytest.param("unknownrunner /usr/bin/gi[t] update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="ra-runner-glob-command"),
     pytest.param("unknownrunner $G -C . branch -D zone/x", True, "zone/x", id="ra-runner-variable-globals"),
