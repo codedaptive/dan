@@ -27,7 +27,14 @@ def sandbox(tmp_path, repository_seed):
 
 
 def _approve_fix(box):
-    change, reviewed = _helpers.initial_squash(box)
+    _helpers.commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
+    box.land("join", "feature")
+    verb, change, reviewed = box.land("squash", "app", "-m", "reviewed app feature").stdout.split()
+    assert verb == "squash"
+    assert box.commit_id(change) == reviewed
+    assert box.commit_id("zone/app") == reviewed
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id(f"{change}-") == box.seed
     box.jj("new", change, "-m", "Kong fix")
     (box.repo / "app/a.txt").write_text("reviewed feature\n# corrected documentation\n")
     fix = box.commit_id("@")

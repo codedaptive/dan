@@ -61,3 +61,34 @@ def test_join_removes_request_folder(team, tmp_path, capsys, case):
     retired = json.loads((team.dir / "wo" / "w.retired.json").read_text())
     assert retired["joined"]
     assert retired["removed_by"] == "join"
+
+
+def test_zit_keeps_dirty_joined_folder_then_removes_test_records(team, capsys):
+    args = SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False)
+    assert cl.cmd_wo_cut(team, args) in (None, 0)
+    rec = team.wo("w")
+    tree = Path(rec["tree"])
+    tracked = tree / "app" / "a.txt"
+    tracked.write_text("committed work\n")
+    subprocess.run([JJ, "commit", "-m", "request change"], cwd=tree,
+                   env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))), check=True, capture_output=True, text=True)
+    rec["joined"] = "2026-11-22 12:00"
+    team.wo_file("w").write_text(json.dumps(rec))
+    tracked.write_text("uncommitted work\n")
+    capsys.readouterr()
+
+    assert cl.cmd_zit(team, SimpleNamespace(zone="app")) in (None, 0)
+    output = capsys.readouterr().out
+    assert "kept w: uncommitted changes" in output
+    assert "zit app: PASS" in output.splitlines()
+    assert tree.is_dir()
+    assert team.wo("w") == rec
+
+    tracked.write_text("committed work\n")
+    (tree / ".test-record-x.json").write_text('{"result":"PASS"}\n')
+    assert cl.cmd_zit(team, SimpleNamespace(zone="app")) in (None, 0)
+    assert "zit app: PASS" in capsys.readouterr().out.splitlines()
+    assert not tree.exists()
+    assert not team.wo_file("w").exists()
+    retired = json.loads((team.dir / "wo" / "w.retired.json").read_text())
+    assert retired["removed_by"] == "zit"

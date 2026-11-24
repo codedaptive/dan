@@ -44,7 +44,7 @@ def test_join_excludes_test_records_from_zone_tree(tmp_path):
     paths = setup.run_ok([jj, "file", "list", "-r", "zone/app"], cut.repo, cut.env).splitlines()
     assert "code.py" in paths
     assert not any(path.startswith(".test-record") for path in paths)
-    assert not cut.folder.exists()
+    assert not cut.folder.exists(), f"{result.stdout}\n{result.stderr}"
 
 
 if __name__ == "__main__":
