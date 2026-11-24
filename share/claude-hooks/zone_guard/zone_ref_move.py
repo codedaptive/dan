@@ -67,7 +67,7 @@ _REMOTES = ("push", "send-pack", "fetch", "pull")
 
 def zone_ref_move(args, folder, aliases, envs):
     """Refuses (deny) the git command `args` (the words after `git`) in a lane session when it moves, deletes or
-    repoints a zone ref (zone_ref): git_changes reads a request's base from refs/heads/zone/<x> when the Mortar record has no `base`, so a lane that
+    repoints a zone ref (zone_ref): git_changes reads a request's base from refs/heads/zone/<x>, so a lane that
     moved it could hide its own commits from that check. The subcommand comes through its aliases
     (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else git's config at `folder` read with the command's
     global options and under `envs`, the VAR=value prefix check_git was given; a non-builtin subcommand is refused
@@ -113,4 +113,4 @@ def zone_ref_move(args, folder, aliases, envs):
         word = _CHECKS[sub](words[1:]) if sub in _CHECKS else None
     if word is not None:
         deny(GIT_ROUTE + f"git {words[0]} on `{word}`: a lane may not move its zone ref "
-             "(the guard's generated-write check reads the request's base from it when the Mortar record has no `base`)")
+             "(the guard's generated-write check reads the request's base from it)")

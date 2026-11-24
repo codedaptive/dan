@@ -5,6 +5,7 @@ from zone_guard.config import GIT_ROUTE
 from zone_guard.config_alias import config_alias
 from zone_guard.deny import deny
 from zone_guard.option_aliases import option_aliases
+from zone_guard.shell_rewrites import shell_rewrites
 from zone_guard.zone_ref_config import zone_ref_config
 from zone_guard.zone_ref_shell import zone_ref_shell
 
@@ -31,20 +32,39 @@ verify-tag version whatchanged worktree write-tree
 # whole line before any of it runs, so `git config alias.zz update-ref && git zz ...` finds no alias in git's config
 # yet. One hook process judges one Bash command, so the table holds that command's settings only.
 _SET_ON_LINE = {}
+# The uses earlier on the line of a name that found no alias, NAME lower-cased: each as the (args, folder, aliases,
+# envs) zone_ref_move was given, judged again when a later part sets the alias (_record), since a function body or a
+# loop (`f() { git zz ...; }; git config alias.zz update-ref; f`) runs after the setting it is judged before.
+_UNSET_USES = {}
+
+
+def _record(words, folder):
+    """When the words `words` are a `git config` setting an alias (zone_ref_config): a shell alias is judged by
+    zone_ref_shell at `folder`, the alias is recorded in _SET_ON_LINE, and each earlier use of its name (_UNSET_USES)
+    is judged again by zone_ref_move with it."""
+    alias = zone_ref_config(words[1:]) if words[:1] == ["config"] else None
+    if not alias:
+        return
+    if alias[1].startswith("!"):
+        zone_ref_shell(*alias, folder)
+    _SET_ON_LINE[alias[0].lower()] = alias[1]
+    from zone_guard.zone_ref_move import zone_ref_move   # here, not at the top: zone_ref_move reaches this module
+    for use in _UNSET_USES.pop(alias[0].lower(), []):
+        zone_ref_move(*use)
 
 
 def _readable(name, unknown):
-    """Refuses (deny) the name `name` about to be looked up as an alias when the shell makes it (`$` or a backtick),
-    or when `unknown` lists --config-env options whose value the guard cannot read (option_aliases)."""
-    if "$" in name or "`" in name:   # the shell makes the subcommand: the guard cannot know what runs
-        deny(GIT_ROUTE + f"git `{name}`: a subcommand set from `$` or a backtick cannot be judged; a lane may not "
-             "run one that could move its zone ref (the guard's generated-write check reads the request's base "
-             "from it when the Mortar record has no `base`)")
+    """Refuses (deny) the name `name` about to be looked up as an alias when the shell rewrites it (shell_rewrites:
+    `$`, a backtick, a glob, a brace pair or a leading `=`), or when `unknown` lists --config-env options whose value
+    the guard cannot read (option_aliases)."""
+    if shell_rewrites(name):   # the shell makes the subcommand: the guard cannot know what runs
+        deny(GIT_ROUTE + f"git `{name}`: a subcommand the shell rewrites (`$`, a backtick, a glob, a brace pair or a "
+             "leading `=`) cannot be judged; a lane may not run one that could move its zone ref (the guard's "
+             "generated-write check reads the request's base from it)")
     if unknown:
         deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)}: the variable is not set on "
              "the command (or is set from `$` or a backtick), so the guard cannot read the alias, and a lane may not "
-             "move its zone ref (the guard's generated-write check reads the request's base from it when the "
-             "Mortar record has no `base`)")
+             "move its zone ref (the guard's generated-write check reads the request's base from it)")
 
 
 def _config_words(given):
@@ -81,10 +101,13 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     expansion's -C, --git-dir or --work-tree is not followed: git refuses to run such an alias (`fatal: alias 'a'
     changes environment variables`, git 2.56). A name met twice in one chain is an alias loop, which git refuses to
     run: the words are returned as they are then. A `git config` setting an alias is recorded for later parts of the
-    line (zone_ref_config), a shell alias judged there by zone_ref_shell at `folder`. The words are empty when there
+    line (zone_ref_config), a shell alias judged there by zone_ref_shell at `folder`; a name that found no alias is
+    remembered with this call's arguments and judged again by zone_ref_move when a later part of the line sets its
+    alias (a function body or a loop runs after that setting). The words are empty when there
     is no subcommand or the alias runs a shell command (`!`), whose text, followed by the call-time arguments as git
-    hands them to the shell, goes to zone_ref_shell, judged as run at `folder`. Refused before a lookup: a name
-    holding `$` or a backtick (the shell makes it, so the hook cannot know what runs), and a --config-env for an
+    hands them to the shell, goes to zone_ref_shell, judged as run at `folder`. Refused before a lookup: a name the
+    shell rewrites (shell_rewrites: `git {branch,status}`, `git br*`, `git =branch`, an expansion's `br[a]nch`), since
+    the hook cannot know what runs, and a --config-env for an
     alias., include., includeIf. or remote. key whose variable the command's prefix does not
     set (or sets from `$` or a backtick). A limit: an unquoted `$` in a global option's value (`-c user.name=$X`, `-C $D`) may word-split into extra
     words, the subcommand among them, and the guard cannot tell it from a quoted one, so it reads the value as one
@@ -101,6 +124,7 @@ def zone_ref_subcommand(args, folder, aliases, envs):
         seen.add(name.lower())
         expansion = _expansion(name, lookup, folder, args, envs, extra)
         if not expansion:
+            _UNSET_USES.setdefault(name.lower(), []).append((args, folder, aliases, envs))
             break
         if expansion.startswith("!"):
             zone_ref_shell(name, " ".join([expansion, shlex.join(words[1:])]) if words[1:] else expansion, folder)
@@ -115,8 +139,5 @@ def zone_ref_subcommand(args, folder, aliases, envs):
         unknown += more
         extra += _config_words(expanded[:start])
         words = expanded[start:] + words[1:]
-    if words[:1] == ["config"] and (alias := zone_ref_config(words[1:])):
-        if alias[1].startswith("!"):
-            zone_ref_shell(*alias, folder)
-        _SET_ON_LINE[alias[0].lower()] = alias[1]
+    _record(words, folder)
     return words, extra
