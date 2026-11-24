@@ -1,8 +1,8 @@
 """jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
 reworks, landing on integration, publishing the base and the moves of every zone after a publish. A team whose manifest
 says `[land] history = "mr"` has mr (Mortar) run the functions with an mr path, each of which says so in its docstring
-(history(), codeteam_mr); move_zones and fix_folder have no mr path and refuse for that team at _jj_dir ("no jj
-repository"), and landing sets (a list of zones, join's source) refuse naming the function.
+(history(), codeteam_mr), move_zones and fix_folder among them; landing sets (a list of zones, join's source) refuse
+naming the function.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
 $HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
@@ -60,7 +60,8 @@ _UNION_MERGE_ARGS = (
 
 
 class JjError(Exception):
-    # mr's parsed answer when the error is an mr refusal (codeteam_mr), so a caller can read its outcome; else None.
+    # mr's parsed answer when the error is an mr refusal (codeteam_mr) or rework's nothing-to-squash, so a caller can
+    # read its outcome; else None.
     answer = None
 
 
@@ -102,7 +103,7 @@ for _stem, _names in (
         ("manifest", "codeteam_jj_manifest"), ("history", "codeteam_jj_history"),
         ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("fix_diff", "fix_diff"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
-        ("git", "_git"), ("mr_commit", "_mr_commit"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
+        ("git", "_git"), ("mr_commit", "_squash_by_change _mr_commit"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"), ("jj_dir", "_jj_dir"),
         ("add_folder", "_add_folder"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
@@ -118,6 +119,7 @@ for _stem, _names in (
         ("state", "_state"), ("landing", "Landing"), ("land", "_settle_merge land"),
         ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
         ("zone_move", "ZoneMove"), ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
+        ("mr_move_zones", "_mr_move_zones"),
         ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
     _take(f"codeteam_jj_{_stem}.py", _names)
 _take("codeteam_mr.py", "codeteam_mr")

@@ -56,8 +56,9 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
 
 def _mr_squash(repo, zone, message, config, run, lock):
     with host.zit_lock(repo, zone, lock=lock):
-        # mr names a zone without the "zone/" its branch carries.
-        answer = host.codeteam_mr(["squash", zone.removeprefix("zone/"), "--message", message], repo,
+        # mr names a zone without the "zone/" its branch carries. The message is one argv item, so a text starting
+        # with "-" is never read as a flag.
+        answer = host.codeteam_mr(["squash", zone.removeprefix("zone/"), f"--message={message}"], repo,
                                   config=config, run=run)
     if answer["outcome"] == "nothing-to-squash":
         # mr squashes from the zone's configured origin, so the origin argument is not named here.

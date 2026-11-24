@@ -61,12 +61,25 @@ def _move_zone(repo, folder, origin, zone, approved, config, run):
     return host.ZoneMove("moved", conflicts, squash_state, squash_commit, None)
 
 
-def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None) -> dict:
-    """Rebase every zone's work and folder onto the published origin, zone by zone, in folders' order (SPEC v5.5 §9.2, §9.3)."""
+def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None) -> dict:
+    """Rebase every zone's work and folder onto the published origin, zone by zone, in folders' order (SPEC v5.5 §9.2, §9.3).
+
+    Under history "mr", published (the zone the landing just published, as "zone/<z>") is required, and one
+    `mr after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all locks
+    held across the call; while published's lock is held every zone is "later" and mr does not run. A zone mr left in
+    place is "conflicted" with the commit whose replay conflicts and its files; a zone whose folder mr refused or
+    failed is "failed"; a zone answered moved with a squash out (the commit at refs/mortar/squash/<z>, when origin
+    does not hold it) is re-squashed with rework, its squash "pending" without an approval, else "unchanged" or
+    "changed" by `mr rereview`, or "conflicted" with the old squash commit and the files mr names, and None when mr
+    has nothing to squash; a zone answered current is re-squashed the same way only when its squash's parent is not
+    origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps its approval. Under jj, published is not used."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not all(folders):
         raise ValueError("a zone name is required")
+    if host.history() == "mr":
+        return host._mr_move_zones(repo, origin, folders, published, approved, config=config, run=run,
+                                   try_lock=try_lock)
     host._jj_dir(repo)
     host.require_version(repo, config=config, run=run)
     moves = {}

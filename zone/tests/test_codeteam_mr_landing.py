@@ -9,47 +9,24 @@ import pytest
 import codeteam_jj as layer
 
 
-@pytest.fixture
-def mr_case(tmp_path, monkeypatch):
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    (tmp_path / ".git").mkdir()
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "test"\n')
-    calls = []
-    answers = {}
-
-    def run(argv, **kwargs):
-        calls.append((list(argv), Path(kwargs["cwd"])))
-        command = tuple(argv[1:])
-        response = answers.get(command)
-        if response is None:
-            raise AssertionError(f"unexpected command: {argv}")
-        code, output = response
-        return SimpleNamespace(returncode=code, stdout=output, stderr="")
-
-    return tmp_path, config, calls, answers, run
-
-
-@pytest.mark.parametrize("code,answer,error", [
+@pytest.mark.parametrize("code,answer,error,message", [
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "squashed", "lines": [], "change_id": "change",
-                     "commit": "commit"}, None, id="squashed"),
+                     "commit": "commit"}, None, "review a", id="squashed"),
     pytest.param(1, {"verb": "squash", "ok": False, "outcome": "refused", "lines": [], "change_id": "change",
-                     "commit": "commit"}, "squash refused", id="refused"),
+                     "commit": "commit"}, "squash refused", "review a", id="refused"),
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "nothing-to-squash", "zone": "a", "source": "zone/a"},
-                 "zone zone/a has nothing to squash", id="nothing-to-squash"),
+                 "zone zone/a has nothing to squash", "review a", id="nothing-to-squash"),
 ])
-def test_squash(mr_case, code, answer, error):
+def test_squash(mr_case, code, answer, error, message):
     repo, config, calls, answers, run = mr_case
-    args = ("squash", "a", "--message", "review a", "--json", "--actor", "codeteam-land")
+    args = ("squash", "a", f"--message={message}", "--json", "--actor", "codeteam-land")
     answers[args] = (code, json.dumps(answer))
     if error is None:
-        assert layer.squash(repo, repo / "zone", "main", "zone/a", "review a", config=config, run=run) == \
+        assert layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run) == \
             layer.Squash("change", "commit", False)
     else:
         with pytest.raises(layer.JjError, match=error):
-            layer.squash(repo, repo / "zone", "main", "zone/a", "review a", config=config, run=run)
+            layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run)
     assert calls == [([str(Path.home() / ".local/bin/mr"), *args], repo)]
 
 
