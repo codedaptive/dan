@@ -2,7 +2,8 @@
 holds their one copy; environment and isolated_env, a child's environment with HOME and the build queue in a test
 folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git and git_out, a git command in a
 repository; land_module, bin/codeteam-land loaded for one pytest test; promote_repo, the promotion-intent repo and
-team; run_ok, a command that must exit 0; and cut_request, a seeded repo, its manifest and a request cut by wo-cut.
+team; v55_team, an isolated seeded v5.5 team; run_ok, a command that must exit 0; and cut_request, a seeded repo,
+its manifest and a request cut by wo-cut.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
@@ -10,6 +11,7 @@ only defines names. It holds no state, since sys.modules keeps one copy for ever
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
 import this module under that name for load_entry.
 """
+from contextlib import contextmanager
 import importlib.machinery
 import importlib.util
 import json
@@ -18,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 # By path under its own name: that file is also land-v55-setup, so importing the name would return this module.
 _unit_loader = importlib.machinery.SourceFileLoader(
@@ -77,6 +79,30 @@ def git_out(repo, *args):
     """git args in repo as author t <t@t>, raising on a failure; its output, stripped."""
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
                           cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@contextmanager
+def v55_team(root: Path, cl, *, land_extra: str = "", lane_extra: str = ""):
+    """An isolated environment and seeded v5.5 team, with optional manifest settings, for the context's lifetime."""
+    home = root / "home"
+    home.mkdir()
+    env = {key: value for key, value in isolated_env(home).items() if not key.startswith("JJ_")}
+    env["XDG_CONFIG_HOME"] = str(home / "config")
+    with patch.dict(os.environ, env, clear=True):
+        repo = root / "repo"
+        repo.mkdir()
+        for args in (("init", "-q", "-b", "main"), ("config", "user.name", "Fixture"),
+                     ("config", "user.email", "fixture@local"), ("config", "commit.gpgSign", "false")):
+            git(repo, *args)
+        (repo / "app").mkdir()
+        (repo / "app" / "a.txt").write_text("seed\n")
+        for args in (("add", "."), ("commit", "-qm", "seed"), ("branch", "integration"), ("branch", "landing")):
+            git(repo, *args)
+        manifest = root / "team.toml"
+        manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / "team"))}\n'
+                            f'[land]\nv55 = true\nseed_index = false\n{land_extra}'
+                            f'[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n{lane_extra}')
+        yield cl.Team(manifest)
 
 
 def promote_repo(cl, root, divergent, fresh=False):
