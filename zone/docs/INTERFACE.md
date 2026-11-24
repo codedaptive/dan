@@ -1493,9 +1493,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   retry that fails is one stderr line, `findings fixed by <change ID> not closed: <error>`, and its entry stays for
   the next publish to retry. An error reading or writing the records is one stderr line, and the publish goes on.
   Exit codes are unchanged.
-- **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` takes the withdrawn squash's entry out of
-  `land/v55-fixes.json` (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
-  locks); the findings and slow-tests follow-ups it named stay open; the withdrawn squash's work stays on the zone, but its fixes entry is dropped, so the zone's next squash closes them only when it names them again with `--fixes`. An error
+- **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` carries the withdrawn squash's entry in
+  `land/v55-fixes.json` to the zone's next squash, since the withdrawn work stays on the zone (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
+  locks); the findings and slow-tests follow-ups it named stay open until that squash is published. An error
   reading or writing the record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry
   was not dropped: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
