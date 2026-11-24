@@ -397,7 +397,8 @@ Under `[land] history = "mr"` these functions start no jj:
   `refs/mortar/squash/<zone without "zone/">` in `repo`, returning that commit's `Mortar-Change-Id` trailer, or None
   when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty), and no `require_version`.
 - `withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`
-  (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it runs the steps
+  (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it retires the squash's change ID with
+  `metaedit --update-change-id <squash>` and keeps its content, the zone bookmark and the commits above it, running the steps
   described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below). Under `[land] history = "mr"`, after the
   `ValueError`s for an empty `origin` or `zone`: under `zit_lock(repo, zone)`, `git rev-parse
   refs/mortar/squash/<zone without "zone/">` in `repo` (failing: `JjError("zone <zone> has no squash to withdraw")`),
