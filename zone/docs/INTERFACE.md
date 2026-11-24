@@ -1468,7 +1468,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `bin/land_v55/is_module_name.py`); the most specific entry holding either form decides. Any other name (a path,
   or a file like `check.test.ts`, which keeps the zone whose glob matches it) is read as given (Orc ruling #6998).
   The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`).
-  Under `[land] v55` a failure at a published commit still goes first to the zone whose squash made it.
+  Under `[land] v55` a batch's validation failure goes to the zone of the squash that land's bisect names
+  (`bisect_blame`, `bin/land_v55/bisect_blame.py`; the answer is built by `bin/land_v55/bisect_answer.py` and applied in
+  `bin/land_v55/core/validation/open_validation_finding.py`, which keeps the `bisect` record on the finding). When the
+  bisect cannot split the batch (several squashes landed at the breaking commit, or it is undecided and several
+  squashes share the failing commit), the finding goes to `validation_zone`, the lookup above, with every member named in
+  its text. With no bisect answer, a failure at a commit one squash alone published goes to that squash's zone
+  (`published_zone`), and a batch's commit falls to `validation_zone`.
   G7 reads the same map to pick its zones (see G7's commands).
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
