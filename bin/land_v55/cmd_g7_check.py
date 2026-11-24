@@ -1,4 +1,4 @@
-"""cmd_g7_check: G7's one check over the folders a landing reaches, its failure put on the folder it names."""
+"""cmd_g7_check: G7's check over the folders a landing reaches, its failure put on the folder it names."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -8,20 +8,22 @@ _PLACE = r"([^\s:]+):\d+"
 
 
 def cmd_g7_check(team: Team, a: object) -> None:
-    """Run the pinned ZONE_CHECK_CMD once in the current folder, with DIR=. and the distinct folders of a.folders
-    (<zone>=<folder> each) as its arguments, in their order; print its output, then on a non-zero exit one line
-    `G7 check: fails in <folder> (<zone>, ...)` per folder an error's <path>:<line> falls in (the longest such
-    folder), in a.folders' order, or, when none does, one line saying the failure is the batch's, naming every zone;
-    then `G7 check: wall time <s> s`. Exits with the check's exit code."""
+    """Run the check once in the current folder over the distinct folders of a.folders (<zone>=<folder> each), with
+    DIR the folder when there is one, else ".": the pinned ZONE_CHECK_CMD with the folders as its arguments, in their
+    order, or, when it is empty (a make-only team), `make --no-print-directory check`. Print its output, then on a
+    non-zero exit one line `G7 check: fails in <folder> (<zone>, ...)` per folder an error's <path>:<line> falls in
+    (the longest such folder), in a.folders' order, or, when none does, one line saying the failure is the batch's,
+    naming every zone; then `G7 check: wall time <s> s`. Exits with the check's exit code."""
     zones = {}
     for word in a.folders:
         zone, folder = word.split("=", 1)
         zones.setdefault(host.os.path.normpath(folder), []).append(zone)
     start = host.time.monotonic()
-    # Run the command here rather than through `zone-tool check`, which keeps only the last 40 lines: one tm run and
-    # one cargo run over every folder, with the whole output kept so each finding can be put on its folder.
-    r = host.subprocess.run(["sh", "-c", host.os.environ["ZONE_CHECK_CMD"] + ' "$@"', "zone-check", *zones],
-                            env=dict(host.os.environ, DIR="."),
+    # Run the command here rather than through `zone-tool check`, which keeps only the last 40 lines: the whole
+    # output is kept so every finding can be put on its folder. The empty-command form is zone-tool's own make path.
+    cmd = host.os.environ["ZONE_CHECK_CMD"]
+    argv = ["sh", "-c", cmd + ' "$@"', "zone-check", *zones] if cmd else ["make", "--no-print-directory", "check"]
+    r = host.subprocess.run(argv, env=dict(host.os.environ, DIR=next(iter(zones)) if len(zones) == 1 else "."),
                             stdout=host.subprocess.PIPE, stderr=host.subprocess.STDOUT, text=True)
     wall = host.time.monotonic() - start
     print(r.stdout, end="" if r.stdout.endswith("\n") or not r.stdout else "\n")

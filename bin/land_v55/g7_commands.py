@@ -12,32 +12,33 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its finding's <path>:<line> picks the squash that goes
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
 # code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
-# A combined check's failure that falls in no reached folder (cmd_g7_check) is the batch's: like a check that could
-# not run, it names no <path>:<line> in a reached folder for land-verdict fail to send back, so the verdict waits the
-# same way.
-_CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to "
-                "land-verdict fail as a --failure; a check step that prints \"the check could not run:\" names no "
-                "code: hold the verdict and tell the orchestrator; a check step over several folders prints "
-                "\"G7 check: fails in <folder>\" lines naming the folders its findings fall in, or \"G7 check: the "
-                "failure names no reached folder\": that failure is the batch's and names no <path>:<line>, so "
-                "hold the verdict and tell the orchestrator")
+# A check's failure that falls in no reached folder (cmd_g7_check) is the batch's: like a check that could not run, it
+# names no <path>:<line> in a reached folder for land-verdict fail to send back, so the verdict waits the same way.
+# Only an error's place is given, as cmd_g7_check blames errors alone: a warning in the output is not what failed.
+_CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each error's "
+                "<path>:<line> (not a warning's) to land-verdict fail as a --failure; a check step that prints "
+                "\"the check could not run:\" names no code: hold the verdict and tell the orchestrator; a failing "
+                "check step prints \"G7 check: fails in <folder>\" lines naming the folders its errors fall in, or "
+                "\"G7 check: the failure names no reached folder\": that failure is the batch's and names no "
+                "<path>:<line>, so hold the verdict and tell the orchestrator")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
     joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
-    The check slot's step comes first (_check_steps, g7_check_step: one check over the folders reached, a step per folder for a make-only team): with owner
-    zones, for those joined with reach over the changed paths that are not documents (the zones holding such a path
-    and every zone whose package depends on one, directly unless [land] reach is "chain"), else for the zones. Then the integration test steps for the zones,
+    The check slot's step comes first (_check_steps, g7_check_step: one g7-check over the folders reached, a g7-check
+    per folder for a make-only team): with owner zones, for those joined with reach over the changed paths that are
+    not documents (the zones holding such a path and every zone whose package depends on one, directly unless [land]
+    reach is "chain"), else for the zones. Then the integration test steps for the zones,
     production's zone_steps with the arguments the queue run's recheck_steps gives it, but with _code_read_view's
     team and paths. Each command runs in a subshell that exports GROUP=integration and
     CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
     `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
     "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". When there are check steps, one
-    more line says how to give their findings to land-verdict fail, that a check step over several folders prints lines
-    naming the folders its findings fall in or saying the failure is the batch's, and that a check step that could
-    not run, or a failure that is the batch's, names no code, so the verdict is held and the orchestrator told.
+    more line says how to give their errors to land-verdict fail, that a failing check step prints lines naming the
+    folders its errors fall in or saying the failure is the batch's, and that a check step that could not run, or a
+    failure that is the batch's, names no code, so the verdict is held and the orchestrator told.
     No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:
