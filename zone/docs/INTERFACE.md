@@ -1778,11 +1778,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
     `g4`: the commits it ran on (`zone`, and `partners` by zone), the partners' `trees` (tree ID by zone), the zone's
     `origin` (the newest base commit in its ancestry) and the `time`. A set ended or renamed during the run records
-    nothing, and it prints `zit ZONE: set NAME is gone; the pass is not recorded`. On a pass it removes the zone's
-    joined request folders still left (a removal at join that failed), each the way join does. A folder with
-    uncommitted changes other than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder
-    git cannot read is kept with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it`.
-    Both keep their records live. The ones removed are retired with `removed_by` "zit".
+    nothing, and it prints `zit ZONE: set NAME is gone; the pass is not recorded`.
   - **`squash ZONE`** for a zone in a set (`bin/land_v55/cmd_squash.py`), a first squash or a rework, exits 3 with
     nothing made unless the zone has a `g4` entry, each partner zone's newest commit holds the tree recorded there (a
     new commit with the same tree counts as unmoved; an entry without `trees` is compared by commit ID), and the
@@ -1810,6 +1806,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     record carries `v55_set`.
   - **`land-verdict fail`**: `failing_members` adds each failing member's set partners in the batch, and `fail_batch`
     sends them back with it, each told which member failed; they do not land again with the rest.
+- **zit's removals, every zone (`bin/land_v55/cmd_zit.py`, `bin/land_v55/remove_joined.py`).** `codeteam-land <m> zit
+  <zone>`, a set member's zone or not. On a pass it removes the zone's joined request folders still left (a removal at
+  join that failed), each the way join does. A folder with uncommitted changes other than its root test records is
+  kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept with `kept WO: cannot check for
+  changes in TREE; folder-remove WO --force removes it`. Both keep their records live. The ones removed are retired
+  with `removed_by` "zit".
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
