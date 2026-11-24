@@ -17,7 +17,11 @@ batch = _batch.batch
 invoke = _batch.invoke
 
 
-def test_unowned_failure_single_squash_publishes(batch):
+@pytest.mark.parametrize("failure, recipient, zone, where", [
+    ("lib/test_lib.py:2 boom", "Coord-lib", "lib", "lib/test_lib.py:2"),
+    ("G7 check failed: linker error", "Orc-Codeteam-jj", "orc", "G7"),
+], ids=["placed", "placeless"])
+def test_unowned_failure_single_squash_publishes(batch, failure, recipient, zone, where):
     cl, team, box, manifest, changes = batch
     for change in changes[1:]:
         (team.dir / "approvals" / f"{change.change_id}.json").unlink()
@@ -25,17 +29,17 @@ def test_unowned_failure_single_squash_publishes(batch):
     record = json.loads((team.dir / "v55-landing.json").read_text())
     assert "batch" not in record
     team.notify.reset_mock()
-    assert invoke(cl, manifest, "land-verdict", "fail", "--failure", "lib/test_lib.py:2 boom") == 0
+    assert invoke(cl, manifest, "land-verdict", "fail", "--failure", failure) == 0
     fid = f"{changes[0].change_id}#1"
     requests = [call.args for call in team.notify.call_args_list
                 if call.args[1] == "REQUEST" and (call.args[0].startswith("Coord-") or call.args[0] == "Orc-Codeteam-jj")]
-    assert len(requests) == 1 and requests[0][0] == "Coord-lib"
+    assert len(requests) == 1 and requests[0][0] == recipient
     assert requests[0][2].startswith(f"FIX-FORWARD {fid} |")
     assert f"finding-drop {fid}" in requests[0][2] and f"--fixes {fid}" in requests[0][2]
     findings = json.loads((team.dir / "findings" / f"{changes[0].change_id}.json").read_text())
     assert len(findings) == 1
-    assert {key: findings[0][key] for key in ("id", "state", "zone", "where", "by")} == {
-        "id": fid, "state": "open", "zone": "lib", "where": "lib/test_lib.py:2", "by": "G7"}
+    assert {key: findings[0][key] for key in ("id", "state", "zone", "where", "by", "what")} == {
+        "id": fid, "state": "open", "zone": zone, "where": where, "by": "G7", "what": failure}
     rows = [json.loads(line) for line in (team.dir / "v55-published.jsonl").read_text().splitlines()]
     assert [row["change_id"] for row in rows] == [changes[0].change_id]
     assert box.git("show", "main:app/value.py") == "VALUE = 'app landed'"

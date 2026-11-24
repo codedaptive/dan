@@ -83,7 +83,7 @@ squash, goes to the members whose changed lines lie on the failing test's path (
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), whatever zone owns the path or
 folder; when none does, nothing goes back for it and g7_fix_forward files it as a G7 finding for the failing test's
 fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files nothing more while that
-finding is open; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
+finding is open (a failure naming no place, split off by placed_failures, is filed the same way to orc); a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
 holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
 (a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
