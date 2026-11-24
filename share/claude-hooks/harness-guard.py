@@ -36,9 +36,9 @@ refused; a part that writes nothing (`echo $UNSET`) is allowed. A write runs in 
 given, else in the folder part_folders follows the command's `cd`s to (each cd taken to succeed; one in a pipeline,
 a background list or after `cd X ||` (`! cd X &&` when negated) moves nothing, and only assignments, `command`,
 `time`, `builtin`, `noglob`, `nocorrect` and `!` may come before a cd it follows, each running cd in the shell
-itself: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the session's cwd. A redirect's write target is
-checked in every part, one running codeteam's own tools included, whose other words are never read as writes; git is
-judged by its own outputs.
+itself: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the session's cwd. A redirect's
+write target is checked in every part, one running codeteam's own tools included, whose other words are never read as
+writes; git is judged by its own outputs.
 
 Its helpers live beside this hook, one per file: segments.py (the command's parts; an `&` or `|` of a redirect
 operator such as `2>&1` does not split), with command_newlines.py (the newlines that end a command) and

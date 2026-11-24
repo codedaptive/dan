@@ -14,7 +14,8 @@ def glob_names_allow_list(pattern, cwd):
     """Whether the path `pattern`, read against cwd, is a shell pattern (a component holding *, ? or [) that could
     name the team's allow list (team/guard-allow.toml, resolved) or a folder above it. The part before the first
     pattern component is resolved as the guard resolves paths; the rest is matched against the list's path component
-    by component (fnmatch, case-folded), with the same number of components. False with no pattern, no team root,
+    by component (fnmatch, case-folded), the pattern having no more components than the path: a shorter one names a
+    folder above the list. False with no pattern, no team root,
     or a relative pattern with cwd unknown."""
     if TEAM_ROOT is None or (cwd is None and not os.path.isabs(os.path.expanduser(pattern))):
         return False
