@@ -91,6 +91,11 @@ def guard(monkeypatch, request):
     pytest.param("AKit", "write", "team-root", "glob-redirect", False, id="glob-redirect-list"),
     pytest.param("AKit", "write", "team-root", "glob-folder", False, id="glob-folder-list"),
     pytest.param("AKit", "write", "w", "glob-copy-granted", True, id="glob-copy-granted"),
+    pytest.param("AKit", "write", "team-root", "brace-copy", False, id="brace-copy-list"),
+    pytest.param("AKit", "write", "team-root", "brace-remove", False, id="brace-remove-list"),
+    pytest.param("AKit", "write", "team-root", "brace-redirect", False, id="brace-redirect-list"),
+    pytest.param("AKit", "write", "w", "brace-copy-granted", True, id="brace-copy-granted"),
+    pytest.param("AKit", "write", "w", "brace-touch-other", False, id="brace-touch-other"),
     pytest.param("AKit", "write", "team-root", "backtick-redirect", False, id="backtick-redirect-list"),
     pytest.param("AKit", "write", "team-root", "backtick-copy", False, id="backtick-copy-list"),
     pytest.param("AKit", "write", "team-root", "copy-root-list", False, id="copy-root-list"),
@@ -155,7 +160,7 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         (cwd / "a").write_text("x")
     stage = cwd / "staged"
     stage.mkdir()
-    for path in (stage / "guard-allow.toml", stage / "notes.txt", cwd / "f", allow_file.parent / "source.txt"):
+    for path in (stage / "guard-allow.toml", stage / "notes.txt", stage / "a", stage / "a.txt", stage / "b.txt", cwd / "f", allow_file.parent / "source.txt"):
         path.write_text("x")
     quoted_folder = shlex.quote(str(folder))
     team_root = shlex.quote(str(allow_file.parent.parent))
@@ -193,6 +198,11 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         "glob-redirect": ("Bash", {"command": f"echo x > {team_root}/team/guard-*.toml"}, cwd),
         "glob-folder": ("Bash", {"command": f"cp f {shlex.quote(str(home / 'devlop'))}/team-*/team/guard-allow.toml"}, cwd),
         "glob-copy-granted": ("Bash", {"command": f"cp staged/*.txt {quoted_folder}/"}, cwd),
+        "brace-copy": ("Bash", {"command": f"cp staged/{{a,guard-allow.toml}} {team_root}/team/"}, cwd),
+        "brace-remove": ("Bash", {"command": f"rm {team_root}/team/{{guard-allow.toml,x}}"}, cwd),
+        "brace-redirect": ("Bash", {"command": f"echo x > {team_root}/{{team,y}}/guard-allow.toml"}, cwd),
+        "brace-copy-granted": ("Bash", {"command": f"cp staged/{{a,b}}.txt {quoted_folder}/"}, cwd),
+        "brace-touch-other": ("Bash", {"command": f"touch {{{cwd}/x,{cwd.parents[1]}/BKit/app/y}}"}, cwd),
         "backtick-redirect": ("Bash", {"command": f"echo x > `echo {team_root}/team`/guard-allow.toml"}, cwd),
         "backtick-copy": ("Bash", {"command": "cp source.txt `pwd`/guard-allow.toml"}, allow_file.parent),
         "copy-root-list": ("Bash", {"command": f"cp guard-allow.toml {team_root}/team/"}, cwd),

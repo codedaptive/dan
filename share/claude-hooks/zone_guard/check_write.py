@@ -1,8 +1,10 @@
 import os
 
+from brace_words import brace_words                              # the shell's {a,b} expansion, shared with harness_guard
 from orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
 from zone_guard.config import CT_HOME, ORC_ZONE
 from zone_guard.deny import deny
+from zone_guard.expand_target import expand_target
 from zone_guard.generated_write import generated_write
 from zone_guard.guard_allow import guard_allowed
 from zone_guard.is_allow_file import is_allow_file
@@ -19,10 +21,19 @@ def check_write(path, cwd, how):
     #14963). A lane (the orchestrator's zone, ORC_ZONE, aside) is refused the team's allow list file wherever a path
     the guard reads lies, a hard link in a free path or its own zone included (is_allow_file, Orc #14673). Otherwise a
     path refuses_write refuses, except a generated file its v5.5 request may carry (generated_write, SPEC v5.5 §18) and
-    a path the team's allow list lists for its writes (guard_allow)."""
+    a path the team's allow list lists for its writes (guard_allow). A path holding braces is judged as each word they
+    expand to (brace_words), since the shell writes each of them."""
     path = write_target(path, cwd, how)
     if path is None:
         return
+    for word in brace_words(path) or [path]:
+        known = expand_target(word)
+        if known is not None:
+            _check_one(known, cwd, how)
+
+
+def _check_one(path, cwd, how):
+    """check_write's rules for one known path, brace-free."""
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
     p = resolve(path, cwd)

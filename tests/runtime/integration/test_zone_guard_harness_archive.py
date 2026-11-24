@@ -189,6 +189,11 @@ def harness(tmp_path):
     pytest.param("export H={R} && H={S} GIT_DIR=$H/.git git commit -m x",
                  "O", "deny", id="prefix-git-dir-outer-harness"),
     pytest.param("H={S} GIT_DIR={S}/repo/.git git commit -m x", "O", "allow", id="prefix-git-dir-literal-outside"),
+    pytest.param("touch {{{R}/x,{S}/y}}", "O", "deny", id="brace-touch-mixed"),
+    pytest.param("touch {S}/{{a,b}}", "O", "allow", id="brace-touch-outside"),
+    pytest.param("rm {R}/{{a,b}}", "O", "deny", id="brace-rm-harness"),
+    pytest.param("cp f {{{S},{R}}}/", "O", "deny", id="brace-cp-mixed"),
+    pytest.param("echo {{x,y}}", "O", "allow", id="brace-echo-read"),
 ])
 def test_harness_archive_decision(harness, command, cwd, expected):
     paths, env = harness

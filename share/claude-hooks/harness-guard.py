@@ -24,11 +24,14 @@ noglob, `!`, sudo...) are dropped first, through the zone guard's strip_prefix, 
 (or `sudo -D D`) runs the command in D, and a line `env -S` or `sudo -s` hands on is judged as a command of its own.
 Each word is expanded first ($NAME and ${NAME}, shell_value.py) from the names set before it on the command line, else
 the hook's environment: an `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE
-words, gives NAME, its value expanded as it is recorded, to the parts after it, under their own prefixes. A part's
-leading prefixes are read both ways a shell reads them, and a write either reading lands in the harness is refused:
-zsh assigns them left to right, each seeing those before it, while bash expands every prefix value before assigning
-any. That covers an env -C folder, the git trees and -C folders below, and a `cd $NAME`. A word still holding `$` or
-a backtick after that cannot be known, even where a `..` after it would normalise it away: a redirect's file, a write
+words, gives NAME, its value expanded as it is recorded (each value seeing those before it, as both shells assign such
+a part left to right), to the parts after it, under their own prefixes. A command's VAR=value prefixes are read both
+ways a shell reads them, and a write either reading lands in the harness is refused: zsh assigns them left to right,
+each seeing those before it, while bash expands every prefix value before assigning any. That covers an env -C
+folder, the git trees and -C folders below, and a `cd $NAME`. Each word after a command's prefixes is first replaced
+by the words its braces expand to (`{a,b}`, `{1..3}`; brace_words.py), as the shells do before expanding variables,
+so `touch {X,Y}` writes both X and Y; one whose braces give too many words cannot be known, nor can a word still
+holding `$` or a backtick after that, even where a `..` after it would normalise it away: a redirect's file, a write
 verb's word (tee, cp, touch...), a tar's -C folder or a git archive's output that cannot be known refuses the write
 wherever the part runs; a part run in such a folder (after `cd $UNSET`, until a cd to an absolute folder; an unknown
 env -C or git -C) has every write the guard reads refused, and a git write given such a tree or git directory is
@@ -50,7 +53,8 @@ git_globals.py (git's global options and the part's GIT_DIR, GIT_WORK_TREE and -
 values, the trees it works on, where its verb sits, the relative core.worktree values given without a git
 directory, which harness_guard/discovered_git_dir.py places, and the --config-env worktrees and trees it cannot
 know),
-git_folder.py, archive_outputs.py (a git archive's output files), tar_targets.py (the folders a tar extracts
+git_folder.py, archive_outputs.py (a git archive's output files), brace_words.py (the words a word's braces expand
+to), tar_targets.py (the folders a tar extracts
 into, its long options read through zone_guard/long_option.py) and shell_value.py (a word with its variables expanded,
 or None when it cannot be known). The helpers import nothing from harness_guard/, so
 part_folders takes its HOME folder, and part_folders, git_folder and tar_targets take its cwd resolver, as

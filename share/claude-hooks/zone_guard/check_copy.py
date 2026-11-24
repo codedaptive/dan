@@ -1,5 +1,6 @@
 import os
 
+from brace_words import brace_words
 from zone_guard.check_write import check_write
 from zone_guard.expand_target import expand_target
 from zone_guard.hard_link import hard_link
@@ -10,7 +11,15 @@ from zone_guard.resolve import resolve
 
 
 def _landings(dest, srcs):
-    return [os.path.join(dest, os.path.basename(s)) for s in srcs]
+    """dest/basename(src) for each source; a source whose braces give too many words to expand (brace_words) lands
+    whole, its braces kept, so write_target refuses it."""
+    return [os.path.join(dest, s if brace_words(s) is None else os.path.basename(s)) for s in srcs]
+
+
+def _spread(words):
+    """`words` as the shell hands them on: each replaced by the words its braces expand to (brace_words), one with
+    too many to expand kept as written."""
+    return [w for word in words for w in brace_words(word) or [word]]
 
 
 def _targets(cmd, pa, cwd):
@@ -35,10 +44,11 @@ def _targets(cmd, pa, cwd):
 
 def check_copy(cmd, args, cwd):
     """Judges, with check_write, what cp, mv, rsync, install, ln, ditto or link (`cmd`, its raw `args`, run from
-    `cwd`) writes: the destination or its landing names (_targets). The sources too where the command writes them: mv
-    removes them, and a hard link (ln without -s, cp -l: hard_link) is the same file as its source, so a write
+    `cwd`) writes: the destination or its landing names (_targets), the path args read as the words their braces
+    expand to, as the shell hands them on (`cp {a,b}` copies a onto b). The sources too where the command writes
+    them: mv removes them, and a hard link (ln without -s, cp -l: hard_link) is the same file as its source, so a write
     through the link is a write to the source. link SRC DST makes a hard link and takes no options: both are judged."""
-    pa = path_args(args)
+    pa = _spread(path_args(args))
     if cmd == "link":
         for a in pa:
             check_write(a, cwd, "link")

@@ -3,6 +3,7 @@ import re
 from collections import ChainMap
 
 from archive_outputs import archive_outputs
+from brace_words import brace_words
 from command_words import command_words
 from git_folder import git_folder
 from git_globals import git_globals
@@ -32,12 +33,12 @@ _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", 
 def part_target(words, folder, roots, exported):
     """The harness path one part of a Bash command writes to, or None, as harness-guard.py's header says. Its words
     are expanded first from `exported` (what earlier assignments and `export`s set, refusal.py) over the hook's
-    environment, once for each way bash and zsh read its VAR=value prefixes (prefix_readings), and it is refused if
-    either reading writes in the harness. Each file a redirect writes is checked against `folder`, where the part runs
-    (as part_folders follows the cds), whatever it runs; then each line an `env -S` or `sudo -s` hands on, run in the
+    environment, once for each way bash and zsh read its VAR=value prefixes (prefix_readings, its braces expanded
+    too), and it is refused if either reading writes in the harness. Each file a redirect writes is checked against
+    `folder`, where the part runs (as part_folders follows the cds), whatever it runs; then each line an `env -S` or `sudo -s` hands on, run in the
     part's folder (_run_folder: its env -C or sudo -D folder, if any); then the program's own writes (_plain_target),
     its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
-    or a git archive's output that cannot be known (shell_value) refuses the write, and in a folder the guard cannot
+    or a git archive's output that cannot be known (_unknown) refuses the write, and in a folder the guard cannot
     know every write it reads is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the
     harness, never writes. A stdout write redirect makes a part other than git's a write; git is judged by its own
     outputs: a `git archive`'s -o/--output file, and for a git write (commit, add, push...) the folder it runs in (its
@@ -55,7 +56,7 @@ def _reading_target(expanded, words, folder, roots, exported):
     envs, plain, cwd, lines = command_words(plain)
     here = _run_folder(cwd, folder, ChainMap(exported, os.environ))
     envs = {**exported, **envs}
-    return (next((t for t in targets if shell_value(t, {}) is None or _lands(resolve(t, folder), roots, folder)), None)
+    return (next((t for t in targets if _unknown(t) or _lands(resolve(t, folder), roots, folder)), None)
             or _line_target(lines, here, roots, envs)
             or _plain_target(plain, words, here, roots, envs))
 
@@ -68,6 +69,12 @@ def _run_folder(cwd, folder, variables):
         return folder
     value = shell_value(cwd, variables)
     return cwd if value is None else resolve(value, folder)
+
+
+def _unknown(word):
+    """Whether the guard cannot know the expanded `word`: it still holds `$` or a backtick (shell_value), or braces
+    with too many words to expand (brace_words), which prefix_readings keeps as written."""
+    return shell_value(word, {}) is None or brace_words(word) is None
 
 
 def _lands(path, roots, folder):
@@ -96,7 +103,7 @@ def _plain_target(plain, words, folder, roots, envs):
     redirected = os.path.basename(plain[0]) != "git" and any(map(_stdout_write, words))
     named = archive_outputs(plain) + tar_targets(plain, where, resolve)
     written, verb = _written(plain, where, redirected or wrote, trees)
-    return (next((p for p in named + (written if verb else []) if shell_value(p, {}) is None), None)
+    return (next((p for p in named + (written if verb else []) if _unknown(p)), None)
             or next((p for p in named + written if _lands(resolve(p, where), roots, where)), None))
 
 
@@ -120,14 +127,8 @@ def _written(plain, where, lands_here, trees):
     if not (writes or lands_here):
         return [], False
     args = [w for w in plain[1:] if not w.startswith("-")]
-    here = [where] if lands_here or _one_target_ln(writes, args) else []
+    here = [where] if lands_here or any(m["ln"] and len(args) == 1 for m in writes) else []
     return [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))] + here + trees + args, bool(writes)
-
-
-def _one_target_ln(writes, args):
-    """Whether the write verbs `writes` hold an `ln` given the one non-option word in `args`, which links into the
-    folder it runs in."""
-    return any(m["ln"] and len(args) == 1 for m in writes)
 
 
 def _git_writes(plain, where, envs):
