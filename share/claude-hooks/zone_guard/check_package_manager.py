@@ -82,7 +82,7 @@ def _check_targets(what, values, start):
         folder = resolve(path, start)
         if not inside_walls(folder):
             deny(PKG_ROUTE + f"`{what}` picks the workspace `{folder}` (`{flag}`), which is {_OUTSIDE}; name one "
-                 "inside your walls")
+                 "inside your walls", ask=(folder, "run"))
 
 
 def _check_install_directory(what, values, cwd):
@@ -95,7 +95,7 @@ def _check_install_directory(what, values, cwd):
     if path is None or not inside_walls(path):
         shown = f"`{path}`, which is {_OUTSIDE}" if path else "a folder that is unknown (`$`/backtick)"
         deny(PKG_ROUTE + f"`{what}` would write its shims to {shown}; pass `--install-directory` with a folder inside "
-             "your walls")
+             "your walls", ask=(path, "run") if path else None)
 
 
 def _project_root(start):
@@ -114,21 +114,21 @@ def _check_root(what, start):
              f"`{start}`), so it would run with none or a global one; {_ALLOWED_FORM}")
     if not inside_walls(root):
         deny(PKG_ROUTE + f"`{what}` would resolve the project root `{root}` (nearest package.json or "
-             f"pnpm-workspace.yaml walking up from `{start}`), which is {_OUTSIDE}; {_ALLOWED_FORM}")
+             f"pnpm-workspace.yaml walking up from `{start}`), which is {_OUTSIDE}; {_ALLOWED_FORM}", ask=(root, "run"))
     workspace = outside_workspace_file(root)
     if workspace:
         deny(PKG_ROUTE + f"`{what}` runs in the project `{root}`, and the workspace file `{workspace}` above it is "
-             f"{_OUTSIDE}; {_ALLOWED_FORM}")
+             f"{_OUTSIDE}; {_ALLOWED_FORM}", ask=(workspace, "run"))
 
 
 def check_package_manager(words, cwd, envs):
     """Refuses a package manager that is a global install; whose project root is not found, cannot be known, or is
-    outside the session's walls (inside_walls); that picks a workspace folder outside them, or a project whose
-    folders above hold a workspace file outside them (outside_workspace_file): an install there would reach outside
-    them. `corepack enable` is refused unless its --install-directory is inside them. envs is the VAR=value
-    environment the command gets on its line: its own prefix (strip_prefix) over that of a segment that runs it
-    (bash -c, eval, env -C, env -S, sudo); its npm_config_global and npm_config_location count, and the project root found
-    from its npm_config_prefix is judged beside the one found from the start folder: either refusing refuses."""
+    outside the session's walls (inside_walls: a lane's zone and allow-listed runs); that picks a workspace folder
+    outside them, or a project whose folders above hold a workspace file outside them (outside_workspace_file): an
+    install there would reach outside them. `corepack enable` is refused unless its --install-directory is inside them.
+    envs is the VAR=value environment the command gets on its line: its own prefix (strip_prefix) over that of a
+    segment that runs it (bash -c, eval, env -C, env -S, sudo); its npm_config_global and npm_config_location count,
+    and the project root found from its npm_config_prefix is judged beside the start folder's: either refuses."""
     manager = os.path.basename(words[0])
     sub, values, flags, early = package_words(words)
     env = {k.lower(): v for k, v in envs.items() if not k.startswith(" ")}

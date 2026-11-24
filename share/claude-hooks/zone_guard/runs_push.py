@@ -4,10 +4,9 @@ import shlex
 
 from zone_guard.segments import segments
 from zone_guard.split_redirects import split_redirects
+from zone_guard.strip_keywords import strip_keywords
 from zone_guard.strip_prefix import strip_prefix
 from zone_guard.tokens import tokens
-
-_SHELL_KEYWORDS = ("if", "then", "do", "else", "elif", "while", "until", "!")
 
 
 def _git_subcommand(args):
@@ -29,18 +28,16 @@ def runs_push(cmd):
     """True when the command runs a push (git push, codeteam/codeteam2 push-up) or a ledger close
     (zone-tool ledger close). A push counts only when a command runs one: naming push-up in text,
     quotes, heredocs, -m messages or say lines does not (5 false stops, REQUEST #939). Each command
-    segment is looked at after shell keywords (then, do, ...), redirects, VAR= and wrappers (env,
-    timeout, ...) are dropped. It unwraps `env -S`, sudo -s and -i, doas -s, python running a script,
-    bash/sh/zsh -c and eval. Returns False when the command cannot be tokenised."""
+    segment is looked at after redirects, its leading shell keywords (strip_keywords: then, do,
+    time, ...), VAR= and wrappers (env, timeout, ...) are dropped. It unwraps `env -S`, sudo -s and
+    -i, doas -s, python running a script, bash/sh/zsh -c and eval. Returns False when the command cannot be tokenised."""
     try:
         toks = tokens(cmd)
     except ValueError:
         return False
     for seg in segments(toks):
         words, _ = split_redirects(seg)
-        while words and words[0] in _SHELL_KEYWORDS:
-            words = words[1:]
-        envs, words = strip_prefix(words)
+        envs, words = strip_prefix(strip_keywords(words))
         lines = (envs.get(" split"), envs.get(" shell"))   # env -S's line; sudo/doas -s and sudo -i's escaped and raw lines
         if any(runs_push(" ".join([line, *map(shlex.quote, words)])) for line in lines if line is not None):
             return True

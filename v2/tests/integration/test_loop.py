@@ -1,4 +1,5 @@
-"""The loop's tick tests against a fake herdr over a real SQLite store and temp dir, so they are in the integration group."""
+"""The loop's tick tests against a fake herdr over a real SQLite store and temp dir, and `Store.recent`'s sender
+matching on a real store, so they are in the integration group."""
 import datetime as dt
 import os
 import tempfile
@@ -224,6 +225,37 @@ class LoopTests(unittest.TestCase):
         self.herdr.screen = SCREEN_MAIN_VIEW
         self.rt.tick()
         self.assertFalse(self.team.state["a"].get("draft_since"))
+
+    def test_pending_stop_screen_is_read_when_working(self):
+        dialog = (
+            "  Background work is running\n"
+            "  The following will stop when you exit:\n\n"
+            "  agent · request-lead …\n\n"
+            "  ❯ 1. Exit and stop tasks\n"
+            "    2. Move to background and exit\n"
+            "    3. Stay\n\n"
+            "  Enter to confirm · Esc to cancel\n"
+        )
+        self.herdr.status["a"] = "working"
+        self.herdr.agent_read = self.herdr.agent_screen
+        for name, screen in (("dialog", dialog), ("no dialog", SCREEN_MAIN_VIEW)):
+            with self.subTest(name=name):
+                now = time.time()
+                self.team.state = {"a": {"stopping_at": now - 5, "exit_confirmed": False,
+                                         "stop_reason": "sleep", "state_since": now - 60}}
+                self.herdr.keys.clear()
+                self.herdr.screen = screen
+                self.rt.tick()
+                keys = [key for agent, key in self.herdr.keys if agent == "a"]
+                rec = self.team.state["a"]
+                if name == "dialog":
+                    self.assertTrue(keys and keys[0] == "3", keys)
+                    self.assertGreater(rec["bg_until"], now)
+                    self.assertIsNone(rec["stopping_at"])
+                    self.assertFalse(rec.get("draft_since"))
+                else:
+                    self.assertEqual(keys, [])
+                    self.assertEqual(rec["stopping_at"], now - 5)
 
     def test_hold_clears_when_the_session_exits(self):
         """A session not running holds nothing: its view and draft records clear on every tick (a state file that
@@ -837,3 +869,18 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
         assert herdr.prompts == []
         assert (store.get(m)["state"], store.get(m)["attempts"]) == ("queued", 0)
     store.db.close()
+
+
+class StoreRecentTests(unittest.TestCase):
+    def test_recent_matches_unicode_sender_case(self):
+        cases = [  # (stored sender, stored target, query target, expected ids)
+            ("coord-équipe", "other", "Coord-Équipe", [1]),
+            ("Orc", "coord-équipe", "Coord-Équipe", []),
+            ("Orc", "other", "OTHER", []),
+        ]
+        for sender, stored, target, expected in cases:
+            with self.subTest(sender=sender, stored=stored, target=target):
+                with tempfile.TemporaryDirectory() as d:
+                    store = Store(Path(d) / "m.db")
+                    store.add("general", sender, "NOTE", stored, stored, "message")
+                    self.assertEqual([row["id"] for row in store.recent(target=target, limit=20)], expected)
