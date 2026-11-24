@@ -17,7 +17,7 @@ from ._num import _num
 from ._tail import _tail
 from ._wrap import _wrap
 
-# Colour a worktree's four build-output parts above the model's default 10 GB alert threshold.
+# Colour a worktree's six build-output parts above the model's default 10 GiB alert threshold.
 BUILD_RED_GB = 10
 BUILD_PARTS = ("cargo-target", "target", ".build", "node_modules", ".codegraph", "scratchpad")
 # A DISK worktree tail of 14 keeps its row's lead (`  <tail> 123.4G  `, 25 cells) to half the dock's 49-cell body,
