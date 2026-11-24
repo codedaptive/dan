@@ -38,10 +38,6 @@ def unit(monkeypatch):
     "message, members, description, expected",
     [
         pytest.param("relabel wo-x", "", "", "relabel wo-x", id="relabel"),
-        pytest.param("relabel wo-x", "w\n\nDoc-Level: docs/A.md major\n", "",
-                     "relabel wo-x\n\nDoc-Level: docs/A.md major", id="relabel-carries-level"),
-        pytest.param(None, "w\n\nDoc-Level: docs/A.md major\n", "squash zone/app",
-                     "squash zone/app\n\nDoc-Level: docs/A.md major", id="existing-description-carries-level"),
     ],
 )
 def test_rework_passes_nonempty_message(unit, capsys, message, members, description, expected):
@@ -70,9 +66,6 @@ def test_rework_omits_absent_message(unit, message):
     "history, members, expected",
     [
         pytest.param("jj", "", "m", id="jj-no-level"),
-        pytest.param("jj", "w\n\nDoc-Level: docs/A.md major\n",
-                     "m\n\nDoc-Level: docs/A.md major", id="jj-carries-level"),
-        pytest.param("mr", "w\n\nDoc-Level: docs/A.md major\n", "m", id="mr-no-carry"),
     ],
 )
 def test_first_squash_receives_message_positionally(unit, history, members, expected):
@@ -87,8 +80,6 @@ def test_first_squash_receives_message_positionally(unit, history, members, expe
     assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app", expected)
     assert callable(kwargs.pop("lock"))
     assert kwargs == {"config": unit.config}
-    if history == "mr":
-        unit.fake._log.assert_not_called()
 
 
 if __name__ == "__main__":

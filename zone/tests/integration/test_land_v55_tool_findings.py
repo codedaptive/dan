@@ -54,7 +54,7 @@ def test_tool_and_reviewer_findings_are_counted_and_security_routed(tool_team, t
       {"rule":"secret2_x","kind":"security","severity":"error","path":"app/a.py","line":9,"what":"leak"},
       {"severity":"warning"}
     ]}'''
-    assert cl.record_tool_findings(team, report, "W1") == ["W1#2", "W1#3"]
+    assert cl.record_tool_findings(team, report, "W1", "temperare.toml") == ["W1#2", "W1#3"]
     rows = json.loads((team.dir / "findings/W1.json").read_text())
     assert [(row["id"], row["kind"], row["state"], row.get("zone")) for row in rows[1:]] == [
         ("W1#2", "quality", "refused", "cli"), ("W1#3", "security", "open", "app")]

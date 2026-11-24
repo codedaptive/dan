@@ -37,7 +37,7 @@ ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"
 TEST_ROUTE = "TEST:"
 JJ_ROUTE = "JJ:"   # a jj refusal printed as its own text, not as "in another lane's folder"
 GIT_ROUTE = "GIT:"   # a git zone-ref refusal printed as its own text, not as "outside zone"
-PKG_ROUTE = "PKG:"   # a package-manager refusal printed as its own text, the same for every session
+PKG_ROUTE = "PKG:"   # a package-manager or disk-space (du, df) refusal printed as its own text, same for every session
 
 # The JavaScript package managers and their runners: each walks up to the nearest project root and to any workspace
 # file above it, and may install there, so every session codeteam starts (the orchestrator, designers, Kong and every
