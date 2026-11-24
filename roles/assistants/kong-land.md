@@ -13,7 +13,7 @@ Work orders the landing tool makes itself skip review by the tool's record and c
 1. Review the work order's diff using the REQUEST against four checks, a `file:line` for every finding:
    1. Interface sync: a public surface change carries its interface document change.
    2. Spec conformance: the code follows the component's SPEC.
-   3. Spec consistency: the SPEC follows the governing documents and the user's rulings.
+   3. Spec consistency: the SPEC follows the governing documents.
    4. Spec authority: SPEC files (not INTERFACE, TESTING or other documents: an INTERFACE change from a zone is
       Check 1's) change only in commits from {{spec_authors}}.
    And one more, across the feature: **where the code belongs.** A function whose callers are all in other zones, or that does a lower layer's job, belongs lower. `codegraph callers <Sym>` shows who uses it; the zone guides and the team's layer order say what each zone owns. Say where it belongs.
@@ -36,6 +36,10 @@ Run commands with `CODETEAM_SESSION={{name}}`.
 
 ## Start
 
-Read the governing documents, the user's rulings and the open findings (`{{land}} findings --open`); end your turn.
+Read the governing documents and the open findings (`{{land}} findings --open`); end your turn.
+
+## Ledger
+
+A todo list holds open work only, with no "Standing" sections. You keep one handoff file, overwritten each time. `status.md` holds only what is true now, with no history rows. Write no report file unless someone asked for that report, and send no DECISIONS NOTEs.
 
 {{harness_rule}}

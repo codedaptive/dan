@@ -199,14 +199,15 @@ def test_patrol_joins_real_request_commit_and_join_to_git_own_work(sandbox):
     assert flags[0].startswith("app: STALLED WORK ORDER loop-work,")
 
     assert box.land("join", "loop-work").stdout == "joined loop-work: zone/app\n"
-    joined = box.record()
-    assert joined["joined"]
-    assert request_git("rev-list", "--count", "zone/app..HEAD").strip() == "0"
-    assert own_since(joined, "app") == "zone/app"
-    assert own_work_time(tree, own_since(joined, "app")) is None
-    assert stalled_work_orders(box.land_dir, {"app": "absent"}, {}, {}, now) == []
+    assert not tree.exists()
+    assert not (box.land_dir / "wo/loop-work.json").exists()
+    retired = json.loads((box.land_dir / "wo/loop-work.retired.json").read_text())
+    assert retired["removed_by"] == "join"
+    assert retired["joined"]
+    assert box.git("rev-parse", "zone/app").stdout.strip() == head
     assert box.git("show", "zone/app:app/work.txt").stdout == "request outcome\n"
     assert box.git("rev-parse", "integration").stdout.strip() == box.seed
+    assert stalled_work_orders(box.land_dir, {"app": "absent"}, {}, {}, now) == []
 
 
 def test_backup_selection_joins_v55_manifest_to_real_detached_zone_bookmark(sandbox):

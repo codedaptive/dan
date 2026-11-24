@@ -32,7 +32,6 @@ def _squashed_set(tmp_path, repository_seed):
         (tree / path).write_text(content)
         box.jj("commit", "-m", wo, cwd=tree)
         box.land("join", wo)
-        box.land("folder-remove", wo)
         _, change, commit = box.land("squash", zone, "-m", f"squash {zone}").stdout.split()
         changes[zone] = (change, commit)
     box.land("set", "S", "lib:wl", "app:wa")

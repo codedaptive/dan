@@ -5,8 +5,9 @@ only reads it, anew on every call, so a change takes effect on the lane's next c
 a lane name, or "*" for every lane of the team; each holds `write` (edits and shell writes) and `run` (make, test,
 build and package-manager project roots), lists of absolute or `~` paths outside every worktree of this repository.
 A listed folder covers what is under it, except the list file itself, which no entry grants, and the folders above
-the list file, which no entry grants either, since a remove of the folder reaches the file, and a copy into it can (a
-file named as the list, or a directory merged onto team/) (Orc #14673):
+the list file, which no entry grants either, since a remove of the folder reaches the file (Orc #14673). A copy into
+such a folder is judged by its landing name (dest/basename(src)), so a listed folder above the list grants a file
+copied into it under another name:
 
     ["*"]
     run = ["~/devlop/shared-fixtures"]
