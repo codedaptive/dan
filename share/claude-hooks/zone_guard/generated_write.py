@@ -12,19 +12,19 @@ The team's manifest picks how the request folder is recognised and how its chang
   the zone's commits normally stay below the base; landing sets, and so partners, are unused by mr teams until G6/G7;
   a merge commit between the base and HEAD refuses, but a partner's commits copied in by rebase or cherry-pick are
   non-merge commits in base..HEAD and count as the request's own, as under the jj read.
-  When the folder's Mortar record carries a zone_boundary, the base is never below the request's merge-base with it.
-  Named limits of the mr read, beside jj's: the base follows the live ref refs/heads/zone/<lane>, so (c) without
-  zone_boundary, a zone rewritten onto a new origin under an open folder leaves old same-zone commits under the
-  merge-base and they count, as in (b) below (with one, the base is never below the boundary's merge-base, so old
-  commits under the boundary stay out, or the two bases are not in line and it refuses); (d) for a record without
-  zone_boundary, a zone branch moved back where the guard does not look (reset or rebase while HEAD is zone/<lane>,
+  When the folder's Mortar record carries a `base`, the base is never below the request's merge-base with it; a
+  `base` that names no commit refuses. Named limits of the mr read, beside jj's: the base follows the live ref
+  refs/heads/zone/<lane>, so (c) for a record without `base`, a zone rewritten onto a new origin under an open
+  folder leaves old same-zone commits under the merge-base and they count, as in (b) below (with one, the base is
+  never below `base`'s merge-base, so old commits under it stay out, or the two bases are not in line and it
+  refuses); (d) for a record without `base`, a zone branch moved back where the guard does not look (reset or rebase while HEAD is zone/<lane>,
   a script; a lane session is refused update-ref, branch -f and the like on a zone ref: zone_ref_move names its
   limits) moves the base back, and the zone's later changes count as own.
 Named limits of the jj read (Orc #10156, Orc #10531), each with when it applies. After its join a request counts as
 its own:
 (a) for a record without zone_boundary (it keeps no zone commit from the moment of a rebase; `base` is the cut-time
     one), same-zone sibling commits that a rebase slid under it, a landing-set member's included:
-    bin/land_v55/set_join.py:34 rebases it, and set_join.py:51 replaces merge_parents[0] with its own last commit on
+    bin/land_v55/set_join.py:34-35 rebases it, and set_join.py:51 replaces merge_parents[0] with its own last commit on
     the join;
 (b) with or without zone_boundary, what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a
     joined folder that is still open, because `base`, or the recorded zone_boundary until the next join, is then
