@@ -260,7 +260,7 @@ def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypat
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/app: moved\nzone/web: moved\n", "")
     landing.team.notify.assert_called_once_with("Coord-web", "NOTE", "fullchange from zone/app is on main at targetcommit: it changes your code or code you call: web/view.py, app/a.py")
-    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, config=landing.team.dir / "jj-config.toml", approved={})
+    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, config=landing.team.dir / "jj-config.toml", approved={}, published="zone/app", closed={})
 
 
 @pytest.mark.parametrize("state", ["unchanged", "changed", "conflicted", "kept"])
@@ -420,8 +420,8 @@ def test_unknown_revision_reports_jj_error(landing, monkeypatch, capsys):
     "zones, before, expected",
     [
         (["app", "web", "gone"], {"gone": "failed: boom", "app": "failed: old"},
-         {"gone": "failed: boom", "app": "failed-after-publish", "web": "failed-after-publish"}),
-        (["app", "gone"], {"gone": "later"}, {"app": "failed-after-publish"}),
+         {"gone": "failed: boom", "app": "published: failed-after-publish", "web": "failed-after-publish"}),
+        (["app", "gone"], {"gone": "later"}, {"app": "published: failed-after-publish"}),
     ],
     ids=["keep-folderless-failure", "drop-folderless-nonfailure"],
 )
@@ -457,7 +457,7 @@ def test_move_raise_folder_appears_after_snapshot_keeps_failure(landing, monkeyp
     monkeypatch.setattr(Path, "is_dir", is_dir)
     assert invoke(landing, "land-verdict", "X", "pass") == 1
 
-    assert json.loads(moves.read_text()) == {"gone": "failed: x", "app": "failed-after-publish"}
+    assert json.loads(moves.read_text()) == {"gone": "failed: x", "app": "published: failed-after-publish"}
     assert len(seen) == 1
 
 
