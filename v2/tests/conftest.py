@@ -610,3 +610,51 @@ def bounced_wait_boundary(now):
             patch.object(v1, "_CWDS", None), \
             patch("subprocess.run", side_effect=run):
         yield t
+
+
+@pytest.fixture
+def outside_home_backporter(tmp_path):
+    """A builder: build(mtime) writes a demo team whose Backporter's home sits outside the team root, with one
+    transcript (5 input, 9 output tokens) dated mtime in that home's project folder."""
+    def build(mtime):
+        home = tmp_path / "home"
+        root = home / "devlop" / "team-demo"
+        assistant_home = home / "devlop" / "demo-backporter"
+        projects = home / ".claude" / "projects"
+        manifest = tmp_path / "demo.toml"
+        manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n[[assistants]]\n'
+                            f'name = "Backporter"\nrole = "backporter"\nhome = "{assistant_home}"\n')
+        folder = projects / str(assistant_home).replace("/", "-").replace(".", "-")
+        folder.mkdir(parents=True)
+        transcript = folder / "session-one.jsonl"
+        records = [{"type": "agent-name", "agentName": "Backporter"},
+                   {"type": "assistant", "timestamp": "2026-11-18T12:00:00Z",
+                    "message": {"id": "m1", "usage": {"input_tokens": 5, "output_tokens": 9}, "content": []}}]
+        transcript.write_text(''.join(json.dumps(record) + '\n' for record in records))
+        os.utime(transcript, (mtime,) * 2)
+        return SimpleNamespace(home=home, root=root, projects=projects, manifest=manifest)
+    return build
+
+
+@pytest.fixture
+def seat_transcripts(tmp_path):
+    """Transcripts (mtime 200) for the demo team's own folder, its repo, a seat inside the sibling team
+    team-demo-extra and a seat outside every team."""
+    home = tmp_path / "home"
+    projects = home / ".claude" / "projects"
+    team = home / "devlop" / "team-demo"
+    sibling = home / "devlop" / "team-demo-extra"
+    repo = home / "devlop" / "repo"
+    sibling_seat = sibling / "backporter"
+    outside_seat = home / "devlop" / "demo-backporter"
+    (team / "workcrews" / "v2").mkdir(parents=True)
+    sibling.mkdir(parents=True)
+    for path, session in ((team / "workcrews" / "v2", "own"), (repo, "repo"),
+                          (sibling_seat, "sibling-seat"), (outside_seat, "outside-seat")):
+        folder = projects / str(path).replace("/", "-").replace(".", "-")
+        folder.mkdir(parents=True)
+        transcript = folder / f"{session}.jsonl"
+        transcript.write_text('{}\n')
+        os.utime(transcript, (200, 200))
+    return SimpleNamespace(home=home, projects=projects, repo=repo, sibling_seat=sibling_seat,
+                           outside_seat=outside_seat)
