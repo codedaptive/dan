@@ -4,7 +4,8 @@ import time
 
 def cmd_down(team, rt, a):
     (team.dir / "up").unlink(missing_ok=True)
-    (team.dir / "down").write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n")   # the loop stops acting
+    # From here the loop starts, prompts and stops nothing; it still answers a session's exit question.
+    (team.dir / "down").write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n")
     time.sleep(team.poll_s + 0.5)        # let a tick already under way finish before the /exits go out
     ws = rt.workspace(create=False)
     if not ws:

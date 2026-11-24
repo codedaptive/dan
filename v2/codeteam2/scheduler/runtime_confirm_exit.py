@@ -19,11 +19,12 @@ def confirm_exit(self, s: Session, st):
     session whose /exit is not yet confirmed, and once for each blocked episode, since another writer can
     overwrite the stop record; screen_hold calls it on the same terms when its read shows the dialog, since
     herdr can show such a session working rather than blocked. Answer only that dialog (screen.exit_dialog).
-    A pending stop whose read shows no dialog while its /exit is recent (under STOP_GRACE_S) stays pending
-    (_dialog_shown), so the dialog that shows later gets the stop's own answer.
+    A pending stop whose read shows no dialog while its stopping_at is recent (under STOP_GRACE_S; the /exit's
+    time, or when Runtime.stop recorded a forced stop on a shown dialog) stays pending (_dialog_shown), so the
+    dialog that shows later gets the stop's own answer.
     A pending stop with stop_reason "asked" (a forced end) chooses "Exit and stop tasks" ("1", then
     _close_on), so the work stops with the session; when that choice is not taken (its read fails, or shows
-    no dialog once the /exit is no longer recent, "1" or the follow-up fails, or _close_on cancels with Esc)
+    no dialog once stopping_at is STOP_GRACE_S old, "1" or the follow-up fails, or _close_on cancels with Esc)
     the stop is dropped (stopping_at None), which is how Runtime.stop, reading its forced record after
     screen_hold, learns the exit did not happen. Any other stop ("sleep", "idle", "swap", "agents"), or no
     pending stop at all, chooses Stay ("3", then _close_on) and leaves the session alone for BG_HOLD_S.
@@ -54,11 +55,11 @@ def confirm_exit(self, s: Session, st):
 
 def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
     """Whether the session's screen shows the exit dialog (screen.exit_dialog). A read that fails drops a
-    forced stop (stopping_at None) and is logged. A read without the dialog on a pending stop whose /exit is
-    recent (under STOP_GRACE_S) puts it back to pending (exit_confirmed False, stopping_at kept), since Claude
-    may show the dialog a moment after the /exit; that is logged once per stop (dialog_awaited holds the
-    stopping_at it was logged for). Once the /exit is older, a read without the dialog drops a forced stop and,
-    on a pending one, logs "unexpected dialog left for a person"."""
+    forced stop (stopping_at None) and is logged. A read without the dialog on a pending stop whose stopping_at
+    is recent (under STOP_GRACE_S) puts it back to pending (exit_confirmed False, stopping_at kept), since
+    Claude may show the dialog, or show it again, a moment later; that is logged once per stop (dialog_awaited
+    holds the stopping_at it was logged for). Once stopping_at is older, a read without the dialog drops a
+    forced stop and, on a pending one, logs "unexpected dialog left for a person"."""
     try:
         screen = self.herdr.agent_read(s.agent, lines=20)
     except HerdrError as e:
