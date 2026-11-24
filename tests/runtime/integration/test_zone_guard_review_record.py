@@ -49,7 +49,8 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
         pytest.param(
             "spec-guard-check", "Task",
             "FINDINGS\n\nshare/a.py:1, severity 2\nReason: evidence-missing\nAssertion is weak.\n"
-            "share/b.py:2, severity 1, Kind: security\nReason: code-wrong\nBreaks X.\n\nChecks: interface ok\n\nRadius: nothing reached.",
+            "share/b.py:2, severity 1, Kind: security\nReason: code-wrong\nBreaks X.\n\nChecks: interface ok\n\n"
+            "Radius: nothing reached.",
             False,
             [
                 {"where": "share/a.py:1", "kind": None, "severity": 2,
@@ -60,6 +61,21 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
             [(None, "Assertion is weak.", ["Breaks X."], []),
              (None, "Breaks X.", ["Assertion is weak.", "Radius"], [])],
             id="spec-guard-two-entries",
+        ),
+        pytest.param(
+            "change-reviewer", "Agent",
+            "FAIL\n\n**share/a.py:1** Secret is exposed.\n**Reason:** code-wrong\n**Kind:** security\n**Severity:** 1\n"
+            "share/b.py:2 Assertion is weak.\n`Reason:` evidence-missing",
+            False,
+            [
+                {"where": "share/a.py:1", "kind": "security", "severity": 1,
+                 "reason": "code-wrong", "owner": "hooks", "wo": "agent-review-record"},
+                {"where": "share/b.py:2", "kind": None, "severity": None,
+                 "reason": "evidence-missing", "owner": "hooks", "wo": "agent-review-record"},
+            ],
+            [(None, "Secret is exposed.", ["Assertion is weak.", "*"], ["kind:", "severity"]),
+             (None, "Assertion is weak.", ["Secret", "`"], ["reason:"])],
+            id="marked-up-labels",
         ),
         pytest.param(
             "change-reviewer", "Agent",
@@ -118,6 +134,7 @@ def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged,
         reviews = json.loads(guard.read_text())["reviews"]
         assert len(reviews) == 1
         assert reviews[0]["verdict"] == "FAIL"
-        assert reviews[0]["security"] is True
+        # A row is security only when every expected finding is.
+        assert reviews[0]["security"] is all(f["kind"] == "security" for f in expected)
         assert reviews[0]["unit"] == "review-unit"
     assert result.returncode == 0

@@ -16,11 +16,14 @@ import re
 from review_record_verdict import review_verdict
 
 MARKUP = str.maketrans("", "", "*_`#>")
-REASON = re.compile(r"\bReason:\s*([A-Za-z-]*)")
+# Bold and code marks are dropped from every line first, so `**Kind:** security` and `` `Reason:` x `` read
+# as plain labels; underscores stay, since they belong to file names.
+LABEL_MARKUP = str.maketrans("", "", "*`")
+REASON = re.compile(r"\bReason:\s*([A-Za-z-]*)", re.IGNORECASE)
 KIND = re.compile(r"\bKind:\s*([A-Za-z-]+)", re.IGNORECASE)
 SEVERITY = re.compile(r"\bSeverity:?\s*(\d+)", re.IGNORECASE)
-# A mark in running text, with the backticks and the comma Kong writes around it.
-MARK = re.compile(r"`?\b(?:Reason:\s*[A-Za-z-]*|(?i:Kind:\s*[A-Za-z-]+|Severity:?\s*\d+))`?[,;]?")
+# A mark in running text, with the comma Kong writes after it.
+MARK = re.compile(r"\b(?:Reason:\s*[A-Za-z-]*|Kind:\s*[A-Za-z-]+|Severity:?\s*\d+)[,;]?", re.IGNORECASE)
 HEADING = re.compile(r"^(Reasons|Checks):")
 WHERE = re.compile(r"[\w./-]+:\d+")
 LEADS_WITH_WHERE = re.compile(r"^(?:-\s+|\d+[.)]\s+|Finding\s+\d+[.:]\s*)?[\w./-]+:\d+", re.IGNORECASE)
@@ -36,6 +39,7 @@ def _segments(lines: list[str], reviewer: str) -> list[tuple[list[str], bool]]:
     with whether it continues the segment before it in the same block."""
     segments, current, inside = [], [], False
     for line in [*lines, ""]:
+        line = line.translate(LABEL_MARKUP)
         if _ends_block(line, reviewer):
             segments.append((current, inside))
             current, inside = [], False
