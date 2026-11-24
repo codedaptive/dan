@@ -369,8 +369,8 @@ Under `[land] history = "mr"` these functions start no jj:
   while the zone bookmark and its commits are untouched), the full change ID recorded in the state file, then
   `bookmark set <zone> -r <new> --allow-backwards`, `new <new>` (so the zone folder sits on the squash) and
   `abandon --retain-bookmarks '(<origin>..<tip before the move>) ~ ::working_copies()'` (the zone's originals no
-  working copy sits on are abandoned; those under any working copy, an open request folder's or another workspace's,
-  stay until it joins, when the join moves them onto the squash as any join does; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
+  working copy sits on are abandoned; those under an open request folder's working copy
+  stay until it joins, when the join moves them onto the squash as any join does; those under another workspace's stay until that workspace moves off them; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
   folder open on the zone does not hold the squash (SPEC v5.5 §7 step 1). The record is written before the zone moves onto the squash, so a
   failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
@@ -1488,7 +1488,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   adds a line. Under `[land] history = "mr"` none are carried. The docs pass reads the squash's description and the
   landing's own `--doc-level`, not the replaced commits, so a replaced commit's line would otherwise be lost.
   A first squash does not wait for request folders open on the zone's work: it squashes the
-  joined work (from copies, per `codeteam_jj.squash`) and leaves those folders for their join. stdout is
+  joined work (from copies, per `codeteam_jj.squash`) and leaves those folders where they are. stdout is
   `squash <change> <commit>[ conflicted]`. When any were left, stderr carries
   `squash <zone>: open folders left for their join: <name>, <name>` (the workspace names whose working copies sit on
   `roots(<origin>..zone/<zone>):: & working_copies() ~ @`, read under the ZIT lock before the squash). Exit 3 with the
