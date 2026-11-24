@@ -549,7 +549,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `integration` is not used beyond the empty check, and there is no `require_version`.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
-- `FoldersOpen(JjError)`: `rework` (also through the divergent check, share/codeteam_jj_divergent.py) or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (`rework` under `[land] history = "mr"` makes no such check, and `jj_withdraw` makes it under either history; `squash` never waits for open folders),
+- `FoldersOpen(JjError)`: `rework` (also through the divergent check, share/codeteam_jj_divergent.py) or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found other folders' working copies on the commits it would rewrite (under `[land] history = "mr"` neither `rework` nor `jj_withdraw` makes the check; `squash` never waits for open folders),
   which it would move under their agents (SPEC v5.5 §9 step 4, S-26; `move_zones` makes its own check and reports such a zone as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
@@ -1491,8 +1491,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   A first squash does not wait for request folders open on the zone's work: it squashes the
   joined work (from copies, per `codeteam_jj.squash`) and leaves those folders where they are. stdout is
   `squash <change> <commit>[ conflicted]`. When any were left, stderr carries
-  `squash <zone>: open folders left for their join: <name>, <name>` (the workspace names whose working copies sit on
-  `roots(<origin>..zone/<zone>):: & working_copies() ~ @`, read under the ZIT lock before the squash). Exit 3 with the
+  `squash <zone>: left in place, folders on the zone's work: <name>, <name>` (the workspace names whose working copies sit on
+  `roots(<origin>..zone/<zone>):: & working_copies() ~ @`, read under the ZIT lock before the squash, none under history `mr`;
+  a request folder's join later moves it onto the squash, any other workspace stays). Exit 3 with the
   wait line `squash <zone> waits: folders open on its squash out: <names>; join them first: a fold into a squash out waits until they have joined and zit has passed`
   is only for a fold into a squash already out (`rework`) while folders are open on it.
 - **The close.** When that squash is published, its entry in `land/v55-fixes.json` is read, and each id still
