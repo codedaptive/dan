@@ -86,9 +86,10 @@ zone-test:
 # --scope: the record stands until something DIR's tests can touch changes (Bob, 2026-11-01).
 # The default ZONE_TEST_ONE_CMD runs the repo's test-one: the repo Makefile's, or zone.mk's own (below)
 # in a repo with none; a team may set ZONE_TEST_ONE_CMD instead.
-# SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach only a repo Makefile's test-one
-# (moot's moot-test reads PYTEST_ARGS). zone.mk's own uses zone-tool test-one, which passes
-# none of them to pytest; they still key the record. Exported PYTEST_ADDOPTS reaches zone.mk's
+# SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach a repo Makefile's test-one (moot's
+# moot-test reads PYTEST_ARGS), and all three key the record. zone.mk's own test-one reads only
+# PYTEST_ARGS, in zone-tool test-one's environment: its words end each pytest command, and with
+# them DIR's scripts and .sh files do not run (a filter names pytest tests). Exported PYTEST_ADDOPTS reaches zone.mk's
 # pytest as command-line options, not the scripts' environment; a repo Makefile controls whether it reaches pytest there. Keying it distinguishes
 # narrowed runs subject to the collision limits below.
 # The repo's own makefile, if it has one: empty means zone.mk supplies test-one (below).
