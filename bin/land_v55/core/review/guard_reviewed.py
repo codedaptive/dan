@@ -3,7 +3,7 @@
 def guard_reviewed(team: Team, name: str, reviewer: str) -> None:
     """Accept a pending Stage 3 verdict, or the guard's per-zone move-over backlog verdict. A pass this reviewer
     already recorded at the row's tip, on work not yet landed, is answered as recorded and writes nothing; anything
-    else is refused with the line review_refusal gives."""
+    else is refused, with review_refusal's line when it has one."""
     with Lock(team):
         p = team.dir / "reviews" / f"{safe(name)}.json"
         row = json.loads(p.read_text()) if p.exists() else {}
