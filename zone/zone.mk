@@ -163,8 +163,9 @@ endif
 WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
-# zone-clean: remove this worktree's build output (cargo-target, target, .build, DerivedData; node_modules' build caches are
-# left). Everything removed is rebuilt on the next build, or cloned again by `make warm`. A product Makefile that
+# zone-clean: remove this worktree's build output (cargo-target, target, .build, DerivedData; node_modules' build
+# caches are left). Everything removed is rebuilt on the next build; `make warm` clones back only WARM_DIRS
+# (cargo-target). A product Makefile that
 # has its own `clean` keeps it; this one is codeteam's, for every team (Bob, 2026-11-05: tessera had none).
 CLEAN_DIRS ?= cargo-target target .build DerivedData
 zone-clean:
