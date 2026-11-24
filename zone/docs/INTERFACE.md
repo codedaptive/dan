@@ -379,8 +379,8 @@ Under `[land] history = "mr"` these functions start no jj:
   (read back; a line it cannot read raises `JjError` naming `<new>`, which then holds copies of the zone's changes
   while the zone bookmark and its commits are untouched), the full change ID recorded in the state file and the change and commit IDs in the commit record (below), then
   `bookmark set <zone> -r <new> --allow-backwards`, `new <new>` (so the zone folder sits on the squash) and
-  `abandon --retain-bookmarks '(<origin>..<tip before the move>) ~ ::working_copies()'` (the zone's originals no
-  working copy sits on are abandoned; those under an open request folder's working copy
+  `abandon --retain-bookmarks '(<origin>..<tip before the move>) ~ ::working_copies()'` (the zone's originals that are not
+  a working copy's commit or one of its ancestors are abandoned; those under an open request folder's working copy
   stay until it joins, when the join moves them onto the squash as any join does; those under another workspace's stay where they are, and no later step abandons them; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
   folder open on the zone does not hold the squash (SPEC v5.5 §7 step 1). The records are written before the zone moves onto the squash, so a
   failure after them never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
