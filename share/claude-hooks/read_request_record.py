@@ -32,6 +32,11 @@ def read_request_record(record: Path, root: Path) -> tuple[str | None, str | Non
     if (not isinstance(bookmark, str) or not _BOOKMARK.fullmatch(bookmark)
             or bookmark.startswith("-") or bookmark.endswith("-") or ".." in bookmark):
         return None, f"its `bookmark` ({bookmark!r}) is not a bookmark name"
-    if not isinstance(tree, str) or Path(os.path.realpath(tree)) != root:
+    # A NUL in `tree` makes realpath raise ValueError, and the guard lets a command through on its own exceptions.
+    try:
+        here = isinstance(tree, str) and Path(os.path.realpath(tree)) == root
+    except ValueError:
+        here = False
+    if not here:
         return None, f"its `tree` ({tree!r}) is not this folder"
     return bookmark, None

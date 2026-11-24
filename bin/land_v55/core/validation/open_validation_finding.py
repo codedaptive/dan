@@ -1,11 +1,13 @@
 # open_validation_finding: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: dict | None = None) -> None:
     """Allocate and route one failure while the caller holds FindingsLock. Under [land] v55 a failure at a published
-    commit goes to the zone whose squash made it (§10); otherwise to the zone the test belongs to (validation_zone:
+    commit goes to the zone whose squash made it when one squash alone published that commit (§10; published_zone);
+    otherwise, a batch's commit included, to the zone the test belongs to (validation_zone:
     the test owner map's zone, else the zone owning its path, the orchestrator on a tie). A bisect's blame
-    (bisect_blame) overrides both: the finding goes to the blamed zone, its `what` ends with the bisect's note and it
-    keeps the bisect. The REQUEST asks for the fix in the zone's next squash (squash --fixes) under [land] v55, and
-    for a work order landed with land --fixes otherwise."""
+    (bisect_blame) overrides both: the finding goes to the blamed zone, or to validation_zone's when the blame names
+    several squashes and no zone, its `what` ends with the bisect's note and it keeps the bisect. The REQUEST asks
+    for the fix in the zone's next squash (squash --fixes) under [land] v55, and for a work order landed with land
+    --fixes otherwise."""
     items = load_findings(team, "validation")
     fid = f"validation#{len(items) + 1}"
     zone = (team.v55 and published_zone(team, C)) or validation_zone(team, test["name"])
@@ -19,7 +21,7 @@ def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: di
                   "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
                   "test": test["name"], "commits": [C]})
     if blame:
-        zone, what = blame["zone"], what + blame["note"]
+        zone, what = blame["zone"] or validation_zone(team, test["name"]), what + blame["note"]
         items[-1].update(zone=zone, what=what, bisect=blame["bisect"])
     save_findings(team, "validation", items)
     team.notify(team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}", "REQUEST",

@@ -45,8 +45,9 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              partner's new commit with the same tree counting as unmoved: run zit
                                              again); -m names the first squash, or on a rework
                                              replaces its description; the squash's message carries its members'
-                                             Doc-Level lines, one per document at its highest level (none under
-                                             history "mr"); --fixes: the open findings and slow-tests follow-ups it
+                                             Doc-Level lines, one per document at its highest level (a rework
+                                             without -m under history "mr" adds none); --fixes: the open
+                                             findings and slow-tests follow-ups it
                                              fixes, closed when it publishes (exit 1: not an open finding or
                                              follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
@@ -122,6 +123,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              integration folder, the first squash waiting for a verdict; else the
                                              folder's name) (exit 0: clean or security findings only; 1: a quality
                                              error; 2: the check could not run)
+  codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
+                                             check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change
   codeteam-land MANIFEST layers --change CHANGE [--json]   [land] v55: the layer violations the published change added
 
