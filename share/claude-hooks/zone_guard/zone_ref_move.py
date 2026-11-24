@@ -7,9 +7,10 @@ from zone_guard.remote_config_move import remote_config_move
 from zone_guard.zone_ref import zone_ref
 from zone_guard.zone_ref_branch import zone_ref_branch
 from zone_guard.zone_ref_force_create import zone_ref_force_create
+from zone_guard.zone_ref_git_remote import zone_ref_git_remote
 from zone_guard.zone_ref_history import zone_ref_history
+from zone_guard.zone_ref_http_fetch import zone_ref_http_fetch
 from zone_guard.zone_ref_remote import zone_ref_remote
-from zone_guard.zone_ref_remote_add import zone_ref_remote_add
 from zone_guard.zone_ref_replay import zone_ref_replay
 from zone_guard.zone_ref_subcommand import zone_ref_subcommand
 from zone_guard.zone_ref_words import zone_ref_words
@@ -57,9 +58,10 @@ _CHECKS = {
     "switch": lambda rest: zone_ref_force_create("switch", rest),
     "worktree": lambda rest: zone_ref_force_create("worktree", rest),
     "receive-pack": lambda rest: "its ref updates, read from stdin",
+    "fast-import": lambda rest: "its ref updates, read from stdin",
     "replay": zone_ref_replay,
     "history": zone_ref_history,
-    "remote": zone_ref_remote_add,
+    "http-fetch": zone_ref_http_fetch,
 }
 # The commands that send or fetch refs (zone_ref_remote), which also read the config the command reads.
 _REMOTES = ("push", "send-pack", "fetch", "pull")
@@ -79,22 +81,28 @@ def zone_ref_move(args, folder, aliases, envs):
     or --delete naming one (every name a refspec when --repo gives the remote), push --all, --branches or --mirror,
     a push with no refspec whose config pushes onto one or every branch (remote.<name>.push, remote.<name>.mirror
     true, push.default matching), a send-pack naming no ref, a fetch or pull refspec or --refmap value whose `:`
-    destination is one, and a fetch or pull while any remote.<name>.fetch has such a destination (git updates those
-    refs beside the ones named), the config read as the command reads it (configured_remote_move: its folder,
-    global options, `-c` values, prefix and the -c options its alias expansions carried), and refused when that
-    config is set from `$`, a backtick or `~` (unreadable_config: `GIT_CONFIG_GLOBAL="$F"`, `-c include.path="$F"`,
-    `--git-dir="$D"`). A glob destination that can match one counts (zone_ref). Refused too: git receive-pack (it
-    reads its ref updates from stdin), a git replay that updates refs (zone_ref_replay), a git history that
-    rewrites branches (zone_ref_history), `git remote add --mirror` (zone_ref_remote_add), a shell alias whose text
-    names one and may run git (zone_ref_shell), and `git config` setting an alias that would do any of these, or a
-    remote.<name>.fetch or .push onto one, remote.<name>.mirror true or push.default matching (_config_set). A ref
-    word in those places that the shell expands (`$`, a backtick, a leading `~`: zone_ref) is refused the same way,
-    its ref unknown. update-ref --stdin, fetch --stdin and send-pack --stdin are refused whatever refs they name:
-    the hook cannot read them. Returns without refusing otherwise.
+    destination is one, and a fetch or pull, or a `git remote update` or `git remote prune` (zone_ref_git_remote:
+    update fetches, prune deletes what a fetch refspec maps), while any remote.<name>.fetch has such a destination
+    (git updates those refs beside the ones named), the config read as the command reads it
+    (configured_remote_move: its folder, global options, `-c` values, prefix and the -c options its alias
+    expansions carried), and refused when that config is set from `$`, a backtick or `~` (unreadable_config:
+    `GIT_CONFIG_GLOBAL="$F"`, `-c include.path="$F"`, `--git-dir="$D"`). A glob destination that can match one
+    counts (zone_ref). Refused too: git receive-pack and git fast-import (each reads its ref updates from stdin), a
+    git replay that updates refs (zone_ref_replay), a git history that rewrites branches (zone_ref_history),
+    `git remote add --mirror` and a `git remote add -f` whose fetch map has a zone destination (zone_ref_remote_add),
+    a `git remote` subcommand the shell rewrites (zone_ref_git_remote), git http-fetch with -w or --stdin
+    (zone_ref_http_fetch: -w writes a ref under refs/), a shell alias whose text names one and may run git
+    (zone_ref_shell), and `git config` setting an alias that would do any of these, or a remote.<name>.fetch or
+    .push onto one, remote.<name>.mirror true or push.default matching (_config_set). A ref word in those places
+    that the shell rewrites is refused the same way, its ref unknown (zone_ref): one shell_rewrites names (`$`, a
+    backtick, a leading `=`, a brace pair holding `,` or `..`, so git's own `HEAD@{1}` is read as git reads it),
+    git's refspec globs `*`, `?` and `[` aside, which zone_ref matches as git does, and a destination starting with
+    `~`. update-ref --stdin, fetch --stdin and send-pack --stdin are refused whatever refs they name: the hook
+    cannot read them. Returns without refusing otherwise.
 
     Not refused (named limits): moves of a checked-out zone branch (reset, commit, merge, rebase, pull's merge while
     HEAD is zone/<x>, history --update-refs=head), a bare `git push` with HEAD on zone/<x>, git replace, git
-    filter-branch, git fast-import, git rebase --update-refs (and the rebase.updateRefs config), refs moved by make
+    filter-branch, git rebase --update-refs (and the rebase.updateRefs config), refs moved by make
     recipes or scripts the hook does not see, an alias run after `cd` to a folder from a variable, which is looked
     up in the lane's worktree (SWT) instead of the folder git will run in, an alias or remote config from an
     `export`ed variable or a config file written earlier, read only as the hook's own environment and the
@@ -105,10 +113,13 @@ def zone_ref_move(args, folder, aliases, envs):
     on."""
     words, extra = zone_ref_subcommand(args, folder, aliases, envs)
     sub = words[0] if words else None
+    where = (folder, args, envs, extra)
     if sub == "config":
         word = _config_set(words[1:], folder, aliases, envs)
+    elif sub == "remote":
+        word = zone_ref_git_remote(words[1:], where)
     elif sub in _REMOTES:
-        word = zone_ref_remote(sub, words[1:], (folder, args, envs, extra))
+        word = zone_ref_remote(sub, words[1:], where)
     else:
         word = _CHECKS[sub](words[1:]) if sub in _CHECKS else None
     if word is not None:
