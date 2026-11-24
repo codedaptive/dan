@@ -11,8 +11,10 @@ from zone_guard.check_moot_test import check_moot_test
 from zone_guard.check_patch import check_patch
 from zone_guard.check_sed_perl import check_sed_perl
 from zone_guard.check_write import check_write
-from zone_guard.config import DIR_HELPERS, ORC_ZONE
+from zone_guard.config import DIR_HELPERS, GIT_ROUTE, ORC_ZONE
+from zone_guard.deny import deny
 from zone_guard.holds_zone import holds_zone
+from zone_guard.lane_session import lane_session
 from zone_guard.orc_only import orc_only
 from zone_guard.path_args import path_args
 from zone_guard.resolve import resolve
@@ -23,7 +25,12 @@ def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     """Every check but the package managers' on one command `words` (its basename `cmd`), run from `cwd` under its
     own VAR= prefix `envs`: make, build, test runner, writes, patch, git (git apply's diff targets, then the rest of
     git) and jj. `stdin` and `process` are what patch and git apply read: the segment's stdin as stdin_file gives it,
-    and whether a process substitution stands in the segment."""
+    and whether a process substitution stands in the segment. In a lane session a command word holding `$` or a
+    backtick is refused first: the shell picks the program, so the guard cannot tell what runs (`$G update-ref`).
+    jj's zone-bookmark check runs for every lane session; its folder checks for zoned and walled lanes only."""
+    if lane_session() and ("$" in words[0] or "`" in words[0]):
+        deny(GIT_ROUTE + f"the command word `{words[0]}` is expanded by the shell, so the guard cannot tell what it "
+             "runs; name the program")
     args = words[1:]
     if (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
                                                 or words[0].endswith("/moot-test") or cmd.startswith("python")):
@@ -62,5 +69,5 @@ def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     elif cmd == "git":
         check_git_apply(args, cwd, stdin, process)
         check_git(args, cwd, envs)
-    elif cmd == "jj" and (active() or walls()):
-        check_jj(args, cwd)
+    elif cmd == "jj":
+        check_jj(args, cwd, active() or walls())

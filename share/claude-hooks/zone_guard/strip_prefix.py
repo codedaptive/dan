@@ -4,14 +4,16 @@ import shlex
 
 from zone_guard.env_option import env_option
 from zone_guard.long_option import long_option
+from zone_guard.runner_line import runner_line
 
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer", "noglob", "nocorrect", "!"}
 # zsh's precommand modifiers noglob and nocorrect, and the shell's `!` that negates a pipeline's status, take no
 # options, so a `-` word after one is never dropped as its option.
 _BARE = {"noglob", "nocorrect", "!"}
-# The options of nice and timeout that take the next word as their value.
-_WRAPPER_VALUED = {base: {"-n", "-s", "-k", "--adjustment"} for base in ("nice", "timeout", "gtimeout")}
+# The options of nice and timeout, caffeinate's -t and -w and exec's -a, that take the next word as their value.
+_WRAPPER_VALUED = {**{base: {"-n", "-s", "-k", "--adjustment"} for base in ("nice", "timeout", "gtimeout")},
+                   "caffeinate": {"-t", "-w"}, "exec": {"-a"}}
 
 # sudo's options that take a value, from its man page source (/usr/share/man/man8/sudo.8, whose BSD-auth sections
 # -a/--auth-type and -c/--login-class the rendered page hides; -r and -t are Linux's), and doas's (its OpenBSD manual:
@@ -102,7 +104,10 @@ def _su_command(base, words, i, envs):
 def strip_prefix(words):
     """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...). sudo -e and
     sudoedit return their files after "sudoedit --", which the guard judges as writes; the `--` keeps a file
-    starting with `-` from being read as an option when the words are read again."""
+    starting with `-` from being read as an option when the words are read again. The runners runner_line reads
+    (xargs, find -exec and the rest of a find, arch, flock, watch, ionice, taskset) put the line they run under
+    " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no command puts an
+    empty line there. Not after an env -S line, whose words after it are that line's arguments."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
@@ -122,6 +127,10 @@ def strip_prefix(words):
         if base in _WRAPPERS:
             i = _skip_wrapper_options(base, words, i + 1, envs)
             continue
+        line = None if " split" in envs else runner_line(words[i:], envs)
+        if line is not None:
+            envs[" split"] = line
+            return envs, []
         break
     return envs, words[i:]
 

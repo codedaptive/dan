@@ -34,8 +34,8 @@ def part_target(words, folder, roots, exported, unknown=False):
     writes is checked against `folder`, the folder the part runs in (the session's cwd, or that of a `cd` before it, as
     part_folders follows them), whatever the part runs. Its VAR=value prefixes and wrappers are dropped
     (command_words); its variables are those, over `exported` (what an earlier assignment or `export` on the command
-    line gave it, refusal.py). An `env -C D` runs the rest in D, and each line an `env -S` or `sudo -s` runs is judged
-    as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D
+    line gave it, refusal.py). An `env -C D` runs the rest in D, and each line an `env -S`, a `sudo -s` or a runner
+    strip_prefix reads (xargs, find -exec, flock, watch, ...) runs is judged as a command run there. D's variables are expanded from `exported`, else the hook's environment (_run_folder); a D
     still holding `$` is a folder the guard cannot know (`unknown`, passed on to every part of those lines, a cd in
     them included): any write the guard reads in the part, wherever it names, is refused, named by its path (the words
     of a codeteam tool or of make, both in _TOOLS, are never read as writes). A part that runs one

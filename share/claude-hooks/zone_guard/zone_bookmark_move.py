@@ -16,10 +16,11 @@ _PATTERN = re.compile(r"[a-z][a-z-]*:", re.IGNORECASE)   # glob:, substring:, re
 
 def _dangerous(name):
     """A name that is, or may match, a zone bookmark: zone/... (case aside) after an optional exact:, or any other
-    pattern: a kind: prefix, or a glob character (jj reads a bare name as a glob)."""
+    pattern: a kind: prefix, or a glob character (jj reads a bare name as a glob); or one holding `$` or a backtick,
+    which the shell expands to a name the guard cannot see."""
     exact = name.removeprefix("exact:")
     return (exact.lower().startswith("zone/") or (exact == name and _PATTERN.match(name) is not None)
-            or any(c in name for c in "*?["))
+            or any(c in name for c in "*?[$`"))
 
 
 def _sub_args(rest, longs):
@@ -57,9 +58,7 @@ def zone_bookmark_move(args, value_options):
     coordinator's `jj bookmark move <zone> --to @-` (SPEC-tatertot-stage5 G4) needs it.
     Not judged: jj undo, op restore and op revert, jj git fetch and git import, rewrites that carry a bookmark along
     (rebase, abandon), and aliases in jj's config files (written by `jj config edit` or another editor, redefining a
-    default alias such as st or b, or in a file JJ_CONFIG names on the command: check_jj gets no VAR= prefix).
-    Not reached: an unwalled whole-repo lane, which check_tool never sends to check_jj (it calls check_jj only
-    when active() or walls()), so its jj bookmark moves are not refused."""
+    default alias such as st or b, or in a file JJ_CONFIG names on the command: check_jj gets no VAR= prefix)."""
     words = zone_bookmark_words(args, value_options)
     run = zone_bookmark_sub(words)
     if run is None:

@@ -17,7 +17,7 @@ orchestrator_owns is never read for it. The orchestrator is also refused a packa
 (pnpm, npm, yarn, npx, bun, corepack and their runners) as every session is (pretool below), its
 walls being a git worktree under ~/devlop or ~/dev_docs (check_package_manager.py). The check refuses
 what it recognises; its accepted
-limits (`cd $VAR`, xargs, find -exec and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
+limits (`cd $VAR`, the words xargs reads from stdin, find's `{}` and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session); the designer and guard sessions get, in pretool, the
 package-manager and du/df checks alone (mode_packages.py). A lane on a zone (not ".") gets
@@ -40,8 +40,7 @@ gets the compaction and note hooks, and its writes (edits and shell writes) in i
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py) and git apply's
 patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
-not checked), and no jj check (check_tool calls check_jj only for
-zoned and walled lanes, so the jj bookmark refusal does not reach it), no make, test or build check, no subagent
+not checked); of jj only the bookmark refusal (zone_bookmark_move.py), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
 and du/df checks alone: no git or jj refusal. One script, one mode per hook
 event (argv[1]):
@@ -62,15 +61,16 @@ event (argv[1]):
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
             add, rm or mv), and a package manager as below; its other git commands
-            are refused only when they move a zone ref (zone_ref_move.py), and its jj is not
-            checked; an unwalled lane without orchestrator_owns gets the package-manager
-            and du/df checks alone. For zoned and
+            are refused when they move a zone ref (zone_ref_move.py), and git apply's
+            patch targets are judged as writes (check_git_apply.py); an unwalled lane without
+            orchestrator_owns gets the package-manager and du/df checks alone. Every lane
+            session that reaches these checks is refused a jj bookmark command that can move
+            a zone bookmark back or sideways, delete or rename it (zone_bookmark_move.py),
+            and a command word holding `$` or a backtick (check_tool.py). For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
-            bookmark>..@'` is refused (S-21); so is a jj bookmark command that can move
-            a zone bookmark back or sideways, delete or rename it (zone_bookmark_move.py);
-            other jj commands are not checked.
+            bookmark>..@'` is refused (S-21); other jj commands are not checked.
             Every session codeteam starts is refused a package manager (pnpm, npm,
             yarn, npx, bun, corepack and their runners) whose project root (the
             nearest package.json or pnpm-workspace.yaml walking up from the working
@@ -87,7 +87,8 @@ event (argv[1]):
             subcommand) (check_package_manager.py). Every session codeteam starts is also
             refused du and df, through the wrappers the guard strips (strip_prefix.py, strip_keywords.py: env, sudo,
             doas, nice, time,
-            timeout, nohup, command, exec and the like; a full path; bash -c and eval) (check_disk_space.py).
+            timeout, nohup, command, caffeinate, exec and the like; the commands xargs, find -exec, arch, flock,
+            watch, ionice and taskset run; a full path; bash -c and eval) (check_disk_space.py).
             The designer and guard
             sessions and an unwalled whole-repo lane without orchestrator_owns get
             these two checks alone, on Bash commands (mode_packages.py).

@@ -75,7 +75,8 @@ def zone_bookmark_alias(words, value_options):
     guard cannot see then, so it is refused whatever names it carries. jj 0.47.1 takes an alias as a TOML array of
     strings or as a table `{definition = [...]}`; either list is judged the same way. Any other value (not TOML, a
     table without a list `definition`, a string, an array holding non-strings) is refused when its text holds
-    `bookmark` or the word `b`, since the guard cannot tell what jj will do with it; else None.
+    `bookmark` or the word `b`, since the guard cannot tell what jj will do with it; else None. A value holding `$`
+    or a backtick is refused whatever it holds: the shell expands it to a value the guard cannot see.
     Setting the whole `aliases` table at once judges each alias in it as its parsed value, the same way, and so does
     `aliases.NAME.definition`. The key is read as TOML reads a dotted key (`"aliases".zz`, `aliases . zz`).
     Other keys and other aliases: None. Not seen: aliases already in jj's config files, or written by
@@ -85,6 +86,9 @@ def zone_bookmark_alias(words, value_options):
     if parts[:1] != ["aliases"]:
         return None
     key, value = found
+    if "$" in value or "`" in value:
+        return (f"jj config set {key}: its value holds `$` or a backtick, which the shell expands before jj reads it, "
+                "so the guard cannot read the alias; write the value out")
     try:
         alias = tomllib.loads(f"x = {value}")["x"]
     except tomllib.TOMLDecodeError:
