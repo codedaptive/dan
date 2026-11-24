@@ -1,5 +1,4 @@
-"""A step's could-not-run refusal cause and the compile batch test name it counts under, used by batch_fix_finding;
-codeteam-land's recheck (apply_recheck_findings) still keeps its own copy."""
+"""A step's could-not-run refusal cause and the compile batch test name it counts under, used by batch_fix_finding."""
 
 # codeteam-land's tool check prints this, then the reason, as the last line of a check its tool could not run.
 COULD_NOT_RUN = "the check could not run:"
