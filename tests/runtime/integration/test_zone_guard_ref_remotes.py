@@ -61,6 +61,17 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("git remote add -f m /tmp/x; touch {outside}", None, True, "outside", id="remote-add-fetch-default-map-outside"),
     pytest.param("git remote $S origin", None, True, "$S", id="remote-shell-subcommand"),
     pytest.param("git http-fetch -w heads/zone/x HEAD /tmp/x", None, True, "-w", id="http-fetch-write-ref"),
+    pytest.param("git rebase -x 'git update-ref refs/heads/zone/x HEAD' HEAD~1", None, True, "refs/heads/zone/x", id="r5-rebase-exec"),
+    pytest.param("git bisect run git branch -D zone/x", None, True, "zone/x", id="r5-bisect-run"),
+    pytest.param("git difftool --extcmd='git branch -D zone/x'", None, True, "zone/x", id="r5-difftool-extcmd"),
+    pytest.param("git submodule foreach 'git branch -D zone/x'", None, True, "zone/x", id="r5-submodule-foreach"),
+    pytest.param("git for-each-repo --config=x branch -D zone/x", None, True, "zone/x", id="r5-for-each-repo"),
+    pytest.param("git fetch --upload-pack='git update-ref refs/heads/zone/x HEAD; git-upload-pack' origin", None, True, "refs/heads/zone/x", id="r5-fetch-upload-pack"),
+    pytest.param("git filter-branch --tree-filter true zone/x", None, True, "filter-branch", id="r5-filter-branch"),
+    pytest.param("git send-email --to-cmd='git branch -D zone/x' x.patch", None, True, "zone/x", id="r5-send-email-to-cmd"),
+    pytest.param("git instaweb --httpd='git branch -D zone/x'", None, True, "zone/x", id="r5-instaweb-httpd"),
+    pytest.param("git rebase -x 'git status' HEAD~1", None, False, None, id="r5-rebase-allowed"),
+    pytest.param("git rebase -x 'git status' HEAD~1; touch {outside}", None, True, "packages/Other/file", id="r5-rebase-allowed-outside"),
 ])
 def test_git_remote_ref_moves(tmp_path, command, fetch_map, refused, token):
     home = tmp_path / "home"

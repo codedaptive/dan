@@ -92,7 +92,7 @@ def _check_pretool(tmp_path, session, command, refused, token, git):
     pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, "$Z", id="b2-shell-variable-ref"),
     pytest.param("lane", 'git -c \'alias.zz=!git update-ref "$1" "$2"\' zz refs/heads/zone/x HEAD', True, "refs/heads/zone/x", id="b2-shell-call-args"),
     pytest.param("lane", "git config alias.zz '!echo $HOME'", False, None, id="b2-allow-shell-echo-variable"),
-    pytest.param("lane", "rm ../../../f", True, "f", id="b2-outside-control"),
+    pytest.param("lane", "rm ../../../f", True, "team-example/f", id="b2-outside-control"),
     pytest.param("lane", "git config alias.zz update-ref && git zz refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="b3-same-line-update-ref"),
     pytest.param("lane", "git config alias.zz '!git branch -D' ; git zz zone/x", True, "zone/x", id="b3-same-line-shell-branch"),
     pytest.param("lane", "git config alias.zz status && git zz", False, None, id="b3-allow-same-line-status"),
