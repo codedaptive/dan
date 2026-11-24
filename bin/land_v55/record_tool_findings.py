@@ -17,9 +17,9 @@ def record_tool_findings(team: Team, report: str, wo: str, rules: str) -> list[s
     every other finding is dropped.
 
     The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top with rules as its
-    rule file, each finding's path relative to the repository top; the path is used as given, to name the zone (fix_forward_owner: the one zone
-    whose longest entry holds the path, orc when none does or when zones tie) and the where, which is <path>:<line>,
-    or the path alone when the line is null.
+    rule file, each finding's path relative to the repository top; the path is used as given, to name the zone
+    (fix_forward_owner: the one zone whose longest entry holds the path, orc when none does or when zones tie) and
+    the where, which is <path>:<line>, or the path alone when the line is null.
     A covers_nothing rule is recorded open as kind "rule-file" at rules, the rule file tm ran with (a path relative
     to the repository top), its zone that file's fix_forward_owner, with no wos: the rule file is at fault, not the
     work order, so the row neither holds the work order nor counts against its first time.
