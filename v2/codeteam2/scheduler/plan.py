@@ -43,11 +43,14 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     grace = lambda k: COMPACT_GRACE_S if g(k, "compacting") else TURN_GRACE_S
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
-    # Sent /exit recently and still there: leaving. Not counted against the cap, never stopped twice.
+    # Sent /exit recently (or a forced stop answered its exit question with Exit and stop tasks) and still
+    # there: leaving. Not counted against the cap, never stopped twice.
     leaving = {k for k in kinds if status.get(k, "absent") != "absent" and now - (g(k, "stopping_at") or 0) < STOP_GRACE_S}
-    # Claude's question whether to stop its background work is answered on the tick that sees it, however long
-    # after the /exit; the answer depends on stop_reason (confirm_exit). Each blocked episode is also looked at
-    # once (dialog_checked), since another writer can overwrite the stop record and hide the /exit.
+    # Claude's question whether to stop its background work is answered by confirm_exit; the answer depends on
+    # stop_reason. A pending stop (its /exit not yet confirmed) is looked at on each blocked tick: confirm_exit
+    # keeps it pending while its read shows no dialog and its stopping_at is under STOP_GRACE_S old, since the
+    # dialog can show a moment after the /exit. Each blocked episode is also looked at once (dialog_checked),
+    # since another writer can overwrite the stop record and hide the /exit.
     for k in kinds:
         if status.get(k) == "blocked" and (g(k, "stopping_at") and not g(k, "exit_confirmed")
                                            or g(k, "dialog_checked") != g(k, "state_since")):

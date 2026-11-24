@@ -23,3 +23,6 @@ The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. RE
   found or is outside the session's walls, or a workspace outside them, and `corepack enable` is refused unless its
   --install-directory is inside them; the walls are a lane's zone, or for a session with no lane worktree (the orc, a
   designer, Kong) a git worktree under ~/devlop or ~/dev_docs (share/claude-hooks/zone_guard/inside_walls.py).
+- Every session is also refused du and df (share/claude-hooks/zone_guard/check_disk_space.py, printed as
+  "Zone guard: <text>" like the package-manager rule): disk space is the tools' job, so no session checks it or
+  stops work for it (Bob's disk ruling).

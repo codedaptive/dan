@@ -9,8 +9,8 @@ from zone_guard.log import log
 
 def mode_packages(d):
     """pretool for a codeteam session the full check leaves alone (a designer, Kong, an unwalled whole-repo lane
-    without orchestrator_owns): only a Bash command's package managers are judged (check_package_manager), and a
-    refusal is printed and exits 2 as mode_pretool prints one. Other tools pass."""
+    without orchestrator_owns): only a Bash command's package managers and du and df are judged (check_package_manager,
+    check_disk_space), and a refusal is printed and exits 2 as mode_pretool prints one. Other tools pass."""
     if d.get("tool_name") != "Bash":
         return
     try:
