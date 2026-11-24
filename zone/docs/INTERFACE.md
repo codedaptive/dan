@@ -1148,6 +1148,13 @@ submission guard. The guard skips it for joined jobs, build-queue tickets and la
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off.
 
+A `TARGET=<rustup triple>` on the command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`), with
+`DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check --manifest-path <DIR>/Cargo.toml
+--all-targets --target <triple>`, run at the repo root through the build queue (`bin/cargo` execs `codeteam-slot`).
+It replaces `ZONE_CHECK_CMD` and `make check` for that call, with no `CODETEAM_OWNS` path expansion; `ZONE_CHECK=0`
+still turns it off. Its stored result's scope gains ` target=<triple>` after any ` group=` part, so a cross check's
+clean result never answers a native check or another triple. The pre-test check in `job submit` never uses `TARGET`.
+
 **Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder (or a git one, under `[land] history = "mr"`) is widened:
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
 name> --tree <root>` and prints its output. It is skipped for a root with no `.jj` (unless the manifest's `[land]
