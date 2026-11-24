@@ -60,7 +60,7 @@ values, the trees it works on, where its verb sits, the relative core.worktree v
 directory, which harness_guard/discovered_git_dir.py places, and the --config-env worktrees and trees it cannot
 know),
 git_folder.py, archive_outputs.py (a git archive's output files), brace_words.py (the words a word's braces expand
-to), tar_targets.py (the folders a tar extracts
+to), glob_matches.py (the paths a word's pattern matches in a folder), tar_targets.py (the folders a tar extracts
 into, its long options read through zone_guard/long_option.py) and shell_value.py (a word with its variables expanded,
 or None when it cannot be known). The helpers import nothing from harness_guard/, so
 part_folders takes its HOME folder, and part_folders, git_folder and tar_targets take its cwd resolver, as
