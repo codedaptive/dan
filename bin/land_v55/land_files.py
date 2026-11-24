@@ -7,6 +7,9 @@ STOPPED_FILE = "v55-stopped.json"
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
+# The prefix of a MOVES_FILE value whose zone was published and has not moved since: "published: <value>". mr moves
+# such a zone only when it is named as the published zone, never as a --move.
+PUBLISHED_MARK = "published: "
 # The review after publish (§9 step 6, R-36): the findings each squash out fixes, {change_id: [finding id, ...]}, closed
 # when that change publishes; and one row per review done, {time, change_id, by}.
 FIXES_FILE = "v55-fixes.json"

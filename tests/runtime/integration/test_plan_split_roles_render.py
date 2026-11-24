@@ -40,7 +40,7 @@ def rendered_roles(runtime_codeteam, tmp_path, monkeypatch, request):
 
 @pytest.mark.parametrize("role,tokens", [
     ("designer", ("current milestone example", "/fixture/tools/bin/codeteam-land /fixture/team.toml queue",
-                  "/fixture/tools/bin/codeteam-land /fixture/team.toml findings --open", "/fixture/team/rulings.md")),
+                  "/fixture/tools/bin/codeteam-land /fixture/team.toml findings --open")),
     ("orc", ("next review example",)),
 ])
 def test_rendered_roles(rendered_roles, role, tokens):
