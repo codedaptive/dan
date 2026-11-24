@@ -17,9 +17,9 @@ The team's manifest picks how the request folder is recognised and how its chang
   refs/heads/zone/<lane>, so (c) for a record without `base`, a zone rewritten onto a new origin under an open
   folder leaves old same-zone commits under the merge-base and they count, as in (b) below (with one, the base is
   never below `base`'s merge-base, so old commits under it stay out, or the two bases are not in line and it
-  refuses); (d) for a record without `base`, a zone branch moved back where the guard does not look (reset or rebase while HEAD is zone/<lane>,
-  a script; a lane session is refused update-ref, branch -f and the like on a zone ref: zone_ref_move names its
-  limits) moves the base back, and the zone's later changes count as own.
+  refuses); (d) for a record without `base`, a zone branch moved back where the guard does not look (reset or rebase
+  while HEAD is zone/<lane>, a script; a lane session is refused update-ref, branch -f and the like on a zone ref:
+  zone_ref_move names its limits) moves the base back, and the zone's later changes count as own.
 Named limits of the jj read (Orc #10156, Orc #10531), each with when it applies. After its join a request counts as
 its own:
 (a) for a record without zone_boundary (it keeps no zone commit from the moment of a rebase; `base` is the cut-time

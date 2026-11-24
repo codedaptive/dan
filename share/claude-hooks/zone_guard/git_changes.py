@@ -7,10 +7,10 @@ the zone, so while the zone branch only moves forward its commits stay below the
 folder's Mortar record (mortar-folder.json in its git dir) carries a `base`, the base is the newer of that merge-base
 and the request's merge-base with `base`, and two that are not in line refuse (None); so a zone branch moved back
 below `base` does not make zone commits count. A `base` that is not a 40-hex string naming a commit, or a record that
-cannot be read as a JSON object, refuses (None). Named limit: a record without `base` leaves the live ref alone, and
-a zone branch moved back, or a zone rewritten onto a new origin under an open folder, makes zone commits count. A
-merge commit between the base and HEAD refuses (None); commits copied in by rebase or cherry-pick are not merges and
-count as the request's own.
+cannot be read as a JSON object, refuses (None). Named limit: for a record without `base` the base is the merge-base
+with the live zone ref alone, so a zone branch moved back, or a zone rewritten onto a new origin under an open folder,
+makes zone commits count. A merge commit between the base and HEAD refuses (None); commits copied in by rebase or
+cherry-pick are not merges and count as the request's own.
 """
 import json
 import os
