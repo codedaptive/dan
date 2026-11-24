@@ -8,15 +8,14 @@ from unittest.mock import Mock
 import pytest
 
 
-cl = importlib.import_module("land-v55-setup").load_entry("cl_v55_recheck_text")
+setup = importlib.import_module("land-v55-setup")
+cl = setup.load_entry("cl_v55_recheck_text")
 
 
 @pytest.fixture
-def team(tmp_path, monkeypatch):
-    monkeypatch.setattr(cl, "load_findings", Mock(return_value=[]))
-    monkeypatch.setattr(cl, "save_findings", Mock())
-    monkeypatch.setattr(cl, "landing_fix_note", Mock(return_value=""))
-    return SimpleNamespace(v55=True, manifest="<manifest>", dir=tmp_path, notify=Mock(),
+def team(tmp_path):
+    (tmp_path / "findings").mkdir()
+    return SimpleNamespace(v55=True, manifest="<manifest>", landing="landing", dir=tmp_path, notify=Mock(),
                            c=lambda key, default: default)
 
 
