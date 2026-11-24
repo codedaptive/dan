@@ -104,7 +104,8 @@ orchestrator_owns, reference docs in docs/reference, docs/_public/reference and
 docs/internal/reference, lockfiles) is decided by lane_walls.py, which `codeteam push-up` shares (ruling R-3);
 the guard keeps the rest (shell, make, git, worktree housekeeping).
 
-Fails open on its own errors (logged): a bug here must not stop the team.
+Fails open on its own errors (logged): a bug here must not stop the team. The one exception: a ValueError or
+RecursionError a check raises on its input refuses the call (decide.py, mode_packages.py, unreadable_input.py).
 Hooks cost no tokens; only the text they add to a context does.
 """
 import sys
