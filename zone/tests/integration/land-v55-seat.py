@@ -184,7 +184,11 @@ def test_join_result(seat, capsys, moved, conflicted, code, output):
         assert not any(a[:2] == ("bookmark", "move") for a, _, _, _ in seat.calls)
     if not moved and not conflicted:
         assert (("bookmark", "move", "zone/app", "--to", "@-"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
-        assert seat.team.wo("w")["joined"]
+        assert not Path(rec["tree"]).exists()
+        assert not seat.team.wo_file("w").exists()
+        retired = json.loads((seat.team.dir / "wo" / "w.retired.json").read_text())
+        assert retired["joined"]
+        assert retired["removed_by"] == "join"
     else:
         assert "joined" not in seat.team.wo("w")
     check_calls(seat)
