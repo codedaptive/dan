@@ -2,8 +2,8 @@
 
 def cmd_land_hold(team, a):
     """Hold a queue entry out of queue-run with who held it, when and why (queue prints it), or release it. A
-    land-hold needs a reason and records who held it and when. The holds the landing tool sets for a moved branch
-    (lane_hold_moved) carry none, and queue says so."""
+    land-hold needs a reason and records who held it and when. A hold written without a reason (a bare true) shows
+    in queue as `held, no reason recorded`."""
     p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
     e = json.loads(p.read_text())
     if a.release:

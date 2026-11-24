@@ -9,7 +9,7 @@ def entry_waits(team, entry: dict, running: set[str], ahead: int) -> dict:
     if isinstance(hold, dict):
         return _waits(f"held by {hold['by']} {_stamp(hold['at'])}: {hold['because']}")
     if hold:
-        # A hold of True: entries held before holds carried a reason, and lane_hold_moved's holds.
+        # A hold of True: a hold written without a reason, such as an entry held before holds carried one.
         return _waits("held, no reason recorded")
     if running & set(entry["wos"]):
         return _waits("the batch now running")
