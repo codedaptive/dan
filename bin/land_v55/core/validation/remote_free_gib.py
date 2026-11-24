@@ -5,7 +5,7 @@ def remote_free_gib(a: dict) -> float | None:
     The measure belongs to the remote Mac's volume, and share/codeteam_disk_free.py is the one place that knows how to
     read it (NSURL important-usage capacity), so its source is shipped over ssh stdin and run there."""
     try:
-        # Homebrew's python first, as remote_check's PATH: the helper needs 3.10+, and ssh's PATH finds Apple's 3.9.
+        # Homebrew's python first, as remote_check's PATH: the product's python, not the Apple 3.9 on ssh's PATH.
         r = ssh(a, f'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" python3 - {clone_shell_path(a["path"])}', timeout=60,
                 input=(HERE.parent / "share" / "codeteam_disk_free.py").read_text()
                 + "\nimport sys\nprint(disk_free_gib(sys.argv[1]))\n")
