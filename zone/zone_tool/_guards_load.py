@@ -1,4 +1,4 @@
 """The name of the test guards' state file in a worktree's git dir."""
 
-# _guards_save writes it (for record_review and guards_write_back); every caller loads it with _guards_load_strict.
+# Every reader loads it with _guards_load_strict; _guards_save writes it and guards_lock names the lock beside it.
 GUARD_FILE = "codeteam-test-guards.json"
