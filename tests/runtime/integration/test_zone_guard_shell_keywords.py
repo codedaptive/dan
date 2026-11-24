@@ -147,6 +147,8 @@ def test_shell_lines(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo $(true; patch -p0)", "f", id="d-pipe-dollar-substitution"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo `true; patch -p0`", "f", id="d-pipe-backtick-substitution"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo <(true; patch -p0)", "f", id="d-pipe-process-substitution"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | (<(true; patch -p0))", "f", id="d-pipe-glued-process-substitution"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} |<(true; patch -p0)", "message:patch -i", id="d-pipe-glued-pipe-process-substitution"),
 ])
 def test_diff_lines(guard, diff, command, refused):
     decide, a, b = guard

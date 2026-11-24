@@ -44,6 +44,16 @@ class _Feeds:
         it."""
         self.grouped.extend(s for s in self.live if s not in self.grouped)
 
+    def word(self, t, count):
+        """Takes in the word token `t` of segment `count - 1`. A backtick in it, or an end in `<(` or `>(`, opens a
+        substitution (substitution()). A `|` or `|&` before that `<(` or `>(` (`a |<(b)`, one word that segments()
+        keeps in a's segment) pipes that segment into the substitution, so its index joins `grouped`."""
+        process = t.endswith(("<(", ">("))
+        if process and "|" in t[:-2].replace("||", "") and count - 1 not in self.grouped:
+            self.grouped.append(count - 1)
+        if process or "`" in t:
+            self.substitution()
+
     def segment(self, seg):
         """The (sources, direct) of the segment `seg` starting now: direct when a pending pipe that is not `loose`
         feeds it, its sources the pending pipe's (else `live`), then each of `grouped` not already listed."""
@@ -71,8 +81,9 @@ def piped_segments(toks):
     feeds every command in it; brackets are not matched (tokens are quote-stripped, so `echo ")"` would read as a
     closer), so its source stays on every later segment of the line, not direct: `a | { b; c; }; d` marks c and d
     with a's source, which over-judges d only. A `$(` or backtick substitution or a `<(` or `>(` process substitution
-    (a word token of its own) opened in a pipe-fed segment does the same (_Feeds.substitution): `a | echo $(b; c); d`
-    marks c and d with a's source, not direct."""
+    (a word ending in `<(` or `>(`) opened in a pipe-fed segment does the same (_Feeds.substitution):
+    `a | echo $(b; c); d` marks c and d with a's source, not direct. A pipe glued to a process substitution
+    (`a |<(b; c)`) stays inside a's segment, so a's index is the source of the later segments (_Feeds.word)."""
     feeds, segs, out, inside, prev = _Feeds(), segments(toks), [], False, None
     for t in toks:
         if not segments([t]):
@@ -82,7 +93,6 @@ def piped_segments(toks):
             if not inside:
                 out.append(feeds.segment(segs[len(out)]))
                 inside = True
-            if "`" in t or t in ("<(", ">("):
-                feeds.substitution()
+            feeds.word(t, len(out))
         prev = t
     return out
