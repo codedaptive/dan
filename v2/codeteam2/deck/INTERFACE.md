@@ -73,7 +73,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 - ps: at most every 5 s. messages.db, each team's milestone list, the build queues and runner states: at most every 5 s.
   Each session's transcript, status-line record and subagents: at most every 5 s.
 - Warm locks: every 10 s. Compaction counts and the search of every projects folder for a missing transcript: every 30 s.
-- Landing records: at most every 5 s, for each team.
+- Landing records: at most every 5 s, for each team. The build queues' stage records are read at every refresh.
 - Savings: at most every 30 s, for the whole deck.
 
 ## The snapshot

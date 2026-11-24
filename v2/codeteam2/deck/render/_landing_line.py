@@ -8,7 +8,7 @@ from ._num import _num
 
 def _landing_line(landing, width):
     """The review count is amber and the held count salmon when above zero; the rest is dim. The count is kept
-    whole; held, the promote age and the oldest wait follow in that order of giving way, each whole or absent."""
+    whole; when the width is short the oldest wait goes first, then the promote age, then held, each whole or absent."""
     waiting, held, promoted = (_num(landing.get(k)) for k in ("review_waiting", "held", "promoted_age_s"))
     oldest = f" (oldest {_dur(landing.get('review_oldest_s'))})" if waiting else ""
     return _fit([(_c("queue: ", "dim") + _c(_g(waiting), "amber" if waiting else "dim") + _c(" for review", "dim"), 0),
