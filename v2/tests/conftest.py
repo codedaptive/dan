@@ -578,8 +578,9 @@ def write_held_order(land, row):
 
 @contextlib.contextmanager
 def bounced_wait_boundary(now):
-    """Fake the filesystem, a lane ledger reading "A · waits for B · -", git log's commit time and v1._CWDS for
-    stalled-wait patrol, with B's bounce an hour newer than its last commit. Yields the team stand-in t."""
+    """Fake the filesystem, a lane ledger reading "A · waits for B · -", git log's commit time (any other
+    subprocess prints nothing) and v1._CWDS (reset to None) for stalled-wait patrol, with B's bounce an hour newer
+    than its last commit. Yields the team stand-in t."""
     from codeteam2.team import v1
 
     t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True}},
