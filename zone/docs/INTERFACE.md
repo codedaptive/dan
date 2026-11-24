@@ -776,8 +776,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - The Stage 4 conflict notice (`bin/land_v55/core/review/landing_conflict.py`, `_conflict_text`) on a non-lab team
   names `wo-pull <wo> --landing`: to merge landing now when the work it conflicts with is landed, or, when that work is
   an earlier entry of the same queue-run batch still in its integration run (`share/codeteam_queue_batch.py`,
-  `share/codeteam_batch_causes.py`), to wait until it lands or bounces and then merge; in a lab it still names
-  `wo-pull <wo>`.
+  `share/codeteam_batch_causes.py`), to wait until it lands or bounces, and merge landing only if it lands; in a lab
+  it still names `wo-pull <wo>`.
 
 ## bin/codeteam-land: a queued work order whose branch moved (v5.4 Stage 4, `land`, `finding`)
 
