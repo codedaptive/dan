@@ -95,6 +95,7 @@ def _v2_team(ctx, path, v1t, t2):
     milestones = ctx.cache.every(("milestones", str(t2.dir)), ctx.now, 5,
                                  lambda: team_milestones(t2.cfg, t2.product, ctx.tasks))
     # Loop's `codeteam2 lists` lines, read at most every 5 s: they are pure reads of ~/.claude/tasks.
+    # Loop's functions find ~/.claude/tasks themselves; collect's tasks_dir (ctx.tasks) does not reach them.
     task_lists = ctx.cache.every(("task_lists", str(t2.dir)), ctx.now, 5, lambda: team_task_lists(t2, ctx.now))
     return {"name": t2.product, "manifest": str(path), "home": str(v1t.home), "root": str(v1t.root),
             **team_flags(v1t.home, ctx.now), "cap": t2.cap, "running": len(running),

@@ -2,8 +2,10 @@
 milestone-summary lines, verbatim, when `[v2] status_lists` is the boolean true."""
 from typing import Any
 
+from ..team import Team
 
-def team_task_lists(t2: Any, now: float) -> dict[str, Any]:
+
+def team_task_lists(t2: Team, now: float) -> dict[str, Any]:
     """{"task_lists": {"exceptions", "summary"}} for the team row; {} when the switch is off (nothing imported or
     called) or both lists are empty, so the row gets no key; {"task_lists": "?"} when loop's functions cannot be
     imported or either raises."""
