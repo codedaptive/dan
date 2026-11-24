@@ -21,11 +21,10 @@ def test_branch_leftovers_v55_records(runtime_codeteam, tmp_path, branch_git, st
                                       expected_local, expected_remote):
     wo_dir = tmp_path / "land" / "wo"
     wo_dir.mkdir(parents=True)
-    local = ""
+    local = f"a {branch}\n"
     backup = f"a refs/backup/{branch}\n"
     worktrees = ""
     if state not in {"integration", "landing"}:
-        local = f"a {branch}\n"
         backup += "b refs/backup/wo/z/orphan\n"
         for name in ("item", "orphan"):
             record = {"wo": name, "zone": "z", "tree": f"/fixture/{name}",
@@ -46,6 +45,7 @@ def test_branch_leftovers_v55_records(runtime_codeteam, tmp_path, branch_git, st
             worktrees = f"worktree /fixture\nbranch refs/heads/{branch}\n\n"
     branch_git(local, f"a refs/heads/{branch}\n", backup, worktrees=worktrees)
     t = team({"land": {"v55": True, "landing": "landing"}}, tmp_path)
+    t.lab = True
     t.root = tmp_path
     result = runtime_codeteam.branch_leftovers(t, {"lanes": {}})
     assert result[0] == expected_local
