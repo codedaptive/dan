@@ -3,11 +3,11 @@ import re
 from collections import defaultdict
 from typing import Any
 
+from .lists_prefix import LISTS
 from .milestone_tag import milestone_tag
 
 Task = dict[str, Any]
 
-LISTS = "LISTS: "     # the prefix of every exception line; the patrol keeps these lines from waking
 _DONE = "completed"
 _BOB = re.compile(r"\bBob\b")
 _CITE = re.compile(r"\b[RDS]-\d+\b")

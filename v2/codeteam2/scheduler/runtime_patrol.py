@@ -7,6 +7,7 @@ from ..milestones_list_id import milestones_list_id
 from ..patrol.review_requests import review_requests
 from ..patrol.review_waits import review_waits
 from ..patrol_text import patrol_text
+from .patrol_notify import patrol_notify
 from .patrol_wakes import patrol_wakes
 
 
@@ -92,10 +93,4 @@ def patrol(self, status, st, now):
         self.store.add("general", "codeteam", "REQUEST", self.team.t.orc_name(), "orc",
                        patrol_text(self.team.t) + " | ".join(rest), ride=True)
         self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
-    dead = [x for x in new if "DEAD LEAD" in x]
-    if dead:
-        self.herdr.notify(f"codeteam {self.team.product}: a request lead died", "; ".join(dead)[:300])
-    # The orchestrator may be the stuck session, so Bob hears of a whole team stopped too (Q-stall-alarm (a), D516).
-    idle = [x for x in new if x.startswith("TEAM IDLE WITH WORK")]
-    if idle:
-        self.herdr.notify(f"codeteam {self.team.product}: the team is idle with open work", idle[0][:300])
+    patrol_notify(self, new)

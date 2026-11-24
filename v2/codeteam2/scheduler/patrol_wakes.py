@@ -1,6 +1,6 @@
 """The split of new patrol findings into those that wake the orchestrator and those that ride along."""
 from .. import patrol as patrol_mod
-from ..lists.exceptions import LISTS
+from ..lists.lists_prefix import LISTS
 
 
 def patrol_wakes(new: list[str]) -> tuple[list[str], list[str]]:
