@@ -1504,11 +1504,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   a persistent shell leaves neither variable set.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
-  to give each `<path>:<line>` finding line of a
+  to give each `<path>:<line>` error in a reached folder (a `G7 check: fails in <folder>` line) of a
   failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
   `failing_members` by the zone that is the path's specific owner (`bin/land_v55/specific_owner.py`: the zone whose
   longest owned entry holding the path is not `.`; a path held only by `.` entries, or tied between zones, has none),
-  else `unowned_failure` (V55-BATCH-1). The same line says that a
+  else `unowned_failure` (V55-BATCH-1); an error in no reached folder (`G7 check: the failure names no reached folder`) is the batch's, lands through G8 and gets a fix-forward. The same line says that a
   check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
   and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
@@ -1548,8 +1548,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   opens an error block and one starting `warning` a warning block; places on an error block's lines count, and a line
   that itself begins with `<path>:<line>` (tm's findings) counts wherever it is. When no error falls in a reached
   folder the step prints `G7 check: the failure names no reached folder: it is the batch's (<zones>)`. Unless the
-  output says `the check could not run:`, it sends a fix-forward REQUEST to each zone owning a failing path (orc on a
-  tie, no owner, or no place named), prints
+  output says `the check could not run:`, it sends a fix-forward REQUEST to each zone owning an error's path in no reached folder (orc on a
+  tie, no owner, or no place named; a reached folder's errors get none), prints
   `G7 check: no squash lies on it: the batch lands through G8; zone/<owner> fixes it forward`, and does not fail the
   landing. The errors in no reached folder get these REQUESTs also beside a reached folder's failure. There is one
   REQUEST per owner (`fix_forward_owner`), to its `zone_coordinator`, and one printed line per request. Last, always,
