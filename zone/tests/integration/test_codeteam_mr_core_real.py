@@ -1,7 +1,6 @@
 """The history facade against real mr, git and filesystem locks in a sandbox."""
 import fcntl
 import os
-import subprocess
 
 import pytest
 
@@ -23,30 +22,9 @@ def test_mr_require_version(tmp_path, monkeypatch, verb):
 
 
 @pytest.mark.parametrize("verb", [pytest.param("init", id="real-init-and-repeat")])
-def test_setup_repo(tmp_path, monkeypatch, verb):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    commands = [
-        ["git", "init", "--bare", str(tmp_path / "origin.git")],
-        ["git", "init", "-b", "main", str(repo)],
-        ["git", "-C", str(repo), "config", "user.name", "Test"],
-        ["git", "-C", str(repo), "config", "user.email", "test@example.invalid"],
-    ]
-    for command in commands:
-        subprocess.run(command, check=True, capture_output=True, text=True)
-    (repo / "a").mkdir()
-    (repo / "a" / "file").write_text("base\n")
-    for args in (["add", "-A"], ["commit", "-m", "base"],
-                 ["remote", "add", "origin", str(tmp_path / "origin.git")],
-                 ["push", "origin", "main"], ["branch", "integration"], ["branch", "zone/a"]):
-        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
+def test_setup_repo(tmp_path, mr_sandbox, verb):
+    *_, make_repo = mr_sandbox
+    repo = make_repo("Test", ("a",), ("integration", "zone/a"), content="base\n", remote="origin.git")
     options = {"config": tmp_path / "settings.toml", "base": "main", "integration": "integration", "zones": {"a": ["a"]}}
     assert jj.setup_repo(repo, **options) is True
     assert (repo / ".git" / "mortar" / "config.json").is_file()

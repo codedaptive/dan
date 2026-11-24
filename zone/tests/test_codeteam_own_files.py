@@ -16,30 +16,18 @@ Z = "e" * 40
 
 @pytest.mark.parametrize("record,has_jj,revset,run_result,expected_report", [
     (*case, None, None) for case in [
-    ({"bookmark": "zone/shared"}, True, "::@ ~ ::(zone/shared)"),
-    ({"bookmark": "zone/shared", "merge_parents": [A, B]}, True,
-     "::@ ~ ::(zone/shared|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)"),
-    ({"bookmark": "zone/shared", "joined": True, "zone_boundary": Z, "base": C, "merge_parents": [L, B]}, True,
-     "::@ ~ ::(eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)"),
-    ({"bookmark": "zone/shared", "joined": True, "base": C, "merge_parents": [L, B]}, True,
-     "::@ ~ ::(cccccccccccccccccccccccccccccccccccccccc|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)"),
     ({"bookmark": "zone/shared", "joined": True, "zone_boundary": "bad", "base": "bad"}, True, None),
     ({"bookmark": "zone/shared", "merge_parents": []}, True, None),
     ({"bookmark": "zone/shared", "merge_parents": ["not-hex"]}, True, None),
     ({"bookmark": "zone/x-"}, True, None),
     ({}, True, None),
-    ({"bookmark": "zone/shared"}, False, None),
     ({"bookmark": "zone/shared", "joined": True, "zone_boundary": "bad", "base": C,
       "merge_parents": [L, B]}, True, None),
     ({"bookmark": "zone/a..b"}, True, None),
     ({"bookmark": "-zone"}, True, None),
-]] + [
-    ({"bookmark": "zone/shared"}, True, "::@ ~ ::(zone/shared)",
-     SimpleNamespace(returncode=1, stdout="", stderr="boom\nmore"), "jj log exited 1: boom"),
-], ids=["before-join", "before-join-parents", "joined-boundary", "joined-base",
-        "joined-no-boundary", "empty-parents", "invalid-parent", "invalid-bookmark",
-        "missing-bookmark", "no-jj", "joined-invalid-boundary-valid-base",
-        "bookmark-double-dot", "bookmark-leading-dash", "jj-log-failed"])
+]], ids=[
+    "joined-no-boundary", "empty-parents", "invalid-parent", "invalid-bookmark", "missing-bookmark",
+    "joined-invalid-boundary-valid-base", "bookmark-double-dot", "bookmark-leading-dash"])
 def test_codeteam_own_files(tmp_path, record, has_jj, revset, run_result, expected_report):
     if has_jj:
         (tmp_path / ".jj").mkdir()

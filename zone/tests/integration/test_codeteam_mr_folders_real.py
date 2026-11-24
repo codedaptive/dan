@@ -1,46 +1,22 @@
-from pathlib import Path
-import subprocess
-
 import pytest
 
 from test_codeteam_jj import load_jj
 
 
 @pytest.mark.parametrize("verb", ["request", "need", "remove"])
-def test_mr_folder_verbs(tmp_path, monkeypatch, verb):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    repo, folder = tmp_path / "repo", tmp_path / "request"
-    repo.mkdir()
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "test"\n')
-
-    def command(cwd, *args):
-        return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=True).stdout
-
-    command(repo, "git", "init", "-q", "-b", "main")
-    command(repo, "git", "config", "user.name", "test")
-    command(repo, "git", "config", "user.email", "test@example.invalid")
-    for path in ("a", "b"):
-        (repo / path).mkdir()
-        (repo / path / "file").write_text(path)
-    command(repo, "git", "add", ".")
-    command(repo, "git", "commit", "-qm", "base")
-    command(repo, "git", "branch", "integration")
-    command(repo, "git", "branch", "zone/a")
-    command(repo, "/Users/bob/.local/bin/mr", "init", "--origin", "main", "--integration", "integration",
-            "--remote", "origin", "--zone", "a=a", "--json", "--actor", "codeteam-land")
+def test_mr_folder_verbs(tmp_path, mr_sandbox, verb):
+    config, command, mr, make_repo = mr_sandbox
+    repo = make_repo("test", ("a", "b"), ("integration", "zone/a"))
+    folder = tmp_path / "request"
+    mr(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin", "--zone", "a=a",
+       "--actor", "codeteam-land")
     jj = load_jj("codeteam_mr_real_folders")
     if verb == "request":
         jj.add_request_folder(repo, tmp_path / "zone", folder, "name", "zone/a", ["a"], config=config)
         assert command(folder, "git", "symbolic-ref", "HEAD").strip() == "refs/heads/req/a/name"
         assert (folder / "a" / "file").read_text() == "a"
     else:
-        command(repo, "/Users/bob/.local/bin/mr", "folder", "request", "a", "name", str(folder),
-                "--paths", "a", "--json", "--actor", "codeteam-land")
+        mr(repo, "folder", "request", "a", "name", str(folder), "--paths", "a", "--actor", "codeteam-land")
         if verb == "need":
             assert command(folder, "git", "sparse-checkout", "list").splitlines() == ["a"]
             assert jj.widen_folder(folder, ["a", "b"], config=config) == ("b",)
@@ -48,45 +24,18 @@ def test_mr_folder_verbs(tmp_path, monkeypatch, verb):
             assert (folder / "b" / "file").read_text() == "b"
         else:
             # mr folder remove refuses a folder with no snapshot ref; in codeteam's flow the agent saved before.
-            command(folder, "/Users/bob/.local/bin/mr", "save", "nothing yet", "--json")
+            mr(folder, "save", "nothing yet")
             jj.remove_folder(repo, "name", config=config)
             assert not folder.exists()
             assert str(folder) not in command(repo, "git", "worktree", "list", "--porcelain")
 
 
 @pytest.fixture
-def mr_folders(tmp_path, monkeypatch):
-    for name, path in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"),
-                       ("XDG_CACHE_HOME", "cache")):
-        monkeypatch.setenv(name, str(tmp_path / path))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+def mr_folders(tmp_path, monkeypatch, mr_sandbox):
+    config, command, mr, make_repo = mr_sandbox
     layer = load_jj("codeteam_mr_folder_contract")
     monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "test"\n')
-
-    def command(cwd, *args):
-        return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=True).stdout.strip()
-
-    def mr(cwd, *args):
-        return command(cwd, str(Path.home() / ".local/bin/mr"), *args, "--json")
-
-    command(repo, "git", "init", "-q", "-b", "main")
-    command(repo, "git", "config", "user.name", "test")
-    command(repo, "git", "config", "user.email", "test@example.invalid")
-    for path in ("a", "b"):
-        (repo / path).mkdir()
-        (repo / path / "file").write_text(path)
-    command(repo, "git", "add", ".")
-    command(repo, "git", "commit", "-qm", "base")
-    for branch in ("integration", "zone/a"):
-        command(repo, "git", "branch", branch)
+    repo = make_repo("test", ("a", "b"), ("integration", "zone/a"))
     mr(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
        "--zone", "a=a", "--actor", "codeteam-land")
     return layer, repo, config, command, mr
