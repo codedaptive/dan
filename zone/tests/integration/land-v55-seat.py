@@ -77,6 +77,9 @@ def seat(case_path, monkeypatch):
         stdout, stderr = answers.get(args, ("", ""))
         if args == ("--version",):
             stdout = "jj 0.47.1\n"
+        if args[:2] == ("workspace", "remove") and not failures.get(args):
+            # A removed request folder is gone, as after the real removal; a failing removal leaves it in place.
+            shutil.rmtree(team.root / "wo" / "app" / args[2].removeprefix("rwt-"), ignore_errors=True)
         return SimpleNamespace(returncode=failures.get(args, 0), stdout=stdout, stderr=stderr)
 
     monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
@@ -250,11 +253,32 @@ def test_zit_without_steps_passes(seat, capsys, monkeypatch):
     check_calls(seat)
 
 
-@pytest.mark.parametrize("name,args", [("zit", {"zone": "app"}), ("squash", {"zone": "app", "message": None})])
-def test_missing_zone_folder_refuses(seat, capsys, name, args):
-    assert invoke(getattr(cl, "cmd_" + name), seat.team, args) == 5
-    assert capsys.readouterr() == ("", f"{name} app: no zone folder at {seat.team.root / 'zwt' / 'app'}\n")
-    assert seat.calls == []
+def test_zit_makes_missing_zone_folder(seat, capsys, monkeypatch):
+    folder = seat.team.root / "zwt" / "app"
+    fake_run = jj.subprocess.run
+
+    def run(argv, **kwargs):
+        result = fake_run(argv, **kwargs)
+        if tuple(argv[3:5]) == ("workspace", "add"):
+            Path(argv[5]).mkdir()
+        return result
+
+    monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=run, DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl, "zone_tests", lambda *args, **kwargs: [])
+    repo = seat.team.repo
+    # integration moves past main, so a bookmark cut at integration instead of the base would differ from main.
+    other = git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local",
+                "commit-tree", "main^{tree}", "-p", "main", "-m", "other").strip()
+    git(repo, "update-ref", "refs/heads/integration", other)
+    assert subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/zone/app"], cwd=repo).returncode
+    assert not folder.exists()
+    assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == 0
+    assert capsys.readouterr().out.endswith("zit app: PASS\n")
+    assert git(repo, "rev-parse", "zone/app") == git(repo, "rev-parse", "main")
+    commands = [(args, cwd) for args, cwd, _, _ in seat.calls]
+    add = (("workspace", "add", str(folder), "--name", "zwt-app", "-r", "zone/app", "--sparse-patterns", "empty"), str(seat.team.repo))
+    assert commands.index(add) < commands.index((("new", "zone/app"), str(folder)))
+    check_calls(seat)
 
 
 @pytest.mark.parametrize("out,conflicted", [(False, False), (False, True), (True, False), (True, True)])
