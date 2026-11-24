@@ -13,7 +13,8 @@ def report_at_top(report: dict, stdout: str, rules: str) -> tuple[dict, str]:
     When that folder is the top itself (rules has no folder, as temperare.toml) or report's findings is not a list,
     report and stdout come back as given. Otherwise the folder is joined onto each finding's str path, and the report
     comes back with that path in each and stdout as that report's JSON. A finding that is not an object or has no str
-    path is kept as it is, for the recorder to refuse; covers_nothing names rules, not paths, and is kept."""
+    path is kept as it is: the recorder refuses one that is not an object, and one with no str path when its severity
+    is error (it drops the others); covers_nothing names rules, not paths, and is kept."""
     folder = posixpath.dirname(rules)
     if not folder or not isinstance(report.get("findings"), list):
         return report, stdout
