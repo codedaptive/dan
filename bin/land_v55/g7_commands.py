@@ -15,6 +15,8 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # place goes to land-verdict fail wherever it falls: the verdict sends back each squash whose changed lines lie on its
 # path and, when none does, files a fix-forward for the zone that owns the failing code, and that failure does not
 # fail the landing (moot fact d038886d). Only an error's place is given: a warning in the output is not what failed.
+# A failing check that names no place lies on no squash; it is kept as a finding to orc on the landing's first change
+# once the landing is published, and the finding command sends orc its FIX-FORWARD request (finding-drop withdraws it).
 _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "
                 "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
                 "as a --failure, wherever it falls (\"G7 check: fails in <folder>\" lines name the reached folders "
@@ -22,8 +24,9 @@ _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names
                 "sends back each squash whose changed lines lie on its path and, when none does, files a fix-forward "
                 "for the zone that owns the failing code (the orchestrator on a tie or with no owner), and that "
                 "failure does not fail the landing (the batch lands through G8); a failing check whose output names "
-                "no <path>:<line> at all lies on no squash: judge the verdict on the other steps and tell the "
-                "orchestrator the check failed naming no place")
+                "no <path>:<line> at all lies on no squash: judge the verdict on the other steps, and once the "
+                "landing is published file it to orc as a finding on its first change: finding <change> --zone orc "
+                "--where \"G7 check\" --severity 2 --kind test --what \"<the check's first error line>\"")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
@@ -43,7 +46,8 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     told; that otherwise every error's <path>:<line> goes to land-verdict fail as a --failure wherever it falls, the
     verdict sending back each squash whose changed lines lie on its path and filing a fix-forward, which does not fail
     the landing, when none does; and that a failing check naming no place lies on no squash, so the verdict is judged
-    on the other steps and the orchestrator told.
+    on the other steps and, once the landing is published, the failure is filed to orc as a finding on its first
+    change (`finding <change> --zone orc --where "G7 check" --severity 2 --kind test --what <first error line>`).
     No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:

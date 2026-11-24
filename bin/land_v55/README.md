@@ -63,9 +63,11 @@ The findings command, which is not a seat command, also lists the findings sent 
 
 land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
 lists what it changed for Nagatha's checks, with the G7 commands (g7_commands, R-39): the check slot's step for the
-zones (g7_owner_zones, else reach) first (g7_check_step: one g7-check over the reached folders (cmd_g7_check), which prints the folders its errors fall in and sends no message, a step per folder for a team with no ZONE_CHECK_CMD; S-54), then the integration tests; when integration's
-recorded position is behind base's (a refused publish, then origin moved again), land-change first puts integration on
-base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
+zones (g7_owner_zones, else reach) first (g7_check_step: one g7-check over the reached folders (cmd_g7_check),
+which prints the folders its errors fall in and sends no message, a step per folder for a team with no
+ZONE_CHECK_CMD; S-54), then the integration tests; when integration's recorded position is behind base's (a
+refused publish, then origin moved again), land-change first puts integration on base. A comment-only squash
+(comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
 the slow-tests limit (g7_slow_tests, S-37): fail (fail_landing) puts integration back on base and sends the squash
 back when its changed lines lie on a failure's path, and otherwise publishes it as a pass does; pass publishes the base

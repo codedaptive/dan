@@ -206,12 +206,18 @@ def test_fail_verdict_requires_failure(landing, capsys):
     assert capsys.readouterr() == ("", 'land-verdict X fail: give the failures with --failure "<file:line what>"\n')
 
 
-def test_fail_verdict_resets_and_reports_failures(landing, capsys):
+def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
     path = pending(landing)
+    monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"app/a.py": [(3, 3)], "web/view.py": [(8, 8)]}), raising=False)
     reset_answers(landing)
     assert invoke(landing, "land-verdict", "X", "fail", "--failure", "app/a.py:3 boom", "--failure", "web/view.py:8 bad") == 0
     output = capsys.readouterr()
-    assert "fullchange" in output.out and "resetcommit" in output.out
+    folder = landing.team.root / "jj-integration"
+    assert output.out.splitlines() == [
+        f"no CodeGraph index in {folder}: matched on the failure's stack frames alone",
+        f"no CodeGraph index in {folder}: matched on the failure's stack frames alone",
+        "failed fullchange: integration back on resetcommit; back to zone/app",
+    ]
     assert not output.err
     assert (("bookmark", "set", "integration", "-r", "baseold", "--allow-backwards"), str(landing.team.root / "jj-integration")) in landing.calls
     assert (("abandon", "mergestale"), str(landing.team.root / "jj-integration")) in landing.calls

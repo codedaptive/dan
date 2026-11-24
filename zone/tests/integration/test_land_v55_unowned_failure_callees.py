@@ -93,28 +93,32 @@ def test_incomplete_answer_attributes_stack_frame_files(attribution, capsys, cou
     team.notify.assert_not_called()
 
 
-@pytest.mark.parametrize("include_on_path, tied, expected, unmatched", [
-    (True, False, {"B": ["lib/path.py:2 failed"]}, []),
-    (False, False, {}, ["lib/path.py:2 failed"]),
-    (True, True, {"B": ["lib/path.py:2 failed"]}, []),
-], ids=["on-path-not-folder-neighbour", "folder-neighbour-unmatched", "tied-owners-on-path"])
-def test_failing_members_changed_lines_not_reached_folder(tmp_path, monkeypatch, include_on_path, tied, expected, unmatched):
+@pytest.mark.parametrize("include_on_path, tied, outside_function, expected, unmatched", [
+    (True, False, False, {"B": ["lib/path.py:2 failed"]}, []),
+    (False, False, False, {}, ["lib/path.py:2 failed"]),
+    (True, True, False, {"B": ["lib/path.py:2 failed"]}, []),
+    (False, False, True, {}, ["lib/path.py:2 failed"]),
+], ids=["on-path-not-folder-neighbour", "folder-neighbour-unmatched", "tied-owners-on-path", "same-file-outside-function"])
+def test_failing_members_changed_lines_not_reached_folder(tmp_path, monkeypatch, include_on_path, tied, outside_function, expected, unmatched):
     setup = importlib.import_module("land-v55-setup")
     cl = setup.land_module(monkeypatch, tmp_path, "path_attribution_codeteam_land")
     repo = tmp_path / "repo"
     repo.mkdir()
     setup.git_out(repo, "init", "-q", "-b", "main")
     (repo / "lib").mkdir()
-    (repo / "lib/path.py").write_text("def failure():\n    return 0\n")
+    (repo / "lib/path.py").write_text("def failure():\n    return 0\n\nVALUE = 0\n")
     (repo / "lib/near.py").write_text("def nearby():\n    return 0\n")
     setup.git_out(repo, "add", ".")
     setup.git_out(repo, "commit", "-qm", "base")
-    (repo / "lib/path.py").write_text("def failure():\n    return 1\n")
+    (repo / "lib/path.py").write_text("def failure():\n    return 1\n\nVALUE = 0\n")
     setup.git_out(repo, "commit", "-qam", "on path")
     on_path = setup.git_out(repo, "rev-parse", "HEAD")
     (repo / "lib/near.py").write_text("def nearby():\n    return 1\n")
     setup.git_out(repo, "commit", "-qam", "nearby")
     nearby = setup.git_out(repo, "rev-parse", "HEAD")
+    (repo / "lib/path.py").write_text("def failure():\n    return 1\n\nVALUE = 1\n")
+    setup.git_out(repo, "commit", "-qam", "outside function")
+    outside = setup.git_out(repo, "rev-parse", "HEAD")
     index = repo / ".codegraph"
     index.mkdir()
     with sqlite3.connect(index / "codegraph.db") as db:
@@ -131,6 +135,8 @@ def test_failing_members_changed_lines_not_reached_folder(tmp_path, monkeypatch,
     members = [{"change_id": "A", "zone": "lib", "commit": nearby, "changed": ["lib/near.py"]}]
     if include_on_path:
         members.append({"change_id": "B", "zone": "other", "commit": on_path, "changed": ["lib/path.py"]})
+    if outside_function:
+        members.append({"change_id": "C", "zone": "other", "commit": outside, "changed": ["lib/path.py"]})
     real_run = subprocess.run
     monkeypatch.setattr(cl.shutil, "which", lambda command: "/fake/codegraph")
 

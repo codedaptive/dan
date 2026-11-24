@@ -6,6 +6,7 @@ import shlex
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
+repo_setup = importlib.import_module("land-v55-repo-setup")
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration group only")
 
 
@@ -34,7 +35,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
         id="make-only"),
 ])
 def test_g7_commands_one_check_for_reached_folders(monkeypatch, tmp_path, zones, paths, slot, expected):
-    repo, manifest = setup.g7_check_folders_repo(tmp_path, zones, slot)
+    repo, manifest = repo_setup.g7_check_folders_repo(tmp_path, zones, slot)
     cl = setup.land_module(monkeypatch, tmp_path, "cl_g7_check_folders")
     team = cl.Team(manifest)
     commands = cl.g7_commands(team, repo, "HEAD", paths)
