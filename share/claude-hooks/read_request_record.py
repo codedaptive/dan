@@ -2,8 +2,8 @@
 
 The record is written by bin/land_v55/wo_cut_folder.py and only read here. It does not read `zone_boundary`:
 share/codeteam_own_files.py does, and refuses a joined record whose zone_boundary is present but not a commit id,
-null included. A bad record is answered, never raised, because the zone guard lets a command through on its own
-exceptions. Pure stdlib.
+null included (moot fact 1354fdbe, Orc #14118: "a base that is present but not a readable commit refuses"). A bad
+record is answered, never raised, because the zone guard lets a command through on its own exceptions. Pure stdlib.
 """
 import json
 import os
