@@ -21,22 +21,42 @@ from buildq.watchdog.sweep_queue import sweep_queue
 
 def check():
     """One pass: the build queue sweep, the disk emergency (D420), the disk floor, the stale target sweep (a
-    <tree>/target beside cargo-target in a CODETEAM_CARGO_TARGET=1 team, at any free space), the prune of old cargo
-    copies and incremental folders in idle landing clones (prune_reused_trees, at any free space), then each team's
-    loop and landing runners. Each part runs even when one before it fails, and the failure is logged when the log
-    can be written: on a full disk the state file cannot be written, and the floor after it must still run (Orc-Moot
-    #4108, D403)."""
+    <tree>/target beside cargo-target in a CODETEAM_CARGO_TARGET=1 team), the prune of old cargo copies and
+    incremental folders in idle landing clones (prune_reused_trees), then each team's loop and landing runners. Free
+    space is read once per pass (free_gb is slow). The emergency and the floor judge it; when it is unknown (free_gb
+    returns None, or raises, logged first), a line says so and those two are skipped this pass. The stale target sweep
+    and the prune make no free-space judgment and run every pass; the stale sweep gets the figure, or None, for its
+    log line. Each part runs even when one before it fails, and the failure is logged when the log can be written: on
+    a full disk the state file cannot be written, and the floor after it must still run (Orc-Moot #4108, D403)."""
     q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
-    for name, part in (("sweep_queue", sweep_queue), ("disk_emergency", disk_emergency), ("sweep_disk", sweep_disk),
+    have = _free()
+    floors = (("disk_emergency", lambda: disk_emergency(free=lambda: have)),
+              ("sweep_disk", lambda: sweep_disk(free=lambda: have)))
+    if have is None:
+        _log("free space unknown; the emergency and the floor are skipped this pass")
+        floors = ()
+    for name, part in (("sweep_queue", sweep_queue), *floors,
                        ("sweep_stale_targets", lambda: sweep_stale_targets(
-                           manifests(), q, queued_trees, runs_from, free_gb(), quiet_s=DISK_IDLE_S)),
+                           manifests(), q, queued_trees, runs_from, have, quiet_s=DISK_IDLE_S)),
                        ("prune_reused_trees", lambda: prune_reused_trees(
                            manifests(), q, queued_trees, runs_from, land_clones, busy_land_clones)),
                        ("check_teams", check_teams)):
         try:
             part()
         except Exception as e:
-            try:
-                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {name} failed: {type(e).__name__}: {e}", flush=True)
-            except OSError:
-                pass                    # the log is on the full disk too
+            _log(f"{name} failed: {type(e).__name__}: {e}")
+
+
+def _free():
+    try:
+        return free_gb()
+    except Exception as e:
+        _log(f"free_gb failed: {type(e).__name__}: {e}")
+        return None
+
+
+def _log(line):
+    try:
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}", flush=True)
+    except OSError:
+        pass                            # the log is on the full disk too

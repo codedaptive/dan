@@ -39,7 +39,7 @@ def test_stage2_records_every_batch_in_order_including_failed_batch():
             for row in reversed(rows):
                 kwargs["on_result"](row)
             return (all(row["outcome"] == "PASS" for row in rows), [])
-        with patch.object(cl, "duplicate_rulings", return_value=[]), patch.object(cl, "reach", return_value=["A"]), \
+        with patch.object(cl, "reach", return_value=["A"]), \
                 patch.object(cl, "compile_steps", return_value=[("compile A", "c")]), \
                 patch.object(cl, "repo_test_steps", return_value=[("repo units", "u")]), \
                 patch.object(cl, "zone_tests", return_value=[("zone integration", "z")]), \

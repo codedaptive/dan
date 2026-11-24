@@ -79,7 +79,7 @@ def test_stage2_and_recheck_step_names_match():
         if group == "integration" and kwargs.get("kind") != "compile":
             recorded.extend(steps)
         return True
-    with patch.object(cl, "duplicate_rulings", return_value=[]), patch.object(cl, "compile_steps", return_value=[]), \
+    with patch.object(cl, "compile_steps", return_value=[]), \
             patch.object(cl, "repo_test_steps", return_value=[]), patch.object(cl, "repo_integration_steps", return_value=[]), \
             patch.object(cl, "stage2_steps", side_effect=capture):
         zones = cl.check_integration(tm, {"tree": str(T), "files": files}, False)
@@ -96,7 +96,7 @@ def test_selector_stage2_and_recheck_use_caller_rits():
         if group == "integration" and kwargs.get("kind") != "compile":
             recorded.extend(steps)
         return True
-    with patch.dict(tm.cfg, {"rit_selector": "rit_"}), patch.object(cl, "duplicate_rulings", return_value=[]), \
+    with patch.dict(tm.cfg, {"rit_selector": "rit_"}), \
             patch.object(cl, "compile_steps", return_value=[]), patch.object(cl, "repo_test_steps", return_value=[]), \
             patch.object(cl, "repo_integration_steps", return_value=[]), patch.object(cl, "stage2_steps", side_effect=capture):
         zones = cl.check_integration(tm, {"tree": str(T), "files": files}, False)

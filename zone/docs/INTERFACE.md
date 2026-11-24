@@ -107,7 +107,7 @@ For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) 
 manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
 `walls.orchestrator_owned` matches, inside the lane's own worktrees under `~/devlop` or `~/dev_docs` (the folders the guard guards for every lane).
 The first is a write: Edit, Write, MultiEdit, NotebookEdit, and the shell writes the guard parses (redirects, `tee`, `sed`
-or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`, which judges each file its diffs write or delete: the `---`, `+++`, `***` and `Index:` names, taken as written, cut by `-p` and put under `-d`, `git apply`, which judges the same for its `---`, `+++`, `diff --git`, rename and `copy to` names, quoted ones unquoted, cut by `-p` (rename and copy names by one fewer, none under `-p0`) and put under `--directory`, from the folder `-C` gives; for `sudo -e`, `sudo --edit` and `sudoedit`, each file they name). `patch` refuses a diff whose `---`, `+++`, `***` or `Index:` name holds a raw NUL byte, and `git apply` one whose `---`, `+++`, `diff --git`, rename or `copy to` name holds one, raw or as `\000` in a quoted name (a `copy from` name, which git only reads, is not judged), naming the diff file. A relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` passes, its folder unknown; `git apply` there is refused, as is one with a `-C` holding `$`. The
+or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `link`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`, which judges each file its diffs write or delete: the `---`, `+++`, `***` and `Index:` names, taken as written, cut by `-p` and put under `-d`, `git apply`, which judges the same for its `---`, `+++`, `diff --git`, rename and `copy to` names, quoted ones unquoted, cut by `-p` (rename and copy names by one fewer, none under `-p0`) and put under `--directory`, from the folder `-C` gives; for `sudo -e`, `sudo --edit` and `sudoedit`, each file they name). `patch` refuses a diff whose `---`, `+++`, `***` or `Index:` name holds a raw NUL byte, and `git apply` one whose `---`, `+++`, `diff --git`, rename or `copy to` name holds one, raw or as `\000` in a quoted name (a `copy from` name, which git only reads, is not judged), naming the diff file. A shell write target is read as zsh (the Bash tool's shell) would: each word its braces expand to, HOME and CODETEAM_* expanded, a glob read as the files it matches (a recursive `**` reads at most 10000 folders and gives at most 1000 matches, symlinked and hidden folders not followed). In a lane session a target the guard cannot fully expand is refused: an unresolved `$`, a backtick, braces past the limit, a glob with no match, a `**` past either cap, a glob that could name the allow list or a folder above it, or a relative path whose folder is unknown (after a `cd` it cannot follow, a `cd` of several dirs, or under `sudo -i` or `sudo -R`) (Orc #15471, #15525). So is a `$` target that ends in guard-allow.toml. `ln` without `-s`, `cp -l` and `link` also judge their sources. A copy into a folder above the allow list is judged by each landing name; `ditto` is judged at the folder. Tool paths and diff names are judged as written. `git apply`'s relative file names in an unknown folder are refused, as is a `git apply` with a `-C` holding `$`. The
 second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the destination are both judged). The housekeeping exceptions of any lane (classify's "own" rules, listed under
 "Not in it" below) apply to both. For the git commands, the guard skips the pathspecs it skips for every lane: `.`, `:/`,
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
@@ -177,15 +177,15 @@ importing it runs no command.
 A team whose manifest (`CODETEAM_MANIFEST`) has `[land] history = "mr"` runs the functions below that say so through mr
 (Mortar) instead of jj; `history()` (in `share/codeteam_jj.py`) returns `codeteam_jj_history(os.environ)`
 (`share/codeteam_jj_history.py`), read on each call: `"jj"` when the variable is
-unset or empty, the key is absent or the manifest cannot be read; any other value than `"jj"` or `"mr"`, or a `land` that
+unset or empty or the key is absent; a manifest that cannot be read or decoded (`JjError("cannot read the manifest
+CODETEAM_MANIFEST=<path>: <reason>")`), any other value than `"jj"` or `"mr"`, or a `land` that
 is not a table, raises `JjError`. `codeteam_jj_history(environ)` and `codeteam_jj_manifest(path)`
 (`share/codeteam_jj_manifest.py`: reads the manifest; `JjError` naming it when it cannot be read or parsed) are loaded
 onto `codeteam_jj`. Constants for mr: `MR = "/Users/bob/.local/bin/mr"`, `MR_MIN_VERSION = (0, 3, 0)`,
 `ACTOR = "codeteam-land"`, `STATE_FOLDER = {"jj": ".jj", "mr": ".git"}`. mr runs through
 `codeteam_mr(args, cwd, *, config, actor=ACTOR, key=None, run=None)`
 (`share/codeteam_mr.py`): `MR <args> --json --actor codeteam-land` (no `--actor` when `actor` is
-None), `config` taken and not used. An mr answer with `ok` false raises `JjError` with the answer on its `answer`
-attribute; output that is not a JSON object raises `JjError("mr <first argument> exited <code>: <stderr>")`; a missing mr
+None), `config` taken and not used. An mr answer with `ok` false raises `JjError` (its `answer` attribute, see `JjError`); output that is not a JSON object raises `JjError("mr <first argument> exited <code>: <stderr>")`; a missing mr
 `JjError("mr not found")`, a missing `cwd` `JjError("no folder at <cwd>")`. `mr_require_version(cwd, *, config, run=None)`
 runs `mr --version --json` (no `--actor`) and refuses a version below `MR_MIN_VERSION`. Under mr the ZIT lock files live
 in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`.
@@ -205,7 +205,8 @@ Under `[land] history = "mr"` these functions start no jj:
 - `sparse_list`: `git sparse-checkout list`.
 - `remove_folder`: an unknown name is a no-op.
 - `resolve_revision` returns (change, commit): a Mortar change ID, or a unique prefix of one, names the squash at
-  `refs/mortar/squash/*`; `@-` reads as HEAD and `<rev>-` as `<rev>^`, and a bare `@` raises `JjError` before any git call; anything else goes to `git rev-parse`; change is
+  `refs/mortar/squash/*` (exactly one squash must match, else `JjError("change <prefix> names <n> squashes at
+  refs/mortar/squash/, not one")`); `@-` reads as HEAD and `<rev>-` as `<rev>^`, and a bare `@` raises `JjError` before any git call; anything else goes to `git rev-parse`; change is
   the commit's `Mortar-Change-Id` trailer, or the commit ID when it has none; it never raises `Divergent`.
   `current_commit` answers the same way, for a change ID, a prefix or a commit ID only (anything else is a
   `ValueError`, as under jj).
@@ -215,18 +216,19 @@ Under `[land] history = "mr"` these functions start no jj:
 - `would_merge`: `mr would-merge`; a conflict returns `MergeCheck(False, files)`.
 - `squash_out`: the `Mortar-Change-Id` trailer of `refs/mortar/squash/<z>`, or None.
 - `rework`: `mr squash <z> --message=<text>` (one argument; same change ID); `lock` is passed on to `zit_lock`.
-- `move_zones`: `JjError("no jj repository at <repo>")` before any process starts. `fix_folder`: the same, after
-  `current_commit` has answered through git.
+- `move_zones` and `fix_folder`: see their bullets below.
 
 - Constants: `JJ = "/opt/homebrew/bin/jj"`, `MIN_VERSION = (0, 47, 1)`,
   `NO_EDITOR = ("--config", 'ui.editor="false"')` (a TOML string, so a command that would open an editor fails
   instead of waiting), `LOCK_NAME = "codeteam-folder-add.lock"`, `ZIT_LOCK_PREFIX = "codeteam-zit-"`,
-  `SQUASH_PREFIX = "codeteam-squash-"`, `GIT = "/opt/homebrew/bin/git"`, `CONFIG_HOME = "jj-config-home"` (the
+  `SQUASH_PREFIX = "codeteam-squash-"`, `SQUASH_COMMIT_PREFIX = "codeteam-commit-"` (it must not start with
+  `SQUASH_PREFIX`: the loop reads every `codeteam-squash-*` file of the state folder as a change-ID record), `GIT = "/opt/homebrew/bin/git"`, `CONFIG_HOME = "jj-config-home"` (the
   folder beside the `config` file that every jj call gets as `XDG_CONFIG_HOME`: jj 0.47.1 keeps each
   repository's config under `<XDG_CONFIG_HOME>/jj/repos/<id>/`, and writes it for a repository that has one, on
   every command in it; `JJ_CONFIG` does not move it; settled S-6). The jj wrapper (`share/jj-wrapper/jj`, below)
   uses the same folder (ruling R-28 item 4, docs/RULINGS.md).
-- `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
+- `JjError(Exception)`: every failure of a jj call, and a missing jj repository. It has an optional `answer` attribute
+  (None unless set): mr's answer, set when an mr verb refuses and by `rework`'s nothing-to-squash.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
 - `setup_repo(repo, *, config, base, remote="origin", run=None, integration=None, zones=None) -> bool`: runs `require_version` in `repo`; when
@@ -368,16 +370,26 @@ Under `[land] history = "mr"` these functions start no jj:
   `squash --from <origin>..<zone> --into <new> -u` (if it fails, `abandon <new>` and the error is raised),
   `log --no-graph -r <new> -T 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\n"'`
   (read back; a line it cannot read raises `JjError` naming `<new>`, which then holds the zone's changes while
-  the zone bookmark is back on origin), the full change ID recorded in the state file, then `bookmark set <zone> -r <new>` and `new <new>`
-  (so the zone folder sits on the squash). The record is written before the zone moves onto the squash, so a
-  failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
+  the zone bookmark is back on origin), the full change ID recorded in the state file and the change and commit IDs in the commit record (below), then
+  `bookmark set <zone> -r <new>` and `new <new>`
+  (so the zone folder sits on the squash). The records are written before the zone moves onto the squash, so a
+  failure after them never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call. Under `[land] history = "mr"`, after the
-  `ValueError`s, with no `require_version`, `FoldersOpen` check or S-2 record: under `zit_lock(repo, zone)`,
-  `mr squash <zone without "zone/"> --message <message>` in `repo` (mr keeps the squash at
+  `ValueError`s, with no `repo/.jj` check, `require_version` or `FoldersOpen` check: under `zit_lock(repo, zone)`,
+  `mr squash <zone without "zone/"> --message=<message>` in `repo` (mr keeps the squash at
   `refs/mortar/squash/<zone without "zone/">`); `zone_folder` is not used and `origin` only checked non-empty. mr's
   outcome `"nothing-to-squash"` raises `JjError("zone <zone> has nothing to squash since its origin")`; any mr refusal
-  raises `JjError`. Returns `Squash(<mr's change_id>, <mr's commit>, False)`.
+  raises `JjError`; neither writes a record. Otherwise it writes the S-2 record (`<repo>/.git/codeteam-squash-<zone>`,
+  `.git` being the state folder) and the commit record from mr's `change_id` and `commit`, and returns
+  `Squash(<mr's change_id>, <mr's commit>, False)`.
+  The commit record: `<state folder>/codeteam-commit-<zone>` (`SQUASH_COMMIT_PREFIX`; the zone name percent-encoded as
+  for the lock) holds `<change_id> <commit_id>` and a newline, written atomically (`_record_commit`,
+  share/codeteam_jj_record_commit.py: a temp file whose name starts with `.` in the same folder, then `os.replace`). It
+  is written by `squash` (jj and mr), by `rework` (both paths; the S-2 record is never rewritten), and by `move_zones`
+  under jj when a squash is still out after the move (under mr through `rework`'s re-squash); `codeteam_jj.withdraw` clears it
+  with the S-2 record; `bin/land_v55/jj_withdraw.py` (below) clears only the S-2 record, so a commit record can outlive a
+  withdrawal there (readers match it by change ID).
 - `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
   out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
   same string given to `squash`, `rework` and `jj_withdraw` (bin/land_v55/jj_withdraw.py; codeteam-land passes `zone/<zone>`); it names the record
@@ -398,10 +410,10 @@ Under `[land] history = "mr"` these functions start no jj:
   when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty), and no `require_version`.
 - `withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`
   (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it runs the steps
-  described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below). Under `[land] history = "mr"`, after the
+  described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below), and itself also clears the commit record (`jj_withdraw` does not). Under `[land] history = "mr"`, after the
   `ValueError`s for an empty `origin` or `zone`: under `zit_lock(repo, zone)`, `git rev-parse
   refs/mortar/squash/<zone without "zone/">` in `repo` (failing: `JjError("zone <zone> has no squash to withdraw")`),
-  `keep(<that commit>)` when given, then `mr withdraw <zone without "zone/">` in `repo`. Returns `Squash(<mr's
+  `keep(<that commit>)` when given, then `mr withdraw <zone without "zone/">` in `repo`, after which it clears the S-2 and commit records. Returns `Squash(<mr's
   change_id>, <that commit>, False)`; `zone_folder` is not used and `origin` only checked non-empty.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
   then `show <change_id>`, or with `approved` (the commit ID Kong approved)
@@ -421,11 +433,14 @@ Under `[land] history = "mr"` these functions start no jj:
 - `current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> tuple[str, str]`: the full change ID
   `revision` names and that change's one visible commit, as `(change, commit)`. `revision` is a change ID or a
   prefix of one (letters k-z only) or a commit ID (hex only); anything else, the empty string included, raises
-  `ValueError` before any call. Then `JjError("no jj repository at <repo>")` when `repo/.jj` is not a folder, and
+  `ValueError` before any call. Under history "jj", then `JjError("no jj repository at <repo>")` when `repo/.jj` is not a folder, and
   `require_version` in `repo`. A commit ID is first read to its change with `log -r <commit> -T 'change_id ++
   "\n"'`, which reads a hidden commit too; then the change's visible commits come from `log -r
   change_id(<change>)` with change and commit ID together, so a prefix gives the full change ID. No visible commit
-  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. It rewrites
+  raises `JjError` naming the change; more than one raises `Divergent` with `retry` `retry`. Under history "mr" it
+  answers as `resolve_revision` does (`_mr_commit`, with no `repo/.jj` check and no `require_version`): a change ID or
+  prefix must match exactly one squash at `refs/mortar/squash/*`, else `JjError("change <prefix> names <n> squashes at
+  refs/mortar/squash/, not one")`, and it never raises `Divergent`. It rewrites
   no change and no workspace; its `jj log` calls omit `--ignore-working-copy`, so jj may still snapshot a dirty
   working copy of `repo`.
   Defined in share/codeteam_jj_current_commit.py, loaded by codeteam_jj like `fix_diff`.
@@ -434,18 +449,24 @@ Under `[land] history = "mr"` these functions start no jj:
   `(change, commit, folder, name)` with the full change ID, `name` `fix-<first 12 letters of the change>` and
   `folder` `<parent>/<name>`. It resolves `revision` with `current_commit` (default `retry`, `fix-folder`), whose
   refusals pass through; an existing `folder` then raises `JjError` naming it; none of them adds anything.
-  Otherwise it makes the folder with the add functions' steps (above), in `repo`, with `-r change_id(<change>)` and
+  Under history "jj" it makes the folder with the add functions' steps (above), in `repo`, with `-r change_id(<change>)` and
   `paths` as its sparse set, so their refusals (empty `paths` among them) and lock apply, and returns the commit read
   as the folder's `@-` after the add. A failure after `workspace add` (the sparse set, or that read) leaves the
   folder and its workspace in place. A commit ID is never handed to `workspace add`: it would make a hidden
-  pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Defined in
+  pre-move copy of the change visible again; the `change_id()` revset names only the visible one. Under history "mr"
+  the folder is an mr request folder of the zone whose squash carries the change (a refusal unless exactly one does),
+  on that zone's tip, the returned commit is the folder's HEAD, and `lock` is not used; `remove_folder` removes it
+  (`mr folder remove`; it runs no `mr save`), and `rework` folds the fix back, which `unchanged_since` reads
+  by `mr rereview` and `show` by `git show` (`mr rereview`'s lines given `approved`). Defined in
   share/codeteam_jj_fix_folder.py, loaded by codeteam_jj like `fix_diff`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
-  commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
+  commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Under history "jj" it runs `require_version`
   in `cwd`, then `log --no-graph -r <revision> -T 'change_id ++ " " ++ commit_id ++ "\n"'` in `cwd`. Returns
   `(change_id, commit_id)` when the output is exactly one line of two fields; otherwise (the revision names no
   change, or several) raises `JjError("cannot resolve <revision> to one change: <output, stripped, repr>")`. A
-  revision jj does not know fails as any jj call does.
+  revision jj does not know fails as any jj call does. Under history "mr" it runs no `require_version` and no jj
+  (`_mr_commit`): a change ID or prefix must match exactly one squash at `refs/mortar/squash/*`, else `JjError("change
+  <prefix> names <n> squashes at refs/mortar/squash/, not one")`.
 - `commit_of(repo, revision, *, config=None, run=None) -> str`: the full commit ID `revision` names in `repo`, or `""`
   when it names no single commit (unknown, ambiguous or divergent). Defined in share/codeteam_commit_of.py (`import
   codeteam_commit_of`). Without `config`, and with `config` for a revision that is not jj-style (a hex commit ID, or a
@@ -485,7 +506,7 @@ Under `[land] history = "mr"` these functions start no jj:
   work since its squash into the squash (§7.4, S-2) and, given a `message`, sets it as the squash's description.
   Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
   required")` for an empty `zone`, `ValueError("a rework message must not be empty")` for a `message` that is empty
-  or only whitespace, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
+  or only whitespace, and, under history "jj", `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Under jj it runs
   `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`: reads the
   squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock; missing
   or empty: `JjError("zone <zone> has no squash to rework")`);
@@ -506,11 +527,13 @@ Under `[land] history = "mr"` these functions start no jj:
   `bookmark set <zone> -r <squash>`; `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is
   not the squash's change ID; with a `message`, `describe <squash> --message=<message>`, after all of these, and jj
   carries the zone bookmark and the `@` child onto the rewritten squash; then the squash's log line, read as `squash`
-  reads it. The
+  reads it and written to the commit record. The
   message goes to jj as the one argument `--message=<message>` (jj 0.47.1 reads `-m -x...` as an unknown flag), never
   through a shell. With no `message`, no `describe` runs. Returns `Squash`
   with the same change ID and a new commit ID (`describe` rewrites the squash when nothing folds, unless the text is
-  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten.
+  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten. Under history "mr", after the `ValueError`s, with no `repo/.jj` check and no `require_version`,
+  mr's nothing-to-squash answer raises `JjError("zone <zone> has nothing to squash since its origin")` with that
+  answer on its `answer` and no record written; otherwise the commit record is written from mr's `change_id` and `commit`.
 - `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
   integration bookmark's commit ID after a landing, else None; `conflicts: tuple`, the paths left conflicted;
   `resolved: tuple`, the paths the union step resolved.
@@ -575,23 +598,44 @@ Under `[land] history = "mr"` these functions start no jj:
   (`PublishRefused` when the base is not at integration's commit). Returns integration's commit.
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
-  call); `"requests"` (a request folder's working copy sits on the zone's work, so the zone is not moved: this is how
-  §9.4 is kept, and whether such a zone should move is an open question for Bob); or `"failed"` (a `JjError` in
-  this zone; the next zones still run). `conflicts` maps each commit ID still conflicted after the union step to a
-  tuple of its paths, oldest commit first. `squash` is None (no squash out), `"unchanged"` (S-3 holds: the caller
+  call); `"requests"` (a request folder's working copy sits on the zone's work and is not a clean workspace the caller
+  names in `move_zones`' `closed`, so the zone is not moved: this is how §9.4 is kept; a named clean workspace moves
+  with its zone, which is `"moved"` and leaves that folder stale: that is how a clean joined request folder moves,
+  SPEC v5.5 §9 step 3); or `"failed"` (a `JjError` in
+  this zone; the next zones still run); or, under history "mr" only, `"conflicted"` (mr left the zone in place: its
+  replay conflicts). `conflicts` maps each commit ID still conflicted after the union step to a
+  tuple of its paths, oldest commit first. `squash` is None (no squash out: none recorded, or it is on origin or gone; also a zone not moved, and under history "mr" a zone left in place, or answered current with its squash still out and left alone, its approval standing), `"unchanged"` (S-3 holds: the caller
   re-records the approval against `squash_commit`), `"changed"` (the interdiff is not empty: Kong reviews it
   unless `kept_approval` keeps the approval, which it does when the only change since the commit he reviewed is his
   recorded fix),
   `"conflicted"` (the move left the squash conflicted: back to the zone) or `"pending"` (a squash is out but no
   approved commit was given for the zone). `squash_commit` is the squash's commit ID after the move, or None.
   `error` is the `JjError` text when `status` is `"failed"`, else None.
-- `move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None) -> dict`: moves every zone
+- `move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None, closed=None) -> dict`: moves every zone
   onto origin after a publish (§9.2, §9.3, S-2, S-3). `folders` maps each zone name to its folder; `approved` maps a
-  zone name to the commit ID Kong approved for its pending squash. Returns a dict of zone name to `ZoneMove`, in
-  `folders` order. The publishing zone is handled like every other: its published squash is in `::<origin>`, so it
+  zone name to the commit ID Kong approved for its pending squash; `published` is used only under history "mr", where
+  it is required (the zone the landing published, as `zone/<z>`; a missing one raises
+  `ValueError("the published zone is required")` after the two ValueErrors below, with no `repo/.jj` check and no
+  `require_version`) and one `mr after-publish` moves every free zone;
+  under mr a zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is), a
+  zone mr did not move is `"failed"` with `mr after-publish did not move zone <z>` (mr's refusal appended when mr
+  refused), a zone whose folder mr refused or failed is `"failed"` with mr's refusal text, and while the published
+  zone's ZIT lock is held every zone is `"later"`. Under mr a zone answered moved whose squash is out
+  (refs/mortar/squash/<z> not in origin) is re-squashed with `rework` (same change ID and message text, the commit record written; `squash` `"pending"` without an
+  approved commit, else `"unchanged"` or `"changed"` by `mr rereview`'s same_patch, `"conflicted"` when the re-squash
+  conflicts, None when mr has nothing to squash); a zone answered current is re-squashed the same way
+  only when its squash's parent (refs/mortar/squash/<z>^) is not origin's commit, else its squash is left alone
+  (`squash` None though the squash is still out: one made on origin's commit keeps its approval). Under jj `published` is not used. `closed` maps a zone of `folders` to the jj
+  workspace names to treat as closed (a None, missing or empty entry, or no `closed`: the commands and results are as
+  without it). Under jj, a named workspace holding no non-empty commit the zone lacks, its working copy included, as
+  jj last recorded it (read from the zone folder, so the named folder is not snapshotted: edits on its disk since its
+  last jj command are the caller's to vouch for), does not put its zone off as `"requests"`; the move takes its
+  working copy with the zone and leaves that workspace stale for the caller to remove. Under history "mr" it is
+  ignored. Returns a dict of zone name to `ZoneMove`, in
+  `folders` order. Under jj the publishing zone is handled like every other: its published squash is in `::<origin>`, so it
   has no squash out. Raises `ValueError("an origin revision is required")` for an empty `origin`,
-  `ValueError("a zone name is required")` for an empty zone name, and `JjError` for a missing `repo/.jj`, before any
-  call; then runs `require_version` in `repo` once. Per zone, in order: `try_lock` on
+  `ValueError("a zone name is required")` for an empty zone name; under jj it also raises `JjError` for a missing `repo/.jj`, before any
+  call, then runs `require_version` in `repo` once. Per zone under jj, in order: `try_lock` on
   `<repo>/.jj/codeteam-zit-<zone>.lock` (the `zit_lock` path), a callable taking that path and returning a context
   manager that yields True when taken and False when another holder has it; the default is a non-blocking
   exclusive `fcntl.flock` that never waits. Not taken: `"later"` and no command for the zone. Taken, held for all of
@@ -599,8 +643,10 @@ Under `[land] history = "mr"` these functions start no jj:
   when `<repo>/.jj/codeteam-squash-<zone>` (percent-encoded as for the lock) holds a change ID, first the place read as `squash_out` runs it, on that
   ID, where only a divergent squash matters: it raises `Divergent`, so the zone is `"failed"` with its message and
   nothing moved; then
-  `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @' -T 'commit_id ++ "\n"'` (not empty:
-  `"requests"` and nothing else for the zone); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
+  per name of the zone's `closed` entry, sorted, `log --no-graph -r '::present("<name>"@) ~ ::<zone> ~ empty()' -T
+  'commit_id ++ "\n"'` (the name quoted as a jj string literal; empty: clean); then
+  `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @<~ present("<name>"@) per clean name>' -T
+  'commit_id ++ "\n"'` (not empty: `"requests"` and nothing else for the zone: an unnamed or unclean working copy); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
   `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, change_id ++ "\n")'`, then per change,
   oldest first, `log --no-graph -r <change> -T 'if(conflict, "conflicted", "clean") ++ "\n"'` and, when conflicted,
   the union step on it (resolving a parent can clear its descendants, so each is checked again); only when that
@@ -608,14 +654,13 @@ Under `[land] history = "mr"` these functions start no jj:
   `resolve --list -r <commit>` per commit for `conflicts`; `log --no-graph -r <origin>..<zone> -T 'commit_id ++
   "\n"'`, and when empty `bookmark move <zone> --to <origin>`; then, when `<repo>/.jj/codeteam-squash-<zone>` (the same file) holds a
   change ID, `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'commit_id ++ " " ++ if(conflict, "conflicted",
-  "clean") ++ "\n"'` (empty: `squash` None), and for a clean squash of a zone in `approved`,
+  "clean") ++ "\n"'` (empty: `squash` None; else the commit record is written with that commit ID, clean or conflicted), and for a clean squash of a zone in `approved`,
   `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`; this compares from the approved
   commit only: before Kong's fix is folded, an approval recorded with `--with-fix` sits at the reviewed commit, so a
   move gives `"unchanged"` and its re-record carries `reviewed` and `fix`; after the fold a move gives `"changed"`,
   and the move's report (`report_moved_zone`, through `keep_moved_approval`), like `land-change`, keeps an approval whose interdiff from its
   reviewed commit is exactly its recorded fix). A `JjError` in these steps gives
-  `"failed"`, releases the lock and goes on to the next zone. `move_zones` is not switched for `[land] history = "mr"`:
-  it checks `repo/.jj` first, so under mr (no `.jj`) it raises `JjError` before any call.
+  `"failed"`, releases the lock and goes on to the next zone.
 
 Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=jj_env(config, os.environ, CONFIG_HOME),
 capture_output=True, text=True, stdin=subprocess.DEVNULL)`: an `os.environ` copy with `JJ_CONFIG=str(config)` and
@@ -793,7 +838,35 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   lands (`share/codeteam_batch_landed.py`); `land-one` on an entry whose branches moved prints
   `<wo> is held: branches moved past their queued tips: <member> <tip 10> -> <head 10>; land-cancel <wo>, then land
   <wo>` for a held entry, and `<wo> stays queued: ...` with the same tail for one still queued after its batch
-  (`share/codeteam_land_one.py`).
+  (`share/codeteam_land_one.py`). Hourly, queue-run runs clean_idle, then finish_ended_folders, then
+  remove_finished_v54_trees, each on its own, so one failing (a stderr line `<name>: <Type>: <msg>`) stops neither the
+  others nor the landings.
+    - clean_idle also runs `make zone-clean` in each zone folder `zwt/<zone>` idle past `[land] idle_hours` (6) that
+      holds build output. It takes the zone's ZIT lock without waiting, so it never cleans while ZITs run, and a held
+      lock skips the folder until the next pass.
+    - finish_ended_folders takes each live v5.5 request folder that is not joined, not a landing set member and not
+      held, idle past `idle_hours` (the newer of git's reading and jj's `@`). It leaves a folder it cannot read (git
+      cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" below never
+      counts an untracked root `.test-record*` file (the zone tool's test records). A folder with a commit of its own
+      past its zone and no uncommitted changes is joined; while the zone's ZIT lock is held it is skipped silently
+      until the next pass. A join that exits prints `kept WO: join exit N`; exit 3 (rebased onto a moved zone) also
+      marks the record "finish_moved", and every later pass then prints `kept WO: rebased onto its zone; its tests run
+      again before it joins` and never joins or removes it. A folder with commits of its own and uncommitted changes
+      is kept with `kept WO: commits and uncommitted changes`. A folder with no commit of its own and uncommitted
+      changes is kept with `kept WO: uncommitted changes in TREE`; its record stays live. A folder with no commit of
+      its own and no uncommitted changes is removed, its record retired as "abandoned", printing `removed request
+      folder WO (WORKSPACE)`. A removal jj or the file system refuses prints `kept WO: <error>`; one that dies (its
+      reason on stderr, as when the folder is still there) prints `kept WO: exit N`; the pass goes on. It sends no
+      message.
+    - remove_finished_v54_trees removes the tree of a v5.4 record (no "workspace") that is landed or retired: `git
+      worktree remove --force --force`, or deletes the folder when git leaves it, then `git worktree prune`, and the
+      record gets "tree_removed". A tree that is a symlink, or not under `<root>/wo`, is left, printing nothing. A
+      tree git cannot read as its own work tree, or whose `git status` fails, is kept with `kept WO: cannot check for
+      changes in TREE`; one with uncommitted changes other than untracked root test records is kept with `kept WO:
+      uncommitted changes in TREE`; kept trees get no "tree_removed". A live record that is not queued, idle past
+      `idle_hours`, has a commit at or after its cut, and has none of its commits off landing is retired as `wo-retire
+      WO --reason carried` (without --force); a dirty tree is kept with `kept WO: wo-retire exit N`, a file-system
+      error with `kept WO: <error>`.
 - **`land-hold`, `queue` and `land/landed.log`:** `land-hold <wo> --because '<reason>'` holds a queue entry, recording
   `"hold": {by, at, because}` (`by` is `CODETEAM_SESSION`, `?` when unset), and a bare `land-hold <wo>` is refused
   (exit 2) naming both forms (`say why, or release: land-hold <wo> --because '<reason>' | land-hold <wo> --release`);
@@ -1165,6 +1238,13 @@ after `one DIR` other than `owns=`, `group=`, `test-group=` or `env:` metadata a
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off.
+
+A `TARGET=<rustup triple>` on the command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`), with
+`DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check --manifest-path <DIR>/Cargo.toml
+--all-targets --target <triple>`, run at the repo root through the build queue (`bin/cargo` execs `codeteam-slot`).
+It replaces `ZONE_CHECK_CMD` and `make check` for that call, with no `CODETEAM_OWNS` path expansion; `ZONE_CHECK=0`
+still turns it off. Its stored result's scope gains ` target=<triple>` after any ` group=` part, so a cross check's
+clean result never answers a native check or another triple. The pre-test check in `job submit` never uses `TARGET`.
 
 **Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder (or a git one, under `[land] history = "mr"`) is widened:
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
@@ -1868,22 +1948,29 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: the recorded boundary stays when that zone commit is
     one of the request's own commits, or when the request has own commits and all are already on the zone; otherwise
     it becomes the zone commit. A record with none reads `base` in its place until a `join` records it.
-  - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the zone's
-    ZIT lock) moves the zone bookmark only on the join that follows G1 on the request merged with its partner zones,
-    when the folder is already on that merge with nothing new. It first rebases each fix made on a partner merge onto
-    its parents without the partner commits. When the request's first commit is not on the zone's current commit,
-    shared's join rebases the request from that commit onto the zone with `jj rebase -s`, so the partners' commits stay
-    out. A conflicted commit of the request on the zone, left by this join or an earlier one: exit 2, the zone does not
-    move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's join that leaves
-    no conflict, or when the folder is not on a merge of the request's last commit with each partner zone's newest
-    commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone bookmark stays, and
-    it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. On the join with nothing
-    new, the bookmark moves to the request's last commit, the folder goes on a new merge of the zone with each partner
-    zone's newest commit, and it prints `joined WO: zone/ZONE` (exit 0). Every join, a set member's or not, runs
-    `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land] root_files` lists `tensile.toml` and the folder's `@` holds tn receipts
-    under `validation/tensile/` (new, changed or deleted), they are squashed into the request's last commit (the one head
-    of `(<zone> | zone/<partner>…)..@-`) or, with no such head and `@` on one parent, committed alone as `receipts`;
-    anything else is left for join's uncommitted-changes refusal.
+  - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the
+    zone's ZIT lock) moves the zone bookmark only on the join that follows G1 on the request merged with its partner
+    zones, when the folder is already on that merge with nothing new. It first rebases each fix made on a partner
+    merge onto its parents without the partner commits. When the request's first commit is not on the zone's current
+    commit, shared's join rebases the request from that commit onto the zone with `jj rebase -s`, so the partners'
+    commits stay out. A conflicted commit of the request on the zone, left by this join or an earlier one: exit 2, the
+    zone does not move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's
+    join that leaves no conflict, or when the folder is not on a merge of the request's last commit with each partner
+    zone's newest commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone
+    bookmark stays, and it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. Every
+    join, a set member's or not, runs `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land]
+    root_files` lists `tensile.toml` and the folder's `@` holds tn receipts under `validation/tensile/` (new, changed
+    or deleted), they are squashed into the request's last commit (the one head of `(<zone> | zone/<partner>…)..@-`)
+    or, with no such head and `@` on one parent, committed alone as `receipts`; anything else is left for join's
+    uncommitted-changes refusal. On the join with nothing new, the bookmark moves to the request's last commit, the
+    folder goes on a new merge of the zone with each partner zone's newest commit, and it prints `joined WO:
+    zone/ZONE` (exit 0), then removes the request folder and its build output: it deletes the folder's root-level
+    `.test-record*` files (the zone tool's test records; a join does not carry them to the zone), removes the jj
+    workspace, and keeps the record as `WO.retired.json` with `removed_by` "join". This holds for a landing set
+    member's join and any other alike, and it prints nothing more. A removal that fails prints `kept WO: <reason>`
+    (jj's or the file system's error, or `<tree> not removed`), keeps the record live with "joined", and still exits
+    0; zit's next pass removes the folder. Exits 3 and 2 keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the
+    request again from the zone's newest commit.
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
@@ -1917,6 +2004,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     record carries `v55_set`.
   - **`land-verdict fail`**: `failing_members` adds each failing member's set partners in the batch, and `fail_batch`
     sends them back with it, each told which member failed; they do not land again with the rest.
+- **zit's removals, every zone (`bin/land_v55/cmd_zit.py`, `bin/land_v55/remove_joined.py`).** `codeteam-land <m> zit
+  <zone>`, a set member's zone or not. On a pass it removes the zone's joined request folders still left (a removal at
+  join that failed), each by the same removal join uses. A removal that fails ends zit with the refusal's exit code
+  and its reason on stderr (1 for a jj error, 5 for a refusal that dies with no code of its own), with no `zit ZONE:
+  PASS` line; the folder and its record stay, and the next pass tries again. A folder with uncommitted changes other
+  than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
+  with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it`. Both keep their records live.
+  The ones removed are retired with `removed_by` "zit".
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no

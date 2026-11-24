@@ -11,7 +11,7 @@ pytestmark = sets_setup.pytestmark
 set_with_lib_change = sets_setup.set_with_lib_change
 
 
-def test_join_leaves_partner_record_on_g1_merge(set_with_lib_change):
+def test_join_excludes_test_records_from_zone_and_removes_folder(set_with_lib_change):
     box, app, _ = set_with_lib_change
     box.jj("new", "zone/lib")
     (box.repo / ".test-record-legacy.json").write_text('{"legacy": true}\n')
@@ -29,6 +29,8 @@ def test_join_leaves_partner_record_on_g1_merge(set_with_lib_change):
     box.jj("sparse", "set", "--add", ".test-record-legacy.json", cwd=tree)
     (tree / ".test-record-0a1b.json").write_text('{"result": "PASS"}\n')
 
+    assert (tree / ".test-record-legacy.json").read_text() == '{"legacy": true}\n'
+    assert (tree / ".test-record-0a1b.json").is_file()
     joined = subprocess.run([str(sets_setup.helpers.LAND), str(box.manifest), "join", "wa"],
                             cwd=box.repo, env=box.env, capture_output=True, text=True)
     assert joined.returncode == 0, f"{joined.stdout}\n{joined.stderr}"
@@ -36,8 +38,7 @@ def test_join_leaves_partner_record_on_g1_merge(set_with_lib_change):
     assert box.commit_id("zone/app") != app
     assert box.commit_id("zone/lib") == lib
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
-    assert (tree / ".test-record-legacy.json").read_text() == '{"legacy": true}\n'
-    assert (tree / ".test-record-0a1b.json").read_text() == '{"result": "PASS"}\n'
+    assert not tree.exists()
     paths = box.jj("file", "list", "-r", "zone/app").stdout.splitlines()
     assert not any(path.startswith(".test-record") for path in paths)
 
