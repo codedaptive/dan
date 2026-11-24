@@ -24,6 +24,13 @@ cl = setup.load_entry("cl_removal_units_unit")
 cl.v54_unmoved = Mock(return_value=False)
 
 
+def patch_hourly_passes(stack, prune=True):
+    for name in ("features_due", "clean_idle", "finish_ended_folders", "remove_finished_v54_trees"):
+        stack.enter_context(patch.object(cl, name))
+    if prune:
+        stack.enter_context(patch.object(cl, "prune_queue"))
+
+
 def test_queue_skips_held_and_pending_entries() -> None:
     with tempfile.TemporaryDirectory(prefix="land-ready-unit-") as tmp:
         directory = Path(tmp)
@@ -33,8 +40,7 @@ def test_queue_skips_held_and_pending_entries() -> None:
             (directory / "queue" / filename).write_text(json.dumps({"wo": wo, "wos": [wo], "hold": hold, "review": "pending" if wo == "pending" else "land"}))
         team = SimpleNamespace(dir=directory, repo=Path("repo"), v55=False)
         with contextlib.ExitStack() as stack:
-            for name in ("prune_queue", "features_due", "clean_idle", "finish_ended_folders", "remove_finished_v54_trees"):
-                stack.enter_context(patch.object(cl, name, create=name in ("finish_ended_folders", "remove_finished_v54_trees")))
+            patch_hourly_passes(stack)
             watch = stack.enter_context(patch.object(cl, "results_watch", create=True))
             stack.enter_context(patch.object(cl, "halted", return_value=False))
             stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
@@ -49,8 +55,7 @@ def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
     first, second = Mock(), Mock()
     first.read_text.return_value = second.read_text.return_value = '{"review": "land"}'
     with contextlib.ExitStack() as stack:
-        for name in ("prune_queue", "features_due", "clean_idle", "finish_ended_folders", "remove_finished_v54_trees"):
-            stack.enter_context(patch.object(cl, name, create=name in ("finish_ended_folders", "remove_finished_v54_trees")))
+        patch_hourly_passes(stack)
         stack.enter_context(patch.object(cl, "results_watch", create=True))
         stack.enter_context(patch.object(cl, "halted", return_value=False))
         stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
@@ -330,8 +335,7 @@ def test_queue_runner_prunes_unchecked_entry_before_checked_entry() -> None:
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
                                c=lambda key, default=None: default, notify=Mock(), repo=Path("repo"), v55=False)
         with contextlib.ExitStack() as stack:
-            for name in ("features_due", "clean_idle", "finish_ended_folders", "remove_finished_v54_trees"):
-                stack.enter_context(patch.object(cl, name, create=name in ("finish_ended_folders", "remove_finished_v54_trees")))
+            patch_hourly_passes(stack, prune=False)
             stack.enter_context(patch.object(cl, "results_watch", create=True))
             stack.enter_context(patch.object(cl, "halted", return_value=False))
             stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
@@ -364,8 +368,7 @@ def test_queue_runner_polls_after_refused_entry() -> None:
     entry = Mock()
     entry.read_text.return_value = '{"wos": ["old"], "queued": "queued-time", "state": "waiting", "review": "land"}'
     with contextlib.ExitStack() as stack:
-        for name in ("prune_queue", "features_due", "clean_idle", "finish_ended_folders", "remove_finished_v54_trees"):
-            stack.enter_context(patch.object(cl, name, create=name in ("finish_ended_folders", "remove_finished_v54_trees")))
+        patch_hourly_passes(stack)
         stack.enter_context(patch.object(cl, "results_watch", create=True))
         stack.enter_context(patch.object(cl, "halted", return_value=False))
         stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))

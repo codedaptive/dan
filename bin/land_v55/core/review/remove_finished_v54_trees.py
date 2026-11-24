@@ -7,16 +7,21 @@ from codeteam_unlanded_commits import unlanded_commits
 def remove_finished_v54_trees(team: Team) -> None:
     """Remove the git worktrees of finished v5.4 work orders (records without "workspace"): the tool's own folders of
     finished work (Bob, 2026-11-23). A landed or retired order's tree under <team.root>/wo is removed with git, or
-    deleted when git no longer knows it, and its record gets "tree_removed". A live order another landing carried
-    (not queued, idle past [land].idle_hours, a commit of its own since its cut, and none of its commits off landing)
-    is retired with reason "carried"; wo-retire's refusal keeps a tree with uncommitted changes, named on one line."""
+    deleted when git's removal leaves the folder, and its record gets "tree_removed"; a removal the file system
+    refuses keeps the tree, named on one line, and the pass goes on. A live order another landing carried (not queued,
+    idle past [land].idle_hours by git_last_activity, a commit of its own since its cut, and none of its commits off
+    landing) is retired with reason "carried"; wo-retire's refusal keeps a tree with uncommitted changes, named on one
+    line."""
     limit = float(team.c("idle_hours", 6)) * 3600
     for f in (team.dir / "wo").glob("*.json"):
         rec = _remove_finished_v54_trees_record(f)
         if rec is None:
             continue
         if f.name.endswith((".landed.json", ".retired.json")):
-            _remove_finished_v54_trees_remove(team, f, rec)
+            try:
+                _remove_finished_v54_trees_remove(team, f, rec)
+            except OSError as ex:
+                print(f"kept {rec['wo']}: {ex}")
         elif _remove_finished_v54_trees_carried(team, rec, limit):
             try:
                 cmd_wo_retire(team, SimpleNamespace(wo=rec["wo"], force=False, reason="carried"))
@@ -51,7 +56,7 @@ def _remove_finished_v54_trees_carried(team, rec, limit):
     if "cut" not in rec or entry_path(team, rec["wo"]):
         return False
     tree = Path(rec["tree"])
-    last = _clean_idle_git_last(tree)[0]
+    last = git_last_activity(tree)[0]
     if last is None or time.time() - last <= limit:
         return False
     head = git(tree, "log", "-1", "--format=%ct", check=False).stdout.strip()

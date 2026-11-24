@@ -65,7 +65,7 @@ def _remove_joined_folder(team: Team, rec: dict, cfg: Path) -> None:
     next pass; the join stands either way."""
     try:
         host.remove_request_tree(team, rec, cfg)
-    except host.codeteam_jj.JjError as e:
+    except (host.codeteam_jj.JjError, OSError) as e:      # OSError: remove_kept_tree's rmtree
         reason = str(e)
     except SystemExit:
         # host.die has already printed why on stderr.

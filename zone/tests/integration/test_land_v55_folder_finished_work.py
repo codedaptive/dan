@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -19,34 +19,29 @@ pytestmark = [
 
 
 @pytest.fixture
-def team(tmp_path, monkeypatch):
-    for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
-            monkeypatch.delenv(key)
+def team(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "config"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "gitconfig"))
-    monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    setup.git_out(repo, "init", "-q", "-b", "main")
-    setup.git_out(repo, "config", "user.name", "Fixture")
-    setup.git_out(repo, "config", "user.email", "fixture@local")
-    setup.git_out(repo, "config", "commit.gpgSign", "false")
-    (repo / "app").mkdir()
-    (repo / "app" / "a.txt").write_text("seed\n")
-    setup.git_out(repo, "add", ".")
-    setup.git_out(repo, "commit", "-qm", "seed")
-    setup.git_out(repo, "branch", "integration")
-    setup.git_out(repo, "branch", "landing")
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
-                        '[land]\nv55 = true\nseed_index = false\nidle_hours = 0\n'
-                        '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n')
-    return cl.Team(manifest)
+    env = {key: value for key, value in setup.isolated_env(home).items() if not key.startswith("JJ_")}
+    env["XDG_CONFIG_HOME"] = str(home / "config")
+    with patch.dict(os.environ, env, clear=True):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        setup.git_out(repo, "init", "-q", "-b", "main")
+        setup.git(repo, "config", "user.name", "Fixture")
+        setup.git(repo, "config", "user.email", "fixture@local")
+        setup.git(repo, "config", "commit.gpgSign", "false")
+        (repo / "app").mkdir()
+        (repo / "app" / "a.txt").write_text("seed\n")
+        setup.git_out(repo, "add", ".")
+        setup.git_out(repo, "commit", "-qm", "seed")
+        setup.git_out(repo, "branch", "integration")
+        setup.git_out(repo, "branch", "landing")
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
+                            '[land]\nv55 = true\nseed_index = false\nidle_hours = 0\n'
+                            '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n')
+        yield cl.Team(manifest)
 
 
 @pytest.mark.parametrize("state, removed_by", [("committed", "join"), ("uncommitted", "abandoned")])
