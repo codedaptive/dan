@@ -6,6 +6,7 @@ import pwd
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -102,3 +103,49 @@ def tool_module(tool_environment, request, monkeypatch, tmp_path):
         monkeypatch.delenv("HOME")
         monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
     return module, root / "decoy-mortar", home / ".local" / "bin", tmp_path / "marker"
+
+
+@pytest.fixture
+def type_all_module(monkeypatch):
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    loader = importlib.machinery.SourceFileLoader(
+        "codeteam_type_all", str(Path(__file__).resolve().parents[4] / "bin" / "codeteam-type-all")
+    )
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def type_all_run(type_all_module, monkeypatch, tmp_path):
+    """run(statuses, screens, state, extra_argv, command): codeteam-type-all's main() over one team with one session,
+    the agent's statuses and screens read in turn on each pass; returns the herdr Mock once main() exits."""
+    def run(statuses, screens, state, extra_argv, command):
+        (tmp_path / "teams").mkdir()
+        (tmp_path / "teams" / "t1.toml").write_text("")
+        team_dir = tmp_path / "team"
+        team_dir.mkdir()
+        (team_dir / "up").touch()
+        session = SimpleNamespace(key="session-1", display="session-1", agent="agent-1")
+        team = SimpleNamespace(dir=team_dir, halted=lambda: False, product="t1",
+                               sessions=lambda: [session], load_state=lambda: state)
+        herdr = Mock()
+        status_iter, screen_iter = iter(statuses), iter(screens)
+        runtime = SimpleNamespace(
+            workspace=lambda create=False: True,
+            observe=lambda ws: {session.key: (next(status_iter),)},
+            between_turns=lambda *args: False,
+            screen=lambda s: next(screen_iter),
+            herdr=herdr,
+        )
+        monkeypatch.setattr(type_all_module, "HOME", tmp_path)
+        monkeypatch.setattr(type_all_module, "Team", lambda path: team)
+        monkeypatch.setattr(type_all_module, "Runtime", lambda t, log: runtime)
+        monkeypatch.setattr(type_all_module.time, "sleep", lambda seconds: None)
+        monkeypatch.setattr(sys, "argv", ["codeteam-type-all", "--teams", "t1", *extra_argv, command])
+        with pytest.raises(SystemExit):
+            type_all_module.main()
+        return herdr
+    return run
