@@ -473,8 +473,8 @@ done
 # the facts it got to walls-calls.log. A fact-set, or a path of one, the table lacks goes to walls-miss.log and gets the
 # refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails
 # open on its own errors, except a ValueError or RecursionError a check raises on its input, which refuses the call
-# (share/claude-hooks/zone-guard.py:120-122, decide.py:20); so the suite asserts walls-miss.log is empty. The log is
-# found by __file__: the guard's callers clear CODETEAM_*.
+# (share/claude-hooks/zone-guard.py:121-122, share/claude-hooks/zone_guard/decide.py:20); so the suite asserts
+# walls-miss.log is empty. The log is found by __file__: the guard's callers clear CODETEAM_*.
 cat > "$FZS/lane_walls.py" <<'EOS'
 import json
 from pathlib import Path
