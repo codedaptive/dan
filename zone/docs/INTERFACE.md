@@ -868,8 +868,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
       lock skips the folder until the next pass.
     - finish_ended_folders takes each live v5.5 request folder that is not joined, not a landing set member and not
       held, idle past `idle_hours` (the newer of git's reading and jj's `@`). It leaves a folder it cannot read (git
-      cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" below never
-      counts an untracked root `.test-record*` file (the zone tool's test records). A folder with a commit of its own
+      cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" in
+      finish_ended_folders, and in remove_finished_v54_trees' own check, never counts an untracked root `.test-record*`
+      file (the zone tool's test records). A folder with a commit of its own
       past its zone and no uncommitted changes is joined; while the zone's ZIT lock is held it is skipped silently
       until the next pass. A join that exits prints `kept WO: join exit N`; exit 3 (rebased onto a moved zone) also
       marks the record "finish_moved", and every later pass then prints `kept WO: rebased onto its zone; its tests run
@@ -887,8 +888,10 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
       changes in TREE`; one with uncommitted changes other than untracked root test records is kept with `kept WO:
       uncommitted changes in TREE`; kept trees get no "tree_removed". A live record that is not queued, idle past
       `idle_hours`, has a commit at or after its cut, and has none of its commits off landing is retired as `wo-retire
-      WO --reason carried` (without --force); a dirty tree is kept with `kept WO: wo-retire exit N`, a file-system
-      error with `kept WO: <error>`.
+      WO --reason carried` (without --force). wo-retire's dirty check
+      (`git status --porcelain --untracked-files=normal`) counts an untracked root test record unless git ignores it,
+      so such a tree, like any dirty tree, is kept with `kept WO: wo-retire exit N`; a file-system error with
+      `kept WO: <error>`.
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
@@ -1262,12 +1265,16 @@ submission guard. The guard skips it for joined jobs, build-queue tickets and la
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off.
 
-A `TARGET=<rustup triple>` on the command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`), with
-`DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check --manifest-path <DIR>/Cargo.toml
---all-targets --target <triple>`, run at the repo root through the build queue (`bin/cargo` execs `codeteam-slot`).
+A `TARGET=<rustup triple>` on the make command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`),
+with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check
+--manifest-path <DIR>/Cargo.toml --all-targets --target <triple>`, run at the repo root through the build queue
+(`bin/cargo` execs `codeteam-slot`).
 It replaces `ZONE_CHECK_CMD` and `make check` for that call, with no `CODETEAM_OWNS` path expansion; `ZONE_CHECK=0`
 still turns it off. Its stored result's scope gains ` target=<triple>` after any ` group=` part, so a cross check's
-clean result never answers a native check or another triple. The pre-test check in `job submit` never uses `TARGET`.
+clean result never answers a native check or another triple. Only a command-line `TARGET` counts: zone.mk passes it
+to `zone-tool check` as `ZONE_CHECK_TARGET` (empty otherwise), and `zone-tool check` reads only `ZONE_CHECK_TARGET`,
+never the environment's `TARGET`, so a `TARGET` in the environment (one land's, or any process's) changes nothing.
+The pre-test check in `job submit` never uses `TARGET`.
 
 **Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder (or a git one, under `[land] history = "mr"`) is widened:
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
