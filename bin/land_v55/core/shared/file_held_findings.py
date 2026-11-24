@@ -10,7 +10,7 @@ def file_held_findings(team, zone, row):
     raise from security_fix_forward after the finding is filed is one stderr line and is not held again. The claim
     file is deleted at the end. No held file, nothing happens; the publish has happened, so this never raises."""
     held = team.dir / SECURITY_HELD_DIR / f"{zone}.jsonl"
-    claim = held.with_name(f"{zone}.claim.jsonl")
+    claim = team.dir / SECURITY_HELD_DIR / f"{zone}.claim.jsonl"
     if not held.exists() and not claim.exists():      # before the lock: FindingsLock makes the findings folder
         return
     try:
