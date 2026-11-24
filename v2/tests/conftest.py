@@ -614,8 +614,8 @@ def bounced_wait_boundary(now):
 
 @pytest.fixture
 def outside_home_backporter(tmp_path):
-    """A builder: build(mtime) writes a demo team whose Backporter's home sits outside the team root, with one
-    transcript (5 input, 9 output tokens) dated mtime in that home's project folder."""
+    """A builder: build(mtime) writes a demo manifest whose Backporter's home sits outside the team root (root itself
+    is not created), with one transcript (5 input, 9 output tokens) dated mtime in that home's project folder."""
     def build(mtime):
         home = tmp_path / "home"
         root = home / "devlop" / "team-demo"
