@@ -4,7 +4,8 @@ Orc-Codeteam-jj #3437, D5539).
 A squash Kong never answers leaves nothing behind in land/, so nobody hears of it. The squash is read from the zone's
 S-2 record in <repo>/.jj (written by share/codeteam_jj.py's squash, removed by withdraw) and judged against
 codeteam-land's records in land/, as data: no jj call inside the loop's tick, and no import of another zone's code.
-The line carries the touch time, never an age, so patrol.record reports it once per touch.
+The line carries the touch time, never an age, so patrol.record (which compares whole lines) reports it once per
+touch and again only when its waits text changes.
 """
 import datetime as dt
 import json
@@ -124,7 +125,7 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     zone hides the squash. (2) land's kept_approval (an unchanged diff, or only Kong's recorded fix, since the approved
     commit) needs a jj diff, so it is not read here: a squash whose earlier-commit approval land would keep shows held
     until that approval is re-recorded at its current commit (codeteam-land approve, or land's own check at landing);
-    its line names the zone's approved commits and the squash's commit."""
+    its line, unless Kong sent it back, names the zone's approved commits and the squash's commit."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
