@@ -11,6 +11,8 @@ from unittest.mock import Mock
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_g7_commands")
+# g7_commands' guide line for failures naming no place, printed after every step list.
+PLACELESS = cl.g7_commands.__globals__["_PLACELESS_GUIDE"]
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +42,12 @@ def team_with_check(value=None):
         {"G7 check: fails in crates/b (b)"},
         ["sh", "-c", 'make check "$@"', "zone-check", "src", "crates/b"], ".", 1,
         id="place-warning-not-blamed"),
+    pytest.param(
+        ["a=src", "b=crates/b"], "make check",
+        "error[E0425]: x\n --> crates/b/src/x.rs:3:1\nerror_util.py:4:1: warning: unused\n --> src/w.py:1:1\n",
+        {"G7 check: fails in crates/b (b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "src", "crates/b"], ".", 1,
+        id="error-named-place-warning-not-blamed"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
         "warning: `x` generated 3 warnings\ncrates/a/src/y.rs:7 Reason: rule what (quality)\ntool-check: REFUSED\n",
@@ -135,7 +143,8 @@ def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path
     assert capsys.readouterr().out == (f"G7: run these commands in {tmp_path}, and only these:\n"
                                       "--- G7 step 1 of 1: tests app (app) ---\n"
                                       "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land\n)\n"
-                                      "--- end of G7 step 1 ---\n")
+                                      "--- end of G7 step 1 ---\n"
+                                      f"{PLACELESS}\n")
     reach.assert_called_once_with(team, tmp_path, ["app/a.py"], base="base")
     steps.assert_called_once_with(team, tmp_path, ["app"], ["app/a.py"], in_scope=cl.in_scope,
                                   zone_tests=cl.zone_tests, test_folders=cl.test_folders, rit_roots=cl.rit_roots,

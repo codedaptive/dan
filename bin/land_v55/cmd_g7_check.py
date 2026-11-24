@@ -57,10 +57,11 @@ def _error_places(output: str) -> list[tuple[str, str]]:
     places, in_error = [], False
     for text in output.splitlines():
         warned = host.re.match(_WARNING_PLACE, text)
-        if text.startswith("error"):
-            in_error = True
-        elif warned or text.startswith("warning"):
+        # The warning test comes first: a place line such as `error_util.py:4:1: warning: ...` begins "error" too.
+        if warned or text.startswith("warning"):
             in_error = False
+        elif text.startswith("error"):
+            in_error = True
         if warned or not (in_error or host.re.match(_PLACE, text)):
             continue
         for path, line in host.re.findall(_PLACE, text):
