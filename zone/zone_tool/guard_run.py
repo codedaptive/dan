@@ -1,7 +1,7 @@
 """The test guards on a job submit: None to go ahead, or the refusal text."""
 import os
 
-from zone_tool._guards_load import _guards_load
+from zone_tool._guards_load_strict import _guards_load_strict
 from zone_tool._key_env import _key_env
 from zone_tool._key_parts import _key_parts
 from zone_tool._zone_dir import _zone_dir
@@ -36,7 +36,7 @@ def guard_run(root, key, tree_hash, joined):
     """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free)."""
     if joined or os.environ.get("CODETEAM_BUILDQ_TICKET") or os.environ.get("CODETEAM_LANDING") == "1":
         return None                 # the landing gate (codeteam-land) runs its own type check and bisects by design
-    g = _guards_load(root)
+    g = _guards_load_strict(root)
     _, d, filters = _key_parts(key)
     # A key with no DIR (the zone suite, or a product's own suite key) checks the lane's zone, not the whole repo.
     ok, tail, shown = run_check(root, d if d is not None else _zone_dir(), tree_hash, g)

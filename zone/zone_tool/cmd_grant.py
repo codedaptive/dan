@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from zone_tool._guards_load import _guards_load
+from zone_tool._guards_load_strict import _guards_load_strict
 from zone_tool.guards_write_back import guards_write_back
 from zone_tool.now import now
 from zone_tool.usage_error import usage_error
@@ -18,7 +18,7 @@ def cmd_grant(args):
     if not reason.strip():
         usage_error("zone-tool grant: say why")
     key = " ".join(key.split())
-    g = _guards_load(wt)
+    g = _guards_load_strict(wt)
     g["grants"][key] = int(g["grants"].get(key, 0)) + 1
     g["log"].append({"time": now().isoformat(timespec="seconds"), "key": key, "reason": reason,
                      "by": os.environ.get("CODETEAM_SESSION") or "?"})

@@ -26,7 +26,7 @@ def calls(zt, patch_zt):
 
 
 def test_check_widens_before_snapshot_and_hash(zt, calls, patch_zt):
-    patch_zt("_guards_load", lambda root: {})
+    patch_zt("_guards_load_strict", lambda root: {})
     patch_zt("guards_write_back", lambda root, guards: None)
     patch_zt("run_check", lambda *args: (True, [], "test"))
     assert zt.cmd_check(["zone"]) == 0

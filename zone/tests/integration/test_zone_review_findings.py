@@ -185,9 +185,21 @@ def test_review_findings_missing_git(tmp_path, repo, monkeypatch, module):
         pytest.param("record", b"not json", id="record-invalid-json"),
         pytest.param("record", b"[]", id="record-not-object"),
         pytest.param("grant", b"not json", id="grant-invalid-json"),
+        pytest.param("grant", b"[]", id="grant-not-object"),
+        pytest.param("check", b"not json", id="check-invalid-json"),
+        pytest.param("check", b"[]", id="check-not-object"),
+        pytest.param("guard-run", b"not json", id="guard-run-invalid-json"),
+        pytest.param("guard-run", b"[]", id="guard-run-not-object"),
     ],
 )
-def test_damaged_guard_file(repo, module, operation, content):
+def test_damaged_guard_file(tmp_path, repo, module, monkeypatch, operation, content):
+    marker = tmp_path / "check-ran"
+    if operation in ("check", "guard-run"):
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("ZONE_CHECK", "1")
+        monkeypatch.setenv("ZONE_CHECK_CMD", f"printf ran > {shlex.quote(str(marker))}; :")
+        monkeypatch.delenv("CODETEAM_BUILDQ_TICKET", raising=False)
+        monkeypatch.delenv("CODETEAM_LANDING", raising=False)
     git_dir = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"], text=True, timeout=300).strip()
     guard = Path(git_dir) / "codeteam-test-guards.json"
     guard.write_bytes(content)
@@ -197,11 +209,18 @@ def test_damaged_guard_file(repo, module, operation, content):
         elif operation == "record":
             module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": []},
                                  zone="zonetool", wo="agent-abc")
-        else:
+        elif operation == "grant":
             module.cmd_grant([str(repo), "one zone", "--reason", "rework"])
+        elif operation == "check":
+            module.cmd_check(["zone"])
+        else:
+            from zone_tool.guard_run import guard_run
+            guard_run(repo, "one zone", "tree", False)
     assert str(guard) in str(exc.value)
-    if operation in ("record", "grant"):
+    if operation != "read":
         assert guard.read_bytes() == content
+    if operation in ("check", "guard-run"):
+        assert not marker.exists()
 
 
 def test_concurrent_review_writers(repo, module, writer_script):
