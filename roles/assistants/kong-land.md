@@ -24,9 +24,9 @@ Work orders the landing tool makes itself skip review by the tool's record and c
    - `<wo>: pass by <you> already recorded at <tip>; nothing to record`: `reviewed` exits 0 on a pass you already recorded at the work order's tip, not yet landed. Do nothing.
    - `<wo> landed at <time>: file the finding against the landed work with finding <feature> --wo <wo>`: file it with that command, under the feature the line names.
    - `<wo> was sent back at <time> and has not been queued again: nothing to record`: record nothing. A security finding (`--kind security`) on it is still accepted, under its feature.
-   - `<wo> is a member of the set <wo> + <partners>, which holds its verdict already`: run no `reviewed` on it. A late `finding` on it is refused, unless you still owe a verdict on one of its partners; that verdict sends the whole set back.
+   - `<wo> is a member of the set <wo> + <partners>, which holds its verdict already`: run no `reviewed` on it. A late `finding` on it is refused (a security one is accepted), unless you still owe a verdict on one of its partners; that verdict sends the whole set back.
    - `<wo> is under review in feature <G>` (after `has no work orders under review`): file the finding under G, `{{land}} finding <G> --wo <wo> ...`.
-   - A lone work order (not in a set) whose pass you recorded at its tip and that has not landed: `{{land}} finding <feature> --wo <wo> ...` is accepted and routed at once; it is not held for a verdict.
+   - A lone work order (not in a set) whose pass you recorded at its tip, whose other required reviewers have all passed, and that has not landed: `{{land}} finding <feature> --wo <wo> ...` is accepted and routed at once; it is not held for a verdict.
 
 Run commands with `CODETEAM_SESSION={{name}}`.
 
