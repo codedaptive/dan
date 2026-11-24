@@ -11,7 +11,7 @@ def fix_answered(team: Team, finding: dict, rec: dict, members: list[dict]) -> b
     for member in members:
         if finding["id"] not in (member.get("fixes") or []):
             continue
-        commits = review_range(team, member["tip"], [])
+        commits = own_commits(team, member["tip"], [m["tip"] for m in members if m["wo"] != member["wo"]], [])
         later = [c for c, t in commit_times(team, commits).items() if t > when]
         if not later:
             continue

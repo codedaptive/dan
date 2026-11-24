@@ -4,7 +4,7 @@ def stage3_record(team: Team, rec: dict, members: list[dict] | None = None) -> d
     p = team.dir / "reviews" / f"{safe(rec['wo'])}.json"
     previous = json.loads(p.read_text()) if p.exists() else {}
     seen = previous.get("seen", {})
-    commits = review_range(team, rec["tip"], [])
+    commits = own_commits(team, rec["tip"], [m["tip"] for m in members or [] if m["wo"] != rec["wo"]], [])
     made = tool_made_reason(rec, [out(team.repo, "show", "-s", "--format=%B", commit) for commit in commits])
     want = [] if made else stage3_reviewers(team)
     want = list(dict.fromkeys([*want, *(name for name, result in previous.get("reviewers", {}).items() if result == "findings")]))

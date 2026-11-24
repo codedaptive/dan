@@ -10,7 +10,7 @@ def commits_after_findings(team: Team, rec: dict, previous: dict, reviewer: str,
     if previous.get("tip") and previous["tip"] != rec["tip"]:
         # Only a merge since the findings (wo-pull brought promoted work that fixes them): the reviewer sees the work
         # order's own commits again at the new tip (Orc-Moot #3871).
-        new = review_range(team, rec["tip"], [])
+        new = own_commits(team, rec["tip"], [m["tip"] for m in members or [] if m["wo"] != rec["wo"]], [])
         if new:
             return new
     # A finding the set claims with --fixes and answered with a later commit holds nothing: the reviewer has seen this
