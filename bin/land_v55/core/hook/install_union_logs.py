@@ -1,13 +1,14 @@
 # install_union_logs: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def install_union_logs(common, decided=frozenset()):
-    """Append-only logs merge by union in every worktree (info/ is shared), so two work orders that each add an entry
-    never clash (Bob, 2026-11-08: codeteam's decisions log bounced six landings in a morning). The block is rewritten
-    each time, so a change to UNION_LOGS reaches teams that have the old list. A family in `decided` (the product's
-    own .gitattributes sets its merge, product_union_families) is left out of the block."""
+    """Changelogs merge by union in every worktree (info/ is shared), so two work orders that each add an entry never
+    clash (Bob, 2026-11-08: a shared append-only log bounced six landings in a morning). The block is rewritten each
+    time, so a change to UNION_LOGS reaches teams that have the old list, and a line codeteam once wrote and no longer
+    does (DECISIONS.md, RULINGS.md) is dropped. A family in `decided` (the product's own .gitattributes sets its merge,
+    product_union_families) is left out of the block."""
     f = common / "info" / "attributes"
     f.parent.mkdir(parents=True, exist_ok=True)
-    ours = {f"{p} merge=union" for p in (*UNION_LOGS, "RULINGS.md")}   # every pattern codeteam ever wrote
+    ours = {f"{p} merge=union" for p in (*UNION_LOGS, "DECISIONS.md", "RULINGS.md")}  # every pattern codeteam ever wrote
     lines = (f.read_text() if f.exists() else "").splitlines()
     keep, inside = [], False
     for line in lines:

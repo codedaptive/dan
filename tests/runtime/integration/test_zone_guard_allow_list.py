@@ -74,7 +74,14 @@ def guard(monkeypatch, request):
     pytest.param("AKit", "write", "no-grant", "edit-hardlink-free", False, id="control-hardlink-free-edit"),
     pytest.param("AKit", "write", "no-grant", "shell-hardlink-free", False, id="control-hardlink-free-shell"),
     pytest.param("AKit", "write", "no-grant", "edit-hardlink-own", False, id="control-hardlink-own-edit"),
-    pytest.param("AKit", "write", "team-dir", "copy-team-dir", False, id="control-folder-copy"),
+    pytest.param("AKit", "write", "team-dir", "copy-team-dir", True, id="control-folder-copy"),
+    pytest.param("AKit", "write", "no-grant", "link-production", False, id="link-production"),
+    pytest.param("AKit", "write", "no-grant", "symlink-production", True, id="symlink-production"),
+    pytest.param("AKit", "write", "no-grant", "link-own", True, id="link-own"),
+    pytest.param("AKit", "write", "team-root", "copy-root-notes", True, id="copy-root-notes"),
+    pytest.param("AKit", "write", "team-root", "copy-root-list", False, id="copy-root-list"),
+    pytest.param("AKit", "write", "team-root", "remove-root", False, id="remove-root"),
+    pytest.param("AKit", "write", "team-root", "ditto-root", False, id="ditto-root"),
     pytest.param("AKit", "write", "team-dir", "remove-team-dir", False, id="control-folder-remove"),
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
     pytest.param(None, "run", "r", "cargo", False, id="unlisted-run-cargo-build"),
@@ -84,7 +91,7 @@ def guard(monkeypatch, request):
     pytest.param("*", "write", "~/devlop/outside/w", "edit", True, id="wildcard-tilde"),
     pytest.param("BKit", "write", "w", "edit", False, id="other-lane"),
 ])
-def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
+def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, allowed):
     decide, _, home, allow_file, cwd, _, outside = guard
     folder = outside / ("w" if entry.endswith("w") else "r")
     if operation == "make-other-worktree":
@@ -120,7 +127,19 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
         file_path = allow_file.parent / "notes.txt"
     if operation == "copy-team-dir":
         (cwd / "source.txt").write_text("x")
+    if operation in ("copy-root-notes", "copy-root-list"):
+        (cwd / ("notes.txt" if operation == "copy-root-notes" else "guard-allow.toml")).write_text("x")
+    if operation == "ditto-root":
+        (cwd / "local-folder").mkdir()
+        (cwd / "local-folder/notes.txt").write_text("x")
+    if operation in ("link-production", "symlink-production"):
+        production = home / "devlop/codeteam"
+        (production / ".git").mkdir(parents=True)
+        (production / "source.txt").write_text("x")
+    if operation == "link-own":
+        (cwd / "a").write_text("x")
     quoted_folder = shlex.quote(str(folder))
+    team_root = shlex.quote(str(allow_file.parent.parent))
     calls = {
         "edit": ("Edit", {"file_path": str(file_path)}, cwd),
         "edit-other-worktree": ("Edit", {"file_path": str(file_path)}, cwd),
@@ -137,6 +156,13 @@ def test_decide_allow_list(guard, table, kind, entry, operation, allowed):
         "shell-hardlink": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "shell-hardlink-free": ("Bash", {"command": f"echo x >> {shlex.quote(str(file_path))}"}, cwd),
         "copy-team-dir": ("Bash", {"command": f"cp source.txt {shlex.quote(str(allow_file.parent))}/"}, cwd),
+        "link-production": ("Bash", {"command": f"ln {shlex.quote(str(home / 'devlop/codeteam/source.txt'))} b"}, cwd),
+        "symlink-production": ("Bash", {"command": f"ln -s {shlex.quote(str(home / 'devlop/codeteam/source.txt'))} b"}, cwd),
+        "link-own": ("Bash", {"command": "ln a b"}, cwd),
+        "copy-root-notes": ("Bash", {"command": f"cp notes.txt {team_root}/"}, cwd),
+        "copy-root-list": ("Bash", {"command": f"cp guard-allow.toml {team_root}/team/"}, cwd),
+        "remove-root": ("Bash", {"command": f"rm -r {team_root}"}, cwd),
+        "ditto-root": ("Bash", {"command": f"ditto local-folder {team_root}/"}, cwd),
         "remove-team-dir": ("Bash", {"command": f"rm -rf {shlex.quote(str(allow_file.parent))}"}, cwd),
         "make": ("Bash", {"command": f"make zone-test-one DIR={quoted_folder}"}, cwd),
         "make-relative": ("Bash", {"command": "make zone-test-one DIR=sub"}, folder),

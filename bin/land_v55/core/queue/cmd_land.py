@@ -10,7 +10,7 @@ def cmd_land(team, a):
     integration test steps do not run here: a building set is queued with that step owed, and queue-run runs it at
     landing, once for the batch of every ready entry that owes it, on integration's tip (rule 13, D554).
 
-    All-docs sets skip tests but still check duplicate rulings.
+    All-docs sets skip tests.
     Test steps whose run intervals' union (waits excluded) is over the limit are flagged on each record and
     reported as a follow-up; the land is queued all the same (R-26, D564).
     The first branch keeps only its own work and integration, not the other members' commits.

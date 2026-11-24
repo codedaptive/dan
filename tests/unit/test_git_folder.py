@@ -23,6 +23,17 @@ def resolve(path, cwd):
     (["git", "commit"], "/work"),
     ([], "/work"),
     (["git", "status", "-C", "repo"], "/work"),
+    (["git", "-C", "$NOPE", "commit"], "$NOPE"),
+    (["git", "-C", "$NOPE/..", "commit"], "$NOPE/.."),
+    (["git", "-C", "`pwd`", "-C", "/abs", "commit"], "`pwd`"),
 ])
 def test_git_folder(words, expected):
     assert git_folder(words, "/work", resolve) == expected
+
+
+@pytest.mark.parametrize("words, expected", [
+    (["git", "-C", "/abs", "commit"], "$NOPE"),
+    (["git", "commit"], "$NOPE"),
+])
+def test_git_folder_in_unknown_folder(words, expected):
+    assert git_folder(words, "$NOPE", resolve) == expected
