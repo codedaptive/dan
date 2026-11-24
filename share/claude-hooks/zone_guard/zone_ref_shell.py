@@ -5,7 +5,8 @@ from zone_guard.deny import deny
 
 # A zone ref in a shell alias's text: `zone/` (any case) starting a word or a refspec part, after an optional
 # refs/heads/ or heads/.
-# The match runs to the end of the word, so the refusal can name the ref.
+# The match runs to the end of the word (whitespace, a quote, a backtick or a shell operator ends it), so the
+# refusal can name the ref.
 _ZONE_TEXT = re.compile(r"(?<![\w/.-])(?:refs/heads/|heads/)?zone/[^\s'\"`;|&()<>]*", re.IGNORECASE)
 
 

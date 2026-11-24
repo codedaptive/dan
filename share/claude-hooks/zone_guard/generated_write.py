@@ -24,7 +24,7 @@ Named limits of the jj read (Orc #10156, Orc #10531), each with when it applies.
 its own:
 (a) for a record without zone_boundary (it keeps no zone commit from the moment of a rebase; `base` is the cut-time
     one), same-zone sibling commits that a rebase slid under it, a landing-set member's included:
-    bin/land_v55/set_join.py:32 rebases it, and set_join.py:51 replaces merge_parents[0] with its own last commit on
+    bin/land_v55/set_join.py:34 rebases it, and set_join.py:51 replaces merge_parents[0] with its own last commit on
     the join;
 (b) with or without zone_boundary, what a rebase of the zone onto a new origin (SPEC v5.5 §9 step 3) brings under a
     joined folder that is still open, because `base`, or the recorded zone_boundary until the next join, is then
