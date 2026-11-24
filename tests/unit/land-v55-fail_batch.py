@@ -55,7 +55,7 @@ def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsy
     team.notify.assert_called_once_with("coord-app", "REQUEST", "A failed: app/a.py:3 bad; it comes back to the zone with the same change ID to fix and squash again")
     assert "failed A: integration back on BASE; back to zone/app" in capsys.readouterr().out
     cl.drop_approval.assert_called_once_with(team, "app", "cA")
-    cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"))
+    cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"), zones={"B": "lib", "C": "web"})
     cl.save_record.assert_called_once_with(team.dir / cl.LANDING_FILE, {
         "base": "BASE", "batch": [{"change_id": "B", "zone": "lib"}, {"change_id": "C", "zone": "web"}]})
     cl.publish_batch.assert_called_once_with(team, rest, Path("/integration"), Path("/cfg"))
