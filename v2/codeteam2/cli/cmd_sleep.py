@@ -39,7 +39,9 @@ def cmd_sleep(team, rt, a):
 def _left_running_line(s, st, base, force):
     """Why rt.stop left the session running. A forced stop that set or moved the hold (bg_until later than in
     base) met an exit dialog its stop had already answered, so confirm_exit answered Stay; that cause is named
-    instead of the generic one. A forced stop's own answer is Exit and stop tasks and sets no hold."""
+    instead of the generic one. A forced stop's own answer is Exit and stop tasks and sets no hold. Every other
+    cause, an exit question gone before it was answered among them (rt.stop puts the record back), gets the
+    generic line."""
     bg_until = st.get(s.key, {}).get("bg_until") or 0
     held = bg_until > (base.get(s.key, {}).get("bg_until") or 0)
     if force and held:
@@ -48,4 +50,4 @@ def _left_running_line(s, st, base, force):
     if not force and (held or bg_until > time.time()):
         return f"{s.display}: left running: background work is running in it; --force ends it with its work"
     return (f"{s.display}: not ended (unsent text in its input box, its pane shows a subagent's view, "
-            f"or herdr refused); try again")
+            f"herdr refused, or its exit question went before it was answered); try again")

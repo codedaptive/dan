@@ -30,7 +30,7 @@ ORDER = (
     "open_validation_finding",
     "apply_validation_findings",
     "disk_floor_gib",
-    "df_free_gib",
+    "remote_free_gib",
     "floor_clean_command",
     "disk_check",
     "remote_failure_lines",

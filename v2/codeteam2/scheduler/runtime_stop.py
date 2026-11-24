@@ -21,8 +21,11 @@ def stop(self, s: Session, st, reason="asked"):
     While it shows Claude's "Background work is running" question, stop sends no /exit. A forced stop
     (reason "asked": sleep --force, down, halt) on a session whose stop is not already answered records itself
     as a pending asked stop before the screen read, so screen_hold has confirm_exit answer "1. Exit and stop
-    tasks" (D578): True while that answer stands (stopping_at kept), False when confirm_exit gave it up. Any
-    other hold, a screen read that raises, or an /exit herdr refuses puts the stop fields back as they were.
+    tasks" (D578): True when that answer was given (stopping_at kept, exit_confirmed True), False when
+    confirm_exit gave it up (stopping_at None). When confirm_exit's own read does not show the dialog that
+    screen_hold's read showed, nothing is answered and no /exit stands behind the pending record: the stop
+    fields go back as they were, that is logged, and it is False, the dialog left for a person. Any other
+    hold, a screen read that raises, or an /exit herdr refuses puts the stop fields back as they were too.
     Every other reason meets the dialog with False, and screen_hold answers it Stay through confirm_exit when
     plan would (a pending stop, or once per episode).
     reason: "asked" stops background work too; "sleep", "idle", "swap" and "agents" (the missing-agent check's
@@ -39,7 +42,12 @@ def stop(self, s: Session, st, reason="asked"):
         _restore(st, s, saved)
         raise
     if hold == "exit dialog" and saved is not None:
-        return bool(st[s.key].get("stopping_at"))
+        rec = st[s.key]
+        if rec.get("stopping_at") and not rec.get("exit_confirmed"):
+            _restore(st, s, saved)
+            self.log(f"stop {s.display}: its exit question went before it was answered; left for a person")
+            return False
+        return bool(rec.get("stopping_at"))
     if hold:
         _restore(st, s, saved)
         return False

@@ -910,28 +910,56 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
         assert not saved.get("bg_until")
 
 
-@pytest.mark.parametrize("selected, mode, stopped, keys", [
-    pytest.param(1, "close", True, [("extract", "1")], id="dialog-exit-and-stop"),
-    pytest.param(2, "unchanged", False, [("extract", "1"), ("extract", "esc")], id="exit-not-selected-dropped"),
+_CANCELLED = "exit cancelled, left for a person"
+_DROPPED = {"stopping_at": None}
+_PENDING = {"stop_reason": "asked", "stopping_at": NOW}
+_UNSTOPPED = {"stopping_at": None, "stop_reason": None, "exit_confirmed": None}
+
+
+@pytest.mark.parametrize("selected, mode, fails, reads, stopped, keys, fields, log", [
+    pytest.param(1, "close", None, [], True, [("extract", "1")], _PENDING, None, id="dialog-exit-and-stop"),
+    pytest.param(2, "unchanged", None, [], False, [("extract", "1"), ("extract", "esc")], _DROPPED, _CANCELLED,
+                 id="exit-not-selected-dropped"),
+    pytest.param(1, "unchanged", "read", [], False, [("extract", "1")], _DROPPED, _CANCELLED,
+                 id="read-after-exit-fails-dropped"),
+    pytest.param(1, "unchanged", "enter", [], False, [("extract", "1")], _DROPPED, _CANCELLED,
+                 id="enter-after-exit-fails-dropped"),
+    # screen_hold's read shows the dialog, confirm_exit's read right after does not: no /exit stands behind
+    # the forced record, so the stop fields go back as they were.
+    pytest.param(1, "close", None, ["❯ "], False, [], _UNSTOPPED, "left for a person",
+                 id="dialog-gone-on-confirm-restored"),
 ])
-def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, stopped, keys):
+def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails, reads, stopped, keys, fields,
+                          log):
     setup = exit_dialog_setup
     setup.team._write_state({"extract": {"state_since": NOW - 120}})
     st = setup.team.load_state()
     setup.herdr.status["extract"] = "idle"
     setup.herdr.pane = ExitDialogPane(selected, mode)
     setup.herdr.screen = setup.herdr.pane.screen()
+    setup.herdr.fail_after_1 = fails
+    setup.herdr.reads = list(reads)
     monkeypatch.setattr(scheduler, "ts", lambda: NOW)
     assert setup.rt.stop(setup.session, st) is stopped
     assert setup.herdr.keys == keys
     assert setup.herdr.prompts == []
     assert "bg_until" not in st["extract"]
-    if stopped:
-        assert st["extract"]["stop_reason"] == "asked"
-        assert st["extract"]["stopping_at"] == NOW
-    else:
-        assert st["extract"]["stopping_at"] is None
-        assert any("exit cancelled, left for a person" in line for line in setup.logs)
+    assert {k: st["extract"].get(k) for k in fields} == fields
+    if log:
+        assert any(log in line for line in setup.logs)
+
+
+def test_real_cmd_down(exit_dialog_setup, monkeypatch):
+    """down's forced /exit is recorded in the team's state on disk."""
+    setup = exit_dialog_setup
+    setup.team._write_state({"extract": {"state_since": NOW - 120}})
+    setup.herdr.screen = "❯ "
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
+    cli.cmd_down(setup.team, setup.rt, SimpleNamespace(close=False))
+    saved = setup.team.load_state()["extract"]
+    assert setup.herdr.prompts == [("extract", "/exit")]
+    assert (saved.get("stop_reason"), saved.get("stopping_at")) == ("asked", NOW)
 
 
 @pytest.mark.parametrize("selected, mode, reason, reads, holds, keys, bg", [
@@ -966,18 +994,30 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
     assert not rec.get("draft_since")
 
 
-@pytest.mark.parametrize("mode, keys", [
-    pytest.param("close", ["1"], id="asked-close"),
-    pytest.param("unchanged", ["1", "enter"], id="asked-unchanged-selected"),
+@pytest.mark.parametrize("mode, reason, late, keys, fields", [
+    pytest.param("close", "asked", False, ["1"], {}, id="asked-close"),
+    pytest.param("unchanged", "asked", False, ["1", "enter"], {}, id="asked-unchanged-selected"),
+    pytest.param("close", "asked", True, ["1"], {"stopping_at": NOW - 1}, id="asked-dialog-after-confirm"),
+    pytest.param("close", "sleep", True, ["3"], {"bg_until": NOW + 600}, id="sleep-dialog-after-confirm"),
 ])
-def test_real_confirm_exit(exit_dialog_setup, mode, keys):
+def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, keys, fields):
+    """late: confirm_exit reads a plain screen, then the dialog shows and screen_hold reads it in the same
+    blocked episode."""
     setup = exit_dialog_setup
-    setup.team._write_state({"extract": {"stop_reason": "asked", "stopping_at": NOW - 1,
+    setup.team._write_state({"extract": {"stop_reason": reason, "stopping_at": NOW - 1,
                                          "exit_confirmed": False, "state_since": NOW - 120}})
-    setup.herdr.pane = ExitDialogPane(1, mode)
-    setup.herdr.screen = setup.herdr.pane.screen()
-    setup.rt.confirm_exit(setup.session, setup.team.load_state())
+    st = setup.team.load_state()
+    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
+    pane = ExitDialogPane(1, mode)
+    setup.herdr.screen = "❯ " if late else pane.screen()
+    setup.herdr.pane = None if late else pane
+    setup.rt.confirm_exit(setup.session, st)
+    if late:
+        assert setup.herdr.keys == []
+        setup.herdr.pane, setup.herdr.screen = pane, pane.screen()
+        assert setup.rt.screen_hold(setup.session, st) == "exit dialog"
     assert setup.herdr.keys == [("extract", key) for key in keys]
+    assert {k: st["extract"].get(k) for k in fields} == fields
 
 
 class StoreRecentTests(unittest.TestCase):

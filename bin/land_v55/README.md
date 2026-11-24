@@ -30,7 +30,13 @@ The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
-change's current commit, holding the paths of the zone whose squash it is. An approval holds at a later commit of the change while
+change's current commit, holding the paths of the zone whose squash it is. An approval is kept in
+approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):
+approval_record finds the zone's newest approval not yet published (a publish marks it published,
+mark_approval_published), or an approval written before by change ID only at its own commit; a send-back, a
+withdraw and a G7 fail drop it (drop_approval). Each command resolves the change ID or commit it is given once;
+land-change, approve, show, send-back and fix-folder then find the zone whose squash out is at that commit
+(zone_at_commit). An approval holds at a later commit of the squash while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
 (kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
@@ -55,7 +61,7 @@ carry them too), so no partner commit reaches the zone. A conflicted commit of t
 join or an earlier one, exits 2. After a clean rebase, or when the folder is not on a merge of the request's last
 commit with each partner zone's newest commit (a partner zone that moved since counts as not), it exits 3 and puts
 the folder on that merge, where G1 runs; joined again with nothing new on that merge, it moves the zone bookmark to
-the request's last commit and puts the folder on a new partner merge.
+the request's last commit and puts the folder on a new partner merge, which join then removes with the folder.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 
@@ -80,9 +86,11 @@ to the members whose changed lines lie on the failing test's path (unowned_failu
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed
 forward by the failing test's fix_forward_owner; a batch pass moves base once and publishes each member
 (publish_batch). One landing or batch waits at a time, and both
-commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
-holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
-(a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
+commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder, and its
+current commit is zone_squash_commit's; the zone whose squash out is at a commit is zone_at_commit's, which
+land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by its
+change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
+queued it from);
 land-change also holds the zone's ZIT lock while it lands.
 
 Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved and queues it whole in set order

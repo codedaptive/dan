@@ -30,6 +30,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl, "close_fixes", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "ask_review", Mock(), raising=False)
+    monkeypatch.setattr(cl, "mark_approval_published", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"}, integration="integration", zones={"app": [], "orc": ["."]}, notify=Mock(), c=lambda key, default: default)
     rec = {"change_id": "change", "zone": "app", "position": "landed0", "base": "base0", "changed": ["file"]}
@@ -70,8 +71,9 @@ def test_close_notes_and_review_follow_published_row_and_precede_moves(unit):
     unit.team.notify.side_effect = lambda *args: events.append("note")
     cl.ask_review.side_effect = ask
     cl.move_zones_onto.side_effect = lambda *args: events.append("moves")
+    cl.mark_approval_published.side_effect = lambda *args: events.append(("published", *args))
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
-    assert events == ["close", "note", "review", "moves"]
+    assert events == [("published", unit.team, "app"), "close", "note", "review", "moves"]
 
 
 def test_close_oserror_does_not_block_publish_or_moves(unit, capsys):
