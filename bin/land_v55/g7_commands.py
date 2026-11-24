@@ -15,18 +15,21 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # place goes to land-verdict fail wherever it falls: the verdict sends back each squash whose changed lines lie on its
 # path and, when none does, files a fix-forward for the zone that owns the failing code, and that failure does not
 # fail the landing (moot fact d038886d). Only an error's place is given: a warning in the output is not what failed.
-# A failing check that names no place lies on no squash; it is kept as a finding to orc on the landing's first change
-# once the landing is published, and the finding command sends orc its FIX-FORWARD request (finding-drop withdraws it).
+# A G7 failure that names no place (a check's or a test step's) lies on no squash, and fail refuses it (exit 2): with no
+# placed failure the verdict is pass, else fail with the placed ones; each placeless one is filed to orc as a finding
+# once the landing is published, and holds nothing (Orc #15534); finding sends orc its FIX-FORWARD request.
 _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "
                 "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
                 "as a --failure, wherever it falls (\"G7 check: fails in <folder>\" lines name the reached folders "
                 "the errors fall in; \"G7 check: the failure names no reached folder\" says none does): the verdict "
                 "sends back each squash whose changed lines lie on its path and, when none does, files a fix-forward "
                 "for the zone that owns the failing code (the orchestrator on a tie or with no owner), and that "
-                "failure does not fail the landing (the batch lands through G8); a failing check whose output names "
-                "no <path>:<line> at all lies on no squash: judge the verdict on the other steps, and once the "
-                "landing is published file it to orc as a finding on its first change: finding <change> --zone orc "
-                "--where \"G7 check\" --severity 2 --kind test --what \"<the check's first error line>\"")
+                "failure does not fail the landing (the batch lands through G8); a G7 failure, a check's or a test "
+                "step's, that names no <path>:<line> lies on no squash, and land-verdict fail refuses a --failure "
+                "without one (exit 2): when no failure has a place, give the pass verdict; when some do, fail with "
+                "those; either way, once the landing is published, file each placeless failure to orc as a finding "
+                "on a change it published: finding <change> --zone orc --where \"G7\" --severity 2 --kind test "
+                "--what \"<its first error line>\"; it holds nothing")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
@@ -45,9 +48,9 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     more line says that a check step that could not run names no code, so the verdict is held and the orchestrator
     told; that otherwise every error's <path>:<line> goes to land-verdict fail as a --failure wherever it falls, the
     verdict sending back each squash whose changed lines lie on its path and filing a fix-forward, which does not fail
-    the landing, when none does; and that a failing check naming no place lies on no squash, so the verdict is judged
-    on the other steps and, once the landing is published, the failure is filed to orc as a finding on its first
-    change (`finding <change> --zone orc --where "G7 check" --severity 2 --kind test --what <first error line>`).
+    the landing, when none does; and that a G7 failure naming no place lies on no squash and land-verdict fail
+    refuses it, so with no placed failure the verdict is pass, else fail with the placed ones, and each placeless
+    one is filed to orc after the publish (`finding <change> --zone orc --where "G7" --severity 2 --kind test`).
     No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:
