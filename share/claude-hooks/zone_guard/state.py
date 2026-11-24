@@ -5,3 +5,6 @@ copied with `from zone_guard.state import ...`, which would not see a rebind."""
 _WALLS = None
 # The calling agent's id from the PreToolUse input, set by mode_pretool ("" for the session itself).
 AGENT_ID = ""
+# The current call's refused (path, kind), or None, set by decide: mode_pretool ends the refusal with ask_orc's
+# sentence on how to get that path listed in team/guard-allow.toml.
+ASK = None
