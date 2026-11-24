@@ -13,36 +13,27 @@ undo a landing that already happened, so an error is logged, never raised.
 A step whose tail holds "the check could not run: <why>" failed because its check could not run, not for its code, so
 its REQUEST asks for a finding-drop, never a work order. When every failing step refuses with the same cause, they
 count as one step, "compile batch (<cause>)", whose finding is for orc: one REQUEST to the orchestrator instead of one
-per step per zone.
+per step per zone, as codeteam-land's recheck counts them (apply_recheck_findings).
 """
 
 from pathlib import Path
 
+from codeteam_batch_name import batch_name
 from codeteam_callees_incomplete_clause import callees_incomplete_clause
 from codeteam_open_test_findings import open_test_findings
+from codeteam_refusal_cause import refusal_cause
 from codeteam_step_zone import step_zone
-
-# codeteam-land's tool check prints this, then the reason, as the last line of a check its tool could not run.
-_COULD_NOT_RUN = "the check could not run:"
-
-
-def _refusal_cause(result: dict) -> str | None:
-    """The text from the could-not-run marker to the end of the last tail line holding it, stripped; None if none."""
-    for line in reversed(result.get("tail") or []):
-        if _COULD_NOT_RUN in line:
-            return line[line.index(_COULD_NOT_RUN):].strip()
-    return None
 
 
 def _batch_refusals(failing: list[dict]) -> list[dict]:
     """One compile batch step in place of the failing steps when every one shares one refusal cause; otherwise
     failing unchanged. The batch step carries its "cause", which marks it as the batch step: its zone is orc and its
     REQUEST says it is no verdict on the code."""
-    causes = {_refusal_cause(result) for result in failing}
+    causes = {refusal_cause(result) for result in failing}
     if not failing or None in causes or len(causes) != 1:
         return failing
     cause = causes.pop()
-    batch = {"name": f"compile batch ({cause})", "outcome": "FAIL", "cause": cause}
+    batch = {"name": batch_name(cause), "outcome": "FAIL", "cause": cause}
     if "log" in failing[0]:
         batch["log"] = failing[0]["log"]
     return [batch]
@@ -51,7 +42,7 @@ def _batch_refusals(failing: list[dict]) -> list[dict]:
 def _route(team, result: dict, fid: str) -> str:
     """The REQUEST's ask: a finding-drop for the batch step or a step that refused, since a check that did not
     complete is no verdict on the code; else a work order that fixes the finding."""
-    if cause := result.get("cause") or _refusal_cause(result):
+    if cause := result.get("cause") or refusal_cause(result):
         return (f"Its check did not complete ({cause}), so this is no verdict on the code; not real: "
                 f"codeteam-land {team.manifest} finding-drop {fid} --reason <why>.")
     return f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}."

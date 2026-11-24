@@ -3,6 +3,7 @@ import re
 import shlex
 
 from zone_guard.active import active
+from zone_guard.check_disk_space import check_disk_space
 from zone_guard.check_package_manager import check_package_manager
 from zone_guard.check_test_route import check_test_route
 from zone_guard.check_tool import check_tool
@@ -15,6 +16,7 @@ from zone_guard.resolve import resolve
 from zone_guard.split_redirects import split_redirects
 from zone_guard.stdin_file import stdin_file
 from zone_guard.strip_prefix import strip_prefix
+from zone_guard.substitutions import substitutions
 from zone_guard.tokens import tokens
 from zone_guard.trailing_comment import trailing_comment
 
@@ -52,6 +54,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
         _check_segment(words, here, packages_only, _shell_vars(envs), stdin, process)
         return cwd
     cmd = os.path.basename(words[0])
+    check_disk_space(cmd)
     args = words[1:]
     if cmd in ("cd", "pushd"):
         tgt = next((a for a in args if not a.startswith("-")), str(HOME))
@@ -77,14 +80,24 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
 
 def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
-    packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
-    still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR=
-    and wrapper prefix; without it every other command is judged by check_tool. envs is the VAR=value environment
-    `cmd` inherits from the segment that runs it: it reaches only the package-manager check, under each segment's own
-    prefix (which wins); the other checks see a segment's own prefix alone. stdin and process are what patch and git
-    apply read from the segment that runs `cmd` (_check_segment); judge_segments gives each segment the stdins it may
-    have and its other readings. A line tokens() cannot read is refused when it holds a `#` that may start a
-    comment (trailing_comment), outside packages_only; a line without one, or under packages_only, fails open."""
+    packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers and du and df are
+    judged, still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and
+    the VAR= and wrapper prefix; without it every other command is judged by check_tool. envs is the VAR=value
+    environment `cmd` inherits from the segment that runs it: it reaches only the package-manager check,
+    under each segment's own prefix (which wins); the other checks see a segment's own prefix alone.
+    stdin and process are what patch and git apply read from the segment that runs `cmd` (_check_segment);
+    judge_segments gives each segment the stdins it may have and its other readings. The inner command of each
+    command substitution (substitutions: backticks and `$( )`, double-quoted ones included) is judged as a line of its
+    own under every folder and stdin a segment of `cmd` was judged under, and under `cwd` and `stdin`; that
+    over-judges a substitution against the other segments' folders and stdins. After a folder the guard cannot know
+    (cwd None, as after `cd $VAR`) a relative path is not read, as in check_write. A substitution the guard cannot
+    read, or whose inner command tokens() cannot read, is refused outside packages_only and skipped under it. That
+    includes an inner command holding a `$'...'` with an escaped quote, since tokens() has no `$'` support, while
+    the same text at the top level fails open as below.
+
+    A line tokens() cannot read is refused when it holds a `#` that may start a comment (trailing_comment), outside
+    packages_only; otherwise its substitutions are judged under `cwd` and `stdin`, and the rest of the line fails
+    open."""
     try:
         toks = tokens(cmd)
     except ValueError:
@@ -92,6 +105,35 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
             log("parse_refused_comment", cmd[:200].replace("\n", " "))
             deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
                  "or quote it")
+        _judge_substitutions(cmd, [(cwd, stdin)], packages_only, envs, process)
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
-    judge_segments(toks, cwd, stdin, lambda seg, here, sin: _check_segment(seg, here, packages_only, envs or {}, sin, process))
+    judged = []
+
+    def judge(seg, here, sin):
+        judged.append((here, sin))
+        return _check_segment(seg, here, packages_only, envs or {}, sin, process)
+
+    judge_segments(toks, cwd, stdin, judge)
+    _judge_substitutions(cmd, [*judged, (cwd, stdin)], packages_only, envs, process)
+
+
+def _judge_substitutions(cmd, pairs, packages_only, envs, process=False):
+    """Judges the inner command of each command substitution in `cmd` under each distinct (folder, stdin) of `pairs`.
+    A line whose substitutions cannot be read (substitutions raises ValueError, or RecursionError on nesting too deep
+    for its reader or for judging them, which would otherwise leave the hook as an error, and so fail open) is
+    refused, or skipped under packages_only. So is an inner command tokens() cannot read, outside packages_only:
+    judged as a line of its own, it would fail open."""
+    try:
+        inners = substitutions(cmd)
+        for inner in inners if not packages_only else ():
+            tokens(inner)
+        for here, sin in dict.fromkeys(pairs):
+            for inner in inners:
+                check_command(inner, here, packages_only, envs, sin, process)
+    except (ValueError, RecursionError) as e:
+        log("substitution_unread", f"{e}: {cmd[:200]}".replace("\n", " "))
+        if packages_only:
+            return
+        deny(f"the guard could not read a command substitution on this line ({e}); close it, or run its command on "
+             "a line of its own")

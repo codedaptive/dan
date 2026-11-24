@@ -16,7 +16,8 @@ and the others ◯ (`main` is the session itself), and the empty box's faint pla
 codeteam walks the pane back to `main` through the agent list, one key a tick (view_key) while its input box
 holds no unsent text, and types the mail once main's conversation shows.
 
-bin/codeteam-continue and bin/codeteam-type-all read plain, draft, agent_view and PROMPT off this package.
+bin/codeteam-continue reads plain, draft and PROMPT off this package (through bin/land_v55/session/continue_tool);
+bin/codeteam-type-all reads exit_dialog, agent_view and draft.
 """
 from .constants import OTHER_ESC, PROMPT, SGR, TASK_ROW_SELECTED  # noqa: F401
 from .plain import plain  # noqa: F401

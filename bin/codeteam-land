@@ -44,9 +44,12 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              partners' trees or its own origin changed since its last zit pass, a
                                              partner's new commit with the same tree counting as unmoved: run zit
                                              again); -m names the first squash, or on a rework
-                                             replaces its description; --fixes: the open findings and slow-tests
-                                             follow-ups it fixes, closed when it publishes (exit 1: not an open
-                                             finding or follow-up)
+                                             replaces its description; the squash's message carries its members'
+                                             Doc-Level lines, one per document at its highest level (a rework
+                                             without -m under history "mr" adds none); --fixes: the open
+                                             findings and slow-tests follow-ups it
+                                             fixes, closed when it publishes (exit 1: not an open finding or
+                                             follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
                                              put its work since on base (exit 2: the moved work is conflicted;
                                              3: folders open, join them first, or its ZIT lock held)
@@ -81,6 +84,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              lands again); pass publishes to base and moves every zone onto it
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
+  codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
+                                             through the build queue (exit 3: a step did not pass)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then
                                              queue the tested set; --fixes is the whole list of open findings and
@@ -118,6 +123,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              integration folder, the first squash waiting for a verdict; else the
                                              folder's name) (exit 0: clean or security findings only; 1: a quality
                                              error; 2: the check could not run)
+  codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
+                                             check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change
   codeteam-land MANIFEST layers --change CHANGE [--json]   [land] v55: the layer violations the published change added
 
@@ -127,7 +134,7 @@ State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,w
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
 verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
-a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<change_id>.json and sent-back/<change_id>.json (findings Kong
+a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
 sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """
@@ -239,6 +246,8 @@ from codeteam_doc_fix_message import doc_fix_message
 from codeteam_pid_alive import pid_alive
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
+from codeteam_batch_name import BATCH as _BATCH, batch_name as _batch_name
+from codeteam_refusal_cause import refusal_cause as _refusal_cause
 from lane_branch_head import lane_branch_head
 from lane_cleanup_landing import lane_cleanup_landing
 from lane_entry_moved import lane_entry_moved

@@ -37,8 +37,11 @@ def _report(cmd: str, team: str) -> None:
     if not mpath.exists():
         return host.say(None, f"{cmd}: no manifest {mpath}")
     repo = host.Path(host.tomllib.loads(mpath.read_text())["repo"]).expanduser()
-    if (path := shutil.which(cmd)) is None:
-        return host.say(None, f"{cmd} not installed")
+    local_bin = host.os.path.expanduser("~/.local/bin")
+    # With no home known, expanduser leaves "~/.local/bin" relative, and which() would search that folder under the cwd.
+    path = shutil.which(cmd) or (shutil.which(cmd, path=local_bin) if host.os.path.isabs(local_bin) else None)
+    if path is None:
+        return host.say(None, f"{cmd} not installed (not on PATH nor in {local_bin})")
     installed = _installed(path)
     newest = _newest_tag(repo)
     if installed is None:

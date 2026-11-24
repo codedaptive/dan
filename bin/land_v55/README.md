@@ -30,7 +30,13 @@ The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
-change's current commit, holding the paths of the zone whose squash it is. An approval holds at a later commit of the change while
+change's current commit, holding the paths of the zone whose squash it is. An approval is kept in
+approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):
+approval_record finds the zone's newest approval not yet published (a publish marks it published,
+mark_approval_published), or an approval written before by change ID only at its own commit; a send-back, a
+withdraw and a G7 fail drop it (drop_approval). Each command resolves the change ID or commit it is given once;
+land-change, approve, show, send-back and fix-folder then find the zone whose squash out is at that commit
+(zone_at_commit). An approval holds at a later commit of the squash while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
 (kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
@@ -62,12 +68,14 @@ The findings command, which is not a seat command, also lists the findings sent 
 ## Landing
 
 land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
-lists what it changed for Nagatha's checks, with the G7 commands (g7_commands, R-39): the check slot's steps for the
-zones (g7_owner_zones, else reach) first (check_slot_steps, which compile_steps shares; S-54), then the integration tests; when integration's
+lists what it changed for Nagatha's checks, with the G7 commands (g7_commands, R-39): the check slot's step for the
+zones (g7_owner_zones, else reach) first (g7_check_step: one g7-check over the reached folders (cmd_g7_check), a step per folder for a team with no ZONE_CHECK_CMD; S-54), then the integration tests; when integration's
 recorded position is behind base's (a refused publish, then origin moved again), land-change first puts integration on
 base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
-the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, pass publishes the base (§8.4, G8). A
+the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, pass publishes the base (§8.4, G8). g7-run
+(cmd_g7_run) runs the waiting landing's stored G7 steps side by side (step_results) instead of by hand (exit 3: a step
+did not pass). A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
@@ -78,9 +86,11 @@ to the members whose changed lines lie on the failing test's path (unowned_failu
 Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed
 forward by the failing test's fix_forward_owner; a batch pass moves base once and publishes each member
 (publish_batch). One landing or batch waits at a time, and both
-commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder; the zone that
-holds a change's squash is zone_for_squash's, which land-change, a G7 fail's relanding, send-back and fix-folder share
-(a batch from the queue lands each member under the zone batch_queue queued it from, member_set);
+commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder, and its
+current commit is zone_squash_commit's; the zone whose squash out is at a commit is zone_at_commit's, which
+land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by its
+change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
+queued it from);
 land-change also holds the zone's ZIT lock while it lands.
 
 Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved and queues it whole in set order
@@ -133,6 +143,7 @@ fix_forward_owner, a security finding open and raised through security_fix_forwa
 rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
 git top (tm_check_run) and hands a report of exit 1, 4 or 6 to record_tool_findings under tool_check_key's key. The
+rule file is [land] check_rules (default temperare.toml), and --base is tool_check_base's commit. The
 findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under
@@ -143,6 +154,7 @@ either, and writes nothing.
 When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
 the new findings go to.
+It searches each row's own land commit (`landed`), so a batch splits by member; members it can't split are all named.
 
 ## Validation finding owner
 

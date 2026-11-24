@@ -4,8 +4,8 @@ stalled_work_orders and team_idle are faked; lane_lines, unanswered_requests and
 find nothing for this team (but for the absent-mail and not-taken-up tests' own lines), and patrol.findings probes the
 real filesystem at /nonexistent-root/land, which does not exist. The absent-mail and not-taken-up tests use a real
 SQLite message store and also fake queue_refusals. The not-taken-up test also fakes patrol_squash_held and its own
-lane_work (epsilon has a ledger row), and probes a temp root with two work-order records and a real git repository
-whose commits provide landing and publish evidence."""
+lane_work (epsilon has a ledger row), and probes a temp root with two work-order records and a real git repository,
+isolated from the user's git config, whose commits provide landing and publish evidence."""
 import json
 import os
 import subprocess
@@ -22,6 +22,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
+from conftest import isolated_git  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -77,14 +78,12 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
 
     def test_findings_unanswered_requests_skip_held_and_display_name_reply(self):
         lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            subprocess.run(["git", "init", "-b", "main", str(root)], check=True, capture_output=True)
+        with tempfile.TemporaryDirectory() as tmp, isolated_git(Path(tmp)) as root:
             for date, message in (("2033-05-18T02:00:00+00:00", "wo-a (alpha)\n\nWork-Order: wo-a\nZone: alpha"),
                                   ("2033-05-18T03:00:00+00:00", "wo-i (iota)\n\nWork-Order: wo-i\nZone: iota"),
                                   ("2033-05-18T03:10:00+00:00", "land kqzvxyop (zone/kappa)")):
-                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
-                                "--allow-empty", "-m", message], cwd=root, check=True, capture_output=True,
+                subprocess.run(["git", "commit", "--allow-empty", "-m", message], cwd=root, check=True,
+                               capture_output=True,
                                env={**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date})
             wo_dir = root / "land" / "wo"
             wo_dir.mkdir(parents=True)
