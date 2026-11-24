@@ -9,7 +9,8 @@ def folders_on_work(folder: Path, origin: str, key: str, cfg: Path) -> tuple[str
     copies sit on the zone's work (roots(origin..key)::): request folders, whose join later moves them onto the
     squash, and any other workspace, such as a partner zone's folder left on a G4 merge, which never joins. The
     squash (codeteam_jj.squash) builds from copies and keeps the commits under every working copy, but names none of
-    them, so they are read here. Under history "mr" there is no jj zone folder and no working copy, so none."""
+    them, so they are read here. Under history "mr", none: mr's squash leaves the zone where it is and rewrites no
+    commit a folder sits on."""
     if host.codeteam_jj.history() == "mr":
         return ()
     names = host.codeteam_jj._log(folder, f"roots({origin}..{key}):: & working_copies() ~ @",
