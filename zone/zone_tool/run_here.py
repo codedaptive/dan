@@ -59,9 +59,9 @@ def _run_logged(q, ticket, test_args):
 
 
 def _settle(q, ticket, rc):
-    """Mark the job done, as the runner's finish_run decides. When the test answered from an existing record (the
-    job log says so, see log_answered) and that record says PASS or FAIL, the job takes the record's result and
-    exit and is flagged answered; this comes first, since a restamped record is fresh but still answered.
+    """Mark the job done. When the test answered from an existing record (the job log says so, see log_answered)
+    and that record says PASS or FAIL, the job settles as the runner's finish_run settles an answered job: the
+    record's result and exit, flagged answered; this comes first, since a restamped record is fresh but still answered.
     Otherwise the exit is rc, with the record's result only when this run wrote the record (its mtime is newer
     than the claim's record_mtime). A record it cannot read leaves the result out, never the settle. The updated
     job, or None."""
