@@ -1739,7 +1739,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`bin/land_v55/ask_review.py` `ask_review`) reads that member's change (`git diff <commit>^ <commit>`), not the
     batch target.
   - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, change, rec, folder, failures, cfg)`: each
-    `--failure` must start `<file>:<line>` (else exit 2, nothing changes). `bin/land_v55/failing_members.py`
+    `--failure` must start `<file>:<line>` (else exit 2 before integration or any member changes; the G7 slow flag, which runs first, may already have logged). `bin/land_v55/failing_members.py`
     `failing_members` gives each failure to the members `unowned_failure` names (changed lines on the failing path),
     whatever zone owns the path; it returns those members' failures and the failures no member matched, which
     `g7_fix_forward` has filed, or found already open. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
