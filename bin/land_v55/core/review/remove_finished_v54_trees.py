@@ -47,11 +47,17 @@ def _remove_finished_v54_trees_remove(team, f, rec):
     tree = Path(rec["tree"])
     if tree.is_symlink() or (team.root / "wo").resolve() not in tree.resolve().parents:
         return
-    if git(tree, "rev-parse", "--is-inside-work-tree", check=False).returncode:
+    # Its own work tree, not a parent repository's: a folder inside another repository would read that one's status.
+    if not own_work_tree(tree):
         print(f"kept {rec['wo']}: cannot check for changes in {tree}")
         return
-    # A v5.4 record has no "paths", so every path in the tree counts.
-    if uncommitted(rec, except_records=True):
+    try:
+        # A v5.4 record has no "paths", so every path in the tree counts.
+        dirty = uncommitted(rec, except_records=True)
+    except SystemExit:      # git status failed; die() wrote why to stderr
+        print(f"kept {rec['wo']}: cannot check for changes in {tree}")
+        return
+    if dirty:
         print(f"kept {rec['wo']}: uncommitted changes in {tree}")
         return
     git(team.repo, "worktree", "remove", "--force", "--force", str(tree), check=False)
