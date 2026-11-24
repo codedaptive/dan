@@ -6,10 +6,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_squash_withdraw(team, a):
     """Take the zone's squash out of review (jj_withdraw), retiring its change ID while its work stays on the zone,
     keeping the squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason,
-    closing its review and carrying its fixes entry to the zone's next squash; tells Kong, and Nagatha when it was approved. Exit 0 done, 1 a jj
-    or library refusal (a divergent squash among them), or the squash's commit could not be kept (then nothing is
-    withdrawn), 2 a blank --reason or the zone's work conflicted, 3 the zone's ZIT lock held or folders open on its
-    work (join them first), 5 no squash out or it waits on integration for its verdict."""
+    closing its review and carrying its fixes entry to the zone's next squash; tells Kong, and Nagatha when it was
+    approved. Exit 0 done, 1 a jj or library refusal (a divergent squash among them), or the squash's commit could
+    not be kept (then nothing is withdrawn), 2 a blank --reason or the zone's work conflicted, 3 the zone's ZIT lock
+    held or folders open on its work (join them first), 5 no squash out or it waits on integration for its
+    verdict."""
     host.require_v55("squash-withdraw", team)
     if not a.reason.strip():
         host.die(f"squash-withdraw {a.zone}: --reason must give the reason", host.CONFLICT)
@@ -37,9 +38,10 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
     """Under the queue's lock, which land-change and land-verdict hold, so no landing starts or is recorded between the
     checks and the withdraw, and the zone's ZIT lock, taken without waiting (waiting would hold the queue's lock for
     as long as the zone's tests): archive the squash's commit, then withdraw it, record, close its review and carry its
-    fixes entry to the zone's next squash (drop_fixes) instead of dropping it, since its work stays on the zone. Returns its change ID, jj_withdraw's Squash, the commit the zone's approval named before
-    (or None) and the open folders (None when none; with folders open, nothing is withdrawn and the Squash and the
-    approved commit are None)."""
+    fixes entry to the zone's next squash (drop_fixes) instead of dropping it, since its work stays on the zone.
+    Returns its change ID, jj_withdraw's Squash, the commit the zone's approval named before (or None) and the open
+    folders (None when none; with folders open, nothing is withdrawn and the Squash and the approved commit are
+    None)."""
     key = f"zone/{a.zone}"
     with host.Lock(team), host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
         try:

@@ -21,7 +21,7 @@ def cmd_squash(team, a):
     rework without -m rewrites the description only when that adds a line, and under history "mr" passes no message
     and adds no member level (mr remakes the squash from its caller text).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
-    call (exit 1); the squash or rework records them under its change ID (record_fixes), after any its zone holds
+    call (exit 1); the squash or rework records them under its change ID (record_fixes), after the IDs its zone holds
     from a withdrawn squash, and its publish closes them."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
