@@ -69,7 +69,8 @@ def _expansion(name, lookup, folder, args, envs, extra):
 
 
 def zone_ref_subcommand(args, folder, aliases, envs):
-    """The words of the git command `args` (the words after `git`) from its subcommand on, with aliases expanded:
+    """The words of the git command `args` (the words after `git`) from its subcommand on, with aliases expanded,
+    and the -c and --config-env options those expansions carried (git applies them to the command it runs too):
     a name that is not a builtin is looked up in `aliases` (the command's own `-c alias.NAME=VALUE` and
     `--config-env alias.NAME=VAR`, NAME lower-cased) and those an earlier expansion's own global options add
     (option_aliases; git applies them before its next lookup), then among the aliases `git config` set earlier on
@@ -79,11 +80,11 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     expansion's -C, --git-dir or --work-tree is not followed: git refuses to run such an alias (`fatal: alias 'a'
     changes environment variables`, git 2.56). A name met twice in one chain is an alias loop, which git refuses to
     run: the words are returned as they are then. A `git config` setting an alias is recorded for later parts of the
-    line (zone_ref_config), a shell alias judged there by zone_ref_shell at `folder`. Empty when there is no
-    subcommand or the alias runs a shell command (`!`), whose text, followed by the call-time arguments as git hands
-    them to the shell, goes to zone_ref_shell, judged as run at `folder`. Refused before a
-    lookup: a name holding `$` or a backtick (the shell makes it, so the hook cannot know what runs), and a
-    --config-env for an alias., include., includeIf. or remote. key whose variable the command's prefix does not
+    line (zone_ref_config), a shell alias judged there by zone_ref_shell at `folder`. The words are empty when there
+    is no subcommand or the alias runs a shell command (`!`), whose text, followed by the call-time arguments as git
+    hands them to the shell, goes to zone_ref_shell, judged as run at `folder`. Refused before a lookup: a name
+    holding `$` or a backtick (the shell makes it, so the hook cannot know what runs), and a --config-env for an
+    alias., include., includeIf. or remote. key whose variable the command's prefix does not
     set. A limit: an unquoted `$` in a global option's value (`-c user.name=$X`, `-C $D`) may word-split into extra
     words, the subcommand among them, and the guard cannot tell it from a quoted one, so it reads the value as one
     word (Orc ruling (f) keeps `-c user.name=$X` allowed).
@@ -102,7 +103,7 @@ def zone_ref_subcommand(args, folder, aliases, envs):
             break
         if expansion.startswith("!"):
             zone_ref_shell(name, " ".join([expansion, shlex.join(words[1:])]) if words[1:] else expansion, folder)
-            return []
+            return [], extra
         try:
             expanded = shlex.split(expansion)
         except ValueError:
@@ -117,4 +118,4 @@ def zone_ref_subcommand(args, folder, aliases, envs):
         if alias[1].startswith("!"):
             zone_ref_shell(*alias, folder)
         _SET_ON_LINE[alias[0].lower()] = alias[1]
-    return words
+    return words, extra

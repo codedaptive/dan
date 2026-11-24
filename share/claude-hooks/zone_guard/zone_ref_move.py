@@ -1,13 +1,16 @@
 import shlex
 
 from zone_guard.config import GIT_ROUTE
+from zone_guard.config_set import config_set
 from zone_guard.deny import deny
+from zone_guard.remote_config_move import remote_config_move
 from zone_guard.zone_ref import zone_ref
 from zone_guard.zone_ref_branch import zone_ref_branch
-from zone_guard.zone_ref_config import zone_ref_config
 from zone_guard.zone_ref_force_create import zone_ref_force_create
+from zone_guard.zone_ref_history import zone_ref_history
 from zone_guard.zone_ref_remote import zone_ref_remote
-from zone_guard.zone_ref_shell import zone_ref_shell
+from zone_guard.zone_ref_remote_add import zone_ref_remote_add
+from zone_guard.zone_ref_replay import zone_ref_replay
 from zone_guard.zone_ref_subcommand import zone_ref_subcommand
 from zone_guard.zone_ref_words import zone_ref_words
 
@@ -23,22 +26,27 @@ def _named(rest, longs, first_only):
     return next((name for name in (names[:1] if first_only else names) if zone_ref(name)), None)
 
 
-def _alias_set(rest, folder, aliases, envs):
-    """`git config` (with the words `rest`) setting an alias, judged when it is set: the hook judges each part of
-    `git config alias.zz ... && git zz` before any of it runs, when `git zz` names no alias yet. A shell alias goes
-    to zone_ref_shell; any other is judged as the command `git <its words>`."""
-    alias = zone_ref_config(rest)
-    if alias is None:
-        return
-    name, value = alias
-    if value.startswith("!"):
-        zone_ref_shell(name, value)
-        return
+def _config_set(rest, folder, aliases, envs):
+    """The key `git config` (with the words `rest`) sets, when the setting moves a zone ref (remote_config_move): a
+    remote's fetch or push refspec onto one, remote.<name>.mirror true or push.default matching, judged when it is
+    set since the hook judges each part of `git config ... && git fetch` before any of it runs, when the fetch reads
+    no such config yet. An alias is judged when it is set too, for `git config alias.zz ... && git zz`: one that is
+    not a shell alias as the command `git <its words>` (a shell alias is judged by zone_ref_subcommand, at `folder`).
+    None otherwise."""
+    setting = config_set(rest)
+    if setting is None:
+        return None
+    key, value = setting
+    if remote_config_move(key, value):
+        return key
+    if not key.lower().startswith("alias.") or value.startswith("!"):
+        return None
     try:
         words = shlex.split(value)
     except ValueError:
-        return
+        return None
     zone_ref_move(words, folder, aliases, envs)
+    return None
 
 
 _CHECKS = {
@@ -48,9 +56,13 @@ _CHECKS = {
     "checkout": lambda rest: zone_ref_force_create("checkout", rest),
     "switch": lambda rest: zone_ref_force_create("switch", rest),
     "worktree": lambda rest: zone_ref_force_create("worktree", rest),
-    "push": lambda rest: zone_ref_remote("push", rest),
-    "fetch": lambda rest: zone_ref_remote("fetch", rest),
+    "receive-pack": lambda rest: "its ref updates, read from stdin",
+    "replay": zone_ref_replay,
+    "history": zone_ref_history,
+    "remote": zone_ref_remote_add,
 }
+# The commands that send or fetch refs (zone_ref_remote), which also read the config the command reads.
+_REMOTES = ("push", "send-pack", "fetch", "pull")
 
 
 def zone_ref_move(args, folder, aliases, envs):
@@ -60,30 +72,45 @@ def zone_ref_move(args, folder, aliases, envs):
     (zone_ref_subcommand: the command's `-c alias.NAME=VALUE`, else git's config at `folder` read with the command's
     global options and under `envs`, the VAR=value prefix check_git was given; a non-builtin subcommand is refused
     when its alias is unreadable: a prefix config variable holding `$`, a backtick or `~`, a global option word
-    holding `$` or a backtick (a `-c` value only for an alias., include., includeIf. or remote. key), or a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`; one
-    holding `$` or a backtick itself is refused too). Refused: update-ref on a zone ref, symbolic-ref naming one,
-    branch -f/-d/-D/-m/-M/-c/-C on one, checkout -B, switch -C and worktree add -B onto one, a push refspec or
-    --delete naming one, a fetch refspec whose `:` destination is one (a glob destination that can match one
-    counts: zone_ref), a shell alias whose text names one and may run git (zone_ref_shell), and `git config` setting an alias that would do any of
-    these. A ref word in those places that the shell expands (`$`, a backtick, a leading `~`: zone_ref) is refused
-    the same way, its ref unknown. update-ref --stdin and fetch --stdin are refused whatever refs they name: the
-    hook cannot read them. Returns without refusing otherwise.
+    holding `$` or a backtick (a `-c` value only for an alias., include., includeIf. or remote. key), or a -C,
+    --git-dir, --work-tree or `-c core.worktree` value starting with `~`; one holding `$` or a backtick itself is
+    refused too). Refused: update-ref on a zone ref, symbolic-ref naming one, branch -f/-d/-D/-m/-M/-c/-C on one,
+    checkout -B, switch -C and worktree add -B onto one, and what zone_ref_remote finds: a push or send-pack refspec
+    or --delete naming one (every name a refspec when --repo gives the remote), push --all, --branches or --mirror,
+    a push with no refspec whose config pushes onto one or every branch (remote.<name>.push, remote.<name>.mirror
+    true, push.default matching), a send-pack naming no ref, a fetch or pull refspec or --refmap value whose `:`
+    destination is one, and a fetch or pull while any remote.<name>.fetch has such a destination (git updates those
+    refs beside the ones named), the config read as the command reads it (configured_remote_move: its folder,
+    global options, `-c` values, prefix and the -c options its alias expansions carried), and refused when that
+    config is set from `$`, a backtick or `~` (unreadable_config: `GIT_CONFIG_GLOBAL="$F"`, `-c include.path="$F"`,
+    `--git-dir="$D"`). A glob destination that can match one counts (zone_ref). Refused too: git receive-pack (it
+    reads its ref updates from stdin), a git replay that updates refs (zone_ref_replay), a git history that
+    rewrites branches (zone_ref_history), `git remote add --mirror` (zone_ref_remote_add), a shell alias whose text
+    names one and may run git (zone_ref_shell), and `git config` setting an alias that would do any of these, or a
+    remote.<name>.fetch or .push onto one, remote.<name>.mirror true or push.default matching (_config_set). A ref
+    word in those places that the shell expands (`$`, a backtick, a leading `~`: zone_ref) is refused the same way,
+    its ref unknown. update-ref --stdin, fetch --stdin and send-pack --stdin are refused whatever refs they name:
+    the hook cannot read them. Returns without refusing otherwise.
 
-    Not refused (named limits): moves of a checked-out zone branch (reset, commit, merge, rebase, pull while HEAD
-    is zone/<x>), a bare `git push` with HEAD on zone/<x>, git replace, git filter-branch, git fast-import,
-    git rebase --update-refs (and the rebase.updateRefs config), refs moved by make recipes or scripts the hook does
-    not see, an alias run after `cd` to a folder from a variable, which is looked up in the lane's worktree (SWT)
-    instead of the folder git will run in, an alias from an `export`ed variable or a config file written earlier, read only
-    as the hook's own environment and the repository's config show it, and an alias from the prefix of an outer
-    command (`env -C`, `sudo -D`, `bash -c`, `eval`), which check_command does not pass to check_tool, and so not to check_git (its
-    _check_segment passes only the command's own prefix). Nor does the prefix reach jj's bookmark check: `JJ_CONFIG=<file> jj ...` is judged without it (check_tool). A
-    forward move is refused like any other: git has no forward-only guard to lean on."""
-    words = zone_ref_subcommand(args, folder, aliases, envs)
-    if words[:1] == ["config"]:
-        _alias_set(words[1:], folder, aliases, envs)
-        return
-    check = _CHECKS.get(words[0]) if words else None
-    word = check(words[1:]) if check else None
+    Not refused (named limits): moves of a checked-out zone branch (reset, commit, merge, rebase, pull's merge while
+    HEAD is zone/<x>, history --update-refs=head), a bare `git push` with HEAD on zone/<x>, git replace, git
+    filter-branch, git fast-import, git rebase --update-refs (and the rebase.updateRefs config), refs moved by make
+    recipes or scripts the hook does not see, an alias run after `cd` to a folder from a variable, which is looked
+    up in the lane's worktree (SWT) instead of the folder git will run in, an alias or remote config from an
+    `export`ed variable or a config file written earlier, read only as the hook's own environment and the
+    repository's config show it, and an alias from the prefix of an outer command (`env -C`, `sudo -D`, `bash -c`,
+    `eval`), which check_command does not pass to check_tool, and so not to check_git (its _check_segment passes
+    only the command's own prefix). Nor does the prefix reach jj's bookmark check: `JJ_CONFIG=<file> jj ...` is
+    judged without it (check_tool). A forward move is refused like any other: git has no forward-only guard to lean
+    on."""
+    words, extra = zone_ref_subcommand(args, folder, aliases, envs)
+    sub = words[0] if words else None
+    if sub == "config":
+        word = _config_set(words[1:], folder, aliases, envs)
+    elif sub in _REMOTES:
+        word = zone_ref_remote(sub, words[1:], (folder, args, envs, extra))
+    else:
+        word = _CHECKS[sub](words[1:]) if sub in _CHECKS else None
     if word is not None:
         deny(GIT_ROUTE + f"git {words[0]} on `{word}`: a lane may not move its zone ref "
              "(the guard's generated-write check reads the request's base from it)")
