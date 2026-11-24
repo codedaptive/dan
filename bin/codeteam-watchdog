@@ -46,7 +46,6 @@ from buildq.watchdog.size_bytes import size_bytes
 from buildq.watchdog.snapshot_dates import snapshot_dates
 from buildq.watchdog.sweep_disk import sweep_disk
 from buildq.watchdog.sweep_queue import sweep_queue
-from buildq.watchdog.tell_bob import tell_bob
 from buildq.watchdog.tell_orchestrator import tell_orchestrator
 from buildq.watchdog.trim_sccache import trim_sccache
 from buildq.watchdog.warm_held import warm_held
@@ -59,7 +58,7 @@ __all__ = ["BUILD_DIRS", "COMPILE_CACHE", "DEVLOP", "DISK_IDLE_S", "DISK_MIN_GB"
            "last_active", "launchd_reinstall", "manifests", "notify", "old_generations", "order_trees",
            "prune_reused_trees", "queued_trees", "runner_down_note", "runner_problems", "runs", "runs_from",
            "sccache_cap", "size_bytes", "snapshot_dates", "sweep_disk", "sweep_queue", "sweep_stale_targets",
-           "tell_bob", "tell_orchestrator", "trim_sccache", "warm_held"]
+           "tell_orchestrator", "trim_sccache", "warm_held"]
 
 
 if __name__ == "__main__":

@@ -5,20 +5,22 @@ from pathlib import Path
 
 from buildq.watchdog.constants import COMPILE_CACHE, EMERGENCY_GB
 from buildq.watchdog.free_gb import free_gb
-from buildq.watchdog.notify import notify
 from buildq.watchdog.old_generations import old_generations
 from buildq.watchdog.sccache_cap import sccache_cap
 from buildq.watchdog.snapshot_dates import snapshot_dates
-from buildq.watchdog.tell_bob import tell_bob
 from buildq.watchdog.trim_sccache import trim_sccache
 
 
 def disk_emergency(free=None, run=subprocess.run, cache=None, sccache=None, cap=None, trash=None,
-                   spawn=subprocess.Popen, say=None, teams=None, devlop=None):
+                   spawn=subprocess.Popen, teams=None, devlop=None):
     """Below EMERGENCY_GB free (Bob's standing permission, creator #4178): deletes Time Machine's local snapshots,
     moves the compile cache's old generations to a trash folder beside the cache and removes them in the background,
-    and trims sccache to its cap. Tells Bob in one line when anything went. Returns the lines it logged."""
+    and trims sccache to its cap. Each action and each failure is a line in the watchdog's log; nobody is messaged.
+    When free space is unknown (free returns None) it logs one line and does nothing. Returns the lines it logged."""
     have = (free or free_gb)()
+    if have is None:
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} disk emergency: free space unknown; skipped", flush=True)
+        return []
     if have >= EMERGENCY_GB:
         return []
     done, failed = [], []
@@ -53,9 +55,4 @@ def disk_emergency(free=None, run=subprocess.run, cache=None, sccache=None, cap=
     stamp = time.strftime('%Y-%m-%d %H:%M:%S')
     for line in done + failed:
         print(f"{stamp} disk emergency ({have:.0f} GB free): {line}", flush=True)
-    if done:
-        (say or tell_bob)(f"watchdog, {have:.0f} GB free (below {EMERGENCY_GB}; your standing permission, creator "
-                          f"#4178): {'; '.join(done + failed)}.")
-    elif failed:
-        notify("codeteam watchdog: disk emergency", "; ".join(failed)[:300])
     return done + failed

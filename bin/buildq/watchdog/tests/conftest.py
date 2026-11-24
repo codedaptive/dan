@@ -8,12 +8,22 @@ import importlib.machinery
 import importlib.util
 import io
 import os
+import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[3] / "codeteam-watchdog"
+
+
+def unpatched_disk_free(path):
+    raise AssertionError("tests patch free_gb.disk_free_gib")
+
+
+disk_free = ModuleType("codeteam_disk_free")
+disk_free.disk_free_gib = unpatched_disk_free
+sys.modules["codeteam_disk_free"] = disk_free
 
 
 def load_watchdog(name="watchdog_under_test"):
