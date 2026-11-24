@@ -11,7 +11,7 @@ def decide(name, inp, cwd):
     try:
         if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
             path = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or ""
-            check_write(path, cwd, f"{name} of")
+            check_write(path, cwd, f"{name} of", literal=True)   # a tool's path is literal: no shell expands it
         elif name == "Bash":
             check_command(inp.get("command", ""), cwd)
     except Denied as e:

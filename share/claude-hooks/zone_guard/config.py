@@ -36,6 +36,7 @@ ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"
 # A test-route refusal starts with this, so mode_pretool prints it as the test guard's text.
 TEST_ROUTE = "TEST:"
 JJ_ROUTE = "JJ:"   # a jj refusal printed as its own text, not as "in another lane's folder"
+GIT_ROUTE = "GIT:"   # a git zone-ref refusal printed as its own text, not as "outside zone"
 # A package-manager, disk-space (du, df) or unreadable-input (decide, mode_packages) refusal starts with this: printed
 # as its own text.
 PKG_ROUTE = "PKG:"

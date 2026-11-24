@@ -27,7 +27,14 @@ def sandbox(tmp_path, repository_seed):
 
 
 def _approve_fix(box):
-    change, reviewed = _helpers.initial_squash(box)
+    _helpers.commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
+    box.land("join", "feature")
+    verb, change, reviewed = box.land("squash", "app", "-m", "reviewed app feature").stdout.split()
+    assert verb == "squash"
+    assert box.commit_id(change) == reviewed
+    assert box.commit_id("zone/app") == reviewed
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id(f"{change}-") == box.seed
     box.jj("new", change, "-m", "Kong fix")
     (box.repo / "app/a.txt").write_text("reviewed feature\n# corrected documentation\n")
     fix = box.commit_id("@")
@@ -43,7 +50,7 @@ def _fold(box, change, fix):
 def test_prefold_approval_matches_folded_interdiff_and_lands(sandbox):
     box = sandbox
     change, reviewed, fix = _approve_fix(box)
-    record = json.loads((box.land_dir / "approvals" / f"{change}.json").read_text())
+    record = json.loads((box.land_dir / "approvals" / f"{reviewed}.json").read_text())
     assert record["commit_id"] == reviewed
     assert record["how"] == "review-fix"
     assert record["reviewed"] == reviewed
@@ -61,7 +68,7 @@ def test_prefold_approval_matches_folded_interdiff_and_lands(sandbox):
 def test_unfolded_fix_holds_and_preserves_approval_bytes(sandbox, batch):
     box = sandbox
     change, reviewed, _ = _approve_fix(box)
-    approval = box.land_dir / "approvals" / f"{change}.json"
+    approval = box.land_dir / "approvals" / f"{reviewed}.json"
     before = approval.read_bytes()
     result = box.land("land-change", "--all" if batch else change, expected=3)
     assert result.stderr == f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; fold it into {change}, then land it again\n"
