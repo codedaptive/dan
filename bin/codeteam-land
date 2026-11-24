@@ -134,7 +134,7 @@ State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,w
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
 verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
-a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<change_id>.json and sent-back/<change_id>.json (findings Kong
+a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
 sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """
@@ -246,6 +246,8 @@ from codeteam_doc_fix_message import doc_fix_message
 from codeteam_pid_alive import pid_alive
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
+from codeteam_batch_name import BATCH as _BATCH, batch_name as _batch_name
+from codeteam_refusal_cause import refusal_cause as _refusal_cause
 from lane_branch_head import lane_branch_head
 from lane_cleanup_landing import lane_cleanup_landing
 from lane_entry_moved import lane_entry_moved

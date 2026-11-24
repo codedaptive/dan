@@ -23,7 +23,9 @@ def state(monkeypatch):
 def test_missing_or_invalid_fix_record_cannot_keep(state, record):
     team, jj = state
     cl.approval_record.return_value = record
-    assert cl.kept_approval(team, "id", "A", "C", Path("cfg")) is None
+    assert cl.kept_approval(team, "app", "A", "C", Path("cfg")) is None
+    jj.unchanged_since.assert_called_once_with(team.repo, "C", "A", config=Path("cfg"))
+    cl.approval_record.assert_called_once_with(team, "app", "A")
     jj.show.assert_not_called()
 
 

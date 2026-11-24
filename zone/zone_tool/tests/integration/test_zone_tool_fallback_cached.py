@@ -1,47 +1,25 @@
 """A cached fallback answers from the real same-tree job's record."""
 import json
-import os
 import re
-import select
-import subprocess
 
 from codeteam_ran import JOB_RAN
 
 
-def test_submit_cached_waits_then_fallback_answers_from_record(cli_repo, root, tmp_path, unresponsive_runner):
-    repo, env, _, _ = cli_repo
+def test_submit_cached_waits_then_fallback_answers_from_record(unresponsive_runner, held_same_tree_job):
     queue = unresponsive_runner
-    ready, release = tmp_path / "ready", tmp_path / "release"
-    os.mkfifo(ready)
-    os.mkfifo(release)
-    command = ["sh", "-c", 'printf "ready\\n" > "$1"; read -r line < "$2"', "sh", str(ready), str(release)]
-    submit = [str(root / "bin/zone-tool"), "job", "submit", "--class", "dev", "--wait", "30",
-              "--key", "cached-wait-fallback"]
-    ready_fd = os.open(ready, os.O_RDONLY | os.O_NONBLOCK)
-    first = subprocess.Popen([*submit, "--", *command], cwd=repo, env=env,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    second = None
-    try:
-        assert select.select([ready_fd], [], [], 30)[0], "first job did not start its test"
-        assert os.read(ready_fd, 100) == b"ready\n"
-        first_jobs = set(queue.glob("*.json"))
-        assert len(first_jobs) == 1
-        second = subprocess.Popen([*submit, "--cached", "--", *command], cwd=repo, env=env,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        waiting = second.stdout.readline()
-        assert waiting.strip() == ("WAITING: the runner is not responding and a job is running in this worktree; "
-                                   "waiting for it before running here")
-        with release.open("w") as fifo:
-            fifo.write("go\n")
-        first_stdout, first_stderr = first.communicate(timeout=30)
-        assert first.returncode == 0, first_stdout + first_stderr
-        second_stdout, second_stderr = second.communicate(timeout=30)
-    finally:
-        os.close(ready_fd)
-        for process in (first, second):
-            if process is not None and process.poll() is None:
-                process.kill()
-                process.wait()
+    held = held_same_tree_job
+    first = held.submit()
+    held.wait_ready()
+    first_jobs = set(queue.glob("*.json"))
+    assert len(first_jobs) == 1
+    second = held.submit("--cached")
+    waiting = second.stdout.readline()
+    assert waiting.strip() == ("WAITING: the runner is not responding and a job is running in this worktree; "
+                               "waiting for it before running here")
+    held.release()
+    first_stdout, first_stderr = first.communicate(timeout=30)
+    assert first.returncode == 0, first_stdout + first_stderr
+    second_stdout, second_stderr = second.communicate(timeout=30)
 
     stdout = waiting + second_stdout
     assert second.returncode == 0, stdout + second_stderr
