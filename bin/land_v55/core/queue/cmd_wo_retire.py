@@ -5,7 +5,7 @@ def cmd_wo_retire(team, a):
     <wo>.retired.json. Refused for a v5.5 request folder (folder-remove closes it) and while queued, and for a tree with
     uncommitted changes unless --force. The security findings in the tree's guard file are read before anything is
     removed (security_findings), and a guard file that cannot be read dies with the tree kept; once the record is
-    retired, each is raised to the orchestrator and held nothing (raise_security_findings), since a retired order's
+    retired, each is raised to the orchestrator and not held (raise_security_findings), since a retired order's
     code never lands."""
     if not team.wo_file(a.wo).exists():
         # A tree with no record (a wo-cut that died before writing it): found by its folder, wo/<zone>/<wo>.

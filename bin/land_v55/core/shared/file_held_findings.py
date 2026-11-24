@@ -3,8 +3,9 @@
 def file_held_findings(team, zone, row):
     """File the zone's held security findings (raise_security_findings' <team.dir>/SECURITY_HELD_DIR/<zone>.jsonl) on
     the change `row` (its published row: change_id, commit) just published, each the way change_finding files a
-    security finding: findings/<change_id>.json, then security_fix_forward. Under FindingsLock the held file is
-    renamed to a claim file (one left by an interrupted pass keeps its lines) and read; the filing runs after the lock
+    security finding: findings/<change_id>.json, then security_fix_forward. Under FindingsLock the held file's text
+    is appended to a claim file (one left by an interrupted pass keeps its lines), the held file is removed, and the
+    claim file is read; the filing runs after the lock
     is released, since append_findings and security_fix_forward take it again and a second flock in one process
     blocks. A line that cannot be filed is one stderr line and goes back into the held file, for the next publish; a
     raise from security_fix_forward after the finding is filed is one stderr line and is not held again. The claim
@@ -20,7 +21,7 @@ def file_held_findings(team, zone, row):
                     out.write(held.read_text())
                 held.unlink()
             lines = claim.read_text().splitlines() if claim.exists() else []
-    except OSError as e:
+    except Exception as e:      # the publish has happened: a damaged held or claim file is one line, never a raise
         print(f"held security findings of {zone} not filed: {e}", file=sys.stderr)
         return
     change, commit = row["change_id"], row["commit"]
