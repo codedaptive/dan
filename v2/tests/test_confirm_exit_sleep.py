@@ -1,7 +1,7 @@
 """confirm_exit's answers to the exit dialog for stops that are not forced (it presses Stay and holds the exit while
-background work runs), and that it presses nothing with no exit pending, on a halted team, or on a permission
-prompt. The forced ("asked") answers and screen_hold's reads of the dialog are proven for real in
-integration/test_loop.py (test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
+background work runs; with no exit pending it does the same), and that it presses nothing on a halted team with no
+exit pending, or on a permission prompt. The forced ("asked") answers and screen_hold's reads of the dialog are
+proven for real in integration/test_loop.py (test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
