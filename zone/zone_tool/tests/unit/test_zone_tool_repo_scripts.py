@@ -3,6 +3,8 @@ them (D378, D386), and those in a path's own tests/<kind> folders the same way (
 runs."""
 import pytest
 
+from zone_tool._pytest_args import _pytest_args
+
 TU, TI, TV = "tests/unit/land-a.py", "tests/integration/land-flow.py", "tests/validation/land-docs.py"
 ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.py", "zone/tests/validation/land-docs.py"
 
@@ -42,3 +44,21 @@ ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.
 ])
 def test_plan(zt, plan_tree, rel, owned, group, runs, skipped):
     assert zt._test_one_plan(plan_tree / rel, rel, owned, group) == (runs, skipped)
+
+
+@pytest.mark.parametrize("value,words", [
+    pytest.param("-k 'a", None, id="unbalanced-quote"),
+    pytest.param('-k "a or b"', ["-k", "a or b"], id="quoted-expression"),
+])
+def test_pytest_args(value, words, capsys):
+    runs = [("py", "x"), ("sh", "y")]
+    if words is None:
+        with pytest.raises(SystemExit) as exc:
+            _pytest_args(runs, {"PYTEST_ARGS": value})
+        assert exc.value.code == 2
+        assert any(line.startswith("zone-tool test-one: PYTEST_ARGS does not parse as shell words")
+                   for line in capsys.readouterr().err.splitlines())
+    else:
+        kept, _, actual_words = _pytest_args(runs, {"PYTEST_ARGS": value})
+        assert kept == [("py", "x")]
+        assert actual_words == words

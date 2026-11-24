@@ -10,7 +10,8 @@ def _pytest_args(runs: list[tuple[str, str]], environ: Mapping[str, str]) \
     script test's own pytest never sees the filter), and the words, which the caller appends to the pytest command.
     The "script" and "sh" runs are left out, after one line counting them, since a filter names pytest tests and a
     script would run whole. Blank or unset: `runs` and `environ` as given, and no words. A value shlex cannot split
-    (an unbalanced quote) is refused with one line on stderr and exit 2, as test-one's other refusals exit."""
+    (an unbalanced quote or a trailing backslash) is refused with one line on stderr and exit 2, as test-one's other
+    refusals exit."""
     value = environ.get("PYTEST_ARGS", "")
     try:
         words = shlex.split(value)

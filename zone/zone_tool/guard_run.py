@@ -26,8 +26,8 @@ from zone_tool.whole_rerun_clears import whole_rerun_clears
 #      whole log and its last lines) or failing_files name an existing path under DIR, the next whole run of that
 #      DIR waits for a passing run of the failing tests (a filter, or one of those named paths), a whole pass of a
 #      wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked). A FAIL
-#      with no failure line names every existing path among the words of its last lines. A FAIL that names no
-#      existing path under DIR does not lock, since no exact clearing command can be printed.
+#      with no failure line names every existing path among the words of its last lines and its failing_files. A
+#      FAIL that names no existing path under DIR does not lock, since no exact clearing command can be printed.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 
