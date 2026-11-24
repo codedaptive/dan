@@ -99,12 +99,11 @@ def test_cmd_say_delivery(to, kind, text, sender, rows, logged, inbox_count, mar
 
 @pytest.mark.parametrize("kind", ["RULING", "ruling"])
 def test_cmd_say_refuses_ruling(kind):
-    team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-    with say_env(), pytest.raises(SystemExit) as exc:
-        cli.cmd_say(team, rt, SimpleNamespace(type=kind, text=["hello"], channel="general",
-                                              sender="Orc-Codeteam", to="Kong"))
+    # No team and no store: the refusal comes before either is touched, so a type that got past it fails here.
+    with pytest.raises(SystemExit) as exc:
+        cli.cmd_say(None, None, SimpleNamespace(type=kind, text=["hello"], channel="general",
+                                                sender="Orc-Codeteam", to="Kong"))
     assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY"
-    assert rt.store.rows == []
 
 
 class SayTest(unittest.TestCase):
