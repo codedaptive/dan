@@ -4,7 +4,7 @@ from brace_words import brace_words
 from zone_guard.config import ORC_ZONE
 from zone_guard.deny import deny
 from zone_guard.expand_target import expand_target
-from glob_matches import GLOB_CAP, glob_matches
+from glob_matches import glob_matches
 from zone_guard.glob_names_allow_list import glob_names_allow_list
 
 _STREAMS = ("/dev/null", "/dev/stdout", "/dev/stderr")
@@ -36,7 +36,8 @@ def _lane_paths(word, cwd, how):
     expanded HOME may not be the one the shell sees (Orc #14963); a backtick, or a `$` still there after
     expand_target, since the guard runs no commands and tracks no assignments (`F=x; echo > $F` cannot be read, Orc
     #15471); a pattern that could name the list or a folder above it (glob_names_allow_list); a recursive (`**`)
-    pattern that matches more than GLOB_CAP files (glob_matches stops there); a pattern that matches no file. Else the
+    pattern past one of glob_matches' caps (more than GLOB_CAP files matched or FOLDER_CAP folders walked; the
+    refusal names the one passed); a pattern that matches no file. Else the
     word, or each file its pattern matches (glob_matches), each judged by check_write as a write; a relative word with
     cwd unknown comes back as written, and check_write refuses it (Orc #15525)."""
     if ("$" in word or "`" in word) and os.path.basename(word.rstrip("/")).casefold() == "guard-allow.toml":
@@ -48,9 +49,8 @@ def _lane_paths(word, cwd, how):
     if glob_names_allow_list(known, cwd):
         deny(f"{how} `{word}`: a pattern that could name the team's allow list or a folder above it; {_LIST}")
     matches = glob_matches(known, cwd)
-    if matches is None:
-        deny(f"{how} `{word}`: a recursive pattern that matches more than {GLOB_CAP} files, past what the guard "
-             f"reads; {_UNREAD}")
+    if isinstance(matches, str):
+        deny(f"{how} `{word}`: a recursive pattern that {matches}, past what the guard reads; {_UNREAD}")
     if not matches:
         deny(f"{how} `{word}`: a pattern that matches no file, so the guard cannot read what it writes; {_UNREAD}")
     return matches

@@ -34,7 +34,8 @@ folder, the git trees and -C folders below, and a `cd $NAME`. Each word after a 
 by the words its braces expand to (`{a,b}`, `{1..3}`; brace_words.py), as the shells do before expanding variables,
 so `touch {X,Y}` writes both X and Y; a word holding *, ? or [ is then read as the files it matches in the folder the
 part runs in (glob_matches.py), each judged, and as written when it matches none; a `**` reads zsh's way (any depth,
-no symlinked folder followed), and one that matches more than glob_matches' cap of 1000 files cannot be known; nor
+no symlinked folder followed), and one that matches more than glob_matches' cap of 1000 files, or walks more than
+its 10000 folders, cannot be known; nor
 can one whose braces give too many words, nor a word still
 holding `$` or a backtick after that, even where a `..` after it would normalise it away: a redirect's file, a write
 verb's word (tee, cp, touch...), a tar's -C folder or a git archive's output that cannot be known refuses the write

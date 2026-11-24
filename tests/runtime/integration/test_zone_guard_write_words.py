@@ -93,6 +93,9 @@ def guard(monkeypatch, request):
     pytest.param("own-cd-touch", "no-grant", True, id="own-cd-touch"),
     pytest.param("unknown-cd-read", "no-grant", True, id="unknown-cd-read"),
     pytest.param("recursive-glob-cap", "no-grant", False, id="recursive-glob-cap"),
+    pytest.param("recursive-folder-cap", "no-grant", False, id="recursive-folder-cap"),
+    pytest.param("recursive-folder-under-cap", "no-grant", True, id="recursive-folder-under-cap"),
+    pytest.param("recursive-relative-slash", "no-grant", None, id="recursive-relative-slash"),
     pytest.param("recursive-glob-symlink-outside", "no-grant", False, id="recursive-glob-symlink-outside"),
     pytest.param("recursive-glob-symlink-loop", "no-grant", True, id="recursive-glob-symlink-loop"),
 ])
@@ -129,6 +132,14 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         many.mkdir()
         for i in range(1001):
             (many / f"f{i}").write_text("")
+    elif operation in ("recursive-folder-cap", "recursive-folder-under-cap"):
+        monkeypatch.setattr(importlib.import_module("glob_matches"), "FOLDER_CAP", 5, raising=False)
+        root = cwd / "budget"
+        root.mkdir()
+        for i in range(8 if operation == "recursive-folder-cap" else 1):
+            (root / f"dir{i}").mkdir()
+        if operation == "recursive-folder-under-cap":
+            (root / "dir0/f").touch()
     elif operation == "recursive-glob-symlink-outside":
         links = cwd / "links-only"
         links.mkdir()
@@ -184,6 +195,9 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         "own-cd-touch": (f"cd {shlex.quote(str(cwd))} && touch f", cwd),
         "unknown-cd-read": ("cd $NOPE && ls", cwd),
         "recursive-glob-cap": (f"touch {shlex.quote(str(cwd / 'many'))}/**/f*", cwd),
+        "recursive-folder-cap": (f"touch {shlex.quote(str(cwd / 'budget'))}/**/zzz", cwd),
+        "recursive-folder-under-cap": (f"touch {shlex.quote(str(cwd / 'budget'))}/**/f", cwd),
+        "recursive-relative-slash": ("touch **/", cwd),
         "recursive-glob-symlink-outside": (f"touch {shlex.quote(str(cwd / 'links-only'))}/**/f", cwd),
         "recursive-glob-symlink-loop": (f"touch {shlex.quote(str(cwd / 'loop'))}/**/g", cwd),
     }
@@ -192,11 +206,17 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
     else:
         command, call_cwd = calls[operation]
         result = decide("Bash", {"command": command}, str(call_cwd))
-    if allowed:
+    if allowed is None:
+        assert result is None or isinstance(result, str)
+        if isinstance(result, str):
+            assert " `/` " not in result and "`/`:" not in result
+    elif allowed:
         assert result is None
     else:
         assert isinstance(result, str)
         if operation == "recursive-glob-cap":
             assert "1000" in result
+        elif operation == "recursive-folder-cap":
+            assert "5" in result.split("`: ", 1)[-1]
         elif operation == "recursive-glob-symlink-outside":
             assert str(folder) not in result
