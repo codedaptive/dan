@@ -366,20 +366,20 @@ Under `[land] history = "mr"` these functions start no jj:
   `abandon <new>::` and the error is raised),
   `log --no-graph -r <new> -T 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\n"'`
   (read back; a line it cannot read raises `JjError` naming `<new>`, which then holds copies of the zone's changes
-  while the zone bookmark and its commits are untouched), the full change ID recorded in the state file, then
+  while the zone bookmark and its commits are untouched), the full change ID recorded in the state file and, beside it, the commit record (change ID and commit ID), then
   `bookmark set <zone> -r <new> --allow-backwards`, `new <new>` (so the zone folder sits on the squash) and
   `abandon --retain-bookmarks '(<origin>..<tip before the move>) ~ ::working_copies()'` (the zone's originals no
   working copy sits on are abandoned; those under an open request folder's working copy
-  stay until it joins, when the join moves them onto the squash as any join does; those under another workspace's stay until that workspace moves off them; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
-  folder open on the zone does not hold the squash (SPEC v5.5 §7 step 1). The record is written before the zone moves onto the squash, so a
-  failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
+  stay until it joins, when the join moves them onto the squash as any join does; those under another workspace's stay where they are, and no later step abandons them; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
+  folder open on the zone does not hold the squash (SPEC v5.5 §7 step 1). Both records are written before the zone moves onto the squash, so a
+  failure after them never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call. Under `[land] history = "mr"`, after the
   `ValueError`s, with no `require_version`: under `zit_lock(repo, zone)`,
-  `mr squash <zone without "zone/"> --message <message>` in `repo` (mr keeps the squash at
+  `mr squash <zone without "zone/"> --message=<message>` in `repo` (mr keeps the squash at
   `refs/mortar/squash/<zone without "zone/">`); `zone_folder` is not used and `origin` only checked non-empty. mr's
   outcome `"nothing-to-squash"` raises `JjError("zone <zone> has nothing to squash since its origin")`; any mr refusal
-  raises `JjError`; neither writes a record. Otherwise it writes the S-2 record from mr's `change_id` and returns
+  raises `JjError`; neither writes a record. Otherwise it writes the S-2 record and the commit record from mr's `change_id` and commit and returns
   `Squash(<mr's change_id>, <mr's commit>, False)`.
 - `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
   out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
