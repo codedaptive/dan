@@ -28,10 +28,10 @@ _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names
                 "for the zone that owns the failing code (the orchestrator on a tie or with no owner), and that "
                 "failure does not fail the landing (the batch lands through G8)")
 _PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's, never a warning) to land-verdict "
-                    "fail as a --failure, starting with its <path>:<line> when it has one; a failure that names no place lies on no squash: "
-                    "the verdict files it to orc as a finding on the landing's first change, which holds nothing, so "
-                    "when no failure names a place nothing goes back and the landing lands through G8. A check that "
-                    "could not run is not such a failure: it holds the verdict.")
+                    "fail as a --failure, starting with its <path>:<line> when it has one; a failure that names no "
+                    "place lies on no squash: the verdict files it to orc as a finding on the landing's first change, "
+                    "which holds nothing, so when no failure names a place nothing goes back and the landing lands "
+                    "through G8. A check that could not run is not such a failure: it holds the verdict.")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
