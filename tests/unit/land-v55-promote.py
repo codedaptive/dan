@@ -34,6 +34,7 @@ def test_validation_promotion(landing, monkeypatch, v55):
     "v55,requested,full",
     [
         pytest.param(False, "def5a149", "def5a149130f0000000000000000000000000000", id="v54-promotes"),
+        pytest.param(False, "@", "", id="v54-not-a-commit-refuses"),
         pytest.param(True, "def5a149", "def5a149130f0000000000000000000000000000", id="v55-refuses"),
     ],
 )
@@ -44,7 +45,14 @@ def test_manual_promote(landing, monkeypatch, capsys, v55, requested, full):
     monkeypatch.setitem(sys.modules, "codeteam_commit_of", SimpleNamespace(commit_of=commit_of))
     stage = Mock(return_value="commit")
     monkeypatch.setattr(cl, "stage7", stage)
-    if not v55:
+    if not v55 and not full:
+        with pytest.raises(SystemExit) as exc:
+            cl.cmd_promote(landing.team, SimpleNamespace(hash=requested))
+        assert exc.value.code == 5
+        assert capsys.readouterr() == ("", "@ is not a commit\n")
+        commit_of.assert_called_once_with(landing.team.repo, requested)
+        stage.assert_not_called()
+    elif not v55:
         assert cl.cmd_promote(landing.team, SimpleNamespace(hash=requested)) == "commit"
         commit_of.assert_called_once_with(landing.team.repo, requested)
         stage.assert_called_once_with(landing.team, full)
