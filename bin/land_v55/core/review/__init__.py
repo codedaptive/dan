@@ -85,6 +85,8 @@ ORDER = (
     "land_entry",
     "tell_bob",
     "clean_idle",
+    "finish_ended_folders",
+    "remove_finished_v54_trees",
     "halted",
     "folder_at_once",
     "cmd_validate_suite",

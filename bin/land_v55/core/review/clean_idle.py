@@ -1,10 +1,12 @@
 # clean_idle: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def clean_idle(team):
-    """A work order tree with no commit and no edit for [land].idle_hours (6) gets `make zone-clean` once; it builds
-    again through the caches when its lead comes back. A v5.5 request folder (a record with "workspace") is judged by
-    the newest of git's reading and jj's `@`, and is skipped quietly when neither can say; any other tree git cannot
-    read is skipped and told to the orchestrator once."""
+    """A work order tree, or a zone folder (<team.root>/zwt/<zone>), with no commit and no edit for [land].idle_hours
+    (6) gets `make zone-clean` once; it builds again through the caches when its lead or its zone's next build comes
+    back. A v5.5 request folder (a record with "workspace") and a zone folder are judged by the newest of git's
+    reading and jj's `@`, and are skipped quietly when neither can say; any other tree git cannot read is skipped and
+    told to the orchestrator once. A zone folder has no record: it is cleaned under its zone's ZIT lock taken without
+    waiting, so never while its ZITs run, and skipped until the next pass while the lock is held."""
     limit = float(team.c("idle_hours", 6)) * 3600
     config = None
     for f in (team.dir / "wo").glob("*.json"):
@@ -12,14 +14,16 @@ def clean_idle(team):
         if rec is None:
             continue
         tree = Path(rec["tree"])
-        last, failure = _clean_idle_git_last(tree)
         if "workspace" in rec:
             config = config or jj_config(team)
-            last = max((t for t in (last, _clean_idle_jj_last(tree, config)) if t is not None), default=None)
-        elif last is None:
-            _clean_idle_note_not_git(team, rec, f, tree, failure)
+            last = _clean_idle_newest(tree, config)
+        else:
+            last, failure = _clean_idle_git_last(tree)
+            if last is None:
+                _clean_idle_note_not_git(team, rec, f, tree, failure)
         if last is not None:
             _clean_idle_if_idle(team, rec, tree, last, limit)
+    _clean_idle_zone_folders(team, limit, config)
 
 
 def _clean_idle_record(f):
@@ -80,10 +84,39 @@ def _clean_idle_note_not_git(team, rec, f, tree, failure):
 
 
 def _clean_idle_if_idle(team, rec, tree, last, limit):
-    """`make zone-clean` once in a tree idle past `limit` since `last` that holds build output, and record it."""
-    if time.time() - last <= limit or not any((tree / d).exists() for d in BUILD_OUTPUT_DIRS):
+    """Clean a work order's tree when it is due, and record it."""
+    if _clean_idle_make(tree, last, limit):
+        rec["cleaned"] = now()
+        team.save_wo(rec)
+
+
+def _clean_idle_zone_folders(team, limit, config):
+    """Clean each zone folder that is due, under its zone's ZIT lock taken without waiting."""
+    zones = team.root / "zwt"
+    if not zones.is_dir():
         return
+    for folder in (p for p in zones.iterdir() if p.is_dir()):
+        config = config or jj_config(team)
+        last = _clean_idle_newest(folder, config)
+        if last is None:
+            continue
+        try:
+            with codeteam_jj.zit_lock(team.repo, f"zone/{folder.name}", lock=try_exclusive):
+                _clean_idle_make(folder, last, limit)
+        except BlockingIOError:      # the zone's ZITs hold the lock: its build output is in use
+            continue
+
+
+def _clean_idle_newest(tree, config):
+    """The newer of git's and jj's readings of the folder, or None when neither can say."""
+    return max((t for t in (_clean_idle_git_last(tree)[0], _clean_idle_jj_last(tree, config)) if t is not None),
+               default=None)
+
+
+def _clean_idle_make(tree, last, limit):
+    """`make zone-clean` once in a folder idle past `limit` since `last` that holds build output; whether it ran."""
+    if time.time() - last <= limit or not any((tree / d).exists() for d in BUILD_OUTPUT_DIRS):
+        return False
     env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
     subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)
-    rec["cleaned"] = now()
-    team.save_wo(rec)
+    return True
