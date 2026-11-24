@@ -32,10 +32,10 @@ def finished():
 def mr_sandbox(tmp_path, monkeypatch):
     """Return (config, command, mr, make_repo) for a team under history "mr" whose XDG homes stay under tmp_path and
     whose git config is off (no system file, global file os.devnull). command(cwd, *args) runs a program and returns
-    its stripped stdout; mr(cwd, *args) runs `~/.local/bin/mr ... --json` and returns its parsed answer. make_repo(user, zones, branches, content=None,
-    remote=None) makes tmp_path/repo on main with one commit holding <zone>/file for each zone (its text `content`,
-    or the zone's name when None), pushed to a bare tmp_path/<remote> named origin when remote is given, and the
-    branches cut from it; it returns the repo's path."""
+    its stripped stdout; mr(cwd, *args) runs `~/.local/bin/mr ... --json` and returns its parsed answer.
+    make_repo(user, zones, branches, content=None, remote=None) makes tmp_path/repo on main with one commit holding
+    <zone>/file for each zone (its text `content`, or the zone's name when None), pushed to a bare tmp_path/<remote>
+    named origin when remote is given, and the branches cut from it; it returns the repo's path."""
     for name in ("CONFIG", "STATE", "CACHE"):
         monkeypatch.setenv(f"XDG_{name}_HOME", str(tmp_path / name.lower()))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
