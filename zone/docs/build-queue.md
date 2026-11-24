@@ -101,11 +101,12 @@ next decision writes no wait beat, so a runner whose decisions keep raising goes
 **Known limit.** The runner never kills a slot job: it cannot see the job's output. A hung direct `swift test` or
 `cargo test` holds its slot until someone stops it. A gated `xcodebuild` (an info-flag call execs
 the tool) runs as a child of the silence watch in `bin/buildq/slot/`, which copies its stdout and stderr through and
-passes TERM and HUP on. When the child prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for
-`CODETEAM_XCODEBUILD_SILENCE` seconds (default 1200, above moot's own 900 s idle watch so that fires first), the
-watch prints one `FAILED: <scheme>: xcodebuild printed nothing for <M.m> min (...); last output: <line>` line on
-stderr, ends the tree and exits 124. Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in
-zone-tool and the runner's backstop on run jobs.
+passes TERM, HUP, USR1 and USR2 on at once, and INT and QUIT after 2 s if the child still runs. When the child
+prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for `CODETEAM_XCODEBUILD_SILENCE` seconds (default 1200,
+above moot's own 900 s idle watch so that fires first), the watch prints one `FAILED: <scheme>: xcodebuild printed
+nothing for <M.m> min (...); last output: <line>` line on stderr, ends the tree (TERM, then KILL of what survives after
+10 s) and exits 124. Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in zone-tool and the
+runner's backstop on run jobs.
 
 ## Install (Bob, not run here)
 

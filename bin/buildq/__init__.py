@@ -1,3 +1,4 @@
-"""The build queue's code: runner/ (bin/codeteam-buildq), watchdog/ (bin/codeteam-watchdog) and xcode/
-(bin/swift-test-xcode). Each command in bin/ is a thin entry that puts bin/ on sys.path (and share/, for the runner and
-the watchdog, whose code imports share/ modules) and imports its part."""
+"""The build queue's code: runner/ (bin/codeteam-buildq), watchdog/ (bin/codeteam-watchdog), xcode/
+(bin/swift-test-xcode), slot/ (the xcodebuild watch that bin/codeteam-slot execs) and kill_tree.py (the process-tree
+kill of runner/ and slot/). Each command in bin/ is a thin entry that puts bin/ on sys.path (and share/, for the
+runner and the watchdog, whose code imports share/ modules) and imports its part."""
