@@ -1,4 +1,5 @@
-"""g7_check_step: G7's check slot step, one g7-check over the folders the landing reaches (a step per folder for a make-only team)."""
+"""g7_check_step: G7's check slot step, one g7-check over the folders the landing reaches (a step per folder for a
+make-only team)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs

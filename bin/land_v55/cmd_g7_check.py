@@ -9,8 +9,8 @@ _PLACE = r"([^\s:]+):\d+"
 
 def cmd_g7_check(team: Team, a: object) -> None:
     """Run the check once in the current folder over the distinct folders of a.folders (<zone>=<folder> each), with
-    DIR the folder when there is one, else ".": the pinned ZONE_CHECK_CMD with the folders as its arguments, in their
-    order, or, when it is empty (a make-only team), `make --no-print-directory check`. Print its output, then on a
+    DIR the folder when there is only one, else ".": the pinned ZONE_CHECK_CMD with the folders as its arguments, in
+    their order, or, when it is empty (a make-only team), `make --no-print-directory check`. Print its output, then on a
     non-zero exit one line `G7 check: fails in <folder> (<zone>, ...)` per folder an error's <path>:<line> falls in
     (the longest such folder), in a.folders' order, or, when none does, one line saying the failure is the batch's,
     naming every zone; then `G7 check: wall time <s> s`. Exits with the check's exit code."""
