@@ -80,13 +80,20 @@ def _stripped(name, strip):
 
 
 def _line_name(line, strip):
-    """The name git apply writes or deletes that the diff line `line` gives under -p `strip`, or None."""
+    """The name git apply writes or deletes that the diff line `line` gives under -p `strip`, or None; a
+    `diff --git` remainder holding a NUL byte on either side is given whole, and a quoted a-side holding one
+    (`\\000`) is given unquoted."""
     head, full = next(((h, full) for h, full in _HEADERS if line.startswith(h)), ("", True))
     rest = line[len(head):]
+    if head == "diff --git ":
+        quoted = _unquote(rest) if rest.startswith('"') else None
+        nul = next((t for t in (rest, quoted and quoted[0]) if t and "\0" in t), None)
+        if nul:
+            return nul
     name = (_b_side(rest, strip) if head == "diff --git " else _name(rest)) if head else None
     if not name or name == "/dev/null":
         return None
-    return _stripped(name, strip if full else max(strip - 1, 0))
+    return name if "\0" in name else _stripped(name, strip if full else max(strip - 1, 0))
 
 
 def git_diff_names(path, strip):
@@ -94,9 +101,12 @@ def git_diff_names(path, strip):
     `--- ` and `+++ ` lines (not /dev/null), the b-side of `diff --git` lines (_b_side), and the names of
     `rename from`, `rename to` and `copy to` lines, each C-unquoted when in double quotes. The `---`, `+++` and
     `diff --git` names drop `strip` leading components, the rename and copy names strip - 1 (none under -p0), as
-    git's apply.c does. Every line of the file is read, hunk bodies too, so a hunk line that starts like a header is
-    also taken as a name (over-judging). None when `path` is not a regular file or cannot be read: a FIFO or a device
-    is never opened, so the guard cannot hang on it."""
+    git's apply.c does; a name holding a NUL byte is given whole, unstripped, and a `diff --git` line whose text holds
+    a raw NUL byte, on either side, gives that whole text, and one whose quoted a-side holds a NUL (`\\000`) gives that
+    a-side unquoted, so a NUL in a component -p drops still reaches the NUL refusal. Every line of the file is read,
+    hunk bodies too, so a hunk line that starts like a header is also taken as a name (over-judging). None when
+    `path` is not a regular file or cannot be read: a FIFO or a device is never opened, so the guard cannot hang on
+    it."""
     if not os.path.isfile(path):
         return None
     try:
