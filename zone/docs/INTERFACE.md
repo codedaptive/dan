@@ -783,14 +783,29 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - **queue-run (`advance_queue`):** before it picks the next entry or batch, it holds the same way every current,
   unheld entry reviewed `land` that owes the integration step and has a moved member, so it never enters a batch and
   the rest of the batch lands (`share/lane_hold_moved_owed.py`). A held entry is not picked again, so the NOTE goes
-  once. The way out is `land-cancel <wo>`, then `land <wo>`. `land-hold` (it toggles) or `wo-hold <wo> --release` (exit 2, `<wo> is not
-  held`, when neither the record nor the queue entry is held) releases a held entry, but the next pass holds a moved
+  once. The way out is `land-cancel <wo>`, then `land <wo>`.
+  `land-hold <wo> --release` or `wo-hold <wo> --release` (exit 2, `<wo> is not held`, when nothing is held: for
+  `land-hold` its queue entry, for `wo-hold` neither the record nor the queue entry) releases a held entry, but the
+  next pass holds a moved
   entry again, and `land-next <wo>` refuses a held entry (when a member's branch has moved past its queued tip it prints the `land-cancel <wo>, then land
   <wo>` line, else `<wo> is held: release it with wo-hold <wo> --release first`). An entry that `land_entry` holds in the middle of a batch is skipped and the rest of the batch
   lands (`share/codeteam_batch_landed.py`); `land-one` on an entry whose branches moved prints
   `<wo> is held: branches moved past their queued tips: <member> <tip 10> -> <head 10>; land-cancel <wo>, then land
   <wo>` for a held entry, and `<wo> stays queued: ...` with the same tail for one still queued after its batch
   (`share/codeteam_land_one.py`).
+- **`land-hold`, `queue` and `land/landed.log`:** `land-hold <wo> --because '<reason>'` holds a queue entry, recording
+  `"hold": {by, at, because}` (`by` is `CODETEAM_SESSION`, `?` when unset), and a bare `land-hold <wo>` is refused
+  (exit 2) naming both forms (`say why, or release: land-hold <wo> --because '<reason>' | land-hold <wo> --release`);
+  the two flags cannot be given together. `queue` ends each line with `waits: <state>`, the first that applies:
+  `held by <who> <MM-DD HH:MM>: <reason>`; `held, no reason recorded` (a hold with no record, as `lane_hold_moved`
+  sets); `the batch now running`; `<reviewer>'s review, asked <MM-DD HH:MM> (<age>)` for the reviewers still pending
+  (several joined with `and`), or `review, no request recorded`; `its turn (reviewed, N ahead)`; `review <value>`.
+  `queue --waiting-on NAME` prints only the entries waiting on NAME's review (any case), oldest request first, or
+  `nothing waits on NAME`. A queue entry removed without landing appends a `land/landed.log` row
+  `{time, wos, result, reason}`: `cancelled` (plus `by`; `reason` is `land-cancel --reason`, else `no reason given`),
+  `conflict`, `review findings` (plus `findings`, their ids), or `set aside` (moved to `queue-stale`)
+  (`bin/land_v55/core/queue/cmd_land_hold.py`, `entry_waits.py`, `waiting_rows.py`, `cmd_land_cancel.py`,
+  `set_aside_entry.py`).
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
