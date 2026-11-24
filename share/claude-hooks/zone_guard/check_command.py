@@ -89,12 +89,13 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     judge_segments gives each segment the stdins it may have and its other readings. The inner command of each
     command substitution (substitutions: backticks and `$( )`, double-quoted ones included) is judged as a line of its
     own under every folder and stdin a segment of `cmd` was judged under, and under `cwd` and `stdin`; that
-    over-judges a substitution against the other segments' folders and stdins, never under-judges it. A substitution
-    the guard cannot read is refused, outside packages_only.
+    over-judges a substitution against the other segments' folders and stdins. After a folder the guard cannot know
+    (cwd None, as after `cd $VAR`) a relative path is not read, as in check_write. A substitution the guard cannot
+    read, or whose inner command tokens() cannot read, is refused outside packages_only and skipped under it.
 
     A line tokens() cannot read is refused when it holds a `#` that may start a comment (trailing_comment), outside
-    packages_only; otherwise its substitutions are judged under `cwd` and `stdin`, outside packages_only, and the
-    rest of the line fails open."""
+    packages_only; otherwise its substitutions are judged under `cwd` and `stdin`, and the rest of the line fails
+    open."""
     try:
         toks = tokens(cmd)
     except ValueError:
@@ -102,8 +103,7 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
             log("parse_refused_comment", cmd[:200].replace("\n", " "))
             deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
                  "or quote it")
-        if not packages_only:
-            _judge_substitutions(cmd, [(cwd, stdin)], packages_only, envs, process)
+        _judge_substitutions(cmd, [(cwd, stdin)], packages_only, envs, process)
         log("parse_fail_open", cmd[:200].replace("\n", " "))
         return
     judged = []
@@ -120,9 +120,12 @@ def _judge_substitutions(cmd, pairs, packages_only, envs, process=False):
     """Judges the inner command of each command substitution in `cmd` under each distinct (folder, stdin) of `pairs`.
     A line whose substitutions cannot be read (substitutions raises ValueError, or RecursionError on nesting too deep
     for its reader or for judging them, which would otherwise leave the hook as an error, and so fail open) is
-    refused, or skipped under packages_only."""
+    refused, or skipped under packages_only. So is an inner command tokens() cannot read, outside packages_only:
+    judged as a line of its own, it would fail open."""
     try:
         inners = substitutions(cmd)
+        for inner in inners if not packages_only else ():
+            tokens(inner)
         for here, sin in dict.fromkeys(pairs):
             for inner in inners:
                 check_command(inner, here, packages_only, envs, sin, process)

@@ -69,6 +69,17 @@ def guard(monkeypatch, request):
     pytest.param("echo " + "$(" * 3000 + "true" + ")" * 3000, "message:command substitution", id="u1-deep-nesting"),
     pytest.param('cd {b} && echo "$(touch g)"', "g", id="u1-follows-cd"),
     pytest.param('echo "$(( $(rm {bf}) ))"', "f", id="u1-arithmetic-nested"),
+    pytest.param("echo $(echo $'a\\'b'; rm {bf})", "message:command substitution", id="r-inner-unreadable"),
+    pytest.param('echo "$\\\n(rm {bf})"', "f", id="r-dq-line-continuation"),
+    pytest.param('echo "$(#)\nrm {bf})"', "f", id="r-comment-after-paren"),
+    pytest.param("cat <<EOF\n  EOF\necho # $(rm {bf})\nEOF", "f", id="r-heredoc-blank-terminator"),
+    pytest.param("cat <<$X\nit's $(rm {bf})\n$X", "message:command substitution", id="r-heredoc-dollar-delimiter"),
+    pytest.param("echo ${{x:- # `rm {bf}`}}", "f", id="r-brace-hash"),
+    pytest.param('echo "$(echo ${{x:-)}}; rm {bf})"', "f", id="r-brace-paren-in-dollar"),
+    pytest.param('echo "${{x:-"\'"}}$(rm {bf})"', "message:command substitution", id="r-brace-nested-quote"),
+    pytest.param('echo "$((echo a); rm {bf})"', "f", id="r-arith-fallback"),
+    pytest.param("n=$(grep -c case {af})", None, id="r-case-argument"),
+    pytest.param("(( x = 1 << n )); echo $x", None, id="r-top-arithmetic-shift"),
 ])
 def test_shell_lines(guard, command, refused):
     decide, a, b = guard
