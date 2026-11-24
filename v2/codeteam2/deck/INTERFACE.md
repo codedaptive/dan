@@ -41,7 +41,7 @@ over a fixture passes its own.
 - `disk`: a `DiskScanner.result()`, `{"at", "teams": {name: entry}}`. Its entry for a team replaces what the team's
   `disk.json` says, and gives a team with no v2 folder its disk. Default: none, so each team shows its own `disk.json`.
 - `tasks_dir`: Claude Code's task lists folder, read for each team's milestone list
-  (`<tasks_dir>/<product>-milestones/*.json`). Default: `~/.claude/tasks`.
+  (`<tasks_dir>/<product>-milestones/*.json`), not for `task_lists` (loop's functions find their own folder). Default: `~/.claude/tasks`.
 - `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `temperare`, `mortar`). Default: the literal
   `~/.local/state`, as `Path.home() / ".local" / "state"`. `$XDG_STATE_HOME` is not read: the ruling names these
   paths, and if the tools ever write under XDG, the spec and the deck change together.
