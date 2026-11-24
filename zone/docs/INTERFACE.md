@@ -1504,6 +1504,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   variables as Stage 2 does. The export (not an assignment prefix, which binds to a leading `export` only in bash and
   zsh) reaches every part of a compound command; the parentheses run it in a subshell, so a G7 command run by hand in
   a persistent shell leaves neither variable set.
+  `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same saved steps.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each `<path>:<line>` finding line of a
@@ -1531,6 +1532,17 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   once the work order has landed (SPEC v5.4:61); G7 and
   `comment_only_squash` count
   the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
+- **G7's steps run side by side (`codeteam-land <m> g7-run`, `bin/land_v55/cmd_g7_run.py`).** Needs `[land] v55`. It reads
+  the `"g7"` list of the waiting record (`v55-landing.json` in the team's folder; the commands `land-change` stores) and runs
+  every step at once (`step_results`, concurrent) in the integration folder, with the integration group's environment, each
+  command as stored (it exports `GROUP=integration` itself). A step's `make zone-test-one` submits to the build queue, so
+  the queue, not `g7-run`, decides how many builds run together. It takes no landing lock: the steps run for tens of
+  minutes, and `land-verdict` takes the lock itself. Each step is printed as it ends: a step that passed with its usual
+  lines; any other step with its outcome line, then every line of its output prefixed `  | `, because the
+  `<path>:<line>` findings of a check step that `land-verdict fail --failure` needs can sit before the last 30 lines
+  `step_lines` keeps. The last line is `g7-run: <p> of <n> steps passed`. Exit 0 when every step passed, 3 when one
+  did not. With no record it refuses (`g7-run: no landing waits for a verdict`); with a record that has no steps it
+  prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
