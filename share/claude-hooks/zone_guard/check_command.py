@@ -57,7 +57,10 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
     check_disk_space(cmd)
     args = words[1:]
     if cmd in ("cd", "pushd"):
-        tgt = next((a for a in args if not a.startswith("-")), str(HOME))
+        dirs = [a for a in args if not a.startswith("-")]
+        if len(dirs) > 1:
+            return None   # bash refuses a cd of several dirs and zsh reads it as a substitution: the folder is unknown
+        tgt = dirs[0] if dirs else str(HOME)
         if "$" in tgt or "`" in tgt or (cwd is None and not os.path.isabs(tgt)):
             return None
         return resolve(tgt, cwd)

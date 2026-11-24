@@ -43,25 +43,26 @@ def _check_make_vars(vars_: dict[str, str]) -> None:
         deny(f"make ZONE={vars_['ZONE']}")
 
 
-def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> bool:
-    """Check DIR against lane boundaries; return True for a DIR containing '$'.
+def _check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> None:
+    """Check DIR against lane boundaries.
 
-    True makes the caller skip the own-Makefile and target checks as well. A relative
+    A DIR containing '$' is not checked here: the folder it names is not known until make
+    expands it. The caller's own-Makefile and target checks still apply to it. A relative
     DIR is refused at the first item make_dir_refusal names: the DIR itself, or for a
     comma list of dotted Python names an item whose module file is missing or outside.
     A path the allow list lists for runs (guard_allow) counts as inside, for either form of DIR.
     """
-    if "DIR" in vars_:
-        d = vars_["DIR"].strip().rstrip("/") or "."
-        if "$" in d:
-            return True
-        if os.path.isabs(os.path.expanduser(d)):
-            p = resolve(d, root)
-            if refuses_run(p):
-                deny(f"make DIR={d}", ask=(p, "run"))
-        else:
-            _check_relative_dir(d, mdir, root, rel_m)
-    return False
+    if "DIR" not in vars_:
+        return
+    d = vars_["DIR"].strip().rstrip("/") or "."
+    if "$" in d:
+        return
+    if os.path.isabs(os.path.expanduser(d)):
+        p = resolve(d, root)
+        if refuses_run(p):
+            deny(f"make DIR={d}", ask=(p, "run"))
+    else:
+        _check_relative_dir(d, mdir, root, rel_m)
 
 
 def _check_relative_dir(d: str, mdir: str, root: str, rel_m: str | None) -> None:
@@ -95,8 +96,7 @@ def check_make(args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
     _check_make_vars(vars_)
     root = str(worktree_root(mdir) or mdir)
     rel_m = repo_rel(mdir)
-    if _check_make_dir(vars_, mdir, root, rel_m):
-        return
+    _check_make_dir(vars_, mdir, root, rel_m)
     if rel_m and in_zone_rel(rel_m) and (Path(mdir) / "Makefile").exists():
         return   # the zone's own Makefile
     _check_make_targets(targets, vars_)

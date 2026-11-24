@@ -85,7 +85,7 @@ def integration_steps(selector, recheck):
     def stage(team, rec, steps, group, **kwargs):
         batches.append((group, steps))
         return True
-    with patch.object(cl, "duplicate_rulings", return_value=[]), patch.object(cl, "reach", return_value=zones), \
+    with patch.object(cl, "reach", return_value=zones), \
             patch.object(cl, "compile_steps", return_value=[]), patch.object(cl, "repo_test_steps", return_value=[]), \
             patch.object(cl, "repo_integration_steps", return_value=[]), patch.object(cl, "stage2_steps", side_effect=stage), \
             patch.object(cl, "test_folders", side_effect=lambda team, tree, zone, group, files: [zone + "/tests"]), \

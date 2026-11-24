@@ -1,4 +1,6 @@
-"""Shared v2 test setup; kept together for pytest and its integration subfolder."""
+"""Shared v2 test setup; kept together for pytest and its integration subfolder.
+
+Past 150 lines: this is the v2/tests folder's one shared setup file (small-files rule 4)."""
 import contextlib
 import json
 import os
@@ -35,8 +37,9 @@ def isolated_git(root: Path):
     For the block's duration the process environment has none of the caller's GIT_* variables (it sets only
     GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM and GIT_TEMPLATE_DIR), HOME and XDG_CONFIG_HOME point at a throwaway
     folder outside root, the global config is an empty file there, the system config is off and new
-    repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) runs under
-    the same isolation, so signing, hooks and log settings in the user's config cannot change or break a test."""
+    repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) or a tool
+    that runs git (cmd_halt's `make zone-clean`) runs under the same isolation, so signing, hooks and log settings
+    in the user's config cannot change or break a test."""
     with tempfile.TemporaryDirectory() as home:
         config = Path(home) / "gitconfig"
         config.write_text("")
@@ -456,6 +459,68 @@ def exit_dialog_setup():
         rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
         yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs,
                               session=team.sessions()[0])
+
+
+def _halt_team(root, v55):
+    """A team at root with lanes alpha and beta and each lane's ledger file; returns it and its zone folders."""
+    root.mkdir()
+    (root / "team.toml").write_text(
+        f'product = "fake"\nrepo = {json.dumps(str(root / "repo"))}\n'
+        f'worktree_root = {json.dumps(str(root))}\nrepo_name = "fixture"\nbase = "main"\n'
+        '[[lanes]]\nname = "alpha"\npath = "."\n[[lanes]]\nname = "beta"\npath = "."\n'
+        f'[land]\nv55 = {str(v55).lower()}\n')
+    team = Team(root / "team.toml")
+    team.poll_s = 0
+    team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}, "beta": {"path": "."}}}))
+    for lane in ("alpha", "beta"):
+        ledger = root / "workcrews" / lane / "ledger" / "orders" / "order.txt"
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        ledger.write_bytes(b"ledger contents\n")
+    return team, ([root / "workcrews" / lane / f"fixture-exchange-{lane}" for lane in ("alpha", "beta")]
+                  + ([root / "zwt" / lane for lane in ("alpha", "beta")] if v55 else []))
+
+
+def _halt_zone(zone, enclosed):
+    """zone with tracked source.txt and build output. Enclosed: the repo is at the zone's parent, which gets build
+    output too."""
+    zone.mkdir(parents=True)
+    (zone / "source.txt").write_bytes(b"tracked source\n")
+    subprocess.run(["git", "init", "-q"], cwd=zone.parent if enclosed else zone, check=True, capture_output=True)
+    subprocess.run(["git", "add", "source.txt"], cwd=zone, check=True)
+    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@local", "commit", "-qm", "source"],
+                   cwd=zone, check=True, capture_output=True)
+    for place in (zone, zone.parent) if enclosed else (zone,):
+        for output in ("cargo-target", "target", ".build"):
+            (place / output).mkdir()
+            (place / output / "artifact").write_bytes(b"build output\n")
+
+
+@pytest.fixture
+def halt_teams(tmp_path, monkeypatch):
+    """build(case, v55): two teams ("halted", "other") with lanes alpha and beta, each lane's ledger file, and in each
+    zone tracked source.txt and build output, each zone its own repo except in not-own-work-tree; the halted team
+    gets a real Runtime with no session in herdr. Git runs under isolated_git for the whole test, its scratch repo
+    beside the team roots. Faked: herdr (FakeHerdr, no agents) and v1._someone_inside (the process table); the store
+    is real."""
+    from codeteam2.scheduler import Runtime
+    from codeteam2.team.load_v1 import v1
+
+    def build(case, v55):
+        roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
+        for root in roots:
+            team, team_zones = _halt_team(root, v55)
+            teams.append(team)
+            zones.append(team_zones)
+        for zone in [zone for team_zones in zones for zone in team_zones]:
+            # not-own-work-tree: the halted team's first zone sits inside a repo at its lane folder.
+            _halt_zone(zone, case == "not-own-work-tree" and zone == zones[0][0])
+        monkeypatch.setattr(v1, "_someone_inside",
+                            lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
+        rt = Runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=store)
+        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt)
+
+    with isolated_git(tmp_path / "scratch"), real_store() as store:
+        yield build
 
 
 class KilledStartSetup:
