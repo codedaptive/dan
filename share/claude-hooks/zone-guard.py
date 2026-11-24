@@ -68,7 +68,8 @@ event (argv[1]):
             together carrying g, --location global, npm_config_global or
             npm_config_location=global in front of it, or yarn's `global`
             subcommand) (check_package_manager.py). Every session codeteam starts is also
-            refused du and df, through the wrappers the guard strips (strip_prefix.py: env, sudo, doas, nice, time,
+            refused du and df, through the wrappers the guard strips (strip_prefix.py, strip_keywords.py: env, sudo,
+            doas, nice, time,
             timeout, nohup, command, exec and the like; a full path; bash -c and eval) (check_disk_space.py).
             The designer and guard
             sessions and an unwalled whole-repo lane without orchestrator_owns get
