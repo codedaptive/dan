@@ -3,6 +3,7 @@ import re
 import shlex
 
 from zone_guard.active import active
+from zone_guard.check_disk_space import check_disk_space
 from zone_guard.check_package_manager import check_package_manager
 from zone_guard.check_test_route import check_test_route
 from zone_guard.check_tool import check_tool
@@ -52,6 +53,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
         _check_segment(words, here, packages_only, _shell_vars(envs), stdin, process)
         return cwd
     cmd = os.path.basename(words[0])
+    check_disk_space(cmd)
     args = words[1:]
     if cmd in ("cd", "pushd"):
         tgt = next((a for a in args if not a.startswith("-")), str(HOME))
@@ -78,6 +80,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
 def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers are judged,
+    and du and df refused,
     still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR=
     and wrapper prefix; without it every other command is judged by check_tool. envs is the VAR=value environment
     `cmd` inherits from the segment that runs it: it reaches only the package-manager check, under each segment's own
