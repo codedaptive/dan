@@ -7,6 +7,7 @@ from codeteam_dir_paths import dir_paths
 from codeteam_kinds_mode import kinds_mode
 from codeteam_run_planned import run_planned
 from lane_run_tmpdir import lane_run_tmpdir
+from zone_tool._pytest_args import _pytest_args
 from zone_tool._test_one_plan import _test_one_plan
 from zone_tool.run_group import test_group
 from zone_tool.top import top
@@ -43,6 +44,9 @@ def cmd_test_one(args):
     given as DIR, runs only when its folder names this group, or none does and it is a unit run, or it reads the
     group itself (shell_test_kind); the rest are skipped with one "skipped" line per folder and kind. Without it,
     pytest runs every test it collects, every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
+    A PYTEST_ARGS whose shlex words are not empty (make zone-test-one PYTEST_ARGS=...) narrows the run to pytest: its
+    words join each pytest command before the test paths, after PYTEST_ADDOPTS's, the children's environment leaves it out, and the planned
+    scripts and .sh files do not run, with one line counting them (_pytest_args). Blank or unset, it changes nothing; one shlex cannot split is refused (exit 2).
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
     CODETEAM_LANDING, CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
@@ -81,7 +85,8 @@ def cmd_test_one(args):
     for (folder, why), files in other_group.items():
         print(f"skipped {len(files)} script(s) in {folder}: the {why} group's, and this run is {group}; "
               f"run them with CODETEAM_TEST_GROUP={why}")
+    runs, environ, words = _pytest_args(runs, os.environ)
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
-    pytest, env = child_command(os.environ, py, group, kinds)
+    pytest, env = child_command(environ, py, group, kinds)
     with lane_run_tmpdir(env) as run_env:
-        return run_planned(runs, pytest, py, root, run_env, target)
+        return run_planned(runs, pytest + words, py, root, run_env, target)
