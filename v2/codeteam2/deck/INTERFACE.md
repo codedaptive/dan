@@ -51,7 +51,7 @@ over a fixture passes its own.
 It reads the manifests, each team's `team.json`, `v2/state.json`, `v2/messages.db` (read-only; immutable when there is
 no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers and `v2/deck/disk.json`; transcripts,
 subagent folders and status-line logs; each build queue's job files, `queue.toml` and `queue-runner.json`; each
-worktree's warm lock; the milestone task lists; the savings files; the free space of each team's root; the output of `ps`
+worktree's warm lock; the milestone task lists; the savings files; the free space of the volume holding each team's root; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
 It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
@@ -115,7 +115,7 @@ A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manif
 A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
 `error` (the message), `sessions` (`[]`) and `disk` (None, unless the disk scan has an entry for its name). It has no `free_gb`.
 
-`free_gb` is the free space of the team's `root` in GB, rounded to 2 places, or None.
+`free_gb` is the free space of the volume holding the team's `root` in GiB, as macOS counts it (purgeable space included), rounded to 2 places, or None.
 
 ### A session row
 
