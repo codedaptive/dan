@@ -41,7 +41,7 @@ def _approved_squash(box, zone="app", name="feature", path="app/a.txt",
     (tree / path).write_text(contents)
     box.jj("commit", "-m", name, cwd=tree)
     box.land("join", name)
-    # Retire joined request workspaces through the public protocol before §9.
+    # Join retires the request workspace; run ZIT before §9.
     box.land("zit", zone)
     verb, change, commit = box.land("squash", zone, "-m", name).stdout.split()
     assert verb == "squash"
@@ -171,7 +171,7 @@ def test_fail_verdict_resets_real_merge_and_returns_reworkable_permanent_change(
     (tree / "app" / "b.txt").write_text("fix after failed integration\n")
     box.jj("commit", "-m", "repair", cwd=tree)
     box.land("join", "repair")
-    # S-26: a rework refuses while a request folder sits on the squash; zit removes the joined one.
+    # S-26: a rework refuses while a request folder sits on the squash; join removed this one.
     box.land("zit", "app")
     verb, returned, rewritten = box.land("squash", "app", "-m", "repair").stdout.split()
     assert verb == "rework"
@@ -399,7 +399,7 @@ def commit_request(box, name, path, contents):
 def initial_squash(box):
     commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
     box.land("join", "feature")
-    # S-26: a squash refuses while a request folder sits on the zone's commits; zit removes the joined one.
+    # S-26: a squash refuses while a request folder sits on the zone's commits; join removed this one.
     box.land("zit", "app")
     result = box.land("squash", "app", "-m", "reviewed app feature")
     verb, change, commit = result.stdout.split()
@@ -432,7 +432,7 @@ def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_re
 
     fix = commit_request(box, "fix", "app/b.txt", "finding fixed\n")
     box.land("join", "fix")
-    # S-26: a rework refuses while a request folder sits on the squash; zit removes the joined one.
+    # S-26: a rework refuses while a request folder sits on the squash; join removed this one.
     box.land("zit", "app")
     assert not fix.exists()
     reworked = box.land("squash", "app").stdout.split()

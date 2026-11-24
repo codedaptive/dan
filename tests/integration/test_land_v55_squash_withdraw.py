@@ -122,9 +122,11 @@ def test_withdraw_joins_open_jj_workspace_to_gate_exit_and_allows_retry(sandbox:
 def test_withdraw_joins_real_rebase_conflict_to_exit_two_and_recorded_retirement(sandbox: TeamSandbox) -> None:
     box = sandbox
     change, commit = initial_squash(box)
-    commit_request(box, "later-edit", "app/a.txt", "later edit depends on reviewed feature\n")
+    tree = commit_request(box, "later-edit", "app/a.txt", "later edit depends on reviewed feature\n")
     box.land("join", "later-edit")
-    box.land("folder-remove", "later-edit")
+    assert not tree.exists()
+    assert box.record("later-edit", "retired.json")["joined"]
+    assert box.record("later-edit", "retired.json")["removed_by"] == "join"
 
     result = box.land("squash-withdraw", "app", "--reason", "resolve without reviewed feature", expected=2)
 
@@ -143,9 +145,11 @@ def test_withdraw_joins_next_squash_command_to_fresh_change_identity(sandbox: Te
     box = sandbox
     withdrawn, archived = initial_squash(box)
     box.land("squash-withdraw", "app", "--reason", "replace rather than rework")
-    commit_request(box, "replacement", "app/b.txt", "independent replacement\n")
+    tree = commit_request(box, "replacement", "app/b.txt", "independent replacement\n")
     box.land("join", "replacement")
-    box.land("folder-remove", "replacement")
+    assert not tree.exists()
+    assert box.record("replacement", "retired.json")["joined"]
+    assert box.record("replacement", "retired.json")["removed_by"] == "join"
 
     result = box.land("squash", "app", "-m", "replacement approach")
 
