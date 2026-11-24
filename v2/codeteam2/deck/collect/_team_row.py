@@ -1,6 +1,6 @@
 """_team_row: one manifest's team row, v1 or codeteam2, with the free space of the volume holding its root.
 
-Free space comes from shared's disk_free_gib, which counts purgeable space as macOS does, called once per team row.
+Free space comes from shared's disk_free_gib, which counts purgeable space as macOS does, called once per loaded team row.
 """
 import sys
 from pathlib import Path

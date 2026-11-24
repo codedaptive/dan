@@ -3,7 +3,7 @@ keep.
 
 The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
 lsof or any git command (it runs `ps`, herdr's list commands, DiskScanner's `du`, and shared's disk_free_gib
-(osascript) once per team per pass for the free space). Each build queue is read from
+(osascript) once per loaded team per pass for the free space). Each build queue is read from
 its job files, queue.toml and queue-runner.json. The one thing written is DiskScanner's per-team cache
 `<team home>/v2/deck/disk.json` (via a .tmp file, creating only the `deck` folder). Every reader returns None, an
 empty value or "?" when its source fails, so one broken source never stops a refresh. The snapshot is plain JSON
