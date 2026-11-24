@@ -152,7 +152,8 @@ def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
         "tool-check: passes with rules that cover nothing (recorded: W#1, W#2)",
     ]
     setup.key.assert_called_once_with(setup.team, setup.top, "wo-123")
-    setup.recorder.assert_called_once_with(setup.team, report, "W", rules="tools/rules.toml")
+    (team, recorded, key), kwargs = setup.recorder.call_args
+    assert (team, json.loads(recorded), key, kwargs) == (setup.team, json.loads(report), "W", {"rules": "tools/rules.toml"})
 
 
 @pytest.mark.parametrize("report, ids, expected", [

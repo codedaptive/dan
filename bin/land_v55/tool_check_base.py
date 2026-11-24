@@ -15,12 +15,12 @@ def tool_check_base(team: Team, top: Path) -> str:
     Raises RuntimeError naming why when git merge-base exits non-zero, cannot be started or runs past 60 seconds."""
     here = top.resolve()
     for path in sorted((team.dir / "wo").glob("*.json")):
-        rec = _json(path)
+        rec = host.json_or_none(path)
         if (isinstance(rec, dict) and "tree" in rec and isinstance(rec.get("zone_boundary"), str)
                 and rec["zone_boundary"] and host.Path(rec["tree"]).resolve() == here):
             return rec["zone_boundary"]
     if here == (team.root / host.INTEGRATION_FOLDER).resolve():
-        rec = _json(team.dir / host.LANDING_FILE)
+        rec = host.json_or_none(team.dir / host.LANDING_FILE)
         if isinstance(rec, dict) and isinstance(rec.get("base"), str):
             return rec["base"]
     try:
@@ -32,10 +32,3 @@ def tool_check_base(team: Team, top: Path) -> str:
         raise RuntimeError(f"git merge-base HEAD {team.integration} exited {git.returncode}: {git.stderr.strip()}")
     return git.stdout.strip()
 
-
-def _json(path: Path) -> object:
-    """path's JSON, or None when it is missing or does not parse."""
-    try:
-        return host.json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None

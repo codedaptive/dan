@@ -59,8 +59,7 @@ def test_tool_check_base(tmp_path, version, old_finding, custom_rules, exit_code
                             cwd=tree, env=env, capture_output=True, text=True, timeout=300)
     assert result.returncode == exit_code, result.stdout + result.stderr
     if exit_code:
-        reported_path = "a.py" if custom_rules else "tools/a.py"
-        assert f"{reported_path}:2 Reason: unused-import " in result.stdout
+        assert "tools/a.py:2 Reason: unused-import " in result.stdout
         assert "tool-check: REFUSED" in result.stdout
     else:
         assert "tool-check: clean" in result.stdout

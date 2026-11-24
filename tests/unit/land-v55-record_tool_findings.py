@@ -4,6 +4,7 @@ import importlib
 import importlib.util
 import json
 import sys
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -25,7 +26,7 @@ def recorder(tmp_path, monkeypatch):
     store = {}
     events = []
     locked = [False]
-    team = SimpleNamespace(zones={"app": ["app", "a:b.py"], "cli": ["cli", "temperare.toml"]},
+    team = SimpleNamespace(zones={"app": ["app", "a:b.py"], "cli": ["cli", "temperare.toml", "tools/rules.toml"]},
                            repo=tmp_path, manifest="team.toml", v55=True, c=lambda key, default: default)
 
     class Lock:
@@ -68,7 +69,8 @@ def recorder(tmp_path, monkeypatch):
     module = importlib.util.module_from_spec(spec)
     module.host = host
     spec.loader.exec_module(module)
-    return SimpleNamespace(record=module.record_tool_findings, team=team, store=store, events=events, sink=sink)
+    return SimpleNamespace(record=partial(module.record_tool_findings, rules="temperare.toml"),
+                           team=team, store=store, events=events, sink=sink)
 
 
 def test_full_record_shape_and_severity_mapping(recorder):
@@ -292,13 +294,18 @@ def test_covers_nothing_duplicate_rules_in_one_report_record_once(recorder):
     recorder.sink.assert_not_called()
 
 
-def test_covers_nothing_second_call_does_not_save(recorder):
+@pytest.mark.parametrize("rules,zone", [
+    pytest.param("temperare.toml", "cli", id="root-rule-file"),
+    pytest.param("tools/rules.toml", "cli", id="nested-rule-file"),
+])
+def test_covers_nothing_second_call_does_not_save(recorder, rules, zone):
     report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"own-x"}]}'
-    assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
-    assert recorder.record(recorder.team, report, "W1") == []
+    assert recorder.record(recorder.team, report, "W1", rules=rules) == ["W1#1"]
+    assert recorder.record(recorder.team, report, "W1", rules=rules) == []
     assert recorder.events == ["enter", "save", "exit", "enter", "exit"]
     assert len(recorder.store["W1"]) == 1
-    assert recorder.store["W1"][0]["zone"] == "cli"
+    row = recorder.store["W1"][0]
+    assert (row["where"], row["zone"], row["what"]) == (rules, zone, "Reason: own-x covers nothing")
     recorder.sink.assert_not_called()
 
 

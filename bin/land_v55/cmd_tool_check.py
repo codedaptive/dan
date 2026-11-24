@@ -22,8 +22,10 @@ def cmd_tool_check(team: Team, a: object) -> None:
     (RULES_FILE by default) as the rule file and tool_check_base's commit as the base, and exit through sys.exit: 0
     when tm exits 0, 4 or 6, 1 when it exits 1, 2 when the check could not run. Everything goes to stdout.
 
-    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 the report is recorded with record_tool_findings under
-    tool_check_key(team, top, a.wo), at the rule file; then each severity-"error" finding is printed in report order
+    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 each finding's path is made relative to the repository top
+    (report_at_top: tm gives it relative to the rule file's folder), so the paths recorded and printed are relative to
+    the top; the report is recorded with record_tool_findings under tool_check_key(team, top, a.wo), at the rule file;
+    then each severity-"error" finding is printed in report order
     as `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
     covers_nothing entry as `<rule file> Reason: <rule> covers nothing (rule-file)`; then a last line naming the IDs:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
@@ -49,7 +51,8 @@ def cmd_tool_check(team: Team, a: object) -> None:
     if r.returncode == CLEAN:
         print("tool-check: clean")
         host.sys.exit(PASS)
-    _record(team, top, a.wo, r, report, rules)
+    report, stdout = host.report_at_top(report, r.stdout, rules)
+    _record(team, top, a.wo, r, report, stdout, rules)
 
 
 def _top() -> Path:
@@ -77,14 +80,15 @@ def _check_covers_nothing(report: dict, r: subprocess.CompletedProcess) -> None:
         _could_not_run("tm exited 6 but its report holds a quality error", r.stderr)
 
 
-def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProcess, report: dict,
+def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProcess, report: dict, stdout: str,
             rules: str) -> NoReturn:
-    """Record the findings of a run that exited 1, 4 or 6, print the error ones, the rules that cover nothing (in
-    rule file rules) and the last line, and exit."""
+    """Record the findings of a run that exited 1, 4 or 6 (report, and stdout its JSON, with paths relative to the
+    repository top), print the error ones, the rules that cover nothing (in rule file rules) and the last line, and
+    exit."""
     # tm's exit 1 wins over 4, so a run with a quality error and a security error exits 1: the recorder runs on both,
     # so the security finding is recorded open either way (fact eff0e06b).
     try:
-        ids = host.record_tool_findings(team, r.stdout, host.tool_check_key(team, top, wo), rules=rules)
+        ids = host.record_tool_findings(team, stdout, host.tool_check_key(team, top, wo), rules=rules)
     except Exception as e:  # findings that are not recorded are not counted, so the run is never clean
         _could_not_run(f"recording the findings failed: {e}", r.stderr)
     _print_findings(report, rules)

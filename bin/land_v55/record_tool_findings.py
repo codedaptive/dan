@@ -9,19 +9,15 @@ BY = "Temperare"
 SEVERITY = 2
 REFUSED = "refused by the check slot; sent back to the lead"
 TEXT_FIELDS = ("rule", "kind", "path", "what")
-# The rule file a covers_nothing row is recorded at when the caller names none: the default of [land] check_rules,
-# relative to the repository top.
-RULE_FILE = "temperare.toml"
 
 
-def record_tool_findings(team: Team, report: str, wo: str, rules: str = RULE_FILE) -> list[str]:
+def record_tool_findings(team: Team, report: str, wo: str, rules: str) -> list[str]:
     """Record tm check --json's findings of severity "error" (exactly that string), then one row per covers_nothing
     rule, in findings/<wo>.json as <wo>#<n>, by Temperare, in that order, and return the new IDs in that order;
     every other finding is dropped.
 
     The caller hands over the report of a tm run that exited 1, 4 or 6, run at the repository top with rules as its
-    rule file; tm reads only the files under that file's folder, so each path is relative to that folder (the top
-    for the default rule file); the path is used as given, to name the zone (fix_forward_owner: the one zone
+    rule file, each finding's path relative to the repository top; the path is used as given, to name the zone (fix_forward_owner: the one zone
     whose longest entry holds the path, orc when none does or when zones tie) and the where, which is <path>:<line>,
     or the path alone when the line is null.
     A covers_nothing rule is recorded open as kind "rule-file" at rules, the rule file tm ran with (a path relative
