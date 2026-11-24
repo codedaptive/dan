@@ -6,7 +6,7 @@ def partner_review_back(team: Team, wo: str, findings: list[dict], reviewer: str
     path = team.dir / "reviews" / f"{safe(wo)}.json"
     other = json.loads(path.read_text())
     other["reviewers"][reviewer] = "findings"
-    other["state"] = "findings"
+    other.update(state="findings", sent_back=now())
     seen = other.setdefault("seen", {}).setdefault(reviewer, [])
     if other["tip"] not in seen:
         seen.append(other["tip"])
