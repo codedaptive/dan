@@ -3,7 +3,7 @@ from __future__ import annotations
 import codeteam_hang
 
 from buildq.runner.constants import KILL_AFTER
-from buildq.runner.kill_tree import kill_tree
+from buildq.kill_tree import kill_tree
 
 
 class RunnerHang:

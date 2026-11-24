@@ -1,9 +1,11 @@
 import contextlib
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -27,10 +29,20 @@ def test_slot_xcodebuild_silence(fake_xcodebuild, scheme, output):
             returncode = proc.returncode
             os.killpg(proc.pid, signal.SIGKILL)
             stdout, stderr = proc.communicate()
+        assert returncode == 124
+        assert output in stdout
+        assert any(line.startswith(f"FAILED: {scheme}: ")
+                   and re.search(r"printed nothing for \d+\.\d min \(hung: ", line)
+                   and f"last output: {output}" in line for line in stderr.splitlines())
+        pid = int((fake_xcodebuild / "pid").read_text())
+        for _ in range(100):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            pytest.fail(f"xcodebuild process {pid} is still alive")
     finally:
         with contextlib.suppress(ProcessLookupError):
             os.killpg(proc.pid, signal.SIGKILL)
-    assert returncode == 124
-    assert output in stdout
-    assert any(line.startswith(f"FAILED: {scheme}: ") and f"last output: {output}" in line
-               for line in stderr.splitlines())

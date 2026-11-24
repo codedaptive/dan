@@ -1,22 +1,23 @@
 """watch_build: runs a gated xcodebuild as this process's child, copies its output through, and ends it when it hangs:
 no output and the tree's CPU under the share codeteam_hang sets, for the silence limit."""
-import errno
+import contextlib
 import os
 import pty
-import selectors
 import signal
 import subprocess
 import termios
 import time
 
 import codeteam_hang
+from codeteam_pid_alive import pid_alive
 
-from buildq.runner.kill_tree import kill_tree
+from buildq.kill_tree import kill_tree
+from buildq.slot.descendants import descendants
+from buildq.slot.output_copy import OutputCopy
 from buildq.slot.silence_limit import silence_limit
 
 KILL_AFTER = 10.0  # seconds from the hang's TERM to the KILL of what is still alive
-DRAIN = 0.5  # seconds to copy what remains once the child exits: a grandchild may hold the pipe open far longer
-CHUNK = 65536
+PASS_ON_AFTER = 2.0  # seconds after an INT or QUIT to this process before it goes to a child still running
 
 
 def _channel(fd: int) -> tuple[int, int]:
@@ -31,71 +32,23 @@ def _channel(fd: int) -> tuple[int, int]:
     return read, write
 
 
-def _write_all(fd: int, data: bytes) -> None:
-    view = memoryview(data)
-    while view:
-        view = view[os.write(fd, view):]
-
-
-class _Copy:
-    """Copies each chunk of the child's streams to fd 1 or 2 as it arrives, telling the watch, and keeps the last
-    non-empty line and whether stderr's last byte was a newline."""
-
-    def __init__(self, reads: dict[int, int], watch: codeteam_hang.HangWatch):
-        self.sel = selectors.DefaultSelector()
-        for fd, out in reads.items():
-            self.sel.register(fd, selectors.EVENT_READ, out)
-        self.watch = watch
-        self.carry = dict.fromkeys(reads, b"")
-        self.last: str | None = None
-        self.err_at_line_start = True
-
-    def pump(self, timeout: float) -> None:
-        for key, _ in self.sel.select(timeout):
-            try:
-                data = os.read(key.fd, CHUNK)
-            except OSError as e:
-                if e.errno != errno.EIO:  # a pty reads EIO once the child's side is closed
-                    raise
-                data = b""
-            if not data:
-                self.sel.unregister(key.fd)
-                os.close(key.fd)
-                continue
-            self.watch.output(time.monotonic())
-            try:
-                _write_all(key.data, data)
-            except BrokenPipeError:
-                # The caller stopped reading: close this stream so the child's next write fails as it would have
-                # with the tool exec'd, and keep watching the other.
-                self.sel.unregister(key.fd)
-                os.close(key.fd)
-                continue
-            buf = self.carry[key.fd] + data
-            lines = [line.strip() for line in buf.decode(errors="replace").splitlines() if line.strip()]
-            self.last = lines[-1] if lines else self.last
-            self.carry[key.fd] = buf[buf.rfind(b"\n") + 1:][-CHUNK:]
-            if key.data == 2:
-                self.err_at_line_start = data.endswith(b"\n")
-
-    def drain(self) -> None:
-        deadline = time.monotonic() + DRAIN
-        while self.sel.get_map() and (left := deadline - time.monotonic()) > 0:
-            self.pump(left)
-
-
-def _end_hung(child: subprocess.Popen, args: list[str], copy: _Copy, silent: float, reason: str) -> int:
-    """Says why on stderr, TERMs the child's tree and KILLs it if it outlives KILL_AFTER; 124, like timeout(1)."""
+def _end_hung(child: subprocess.Popen, args: list[str], copy: OutputCopy, silent: float, reason: str) -> int:
+    """Says why on stderr, TERMs the child's tree and KILLs the child and every process that was below it when the
+    TERM went out, if any outlives KILL_AFTER; 124, like timeout(1)."""
     scheme = args[args.index("-scheme") + 1] if "-scheme" in args[:-1] else "(no scheme)"
     line = (f"FAILED: {scheme}: xcodebuild printed nothing for {silent / 60:.1f} min ({reason}); "
             f"last output: {copy.last or 'none'}\n")
     os.write(2, ("" if copy.err_at_line_start else "\n").encode() + line.encode())
+    tree = descendants(child.pid)
     kill_tree(child.pid, signal.SIGTERM)
     deadline = time.monotonic() + KILL_AFTER
-    while child.poll() is None and time.monotonic() < deadline:
+    while (child.poll() is None or any(map(pid_alive, tree))) and time.monotonic() < deadline:
         copy.pump(0.1)
-    if child.returncode is None:
-        kill_tree(child.pid, signal.SIGKILL)
+    if child.poll() is None:
+        child.kill()
+    for pid in filter(pid_alive, tree):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGKILL)
     return 124
 
 
@@ -104,36 +57,48 @@ def _exit_status(code: int) -> int:
     have died, and 128+N only if that signal does not end it."""
     if code >= 0:
         return code
-    signal.signal(-code, signal.SIG_DFL)
+    with contextlib.suppress(OSError):  # SIGKILL takes no handler, so there is none to reset
+        signal.signal(-code, signal.SIG_DFL)
     os.kill(os.getpid(), -code)
     return 128 - code
+
+
+def _pass_on(child: subprocess.Popen, due: dict[int, float], t: float) -> None:
+    """INT and QUIT that are due: the child is still running PASS_ON_AFTER seconds after this process got them."""
+    for n, at in list(due.items()):
+        if t >= at:
+            del due[n]
+            child.send_signal(n)
 
 
 def watch_build(tool: str, args: list[str]) -> int:
     """Runs tool with args as a child in this process group (stdin inherited, so a terminal's Ctrl-C reaches it
     directly) and returns its exit status, or 124 after ending it for a hang."""
     channels = [_channel(fd) for fd in (1, 2)]
-    # The watchdog's sweep_queue TERMs the slot job's pid, which is this process: TERM and HUP are passed on, and
-    # one that comes before the child exists is held and passed on once it does (exec resets the handlers in the
-    # child). SIGINT already reaches the child through the process group; SIG_IGN is set only after the start,
-    # because an exec'd child would inherit it.
-    held, child = [], None
-    for sig in (signal.SIGTERM, signal.SIGHUP):
+    # Signals reach the child as they reached an exec'd tool. The watchdog's sweep_queue TERMs the slot job's pid,
+    # which is this process: TERM, HUP, USR1 and USR2 are passed on at once, and one that comes before the child
+    # exists is held until it does. A terminal's INT or QUIT already reaches the child through the process group, so
+    # passing it on at once would deliver it twice: it is passed on only if the child is still running 2 s later.
+    # Every handler is set before the start: exec resets them in the child.
+    held, due, child = [], {}, None
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGUSR1, signal.SIGUSR2):
         signal.signal(sig, lambda n, _: child.send_signal(n) if child else held.append(n))
+    for sig in (signal.SIGINT, signal.SIGQUIT):
+        signal.signal(sig, lambda n, _: due.setdefault(n, time.monotonic() + PASS_ON_AFTER))
     child = subprocess.Popen([tool, *args], stdout=channels[0][1], stderr=channels[1][1])
     for n in held:
         child.send_signal(n)
     for _, write in channels:
         os.close(write)
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
     limit = silence_limit(os.environ)
     start = time.monotonic()
     watch = codeteam_hang.HangWatch(limit, codeteam_hang.settings(os.environ)[1], start)
-    copy = _Copy({channels[0][0]: 1, channels[1][0]: 2}, watch)
+    copy = OutputCopy({channels[0][0]: 1, channels[1][0]: 2}, watch)
     poll, next_sample = min(1.0, limit / 4), start
     while child.poll() is None:
-        copy.pump(max(0.0, next_sample - time.monotonic()))
+        copy.pump(max(0.0, min([next_sample, *due.values()]) - time.monotonic()))
         t = time.monotonic()
+        _pass_on(child, due, t)
         if t < next_sample:
             continue
         watch.sample(t, codeteam_hang.tree_cpu(child.pid))

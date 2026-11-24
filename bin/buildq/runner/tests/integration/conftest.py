@@ -8,15 +8,6 @@ import pytest
 
 
 @pytest.fixture
-def fake_xcodebuild(tmp_path):
-    """An idle xcodebuild that emits one line before sleeping."""
-    tool = tmp_path / "xcodebuild"
-    tool.write_text("#!/bin/sh\nprintf 'Compiling FakeTarget\\n'\nexec sleep 300\n")
-    tool.chmod(0o755)
-    return tmp_path
-
-
-@pytest.fixture
 def scratch_queue(tmp_path, monkeypatch):
     """tmp_path/"queue", made empty, with CODETEAM_BUILDQ_LOAD_FILE pointing at a load file reading "x 0.0"."""
     load = tmp_path / "load"
