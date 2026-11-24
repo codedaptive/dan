@@ -34,12 +34,13 @@ def test_withdraw_keeps_work_when_zone_moves(sandbox, later_work):
     jj_folders.add_zone_folder(box.repo, folder, "zone-folder", "zone/test", ["zone"], config=box.config)
     (folder / "zone/src/widget.py").write_text("VALUE = 'squashed work'\n")
     _real._record(box, folder, "zone/test", "zone work")
-    jj_folders.squash(box.repo, folder, "main", "zone/test", "zone squash", config=box.config)
+    made = jj_folders.squash(box.repo, folder, "main", "zone/test", "zone squash", config=box.config)
     if later_work:
         (folder / "zone/deps/helper.py").write_text("HELPER = 'later work'\n")
         _real._record(box, folder, "zone/test", "later zone work")
 
     jj_folders.withdraw(box.repo, folder, "main", "zone/test", config=box.config)
+    assert box.jj("log", "--no-graph", "-r", f"present({made.change_id})", "-T", "change_id", cwd=folder) == ""
     box.jj("new", "main", "-m", "other zone landed")
     (box.repo / "other/hidden.txt").write_text("other zone landed\n")
     box.jj("bookmark", "set", "main", "-r", "@")
