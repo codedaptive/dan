@@ -11,9 +11,9 @@ def remove_finished_v54_trees(team: Team) -> None:
     work tree, or one with uncommitted changes (but untracked root test records), is kept, named on one line, with
     no "tree_removed"; so is one whose removal the file system refuses, or whose guard file cannot be read, and the
     pass goes on. A removed tree's security findings are raised to the orchestrator once its record is saved
-    (raise_security_findings): removed without a join, so no publish files them; they are raised only. A live order another
-    landing carried (not queued, idle past [land].idle_hours by git_last_activity, a commit of its own since its cut,
-    and none of its commits off landing) is retired with reason "carried" through wo-retire, which raises its
+    (raise_security_findings): removed without a join, so no publish files them; they are raised only. A live order
+    another landing carried (not queued, idle past [land].idle_hours by git_last_activity, a commit of its own since
+    its cut, and none of its commits off landing) is retired with reason "carried" through wo-retire, which raises its
     security findings itself; wo-retire's refusal keeps a tree with uncommitted changes, named on one line."""
     limit = float(team.c("idle_hours", 6)) * 3600
     for f in (team.dir / "wo").glob("*.json"):
