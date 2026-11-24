@@ -790,7 +790,35 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   lands (`share/codeteam_batch_landed.py`); `land-one` on an entry whose branches moved prints
   `<wo> is held: branches moved past their queued tips: <member> <tip 10> -> <head 10>; land-cancel <wo>, then land
   <wo>` for a held entry, and `<wo> stays queued: ...` with the same tail for one still queued after its batch
-  (`share/codeteam_land_one.py`).
+  (`share/codeteam_land_one.py`). Hourly, queue-run runs clean_idle, then finish_ended_folders, then
+  remove_finished_v54_trees, each on its own, so one failing (a stderr line `<name>: <Type>: <msg>`) stops neither the
+  others nor the landings.
+    - clean_idle also runs `make zone-clean` in each zone folder `zwt/<zone>` idle past `[land] idle_hours` (6) that
+      holds build output. It takes the zone's ZIT lock without waiting, so it never cleans while ZITs run, and a held
+      lock skips the folder until the next pass.
+    - finish_ended_folders takes each live v5.5 request folder that is not joined, not a landing set member and not
+      held, idle past `idle_hours` (the newer of git's reading and jj's `@`). It leaves a folder it cannot read (git
+      cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" below never
+      counts an untracked root `.test-record*` file (the zone tool's test records). A folder with a commit of its own
+      past its zone and no uncommitted changes is joined; while the zone's ZIT lock is held it is skipped silently
+      until the next pass. A join that exits prints `kept WO: join exit N`; exit 3 (rebased onto a moved zone) also
+      marks the record "finish_moved", and every later pass then prints `kept WO: rebased onto its zone; its tests run
+      again before it joins` and never joins or removes it. A folder with commits of its own and uncommitted changes
+      is kept with `kept WO: commits and uncommitted changes`. A folder with no commit of its own and uncommitted
+      changes is kept with `kept WO: uncommitted changes in TREE`; its record stays live. A folder with no commit of
+      its own and no uncommitted changes is removed, its record retired as "abandoned", printing `removed request
+      folder WO (WORKSPACE)`. A removal jj or the file system refuses prints `kept WO: <error>`; one that dies (its
+      reason on stderr, as when the folder is still there) prints `kept WO: exit N`; the pass goes on. It sends no
+      message.
+    - remove_finished_v54_trees removes the tree of a v5.4 record (no "workspace") that is landed or retired: `git
+      worktree remove --force --force`, or deletes the folder when git leaves it, then `git worktree prune`, and the
+      record gets "tree_removed". A tree that is a symlink, or not under `<root>/wo`, is left, printing nothing. A
+      tree git cannot read as its own work tree, or whose `git status` fails, is kept with `kept WO: cannot check for
+      changes in TREE`; one with uncommitted changes other than untracked root test records is kept with `kept WO:
+      uncommitted changes in TREE`; kept trees get no "tree_removed". A live record that is not queued, idle past
+      `idle_hours`, has a commit at or after its cut, and has none of its commits off landing is retired as `wo-retire
+      WO --reason carried` (without --force); a dirty tree is kept with `kept WO: wo-retire exit N`, a file-system
+      error with `kept WO: <error>`.
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
@@ -1147,6 +1175,13 @@ after `one DIR` other than `owns=`, `group=`, `test-group=` or `env:` metadata a
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off.
+
+A `TARGET=<rustup triple>` on the command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`), with
+`DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check --manifest-path <DIR>/Cargo.toml
+--all-targets --target <triple>`, run at the repo root through the build queue (`bin/cargo` execs `codeteam-slot`).
+It replaces `ZONE_CHECK_CMD` and `make check` for that call, with no `CODETEAM_OWNS` path expansion; `ZONE_CHECK=0`
+still turns it off. Its stored result's scope gains ` target=<triple>` after any ` group=` part, so a cross check's
+clean result never answers a native check or another triple. The pre-test check in `job submit` never uses `TARGET`.
 
 **Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder (or a git one, under `[land] history = "mr"`) is widened:
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
@@ -1850,22 +1885,29 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: the recorded boundary stays when that zone commit is
     one of the request's own commits, or when the request has own commits and all are already on the zone; otherwise
     it becomes the zone commit. A record with none reads `base` in its place until a `join` records it.
-  - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the zone's
-    ZIT lock) moves the zone bookmark only on the join that follows G1 on the request merged with its partner zones,
-    when the folder is already on that merge with nothing new. It first rebases each fix made on a partner merge onto
-    its parents without the partner commits. When the request's first commit is not on the zone's current commit,
-    shared's join rebases the request from that commit onto the zone with `jj rebase -s`, so the partners' commits stay
-    out. A conflicted commit of the request on the zone, left by this join or an earlier one: exit 2, the zone does not
-    move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's join that leaves
-    no conflict, or when the folder is not on a merge of the request's last commit with each partner zone's newest
-    commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone bookmark stays, and
-    it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. On the join with nothing
-    new, the bookmark moves to the request's last commit, the folder goes on a new merge of the zone with each partner
-    zone's newest commit, and it prints `joined WO: zone/ZONE` (exit 0). Every join, a set member's or not, runs
-    `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land] root_files` lists `tensile.toml` and the folder's `@` holds tn receipts
-    under `validation/tensile/` (new, changed or deleted), they are squashed into the request's last commit (the one head
-    of `(<zone> | zone/<partner>…)..@-`) or, with no such head and `@` on one parent, committed alone as `receipts`;
-    anything else is left for join's uncommitted-changes refusal.
+  - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the
+    zone's ZIT lock) moves the zone bookmark only on the join that follows G1 on the request merged with its partner
+    zones, when the folder is already on that merge with nothing new. It first rebases each fix made on a partner
+    merge onto its parents without the partner commits. When the request's first commit is not on the zone's current
+    commit, shared's join rebases the request from that commit onto the zone with `jj rebase -s`, so the partners'
+    commits stay out. A conflicted commit of the request on the zone, left by this join or an earlier one: exit 2, the
+    zone does not move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's
+    join that leaves no conflict, or when the folder is not on a merge of the request's last commit with each partner
+    zone's newest commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone
+    bookmark stays, and it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. Every
+    join, a set member's or not, runs `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land]
+    root_files` lists `tensile.toml` and the folder's `@` holds tn receipts under `validation/tensile/` (new, changed
+    or deleted), they are squashed into the request's last commit (the one head of `(<zone> | zone/<partner>…)..@-`)
+    or, with no such head and `@` on one parent, committed alone as `receipts`; anything else is left for join's
+    uncommitted-changes refusal. On the join with nothing new, the bookmark moves to the request's last commit, the
+    folder goes on a new merge of the zone with each partner zone's newest commit, and it prints `joined WO:
+    zone/ZONE` (exit 0), then removes the request folder and its build output: it deletes the folder's root-level
+    `.test-record*` files (the zone tool's test records; a join does not carry them to the zone), removes the jj
+    workspace, and keeps the record as `WO.retired.json` with `removed_by` "join". This holds for a landing set
+    member's join and any other alike, and it prints nothing more. A removal that fails prints `kept WO: <reason>`
+    (jj's or the file system's error, or `<tree> not removed`), keeps the record live with "joined", and still exits
+    0; zit's next pass removes the folder. Exits 3 and 2 keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the
+    request again from the zone's newest commit.
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
     partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
@@ -1899,6 +1941,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     record carries `v55_set`.
   - **`land-verdict fail`**: `failing_members` adds each failing member's set partners in the batch, and `fail_batch`
     sends them back with it, each told which member failed; they do not land again with the rest.
+- **zit's removals, every zone (`bin/land_v55/cmd_zit.py`, `bin/land_v55/remove_joined.py`).** `codeteam-land <m> zit
+  <zone>`, a set member's zone or not. On a pass it removes the zone's joined request folders still left (a removal at
+  join that failed), each by the same removal join uses. A removal that fails ends zit with the refusal's exit code
+  and its reason on stderr (1 for a jj error, 5 for a refusal that dies with no code of its own), with no `zit ZONE:
+  PASS` line; the folder and its record stay, and the next pass tries again. A folder with uncommitted changes other
+  than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
+  with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it`. Both keep their records live.
+  The ones removed are retired with `removed_by` "zit".
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
