@@ -25,7 +25,7 @@ def check():
     the prune of old cargo copies and incremental folders in idle landing clones (prune_reused_trees, which reads no
     free space), then each team's loop and landing runners. Free space is read once per pass (free_gb is slow) and
     given to the three disk parts: the emergency, the floor and the stale target sweep, which needs the number for its
-    log line. When it is unknown (free_gb returns None, or raises, which is logged), one line is logged and those three
+    log line. When it is unknown (free_gb returns None, or raises, logged first), a line says so and those three
     are skipped this pass; the build queue sweep, the prune and the teams check run every pass. Each part runs even
     when one before it fails, and the failure is logged when the log can be written: on a full disk the state file
     cannot be written, and the floor after it must still run (Orc-Moot #4108, D403)."""
