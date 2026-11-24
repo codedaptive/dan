@@ -1471,7 +1471,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. A `slow#N` id must instead be an open
   slow-tests follow-up in `land/slow-tests.json` (the zit slow flag below); one that is not exits 1 with
   `squash <zone> --fixes <id>: no open slow-tests follow-up <id> (<path to slow-tests.json>)`. The ids are recorded in
-  `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
+  `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates, after any ids a withdraw held
+  under the key `zone/<zone>` (the withdraw bullet below), which move onto this squash's entry and leave that key; a rework keeps the change
   ID, so it keeps them.
   The squash's message, or a rework's kept description, carries the `Doc-Level:` lines of the commits it replaces
   (`origin..zone/<zone>`, which on a rework is the squash out and the work since it, read once under the ZIT lock):
@@ -1493,11 +1494,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   retry that fails is one stderr line, `findings fixed by <change ID> not closed: <error>`, and its entry stays for
   the next publish to retry. An error reading or writing the records is one stderr line, and the publish goes on.
   Exit codes are unchanged.
-- **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` carries the withdrawn squash's entry in
-  `land/v55-fixes.json` to the zone's next squash, since the withdrawn work stays on the zone (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
-  locks); the findings and slow-tests follow-ups it named stay open until that squash is published. An error
+- **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` holds the withdrawn squash's entry in
+  `land/v55-fixes.json` under the key `zone/<zone>`, after any ids already held there, once each, since the withdrawn work stays on the zone
+  (`drop_fixes` in `bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
+  locks; no file or no entry: no write). The zone's next squash carries the held ids onto its own change ID ahead of its own `--fixes`
+  (`record_fixes` in `bin/land_v55/record_fixes.py`), so the findings and slow-tests follow-ups the withdrawn squash named stay open until that squash is
+  published; the held key is never closed by itself, since a publish's leftover pass reads only keys a row of `land/v55-published.jsonl` names. An error
   reading or writing the record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry
-  was not dropped: <error>`, and the withdraw stands with its exit unchanged.
+  was not carried to the zone's next squash: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`. The NOTE goes to every zone `reach` names for the landing's
   changed list from the recorded base, by path reach over that list alone (`bin/land_v55/publish_landing.py`; it never follows the
