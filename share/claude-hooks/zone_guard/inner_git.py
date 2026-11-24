@@ -43,7 +43,7 @@ def _judge(program, rest, cwd, envs):
     """Judges the program word `program` of a command an unlisted runner may run with the words `rest` after it, as
     _program reads it: git's or jj's words, each `{...}` in them made INPUT and INPUT appended, go to check_git (with
     `envs`) or check_jj's zone-bookmark check. With no words after it, it runs no subcommand (`which git`) and
-    passes; so does any other program (`cp *.py dest/`, `mv $A $B`)."""
+    passes; so does any other program (`cp *.py dest/`, `stat $A $B`)."""
     if not rest:
         return
     name = _program(program, rest, envs)
