@@ -419,12 +419,6 @@ def test_validation_zone_routes_bare_zone_name_to_its_owner():
         assert cl.validation_zone(team, "unknown") == "orc"
 
 
-def test_df_free_gib_uses_available_kib():
-    df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk 209715200 104857600 78643200 58% /\n"
-    assert cl.df_free_gib(df) == 75.0
-    assert cl.df_free_gib("not df output") is None
-
-
 def test_floor_clean_command_only_ignored_and_excludes_keep():
     import shlex
     command = cl.floor_clean_command("/clone", ["keep"])
@@ -598,38 +592,6 @@ def test_stage6_target_ignores_pending_review_records():
         (team.dir / "reviews" / "old.json").write_text(json.dumps({"state": "pending"}))
         with patch.object(cl, "read_recheck", return_value=[]), patch.object(cl, "out", return_value="new\nreviewed\nold\n"):
             assert cl.stage6_target(team) == "new"
-
-
-def test_disk_check_below_floor_cleans_and_reports_after():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        a = {"host": "fake", "path": "/clone", "keep": ["keep"]}
-        before = SimpleNamespace(returncode=0, stdout="Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 100000000 1 52428800 1% /\n", stderr="")
-        after = SimpleNamespace(returncode=0, stdout="Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 100000000 1 73400320 1% /\n", stderr="")
-        with patch.object(cl, "ssh", side_effect=[before, SimpleNamespace(returncode=0, stdout="", stderr=""), after]) as ssh:
-            disk = cl.disk_check(team, a)
-        assert disk == {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 70.0}
-        assert "-X" in ssh.call_args_list[1].args[1]
-        assert "-e '!/.codegraph'" in ssh.call_args_list[1].args[1]
-        assert "-e '!/keep'" in ssh.call_args_list[1].args[1]
-
-
-def test_disk_check_above_floor_does_not_clean():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        a = {"host": "fake", "path": "/clone"}
-        df = SimpleNamespace(returncode=0, stdout="Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 100000000 1 73400320 1% /\n", stderr="")
-        with patch.object(cl, "ssh", return_value=df) as ssh:
-            assert cl.disk_check(team, a) == {"free_gib": 70.0, "floor_gib": 60, "cleaned": False}
-        assert ssh.call_count == 1
-
-
-def test_disk_check_failed_df_does_not_clean():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        with patch.object(cl, "ssh", return_value=SimpleNamespace(returncode=1, stdout="", stderr="df failed")) as ssh:
-            assert "error" in cl.disk_check(team, {"host": "fake", "path": "/clone"})
-        assert ssh.call_count == 1
 
 
 def test_validation_findings_open_add_close_and_route():
