@@ -12,9 +12,10 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its error's <path>:<line> picks the squash that goes
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
 # code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54). Every error's
-# place goes to land-verdict fail wherever it falls: the verdict sends back each squash whose changed lines lie on its
-# path and, when none does, files a fix-forward for the zone that owns the failing code, and that failure does not
-# fail the landing (moot fact d038886d). Only an error's place is given: a warning in the output is not what failed.
+# place goes to land-verdict fail wherever it falls: the verdict sends back the squash of the zone that owns the
+# failing code or, when that zone has no squash in the landing, each squash whose changed lines lie on its path, and
+# when none does, files a fix-forward for the owning zone, and that failure does not fail the landing (SPEC v5.5 §8
+# step 3, Orc #15799). Only an error's place is given: a warning in the output is not what failed.
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to
 # land-verdict fail, which files it to orc as a finding on the landing's first change (finding refuses an unpublished
 # change, so the verdict files it, even when every squash goes back); it holds nothing, so with no placed failure
@@ -24,8 +25,9 @@ _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names
                 "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
                 "as a --failure, wherever it falls (\"G7 check: fails in <folder>\" lines name the reached folders "
                 "the errors fall in; \"G7 check: the failure names no reached folder\" says none does): the verdict "
-                "sends back each squash whose changed lines lie on its path and, when none does, files a fix-forward "
-                "for the zone that owns the failing code (the orchestrator on a tie or with no owner), and that "
+                "sends back the squash of the zone that owns the failing code or, when that zone has no squash in "
+                "the landing, each squash whose changed lines lie on its path, and when none does, files a "
+                "fix-forward for the zone that owns the failing code (the orchestrator on a tie or with no owner), and that "
                 "failure does not fail the landing (the batch lands through G8)")
 _PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's, never a warning) to land-verdict "
                     "fail as a --failure, starting with its <path>:<line> when it has one; a failure that names no "

@@ -226,7 +226,6 @@ def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
     folder = landing.team.root / "jj-integration"
     assert output.out.splitlines() == [
         f"no CodeGraph index in {folder}: matched on the failure's stack frames alone",
-        f"no CodeGraph index in {folder}: matched on the failure's stack frames alone",
         "failed fullchange: integration back on resetcommit; back to zone/app",
     ]
     assert not output.err

@@ -7,14 +7,15 @@ _FRAME = r"([^\s:]+):(\d+)"
 
 
 def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[str]:
-    """The members of a landing (a batch, or one squash) a G7 failure goes back to: the one rule for every G7 failure
-    (SPEC v5.5 §8 step 3).
+    """The members of a landing (a batch, or one squash) a G7 failure goes back to by SPEC v5.5 §8 step 3's second
+    tier: failing_members asks it for a failure whose path has no specific owner (specific_owner), or whose owner has
+    no squash in the landing.
 
     V55-BATCH-1 (Bob via creator #4703, Orc #4704; Orc #4728 for the two edge cases). This function is the one place
-    that holds the rule: every member whose changed lines lie on the failing test's path, by change ID in batch order.
+    that holds that tier: every member whose changed lines lie on the failing test's path, by change ID in batch order.
     The frames are the failure text's `<path>:<line>` tokens: the first, which starts the text (fail_batch and
-    fail_landing split placeless failures off before this runs), is the failing test's file:line, any more its stack. With a CodeGraph index under the
-    root index_root picks (folder, or team.repo when folder has no .codegraph), and the CLI on PATH, the path is the
+    fail_landing split placeless failures off before this runs), is the failing test's file:line, any more its
+    stack. With a CodeGraph index under the root index_root picks (folder, or team.repo when folder has no .codegraph), and the CLI on PATH, the path is the
     innermost function enclosing each frame and each callee of the one enclosing the first (function_ranges,
     failing_test_callees), each from the index's real start and end lines, and a member is on it when one of its diff
     hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read cannot

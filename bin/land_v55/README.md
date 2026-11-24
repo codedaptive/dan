@@ -76,7 +76,7 @@ refused publish, then origin moved again), land-change first puts integration on
 (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
 the slow-tests limit (g7_slow_tests, S-37): fail (fail_landing) puts integration back on base and sends the squash
-back when its changed lines lie on a failure's path, and otherwise publishes it as a pass does; pass publishes the base
+back when it owns a failure (as below), and otherwise publishes it as a pass does; pass publishes the base
 (§8.4, G8). g7-run
 (cmd_g7_run) runs the waiting landing's stored G7 steps side by side (step_results) instead of by hand (exit 3: a step
 did not pass). A
@@ -167,6 +167,9 @@ It searches each row's own land commit (`landed`), so a batch splits by member; 
 A failing validation test with no other owner goes to the zone the team's test
 owner map names (mapped_test_owner), else to the zone owning its path (path_owner); a tie goes to the orchestrator.
 
+A G7 failure's member rests first on a path's specific owner (specific_owner): the zone whose longest owned entry
+holding the path is not the whole repo ("." or ""), none when zones tie at that length (a tied path has no owner for
+blame, but reach runs every tied zone's tests) or only whole-repo entries hold it.
 The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one zone whose longest entry holds the path,
 the orchestrator when none does or when zones tie at that length (a tied path has no fix-forward owner). The test owner
 map's zone for a path (path_test_owner, asked with the file stem, or the path as given when the stem has a ".") is

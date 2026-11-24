@@ -24,7 +24,7 @@ invoke = _batch.invoke
 def test_single_squash_off_path_failure_publishes(batch, failure, recipient, zone, where):
     cl, team, box, manifest, changes = batch
     for change in changes[1:]:
-        (team.dir / "approvals" / f"{change.change_id}.json").unlink()
+        (team.dir / "approvals" / f"{change.commit_id}.json").unlink()
     assert invoke(cl, manifest, "land-change") == 0
     record = json.loads((team.dir / "v55-landing.json").read_text())
     assert "batch" not in record

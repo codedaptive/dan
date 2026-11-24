@@ -94,12 +94,12 @@ def test_incomplete_answer_attributes_stack_frame_files(attribution, capsys, cou
 
 
 @pytest.mark.parametrize("include_on_path, tied, outside_function, expected, unmatched", [
-    (True, False, False, {"B": ["lib/path.py:2 failed"]}, []),
-    (False, False, False, {}, ["lib/path.py:2 failed"]),
+    (True, False, False, {"A": ["lib/path.py:2 failed"]}, []),
     (True, True, False, {"B": ["lib/path.py:2 failed"]}, []),
-    (False, False, True, {}, ["lib/path.py:2 failed"]),
-], ids=["on-path-not-folder-neighbour", "folder-neighbour-unmatched", "tied-owners-on-path", "same-file-outside-function"])
-def test_failing_members_changed_lines_not_reached_folder(tmp_path, monkeypatch, include_on_path, tied, outside_function, expected, unmatched):
+    (False, True, False, {}, ["lib/path.py:2 failed"]),
+    (False, True, True, {}, ["lib/path.py:2 failed"]),
+], ids=["owner-zone-squash-first", "no-owner-on-path", "no-owner-folder-neighbour-unmatched", "no-owner-same-file-outside-function"])
+def test_failing_members_owner_then_changed_lines(tmp_path, monkeypatch, include_on_path, tied, outside_function, expected, unmatched):
     setup = importlib.import_module("land-v55-setup")
     cl = setup.land_module(monkeypatch, tmp_path, "path_attribution_codeteam_land")
     repo = tmp_path / "repo"
