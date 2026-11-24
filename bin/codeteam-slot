@@ -4,7 +4,8 @@ their build and test commands through here. A gated command writes a slot job fi
 (settled S-16), makes sure the queue's runner (bin/codeteam-buildq) is running, and waits until the runner marks
 the job running: that is its turn, and the runner decides it (class shares, swap, a worktree still being warmed).
 Then it sets CODETEAM_SLOT_HELD and execs the real tool, so the tool keeps this process's pid, which the job file
-names and the deck reads. A command that is not gated, or that already holds a turn (CODETEAM_SLOT_HELD, or
+names and the deck reads; a gated xcodebuild execs instead into buildq/slot/xcodebuild_watch.py, which keeps the pid,
+runs xcodebuild as its child and ends it when it is silent and idle too long. A command that is not gated, or that already holds a turn (CODETEAM_SLOT_HELD, or
 CODETEAM_BUILDQ_TICKET inside a job the runner started), runs at once and writes nothing.
 If the queue folder is unwritable, a runner start fails or the runner goes quiet, the client falls back to
 running the build directly and says why on stderr.
@@ -351,11 +352,16 @@ def main():
         args = with_jobs(name, args)
     if name == "cargo":
         cargo_target()
+    argv = [tool, *args]
+    if name == "xcodebuild" and gated(name, args):
+        # An exec, not a child of this process: the pid the slot job file names lives until the build ends, and the
+        # process stops reading as codeteam-slot in ps, which moot's idle watch counts as waiting for a slot.
+        argv = [sys.executable, str(HERE / "buildq" / "slot" / "xcodebuild_watch.py"), *argv]
     if os.environ.get("CODETEAM_SLOT_HELD") or os.environ.get("CODETEAM_BUILDQ_TICKET") or not gated(name, args):
-        os.execv(tool, [tool, *args])
+        os.execv(argv[0], argv)
     wait_for_turn(name, args)
     os.environ["CODETEAM_SLOT_HELD"] = "1"
-    os.execv(tool, [tool, *args])
+    os.execv(argv[0], argv)
 
 
 if __name__ == "__main__":
