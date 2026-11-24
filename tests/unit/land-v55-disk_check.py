@@ -23,6 +23,8 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
 @pytest.mark.parametrize("values, expected, cleaned", [
     pytest.param([70.0], {"free_gib": 70.0, "floor_gib": 60, "cleaned": False}, False, id="above-floor"),
     pytest.param([50.0, 70.0], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 70.0}, True, id="cleaned"),
+    pytest.param([50.0, 55.0], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 55.0}, True,
+                 id="cleaned-still-low"),
     pytest.param([None], {"error": "free space unreadable"}, False, id="unreadable"),
     pytest.param([50.0, None], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True,
                                "error": "free space unreadable after cleaning"}, True, id="unreadable-after-clean"),
@@ -38,6 +40,7 @@ def test_disk_check(tmp_path, values, expected, cleaned):
         command = args[-1]
         output = io.StringIO()
         if kwargs.get("input") is not None:
+            assert command.startswith('PATH="/opt/homebrew/bin:') and " python3 - " in command
             with patch.object(sys, "argv", ["-", shlex.split(command)[-1]]), contextlib.redirect_stdout(output):
                 exec(kwargs["input"], {"__name__": "__main__"})
         elif command.startswith("cd "):
