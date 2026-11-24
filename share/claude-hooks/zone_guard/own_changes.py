@@ -19,6 +19,6 @@ def own_changes(root: Path) -> list[str] | None:
     refuses it, or jj log exits non-zero. A jj that cannot start or runs past the timeout raises, and the caller
     refuses."""
     record = TEAM_ROOT / "land" / "wo" / f"{root.name}.json"
-    if read_request_record(record, root)[2]:
+    if read_request_record(record, root)[1]:
         return None
     return codeteam_own_files(root, json.loads(record.read_text()), timeout=_JJ_SECONDS)
