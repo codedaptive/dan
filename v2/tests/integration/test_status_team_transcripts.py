@@ -66,6 +66,28 @@ def test_integration_team_transcripts_excludes_longer_sibling_team_name(tmp_path
     assert {entry["session_id"] for entry in result} == {"own", "design", "repo"}
 
 
+def test_integration_team_transcripts_excludes_sibling_seat_but_keeps_outside_seat(tmp_path):
+    home = tmp_path / "home"
+    projects = home / ".claude" / "projects"
+    team = home / "devlop" / "team-demo"
+    sibling = home / "devlop" / "team-demo-extra"
+    repo = home / "devlop" / "repo"
+    sibling_seat = sibling / "backporter"
+    outside_seat = home / "devlop" / "demo-backporter"
+    (team / "workcrews" / "v2").mkdir(parents=True)
+    sibling.mkdir(parents=True)
+    for path, session in ((team / "workcrews" / "v2", "own"), (repo, "repo"),
+                          (sibling_seat, "sibling-seat"), (outside_seat, "outside-seat")):
+        folder = projects / str(path).replace("/", "-").replace(".", "-")
+        folder.mkdir(parents=True)
+        transcript = folder / f"{session}.jsonl"
+        transcript.write_text('{}\n')
+        os.utime(transcript, (200, 200))
+    result = team_transcripts(projects, "demo", str(repo), 150, home=home,
+                              homes=(sibling_seat, outside_seat))
+    assert {entry["session_id"] for entry in result} == {"own", "repo", "outside-seat"}
+
+
 def test_integration_team_transcripts_keeps_own_folder_whose_directory_is_gone(tmp_path):
     home = tmp_path / "home"
     projects = home / ".claude" / "projects"

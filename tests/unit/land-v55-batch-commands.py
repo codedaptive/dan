@@ -76,7 +76,7 @@ def test_batch_verdict_dispatch_and_single_slow_flag_for_first_member(setup, cha
         cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))
         cl.fail_batch.assert_not_called()
     else:
-        cl.fail_batch.assert_called_once_with(setup, change, rec, Path("/integration"), failures, Path("/cfg"))
+        cl.fail_batch.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
         cl.publish_batch.assert_not_called()
 
 

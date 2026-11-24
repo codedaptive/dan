@@ -11,6 +11,7 @@ def main(argv):
     p.add_argument("--staff-as-orc", action="store_true")
     p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
+    p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
     p.add_argument("--feature")
     p.add_argument("--fixes", action="append", metavar="ID",
@@ -82,7 +83,8 @@ def main(argv):
     p.add_argument("--all", action="store_true", help="land every approved squash as one batch")
     p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
     p.add_argument("verdict", choices=("pass", "fail"))
-    p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>")
+    p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>, or a "
+                   "placeless text, which is filed to orc")
     sp.add_parser("g7-run")
     p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
     p.add_argument("--release", action="store_true")
