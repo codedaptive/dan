@@ -1,4 +1,7 @@
-"""Real sparse-folder widening on zone reuse and request use."""
+"""Real sparse-folder widening on zone reuse and request use, and a real cut's conftest.py.
+
+Past 150 lines: every test here shares the one real-jj sandbox below.
+"""
 import importlib
 import json
 import os
