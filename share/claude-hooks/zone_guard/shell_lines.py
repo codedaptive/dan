@@ -55,7 +55,8 @@ def _posix(words):
 
 def _reads_apart(lines):
     """Whether `lines` joined with " ; " give the words of each line read on its own, with ";" between them. fish
-    parses each -c/-C line apart, so a comment or an open quote in one must not swallow the next."""
+    parses each -c/-C line apart, and reads stdin after them (SHELL_STDIN), so a comment or an open quote in one must
+    not swallow the next."""
     try:
         return tokens(" ; ".join(lines)) == [word for n, line in enumerate(lines)
                                              for word in ([";"] if n else []) + tokens(line)]
@@ -67,7 +68,8 @@ def _fish(words):
     """fish runs every one of its -C/--init-command lines, then every one of its -c/--command lines, each kind in
     the order given, in one process (a `cd` in one moves the next), joined with " ; "; lines the join would read
     otherwise than one by one (_reads_apart) are RUNNER_COMMAND. Without -c, with no script operand or with `-` or
-    /dev/stdin as its script, it reads stdin after them (SHELL_STDIN); -v and -h print and run nothing."""
+    /dev/stdin as its script, it reads stdin after them (SHELL_STDIN, the last line of the join and judged with the
+    others); -v and -h print and run nothing."""
     every = []
     i, opts = wrapper_options(words, 0, *_FISH, every=every)
     if None in opts:
