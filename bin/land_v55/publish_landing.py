@@ -16,14 +16,16 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     (`landed`, the record's position): a batch's members share the commit and keep their own lands, which
     bisect_blame searches. Then §9 follows: the findings and slow-tests follow-ups the change fixes are closed, then
     those of every earlier published change whose entry is still in FIXES_FILE (_close_fixes; a failure to close is
-    one stderr line and the publish goes on), each zone that reach names for the changed list from the record's base,
-    other than the publishing one, gets a NOTE at its coordinator (a failure of reach is one stderr line), and the
-    reviewers after publish are asked to read it (ask_review, which never raises); then the zones move, naming rec's
-    zone as the published one. The publish stands when the zone moves raise, exit 1: one snapshot of which zones have
-    a zwt folder decides both parts of the new MOVES_FILE, the failures and published marks it held for zones with no
-    folder (folderless_failures, reading the record through moves_record, so one that is missing or not a JSON object
-    counts as empty) and "failed-after-publish" for every zone with a folder, carrying PUBLISHED_MARK for rec's zone
-    and for each zone the record already marked (unmoved_published), for the next queue-run pass.
+    one stderr line and the publish goes on), the zone's held security findings are filed on the change as
+    fix-forwards (file_held_findings, which never raises), each zone that reach names for the changed list from the
+    record's base, other than the publishing one, gets a NOTE at its coordinator (a failure of reach is one stderr
+    line), and the reviewers after publish are asked to read it (ask_review, which never raises); then the zones
+    move, naming rec's zone as the published one. The publish stands when the zone moves raise, exit 1: one snapshot
+    of which zones have a zwt folder decides both parts of the new MOVES_FILE, the failures and published marks it
+    held for zones with no folder (folderless_failures, reading the record through moves_record, so one that is
+    missing or not a JSON object counts as empty) and "failed-after-publish" for every zone with a folder, carrying
+    PUBLISHED_MARK for rec's zone and for each zone the record already marked (unmoved_published), for the next
+    queue-run pass.
     `step` is the command that published (land-change or land-verdict); it names the move-failure message and is the
     `by` the reset records."""
     base = team.m.get("base", "main")
@@ -46,6 +48,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
     _close_fixes(team, rec["change_id"])
+    host.file_held_findings(team, rec["zone"], row)
     try:
         zones = host.reach(team, folder, rec["changed"], base=rec["base"])
     except Exception as e:

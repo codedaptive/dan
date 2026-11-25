@@ -8,7 +8,10 @@ def due_validation(team: Team) -> tuple[dict, str] | None:
     tier = alpha_cfg(team)
     rows = stage_rows(team, validation_rows(team), None if team.v55 else move_tip(team))
     if tier and validate_due(rows, C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
-        if not tier.get("local") and tier.get("host") and host_reserved(tier["host"], C):
+        # A reserved host holds only a run that is needed: run_validation_tick skips one that is not (SPEC v5.5
+        # Stage 7 step 1, creator #7311), and a skip never touches the host.
+        if (not tier.get("local") and tier.get("host") and unchanged_since_pass(team, validation_rows(team), C) is None
+                and host_reserved(tier["host"], C)):
             return None
         return tier, C
     return None

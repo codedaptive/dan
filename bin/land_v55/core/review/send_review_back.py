@@ -14,4 +14,5 @@ def send_review_back(team: Team, row: dict, findings: list[dict], reviewer: str,
     team.notify(to, "REQUEST", f"{row['wo']}: Stage 3 findings by {reviewer}: {text}. "
                 + (f"Its --with set went back at the verdict on {via}. " if via else "")
                 + "Nothing landed. Fix it in the same tree and run land again.")
-    team.log({"time": now(), "wos": wos, "result": "review findings", "findings": [f["id"] for f in findings]})
+    team.log({"time": now(), "wos": wos, "result": "review findings",
+              "reason": f"Stage 3 findings by {reviewer}", "findings": [f["id"] for f in findings]})

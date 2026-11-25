@@ -16,7 +16,8 @@ LEGACY_DESIGNER = (
     f"{L} queue", f"{L} findings --open",
 )
 LEGACY_ORC = (
-    f"{L} queue-run", f"{L} land-next <wo>", f"{L} land-hold <wo>",
+    f"{L} queue-run", f"{L} land-next <wo>",
+    f"{L} land-hold <wo> --because '<reason>'", f"{L} land-hold <wo> --release",
     f"{L} land <wo> --with <wo2>", f"{L} validate-run", f"{L} promote [HASH]",
     f"{L} wo-cut orc <name>", f"{L} land <name>", f"{L} migrate-v54",
     "docs/design/SPEC-branch-flow-v5.4.md",
@@ -34,7 +35,7 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
         m={}, home=tmp_path, root=root, repo=root, manifest=Path("/fixture/team.toml"),
         product="example", title="Example", base="main", integration="integration", exchange="exchange",
         general=root / "general", lab=False, builder="Nagatha", guard="Kong", guard_per="push",
-        rulings=root / "rulings.md", target="main", backup=False, batch=0, local_only=False,
+        target="main", backup=False, batch=0, local_only=False,
         assistants={"Designer": {"role": "designer"}}, links=[],
         orc_name=lambda: "Orc-Example", cmd=lambda verb: f"codeteam {verb}",
         int_wt=lambda: root / "integration", ex_wt=lambda: root / "exchange",
@@ -46,7 +47,7 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=["absent", "false", "string", "integer"])
-def test_v54_outputs_match_base_golden(runtime_codeteam, role_team, manifest):
+def test_v54_outputs_match_pinned_golden(runtime_codeteam, role_team, manifest):
     role_team.m = manifest
     runtime_codeteam.render_roles(role_team, {"lanes": {}})
     normalize = lambda text: text.replace(str(role_team.home), "/fixture/home")
@@ -61,31 +62,39 @@ def test_v54_outputs_match_base_golden(runtime_codeteam, role_team, manifest):
 
 
 @pytest.mark.parametrize(
-    "role,manifest,tokens,forbidden",
+    "role,manifest,lab,tokens,forbidden",
     [
-        pytest.param("Designer", {"land": {"enabled": True, "v55": True}}, (
+        pytest.param("Designer", {"land": {"enabled": True, "v55": True}}, False, (
             f"{L} wo-cut orc <name> --paths <docs>", f"{L} join <name>",
         ), (" land <name>", "promote"), id="designer-v55"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": True}}, (
+        pytest.param("orc", {"land": {"enabled": True, "v55": True}}, False, (
             f"{L} zit <zone>", f"{L} squash <zone>",
             f"{L} wo-cut orc <name> --paths", f"{L} join <name>",
             f"{L} zit orc", f"{L} squash orc", f"{L} approve <change>",
             f"{L} land-change", "--all", f"{L} land-verdict pass",
             f"{L} land-verdict fail --failure", "zone/<zone>",
         ), (" land <name>", "queue-run", "land-next", "land-hold", f"{L} promote"), id="orc-v55"),
-        pytest.param("Designer", {"land": {"enabled": True}}, LEGACY_DESIGNER, (), id="designer-absent"),
-        pytest.param("orc", {"land": {"enabled": True}}, LEGACY_ORC, (), id="orc-absent"),
-        pytest.param("Designer", {"land": {"enabled": True, "v55": False}}, LEGACY_DESIGNER, (), id="designer-false"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": False}}, LEGACY_ORC, (), id="orc-false"),
-        pytest.param("Designer", {"land": {"enabled": True, "v55": "true"}}, LEGACY_DESIGNER, (), id="designer-string"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": "true"}}, LEGACY_ORC, (), id="orc-string"),
-        pytest.param("Designer", {"land": {"enabled": True, "v55": 1}}, LEGACY_DESIGNER, (), id="designer-integer"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": 1}}, LEGACY_ORC, (), id="orc-integer"),
+        pytest.param("Designer", {"land": {"enabled": True}}, False, LEGACY_DESIGNER, (), id="designer-absent"),
+        pytest.param("orc", {"land": {"enabled": True}}, False, LEGACY_ORC, (), id="orc-absent"),
+        pytest.param("orc", {"land": {"enabled": True}}, True, (
+            "`land-hold <wo> --because '<reason>'`", "`land-hold <wo> --release`",
+            f"{L} land-hold <wo> --because '<reason>'", f"{L} land-hold <wo> --release",
+            f"{L} wo-pull <wo>", "work orders are merged onto `main` (Stage 4)",
+        ), ("`land-hold`)", "land-hold <wo>`", "merged onto the landing branch", "`integration`'s tip",
+            "integration's tip"), id="orc-lab"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": False}}, False, LEGACY_DESIGNER, (), id="designer-false"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": False}}, False, LEGACY_ORC, (), id="orc-false"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_DESIGNER, (), id="designer-string"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_ORC, (), id="orc-string"),
+        pytest.param("Designer", {"land": {"enabled": True, "v55": 1}}, False, LEGACY_DESIGNER, (), id="designer-integer"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": 1}}, False, LEGACY_ORC, (), id="orc-integer"),
     ],
 )
-def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, tokens, forbidden):
+def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, lab, tokens, forbidden):
     role_team.m = manifest
+    role_team.lab = lab
     runtime_codeteam.render_roles(role_team, {"lanes": {}})
+    assert not (role_team.home / "settled.md").exists()
     text = (role_team.home / "roles" / f"{role}.md").read_text()
     for token in tokens:
         assert token in text
@@ -95,8 +104,8 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, token
     assert "}}" not in text
 
 
-# Captured at ceremony-cuts-step1 (base dfaa0cf6 with the role templates of STEP1-creator-2026-11-24 B), with
-# fixture paths normalized; the designer's Start and the orc's found-work bullet follow SPEC v5.5 §16.
+# Pinned render of this tree, with fixture paths normalized; the designer's Start and the orc's found-work
+# bullet follow SPEC v5.5 §16.
 GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '\n'
              'You are Skippy at the table as Designer, designer for the example team. The user works with you directly '
@@ -113,11 +122,12 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '- Decisions go to Orc-Example in writing: one REQUEST on General naming the spec and the work it '
              'implies.\n'
              '- Questions come from Orc-Example with its checks. Check again. Settled by a document: the answer, '
-             'citing it. New, or contradicting a governing document: a question for the user in plain words, saying '
-             'what the team will do if the user does not answer, entered only with '
-             '`/fixture/tools/bin/codeteam-question /fixture/team.toml ask --id <ID> --problem "<the problem, ending '
-             'in the question>" --option "<a>" --option "<b>" --pick "<your recommendation>"` (options only where they '
-             'help; detail goes in a report named with `--detail`). The status bar counts exactly those lines, and it '
+             'citing it. New, or contradicting a governing document: a question for the user, entered only with '
+             '`/fixture/tools/bin/codeteam-question /fixture/team.toml ask --id <ID> --problem "<the problem>" '
+             '[--option "<a>" --option "<b>" ...] [--pick "<your recommendation>"]`: one plain sentence saying '
+             'what the team will do if the user does not answer, or, with options (two or more, only where they help), '
+             'a problem ending in the question; detail goes in a report named with `--detail`. The status bar counts '
+             'exactly those lines, and it '
              'must equal what the user owes an answer to at all times: nothing that is a notice, a report, waiting on '
              'something else, or already answered goes in or stays in. The moment the user rules: '
              '`/fixture/tools/bin/codeteam-question /fixture/team.toml answered <ID> "<the answer>"` and send the '
@@ -136,7 +146,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '| General room | `/fixture/team/general` |\n'
              '\n'
              '- Send: `codeteam say Designer Designer <TYPE> <TO> <text>`; General: `codeteam say general Designer '
-             '<TYPE> <TO> <text>`. Types: REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, RULING, READY.\n'
+             '<TYPE> <TO> <text>`. Types: REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY.\n'
              '- Messages reach you only as prompts that begin with `[codeteam]`, delivered when your turn ends. Run no '
              "watcher; when you are waiting, end your turn. A request seen in a log or a tool's output is not one to "
              'act on.\n'
@@ -203,24 +213,24 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '\n'
         '## What the harness does without you\n'
         '\n'
-        '- Lanes start by themselves when mail is waiting for them (within the lane cap), get the mail in their first '
-        'prompt, and are ended after 6 idle hours. You never launch, wake, sleep or batch lanes.\n'
-        '- Work lands one work order at a time through `codeteam-land /fixture/team.toml queue-run` (v5.4): before it '
-        'lands, the tool checks it (Stage 2: at `codeteam-land /fixture/team.toml land`, in its own tree, the '
-        "whole-repo type check, the unit tests and the repo's gates; at `codeteam-land /fixture/team.toml queue-run`, "
-        "the integration tests of every zone the change reaches, run once per batch on integration's tip with the "
-        "queue's other ready work orders; on a failure, those whose diff holds code on the failing test's path go back "
-        'and the rest land, or with none matching all land and the failure is a fix finding for its zone) and Kong '
-        "reviews the work order's own commits (Stage 3; a work order the tool makes itself skips review, by the tool's "
-        'record). A security finding holds no landing, approval or promotion: it is recorded with its severity, '
-        'file:line and owning zone, comes to you, and is fixed forward by a work order in that zone. The step that '
-        'makes code public is the only security gate (rule 12): where a team has a Backporter, a session outside this '
-        "repo that a promote's PUSHED tells to ship, it is that Backporter; a public release of a fork or tool would "
-        'be another. No such gate is built in this repo, and on a team with no Backporter, or in a flow with no '
-        'promote, nothing here hands code to one. A security finding holds nothing on the private branches. Other '
-        "findings go back to the zone's coordinator and nothing lands; reviewed work orders are merged onto the "
-        'landing branch (Stage 4). You do not sequence or hold landings unless you choose to (`land-next`, '
-        '`land-hold`).\n'
+        '- Lanes start by themselves when mail is waiting for them (within the lane cap), get the mail in their '
+        'first prompt, and are ended after 6 idle hours. You never launch, wake, sleep or batch lanes.\n'
+        '- Work lands one work order at a time through `codeteam-land /fixture/team.toml queue-run` (v5.4): before '
+        'it lands, the tool checks it (Stage 2: at `codeteam-land /fixture/team.toml land`, in its own tree, the '
+        "whole-repo type check, the unit tests and the repo's gates; at `codeteam-land /fixture/team.toml "
+        "queue-run`, the integration tests of every zone the change reaches, run once per batch on integration's "
+        "tip with the queue's other ready work orders; on a failure, those whose diff holds code on the failing "
+        "test's path go back and the rest land, or with none matching all land and the failure is a fix finding "
+        "for its zone) and Kong reviews the work order's own commits (Stage 3; a work order the tool makes itself "
+        "skips review, by the tool's record). A security finding holds no landing, approval or promotion: it is "
+        'recorded with its severity, file:line and owning zone, comes to you, and is fixed forward by a work order '
+        'in that zone. The step that makes code public is the only security gate (rule 12): where a team has a '
+        "Backporter, a session outside this repo that a promote's PUSHED tells to ship, it is that Backporter; a "
+        'public release of a fork or tool would be another. No such gate is built in this repo, and on a team with '
+        'no Backporter, or in a flow with no promote, nothing here hands code to one. A security finding holds '
+        "nothing on the private branches. Other findings go back to the zone's coordinator and nothing lands; "
+        'reviewed work orders are merged onto the landing branch (Stage 4). You do not sequence or hold landings '
+        "unless you choose to (`land-next`, `land-hold <wo> --because '<reason>'`, `land-hold <wo> --release`).\n"
         "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
         "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work.\n"
         '- Patrol findings and stalled sessions ride along with your next prompt; the user gets a notification too.\n'
@@ -249,25 +259,27 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '`integration` is a copy of `main` that work order trees are cut from.\n'
         '\n'
         '1. Queue and order: `codeteam-land /fixture/team.toml queue`, `codeteam-land /fixture/team.toml land-next '
-        '<wo>`, `codeteam-land /fixture/team.toml land-hold <wo>`.\n'
-        '2. A work order that bounces with call sites in other zones (an interface change): open a work order in each '
-        'affected zone for its part, and have the set queued together: `codeteam-land /fixture/team.toml land <wo> '
-        '--with <wo2> ...`.\n'
-        '3. Before landing: Stage 2 checks the work order in its own tree at `codeteam-land /fixture/team.toml land` '
-        '(the merge of integration, the type check and compile steps, the unit tests, the gates); its integration '
-        "tests run once per batch at `codeteam-land /fixture/team.toml queue-run`, on `integration`'s tip with the "
-        "queue's other ready work orders, and on a failure the work orders whose diff holds code on the failing test's "
-        "path (the run's record: its frames and the test's CodeGraph callees) go back to their zones' coordinators, "
-        "the rest landing; with none matching, all land and the failure is a fix finding for the failing test's zone. "
-        "Kong reviews the work order's own commits (Stage 3). Kong alone reviews before landing. On teams with "
-        'Perkins, Perkins reviews landed work when you ask him, and records findings with `finding`. Work orders the '
-        "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not their "
-        "name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. A security finding "
-        'holds nothing (rule 12): it reaches you at once as a fix-forward for the owning zone, and the work order '
-        'lands. The step that makes code public is the only security gate (rule 12): where a team has a Backporter, a '
-        'session outside this repo that is told to ship, it is that Backporter; a public release of a fork or tool '
-        'would be another. No such gate is built in this repo, and on a team with no Backporter, nothing here hands '
-        'code to one. Stage 4 merges reviewed work orders onto `landing` one at a time.\n'
+        "<wo>`, `codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), `codeteam-land "
+        '/fixture/team.toml land-hold <wo> --release` (release).\n'
+        '2. A work order that bounces with call sites in other zones (an interface change): open a work order in '
+        'each affected zone for its part, and have the set queued together: `codeteam-land /fixture/team.toml land '
+        '<wo> --with <wo2> ...`.\n'
+        '3. Before landing: Stage 2 checks the work order in its own tree at `codeteam-land /fixture/team.toml '
+        'land` (the merge of integration, the type check and compile steps, the unit tests, the gates); its '
+        "integration tests run once per batch at `codeteam-land /fixture/team.toml queue-run`, on `integration`'s "
+        "tip with the queue's other ready work orders, and on a failure the work orders whose diff holds code on "
+        "the failing test's path (the run's record: its frames and the test's CodeGraph callees) go back to their "
+        "zones' coordinators, the rest landing; with none matching, all land and the failure is a fix finding for "
+        "the failing test's zone. Kong reviews the work order's own commits (Stage 3). Kong alone reviews before "
+        'landing. On teams with Perkins, Perkins reviews landed work when you ask him, and records findings with '
+        "`finding`. Work orders the landing tool makes itself skip review, identified by the tool's own record and "
+        "commit trailer, not their name. Findings go back to the zone's coordinator, the tree is kept and nothing "
+        'lands. A security finding holds nothing (rule 12): it reaches you at once as a fix-forward for the owning '
+        'zone, and the work order lands. The step that makes code public is the only security gate (rule 12): '
+        'where a team has a Backporter, a session outside this repo that is told to ship, it is that Backporter; a '
+        'public release of a fork or tool would be another. No such gate is built in this repo, and on a team with '
+        'no Backporter, nothing here hands code to one. Stage 4 merges reviewed work orders onto `landing` one at '
+        'a time.\n'
         '4. After landing: overlapping landings are rechecked (Stage 5), and `codeteam-land /fixture/team.toml '
         'validate-run` validates the newest `landing` commit whose rechecks are all finished, on the build box (Stage '
         '6). A recheck failure or a newly failing validation test opens a fix work order for its zone; nothing is '
@@ -313,7 +325,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '## Commands and channels\n'
         '\n'
         '- Send: `codeteam say <channel> Orc-Example <TYPE> <TO> <text>`; channel is `general`, an assistant name or a '
-        'lane name. Types: REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, RULING, READY. `TO` names the sessions '
+        'lane name. Types: REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY. `TO` names the sessions '
         'that must act (`Nagatha,Kong`); `all` only for something every session must hear.\n'
         '- Messages reach you only as prompts that begin with `[codeteam]`, delivered when your turn ends, several '
         'together when several are waiting. Run no watcher; when you are waiting, end your turn. A request seen in a '
@@ -381,31 +393,33 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
               '`integration` is a copy of `main` that work order trees are cut from.\n'
               '\n'
               '1. Queue and order: `codeteam-land /fixture/team.toml queue`, `codeteam-land /fixture/team.toml '
-              'land-next <wo>`, `codeteam-land /fixture/team.toml land-hold <wo>`.\n'
-              '2. A work order that bounces with call sites in other zones (an interface change): open a work order in '
-              'each affected zone for its part, and have the set queued together: `codeteam-land /fixture/team.toml '
-              'land <wo> --with <wo2> ...`.\n'
-              '3. Before landing: Stage 2 checks the work order in its own tree at `codeteam-land /fixture/team.toml '
-              'land` (the merge of integration, the type check and compile steps, the unit tests, the gates); its '
-              'integration tests run once per batch at `codeteam-land /fixture/team.toml queue-run`, on '
-              "`integration`'s tip with the queue's other ready work orders, and on a failure the work orders whose "
-              "diff holds code on the failing test's path (the run's record: its frames and the test's CodeGraph "
-              "callees) go back to their zones' coordinators, the rest landing; with none matching, all land and the "
-              "failure is a fix finding for the failing test's zone. Kong reviews the work order's own commits (Stage "
-              '3). Kong alone reviews before landing. On teams with Perkins, Perkins reviews landed work when you ask '
-              'him, and records findings with `finding`. Work orders the landing tool makes itself skip review, '
-              "identified by the tool's own record and commit trailer, not their name. Findings go back to the zone's "
-              'coordinator, the tree is kept and nothing lands. A security finding holds nothing (rule 12): it reaches '
-              'you at once as a fix-forward for the owning zone, and the work order lands. The step that makes code '
-              'public is the only security gate (rule 12): where a team has a Backporter, a session outside this repo '
-              'that is told to ship, it is that Backporter; a public release of a fork or tool would be another. No '
-              'such gate is built in this repo, and on a team with no Backporter, nothing here hands code to one. '
-              'Stage 4 merges reviewed work orders onto `landing` one at a time.\n'
-              '4. After landing: overlapping landings are rechecked (Stage 5), and `codeteam-land /fixture/team.toml '
-              'validate-run` validates the newest `landing` commit whose rechecks are all finished, on the build box '
-              '(Stage 6). A recheck failure or a newly failing validation test opens a fix work order for its zone; '
-              "nothing is reverted for it. Nagatha's rounds after landing write tests; their findings open work orders "
-              'and never hold promotion.\n'
+              "land-next <wo>`, `codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), "
+              '`codeteam-land /fixture/team.toml land-hold <wo> --release` (release).\n'
+              '2. A work order that bounces with call sites in other zones (an interface change): open a work '
+              'order in each affected zone for its part, and have the set queued together: `codeteam-land '
+              '/fixture/team.toml land <wo> --with <wo2> ...`.\n'
+              '3. Before landing: Stage 2 checks the work order in its own tree at `codeteam-land '
+              '/fixture/team.toml land` (the merge of integration, the type check and compile steps, the unit '
+              'tests, the gates); its integration tests run once per batch at `codeteam-land /fixture/team.toml '
+              "queue-run`, on `integration`'s tip with the queue's other ready work orders, and on a failure the "
+              "work orders whose diff holds code on the failing test's path (the run's record: its frames and the "
+              "test's CodeGraph callees) go back to their zones' coordinators, the rest landing; with none "
+              "matching, all land and the failure is a fix finding for the failing test's zone. Kong reviews the "
+              "work order's own commits (Stage 3). Kong alone reviews before landing. On teams with Perkins, "
+              'Perkins reviews landed work when you ask him, and records findings with `finding`. Work orders the '
+              "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not "
+              "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. A "
+              'security finding holds nothing (rule 12): it reaches you at once as a fix-forward for the owning '
+              'zone, and the work order lands. The step that makes code public is the only security gate (rule '
+              '12): where a team has a Backporter, a session outside this repo that is told to ship, it is that '
+              'Backporter; a public release of a fork or tool would be another. No such gate is built in this '
+              'repo, and on a team with no Backporter, nothing here hands code to one. Stage 4 merges reviewed '
+              'work orders onto `landing` one at a time.\n'
+              '4. After landing: overlapping landings are rechecked (Stage 5), and `codeteam-land '
+              '/fixture/team.toml validate-run` validates the newest `landing` commit whose rechecks are all '
+              'finished, on the build box (Stage 6). A recheck failure or a newly failing validation test opens a '
+              "fix work order for its zone; nothing is reverted for it. Nagatha's rounds after landing write "
+              'tests; their findings open work orders and never hold promotion.\n'
               '5. Promote: Stage 7 fast-forwards `main` to the newest `landing` commit C where Stage 6 passed and '
               'every recheck or validation failure at or before C was fixed at or before C (by ancestry). Test results '
               'only, no findings list. Then it fast-forwards `integration` to `main`, tells only the coordinators of '

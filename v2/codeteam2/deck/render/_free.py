@@ -9,5 +9,5 @@ DISK_RED_GB = 50
 
 def _free(snap):
     free = _num(_mapping(snap.get("volume")).get("free_gb"))
-    return _c(f"{'?' if free is None else f'{free:.0f}G'} free", "amber" if free is None else
+    return _c(f"{'?' if free is None else f'{free:.0f}GiB'} free", "amber" if free is None else
               "salmon" if free < DISK_RED_GB else "dim")

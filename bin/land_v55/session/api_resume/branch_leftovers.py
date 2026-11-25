@@ -8,9 +8,13 @@ def branch_leftovers(t, team):
     branch-audit and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
     (S-23), so their refs/heads copies are leftovers, and so is a backup whose branch is gone here (listed as
     refs/backup/<branch>); the base, branch_keep and allow-glob names stay on refs/heads and are compared there, and
-    their backups are never leftovers. Backup behind lists the allowed branches whose GitHub copy differs only because
-    it is an ancestor of the local tip (v55_mirror's behind): the next push catches them up, so they are not in the
-    not-mirrored list. Without v55 it is always empty."""
+    their backups are never leftovers. Also under v55 the team's integration and landing branches are allowed, here
+    and on GitHub (refs/heads and refs/backup alike), and a wo/* ref here, on GitHub's refs/heads or as a backup is
+    allowed until its work order is finished by its retired record (<wo>.retired.json), unless a live record or a held
+    mark says otherwise (v55_wo_finished), whatever git says of its ancestry and whether a worktree has it checked
+    out. Backup behind lists the allowed branches whose GitHub copy differs only because it is an ancestor of the
+    local tip (v55_mirror's behind): the next push catches them up, so they are not in the not-mirrored list. Without
+    v55 it is always empty."""
     repo = str(t.repo)
     def lines(*a):
         r = host.subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
@@ -26,12 +30,21 @@ def branch_leftovers(t, team):
         from codeteam_detached_wo_branches import detached_wo_branches
         checked_out |= detached_wo_branches(host.Path(t.root) / "land" / "wo", lines("worktree", "list", "--porcelain"))
 
+    v55 = host.land_v55(t)
+    finished = host.v55_wo_finished(t) if v55 else None
+    team_branches = {t.integration, host.landing_branch(t)} if v55 else set()
+
     def ok(b):
-        return b in keep or b in checked_out or any(host.fnmatch.fnmatch(b, g) for g in allow)
+        if finished and b.startswith("wo/"):
+            return not finished(b)
+        return (b in keep or b in checked_out or b in team_branches
+                or any(host.fnmatch.fnmatch(b, g) for g in allow))
     extra_local = host.local_leftovers(t, local, ok)
     # The mirror rule follows the manifest's flag alone; v5.5's backup copies branches to refs/backup/<branch> (S-23).
-    if host.land_v55(t):
+    if v55:
         mirror, extra_remote, behind = host.v55_mirror(t, remote, local, allow, lines)
+        extra_remote = [r for r in extra_remote if not ((b := r.removeprefix("refs/backup/")) in team_branches
+                                                        or (b.startswith("wo/") and ok(b)))]
     else:
         mirror = remote.get
         extra_remote = sorted(b for b in remote if not ok(b))

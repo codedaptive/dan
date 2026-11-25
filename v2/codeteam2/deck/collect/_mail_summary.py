@@ -46,7 +46,6 @@ class _MailSummary:
         self.delivered_order, self.waiting_order = [], []
         self.waiting, self.waiting_ids, self.mail_ids = {}, {}, {}
         self.waiting_totals = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
-        self.rulings = set()
 
     def _toggle(self, row, adding):
         detector, sender, recipient, target, stamp, delivery, ride = row
@@ -65,9 +64,7 @@ class _MailSummary:
             _mail_change(self.all_recipients, stamp, adding)
         self._delivery_change(row, adding)
         if state in ("queued", "held") and not ride:
-            self._waiting_change(mid, state, target, mid in self.rulings or recipient.lower() == "all", adding)
-        if not adding:
-            self.rulings.discard(mid)
+            self._waiting_change(mid, state, target, recipient.lower() == "all", adding)
 
     def _delivery_change(self, row, adding):
         detector, _, _, target, _, delivery, _ = row
@@ -134,8 +131,8 @@ class _MailSummary:
         mid, ts, state, delivered_at = detector
         if mid in self.rows:
             self._toggle(self.rows[mid], False)
-        sender, kind, recipient, target, ride = db.execute(
-            "SELECT sender, kind, recipient, target, ride FROM messages WHERE id = ?", (mid,)).fetchone()
+        sender, recipient, target, ride = db.execute(
+            "SELECT sender, recipient, target, ride FROM messages WHERE id = ?", (mid,)).fetchone()
         # Repeated labels share strings; equal send/delivery times share both text and epoch entries.
         detector = (mid, ts, sys.intern(state), ts if delivered_at == ts else delivered_at)
         epoch = _epoch(ts)
@@ -146,8 +143,6 @@ class _MailSummary:
             delivery = stamp if delivered == epoch else (delivered, mid)
         row = (detector, sys.intern(sender), sys.intern(recipient), sys.intern(target), stamp, delivery, bool(ride))
         self.rows[mid] = row
-        if state in ("queued", "held") and kind == "RULING" and not ride:
-            self.rulings.add(mid)
         self._toggle(row, True)
         return detector
 

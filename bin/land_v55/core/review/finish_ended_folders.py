@@ -52,7 +52,10 @@ def _finish_ended_folders_finish(team, rec, cfg):
         print(f"kept {rec['wo']}: rebased onto its zone; its tests run again before it joins")
         return
     dirty = uncommitted(rec, except_records=True)
-    own = codeteam_jj._log(rec["tree"], f"{rec['bookmark']}..@-", "commit_id", cfg, None).strip()
+    # --ignore-working-copy: a snapshot would rewrite the working-copy change of a folder this pass may keep and
+    # auto-track its new files; @- is the same either way, and the git read above already saw the uncommitted edits.
+    own = codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", f"{rec['bookmark']}..@-",
+                           "-T", "commit_id"], rec["tree"], cfg, None).stdout.strip()
     if own and dirty:
         print(f"kept {rec['wo']}: commits and uncommitted changes")
     elif own:

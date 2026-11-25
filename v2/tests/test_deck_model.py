@@ -99,40 +99,43 @@ class ModelTests(unittest.TestCase):
         child = self._agent("c1", finished=True, last_write=NOW - 100)
         build_disk = {"size_gb": 1.0, "worktrees": [{"path": "/t/wt-x", "size_gb": 1.0,
                                                       "parts": {"cargo-target": 1.0}}]}
-        # (case, snapshot, threshold overrides, alert kind, raised)
+        # (case, snapshot, threshold overrides, alert kind, raised, expected text or None)
         rows = [
             ("turn ended, child finished", self._snap([self._team([self._sess(
                 "working", transcript="ended", transcript_mtime=NOW - 600, agents=[child])])]),
-             {}, "child_finished", True),
+             {}, "child_finished", True, None),
             ("in turn, child finished", self._snap([self._team([self._sess(
                 "working", transcript="in-turn", transcript_mtime=NOW - 600, agents=[child])])]),
-             {}, "child_finished", False),
+             {}, "child_finished", False, None),
             ("blocked 150 s", self._snap([self._team([self._sess("blocked", since=NOW - 150)])]), {}, "blocked",
-             True),
-            ("blocked 60 s", self._snap([self._team([self._sess("blocked", since=NOW - 60)])]), {}, "blocked", False),
-            ("held mail", self._snap([self._team([self._sess(held=2)])]), {}, "held", True),
-            ("no held mail", self._snap([self._team([self._sess(held=0)])]), {}, "held", False),
-            ("up team, beat 90 s", self._snap([self._team(state="up", heartbeat_age_s=90)]), {}, "heartbeat", True),
+             True, None),
+            ("blocked 60 s", self._snap([self._team([self._sess("blocked", since=NOW - 60)])]), {}, "blocked", False, None),
+            ("held mail", self._snap([self._team([self._sess(held=2)])]), {}, "held", True, None),
+            ("no held mail", self._snap([self._team([self._sess(held=0)])]), {}, "held", False, None),
+            ("up team, beat 90 s", self._snap([self._team(state="up", heartbeat_age_s=90)]), {}, "heartbeat", True, None),
             ("down team, beat 90 s", self._snap([self._team(state="down", heartbeat_age_s=90)]), {}, "heartbeat",
-             False),
+             False, None),
             ("silent subagent", self._snap([self._team([self._sess(agents=[self._agent(last_write=NOW - 13 * MIN)])])]),
-             {}, "stalled", True),
+             {}, "stalled", True, None),
             ("recent subagent", self._snap([self._team([self._sess(agents=[self._agent(last_write=NOW - 60)])])]),
-             {}, "stalled", False),
-            ("30 GB free", self._snap(free_gb=30.0), {}, "disk_low", True),
-            ("120 GB free", self._snap(free_gb=120.0), {}, "disk_low", False),
-            ("3 lanes over cap 2", self._snap([self._team(cap=2, lanes_running=3)]), {}, "over_cap", True),
-            ("2 lanes at cap 2", self._snap([self._team(cap=2, lanes_running=2)]), {}, "over_cap", False),
-            ("1 GB build output, default threshold", self._snap([self._team(disk=build_disk)]), {}, "build_output",
-             False),
-            ("1 GB build output, 0.5 GB threshold", self._snap([self._team(disk=build_disk)]),
-             {"build_out_alert_gb": 0.5}, "build_output", True),
+             {}, "stalled", False, None),
+            ("30 GiB free", self._snap(free_gb=30.0), {}, "disk_low", True, "free disk 30 GiB"),
+            ("120 GiB free", self._snap(free_gb=120.0), {}, "disk_low", False, None),
+            ("3 lanes over cap 2", self._snap([self._team(cap=2, lanes_running=3)]), {}, "over_cap", True, None),
+            ("2 lanes at cap 2", self._snap([self._team(cap=2, lanes_running=2)]), {}, "over_cap", False, None),
+            ("1 GiB build output, default threshold", self._snap([self._team(disk=build_disk)]), {}, "build_output",
+             False, None),
+            ("1 GiB build output, 0.5 GiB threshold", self._snap([self._team(disk=build_disk)]),
+             {"build_out_alert_gb": 0.5}, "build_output", True, "/t/wt-x build output 1.0 GiB"),
         ]
-        for case, snap, overrides, kind, raised in rows:
+        for case, snap, overrides, kind, raised, expected_text in rows:
             with self.subTest(case):
                 th = dict(self.th, **overrides)
                 derive(snap, NOW, th)
-                self.assertIs(kind in {a["kind"] for a in alerts(snap, NOW, th)}, raised)
+                matching = [a for a in alerts(snap, NOW, th) if a["kind"] == kind]
+                self.assertIs(bool(matching), raised)
+                if expected_text is not None:
+                    self.assertEqual([a["text"] for a in matching], [expected_text])
 
     def test_alert_log_update(self):
         # (case, update calls as (alerts, now), the last call's lines): one line per key, newest first, each with
