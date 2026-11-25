@@ -1,4 +1,4 @@
-"""Unit contracts for squash refusals when work folders are open."""
+"""Unit contracts for squash and rework when work folders are open."""
 import importlib
 import subprocess
 import sys
@@ -35,7 +35,14 @@ def unit(tmp_path, monkeypatch):
 
     fake = SimpleNamespace(JjError=JjError, FoldersOpen=FoldersOpen, zit_lock=zit_lock,
                            squash_out=Mock(return_value=None), squash=Mock(), rework=Mock(),
-                           _log=Mock(return_value=""), history=Mock(return_value="jj"))
+                           _FOLDER_NAMES=object(), folder_names="", history=Mock(return_value="jj"))
+
+    def log(folder, revset, template, cfg, limit):
+        if revset == "roots(main..zone/app):: & working_copies() ~ @" and template is fake._FOLDER_NAMES:
+            return fake.folder_names
+        return ""
+
+    fake._log = log
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=tmp_path / "app"))
@@ -47,24 +54,26 @@ def unit(tmp_path, monkeypatch):
                            args=SimpleNamespace(zone="app", message=None))
 
 
-@pytest.mark.parametrize(
-    ("path", "folders", "stderr"),
-    [
-        ("squash", ("rwt-WO-1", "rwt-WO-2"),
-         "squash app waits: folders open on its work: rwt-WO-1, rwt-WO-2; join them first: "
-         "the squash waits until they have joined and zit has passed\n"),
-        ("rework", ("rwt-WO-1", "rwt-WO-2"),
-         "squash app waits: folders open on its work: rwt-WO-1, rwt-WO-2; join them first: "
-         "the squash waits until they have joined and zit has passed\n"),
-        ("squash", ("rwt-WO-9",),
-         "squash app waits: folders open on its work: rwt-WO-9; join them first: "
-         "the squash waits until they have joined and zit has passed\n"),
-    ],
-    ids=["squash-two-folders", "rework-two-folders", "squash-one-folder"],
-)
-def test_open_folders_waits_and_releases_lock(unit, capsys, monkeypatch, path, folders, stderr):
-    unit.fake.squash_out.return_value = "existing-change" if path == "rework" else None
-    getattr(unit.fake, path).side_effect = unit.fake.FoldersOpen(folders)
+@pytest.mark.parametrize("folder_names, stderr", [
+    # A request folder and a partner zone's folder left on a G4 merge: both are named, though only the first joins.
+    pytest.param("rwt-WO-1\nzwt-api\n",
+                 "squash app: left in place, folders on the zone's work: rwt-WO-1, zwt-api\n", id="open"),
+    pytest.param("", "", id="none"),
+])
+def test_first_squash_leaves_open_folders_for_join(unit, capsys, folder_names, stderr):
+    unit.fake.folder_names = folder_names
+    unit.fake.squash.return_value = SimpleNamespace(change_id="c", commit_id="k", conflicted=False)
+    assert cl.cmd_squash(unit.team, unit.args) is None
+    out = capsys.readouterr()
+    assert out.out == "squash c k\n"
+    assert out.err == stderr
+
+
+def test_open_folders_waits_and_releases_lock(unit, capsys, monkeypatch):
+    stderr = ("squash app waits: folders open on its squash out: rwt-WO-1, rwt-WO-2; join them first: "
+              "a fold into a squash out waits until they have joined and zit has passed\n")
+    unit.fake.squash_out.return_value = "existing-change"
+    unit.fake.rework.side_effect = unit.fake.FoldersOpen(("rwt-WO-1", "rwt-WO-2"))
     die = cl.die
 
     def record_die(message, code):
@@ -79,7 +88,7 @@ def test_open_folders_waits_and_releases_lock(unit, capsys, monkeypatch, path, f
     assert out.out == ""
     assert out.err == stderr
     assert unit.events == ["lock entered", "lock exited", ("die", stderr.removesuffix("\n"), 3)]
-    getattr(unit.fake, path).assert_called_once()
+    unit.fake.rework.assert_called_once()
 
 
 @pytest.mark.parametrize("path, has_folders_type", [

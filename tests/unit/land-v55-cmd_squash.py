@@ -19,7 +19,7 @@ def unit(tmp_path, monkeypatch):
         pass
     made = SimpleNamespace(change_id="fullchange", commit_id="commit", conflicted=False)
     jj = SimpleNamespace(JjError=JjError, zit_lock=Mock(return_value=contextlib.nullcontext()), squash_out=Mock(return_value=None), squash=Mock(return_value=made), rework=Mock(return_value=made), _log=Mock(return_value=""),
-                         history=Mock(return_value="jj"))
+                         _FOLDER_NAMES=object(), history=Mock(return_value="jj"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=tmp_path))

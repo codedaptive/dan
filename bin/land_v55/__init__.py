@@ -28,7 +28,7 @@ FILES = (
     "remove_joined", "zone_boundary",
     # landing sets (§17)
     "zone_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
-    "cmd_squash", "with_doc_levels", "member_descriptions", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
+    "cmd_squash", "with_doc_levels", "member_descriptions", "folders_on_work", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing

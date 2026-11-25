@@ -314,14 +314,26 @@ def test_squash_selects_squash_or_rework_and_reports_conflict(seat, capsys, out,
         rev = "oldchange"
     else:
         answer_log(seat, "main..zone/app", 'commit_id ++ "\\n"', "commit\n")
+        answer_log(seat, "zone/app", 'commit_id ++ "\\n"', "tipcommit\n")
         seat.answers[("new", "main", "--no-edit", "-m", "squash zone/app")] = ("", "Created new commit trial description\n")
         rev = "trial"
     answer_log(seat, rev, 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"',
                "fullchange commit123 " + ("conflicted" if conflicted else "clean") + "\n")
     assert invoke(cl.cmd_squash, seat.team, {"zone": "app", "message": None}) == (2 if conflicted else 0)
     assert capsys.readouterr() == (f"{'rework' if out else 'squash'} fullchange commit123{' conflicted' if conflicted else ''}\n", "")
-    assert (("squash", "--from", "oldchange..zone/app" if out else "main..zone/app", "--into", rev, "-u"), str(folder)) in [(a, c) for a, c, _, _ in seat.calls]
+    commands = [(a, c) for a, c, _, _ in seat.calls]
+    expected = ([("squash", "--from", "oldchange..zone/app", "--into", rev, "-u")] if out else FIRST_SQUASH_STEPS)
+    steps = [commands.index((step, str(folder))) for step in expected]
+    assert steps == sorted(steps)
     check_calls(seat)
+
+
+# The jj steps of a first squash (no squash out): built from copies, the zone moved sideways onto it, and the
+# originals no working copy sits on abandoned.
+FIRST_SQUASH_STEPS = [("duplicate", "main..zone/app", "--onto", "trial"),
+                      ("squash", "--from", "trial+::", "--into", "trial", "-u"),
+                      ("bookmark", "set", "zone/app", "-r", "trial", "--allow-backwards"),
+                      ("abandon", "--retain-bookmarks", "(main..tipcommit) ~ ::working_copies()")]
 
 
 def test_squash_replaces_published_record_with_new_squash(seat, capsys):
@@ -330,6 +342,7 @@ def test_squash_replaces_published_record_with_new_squash(seat, capsys):
     state.write_text("oldchange\n")
     seat.answers[place_read("oldchange")] = ("oldcommit published\n", "")
     answer_log(seat, "main..zone/app", 'commit_id ++ "\\n"', "commit\n")
+    answer_log(seat, "zone/app", 'commit_id ++ "\\n"', "tipcommit\n")
     seat.answers[("new", "main", "--no-edit", "-m", "squash zone/app")] = ("", "Created new commit trial description\n")
     answer_log(seat, "trial", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"',
                "fullchange commit123 clean\n")
@@ -339,7 +352,8 @@ def test_squash_replaces_published_record_with_new_squash(seat, capsys):
     commands = [(a, c) for a, c, _, _ in seat.calls]
     assert (place_read("oldchange"), str(folder)) in commands
     assert (("new", "main", "--no-edit", "-m", "squash zone/app"), str(folder)) in commands
-    assert (("squash", "--from", "main..zone/app", "--into", "trial", "-u"), str(folder)) in commands
+    steps = [commands.index((step, str(folder))) for step in FIRST_SQUASH_STEPS]
+    assert steps == sorted(steps)
     assert not any(a[:3] == ("squash", "--from", "oldchange..zone/app") for a, _, _, _ in seat.calls)
     assert state.read_text() == "fullchange\n"
     check_calls(seat)
