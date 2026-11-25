@@ -1041,16 +1041,26 @@ filtered run alone is not proof of the whole zone's unit run.
 The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_strict`/`_guards_save`) holds a
 `reviews` list. Each row is `{unit, review, verdict, security, findings, time}`; `security` is true when the row
 has findings and every one is kind `"security"`. Each finding has `where` (file:line), `reason`, `kind`
-(`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the folder's zone) and `wo`
-(the work order). The review hook (hooks lane) is to pass each review's review type (`counted`, `join` or `resume`),
-verdict (`PASS` or `FAIL`) and, for a PASS, `findings: []`. record_review stores the unit, the review type (`review`),
-the verdict and the findings (rebuilt with `owner` and `wo`); it checks none of them.
+(`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the `zone` the
+caller passes) and `wo` (the work order). The hooks lane's review hook (share/claude-hooks/review-record.py, tested by
+tests/runtime/integration/test_zone_guard_review_record.py; it lands with the hooks lane's change) is a PostToolUse hook
+on Agent/Task calls whose `subagent_type` is `change-reviewer` or `spec-guard-check`. It passes the unit from the
+brief's `Unit:` line; the review type `join` or `resume` from a `Review:` line, else `counted`; the verdict `PASS`
+(change-reviewer PASS or PASS WITH FINDINGS, spec-guard-check CLEAR) or `FAIL` (FAIL, FINDINGS); every finding parsed
+from the return on a FAIL, and only its `"security"`-kind findings otherwise; zone = `$CODETEAM_SESSION` (or `"?"`); and
+wo = the worktree folder's name. When record_review raises, the hook tells the lead the review was not recorded and
+never fails the tool call. record_review stores the unit, the review type (`review`), the verdict and the findings
+(rebuilt with `owner` and `wo`); it checks none of them.
 
 The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_tool/record_review.py, re-exported by
-bin/zone-tool), for the review hook (the PostToolUse hook on change-reviewer calls, hooks lane) to call. `review` is
+bin/zone-tool), for the hooks lane's review hook to call. `review` is
 `{unit, review, verdict, findings}`, each finding `{where, reason, kind, text, severity}`. It collapses the unit's
 whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` and `time`, appends the row (re-read,
-then atomic replace) and returns it. A guard file that cannot be read or parsed raises rather than being replaced.
+append, then atomic replace through a temp name unique to the write, all under the guard file's lock
+`<git_dir>/codeteam-test-guards.json.lock`) and returns it. A guard file that cannot be read or parsed raises rather
+than being replaced. zone-tool's other guard-file writers (the test guards, `zone-tool check`, `zone-tool grant`)
+take the `reviews` rows on disk when they save, under the same lock, so a review recorded meanwhile is kept; they
+too raise on a guard file that cannot be read or parsed rather than replacing it.
 
 The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by bin/zone-tool;
 load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every finding of every
@@ -1059,9 +1069,9 @@ that is gone, or where git's English message says it is not a git repository (an
 git, raises), returns `[]`, as does one with no guard file or whose guard file has no `reviews`; a row with no
 `findings` has none. A folder inside a worktree reads that worktree's guard file. Anything else that could hide a
 finding raises rather than reading as none: git missing from PATH, a guard file that cannot be read or is not valid
-JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose `findings`
-is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is to call
-it on a request folder before any command removes it (on v5.5 the join, a close, a withdraw, or the cleanup of a
+UTF-8 or JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose
+`findings` is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is
+to call it on a request folder before any command removes it (on v5.5 the join, a close, a withdraw, or the cleanup of a
 folder whose lead ended without joining; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
