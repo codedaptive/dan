@@ -41,7 +41,8 @@ def test_withdraw_joins_review_records_to_git_archive_without_jj_import(sandbox:
     box.jj("git", "import")
     assert box.jj("log", "--no-graph", "-r", f"present({change})", "-T", "change_id").stdout == ""
     assert box.git("rev-parse", ref).stdout.strip() == commit
-    assert box.commit_id("zone/app") == box.seed
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app-") == box.seed
 
 
 def test_withdraw_joins_review_cleanup_to_land_change_and_show_refusal(sandbox: TeamSandbox) -> None:
@@ -53,7 +54,7 @@ def test_withdraw_joins_review_cleanup_to_land_change_and_show_refusal(sandbox: 
 
     box.land("squash-withdraw", "app", "--reason", "start a new review")
 
-    # The archived commit still resolves even though its change ID is hidden;
+    # The archived commit still resolves even though its old change ID no longer names a commit;
     # these refusals must come from retired squash/review state, not failed lookup.
     refused = box.land("land-change", commit, expected=5)
     assert f"no zone's squash out is at {commit}" in refused.stderr
@@ -76,7 +77,8 @@ def test_withdraw_joins_real_zit_lock_to_gate_exit_without_retiring_squash(sandb
     assert not (box.land_dir / "withdrawn" / f"{change}.json").exists()
     # A refusal releases the queue lock as well as leaving the squash intact.
     box.land("squash-withdraw", "app", "--reason", "lock released")
-    assert box.commit_id("zone/app") == box.seed
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app-") == box.seed
 
 
 def test_withdraw_joins_land_change_pending_record_to_refusal_and_preserves_verdict(sandbox: TeamSandbox) -> None:
@@ -116,10 +118,11 @@ def test_withdraw_joins_open_jj_workspace_to_gate_exit_and_allows_retry(sandbox:
     assert not (box.land_dir / "withdrawn" / f"{change}.json").exists()
     box.land("folder-remove", "still-open")
     box.land("squash-withdraw", "app", "--reason", "request retired")
-    assert box.commit_id("zone/app") == box.seed
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app-") == box.seed
 
 
-def test_withdraw_joins_real_rebase_conflict_to_exit_two_and_recorded_retirement(sandbox: TeamSandbox) -> None:
+def test_withdraw_joins_later_work_to_kept_zone_and_recorded_retirement(sandbox: TeamSandbox) -> None:
     box = sandbox
     change, commit = initial_squash(box)
     tree = commit_request(box, "later-edit", "app/a.txt", "later edit depends on reviewed feature\n")
@@ -128,17 +131,20 @@ def test_withdraw_joins_real_rebase_conflict_to_exit_two_and_recorded_retirement
     assert box.record("later-edit", "retired.json")["joined"]
     assert box.record("later-edit", "retired.json")["removed_by"] == "join"
 
-    result = box.land("squash-withdraw", "app", "--reason", "resolve without reviewed feature", expected=2)
+    result = box.land("squash-withdraw", "app", "--reason", "resolve without reviewed feature")
 
-    assert f"withdrew {change} {commit} conflicted;" in result.stdout
-    assert "the work moved onto main is conflicted" in result.stderr
-    assert box.jj("log", "--no-graph", "-r", "main..zone/app", "-T", 'if(conflict, "conflicted\\n")').stdout == "conflicted\n"
-    assert box.commit_id("zone/app-") == box.seed
+    assert result.returncode == 0
+    assert result.stdout == f"withdrew {change} {commit}; kept as refs/archive/squash/{change}\n"
+    assert box.jj("log", "--no-graph", "-r", "main..zone/app", "-T", 'if(conflict, "conflicted\\n")').stdout == ""
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "later edit depends on reviewed feature\n"
+    assert box.jj("file", "show", "-r", "zone/app-", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app--") == box.seed
     assert not (box.repo / ".jj/codeteam-squash-zone%2Fapp").exists()
     record = json.loads((box.land_dir / "withdrawn" / f"{change}.json").read_text())
     assert record["commit_id"] == commit
     assert record["approved"] is None
     assert box.git("rev-parse", f"refs/archive/squash/{change}").stdout.strip() == commit
+    assert box.jj("log", "--no-graph", "-r", f"present({change})", "-T", "change_id").stdout == ""
 
 
 def test_withdraw_joins_next_squash_command_to_fresh_change_identity(sandbox: TeamSandbox) -> None:
@@ -158,7 +164,7 @@ def test_withdraw_joins_next_squash_command_to_fresh_change_identity(sandbox: Te
     assert change != withdrawn
     assert commit != archived
     assert box.commit_id(change) == commit
-    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "app seed\n"
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
     assert box.jj("file", "show", "-r", change, "app/b.txt").stdout == "independent replacement\n"
     assert (box.repo / ".jj/codeteam-squash-zone%2Fapp").read_text() == f"{change}\n"
     assert box.git("rev-parse", f"refs/archive/squash/{withdrawn}").stdout.strip() == archived

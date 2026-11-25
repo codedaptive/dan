@@ -37,7 +37,7 @@ LAND_ORC_BULLETS = (
     "here hands code to one. A security finding holds nothing on the private branches. Other findings go "
     "back to the zone's coordinator and nothing lands; reviewed "
     "work orders are merged onto the landing branch (Stage 4). You do not sequence or hold landings unless you "
-    "choose to (`land-next`, `land-hold`).\n"
+    "choose to (`land-next`, `land-hold <wo> --because '<reason>'`, `land-hold <wo> --release`).\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
     "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work.")
 
@@ -78,7 +78,7 @@ LAB_LAND_ORC_BULLETS = (
     "Other findings go back "
     "to the zone's coordinator and nothing lands; reviewed "
     "work orders are merged onto `{base}` (Stage 4). You do not sequence or hold landings unless you "
-    "choose to (`land-next`, `land-hold`).\n"
+    "choose to (`land-next`, `land-hold <wo> --because '<reason>'`, `land-hold <wo> --release`).\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. Once it "
     "lands (Stage 4) it is on `{base}`, and the waiting zone takes it with `{land} wo-pull <wo>`; the landing tool "
     "sends no notice. No zone ever takes another's unfinished work.")

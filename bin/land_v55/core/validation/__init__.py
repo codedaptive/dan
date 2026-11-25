@@ -69,6 +69,7 @@ ORDER = (
     "stage_alive",
     "stage_wos",
     "stage_holders",
+    "running_batch_wos",
     "remove_dead_stages",
     "save_buildq_restart",
     "request_buildq_restart",

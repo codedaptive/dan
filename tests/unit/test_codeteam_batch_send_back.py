@@ -3,10 +3,34 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from codeteam_batch_send_back import batch_send_back
 
 
-def test_send_back_removes_queue_records_saved_rows_and_notifies_first_zone(tmp_path):
+@pytest.mark.parametrize(
+    ("results", "frames", "reason"),
+    [
+        (
+            [{"name": "test", "outcome": "FAIL"}],
+            [["src/a.py", 4]],
+            "integration step failed at 1234567890: test; its diff holds src/a.py:4",
+        ),
+        (
+            [{"name": "unit", "outcome": "PASS"}, {"name": "zit", "outcome": "FAIL"},
+             {"name": "rit", "outcome": "TIMEOUT"}],
+            [["src/a.py", None], ["src/b.py", 9]],
+            "integration step failed at 1234567890: zit, rit; its diff holds src/a.py, src/b.py:9",
+        ),
+        (
+            [{"name": "test", "outcome": "FAIL"}],
+            [],
+            "integration step failed at 1234567890: test",
+        ),
+    ],
+    ids=["one-failure-and-frame", "multiple-failures-and-frames", "no-frames"],
+)
+def test_send_back_removes_queue_records_saved_rows_and_notifies_first_zone(tmp_path, results, frames, reason):
     path = tmp_path / "entry.json"
     entry = {"tips": [["a", "ta"], ["b", "tb"]]}
     path.write_text(json.dumps(entry))
@@ -18,8 +42,7 @@ def test_send_back_removes_queue_records_saved_rows_and_notifies_first_zone(tmp_
                            zone_session=lambda team_, zone: "Coord-" + zone, now=lambda: "time",
                            integration_send_back=Mock(return_value="request"))
     run = {"commit": "1234567890abcdef", "rows": [{"step": "failed", "kept": "batch"}],
-           "results": [{"name": "test", "outcome": "FAIL"}]}
-    frames = [["src/a.py", 4]]
+           "results": results}
     assert batch_send_back(team, land, (path, entry), run, frames) is None
     assert not path.exists()
     assert all("queued" not in record for record in records.values())
@@ -28,4 +51,5 @@ def test_send_back_removes_queue_records_saved_rows_and_notifies_first_zone(tmp_
     land.integration_send_back.assert_called_once_with(["a", "b"], "integration", "1234567890abcdef",
                                                        run["results"], frames)
     team.notify.assert_called_once_with("Coord-alpha", "REQUEST", "request")
-    team.log.assert_called_once_with({"time": "time", "wos": ["a", "b"], "result": "integration failed"})
+    team.log.assert_called_once_with({"time": "time", "wos": ["a", "b"], "result": "integration failed",
+                                      "reason": reason})
