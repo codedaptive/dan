@@ -5,7 +5,7 @@ import { h } from "./h.js";
 import { roleColour } from "./roleColour.js";
 
 const KIND = { REQUEST: "amber", ANSWER: "blue", DONE: "green", PUSHED: "green", READY: "teal", NOTE: "purple",
-  BUG: "salmon", RULING: "coral" };
+  BUG: "salmon" };
 
 function line(x, roles, lit) {
   const sender = x.sender || "?";

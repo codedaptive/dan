@@ -23,7 +23,7 @@ def test_plan_check_command_is_rendered_in_zone_role():
     t = SimpleNamespace(
         product="example", title="Title", manifest="manifest", base="main", exchange="exchange",
         integration="integration", general="general", root=Path("/team"), repo=Path("/repo"),
-        lab=False, builder=None, guard=None, rulings="", home=Path("/home"), target="target",
+        lab=False, builder=None, guard=None, home=Path("/home"), target="target",
         backup=False, cmd=lambda name: f"CT {name} M", orc_name=lambda: "orc",
         int_wt=lambda: "/int", ex_wt=lambda: "/ex", spec_authors=lambda: [], designers=lambda: [],
     )

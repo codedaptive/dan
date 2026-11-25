@@ -81,7 +81,7 @@ class RenderDeckTests(DeckCase):
             ("legend", None, ("orc", "designer", "guard", "lane", "crew", "working", "between turns", "idle", "done",
                               "blocked"), ()),
             ("fleet", None, ("FLEET", "3 teams", "alpha", "beta", "gamma", "1/2", "down", "halted", "loop off", "7/h",
-                             "300G free", "all beating"), ('class="pips"',)),
+                             "300GiB free", "all beating"), ('class="pips"',)),
             ("team:alpha", None, ("3 sessions", "loop 5s", "1/2 lanes", "$9.60 today", "7/h", "Orc-Alpha", "Coord-a",
                                   "Coord-b"), ('class="pips"', '<svg class="spark"')),
             ("team:beta", None, ("1 session", "down", "Kong", "$? today"), ()),
@@ -96,9 +96,9 @@ class RenderDeckTests(DeckCase):
             ("log", None, ("log", "alpha", "14:59:00", "Orc-Alpha", "Coord-a", "REQUEST", "Stranger", "NOTE", "↓9",
                            "held 2", "queued 2", "bcast 1", "from Orc-Alpha 5 Coord-a 3", "to Coord-a 4"), ()),
             ("disk", None, ("DISK", "gamma", "95.0G", "alpha", "80.0G", "wt 40.0G", "cargo-target 12.0G", "wt2 6.0G",
-                            "target 2.0G", "beta", "not measured yet", "largest 12.0G cargo-target wt", "300G free",
+                            "target 2.0G", "beta", "not measured yet", "largest 12.0G cargo-target wt", "300GiB free",
                             "10m ago"), ()),
-            ("alerts", None, ("ALERTS", "newest first", "14:59", "build output 12.0 GB", "14:57",
+            ("alerts", None, ("ALERTS", "newest first", "14:59", "build output 12.0 GiB", "14:57",
                               "Coord-a blocked for 3 min"), ()),
             ("keys", None, ("j k move", "expand", "a all agents", "t team agents", "f team filter", "d disk now"), ()),
         ]
@@ -134,7 +134,7 @@ class RenderDeckTests(DeckCase):
 
     def test_alerts_newest_first(self):
         text = self.panel(self.els, "alerts")["text"]
-        self.assertLess(text.index("build output 12.0 GB"), text.index("Coord-a blocked for 3 min"))
+        self.assertLess(text.index("build output 12.0 GiB"), text.index("Coord-a blocked for 3 min"))
 
     def test_no_terminal_box_or_block_characters(self):
         self.assertEqual([c for c in TERMINAL_GLYPHS if c in self.markup], [])

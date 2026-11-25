@@ -1,28 +1,8 @@
 """ZIT: real CLI, record_plan and lookup together write a real plan record file."""
 
 import json
-import subprocess
-from types import SimpleNamespace
 
 import pytest
-
-
-@pytest.fixture
-def fake_codegraph(monkeypatch, runtime_codeteam):
-    replies = {
-        ("codegraph", "status"): (0, '{"initialized": true, "index": {"state": "complete"}}'),
-        ("codegraph", "node"): (0, "- `alpha` (function) (x) -> int — :4\n"),
-        ("codegraph", "callers"): (0, '{"callers": [{"name": "beta", "filePath": "caller.py", "startLine": 8}]}'),
-        ("codegraph", "impact"): (0, '{"targets": [], "affected": [{"name": "gamma", "filePath": "impact.py", "startLine": 12}]}'),
-        ("codegraph", "affected"): (0, '{"affectedTests": ["tests/test_alpha.py"]}'),
-    }
-
-    def run(argv, **kwargs):
-        code, out = replies[tuple(argv[:2])]
-        return SimpleNamespace(returncode=code, stdout=out, stderr="")
-
-    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired))
-    return replies
 
 
 @pytest.mark.parametrize(
@@ -33,12 +13,9 @@ def fake_codegraph(monkeypatch, runtime_codeteam):
         pytest.param((0, '{"fresh": true, "pending": 0}'), False, 0, False, True, id="usable-recorded"),
     ],
 )
-def test_preflight_lookup_cli_record(runtime_codeteam, fake_codegraph, tmp_path, capsys,
+def test_preflight_lookup_cli_record(runtime_codeteam, fake_codegraph, preflight_cli_tree, capsys,
                                      checkpoint, blocked, expected_exit, expect_note, usable):
-    tree = tmp_path / "tree"
-    (tree / ".codegraph").mkdir(parents=True)
-    (tree / ".codegraph" / "codegraph.db").touch()
-    record = tree / ".test-record-preflight-plan.jsonl"
+    tree, record = preflight_cli_tree
     if blocked:
         record.mkdir()
     fake_codegraph[("codegraph", "checkpoint")] = checkpoint
