@@ -155,7 +155,7 @@ t("a changed signature is changed", any("read" in x for x in rec["api"]["changed
 rec, _ = wo("add", {"A/rust/src/lib.rs": "pub fn read() {}\npub struct Row;\npub fn write() {}\n"})
 t("a new pub fn is added", any("write" in x for x in rec["api"]["added"]), rec["api"])
 for x in ("mv", "sig", "add"):
-    land("land-hold", x)
+    land("land-hold", x, "--because", "docs test")
 
 print("== after a landing: levels are recorded, the documents are not touched (2026-11-10)")
 (ROOT / "workcrews" / "B").mkdir(parents=True, exist_ok=True)
@@ -177,7 +177,7 @@ t("a version the work order set by hand is left to it", level("bumped", GUIDE) =
 wo("plain", {"A/notes.md": "# Notes, ungoverned\nmore\n"})
 run_queue()
 t("an ungoverned doc records nothing", not any(r["wo"] == "plain" for r in pending()))
-land("land-hold", "add")
+land("land-hold", "add", "--release")
 run_queue()
 t("an addition records MINOR for the zone's docs", level("add", IFACE) == "minor", pending())
 _, iface_text = front(IFACE)
