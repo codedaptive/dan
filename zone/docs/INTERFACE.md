@@ -837,7 +837,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   queueing would not land. A member has moved when `refs/heads/<branch>` (its
   record's `branch`) resolves to a commit other than its queued tip; a record with no branch, or a branch git cannot
   resolve, is not moved (`share/lane_branch_head.py`, `share/lane_moved_tips.py`, `share/lane_entry_moved.py`).
-- **Stage 4 (`land_entry`):** a current entry reviewed `land` with a moved member is held, not landed: `"hold": true`
+- **Stage 4 (`land_entry`):** a current entry reviewed `land` with a moved member is held, not landed:
+  `"hold": {by: "codeteam-land", at, because: "branches moved past their queued tips: <wo> <tip 10> -> <head 10>, ..."}`
   is written to the entry, each moved member's zone gets one NOTE (`<wo>: its branch moved past the tip queued for
   landing (<tip 10> -> <head 10>), so its queue entry is held. To land the new commits: land-cancel <wo>, then land
   <wo>.`), stderr names each moved member as `<wo> <tip 10> -> <head 10>` and `land-cancel <entry wo>, then land
@@ -851,8 +852,11 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - **queue-run (`advance_queue`):** before it picks the next entry or batch, it holds the same way every current,
   unheld entry reviewed `land` that owes the integration step and has a moved member, so it never enters a batch and
   the rest of the batch lands (`share/lane_hold_moved_owed.py`). A held entry is not picked again, so the NOTE goes
-  once. The way out is `land-cancel <wo>`, then `land <wo>`. `land-hold` (it toggles) or `wo-hold <wo> --release` (exit 2, `<wo> is not
-  held`, when neither the record nor the queue entry is held) releases a held entry, but the next pass holds a moved
+  once. The way out is `land-cancel <wo>`, then `land <wo>`.
+  `land-hold <wo> --release` or `wo-hold <wo> --release` (exit 2, `<wo> is not held`, when nothing is held: for
+  `land-hold` a queued work order's entry, for `wo-hold` neither the record nor the queue entry; `land-hold` on a work
+  order with no queue entry exits 5 with `<wo> is not queued`) releases a held entry, but the
+  next pass holds a moved
   entry again, and `land-next <wo>` refuses a held entry (when a member's branch has moved past its queued tip it prints the `land-cancel <wo>, then land
   <wo>` line, else `<wo> is held: release it with wo-hold <wo> --release first`). An entry that `land_entry` holds in the middle of a batch is skipped and the rest of the batch
   lands (`share/codeteam_batch_landed.py`); `land-one` on an entry whose branches moved prints
@@ -890,6 +894,23 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
       (`git status --porcelain --untracked-files=normal`) counts an untracked root test record unless git ignores it,
       so such a tree, like any dirty tree, is kept with `kept WO: wo-retire exit N`; a file-system error with
       `kept WO: <error>`.
+- **`land-hold`, `queue` and `land/landed.log`:** `land-hold <wo> --because '<reason>'` holds a queue entry, recording
+  `"hold": {by, at, because}` (`by` is `CODETEAM_SESSION`, `?` when unset), and, for a queued
+  work order, a bare `land-hold <wo>` is refused (exit 2) naming both forms (`say why, or release: land-hold <wo>
+  --because '<reason>' | land-hold <wo> --release`); one with no queue entry gets `<wo> is not queued` (exit 5). The two
+  flags cannot be given together. `queue` ends each line with `waits: <state>`, the first that applies:
+  `held by <who> <MM-DD HH:MM>: <reason>`; `held, no reason recorded` (a hold of `true`, with no record); `the batch
+  now running`; `<reviewer>'s review, asked <MM-DD HH:MM> (<age>)` for the reviewers still pending (several joined
+  with `and`), or `review, no request recorded`; `its turn (reviewed, N ahead)`; `review <value>`.
+  `queue --waiting-on NAME` prints only the entries waiting on NAME's review (any case), oldest request first, or
+  `nothing waits on NAME`. A queue entry removed without landing appends a `land/landed.log` row
+  `{time, wos, result, reason}`, with `result` one of `cancelled` (`reason` is `land-cancel --reason` else `no reason
+  given`; plus `by`), `conflict`, `review findings` (plus `findings`, their ids), `set aside` (moved to `queue-stale`),
+  or `integration failed` (a batch entry sent back to its zone; `reason` has the commit, the failing steps and, when
+  its diff holds any, the frames)
+  (`bin/land_v55/core/queue/cmd_land_hold.py`, `entry_waits.py`, `waiting_rows.py`, `cmd_land_cancel.py`,
+  `set_aside_entry.py`; `bin/land_v55/core/review/landing_conflict.py` (`conflict`),
+  `bin/land_v55/core/review/send_review_back.py` (`review findings`); `share/codeteam_batch_send_back.py`).
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
