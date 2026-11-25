@@ -13,7 +13,8 @@ def findings(team, status, st, store, now=None):
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
     holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
-    to every lane's lines, to the stalled check (D590) and to the stalled-wait check; a failed read gives none. Live
+    to every lane's lines, to the stalled check (D590, with the trees the lanes' ledgers stage as waiting,
+    staged_trees) and to the stalled-wait check; a failed read gives none. Live
     leads (the processes inside each worktree) are read fresh each round. The orchestrator's names and rows and the
     last day's base and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed
     read gives none.
@@ -66,7 +67,8 @@ def findings(team, status, st, store, now=None):
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += _patrol.stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
-                                                 landing=landing, held=held, records=records)
+                                                 landing=landing, held=held, records=records,
+                                                 staged=_patrol.staged_trees(v1, t, tj["lanes"], held))
     except Exception:      # a patrol never fails on one check
         pass
     flags += patrol_stalled_waits(t, tj["lanes"], records, held, landing, now)

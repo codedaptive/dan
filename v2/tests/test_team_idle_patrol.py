@@ -1,5 +1,6 @@
 """TEAM IDLE WITH WORK through patrol: Runtime.patrol wakes the orchestrator and tells Bob, and patrol.findings adds
-team_idle's line (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516). team_idle's own tests are in test_team_idle.py.
+team_idle's line (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516). team_idle's own tests are in test_team_idle.py and
+test_team_idle_records.py.
 
 ZUTs (the unit group): PatrolUnitTest runs Runtime.patrol with patrol.findings and patrol.record faked;
 FindingsUnitTest and PatrolHeldFindingsTest run patrol.findings with its collaborators faked.
