@@ -39,9 +39,9 @@ def test_withdraw_joins_fixes_carry_to_open_findings_and_next_squash(sandbox: Te
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
     assert box.commit_id("zone/app-") == box.seed
     # The withdrawn work stays on the zone, so the zone's next squash takes the carried finding.
-    commit_request(box, "next-fix", "app/b.txt", "next squash\n")
+    tree = commit_request(box, "next-fix", "app/b.txt", "next squash\n")
     box.land("join", "next-fix")
-    box.land("folder-remove", "next-fix")
+    assert not tree.exists()
     _, next_change, _ = box.land("squash", "app", "-m", "next squash").stdout.split()
     assert json.loads(fixes.read_text()) == {other: ["tidy#2"], next_change: ["tidy#1"]}
 
