@@ -4,10 +4,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def set_member_keys(team: Team, landing_set: dict, zone_folder: Path, rec: dict, cfg: Path) -> dict:
-    """A set member's record keys: the set's name, its partners, the merge's parents (the zone's newest commit, then
-    each partner zone's, each partner's zone folder and bookmark ensured first) and the paths widened with each
-    partner's zone folder paths. The parents are read from jj, whose bookmarks a join in another folder moves, and
-    with --ignore-working-copy, so the zone folder, which may be running its ZITs, is never snapshotted."""
+    """The record keys of a request in a landing set's zone (wo_cut_folder's while the set is open, restamp_set_member's
+    for a named member): the set's name, its partners, the merge's parents (the zone's newest commit, then each
+    partner zone's, each partner's zone folder and bookmark ensured first) and the paths widened with each partner's
+    zone folder paths. The parents are read from jj, whose bookmarks a join in another folder moves, and with
+    --ignore-working-copy, so the zone folder, which may be running its ZITs, is never snapshotted."""
     partners = landing_set["partners"]
     for partner in partners:
         host.ensure_zone_folder(team, partner, cfg)

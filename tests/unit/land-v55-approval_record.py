@@ -73,15 +73,16 @@ def test_approval_record_and_approved_commit(monkeypatch, records, expected):
     assert cl.zone_approvals.call_args_list == [call(TEAM, "app", "C")] * 2
 
 
-def test_mark_approval_published_rewrites_the_zones_unpublished_records(monkeypatch):
+@pytest.mark.parametrize("commit, expected", [
+    pytest.param("A1", [call(FOLDER / "A1.json", {"commit_id": "A1", "zone": "app", "how": "review", "published": True})], id="matching-commit-only"),
+    pytest.param("A9", [], id="no-matching-commit"),
+])
+def test_mark_approval_published_marks_only_the_record_at_commit(monkeypatch, commit, expected):
     first, second = {"commit_id": "A1", "zone": "app", "how": "review"}, {"commit_id": "A2", "zone": "app"}
     monkeypatch.setattr(cl, "zone_approvals", Mock(return_value=[(FOLDER / "A1.json", first), (FOLDER / "A2.json", second)]))
     monkeypatch.setattr(cl, "save_record", Mock())
-    cl.mark_approval_published(TEAM, "app")
-    cl.zone_approvals.assert_called_once_with(TEAM, "app")
-    assert cl.save_record.call_args_list == [
-        call(FOLDER / "A1.json", {"commit_id": "A1", "zone": "app", "how": "review", "published": True}),
-        call(FOLDER / "A2.json", {"commit_id": "A2", "zone": "app", "published": True})]
+    cl.mark_approval_published(TEAM, "app", commit)
+    assert cl.save_record.call_args_list == expected
 
 
 if __name__ == "__main__":

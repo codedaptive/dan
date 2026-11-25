@@ -2,6 +2,8 @@
 import importlib
 import json
 import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -58,6 +60,27 @@ def test_fail_then_withdraw_records_no_approval(landing):
     assert invoke(landing, "squash-withdraw", "app", "--reason", "failed at G7") == 0
     record = json.loads((landing.team.dir / "withdrawn" / "fullchange.json").read_text())
     assert (record["commit_id"], record["approved"]) == ("currentcommit", None)
+
+
+def test_batch_publication_preserves_other_approval_of_member_zone(tmp_path, monkeypatch):
+    cl = importlib.import_module("land-v55-setup").load_entry("cl_batch_approval", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
+    team = SimpleNamespace(dir=tmp_path, m={"base": "main"}, integration="integration")
+    approvals = tmp_path / "approvals"
+    cl.save_approval(team, "app", "A1", "review", None)
+    cl.save_approval(team, "app", "A2", "review", "A1")
+    assert not (approvals / "A1.json").exists()
+    rec = {"base": "BASE", "time": "TIME", "batch": [
+        {"change_id": "A", "zone": "app", "position": "P1", "commit": "A1"}]}
+    monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TARGET"))
+    monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
+    monkeypatch.setattr(cl, "record_positions", Mock())
+    monkeypatch.setattr(cl, "publish_landing", Mock())
+
+    cl.publish_batch(team, rec, tmp_path, tmp_path)
+
+    approval = json.loads((approvals / "A2.json").read_text())
+    assert approval["commit_id"] == "A2"
+    assert approval.get("published") is None
 
 
 if __name__ == "__main__":

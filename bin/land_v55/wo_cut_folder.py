@@ -7,9 +7,10 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
     where the volume cannot clone, it starts without them. No index at creation (the index is seeded lazily:
-    SPEC §3); the manifest's [land] prepare runs in it. A landing set's member (zone_set) is cut on a merge of its
-    zone with each partner zone's newest commit (§17 step 2), holding the partners' paths too, its record taking
-    set_member_keys; a request cut before its set names it gets those keys from restamp_set_member instead."""
+    SPEC §3); the manifest's [land] prepare runs in it. While the zone's landing set (zone_set) is open, every request
+    cut in the zone is cut on a merge of the zone with each partner zone's newest commit (§17 step 2), holding the
+    partners' paths too, its record taking set_member_keys; a named member's request cut before its set was named gets
+    those keys from restamp_set_member instead; another request cut then has none."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
@@ -21,7 +22,7 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
            "bookmark": bookmark, "paths": paths, "cut": host.now(), "base": base, "zone_boundary": base, "v55": True}
     landing_set = host.zone_set(team, zone)
-    if landing_set and {"zone": zone, "wo": wo} in landing_set["members"]:
+    if landing_set and not _published(team, landing_set):
         rec.update(host.set_member_keys(team, landing_set, zone_folder, rec, cfg))
     # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
     # can retire; one that made nothing leaves no record.
@@ -44,3 +45,13 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=host.sys.stderr)
     return path
+
+
+def _published(team: Team, landing_set: dict) -> bool:
+    """Whether every member zone has published since the set was named. Nothing removes a set on publish, so the
+    published log says it; a member's squash lands only with its set, so a member zone's publish after naming is
+    the set's."""
+    named = host.dt.datetime.fromisoformat(landing_set["named"])
+    published = {row["zone"] for row in host.published_rows(team)
+                 if host.dt.datetime.fromisoformat(row["time"]) >= named}
+    return all(member["zone"] in published for member in landing_set["members"])

@@ -102,7 +102,7 @@ def test_publish_landing(team, tmp_path, monkeypatch, change):
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["land"])
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "land-coord")
     (team.dir / cl.LANDING_FILE).write_text("{}")
-    rec = {"change_id": change, "zone": "land", "position": "landed0", "base": "base0", "changed": ["bin/x.py"]}
+    rec = {"change_id": change, "zone": "land", "commit": "S1", "position": "landed0", "base": "base0", "changed": ["bin/x.py"]}
     cl.publish_landing(team, change, rec, tmp_path, tmp_path / "config")
     rows = cl.load_findings(team, change)
     assert len(rows) == 1, "held security finding not filed"
