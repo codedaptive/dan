@@ -78,6 +78,7 @@ def test_write_config_idempotent(tmp_path, old_text):
     expected = (
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
         '[snapshot]\nauto-update-stale = true\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
+        '[git]\nabandon-unreachable-commits = false\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
         '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
         '[merge-tools.union]\nprogram = "sh"\n'

@@ -22,6 +22,9 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     [snapshot] auto-track never starts tracking zone-tool's .test-record* files at the workspace root, with or without
     auto_track; a file jj already tracks stays tracked, and a .test-record* file in a subfolder is not excluded.
 
+    [git] abandon-unreachable-commits = false stops an import from Git abandoning commits that a removed git ref used
+    to reach, so the commits of a request folder, which no bookmark holds and only its workspace reaches, survive.
+
     The [ui] editor line makes describe or commit without -m fail with a codeteam message instead of opening an editor.
     """
     if not base_bookmark:
@@ -36,6 +39,10 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     # the change and the join refuses them. ".test-record*" (no dash) covers both. root-glob, because the records sit
     # at the folder root and root-glob is relative to the workspace root, not the cwd jj runs in.
     lines.append("auto-track = " + _toml_string(fileset + ' ~ root-glob:".test-record*"'))
+    # jj 0.47.1 defaults git.abandon-unreachable-commits to true: on an import from Git it abandons commits that a git
+    # ref used to reach and no longer does (jj help -k config). A request folder's workspace holds its commits with no
+    # bookmark, so deleting a git ref that once reached them would abandon the request's work.
+    lines += ["", "[git]", "abandon-unreachable-commits = false"]
     # Without it an agent's jj describe/commit without -m waits on an editor nobody sees. A TOML string because
     # jj 0.47.1 refuses a bare false; jj splits it with shell quoting (checked on real jj 0.47.1).
     lines += ["", "[ui]", "editor = \"sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'\""]
