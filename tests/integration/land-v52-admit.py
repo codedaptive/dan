@@ -83,6 +83,18 @@ def test_stage_admission_admits_beside_another_teams_land_or_other_work_orders_a
             assert [(r["team"], r["wos"]) for r in mine] == [("/t.toml", ["w2"])]
 
 
+def test_stage_admission_with_team_only_records_the_team_and_holds_nothing():
+    with tempfile.TemporaryDirectory() as tmp:
+        qdir = Path(tmp) / "queue"
+        stages = qdir.parent / "restart" / "stages"
+        holder_row(stages, os.getppid(), "/t.toml", ["w"])
+        with cl.stage_admit("Stage 2", "integration step of w", qdir=qdir, team="/t.toml"):
+            mine = [json.loads(p.read_text()) for p in stages.glob("*.json") if p.stem.startswith(f"{os.getpid()}-")]
+            assert len(mine) == 1
+            assert mine[0]["team"] == "/t.toml"
+            assert "wos" not in mine[0]
+
+
 def test_stage_holders_skips_a_dead_holder_and_its_own_process():
     with tempfile.TemporaryDirectory() as tmp:
         rdir = Path(tmp) / "restart"

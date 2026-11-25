@@ -47,7 +47,7 @@ def test_publish_tells_path_dependent_without_manifest_deps(tmp_path, monkeypatc
     monkeypatch.setattr(cl, "ask_review", Mock())
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     (team.dir / cl.LANDING_FILE).write_text("{}")
-    rec = {"change_id": "change", "zone": "lib", "position": "landed0", "base": "base0",
+    rec = {"change_id": "change", "zone": "lib", "commit": "S1", "position": "landed0", "base": "base0",
            "changed": ["lib/src/outcome.rs"]}
 
     cl.publish_landing(team, "change", rec, repo, team.dir)

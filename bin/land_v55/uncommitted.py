@@ -10,8 +10,8 @@ def uncommitted(rec: dict, *, except_records: bool = False) -> str:
     untracked root-level `.test-record*`, which the team's jj config keeps untracked) is not; without it
     (folder-remove) such a record still counts, so its folder stays. Git sees every file
     outside the sparse paths as deleted, so only changes inside them count. Both status columns count, except for
-    the partner-merge delta in a landing set member's folder (its record has "v55_set"; SPEC v5.5 §17 step 2): sitting
-    on its merge, its git HEAD is only the merge's first parent (the zone, or the request's last commit), so the
+    the partner-merge delta in a folder whose record has "v55_set" (a landing set's request; SPEC v5.5 §17 step 2):
+    sitting on its merge, its git HEAD is only the merge's first parent (the zone, or the request's last commit), so the
     partners' changes show as staged. A line changed in the index column alone is dropped there only when every one of
     its paths is in _partner_delta; a staged edit of the member's own still counts. Paths are read NUL-separated, so
     they are compared unquoted, and a rename's line shows "<from> -> <to>". Unstripped: a line starts with its two

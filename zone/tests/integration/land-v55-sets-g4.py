@@ -50,6 +50,7 @@ def test_squash_checks_partner_tree_after_move(sandbox, changed_tree):
         app = box.team / "wo/app/next"
         (app / "app/b.txt").write_text("later app change\n")
         box.jj("commit", "-m", "later app change", cwd=app)
+        box.land("join", "next", expected=3)
         box.land("join", "next")
     else:
         assert box.land("squash", "app", "-m", "app squash").returncode == 0

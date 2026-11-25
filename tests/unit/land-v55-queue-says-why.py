@@ -1,6 +1,7 @@
 import importlib
 import json
 import os
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -21,36 +22,43 @@ FILTERED = (
 )
 
 
-@pytest.mark.parametrize("rows,waiting_on,running,expected", [
-    pytest.param([("w", "pending", None, "Kong", "2026-11-19T00:41:00-06:00")], None, False,
+@pytest.mark.parametrize("rows,waiting_on,stage_team,expected", [
+    pytest.param([("w", "pending", None, "Kong", "2026-11-19T00:41:00-06:00")], None, None,
                  "01-w  prio 1  2026  w  waits: Kong's review, asked 11-19 00:41 (60 h)\n", id="review-hours"),
-    pytest.param([("w", "pending", None, "Kong", "2026-11-21T11:56:00-06:00")], None, False,
+    pytest.param([("w", "pending", None, "Kong", "2026-11-21T11:56:00-06:00")], None, None,
                  "01-w  prio 1  2026  w  waits: Kong's review, asked 11-21 11:56 (45 min)\n", id="review-minutes"),
-    pytest.param([("w1", "land", None, None, None), ("w2", "land", None, None, None)], None, False,
+    pytest.param([("w1", "land", None, None, None), ("w2", "land", None, None, None)], None, None,
                  "01-w1  prio 1  2026  w1  waits: its turn (reviewed, 0 ahead)\n"
                  "02-w2  prio 1  2026  w2  waits: its turn (reviewed, 1 ahead)\n", id="turn"),
     pytest.param([("w", "land", {"by": "Orc-Moot", "at": "2026-11-21T12:18:00-06:00",
-                                  "because": "quiet window for aimodel"}, None, None)], None, False,
+                                  "because": "quiet window for aimodel"}, None, None)], None, None,
                  "01-w  prio 1  HELD 2026  w  waits: held by Orc-Moot 11-21 12:18: quiet window for aimodel\n", id="held-reason"),
-    pytest.param([("w", "land", True, None, None)], None, False,
+    pytest.param([("w", "land", True, None, None)], None, None,
                  "01-w  prio 1  HELD 2026  w  waits: held, no reason recorded\n", id="held-legacy"),
-    pytest.param([("w", "findings", None, None, None)], None, False,
+    pytest.param([("w", "findings", None, None, None)], None, None,
                  "01-w  prio 1  2026  w  waits: review findings\n", id="review-value"),
-    pytest.param(READY, None, True,"01-w  prio 1  2026  w  waits: the batch now running\n", id="running"),
-    pytest.param(PENDING, "Kong", False, FILTERED, id="filter"),
-    pytest.param(PENDING, "kong", False, FILTERED, id="filter-case"),
-    pytest.param(READY, "Kong", False, "nothing waits on Kong\n", id="filter-empty"),
+    pytest.param(READY, None, "no-team", "01-w  prio 1  2026  w  waits: the batch now running\n", id="running-no-team"),
+    pytest.param(READY, None, "own", "01-w  prio 1  2026  w  waits: the batch now running\n", id="running-own-team"),
+    pytest.param(READY, None, "/elsewhere/other-team.toml",
+                 "01-w  prio 1  2026  w  waits: its turn (reviewed, 0 ahead)\n", id="running-other-team"),
+    pytest.param(PENDING, "Kong", None, FILTERED, id="filter"),
+    pytest.param(PENDING, "kong", None, FILTERED, id="filter-case"),
+    pytest.param(READY, "Kong", None, "nothing waits on Kong\n", id="filter-empty"),
 ])
-def test_cmd_queue(tmp_path, monkeypatch, capsys, rows, waiting_on, running, expected):
+def test_cmd_queue(tmp_path, monkeypatch, capsys, rows, waiting_on, stage_team, expected):
     team = setup.FakeTeam(cl, tmp_path)
+    team.manifest = tmp_path / "team.toml"
     setup.enqueue(team, rows)
     monkeypatch.setattr(cl, "now", lambda: "2026-11-21T12:41:00-06:00")
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "run" / "queue"))
-    if running:
+    if stage_team is not None:
         stages = tmp_path / "run" / "restart" / "stages"
         stages.mkdir(parents=True)
-        (stages / "1-1.json").write_text(json.dumps({"stage": "Stage 2", "name": "integration step of w, other-wo",
-                                                     "pid": os.getpid(), "started": "2026-11-21T12:00:00-06:00"}))
+        record = {"stage": "Stage 2", "name": "integration step of w, other-wo",
+                  "pid": os.getpid(), "started": "2026-11-21T12:00:00-06:00"}
+        if stage_team != "no-team":
+            record["team"] = str(team.manifest) if stage_team == "own" else stage_team
+        (stages / "1-1.json").write_text(json.dumps(record))
     cl.cmd_queue(team, SimpleNamespace(waiting_on=waiting_on))
     assert capsys.readouterr().out == expected
 
@@ -88,3 +96,7 @@ def test_cmd_land_hold(tmp_path, monkeypatch, capsys, because, release, initial,
         else:
             assert entry["hold"] == expected_hold
     assert captured.out == expected_out
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
