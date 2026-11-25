@@ -8,6 +8,12 @@ from codeteam2.deck.collect.landing_summary import landing_summary
                  {"review_waiting": 0, "review_oldest_s": None, "held": 0, "promoted_age_s": None},
                  id="none-waiting"),
     pytest.param(
+        [{"wos": 42, "review": "pending", "hold": True}, {"wos": ["a"], "review": "pending"}],
+        {"a": {"reviewers": "Kong", "requested": "2023-11-14T15:13:20-06:00"}},
+        [], [], set(),
+        {"review_waiting": 0, "review_oldest_s": None, "held": 0, "promoted_age_s": None},
+        id="damaged-entry-and-reviewers"),
+    pytest.param(
         [{"wos": ["a"], "review": "pending"}, {"wos": ["b"], "review": "pending"},
          {"wos": ["c"], "review": "land"}],
         {"a": {"reviewers": {"Kong": "pending"}, "requested": "2023-11-14T15:13:20-06:00"},

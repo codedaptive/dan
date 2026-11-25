@@ -97,7 +97,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
         ctx.alive = None if ps is None else set(ps)
         for team in teams:
             team["disk"] = ((disk or {}).get("teams") or {}).get(team["name"]) or team.get("disk")
-        add_landing(ctx, teams, now)
+        add_landing(ctx, teams, ps, now)
         disks = [t["disk"]["at"] for t in teams if t.get("disk") and t["disk"].get("at")]
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
                 "volume": {"free_gb": next((t["free_gb"] for t in teams if t.get("free_gb") is not None), None)},
