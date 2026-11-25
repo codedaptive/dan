@@ -126,8 +126,9 @@ else is caught at the next landing and stops the queue.
 
 A publish closes the open findings its squash named with squash --fixes and
 the slow-tests follow-ups it named the same way (record_fixes keeps them in FIXES_FILE by change ID, close_fixes
-closes them; a publish also retries the leftover entries of earlier published changes; squash-withdraw drops the
-entry, drop_fixes) and asks the reviewers after publish (owners) to read the change (ask_review); nothing waits for
+closes them; a publish also retries the leftover entries of earlier published changes; squash-withdraw carries the
+entry to the zone's next squash, drop_fixes) and asks the reviewers after publish (owners) to read the change
+(ask_review); nothing waits for
 them. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
 prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
