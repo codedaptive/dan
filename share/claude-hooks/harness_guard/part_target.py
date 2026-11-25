@@ -8,10 +8,15 @@ from git_folder import git_folder
 from git_globals import git_globals
 from harness_guard.config import HOME
 from harness_guard.discovered_git_dir import discovered_git_dir
+from harness_guard.echo_only import echo_only
+from harness_guard.edit_script import edit_script
+from harness_guard.literal_text import literal_text
 from harness_guard.placed import placed
 from harness_guard.prefix_readings import prefix_readings
+from harness_guard.quoted_literal import quoted_literal
 from harness_guard.resolve import resolve
 from harness_guard.unknown import unknown
+from harness_guard.unquoted_value import unquoted_value
 from part_folders import part_folders
 from redirects import redirects
 from segments import segments
@@ -58,7 +63,7 @@ def _reading_target(expanded, words, folder, roots, exported):
     plain, targets = redirects(expanded)
     envs, plain, cwd, lines = command_words(plain)
     here = _run_folder(cwd, folder, ChainMap(exported, os.environ))
-    envs = {**exported, **envs}
+    envs = {**exported, **{name: unquoted_value(value) for name, value in envs.items()}}
     return (next(filter(None, ((t, False) if unknown(t) else placed(t, roots, folder) for t in targets)), None)
             or _line_target(lines, here, roots, envs)
             or _plain_target(plain, words, here, roots, envs))
@@ -76,16 +81,18 @@ def _run_folder(cwd, folder, variables):
 
 def _line_target(lines, folder, roots, envs):
     """What the first of `lines` to write in the harness writes there (part_target), each judged as a command run in
-    `folder`, its parts in the folders its cds move them to, given the variables `envs` over the hook's environment."""
+    `folder`, its parts in the folders its cds move them to, given the variables `envs` over the hook's environment.
+    The inner shell reads the line's own quotes, so its real characters come back and are protected again by them."""
     variables = ChainMap(envs, os.environ)
-    parts = (p for line in lines for p in part_folders(segments(line), folder, str(HOME), resolve, variables))
+    parts = (p for line in lines
+             for p in part_folders(segments(quoted_literal(literal_text(line))), folder, str(HOME), resolve, variables))
     return next((t for _, words, where in parts if (t := part_target(words, where, roots, envs))), None)
 
 
 def _plain_target(plain, words, folder, roots, envs):
     """What the program a part runs writes in the harness, as part_target says, from its plain words `plain` (its
-    `words` read for a stdout redirect), or None."""
-    if not plain or os.path.basename(plain[0]) in _TOOLS:
+    `words` read for a stdout redirect), or None. echo and printf write nothing but their redirects (echo_only)."""
+    if not plain or os.path.basename(plain[0]) in _TOOLS or echo_only(plain, words):
         return None
     where = git_folder(plain, folder, resolve)
     wrote, trees, blind = _git_writes(plain, where, envs)
@@ -113,13 +120,15 @@ def _written(plain, where, lands_here, trees):
     arguments: a redirected part, whose program may write anywhere it runs (unzip, curl -o), a git write, or an `ln`
     given one target, which links into it. A git write's `trees` (_git_writes) are targets as well, since git writes
     in them. Without a write verb the words are placed but not refused for being unknown: a git commit's message
-    or an echo's text is no file."""
+    or an echo's text is no file. A sed's or perl's script (edit_script) is not among its words; one editing in place
+    is a write verb's."""
+    in_place, scripts = edit_script(plain)
     writes = list(_WRITES.finditer(" ".join(plain)))
-    if not (writes or lands_here):
+    if not (writes or in_place or lands_here):
         return [], False
-    args = [w for w in plain[1:] if not w.startswith("-")]
+    args = [w for i, w in enumerate(plain[1:], 1) if not w.startswith("-") and i not in scripts]
     here = [where] if lands_here or any(m["ln"] and len(args) == 1 for m in writes) else []
-    return [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))] + here + trees + args, bool(writes)
+    return [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))] + here + trees + args, bool(writes) or in_place
 
 
 def _git_writes(plain, where, envs):

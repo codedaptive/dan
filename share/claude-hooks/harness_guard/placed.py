@@ -1,7 +1,12 @@
 from harness_guard.in_harness import in_harness
 from harness_guard.resolve import resolve
+from harness_guard.stand_ins import STAND_INS
 from harness_guard.unknown import unknown
 from glob_matches import glob_matches
+
+# What glob_matches is given for each stand-in (quoted_literal): its character escaped as a one-character class where
+# the character means something to glob (`~` included, so expanduser leaves a literal one alone), else itself.
+_GLOB_LITERAL = {ord(stand_in): f"[{c}]" if c in "*?[]~" else c for c, stand_in in STAND_INS.items()}
 
 
 def placed(word, roots, where):
@@ -12,11 +17,14 @@ def placed(word, roots, where):
     literally); (word and the cap, False) when a recursive (`**`) pattern matches more than GLOB_CAP files or its
     walk reads more than FOLDER_CAP folders (glob_matches' caps, the one passed named), which the guard stops
     reading, so any of them may be in the harness. The flag says whether the guard could read what
-    the refusal names."""
+    the refusal names. A quoted pattern character (a stand-in) is matched literally; a file it matches whose name starts
+    with `~` is judged as `./~...`, since the shell expands no `~` a match gives (a word glob_matches hands back
+    unmatched, as written, keeps its `~`)."""
     if unknown(where):
         return where, False
-    paths = glob_matches(word, where)
+    pattern = word.translate(_GLOB_LITERAL)
+    paths = glob_matches(pattern, where)
     if isinstance(paths, str):
         return f"{word} (a recursive pattern that {paths})", False
-    paths = paths or [word]
+    paths = [f"./{p}" if p.startswith("~") and p != pattern else p for p in paths] or [word]
     return next(((p, True) for p in paths if in_harness(resolve(p, where), roots)), None)

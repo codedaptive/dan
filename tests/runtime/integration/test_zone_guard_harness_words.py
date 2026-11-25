@@ -1,0 +1,97 @@
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+import pytest
+
+
+@pytest.fixture
+def harness(tmp_path):
+    base = tmp_path.resolve()
+    paths = {name: base / name for name in ("R", "S", "W", "O", "home")}
+    for path in paths.values():
+        path.mkdir()
+    git_dir = paths["S"] / "repo" / ".git"
+    git_dir.mkdir(parents=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n")
+    (git_dir / "objects").mkdir()
+    (git_dir / "refs").mkdir()
+    paths["Q"] = paths["S"] / "repo" / "sub"
+    paths["Q"].mkdir()
+    paths["P"] = paths["S"] / "repo" / "fake"
+    (paths["P"] / ".git").mkdir(parents=True)
+    manifest = base / "moot.toml"
+    manifest.write_text(f'product = "moot"\nworktree_root = "{paths["W"]}"\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.pop("NOPE_UNSET_VAR", None)
+    env.update(HOME=str(paths["home"]), CODETEAM_MANIFEST=str(manifest), CODETEAM_HOME=str(paths["R"]))
+    return paths, env
+
+
+def guard_decision(harness, command):
+    paths, env = harness
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
+        input=json.dumps({
+            "tool_name": "Bash",
+            "tool_input": {"command": command.format(**{key: shlex.quote(str(path)) for key, path in paths.items()})},
+            "cwd": str(paths["O"]),
+        }),
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=True,
+    )
+    output = json.loads(result.stdout) if result.stdout.strip() else {}
+    return output.get("hookSpecificOutput", {}).get("permissionDecision", "allow")
+
+
+@pytest.mark.parametrize("command,expected", [
+    pytest.param("sed -i 's/x$//' {S}/f", "allow", id="sed-script-single-outside"),
+    pytest.param('sed -i "s/x$//" {S}/f', "allow", id="sed-script-double-outside"),
+    pytest.param("perl -pi -e 's/a$//' {S}/f", "allow", id="perl-script-outside"),
+    pytest.param("for f in {S}/a {S}/b; do rm $f; done", "allow", id="loop-outside"),
+    pytest.param("echo rm $NOPE_UNSET_VAR", "allow", id="echo-words"),
+    pytest.param("printf '%s\\n' rm $NOPE_UNSET_VAR", "allow", id="printf-words"),
+    pytest.param("touch '{S}/{{1..300}}'", "allow", id="quoted-brace-range-outside"),
+    pytest.param("sed -i 's/{{a,b}}$/x/' {S}/f", "allow", id="sed-quoted-braces-outside"),
+    pytest.param("rm '$NOPE_UNSET_VAR/f'", "allow", id="single-quoted-variable"),
+    pytest.param("cat > {S}/x.md <<'EOF'\nit's $NOPE_UNSET_VAR/f and rm {R}/x\nEOF",
+                 "allow", id="quoted-heredoc-outside"),
+    pytest.param("sed -i 's/x$//' {R}/f", "deny", id="sed-target-harness"),
+    pytest.param("perl -pi -e 's/a$//' {R}/f", "deny", id="perl-target-harness"),
+    pytest.param("sed -Ei 's/a/b/' {R}/f", "deny", id="sed-cluster-target-harness"),
+    pytest.param("perl -pi.bak -e 's/a/b/' {R}/f", "deny", id="perl-suffix-target-harness"),
+    pytest.param("for f in {S}/a {R}/b; do rm $f; done", "deny", id="loop-target-harness"),
+    pytest.param("for f in $(ls {S}); do rm $f; done", "deny", id="loop-unknown-values"),
+    pytest.param("echo rm $NOPE_UNSET_VAR > {R}/f", "deny", id="echo-redirect-harness"),
+    pytest.param("echo $(rm {R}/x)", "deny", id="echo-substitution-harness"),
+    pytest.param("touch '{R}/{{a,b}}'", "deny", id="quoted-braces-target-harness"),
+    pytest.param('rm "$NOPE_UNSET_VAR/f"', "deny", id="double-quoted-variable"),
+    pytest.param("cat > {R}/x.md <<'EOF'\n$NOPE_UNSET_VAR/f\nEOF",
+                 "deny", id="quoted-heredoc-target-harness"),
+])
+def test_harness_non_target_words(harness, command, expected):
+    assert guard_decision(harness, command) == expected
+
+
+@pytest.mark.parametrize("command,link,expected", [
+    pytest.param("touch '{{a,b}}/f'", True, "deny", id="quoted-brace-link-harness"),
+    pytest.param(r"touch \{{a,b\}}/f", True, "deny", id="escaped-brace-link-harness"),
+    pytest.param("touch '{{a,b}}/f'", False, "allow", id="quoted-brace-real-directory"),
+])
+def test_harness_literal_brace_directory(harness, command, link, expected):
+    paths, _ = harness
+    (paths["O"] / "a").mkdir()
+    (paths["O"] / "b").mkdir()
+    literal = paths["O"] / "{a,b}"
+    if link:
+        literal.symlink_to(paths["R"], target_is_directory=True)
+    else:
+        literal.mkdir()
+    assert guard_decision(harness, command) == expected
