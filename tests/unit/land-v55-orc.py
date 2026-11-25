@@ -119,7 +119,7 @@ def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
     monkeypatch.setattr(cl, "merge_chain", Mock(return_value=([("w", "new")], [], None)))
     monkeypatch.setattr(cl, "move_landing", Mock(return_value=False))
     assert cl.land_entry(team, entry) == 5
-    aside.assert_called_once_with(team, entry)
+    aside.assert_called_once_with(team, entry, ORC_REFUSAL.rstrip("\n"))
     holders.assert_not_called()
     assert capsys.readouterr() == ("", ORC_REFUSAL)
 
@@ -185,6 +185,7 @@ def orc_unit(monkeypatch):
     cfg = root / "land" / "config"
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
+    monkeypatch.setattr(cl, "FindingsLock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext()))
     return SimpleNamespace(team=team, files=files, cfg=cfg)

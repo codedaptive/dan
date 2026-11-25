@@ -60,6 +60,8 @@ def refusal_boundary(tmp_path, monkeypatch):
                                landing="landing", integration="integration")
         team.wo_file = lambda wo: land / "wo" / f"{wo}.json"
         team.wo = lambda wo: json.loads(team.wo_file(wo).read_text())
+        # A set-aside entry leaves a landed.log row with its reason, as Team.log writes it.
+        team.log = lambda row: (land / "landed.log").open("a").write(json.dumps(row) + "\n")
         yield zone, queue_refusals, team, tip, git
 
 

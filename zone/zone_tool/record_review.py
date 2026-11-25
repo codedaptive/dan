@@ -1,6 +1,7 @@
 """Record one review's verdict and findings in a worktree's test guards' state file."""
 from zone_tool._guards_load_strict import _guards_load_strict
 from zone_tool._guards_save import _guards_save
+from zone_tool.guards_lock import guards_lock
 from zone_tool.now import now
 
 
@@ -31,7 +32,8 @@ def record_review(folder, review: dict, *, zone: str, wo: str) -> dict:
         "findings": findings,
         "time": now().isoformat(timespec="seconds"),
     }
-    g = _guards_load_strict(folder)
-    g.setdefault("reviews", []).append(row)
-    _guards_save(folder, g)
+    with guards_lock(folder):
+        g = _guards_load_strict(folder)
+        g.setdefault("reviews", []).append(row)
+        _guards_save(folder, g)
     return row
