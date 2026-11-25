@@ -53,7 +53,7 @@ def fixture(tmp_path):
     (tree / "src").mkdir(parents=True)
     (tree / "src/b.py").write_text("line\n" * 7)
     team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo", landing="landing", integration="integration",
-                           manifest=tmp_path / "team.toml",
+                           manifest=tmp_path / "team.toml", v55=False,
                            wo=lambda wo: records[wo], save_wo=lambda rec: saves.append(copy.deepcopy(rec)),
                            notify=Mock(), log=Mock())
 

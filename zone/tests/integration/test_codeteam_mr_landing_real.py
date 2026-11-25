@@ -1,9 +1,6 @@
 """Landing operations against an isolated Mortar repository."""
 
 import contextlib
-import json
-from pathlib import Path
-import subprocess
 
 import pytest
 
@@ -11,44 +8,12 @@ import codeteam_jj as layer
 
 
 @pytest.fixture
-def mortar(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+def mortar(tmp_path, monkeypatch, mr_sandbox):
+    config, command, call, make_repo = mr_sandbox
     # Any jj start fails the row: under mr no jj runs.
     monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "test"\n')
-    repo = tmp_path / "repo"
-    remote = tmp_path / "remote.git"
+    repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), content="base\n", remote="remote.git")
     request = tmp_path / "request"
-
-    def command(cwd, *args):
-        return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()
-
-    command(tmp_path, "git", "init", "--bare", str(remote))
-    command(tmp_path, "git", "init", "-b", "main", str(repo))
-    command(repo, "git", "config", "user.name", "Test")
-    command(repo, "git", "config", "user.email", "test@example.invalid")
-    for zone in ("a", "b"):
-        (repo / zone).mkdir()
-        (repo / zone / "file").write_text("base\n")
-    command(repo, "git", "add", ".")
-    command(repo, "git", "commit", "-m", "base")
-    command(repo, "git", "remote", "add", "origin", str(remote))
-    command(repo, "git", "push", "origin", "main")
-    for branch in ("integration", "zone/a", "zone/b"):
-        command(repo, "git", "branch", branch)
-    mr = str(Path.home() / ".local/bin/mr")
-
-    def call(cwd, *args):
-        return json.loads(command(cwd, mr, *args, "--json"))
-
     call(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
          "--zone", "a=a", "--zone", "b=b", "--actor", "test")
     call(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")

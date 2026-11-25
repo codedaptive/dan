@@ -1,6 +1,9 @@
 """join: bring a request's commits onto its zone, for codeteam_jj.join.
 
-Two forms. The default joins a lone request: rebase it if the zone moved, else move the zone bookmark to it. The
+Two forms. The default joins a lone request: rebase it if the zone moved, else move the zone bookmark to it. A
+request opened before its zone's squash sits on the zone's original commits, which the squash already carries (as
+does a replay of them by an earlier join): the default form drops those, rebases the request's own commits onto the
+zone with `rebase -s` and returns "moved", so no edit is applied twice. The
 source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on a merge with its partner zones, so
 `request..zone` can be empty and `rebase -b` would carry the partners' commits onto the zone too. It always rebases
 the request's commits from `source` on with `rebase -s` and never moves the bookmark; the caller moves it once G1
@@ -13,7 +16,10 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def join(repo, request_folder, request, zone, *, config, run=None, lock=None, source=None) -> host.JoinResult:
     """Bring a request's commits onto its zone (SPEC v5.5 §5.2, §5.3), under the zone's ZIT lock.
 
-    source None: rebase if the zone moved ("moved"), else "conflicted" or move the zone bookmark ("joined").
+    source None: rebase if the zone moved ("moved"), else "conflicted" or move the zone bookmark ("joined"). When
+    the request holds commits whose changes the zone's recorded squash carries (the originals, or an earlier join's
+    replay of them), those are abandoned unless another working copy sits on them, the rest are rebased onto the
+    zone with -s, and the result is "moved" with the conflicts.
     source given (the request's first commit): rebase from it onto the zone with -s and return "moved" with the
     conflicts ({} when clean); the bookmark stays, for the caller to move
     after G1 passes on the partner merge that follows (§17 step 3).
@@ -34,7 +40,12 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     with host.zit_lock(repo, zone, lock=lock):
         moved = source is not None or bool(
             host._log(request_folder, f"{request}..{zone}", host._LIST_COMMITS, config, run).strip())
-        if moved:
+        dropped = [] if source is not None else host._squashed_ancestors(
+            repo, request_folder, request, zone, config, run)
+        if dropped:
+            _drop_squashed(request_folder, zone, "|".join(dropped), config, run)
+            moved = True
+        elif moved:
             rebase = ["-s", source] if source is not None else ["-b", request]
             host._jj(["rebase", *rebase, "-o", zone], request_folder, config, run)
         scan = host._log(request_folder, f"{zone}..{request}", 'if(conflict, commit_id ++ "\\n")', config, run)
@@ -48,6 +59,16 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
         # The request descends from the zone here, so the move is forward and needs no --allow-backwards.
         host._jj(["bookmark", "move", zone, "--to", request], request_folder, config, run)
         return host.JoinResult("joined", {})
+
+
+def _drop_squashed(request_folder, zone, dropped, config, run):
+    # The request's own commits (which sit above the carried ones) and the folder's working copy move; the carried
+    # ones stay behind, since replaying them onto the squash would apply their edits twice. The roots are taken over
+    # @, the folder's working copy, so a request with no commit of its own still moves: its root is @ itself.
+    host._jj(["rebase", "-s", f"roots((::@ ~ ::{zone}) ~ ({dropped}))", "-o", zone],
+             request_folder, config, run)
+    # An original another open folder still sits on stays until that folder joins.
+    host._jj(["abandon", "--retain-bookmarks", f"({dropped}) ~ ::working_copies()"], request_folder, config, run)
 
 
 def _mr_join(repo, request_folder, zone, config, run, lock):

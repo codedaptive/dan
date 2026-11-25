@@ -11,7 +11,7 @@ def _setup(tmp_path, existing=()):
     items = list(existing)
     records = {"a": {"wo": "a", "feature": "old", "zone": "A"},
                "b": {"wo": "b", "feature": "new", "zone": "B"}}
-    team = SimpleNamespace(integration="integration", manifest=tmp_path / "team.toml",
+    team = SimpleNamespace(integration="integration", manifest=tmp_path / "team.toml", v55=False,
                            wo=lambda wo: records[wo], notify=Mock(), log=Mock())
     land = SimpleNamespace(FindingsLock=lambda team_: contextlib.nullcontext(),
                            entry_members=lambda entry: entry["tips"], all_findings=lambda team_: items,
@@ -44,8 +44,22 @@ def test_unmatched_failure_opens_and_routes_finding_on_newest_feature(tmp_path):
     recipient, kind, text = team.notify.call_args.args
     assert (recipient, kind) == ("Coord-owner", "REQUEST")
     assert "FIX-FORWARD new#1 | zone owner | test tests owner |" in text
-    assert f"codeteam-land {team.manifest} land <wo> --fixes new#1" in text
     team.log.assert_not_called()
+
+
+@pytest.mark.parametrize("v55, command", [
+    pytest.param(True, "squash owner --fixes new#1", id="v55"),
+    pytest.param(False, "land <wo> --fixes new#1", id="v54"),
+])
+def test_new_finding_request_routes_by_version(tmp_path, v55, command):
+    team, land, kept, run, _ = _setup(tmp_path)
+    team.v55 = v55
+    batch_fix_finding(team, land, kept, run)
+    recipient, kind, text = team.notify.call_args.args
+    assert (recipient, kind) == ("Coord-owner", "REQUEST")
+    assert f"codeteam-land {team.manifest} {command}" in text
+    if v55:
+        assert "land <wo>" not in text
 
 
 def test_existing_open_finding_gets_batch_commit_not_ms_without_new_finding_or_request(tmp_path):
