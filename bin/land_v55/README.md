@@ -126,8 +126,9 @@ else is caught at the next landing and stops the queue.
 
 A publish closes the open findings its squash named with squash --fixes and
 the slow-tests follow-ups it named the same way (record_fixes keeps them in FIXES_FILE by change ID, close_fixes
-closes them; a publish also retries the leftover entries of earlier published changes; squash-withdraw drops the
-entry, drop_fixes) and asks the reviewers after publish (owners) to read the change (ask_review); nothing waits for
+closes them; a publish also retries the leftover entries of earlier published changes; squash-withdraw carries the
+entry to the zone's next squash, drop_fixes) and asks the reviewers after publish (owners) to read the change
+(ask_review); nothing waits for
 them. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
 prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
@@ -140,6 +141,16 @@ stderr and no REQUEST is sent). Under v5.4, cmd_finding routes the guard's v54-b
 (§9 step 7): a severity 3 code finding joins the day's record, and a comment finding joins the zone's docs-only work
 order, which the guard cuts and lands (land --fixes). On both, any finding on a .md under docs/design/ or
 rules/ (spec_doc) stays its own fix-forward for the file's owner.
+A security finding a review left in a request folder's guard file is read (security_findings) before the folder is
+removed, and a guard file that cannot be read keeps the folder. Once the folder is gone, each finding goes to the
+orchestrator at once in one NOTE (raise_security_findings). A joined folder, including one an ended lead's cleanup
+joins, also holds it in `<land dir>/security-held/<zone>.jsonl` before the folder is removed (hold_security_findings;
+a removal that fails takes those lines back out), since its code lands with the zone's next squash; when that squash
+publishes, publish_landing files each held finding on the change through change_finding's security route
+(file_held_findings: findings/<change_id>.json, then security_fix_forward) and empties the record. A folder removed
+without a join (wo-retire, folder-remove of an unjoined folder, the cleanup's abandon of a folder with no commit of
+its own, and the v5.4 tree cleanup) has no publish to file its findings: they are raised only. A close or a withdraw
+removes no request folder.
 change_reviewed records a review in REVIEWED_FILE, and
 change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
 each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
@@ -174,3 +185,12 @@ The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one z
 the orchestrator when none does or when zones tie at that length (a tied path has no fix-forward owner). The test owner
 map's zone for a path (path_test_owner, asked with the file stem, or the path as given when the stem has a ".") is
 used by G7's owners (g7_owner_zones), not by fix_forward_owner.
+
+## Validation load failures
+
+SPEC v5.5 Stage 7 steps 1, 4, 5 (creator #7311), v5.4 and v5.5 alike. validate_one sorts a failed run's tests
+(sort_failures) by history (load_history, changed_since, touches_test) and one rerun alone (rerun_alone) into load
+failures, logged with the load average (load_average) to LOAD_FAILURES_FILE (load_log_rows, append_load_log) and never
+filed, the third asking the test's zone once for a fix (load_fix_request), and real ones, filed as before, while a
+commit with no product or validation-test change since the last pass gets a skip row instead of a run
+(unchanged_since_pass, skip_validation).

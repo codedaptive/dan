@@ -8,8 +8,8 @@ patch on the script reaches these functions, and two loads of the script never s
 doc_fix_crew_refusal.py, is_module_name.py and spec_doc.py read no host. land_files.py (CONSTANTS) holds no function
 and reads no host: it names the [land] v55 files, and bind hands its names to the script with the functions.
 
-The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect and the
-validation finding owner is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
+The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect, the
+validation finding owner and validation load failures is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
 its namespace by core's load.
 
 The session/ subfolder holds bin/codeteam's session functions, bound by bin/codeteam with its own bind, not by this one.
@@ -79,6 +79,9 @@ FILES = (
     "reland_name",
     # the runners' stdout, line-buffered for launchd's log file
     "line_buffered_stdout",
+    # validation load failures (SPEC v5.5 Stage 7 steps 1, 4, 5)
+    "load_history", "changed_since", "touches_test", "rerun_alone", "load_average", "load_log_rows", "append_load_log",
+    "load_fix_request", "sort_failures", "unchanged_since_pass", "skip_validation",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"

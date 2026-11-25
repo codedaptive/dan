@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """v5.4 landing refuses queue-time tips whose work-order branches moved."""
 import contextlib
+import datetime as dt
 import importlib
 import io
 import json
@@ -72,6 +73,16 @@ LANDING_STEPS = ("v54_orc_refusal", "integration_holders", "merge_landing_member
                  "record_landing_members", "cleanup_landing", "landing_bookkeeping")
 
 
+def assert_moved_hold(hold, moved):
+    """share/lane_hold_moved.py writes {"by": "codeteam-land", "at", "because"} naming the moved members, "at" as local
+    ISO time to the second with its UTC offset."""
+    assert isinstance(hold, dict), hold
+    assert hold["by"] == "codeteam-land", hold
+    at = dt.datetime.fromisoformat(hold["at"])
+    assert at.tzinfo is not None and at.microsecond == 0, hold
+    assert hold["because"] == f"branches moved past their queued tips: {moved}", hold
+
+
 @pytest.mark.parametrize("head,short_head", [(NEW, "aaaaaaaaaa"), (AMENDED, "eeeeeeeeee")],
                          ids=["descendant", "amended"])
 def test_moved_tip_holds_entry_before_landing(team, head, short_head):
@@ -80,7 +91,8 @@ def test_moved_tip_holds_entry_before_landing(team, head, short_head):
     with landing_fakes({"wo/A/w": head}) as calls, contextlib.redirect_stderr(stderr):
         result = cl.land_entry(team, p)
     assert result == 5
-    assert p.exists() and json.loads(p.read_text())["hold"] is True
+    assert p.exists()
+    assert_moved_hold(json.loads(p.read_text())["hold"], f"w 1111111111 -> {short_head}")
     calls["head"].assert_called_once_with(team.repo, "wo/A/w")
     for name in LANDING_STEPS:
         calls[name].assert_not_called()
@@ -98,7 +110,8 @@ def test_set_only_reports_and_notifies_moved_member(team):
     with landing_fakes({"wo/A/w1": OLD, "wo/B/w2": NEW}) as calls, contextlib.redirect_stderr(stderr):
         result = cl.land_entry(team, p)
     assert result == 5
-    assert p.exists() and json.loads(p.read_text())["hold"] is True
+    assert p.exists()
+    assert_moved_hold(json.loads(p.read_text())["hold"], "w2 9999999999 -> aaaaaaaaaa")
     assert calls["head"].call_count == 2
     for name in LANDING_STEPS:
         calls[name].assert_not_called()
@@ -145,7 +158,7 @@ def test_advance_queue_holds_moved_entry_and_batches_the_rest(team):
             patch.object(subprocess, "run", side_effect=AssertionError("unexpected subprocess")), \
             contextlib.redirect_stderr(stderr):
         assert cl.advance_queue(team) is True
-    assert json.loads(moved.read_text())["hold"] is True
+    assert_moved_hold(json.loads(moved.read_text())["hold"], "w1 1111111111 -> aaaaaaaaaa")
     assert "hold" not in json.loads(kept.read_text())
     team.notify.assert_called_once()
     assert team.notify.call_args.args[:2] == ("Coord-A", "NOTE")

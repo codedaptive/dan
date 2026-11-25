@@ -12,7 +12,7 @@ from .forward import forward
 from .other_team import other_team
 
 
-TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
+TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
 
 
 def cmd_say(team, rt, a):

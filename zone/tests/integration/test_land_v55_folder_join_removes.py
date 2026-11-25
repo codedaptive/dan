@@ -3,7 +3,6 @@ import importlib
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 from types import SimpleNamespace
 
@@ -20,8 +19,7 @@ cl = setup.load_entry("cl_folder_join_removes")
 
 @pytest.fixture
 def team(tmp_path):
-    command = shlex.join(["test", "!", "-e", str(tmp_path / "fail-zit")])
-    with setup.v55_team(tmp_path, cl, lane_extra=f'test = {json.dumps(command)}\n') as team:
+    with setup.failing_zit_team(tmp_path, cl) as team:
         yield team
 
 
