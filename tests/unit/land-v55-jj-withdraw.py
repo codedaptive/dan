@@ -11,6 +11,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = Path("R/.jj/codeteam-squash-zone%2Fapp")
+# The commit record squash writes beside it ("<change> <commit>"); withdraw clears it after the squash record.
+COMMIT_RECORD = Path("R/.jj/codeteam-commit-zone%2Fapp")
 PLACE = ("log", "--no-graph", "-r", "change_id(ID)", "-T", 'commit_id ++ " " ++ if(self.contained_in("::main"), "published", if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
 OPEN = ("log", "--no-graph", "-r", "ID:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"')
 WORK = ("log", "--no-graph", "-r", "ID..zone/app", "-T", 'commit_id ++ "\\n"')
@@ -47,7 +49,7 @@ def jj():
 
 @pytest.fixture
 def fake(monkeypatch, jj):
-    files = {Path("R/.jj"): None, Path("settings.toml"): "config", RECORD: "ID\n"}
+    files = {Path("R/.jj"): None, Path("settings.toml"): "config", RECORD: "ID\n", COMMIT_RECORD: "ID COMMIT\n"}
     calls = []
     environments = []
     locks = []
@@ -169,8 +171,8 @@ def test_withdraw_propagates_unreadable_squash_identity(fake, jj):
 def test_withdraw_behind_squash_with_work(fake, jj):
     fake.responses[PLACE] = (0, "COMMIT behind\n", "")
     assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
-    assert fake.calls == [*WITH_WORK, ("unlink", RECORD)]
-    assert RECORD not in fake.files
+    assert fake.calls == [*WITH_WORK, ("unlink", RECORD), ("unlink", COMMIT_RECORD)]
+    assert RECORD not in fake.files and COMMIT_RECORD not in fake.files
 
 
 def test_withdraw_takes_the_zone_lock_once(fake):
@@ -190,7 +192,7 @@ def test_withdraw_keeps_record_when_a_jj_write_fails(fake, jj, work, failed, ste
     with pytest.raises(jj.JjError):
         fake.withdraw()
     assert fake.calls == steps
-    assert fake.files[RECORD] == "ID\n"
+    assert fake.files[RECORD] == "ID\n" and fake.files[COMMIT_RECORD] == "ID COMMIT\n"
 
 
 @pytest.mark.parametrize("work", ["COMMIT\n", ""])

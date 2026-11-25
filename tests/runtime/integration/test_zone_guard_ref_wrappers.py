@@ -1,0 +1,186 @@
+"""Wrapper and dynamic-command checks through the real pretool hook."""
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+import pytest
+
+
+HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+
+
+@pytest.fixture
+def guard(tmp_path):
+    home = tmp_path / "home"
+    team = home / "devlop/team-example"
+    repo = team / "workcrews/Widget/repo"
+    inside = repo / "packages/Widget"
+    inside.mkdir(parents=True)
+    (inside / "tracked").touch()
+    (repo / "outside").mkdir()
+    (repo / "outside/tracked").touch()
+    (repo / "f").touch()
+    (team / "team").mkdir()
+    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
+    manifest = team / "team.toml"
+    manifest.write_text('orchestrator_owns = ["outside"]\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
+                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
+    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "add", "packages", "outside", "f"], env=env, check=True, capture_output=True)
+
+    def run(command, refused, token, unwalled=False):
+        if unwalled:
+            env["CODETEAM_ZONE"] = "."
+            (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
+        command = command.replace("{inside}", shlex.quote(str(inside))).replace(
+            "{outside}", shlex.quote(str(repo / "outside")))
+        if token:
+            token = token.replace("{repo}", str(repo))
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+        result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
+                                text=True, capture_output=True, env=env, check=False)
+        log = home / ".claude/audit/hook-events.log"
+        assert not log.exists() or "error_fail_open" not in log.read_text()
+        assert result.returncode == (2 if refused else 0), result.stderr
+        if refused:
+            assert "Zone guard:" in result.stderr
+            assert token in result.stderr
+        else:
+            assert result.stderr == ""
+    return run
+
+
+@pytest.mark.parametrize("command,refused,token", [
+    pytest.param("echo x | xargs git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="a1-xargs-update"),
+    pytest.param("xargs git branch -D", True, "$XARGS_INPUT", id="a1-xargs-stdin"),
+    pytest.param("xargs -I{} git branch -D {}", True, "$XARGS_INPUT", id="a1-xargs-replacement"),
+    pytest.param("echo x | xargs -i git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="a1-xargs-optional-i"),
+    pytest.param(r"find . -exec git branch -D zone/x \;", True, "zone/x", id="a1-find-exec"),
+    pytest.param(r"find . -exec true \; -exec git update-ref refs/heads/zone/x HEAD \;", True, "refs/heads/zone/x", id="a1-find-continuation"),
+    pytest.param(r"find . -exec true \; ! -name x -exec git branch -D zone/x \;", True, "zone/x", id="a1-find-continuation-scan"),
+    pytest.param(r"find . -execdir git branch -D zone/x \;", True, "zone/x", id="a1-find-execdir"),
+    pytest.param(r"find . -ok git branch -D zone/x \;", True, "zone/x", id="a1-find-ok"),
+    pytest.param(r"find . -okdir git branch -D zone/x \;", True, "zone/x", id="a1-find-okdir"),
+    pytest.param(r"find . -exec git branch -D {} +", True, "$FIND_PATH", id="a1-find-replacement"),
+    pytest.param("arch -arm64 git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="a1-arch"),
+    pytest.param("flock /tmp/l git branch -D zone/x", True, "zone/x", id="a1-flock"),
+    pytest.param("flock /tmp/l -c 'git branch -D zone/x'", True, "zone/x", id="a1-flock-shell"),
+    pytest.param("xargs cd {inside}; rm f", True, "{repo}/f", id="a1-xargs-cd"),
+    pytest.param("flock /tmp/l cd {inside}; rm f", True, "{repo}/f", id="a1-flock-cd"),
+    pytest.param("xargs git log", False, None, id="a1-allow-xargs-log"),
+    pytest.param(r"find . -name x -exec git status \;", False, None, id="a1-allow-find-status"),
+    pytest.param("flock /tmp/l git status", False, None, id="a1-allow-flock-status"),
+    pytest.param("rm f", True, "{repo}/f", id="outside-control"),
+    pytest.param("flock -c 'git branch -D zone/x' /tmp/l", True, "zone/x", id="ra1-flock-short-before-file"),
+    pytest.param("flock --command 'git update-ref refs/heads/zone/x HEAD' /tmp/l", True, "refs/heads/zone/x", id="ra1-flock-long-before-file"),
+    pytest.param("flock /tmp/l --command='git branch -D zone/x'", True, "zone/x", id="ra1-flock-long-equals"),
+    pytest.param("flock -c 'git status' /tmp/l", False, None, id="ra1-allow-flock-status"),
+    pytest.param("stdbuf -o L git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="ra2-stdbuf"),
+    pytest.param("timeout --kill-after 5 10 git branch -D zone/x", True, "zone/x", id="ra2-timeout"),
+    pytest.param("time -o /tmp/t git branch -D zone/x", True, "zone/x", id="ra2-time"),
+    pytest.param("/usr/bin/gi[t] update-ref refs/heads/zone/x HEAD", True, "/usr/bin/gi[t]", id="ra3-glob-command"),
+    pytest.param("=git branch -D zone/x", True, "=git", id="ra3-equals-command"),
+    pytest.param("g{i,}t branch -D zone/x", True, "g{i,}t", id="ra3-brace-command"),
+    pytest.param("dash -c 'git branch -D zone/x'", True, "zone/x", id="ra4-dash"),
+    pytest.param("setsid git branch -D zone/x", True, "zone/x", id="ra4-setsid"),
+    pytest.param("script -q /dev/null git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="ra4-script"),
+    pytest.param("xcrun git branch -D zone/x", True, "zone/x", id="ra4-xcrun"),
+    pytest.param("sandbox-exec -n no-network git branch -D zone/x", True, "zone/x", id="ra4-sandbox-exec"),
+    pytest.param("su -c 'git branch -D zone/x' bob", True, "zone/x", id="ra4-su"),
+    pytest.param("setsid git status", False, None, id="ra4-allow-setsid"),
+    pytest.param("jj bookmark $S zone/x", True, "$S", id="ra5-bookmark-subcommand-variable"),
+    pytest.param("jj $S delete zone/x", True, "$S", id="ra5-subcommand-variable"),
+    pytest.param("jj bookmark delete {zone/x,main}", True, "{zone/x,main}", id="ra5-bookmark-brace"),
+    pytest.param("jj --config 'aliases.zz=[\"bookmark\",\"delete\",\"zone/x\"]' zz", True, "aliases.zz", id="ra5-config-alias"),
+    pytest.param("jj --config 'ui.color=\"never\"' log", False, None, id="ra5-allow-config-builtin"),
+    pytest.param("$G update-ref refs/heads/zone/x HEAD", True, "$G", id="a2-variable-command"),
+    pytest.param('"$G" branch -D zone/x', True, "$G", id="a2-quoted-command"),
+    pytest.param("$(which git) update-ref refs/heads/zone/x HEAD", True, "`$`", id="a2-substitution-command"),
+    pytest.param("`which git` branch -D zone/x", True, "`which", id="a2-backtick-command"),
+    pytest.param("git status", False, None, id="a2-allow-git-status"),
+    pytest.param("git branch -D zone/x", True, "zone/x", id="direct-git-control"),
+    pytest.param("jj bookmark delete $B", True, "$B", id="a4-delete-variable"),
+    pytest.param("jj bookmark delete `echo B`", True, "`echo", id="a4-delete-backtick"),
+    pytest.param('jj bookmark set -B "$B" -r @-', True, "$B", id="a4-backwards-variable"),
+    pytest.param('jj bookmark set "$B" -r @', False, None, id="a4-allow-forward-variable"),
+    pytest.param('jj config set --repo aliases.zz "$ZZ"', True, "aliases.zz", id="a5-alias-variable"),
+    pytest.param('jj config set --repo aliases.zz "`echo value`"', True, "aliases.zz", id="a5-alias-backtick"),
+    pytest.param("env --u NAME git branch -D zone/x", True, "zone/x", id="a6-unset-command"),
+    pytest.param("env --u NAME git status", False, None, id="a6-allow-unset-status"),
+    pytest.param("env --i touch f", True, "--i", id="ra6-env-ambiguous-long"),
+    pytest.param("env --not-an-option touch f", True, "--not-an-option", id="ra6-env-unknown-long"),
+    pytest.param("flock /tmp/l -n git update-ref refs/heads/zone/x HEAD", True, "$RUNNER_COMMAND", id="r1-flock-n-after-file"),
+    pytest.param("flock /tmp/l -w 5 git branch -D zone/x", True, "$RUNNER_COMMAND", id="r1-flock-w-after-file"),
+    pytest.param("flock -n /tmp/l git status", False, None, id="r1-allow-flock-status"),
+    pytest.param("cat /tmp/x | sh", True, "$SHELL_STDIN", id="r2-sh-pipe"),
+    pytest.param("bash -s < /tmp/x", True, "$SHELL_STDIN", id="r2-bash-stdin"),
+    pytest.param("dash", True, "$SHELL_STDIN", id="r2-dash-stdin"),
+    pytest.param("sh do.sh", False, None, id="r2-allow-sh-script"),
+    pytest.param("bash -c 'git status'", False, None, id="r2-allow-bash-status"),
+    pytest.param("parallel git branch -D ::: zone/x", True, "zone/x", id="r3-parallel-words"),
+    pytest.param("parallel 'git branch -D {}' ::: zone/x", True, "$RUNNER_INPUT", id="r3-parallel-shell-line"),
+    pytest.param("nice -n 5 unknownrunner git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="r3-nested-runner"),
+    pytest.param("parallel git status ::: a", False, None, id="r3-allow-parallel-status"),
+    pytest.param(r"parallel '\git branch -D zone/x' ::: a", True, "zone/x", id="ra-parallel-backslash-git"),
+    pytest.param("parallel '\"git\" branch -D zone/x' ::: a", True, "zone/x", id="ra-parallel-quoted-git"),
+    pytest.param("parallel 'true; git branch -D zone/x' ::: a", True, "zone/x", id="ra-parallel-shell-segment"),
+    pytest.param("parallel 'env git branch -D zone/x' ::: a", True, "zone/x", id="ra-parallel-env"),
+    pytest.param("parallel 'sh -c \"git branch -D zone/x\"' ::: a", True, "zone/x", id="ra-parallel-shell-quoted"),
+    pytest.param("parallel 'bash -c \"git status\"' ::: a", False, None, id="ra-allow-parallel-shell-status"),
+    pytest.param("unknownrunner $G branch -D zone/x", True, "zone/x", id="ra-runner-variable-command"),
+    pytest.param("unknownrunner /usr/bin/gi[t] update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="ra-runner-glob-command"),
+    pytest.param("unknownrunner $G -C . branch -D zone/x", True, "zone/x", id="ra-runner-variable-globals"),
+    pytest.param("cp *.py {inside}/", False, None, id="ra-allow-runner-glob-copy"),
+    pytest.param("stat $A $B", False, None, id="ra-allow-runner-variable-words"),
+    pytest.param("ls $D docs", False, None, id="ra-allow-runner-variable-list"),
+    pytest.param("parallel 'echo hi' ::: a", False, None, id="ra-allow-parallel-echo"),
+    pytest.param("less +'!git branch -D zone/x' f", True, "zone/x", id="rb-less-shell"),
+    pytest.param("man -P 'git branch -D zone/x' ls", True, "zone/x", id="rb-man-pager"),
+    pytest.param("rg --pre 'git branch -D zone/x' foo .", True, "zone/x", id="rb-rg-pre"),
+    pytest.param("which git", False, None, id="r3-allow-which-git"),
+    pytest.param("echo git", False, None, id="r3-allow-echo-git"),
+    pytest.param("rg 'git push' docs", False, None, id="r3-allow-rg-prose"),
+    pytest.param("echo git branch -D zone/x", False, None, id="r3-allow-echo-prose"),
+    pytest.param("ash -c 'git branch -D zone/x'", True, "zone/x", id="r4-ash"),
+    pytest.param("ksh -c 'git branch -D zone/x'", True, "zone/x", id="r4-ksh"),
+    pytest.param("mksh -c 'git branch -D zone/x'", True, "zone/x", id="r4-mksh"),
+    pytest.param("csh -c 'git branch -D zone/x'", True, "zone/x", id="r4-csh"),
+    pytest.param("tcsh -c 'git branch -D zone/x'", True, "zone/x", id="r4-tcsh"),
+    pytest.param("fish -c 'git branch -D zone/x'", True, "zone/x", id="r4-fish"),
+    pytest.param("chrt 1 git branch -D zone/x", True, "zone/x", id="r4-chrt"),
+    pytest.param("numactl --localalloc git branch -D zone/x", True, "zone/x", id="r4-numactl"),
+    pytest.param("strace git branch -D zone/x", True, "zone/x", id="r4-strace"),
+    pytest.param("ltrace git branch -D zone/x", True, "zone/x", id="r4-ltrace"),
+    pytest.param("time -f '%e' git branch -D zone/x", True, "zone/x", id="r4-time-format"),
+])
+def test_wrapped_commands(guard, command, refused, token):
+    guard(command, refused, token)
+
+
+@pytest.mark.parametrize("command,refused,token", [
+    pytest.param("jj bookmark delete zone/x", True, "zone/x", id="a3-unwalled-delete"),
+    pytest.param("jj bookmark list", False, None, id="a3-unwalled-list"),
+    pytest.param("rm outside/f", True, "{repo}/outside/f", id="a3-unwalled-outside-control"),
+])
+def test_unwalled_lane(guard, command, refused, token):
+    guard(command, refused, token, unwalled=True)
+
+
+@pytest.mark.parametrize("command,refused,token", [
+    pytest.param("env --chd {outside} touch f", True, "outside", id="a6-chdir-prefix"),
+    pytest.param("env --chd {inside} touch f", False, None, id="a6-allow-chdir-prefix"),
+    pytest.param("rm f", True, "{repo}/f", id="a6-outside-control"),
+    pytest.param("env --chd={outside} touch f", True, "outside", id="a6-chdir-equals"),
+    pytest.param("env --chd={inside} touch f", False, None, id="a6-allow-chdir-equals"),
+    pytest.param("env --split-str 'touch {outside}/f'", True, "outside", id="a6-split-prefix"),
+    pytest.param("env --split-str 'touch {inside}/f'", False, None, id="a6-allow-split-prefix"),
+])
+def test_env_paths(guard, command, refused, token):
+    guard(command, refused, token)

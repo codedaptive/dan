@@ -4,10 +4,10 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def cmd_say(t: Team, args):
-    team = host.load_team(t)
     kind = args.type.upper()
     if kind not in host.MESSAGE_TYPES:
         host.sys.exit(f"type must be one of {', '.join(host.MESSAGE_TYPES)}")
+    team = host.load_team(t)
     c = args.channel
     if c == "general":
         ch = t.general

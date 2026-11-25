@@ -11,7 +11,7 @@ from codeteam2.deck.collect.parse_du import parse_du
 
 
 def du_output(root, sizes_gb):
-    """`du -k -d 6` lines for {path under root, '' for the root itself: size in GB}."""
+    """`du -k -d 6` lines for {path under root, '' for the root itself: size in GiB}."""
     lines = []
     for rel, gb in sizes_gb.items():
         path = f"{root}/{rel}" if rel else str(root)
@@ -21,7 +21,7 @@ def du_output(root, sizes_gb):
 
 def disk_tree(root):
     """A team folder: wt-a holds a .git file, wt-a2 (a name that starts like wt-a) and wt-b to wt-f hold a .git
-    folder, a worktree is nested inside wt-a, and a plain folder holds a .build. Returns the sizes (GB) a du of it
+    folder, a worktree is nested inside wt-a, and a plain folder holds a .build. Returns the sizes (GiB) a du of it
     would print."""
     root.mkdir()
     (root / "wt-a").mkdir()

@@ -37,8 +37,8 @@ def part_target(words, folder, roots, exported):
     are expanded first from `exported` (what earlier assignments and `export`s set, refusal.py) over the hook's
     environment, once for each way bash and zsh read its VAR=value prefixes (prefix_readings, its braces expanded
     too), and it is refused if either reading writes in the harness. Each file a redirect writes is checked against
-    `folder`, where the part runs (as part_folders follows the cds), whatever it runs; then each line an `env -S` or `sudo -s` hands on, run in the
-    part's folder (_run_folder: its env -C or sudo -D folder, if any); then the program's own writes (_plain_target),
+    `folder`, where the part runs (as part_folders follows the cds), whatever it runs; then each line an `env -S`, a `sudo -s` or a runner
+    strip_prefix reads (xargs, find -exec, flock, watch, ...) hands on, run in the part's folder (_run_folder: its env -C or sudo -D folder, if any); then the program's own writes (_plain_target),
     its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
     or a git archive's output that cannot be known (unknown) refuses the write, and in a folder the guard cannot
     know every write it reads is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the
