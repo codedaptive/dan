@@ -17,19 +17,13 @@ pytestmark = [
 
 
 @pytest.fixture
-def scene(tmp_path, monkeypatch, request):
-    for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_")) or key == "CODETEAM_MANIFEST":
-            monkeypatch.delenv(key)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+def scene(jj_sandbox, tmp_path, monkeypatch, request):
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
-    config = tmp_path / "jj.toml"
-    monkeypatch.setenv("JJ_CONFIG", str(config))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / layer.CONFIG_HOME))
+    config = tmp_path / "jj.toml"
     layer.write_config(config, user_name="Test", user_email="test@example.invalid", base_bookmark="main")
-    repo = tmp_path / "repo"
-    repo.mkdir()
+    repo = jj_sandbox
 
     def run(argv, cwd=repo):
         result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,

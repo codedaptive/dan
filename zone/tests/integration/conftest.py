@@ -1,11 +1,19 @@
 """Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name, and gives the
-shared lane's tests three fixtures: `finished`, a finished-process result builder; `mr_sandbox`, an isolated team
-under history "mr" with a builder for its git repository; and `jj_sandbox`, an empty repo folder for real jj with an
-isolated jj and git configuration.
+shared lane's tests six fixtures: `mr_sandbox`, an isolated team
+under history "mr" with a builder for its git repository; `jj_sandbox`, an empty repo folder for real jj with an
+isolated jj and git configuration; `seen_changes_workspace`, a sparse colocated jj workspace in a cleared environment
+with a fresh `jj_seen_changes`; `commit_of_case`, a builder for one `commit_of` case's folder, config and fake
+process runner; `real_jj_sandbox`, the validation module's real jj/Git sandbox under the team root; and
+`real_jj_tools`, that module's copy of codeteam_jj and its `_record` helper.
 
 No fixture here is autouse and there are no hooks: this folder also holds other lanes' tests. The hyphenated scripts
 here run as `python3 FILE`, never load this file, and set up their own imports.
+
+Longer than 150 lines because it is this folder's one setup file (small-files rule 4): every fixture the folder's
+pytest files share lives here.
 """
+import importlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -19,13 +27,19 @@ SHARE = str(Path(__file__).resolve().parents[3] / "share")
 if SHARE not in sys.path:
     sys.path.insert(0, SHARE)
 
+_SPEC = importlib.util.spec_from_file_location(
+    "codeteam_jj_open_folders_sandbox",
+    Path(__file__).resolve().parents[1] / "validation" / "test_codeteam_jj_real.py",
+)
+_REAL = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_REAL)
+real_jj_sandbox = _REAL.sandbox
+
 
 @pytest.fixture
-def finished():
-    """Returns a function that builds a finished-process result (returncode 0, empty stdout and stderr by default)."""
-    def build(returncode=0, stdout="", stderr=""):
-        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
-    return build
+def real_jj_tools():
+    """Return (jj_folders, _record) from the validation module that real_jj_sandbox comes from."""
+    return _REAL.jj_folders, _REAL._record
 
 
 @pytest.fixture
@@ -92,3 +106,118 @@ def jj_sandbox(tmp_path, monkeypatch):
     tree = tmp_path / "repo"
     tree.mkdir()
     return tree
+
+
+# Dropped from sys.modules around each seen_changes_workspace test so each case imports them fresh
+# (as test_codeteam_jj_folder_sparse_fs.py does).
+MODULES = ("codeteam_jj_seen_changes", "codeteam_jj_git_noise", "codeteam_jj_at_parents", "codeteam_partner_delta",
+           "codeteam_set_member", "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
+
+
+@pytest.fixture
+def seen_changes_workspace(tmp_path, monkeypatch):
+    """Yield (ws, git, jj, seen_changes, mark_member) for a colocated jj repo at tmp_path/repo (src/a.txt and
+    docs/b.txt committed on main) and its workspace tmp_path/ws on main with only src in its sparse patterns. The
+    whole environment is cleared, then PATH, HOME, XDG_CONFIG_HOME, git's config files and author/committer and
+    JJ_CONFIG are set; skips when /opt/homebrew/bin/jj is not executable. git(*args, cwd) returns stdout; jj(*args,
+    cwd) returns stripped stdout; seen_changes is a freshly imported jj_seen_changes; mark_member() writes the request
+    record tmp_path/wo/ws.json naming ws as a member of set "S"."""
+    jj_bin = "/opt/homebrew/bin/jj"
+    if not os.access(jj_bin, os.X_OK):
+        pytest.skip("jj is not executable")
+    for key in list(os.environ):
+        monkeypatch.delenv(key)
+    for key, value in {
+        "PATH": "/opt/homebrew/bin:/usr/bin:/bin",
+        "HOME": str(tmp_path / "home"),
+        "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    }.items():
+        monkeypatch.setenv(key, value)
+    config = tmp_path / "jj-config.toml"
+    config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n[ui]\neditor = "false"\n')
+    monkeypatch.setenv("JJ_CONFIG", str(config))
+    repo, ws = tmp_path / "repo", tmp_path / "ws"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src/a.txt").write_text("source\n")
+    (repo / "docs").mkdir()
+    (repo / "docs/b.txt").write_text("docs\n")
+
+    def git(*args, cwd):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+    def jj(*args, cwd):
+        return subprocess.run([jj_bin, *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    def mark_member():
+        record = ws.parent / "wo" / "ws.json"
+        record.parent.mkdir()
+        record.write_text(json.dumps({"tree": str(ws), "v55_set": "S"}))
+
+    git("init", "-q", "-b", "main", cwd=repo)
+    git("add", ".", cwd=repo)
+    git("commit", "-qm", "initial", cwd=repo)
+    jj("git", "init", "--colocate", cwd=repo)
+    jj("workspace", "add", str(ws), "--name", "ws", "-r", "main", "--sparse-patterns", "empty", cwd=repo)
+    jj("sparse", "set", "--add", "src", cwd=ws)
+    for name in MODULES:
+        sys.modules.pop(name, None)
+    try:
+        yield ws, git, jj, importlib.import_module("codeteam_jj_seen_changes").jj_seen_changes, mark_member
+    finally:
+        for name in MODULES:
+            sys.modules.pop(name, None)
+
+
+@pytest.fixture
+def commit_of_case(tmp_path, monkeypatch):
+    """Return build(revision, history, code, output, stderr) -> (root, calls, run, selected_config, log, refs,
+    verify) for one commit_of case in root = tmp_path. History "mr*" or "bad-history" sets CODETEAM_MANIFEST to a
+    team.toml naming history "mr" ("svn" for bad-history); root gets .git, and .jj unless history is "no-jj-dir" or
+    "mr-no-jj"; root/jj.toml is written unless history is "mr-no-config"; selected_config is None for histories "git"
+    and "no-config-at", else that jj.toml. run(argv, **kwargs) records argv in calls and answers jj --version (0.40.0
+    for "old-jj", else 0.47.1), the jj log argv `log`, and git's `refs` and `verify` argvs (verify exits 1 for
+    "mr-no-squash") with (code, output, stderr); any other process fails the test."""
+    import codeteam_jj
+
+    def build(revision, history, code, output, stderr):
+        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+        if history.startswith("mr") or history == "bad-history":
+            manifest = tmp_path / "team.toml"
+            manifest.write_text('[land]\nhistory = "svn"\n' if history == "bad-history" else '[land]\nhistory = "mr"\n')
+            monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+        if history not in ("no-jj-dir", "mr-no-jj"):
+            (tmp_path / ".jj").mkdir()
+        (tmp_path / ".git").mkdir()
+        config = tmp_path / "jj.toml"
+        if history != "mr-no-config":
+            config.write_text('[user]\nname = "test"\n')
+        calls = []
+        log = ["log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"']
+        refs = ["for-each-ref",
+                "--format=%(refname:lstrip=3) %(objectname) %(trailers:key=Mortar-Change-Id,valueonly,separator=)",
+                "refs/mortar/squash/"]
+        verify = ["rev-parse", "--verify", "-q", f"{revision}^{{commit}}"]
+
+        def run(argv, **kwargs):
+            calls.append(list(argv))
+            if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', "--version"]:
+                return SimpleNamespace(returncode=0, stdout="jj 0.40.0\n" if history == "old-jj" else "jj 0.47.1\n",
+                                       stderr="")
+            if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', *log]:
+                return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
+            if Path(argv[0]).name == "git" and argv[1:] in (refs, verify):
+                if history == "mr-no-squash" and argv[1:] == verify:
+                    return SimpleNamespace(returncode=1, stdout="", stderr="")
+                return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
+            pytest.fail(f"unexpected process: {argv}")
+
+        selected_config = None if history in ("git", "no-config-at") else config
+        return tmp_path, calls, run, selected_config, log, refs, verify
+
+    return build

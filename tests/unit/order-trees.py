@@ -23,7 +23,7 @@ class OrderTreesTests(unittest.TestCase):
         (self.records / name).write_text(json.dumps(value))
 
     def test_order_trees(self):
-        for case in ("recorded-tree", "ignored-records", "git-markers", "land-clones"):
+        for case in ("recorded-tree", "ignored-records", "malformed-records", "git-markers", "land-clones"):
             with self.subTest(case=case):
                 self.root = Path(self.temp.name) / case
                 self.records = self.root / "land" / "wo"
@@ -35,9 +35,14 @@ class OrderTreesTests(unittest.TestCase):
                 elif case == "ignored-records":
                     for name in ("done.landed.json", "old.retired.json"):
                         self.record(name, {"tree": str(self.root / name)})
-                    (self.records / "broken.json").write_text("{")
                     self.record("missing.json", {"other": "value"})
                     expected = set()
+                elif case == "malformed-records":
+                    self.record("good.json", {"tree": str(self.root / "good-tree")})
+                    (self.records / "broken.json").write_text("{")
+                    for name, value in (("list.json", []), ("null.json", None), ("null-tree.json", {"tree": None})):
+                        self.record(name, value)
+                    expected = {self.root / "good-tree"}
                 elif case == "git-markers":
                     work = self.root / "wo" / "lane"
                     valid_file, valid_dir = work / "file-git", work / "dir-git"

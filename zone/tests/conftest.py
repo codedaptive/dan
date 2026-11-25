@@ -1,6 +1,7 @@
 """Puts the repo's share/ on sys.path once, for the pytest files here and in the folders below, and gives the shared
-lane's tests one by-path loader of a share/ file (the fixture load_share) and a team under history "mr" whose
-commands are answered from a table (the fixture mr_case).
+lane's tests one by-path loader of a share/ file (the fixture load_share), a team under history "mr" whose
+commands are answered from a table (the fixture mr_case), a team whose jj commands are answered from a table (the
+fixture jj_case), and a stand-in for codeteam_disk_free's subprocess.run (the fixture fake_run).
 
 No autouse fixture and no hook: this folder also holds other lanes' tests. The shell tests here and the hyphenated
 scripts run without pytest and never load this file.
@@ -53,3 +54,45 @@ def mr_case(tmp_path, monkeypatch):
         return SimpleNamespace(returncode=code, stdout=output, stderr="")
 
     return tmp_path, config, calls, answers, run
+
+
+@pytest.fixture
+def jj_case(tmp_path, monkeypatch, history):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\n' + (f'history = "{history}"\n' if history != "absent" else ''))
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".git").mkdir()
+    config = tmp_path / "jj.toml"
+    config.write_text('[user]\nname = "test"\n')
+    calls, answers = [], {("--version",): ("jj 0.47.1\n", "")}
+
+    def run(argv, **kwargs):
+        assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
+        command = tuple(argv[3:])
+        calls.append((command, Path(kwargs["cwd"])))
+        answer = answers.get(command, ("", ""))
+        stdout, stderr = answer.pop(0) if isinstance(answer, list) else answer
+        return SimpleNamespace(returncode=0, stdout=stdout, stderr=stderr)
+
+    return tmp_path, config, calls, answers, run
+
+
+@pytest.fixture
+def fake_run(monkeypatch):
+    """Installs a fake subprocess.run that answers (returncode, stdout) or raises error; the installer returns the argv list."""
+    import codeteam_disk_free
+
+    calls = []
+
+    def install(returncode, stdout, error=None):
+        def run(argv, *args, **kwargs):
+            calls.append(argv)
+            if error is not None:
+                raise error
+            return SimpleNamespace(returncode=returncode, stdout=stdout)
+
+        monkeypatch.setattr(codeteam_disk_free.subprocess, "run", run)
+        return calls
+
+    return install

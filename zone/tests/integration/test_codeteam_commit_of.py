@@ -1,11 +1,17 @@
 """Contracts for resolving revisions to commit IDs."""
 
+import os
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 import codeteam_jj
+
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
 
 
 @pytest.mark.parametrize("revision,history,code,output,stderr,expected", [
@@ -40,40 +46,10 @@ import codeteam_jj
                  "a bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n", "", "",
                  id="mr-no-squash"),
 ])
-def test_commit_of(tmp_path, monkeypatch, revision, history, code, output, stderr, expected):
+def test_commit_of(commit_of_case, revision, history, code, output, stderr, expected):
     from codeteam_commit_of import commit_of
 
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    if history.startswith("mr") or history == "bad-history":
-        manifest = tmp_path / "team.toml"
-        manifest.write_text('[land]\nhistory = "svn"\n' if history == "bad-history" else '[land]\nhistory = "mr"\n')
-        monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    if history not in ("no-jj-dir", "mr-no-jj"):
-        (tmp_path / ".jj").mkdir()
-    (tmp_path / ".git").mkdir()
-    config = tmp_path / "jj.toml"
-    if history != "mr-no-config":
-        config.write_text('[user]\nname = "test"\n')
-    calls = []
-    log = ["log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"']
-    refs = ["for-each-ref",
-            "--format=%(refname:lstrip=3) %(objectname) %(trailers:key=Mortar-Change-Id,valueonly,separator=)",
-            "refs/mortar/squash/"]
-    verify = ["rev-parse", "--verify", "-q", f"{revision}^{{commit}}"]
-
-    def run(argv, **kwargs):
-        calls.append(list(argv))
-        if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', "--version"]:
-            return SimpleNamespace(returncode=0, stdout="jj 0.40.0\n" if history == "old-jj" else "jj 0.47.1\n", stderr="")
-        if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', *log]:
-            return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
-        if Path(argv[0]).name == "git" and argv[1:] in (refs, verify):
-            if history == "mr-no-squash" and argv[1:] == verify:
-                return SimpleNamespace(returncode=1, stdout="", stderr="")
-            return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
-        pytest.fail(f"unexpected process: {argv}")
-
-    selected_config = None if history in ("git", "no-config-at") else config
+    tmp_path, calls, run, selected_config, log, refs, verify = commit_of_case(revision, history, code, output, stderr)
     if isinstance(expected, type):
         with pytest.raises(expected):
             commit_of(tmp_path, revision, config=selected_config, run=run)

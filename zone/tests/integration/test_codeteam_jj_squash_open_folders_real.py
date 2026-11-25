@@ -1,6 +1,5 @@
 """Real jj coverage for squashing joined work past an open request folder."""
 
-import importlib.util
 import os
 from pathlib import Path
 
@@ -15,20 +14,11 @@ pytestmark = [
     pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed"),
 ]
 
-_spec = importlib.util.spec_from_file_location(
-    "codeteam_jj_open_folders_sandbox",
-    Path(__file__).resolve().parents[1] / "validation" / "test_codeteam_jj_real.py",
-)
-_real = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_real)
-sandbox = _real.sandbox
-jj = _real.jj_folders
-
-
 @pytest.mark.parametrize("scenario", ["no-open-folder", "originals-untouched", "edit-and-join"])
-def test_integration_squash_past_open_request_folder(sandbox, monkeypatch, scenario):
+def test_integration_squash_past_open_request_folder(real_jj_sandbox, real_jj_tools, monkeypatch, scenario):
+    jj, record = real_jj_tools
+    box = real_jj_sandbox
     monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
     box.initialize()
     zone = box.root / "zone-folder"
     jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
@@ -41,7 +31,7 @@ def test_integration_squash_past_open_request_folder(sandbox, monkeypatch, scena
         folder = box.root / name
         jj.add_request_folder(box.repo, zone, folder, name, "zone-test", ["zone"], config=box.config)
         (folder / path).write_text(text)
-        originals.append(_real._record(box, folder, f"{name}-tip", f"{name} joined work"))
+        originals.append(record(box, folder, f"{name}-tip", f"{name} joined work"))
         joined = jj.join(box.repo, folder, f"{name}-tip", "zone-test", config=box.config)
         assert (joined.status, joined.conflicts) == ("joined", {})
         jj.remove_folder(zone, name, config=box.config)
@@ -77,7 +67,7 @@ def test_integration_squash_past_open_request_folder(sandbox, monkeypatch, scena
         return
 
     (request / "zone/src/requested.py").write_text("REQUESTED = 'open folder edit'\n")
-    _real._record(box, request, "request-tip", "open folder edit")
+    record(box, request, "request-tip", "open folder edit")
     moved = jj.join(box.repo, request, "request-tip", "zone-test", config=box.config)
     assert (moved.status, moved.conflicts) == ("moved", {})
     joined = jj.join(box.repo, request, "request-tip", "zone-test", config=box.config)

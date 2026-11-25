@@ -10,14 +10,17 @@ from pathlib import Path
 
 
 def order_trees(root: Path) -> set[Path]:
-    """The trees named by root/land/wo's records that are not landed or retired (a record that cannot be read or
-    names no tree is skipped), plus every root/wo/*/* folder with a .git file or folder."""
+    """The trees named by root/land/wo's records that are not landed or retired (a record that cannot be read, is not
+    a JSON object, or whose tree is not a string is skipped), plus every root/wo/*/* folder with a .git file or
+    folder."""
     trees = set()
     for f in (root / "land" / "wo").glob("*.json"):
         if f.name.endswith((".landed.json", ".retired.json")):
             continue
         try:
-            trees.add(Path(json.loads(f.read_text())["tree"]))
-        except (OSError, ValueError, KeyError):
+            rec = json.loads(f.read_text())
+        except (OSError, ValueError):
             continue
+        if isinstance(rec, dict) and isinstance(rec.get("tree"), str):
+            trees.add(Path(rec["tree"]))
     return trees | {p for p in (root / "wo").glob("*/*") if p.is_dir() and (p / ".git").exists()}
