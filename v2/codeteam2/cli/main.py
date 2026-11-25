@@ -13,6 +13,7 @@ from .cmd_drop import cmd_drop
 from .cmd_ensure_loop import cmd_ensure_loop
 from .cmd_halt import cmd_halt
 from .cmd_launch import cmd_launch
+from .cmd_lists import cmd_lists
 from .cmd_run import cmd_run
 from .cmd_say import cmd_say
 from .cmd_sleep import cmd_sleep
@@ -54,6 +55,7 @@ def main(argv=None):
     sp.add_argument("--now", action="store_true")
     sp = p("sleep"); sp.add_argument("name"); sp.add_argument("--force", action="store_true")
     p("status")
+    sp = p("lists"); sp.add_argument("--milestones", action="store_true")
     sp = p("tail"); sp.add_argument("--lines", type=int, default=15)
     sp = p("compact-now"); sp.add_argument("name"); sp.add_argument("transcript", nargs="?", default="")
     sp = p("nudge"); sp.add_argument("name"); sp.add_argument("text", nargs="*")
@@ -78,8 +80,8 @@ def main(argv=None):
         return cmd_say(team, rt, a)
     try:
         {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_await,
-         "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "compact-now": cmd_compact_now, "tail": cmd_tail,
-         "down": cmd_down, "ensure-loop": cmd_ensure_loop, "drop": cmd_drop,
+         "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "lists": cmd_lists,
+         "compact-now": cmd_compact_now, "tail": cmd_tail, "down": cmd_down, "ensure-loop": cmd_ensure_loop, "drop": cmd_drop,
          "halt": cmd_halt, "unhalt": cmd_unhalt}[a.cmd](team, rt, a)
     except HerdrError as e:
         sys.exit(f"herdr: {e}")
