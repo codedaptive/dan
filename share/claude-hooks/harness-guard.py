@@ -34,7 +34,7 @@ A `for NAME in WORDS` header gives the parts after it NAME, once per value of WO
 `{`, `}`, `,`, `*`, `?`, `[`, `]`, `~`, `$` and backtick protected as stand-ins (quoted_literal.py, stand_ins.py), so
 they are literal text to every step below (literal_text.py and resolve.py turn them back). A quoted
 here-document's body is dropped as text when it feeds a cat whose output goes to no command (no substitution around
-it, no pipe after it: feeds_cat.py); for any other command it stays as words of its part, its quotes, backslashes and
+it, no pipe or process substitution anywhere after it: feeds_cat.py); for any other command it stays as words of its part, its quotes, backslashes and
 `;&|<>` made spaces, so a write verb and a path in an interpreter's code (`python3 - <<'EOF'`) are judged as words. Two
 gaps stay open: a shell reading it (`bash <<'EOF'`) is not judged as a command line, and a `$HOME` or other expansion in
 the body is protected (literal), so a shell the interpreter runs expands what the guard did not. A variable's value gives back its `*`, `?` and `[ ]` as a pattern
