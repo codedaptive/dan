@@ -1,6 +1,7 @@
 # unit_plan: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
-def unit_plan() -> Callable[[Path, str], list]:
-    """zone-tool's runs for an owned file in a unit run with the switch on (D507): empty when the file is no test."""
+def unit_plan(group: str = "unit") -> Callable[[Path, str], list]:
+    """zone-tool's runs for an owned file in a run of group (unit, or G4's integration) with the switch on (D507):
+    empty when the file is no test of that group."""
     zt = zone_tool()
-    return lambda path, rel: zt._test_one_plan(path, rel, True, "unit", True)[0]
+    return lambda path, rel: zt._test_one_plan(path, rel, True, group, True)[0]

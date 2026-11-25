@@ -9,15 +9,15 @@ _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 
 
 def zit_passes(team: Team, folder: Path, zone: str) -> bool:
-    """The zone's integration steps, run in its folder through the build queue as class post. A zone the manifest
-    does not name (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns, leaving out
-    the team's integration and validation test folders (integration_tests, validation_tests; tests/integration and
-    tests/validation by default) and the manifest's [land] zit_skip globs (vendored code, say). With no step, print
-    `zit <zone>: no zone integration tests` and pass. Before running, check the folder can start the run: a Makefile
-    when the repo has one, and every root file the repo has; each lack prints a `could not start` line and fails.
-    Else run and report (_run_and_report)."""
+    """The zone's integration steps, run in its folder through the build queue as class post; a named zone's from
+    zone_zit_steps (a kinds-on path-'.' lane with loose owned tests: the root run). A zone the manifest does not name
+    (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns, leaving out the team's
+    integration and validation test folders (integration_tests, validation_tests; tests/integration and tests/validation
+    by default) and the manifest's [land] zit_skip globs (vendored code, say). With no step, print `zit <zone>: no zone
+    integration tests` and pass. Before running, check the folder can start the run: a Makefile when the repo has one,
+    and every root file the repo has; each lack prints a `could not start` line and fails. Else _run_and_report."""
     if zone in team.zones:
-        steps = host.zone_tests(team, folder, zone, "post", group="integration")
+        steps = host.zone_zit_steps(team, folder, zone)
     else:
         steps = host.zone_tests(team, folder, zone, "post", group="integration", roots=_unowned_roots(team, folder))
     if not steps:
