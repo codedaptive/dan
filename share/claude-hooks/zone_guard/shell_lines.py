@@ -57,11 +57,10 @@ def _reads_apart(lines):
     """Whether `lines` joined with " ; " give the words of each line read on its own, with ";" between them. fish
     parses each -c/-C line apart, so a comment or an open quote in one must not swallow the next."""
     try:
-        joined = tokens(" ; ".join(lines))
-        apart = [word for n, line in enumerate(lines) for word in [";"][:n] + tokens(line)]
+        return tokens(" ; ".join(lines)) == [word for n, line in enumerate(lines)
+                                             for word in ([";"] if n else []) + tokens(line)]
     except ValueError:
         return False
-    return joined == apart
 
 
 def _fish(words):
@@ -74,10 +73,10 @@ def _fish(words):
     if None in opts:
         return RUNNER_COMMAND
     lines = [val for k in "Cc" for key, val in every if key == k]
-    if len(lines) > 1 and not _reads_apart(lines):
-        return RUNNER_COMMAND
     if not opts.keys() & {"c", "v", "h"} and (i >= len(words) or words[i] in _STDIN):
         lines.append(SHELL_STDIN)
+    if len(lines) > 1 and not _reads_apart(lines):
+        return RUNNER_COMMAND
     return " ; ".join(lines)
 
 
