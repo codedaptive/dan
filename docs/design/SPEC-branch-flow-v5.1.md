@@ -365,7 +365,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | Who | v5 job | Role text |
 |---|---|---|
 | lead | one work order in its own tree | the catalog's request-lead (started by the coordinator) |
-| coordinator | the zone's work orders, from `workcrews/<lane>`: starts a lead per work order, queues it with `land`, pulls with `wo-pull`; the landing gate is its lane receipt, it runs none of its own; tags features (`--feature`), says `feature-done`, lists its zone's open findings (`findings --open --zone`), queues fix-forwards with `--fixes` | `roles/zone-land.md` |
+| coordinator | the zone's work orders, from `workcrews/<lane>`: starts a lead per work order, queues it with `land`, pulls with `wo-pull`; the landing gate is its lane receipt, it runs none of its own; tags features (`--feature`), says `feature-done`, lists its zone's open findings (`findings --open --zone`), queues fix-forwards with `--fixes` | `roles/zone-land.md` (to be removed with the v5.4 lane roles by runtime's v54-lane-role-dead, 2026-11-25) |
 | Kong | `verdict` on blocking work orders (§4); reviews each feature after it lands, files findings, writes the changelog lines, runs `reviewed`; in its session folder | `roles/assistants/kong-land.md` |
 | Nagatha | reviews each feature after it lands, with `layers --feature` and the full-suite results; when the orchestrator asks: the `CHANGELOG.md` files (their only writer, from Kong's lines; the `*_CHANGELOG.md` files, versions and dates are the stamp's, §7, S-48), then `promote` (never `--accept`, §8) | `nagatha-land.md` |
 | Perkins (moot) | `verdict` with Kong on a security path; reviews each feature after it lands; as Nagatha's partner | `perkins-land.md` |

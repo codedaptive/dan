@@ -189,7 +189,7 @@ MOOT_SWIFT_XCODE = "1"
 # stops a silent run (v5.2, D314; R-23 removed --timeout 5400).
 ZONE_TEST_FLAGS = "--cached --single"
 # Compiled crates are shared machine-wide through sccache (team-moot only; team-aimodel unchanged).
-RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
+RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"
 # (the wrapper drops CARGO_TARGET_DIR, which sccache would hash per worktree)
 CODETEAM_CARGO_TARGET = "1"   # Bob 2026-11-11 (disk): docs/new-team.md build settings, which moot lacked
 CODETEAM_WARM = "1"

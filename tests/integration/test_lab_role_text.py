@@ -8,7 +8,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
 
 
 @pytest.mark.parametrize("lab", [True, False])
-@pytest.mark.parametrize("template", ["zone-land.md", "assistants/kong-land.md", "assistants/nagatha-land.md"])
+@pytest.mark.parametrize("template", ["assistants/kong-land.md", "assistants/nagatha-land.md"])
 def test_common_values_renders_role_commands_paths_and_branch_fields(lab, template, lab_roles):
     text = lab_roles.render(lab, template)
     assert "{{" not in text and "}}" not in text

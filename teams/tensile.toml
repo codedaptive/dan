@@ -66,7 +66,7 @@ job = "runners: runs each declared check as a program through procio, the first 
 [[lanes]]
 name = "cli"
 path = "crates/cli"
-job = "cli: the tn command, its arguments, plain and --json output with the next step last, fixed exit codes, safe to repeat, built on the other crates."
+job = "cli: the ccjin command, its arguments, plain and --json output with the next step last, fixed exit codes, safe to repeat, built on the other crates."
 
 [[assistants]]
 name = "Nagatha"
@@ -113,6 +113,6 @@ test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-o
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # The root build files every zone and request folder needs, as temperare's: the workspace Cargo.toml, its Cargo.lock,
 # the Makefile and scripts/; crates whole, so cargo never rewrites Cargo.lock for a partial workspace; temperare.toml
-# and the rules/ it names so tool-check's tm finds its rules in every folder; tensile.toml and validation/ (the checks need
+# and the rules/ it names so tool-check's tm finds its rules in every folder; jin.toml and validation/ (ccjin's checks need
 # them in every folder) and .gitattributes (its line keeps receipts out of diffs) (Bob #7423).
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules", "tensile.toml", "validation", ".gitattributes"]
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules", "jin.toml", "validation", ".gitattributes"]

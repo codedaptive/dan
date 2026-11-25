@@ -49,10 +49,10 @@ ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 # The moot pin is part of the code a test record covers: repinning makes records stale.
 ZONE_KEY_DIRS = "../moot-pin"
 # A package lane's zone tests (make zone-test): its package through xcodebuild and the cache.
-ZONE_TEST = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(ZONE)"
+ZONE_TEST = "python3 /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/swift-test-xcode $(ZONE)"
 # make zone-test-one (the real repo's Makefile has no test-one and is never edited; catalog v4, 2026-10-31):
 # one package through swift-test-xcode, with SWIFT_TEST_ARGS (e.g. --filter X).
-ZONE_TEST_ONE_CMD = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(DIR) $(SWIFT_TEST_ARGS)"
+ZONE_TEST_ONE_CMD = "python3 /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/swift-test-xcode $(DIR) $(SWIFT_TEST_ARGS)"
 
 [[lanes]]
 name = "FulcrumKit"
