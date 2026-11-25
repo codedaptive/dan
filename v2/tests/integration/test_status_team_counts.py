@@ -81,25 +81,11 @@ def test_integration_team_counts_keeps_parent_with_active_lead(tmp_path, parent_
     assert session["subagents"]["request-lead"] == {"count": 1, "tokens": {"input": 123, "output": 45, "cache_read": 67, "cache_write": 89, "calls": 1}}
 
 
-def test_integration_team_counts_assistant_home_outside_team(tmp_path):
-    home = tmp_path / "home"
-    root = home / "devlop" / "team-demo"
-    assistant_home = home / "devlop" / "demo-backporter"
-    projects = home / ".claude" / "projects"
-    manifest = tmp_path / "demo.toml"
-    manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n[[assistants]]\n'
-                        f'name = "Backporter"\nrole = "backporter"\nhome = "{assistant_home}"\n')
-    folder = projects / str(assistant_home).replace("/", "-").replace(".", "-")
-    folder.mkdir(parents=True)
-    transcript = folder / "session-one.jsonl"
-    records = [{"type": "agent-name", "agentName": "Backporter"},
-               {"type": "assistant", "timestamp": "2026-11-18T12:00:00Z",
-                "message": {"id": "m1", "usage": {"input_tokens": 5, "output_tokens": 9}, "content": []}}]
-    transcript.write_text(''.join(json.dumps(record) + '\n' for record in records))
+def test_integration_team_counts_assistant_home_outside_team(outside_home_backporter):
     start = datetime(2026, 11, 18, tzinfo=timezone.utc)
     end = datetime(2026, 11, 19, tzinfo=timezone.utc)
-    os.utime(transcript, (start.timestamp() + 100,) * 2)
-    counts = team_counts("demo", root, manifest, projects, start, end, timezone.utc, home)
+    s = outside_home_backporter(start.timestamp() + 100)
+    counts = team_counts("demo", s.root, s.manifest, s.projects, start, end, timezone.utc, s.home)
     assert len(counts["sessions"]) == 1
     session = counts["sessions"][0]
     assert session["label"].startswith("Backporter")

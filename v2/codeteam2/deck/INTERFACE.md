@@ -41,7 +41,7 @@ over a fixture passes its own.
 - `disk`: a `DiskScanner.result()`, `{"at", "teams": {name: entry}}`. Its entry for a team replaces what the team's
   `disk.json` says, and gives a team with no v2 folder its disk. Default: none, so each team shows its own `disk.json`.
 - `tasks_dir`: Claude Code's task lists folder, read for each team's milestone list
-  (`<tasks_dir>/<product>-milestones/*.json`). Default: `~/.claude/tasks`.
+  (`<tasks_dir>/<product>-milestones/*.json`), not for `task_lists` (loop's functions find their own folder). Default: `~/.claude/tasks`.
 - `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `temperare`, `mortar`). Default: the literal
   `~/.local/state`, as `Path.home() / ".local" / "state"`. `$XDG_STATE_HOME` is not read: the ruling names these
   paths, and if the tools ever write under XDG, the spec and the deck change together.
@@ -51,7 +51,7 @@ over a fixture passes its own.
 It reads the manifests, each team's `team.json`, `v2/state.json`, `v2/messages.db` (read-only; immutable when there is
 no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers and `v2/deck/disk.json`; transcripts,
 subagent folders and status-line logs; each build queue's job files, `queue.toml` and `queue-runner.json`; each
-worktree's warm lock; the milestone task lists; the savings files; the free space of the volume holding each team's root; the output of `ps`
+worktree's warm lock; the milestone task lists and loop's task-list lines; the savings files; the free space of the volume holding each team's root; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
 It also reads land's record files in each team's land folder (see `landing` under A team row): `queue/*.json`, `reviews/*.json`, `landed.log` and
@@ -70,7 +70,7 @@ None, an empty value or `"?"`, so one broken source never stops a refresh.
 Per `Cache`, a source is read again only when its interval has passed:
 
 - state.json: every refresh (parsed only when its size or mtime changed).
-- ps: at most every 5 s. messages.db, each team's milestone list, the build queues and runner states: at most every 5 s.
+- ps: at most every 5 s. messages.db, each team's milestone list and task-list lines, the build queues and runner states: at most every 5 s.
   Each session's transcript, status-line record and subagents: at most every 5 s.
 - Warm locks: every 10 s. Compaction counts and the search of every projects folder for a missing transcript: every 30 s.
 - Landing records: at most every 5 s, for each team. The build queues' stage records are read at every refresh.
@@ -98,7 +98,7 @@ A manifest that loads as a v2 team (its `v2/launch` folder exists) gives:
 `state` (`"HALTED"`, `"up"`, `"down"` or `"?"`, from the marker files), `heartbeat_age_s` (None when `v2/heartbeat` is
 unreadable), `cap`, `running` (sessions whose herdr status is not `"absent"` or `"?"`), `lanes_running`, `mail_waiting`
 (queued plus held, ride-along mail not counted), `broadcasts_waiting`, `msgs_last_hour`, `messages`, `disk`, `sessions`, `free_gb` and, only when
-present, `milestones` and `landing`. `mail_waiting`, `broadcasts_waiting`, `msgs_last_hour` and `messages` are None when the team has no
+present, `milestones`, `task_lists` and `landing`. `mail_waiting`, `broadcasts_waiting`, `msgs_last_hour` and `messages` are None when the team has no
 messages.db.
 
 - `messages`: the messages.db summary without its `recent` list (`queued`, `held`, `broadcasts_waiting` and the `by_target`
@@ -113,6 +113,11 @@ messages.db.
   `in_progress`, `completed` or `?`. Ids that are 1 to 18 ASCII digits come first, ascending as numbers; the rest follow
   by id as text. The key is absent when `[v2] status_lists` is not true (the folder is then not touched), the list's folder is
   missing, or it holds no readable task. A task file that cannot be read or is not a JSON object is skipped.
+- `task_lists`: loop's `codeteam2 lists` lines for the team, verbatim from `codeteam2.lists`:
+  `{"exceptions": [str], "summary": [str]}`, the lines of `exception_lines(team, now)` and
+  `milestone_lines(team, now)` (one line per milestone tag). It is `"?"` when those functions cannot be imported or
+  either raises. The key is absent when `[v2] status_lists` is not true (nothing is imported or called) or both lists
+  are empty. Read at most every 5 s per team.
 - `landing`: `{"review_waiting", "review_oldest_s", "held", "promoted_age_s"}`, from land's records in its land folder.
   `review_waiting` counts the landing-queue entries waiting for review: not held, with no work order in the
   integration batch running now, review `"pending"`, and a review record of one of its work orders with a reviewer
@@ -125,7 +130,7 @@ messages.db.
 
 A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manifest`, `home`, `root`, `state` (`"v1"`),
 `heartbeat_age_s` (None), `cap` (None), `running` (0), `lanes_running` (0), `mail_waiting` (None), `msgs_last_hour`
-(None), `messages` (None), `disk`, `sessions` (`[]`), `free_gb` and, only when present, `landing`. It has no `broadcasts_waiting` and no `milestones`.
+(None), `messages` (None), `disk`, `sessions` (`[]`), `free_gb` and, only when present, `landing`. It has no `broadcasts_waiting`, no `milestones` and no `task_lists`.
 
 A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
 `error` (the message), `sessions` (`[]`) and `disk` (None, unless the disk scan has an entry for its name). It has no `free_gb`.
@@ -221,4 +226,5 @@ names other deck modules read, so `codeteam2.deck.collect.collect`, `collect.Cac
 paths. `app.py` holds `main`, the `codeteam2 deck` command; the live curses screen is `_live.py`, and the refresh it
 shares with `server/` (the `--web` page) is `_refresh.py`, `_follow_teams.py` and `_log.py`. `read_savings.py`,
 `savings_teams.py`, `savings_team.py` and `savings_by_day.py` build `savings`; `team_milestones.py` and
-`read_task_list.py` build `milestones`.
+`read_task_list.py` build `milestones`; `team_task_lists.py` builds `task_lists`; `milestones_panel_rows.py` lays out both for the panel.
+`collect/add_landing.py` (with `collect/read_landing.py`, `collect/read_running_batch.py` and `collect/landing_summary.py`) builds `landing`; `render/_landing_line.py` and `web/js/landingLine.js` show it.

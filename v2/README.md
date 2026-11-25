@@ -53,6 +53,8 @@ $V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and
                                          # each staff start waits until the one before shows its first turn,
                                          # 30 s (START_STAGGER_S) at most
 $V2/bin/codeteam2 status <manifest>      # every session's real state and its mail
+$V2/bin/codeteam2 lists <manifest> [--milestones]   # the task lists' exception lines (nothing when none);
+                                         # --milestones adds one summary line per milestone
 $V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk to the team
                                          # (in a session FROM must be that session, or codeteam;
                                          #  else an unknown CODETEAM_SESSION is refused; Bob's shell has none)
@@ -87,7 +89,9 @@ A team needs a `[v2]` table in its manifest; every key is optional:
 | `patrol_min` | 30 | v1's patrol checks (0: off) |
 | `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
 | `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
-| `status_lists` | false | only the boolean true turns it on; sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-milestones for the orchestrator and designers, <product>-<lane> for each lane's coordinator, none for other staff; the deck shows the <product>-milestones list (from ~/.claude/tasks) in its milestones panel, a block per status_lists team whose list has tasks, whether the team is up, down or HALTED |
+| `status_lists` | false | only the boolean true turns it on; sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-milestones for the orchestrator and designers, <product>-<lane> for each lane's coordinator, none for other staff; the deck shows the <product>-milestones list (from ~/.claude/tasks) in its milestones panel, a block per status_lists team whose list has tasks, list lines (exception or summary lines) or "lists ?" (its lists could not be read), whether the team is up, down or HALTED; the loop then gives the orchestrator the lists' exception lines (each when it first appears, and again only after it clears and returns) and the designers the milestone summary (when it changes) with their next prompt (`codeteam2 lists`) |
+| `lists_stale_h` | 4 | hours a task in progress may go unchanged before `codeteam2 lists` and the patrol report it; also when a milestone summary counts it stalled |
+| `lists_milestone_h` | 4 | hours a current milestone may go with no task changed |
 | `poll_s` | 2 | seconds the loop normally pauses between iterations; after deferring a planned action, it pauses for the shorter of 1 s and `poll_s`, at most 10 times in a row before one `poll_s` pause |
 | `resume` | false | sessions the loop starts resume their last conversation instead of starting fresh; a session also resumes once after a start that came up missing agents its role allows, held back while background work is running in it (if the resume is cancelled for that work, it is left as it is and reported once: a NOTE to the orchestrator (none when the session is the orchestrator) and a herdr notification) |
 | `lane_model`, `staff_model`, `agent`, `mcp` | manifest's | overrides for v2 sessions (`agent = ""`: no --agent) |

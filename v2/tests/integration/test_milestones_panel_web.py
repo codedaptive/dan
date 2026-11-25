@@ -1,5 +1,5 @@
 """The deck page's milestones panel (web/js/milestonesPanel.js) and where renderDeck puts it: one box with a block
-per team that carries milestones, whether the team is up, down with no sessions, or HALTED."""
+per team that carries milestones or task-list lines, whether the team is up, down with no sessions, or HALTED."""
 import sys
 import unittest
 from pathlib import Path
@@ -40,8 +40,26 @@ class MilestonesPanelWebTests(unittest.TestCase):
                                             ("3", "Proto", "__proto__"), ("4", "Own", "hasOwnProperty")),
              ["alpha 0/4 done", "? Ctor", "? Str", "? Proto", "? Own"], [("?", "c-amber")] * 4),
             ("an unnamed team", [{"milestones": THREE}], ["? 1/3 done", "✓ First", "◐ Second", "○ Third"], None),
+            ("lists with milestones", [{"name": "alpha", "milestones": THREE,
+                                        "task_lists": {"summary": ["M1 open 1", "M2 open 2"],
+                                                       "exceptions": ["late one", "late two"]}}],
+             ["alpha 1/3 done", "✓ First", "◐ Second", "○ Third", "M1 open 1", "M2 open 2", "late one", "late two"],
+             None, [(4, "M1 open 1", "c-dim"), (5, "M2 open 2", "c-dim"),
+                    (6, "late one", "c-amber"), (7, "late two", "c-amber")]),
+            ("lists without milestones", [{"name": "alpha", "task_lists": {"summary": ["M1 open 1"],
+                                                                             "exceptions": ["late one"]}}],
+             ["alpha", "M1 open 1", "late one"], None,
+             [(1, "M1 open 1", "c-dim"), (2, "late one", "c-amber")]),
+            ("unavailable lists without milestones", [{"name": "alpha", "task_lists": "?"}],
+             ["alpha lists ?"], None, [(0, "lists ?", "c-amber")]),
+            ("unavailable lists with milestones", [{"name": "alpha", "milestones": THREE, "task_lists": "?"}],
+             ["alpha 1/3 done lists ?", "✓ First", "◐ Second", "○ Third"], None, [(0, "lists ?", "c-amber")]),
+            ("escaped list lines", [{"name": "alpha", "task_lists": {"summary": ["<b>summary</b>"],
+                                                                       "exceptions": ["<b>exception</b>"]}}],
+             ["alpha", "<b>summary</b>", "<b>exception</b>"], None,
+             [(1, "<b>summary</b>", "c-dim"), (2, "<b>exception</b>", "c-amber")]),
         ]
-        for case, teams, expected, glyphs in rows:
+        for case, teams, expected, glyphs, *checks in rows:
             with self.subTest(case):
                 markup = call_js("milestonesPanel.js", "milestonesPanel", teams)
                 if expected == "":
@@ -51,6 +69,13 @@ class MilestonesPanelWebTests(unittest.TestCase):
                 found = rows_of(markup)
                 self.assertEqual([row["text"] for row in found], expected)
                 elements = Elements(markup).found
+                for index, text, colour in checks[0] if checks else []:
+                    row = found[index]
+                    end = row["start"] + len(row["markup"])
+                    self.assertTrue(any(row["start"] <= el["start"] < end and el["text"] == text
+                                        and colour in classes(el) for el in elements), row["markup"])
+                    if "<" in text:
+                        self.assertNotIn(text, row["markup"])
                 for row, (glyph, colour) in zip(found[1:], glyphs or []):
                     end = row["start"] + len(row["markup"])
                     self.assertTrue(any(row["start"] < el["start"] < end and el["text"] == glyph
