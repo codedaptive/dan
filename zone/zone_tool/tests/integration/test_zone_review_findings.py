@@ -1,7 +1,7 @@
-# These integration cases share the fixtures defined here: the zone-tool loader, a git repo and the writer script (this
-# folder's conftest holds no fixtures: other lanes' tests share it); each uses its own tmp_path, and repo uses real git.
-import importlib.machinery
-import importlib.util
+# The review-findings integration cases. Their fixtures (the zone-tool loader, a git repo, the writer script and the
+# temp-file recorder) are in this folder's conftest.py. Each case uses its own tmp_path, and repo uses real git.
+# Past 150 lines: the review-findings feature's tests, which reach several zone-tool modules, kept in one file until
+# it would pass 300 (small-files rule 4).
 import os
 import select
 import shlex
@@ -10,63 +10,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
-
-@pytest.fixture
-def module():
-    loader = importlib.machinery.SourceFileLoader(
-        "zone_tool", str(Path(__file__).resolve().parents[3] / "bin" / "zone-tool")
-    )
-    spec = importlib.util.spec_from_loader("zone_tool", loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
-@pytest.fixture
-def repo(tmp_path, monkeypatch):
-    for key in list(os.environ):
-        if key.startswith("GIT_"):
-            monkeypatch.delenv(key)
-    templates = tmp_path / "templates"
-    templates.mkdir()
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_TEMPLATE_DIR", str(templates))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    repo = tmp_path / "repo"
-    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True, timeout=300)
-    subprocess.run(
-        ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-         "commit", "--allow-empty", "-m", "initial"],
-        check=True, capture_output=True, timeout=300,
-    )
-    return repo
-
-
-@pytest.fixture
-def writer_script(tmp_path):
-    script = tmp_path / "writer.py"
-    script.write_text('''\
-import importlib.machinery
-import importlib.util
-import sys
-
-loader = importlib.machinery.SourceFileLoader("zone_tool_entry", sys.argv[1])
-module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-loader.exec_module(module)
-repo, writer, count = sys.argv[2:5]
-if writer != "check":
-    print("ready", flush=True)
-    sys.stdin.readline()
-for i in range(int(count)):
-    where = f"{writer}-{i}"
-    module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": [
-        {"where": where, "reason": "code-wrong", "text": where}
-    ]}, zone="zonetool", wo="agent-abc")
-''')
-    return script
 
 
 @pytest.mark.parametrize(
@@ -192,11 +135,14 @@ def test_review_findings_missing_git(tmp_path, repo, monkeypatch, module):
         pytest.param("check", b"[]", id="check-not-object"),
         pytest.param("guard-run", b"not json", id="guard-run-invalid-json"),
         pytest.param("guard-run", b"[]", id="guard-run-not-object"),
+        pytest.param("submit", b"not json", id="submit-invalid-json"),
+        pytest.param("submit", b"[]", id="submit-not-object"),
+        pytest.param("submit", None, id="submit-unreadable"),
     ],
 )
-def test_damaged_guard_file(tmp_path, repo, module, monkeypatch, operation, content):
+def test_damaged_guard_file(tmp_path, repo, module, monkeypatch, capsys, operation, content):
     marker = tmp_path / "check-ran"
-    if operation in ("check", "guard-run"):
+    if operation in ("check", "guard-run", "submit"):
         monkeypatch.chdir(repo)
         monkeypatch.setenv("ZONE_CHECK", "1")
         monkeypatch.setenv("ZONE_CHECK_CMD", f"printf ran > {shlex.quote(str(marker))}; :")
@@ -204,7 +150,20 @@ def test_damaged_guard_file(tmp_path, repo, module, monkeypatch, operation, cont
         monkeypatch.delenv("CODETEAM_LANDING", raising=False)
     git_dir = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"], text=True, timeout=300).strip()
     guard = Path(git_dir) / "codeteam-test-guards.json"
-    guard.write_bytes(content)
+    if content is None:
+        guard.mkdir()
+    else:
+        guard.write_bytes(content)
+    if operation == "submit":
+        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+        monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
+        assert module.cmd_job_submit(["--class", "dev", "--scope", "zone", "--", "true"]) == 5
+        out = capsys.readouterr().out
+        assert "REFUSED" in out and str(guard) in out
+        assert guard.is_dir() if content is None else guard.read_bytes() == content
+        assert not marker.exists()
+        assert not list((tmp_path / "queue").glob("*.json"))
+        return
     with pytest.raises(ValueError) as exc:
         if operation == "read":
             module.review_findings(repo)
@@ -271,18 +230,8 @@ def test_review_writer_rejects_lock_symlink(tmp_path, repo, module):
     assert not victim.exists()
 
 
-def test_review_writer_uses_unique_temps(repo, module, monkeypatch):
-    opened = []
-    real_open = os.open
-
-    def recording_open(path, flags, *args, **kwargs):
-        fd = real_open(path, flags, *args, **kwargs)
-        path = Path(path)
-        if path.parent == repo / ".git" and path.name.endswith(".tmp") and flags & (os.O_WRONLY | os.O_RDWR):
-            opened.append(path)
-        return fd
-
-    monkeypatch.setattr(os, "open", recording_open)
+def test_review_writer_uses_unique_temps(repo, module, opened_tmp_writes):
+    opened = opened_tmp_writes
     for _ in range(2):
         module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": []},
                              zone="zonetool", wo="agent-abc")

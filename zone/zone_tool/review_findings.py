@@ -2,7 +2,7 @@
 import subprocess
 from pathlib import Path
 
-from zone_tool._guards_load import GUARD_FILE
+from zone_tool.guard_file import GUARD_FILE
 from zone_tool._guards_load_strict import _guards_load_strict
 from zone_tool.git_dir import git_dir
 

@@ -1,7 +1,7 @@
 """The test guards' state of a worktree, read from its git dir; a guard file that cannot be read raises."""
 import json
 
-from zone_tool._guards_load import GUARD_FILE
+from zone_tool.guard_file import GUARD_FILE
 from zone_tool.git_dir import git_dir
 
 

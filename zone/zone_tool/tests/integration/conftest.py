@@ -4,6 +4,8 @@ Past 150 lines: this is the folder's one shared setup file (small-files rule 4),
 """
 import errno
 import fcntl
+import importlib.machinery
+import importlib.util
 import json
 import os
 import select
@@ -194,3 +196,81 @@ def lock_free():
             os.close(fd)
         return acquired
     return probe
+
+
+# Review-findings setup for test_zone_review_findings.py: zone-tool loaded fresh, an isolated git repo, a writer script
+# that records reviews from its own process, and a recorder of the temp files the review writer opens.
+@pytest.fixture
+def module(root):
+    """zone-tool loaded fresh from bin/ under the name "zone_tool", once per test."""
+    loader = importlib.machinery.SourceFileLoader("zone_tool", str(root / "bin" / "zone-tool"))
+    spec = importlib.util.spec_from_loader("zone_tool", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A git repo with one empty commit, with every GIT_ variable cleared and git's config and home kept in tmp_path."""
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    templates = tmp_path / "templates"
+    templates.mkdir()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_TEMPLATE_DIR", str(templates))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True, timeout=300)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+         "commit", "--allow-empty", "-m", "initial"],
+        check=True, capture_output=True, timeout=300,
+    )
+    return repo
+
+
+@pytest.fixture
+def writer_script(tmp_path):
+    """A script (tool, repo, writer, count) that records count reviews; unless writer is "check" it prints "ready"
+    and waits for a line on stdin first, so concurrent writers start together."""
+    script = tmp_path / "writer.py"
+    script.write_text('''\
+import importlib.machinery
+import importlib.util
+import sys
+
+loader = importlib.machinery.SourceFileLoader("zone_tool_entry", sys.argv[1])
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(module)
+repo, writer, count = sys.argv[2:5]
+if writer != "check":
+    print("ready", flush=True)
+    sys.stdin.readline()
+for i in range(int(count)):
+    where = f"{writer}-{i}"
+    module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": [
+        {"where": where, "reason": "code-wrong", "text": where}
+    ]}, zone="zonetool", wo="agent-abc")
+''')
+    return script
+
+
+@pytest.fixture
+def opened_tmp_writes(repo, monkeypatch):
+    """The .tmp files in repo's .git that os.open opens for writing during the test, in order."""
+    opened = []
+    real_open = os.open
+
+    def recording_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        path = Path(path)
+        if path.parent == repo / ".git" and path.name.endswith(".tmp") and flags & (os.O_WRONLY | os.O_RDWR):
+            opened.append(path)
+        return fd
+
+    monkeypatch.setattr(os, "open", recording_open)
+    return opened

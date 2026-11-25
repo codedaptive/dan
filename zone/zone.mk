@@ -135,8 +135,9 @@ zone-test-one:
 # --all-targets --target <triple>` through bin/cargo (the build queue) instead; its clean result is kept apart per triple.
 # Only a command-line TARGET counts: it reaches zone-tool as ZONE_CHECK_TARGET, which the recipe always sets (empty
 # otherwise), so an environment TARGET or ZONE_CHECK_TARGET changes nothing.
+# A ' in TARGET is escaped as for the key above, so the value reaches zone-tool unchanged.
 zone-check:
-	@cd $(ZONE_ROOT) && ZONE_CHECK_TARGET='$(if $(filter command line,$(origin TARGET)),$(TARGET))' $(ZONE_TOOL) check $(DIR)
+	@cd $(ZONE_ROOT) && ZONE_CHECK_TARGET='$(if $(filter command line,$(origin TARGET)),$(subst ','\'',$(TARGET)))' $(ZONE_TOOL) check $(DIR)
 
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status

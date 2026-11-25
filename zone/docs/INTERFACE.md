@@ -29,9 +29,12 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   also lets through a generated file outside the zone whose input the same change edits, unless `orchestrator_owns` names it
   (`g1_outside_walls`, SPEC v5.5 §18 item 3). For a member of a `codeteam-land <m> land WO --with WO2 ...` set, its own
   files leave out each commit on another member's own first-parent chain that is not on its own (`work_order_files`,
-  `bin/land_v55/core/queue/work_order_files.py`), since that member's check walls them; a merge commit of its own that carries edits of its own (a file that differs
-  from every parent, such as an edit made while merging a partner) stays its own, with those files (`own_commits`,
-  `bin/land_v55/core/review/own_commits.py`); a member that fast-forwards onto
+  `bin/land_v55/core/queue/work_order_files.py`), since that member's check walls them; a merge commit of its own that carries edits of its own (an edit made while
+  merging a partner) stays its own, with those files (`own_commits`, `bin/land_v55/core/review/own_commits.py`). A
+  merge carries own edits when some file in it differs from that file in each parent and, for a two-parent merge, its
+  tree differs from the clean `git merge-tree` result of its parents or the parents conflict; a tree that is the
+  parents' clean auto-merge carries none. An octopus merge has no such test: any file that differs from every
+  parent counts. A member that fast-forwards onto
   a partner's tip has the partner's commits on its own first-parent chain, so they stay its own and it is refused for
   the partner's files outside its zone, as a lone work order would be: merge partners with `--no-ff`.
 - `load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls`: strips whitespace and `/` from `zone` and
@@ -352,7 +355,13 @@ Under `[land] history = "mr"` these functions start no jj:
   `require_version` in `request_folder`, then under `zit_lock(repo, zone)`, every command in `request_folder`:
   without `source`, `log --no-graph -r <request>..<zone> -T 'commit_id ++ "\n"'`. If that lists a commit (the zone moved),
   `rebase -b <request> -o <zone>` and returns `"moved"` with the conflicts; the zone does not move and the lead
-  tests again. Otherwise, if any commit in `<zone>..<request>` is conflicted, returns `"conflicted"` and moves
+  tests again. Before that, the zone's last squash record is read. The request's commits in `::<request> ~ ::<zone>` whose change ID is in the
+  evolog of that squash (the zone's originals, or an earlier join's replay of them) are work the squash already carries. When there
+  are any, the join does not use `rebase -b`. It runs `rebase -s 'roots((::@ ~ ::<zone>) ~ (<carried>))' -o <zone>`, so only the
+  request's own commits and the folder's working copy move. With no own commit, the working copy moves alone. It then runs
+  `abandon --retain-bookmarks '(<carried>) ~ ::working_copies()'` and returns `"moved"` with the conflicts. Carried commits that
+  another working copy sits on stay. Only the last squash's record is read: a folder still on the originals of an earlier squash
+  gets nothing dropped and is rebased with `-b` as before. Otherwise, if any commit in `<zone>..<request>` is conflicted, returns `"conflicted"` and moves
   nothing; else `bookmark move <zone> --to <request>` (forward only: jj refuses a backwards move and
   `--allow-backwards` is never passed) and returns `"joined"` with no conflicts. With `source` (the request's first
   commit) it skips that `log`, runs `rebase -s <source> -o <zone>`, returns `"moved"` with the conflicts (`{}` when
@@ -384,7 +393,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `bookmark set <zone> -r <new> --allow-backwards`, `new <new>` (so the zone folder sits on the squash) and
   `abandon --retain-bookmarks '(<origin>..<tip before the move>) ~ ::working_copies()'` (the zone's originals that are not
   a working copy's commit or one of its ancestors are abandoned; those under an open request folder's working copy
-  stay until it joins, when the join moves them onto the squash as any join does; those under another workspace's stay where they are, and no later step abandons them; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
+  stay until it joins, when the join abandons them (unless another working copy sits on them) and rebases only the request's own commits onto the squash; those under another workspace's stay where they are, and no later step abandons them; `--retain-bookmarks` moves a bookmark on an abandoned original to its parent). A request
   folder open on the zone does not hold the squash (SPEC v5.5 §7 step 1). The records are written before the zone moves onto the squash, so a
   failure after them never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
@@ -830,7 +839,10 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   names `wo-pull <wo> --landing`: to merge landing now when the work it conflicts with is landed, or, when that work is
   an earlier entry of the same queue-run batch still in its integration run (`share/codeteam_queue_batch.py`,
   `share/codeteam_batch_causes.py`), to wait until it lands or bounces, and merge landing only if it lands; in a lab
-  it still names `wo-pull <wo>`.
+  it still names `wo-pull <wo>`. When the work it conflicts with is X, a member of the work order's own set merged
+  before it in this landing and not landed, it says to merge X's branch into this work order's tree and run land again
+  with the set. When no conflicting work order is recorded, it says no landed work order that changed these files is
+  recorded and asks for a merge of landing now.
 
 ## bin/codeteam-land: a queued work order whose branch moved (v5.4 Stage 4, `land`, `finding`)
 
@@ -1058,7 +1070,7 @@ filtered run alone is not proof of the whole zone's unit run.
 The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_strict`/`_guards_save`) holds a
 `reviews` list. Each row is `{unit, review, verdict, security, findings, time}`; `security` is true when the row
 has findings and every one is kind `"security"`. Each finding has `where` (file:line), `reason`, `kind`
-(`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the `zone` the
+(`"security"`, another kind, or null), `text`, `severity` (the reviewer's digit, normally 1, 2 or 3, or null), `owner` (the `zone` the
 caller passes) and `wo` (the work order). The hooks lane's review hook (share/claude-hooks/review-record.py, tested by
 tests/runtime/integration/test_zone_guard_review_record.py; it lands with the hooks lane's change) is a PostToolUse hook
 on Agent/Task calls whose `subagent_type` is `change-reviewer` or `spec-guard-check`. It passes the unit from the
@@ -1077,7 +1089,10 @@ append, then atomic replace through a temp name unique to the write, all under t
 `<git_dir>/codeteam-test-guards.json.lock`) and returns it. A guard file that cannot be read or parsed raises rather
 than being replaced. zone-tool's other guard-file writers (the test guards, `zone-tool check`, `zone-tool grant`)
 take the `reviews` rows on disk when they save, under the same lock, so a review recorded meanwhile is kept; they
-too raise on a guard file that cannot be read or parsed rather than replacing it.
+too raise on a guard file that cannot be read or parsed rather than replacing it. A `zone-tool job submit` that would
+queue a run refuses a damaged or unreadable guard file with REFUSED (5), naming the file; the file is left unchanged and
+no check runs. A submit answered from a record, joined to an identical queued job, run inside a running job, or landing
+does not read the file.
 
 The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by bin/zone-tool;
 load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every finding of every
@@ -1088,8 +1103,7 @@ git, raises), returns `[]`, as does one with no guard file or whose guard file h
 finding raises rather than reading as none: git missing from PATH, a guard file that cannot be read or is not valid
 UTF-8 or JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose
 `findings` is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is
-to call it on a request folder before any command removes it (on v5.5 the join, a close, a withdraw, or the cleanup of a
-folder whose lead ended without joining; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
+to call it on a request folder or work order tree before any command removes it (through `security_findings`, from `remove_request_tree`, which removes a v5.5 request folder for the join, `folder-remove` and the cleanup of a folder whose lead ended without joining; `cmd_wo_retire`, which closes a v5.4 work order's tree; and `remove_finished_v54_trees`, which removes finished v5.4 trees; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
@@ -1243,7 +1257,9 @@ decision is seen at the next (one tick later).
   answers is printed as `zone-tool test --cached` prints it, and no job is written (exit 0 without `--wait`; with it, 0 for
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
   with its ticket; a submit racing an identical one may write its own job (tree_busy serializes the two, and
-  `--single` answers the second from the first's record). `--wait S` then waits like `job wait`: exit 0 when the test
+  `--single` answers the second from the first's record). A test-guard refusal exits 5 whether or not `--wait` is given,
+  with REFUSED on stdout and nothing queued; for a damaged or unreadable guard file the refusal names the file, which is
+  left unchanged, and no check runs. `--wait S` then waits like `job wait`: exit 0 when the test
   passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a fallback run here, which sets it to its ticket for the run) it runs `zone-tool test` in-process, with no job file. Otherwise
@@ -1459,6 +1475,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   a later recheck still refuses with that cause, and closes (reason `no longer refused at M <first 10 of M>`) on a recheck where none
   does. In a recheck where other steps fail for other reasons, a step with that refusal keeps its own zone's finding, with the
   same no-work-order text (`open_recheck_finding.py`).
+- **The recheck finding's REQUEST** (`open_recheck_finding`) asks, on v5.5, for the fix in the zone's next squash
+  (`codeteam-land <m> squash <zone> --fixes <finding id>`); v5.4's text, a work order landed with `land --fixes`, is unchanged.
 - **Security findings (rule 12, Bob 2026-11-17).** A security finding never holds work: it is recorded with
   severity, location and owner, raised to the orchestrator, and fixed forward by an order in the owning zone.
   Findings of other kinds hold.
