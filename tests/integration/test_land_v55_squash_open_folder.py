@@ -8,7 +8,6 @@ def test_squash_preserves_open_request_then_joins_its_work(sandbox: TeamSandbox)
     box = sandbox
     commit_request(box, "joined", "app/a.txt", "joined before the squash\n")
     box.land("join", "joined")
-    box.land("folder-remove", "joined")
     request = box.cut("still-open")
     original_working_copy = box.commit_id("@", cwd=request)
 
@@ -24,9 +23,9 @@ def test_squash_preserves_open_request_then_joins_its_work(sandbox: TeamSandbox)
     assert box.commit_id("zone/app") == squash
     assert box.land("join", "still-open").stdout == "joined still-open: zone/app\n"
 
-    assert box.commit_id("zone/app") == box.commit_id("@-", cwd=request)
-    assert box.jj("log", "--no-graph", "-r", f"{squash} & ::zone/app", "-T",
-                  "commit_id", cwd=request).stdout == squash
+    # A successful join removes the request's folder; what follows reads the repository.
+    assert not request.exists()
+    assert box.jj("log", "--no-graph", "-r", f"{squash} & ::zone/app", "-T", "commit_id").stdout == squash
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "joined before the squash\n"
     assert box.jj("file", "show", "-r", "zone/app", "app/b.txt").stdout == "edited after the squash\n"
-    assert box.jj("log", "--no-graph", "-r", "divergent()", "-T", "commit_id", cwd=request).stdout == ""
+    assert box.jj("log", "--no-graph", "-r", "divergent()", "-T", "commit_id").stdout == ""
