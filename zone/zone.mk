@@ -102,11 +102,12 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # key without it, byte for byte, so the records it already has still match; the other branch
 # is new, so it is stripped to single spaces ("one pkg owns=a:b").
 # D281 groups (unit, integration, validation): a repo Makefile's test-one reads GROUP (default unit).
-# zone.mk's own test-one does not hand GROUP to tests; it passes CODETEAM_TEST_GROUP through zone-tool
-# test-one to the tests, which decide what to run; with CODETEAM_KINDS_BY_NAME=1 zone-tool test-one also runs
-# only the tests named the group (an unnamed test in the unit run only). Keep their key terms separate. Non-unit
-# values go in the key so a unit record never answers for an integration run; unset or unit keeps the existing key
-# so no record is invalidated.
+# zone.mk's own test-one runs zone-tool test-one, which gives the tests CODETEAM_TEST_GROUP set to the run's group
+# (CODETEAM_TEST_GROUP, else GROUP, else unit); the tests' gates read that name, and a command-line GROUP also reaches
+# them in the environment. The tests decide what to run; with CODETEAM_KINDS_BY_NAME=1 zone-tool test-one also runs
+# only the tests named the group (an unnamed test runs only in the unit run, unless its own markers keep it out of
+# one). Keep their key terms separate. Non-unit values go in the key so a unit record never answers for an
+# integration run; unset or unit keeps the existing key so no record is invalidated.
 ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP))
 # Unset, empty or whitespace-only values add nothing, keeping the key byte for byte. Labels distinguish pytest terms
 # from the unlabelled SWIFT/CARGO terms. Accepted limits: a value containing a label word can
