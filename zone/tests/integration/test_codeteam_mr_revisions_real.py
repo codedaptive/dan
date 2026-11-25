@@ -1,9 +1,6 @@
 """Revision operations against an isolated real Mortar repository."""
 
-import json
 import os
-from pathlib import Path
-import subprocess
 
 import pytest
 
@@ -17,37 +14,11 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def mortar(tmp_path, monkeypatch):
-    for name in ("CONFIG", "STATE", "CACHE"):
-        monkeypatch.setenv(f"XDG_{name}_HOME", str(tmp_path / name.lower()))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+def mortar(tmp_path, monkeypatch, mr_sandbox):
+    config, command, mr, make_repo = mr_sandbox
     monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "test"\n')
-    repo, request = tmp_path / "repo", tmp_path / "request"
-
-    def command(cwd, *args):
-        return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()
-
-    command(tmp_path, "git", "init", "--bare", str(tmp_path / "remote.git"))
-    command(tmp_path, "git", "init", "-b", "main", str(repo))
-    command(repo, "git", "config", "user.name", "Test")
-    command(repo, "git", "config", "user.email", "test@example.invalid")
-    (repo / "a").mkdir()
-    (repo / "a/file").write_text("base\n")
-    for args in (("add", "."), ("commit", "-m", "base"),
-                 ("remote", "add", "origin", str(tmp_path / "remote.git")),
-                 ("push", "origin", "main"), ("branch", "integration"), ("branch", "zone/a")):
-        command(repo, "git", *args)
-    mr_path = str(Path.home() / ".local/bin/mr")
-
-    def mr(cwd, *args):
-        return json.loads(command(cwd, mr_path, *args, "--json"))
-
+    repo = make_repo("Test", ("a",), ("integration", "zone/a"), content="base\n", remote="remote.git")
+    request = tmp_path / "request"
     mr(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
        "--zone", "a=a", "--actor", "test")
     mr(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")

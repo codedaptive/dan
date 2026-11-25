@@ -115,6 +115,7 @@ for _stem, _names in (
         ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),
         ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"), ("log", "_log"), ("record_commit", "_record_commit"),
         ("conflicted_paths", "_conflicted_paths"), ("created", "_created"),
+        ("squashed_ancestors", "_squashed_ancestors"),
         ("join", "join"), ("recorded", "_recorded"), ("squash_out_id", "_squash_out"), ("squash_out", "squash_out"),
         ("refuse_open_folders", "_refuse_open_folders"), ("squash", "_refuse_squash_out _make_squash squash"),
         ("withdraw", "withdraw"), ("read_squash", "_read_squash"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),

@@ -39,12 +39,16 @@ def _batch_refusals(failing: list[dict]) -> list[dict]:
     return [batch]
 
 
-def _route(team, result: dict, fid: str) -> str:
+def _route(team, result: dict, fid: str, zone: str) -> str:
     """The REQUEST's ask: a finding-drop for the batch step or a step that refused, since a check that did not
-    complete is no verdict on the code; else a work order that fixes the finding."""
+    complete is no verdict on the code; else the fix: on v5.5 a request whose fix goes up in the zone's next squash,
+    before v5.5 a work order."""
     if cause := result.get("cause") or refusal_cause(result):
         return (f"Its check did not complete ({cause}), so this is no verdict on the code; not real: "
                 f"codeteam-land {team.manifest} finding-drop {fid} --reason <why>.")
+    if team.v55:
+        return (f"Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land "
+                f"{team.manifest} squash {zone} --fixes {fid}.")
     return f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}."
 
 
@@ -89,7 +93,7 @@ def _record(team, land, items: list[tuple[Path, dict]], run: dict, result: dict,
     land.save_findings(team, feature, findings)
     return (land.zone_session(team, zone),
             f"FIX-FORWARD {fid} | zone {zone} | test {name} | M {commit[:10]} | work orders {', '.join(wos)} | "
-            f"{what}. {_route(team, result, fid)}")
+            f"{what}. {_route(team, result, fid, zone)}")
 
 
 def batch_fix_finding(team, land, items: list[tuple[Path, dict]], run: dict) -> None:

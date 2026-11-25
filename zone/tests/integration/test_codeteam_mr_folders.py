@@ -1,10 +1,17 @@
 import json
+import os
 from types import SimpleNamespace
 
 import pytest
 
 # configured_environment is autouse: importing it writes the jj config and environment for every test here.
 from test_codeteam_jj import configured_environment, fake_lock, jj  # noqa: F401
+
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
 
 
 JJ = ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']

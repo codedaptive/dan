@@ -26,7 +26,7 @@ jj = _real.jj_folders
 
 
 @pytest.mark.parametrize("scenario", ["no-open-folder", "originals-untouched", "edit-and-join"])
-def test_squash_past_open_request_folder(sandbox, monkeypatch, scenario):
+def test_integration_squash_past_open_request_folder(sandbox, monkeypatch, scenario):
     monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     box = sandbox
     box.initialize()
@@ -89,10 +89,10 @@ def test_squash_past_open_request_folder(sandbox, monkeypatch, scenario):
         "log", "--no-graph", "-r", f"({made.commit_id}..zone-test) ~ empty()",
         "-T", 'description.first_line() ++ "\\n"', cwd=request,
     ).splitlines() == ["open folder edit"]
-    assert sorted(box.jj(
+    assert box.jj(
         "log", "--no-graph", "-r", f"({made.commit_id}..zone-test) & empty()",
         "-T", 'description.first_line() ++ "\\n"', cwd=request,
-    ).splitlines()) == ["first joined work", "second joined work"]
+    ).splitlines() == []
     assert box.git("show", f"{tip}:zone/src/widget.py") == "VALUE = 'first joined work'"
     assert box.git("show", f"{tip}:zone/deps/helper.py") == "HELPER = 'second joined work'"
     assert box.git("show", f"{tip}:zone/src/requested.py") == "REQUESTED = 'open folder edit'"

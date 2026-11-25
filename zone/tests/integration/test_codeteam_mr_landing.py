@@ -10,6 +10,12 @@ import pytest
 import codeteam_jj as layer
 
 
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+
 @pytest.mark.parametrize("code,answer,error,message", [
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "squashed", "lines": [], "change_id": "change",
                      "commit": "commit"}, None, "review a", id="squashed"),
