@@ -5,14 +5,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_v55_zit_owned")
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
-from test_land_v55_real import cl as sandbox_cl, repository_seed, sandbox
 
 
 @pytest.mark.parametrize("zone,owns,files,expected", [
@@ -74,38 +73,46 @@ def test_zit_passes_owned_files(tmp_path, monkeypatch, capsys, zone, owns, files
         assert not list(repo.glob(".test-record-*.json"))
 
 
-def test_zit_runs_owned_file_added_after_sparse_cut(sandbox, monkeypatch):
-    box = sandbox
-    box.env.pop("PYTEST_ADDOPTS", None)
-    if ticket := os.environ.get("CODETEAM_BUILDQ_TICKET"):
-        box.env["CODETEAM_BUILDQ_TICKET"] = ticket
-    monkeypatch.setattr(sandbox_cl, "zit_slow_tests", Mock())
-    box.manifest.write_text(
-        f'repo = {json.dumps(str(box.repo))}\nworktree_root = {json.dumps(str(box.team))}\n'
-        '[land]\nv55 = true\nseed_index = false\n'
-        '[env]\nCODETEAM_KINDS_BY_NAME = "1"\n'
-        '[[lanes]]\nname = "app"\npath = "."\nowns = ["app/tests/integration/test_*"]\n'
-    )
-    existing = box.repo / "app/tests/integration/test_existing.py"
-    existing.parent.mkdir(parents=True)
-    existing.write_text('from pathlib import Path\ndef test_existing():\n    Path(".ran-existing").touch()\n')
-    box.git("add", ".")
-    box.git("commit", "-qm", "existing integration test")
-    box.git("branch", "-f", "integration", "HEAD")
-    box.git("branch", "-f", "landing", "HEAD")
-    request = box.cut("added-zit")
-    box.jj("sparse", "set", "--add", "app/tests/integration/test_new.py", cwd=request)
-    new = request / "app/tests/integration/test_new.py"
-    new.write_text('from pathlib import Path\ndef test_new():\n    Path(".ran-new").touch()\n')
-    box.jj("commit", "-m", "add integration test", cwd=request)
-    assert box.land("join", "added-zit").stdout == "joined added-zit: zone/app\n"
-    assert "app/tests/integration/test_new.py" in box.jj("file", "list", "-r", "zone/app").stdout.splitlines()
+@pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="zone integration only")
+@pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
+def test_zit_runs_owned_file_added_after_sparse_cut(tmp_path, monkeypatch, capsys):
+    ticket = os.environ.get("CODETEAM_BUILDQ_TICKET")
+    with setup.v55_team(tmp_path, cl) as team:
+        if ticket:
+            monkeypatch.setenv("CODETEAM_BUILDQ_TICKET", ticket)
+        monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+        team.manifest.write_text(
+            f'repo = {json.dumps(str(team.repo))}\nworktree_root = {json.dumps(str(team.root))}\n'
+            '[land]\nv55 = true\nseed_index = false\n'
+            '[env]\nCODETEAM_KINDS_BY_NAME = "1"\n'
+            '[[lanes]]\nname = "app"\npath = "."\nowns = ["app/tests/integration/test_*"]\n'
+        )
+        team = cl.Team(team.manifest)
+        existing = team.repo / "app/tests/integration/test_existing.py"
+        existing.parent.mkdir(parents=True)
+        existing.write_text('from pathlib import Path\ndef test_existing():\n    Path(".ran-existing").touch()\n')
+        setup.git_out(team.repo, "add", ".")
+        setup.git_out(team.repo, "commit", "-qm", "existing integration test")
+        setup.git_out(team.repo, "branch", "-f", "integration", "HEAD")
+        setup.git_out(team.repo, "branch", "-f", "landing", "HEAD")
+        cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="added-zit", paths=None, staff_as_orc=False))
+        request = Path(team.wo("added-zit")["tree"])
+        cfg = cl.jj_config(team)
+        cl.codeteam_jj._jj(["sparse", "set", "--add", "app/tests/integration/test_new.py"], request, cfg, None)
+        new = request / "app/tests/integration/test_new.py"
+        new.write_text('from pathlib import Path\ndef test_new():\n    Path(".ran-new").touch()\n')
+        cl.codeteam_jj._jj(["commit", "-m", "add integration test"], request, cfg, None)
+        capsys.readouterr()
+        cl.cmd_join(team, SimpleNamespace(wo="added-zit"))
+        assert capsys.readouterr().out == "joined added-zit: zone/app\n"
+        listed = cl.codeteam_jj._jj(["file", "list", "-r", "zone/app"], team.repo, cfg, None)
+        assert "app/tests/integration/test_new.py" in listed.stdout.splitlines()
 
-    result = box.land("zit", "app")
-    folder = box.team / "zwt/app"
-    assert "zit app: PASS" in result.stdout
-    assert (folder / ".ran-existing").is_file()
-    assert (folder / ".ran-new").is_file()
+        cl.cmd_zit(team, SimpleNamespace(zone="app"))
+        folder = team.root / "zwt/app"
+        assert "zit app: PASS" in capsys.readouterr().out
+        assert (folder / ".ran-existing").is_file()
+        assert (folder / ".ran-new").is_file()
 
 
 if __name__ == "__main__":
