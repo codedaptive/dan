@@ -22,7 +22,9 @@ def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str
     route = (f"Its check did not complete ({test.get('cause') or _refusal_cause(test)}), so this is no verdict on the "
              f"code; not real: codeteam-land {team.manifest} finding-drop {fid} --reason <why>."
              if "cause" in test or _refusal_cause(test) else
-             f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}."
+             (f"Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land "
+              f"{team.manifest} squash {rec['zone']} --fixes {fid}." if team.v55 else
+              f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}.")
              + landing_fix_note(team, row["M"]))
     team.notify(team.c("orchestrator", "orc") if rec["zone"] == "orc" else f"Coord-{rec['zone']}", "REQUEST",
                 f"FIX-FORWARD {fid} | zone {rec['zone']} | test {test['name']} | M {row['M'][:10]} | "
