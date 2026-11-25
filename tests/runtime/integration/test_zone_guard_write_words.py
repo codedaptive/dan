@@ -64,6 +64,12 @@ def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("operation,grant,allowed", [
+    pytest.param("substitution-rm-other", "no-grant", False, id="substitution-rm-other"),
+    pytest.param("substitution-rm-own", "no-grant", False, id="substitution-rm-own"),
+    pytest.param("backtick-rm-own", "no-grant", False, id="backtick-rm-own"),
+    pytest.param("substitution-read-own-redirect", "no-grant", True, id="substitution-read-own-redirect"),
+    pytest.param("nul-variable-target-lane", "no-grant", False, id="nul-variable-target-lane"),
+    pytest.param("nul-unknown-cd-target-lane", "no-grant", False, id="nul-unknown-cd-target-lane"),
     pytest.param("var-redirect-list", "no-grant", False, id="var-redirect-list"),
     pytest.param("var-copy-list", "no-grant", False, id="var-copy-list"),
     pytest.param("var-unset-list", "no-grant", False, id="var-unset-list"),
@@ -166,6 +172,12 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
     own_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/app"
     other_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/app"
     calls = {
+        "substitution-rm-other": (f"rm $(echo {shlex.quote(str(other / 'f'))})", cwd),
+        "substitution-rm-own": (f"rm $(echo {shlex.quote(str(cwd / 'f'))})", cwd),
+        "backtick-rm-own": (f"rm `echo {shlex.quote(str(cwd / 'f'))}`", cwd),
+        "substitution-read-own-redirect": (f"echo $(date) > {shlex.quote(str(cwd / 'f'))}", cwd),
+        "nul-variable-target-lane": ('echo x > "$X\0y"', cwd),
+        "nul-unknown-cd-target-lane": ('cd $D && echo x > "a\0b"', cwd),
         "var-redirect-list": ("echo x > $HOME/devlop/team-x/team/guard-allow.toml", cwd),
         "var-copy-list": ("cp source.txt $HOME/devlop/team-x/team/guard-allow.toml", cwd),
         "var-unset-list": ("echo x > $NOPE_UNSET/guard-allow.toml", cwd),
@@ -224,3 +236,58 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
             assert "5" in result.split("`: ", 1)[-1]
         elif operation == "recursive-glob-symlink-outside":
             assert str(folder) not in result
+
+
+@pytest.mark.parametrize("command,expected", [
+    pytest.param('echo x > "$X\0y"', 2, id="nul-variable-target-orc"),
+    pytest.param('cd $D && echo x > "a\0b"', 2, id="nul-unknown-cd-target-orc"),
+    pytest.param('rm $(echo {package})', 2, id="orc-new-substitution-rm-package"),
+    pytest.param('rm "$(echo {package})"', 2, id="orc-new-quoted-substitution-rm-package"),
+    pytest.param('rm `echo {package}`', 2, id="orc-new-backtick-rm-package"),
+    pytest.param('echo $(date) > {own}', 0, id="orc-new-substitution-read-redirect-allowed"),
+])
+def test_pretool_orc_nul_write_words(tmp_path, command, expected):
+    home = tmp_path / "home"
+    repo = home / "devlop/repo"
+    repo.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    package = repo / "packages/widget"
+    (package / "src").mkdir(parents=True)
+    (package / "Cargo.toml").write_text('[package]\nname = "widget"\nversion = "0.1.0"\n')
+    (package / "src/lib.rs").write_text("")
+    command = command.format(package=shlex.quote(str(package / "src/lib.rs")),
+                             own=shlex.quote(str(repo / "notes.txt")))
+    manifest = home / "team.toml"
+    manifest.write_text(f'repo = {json.dumps(str(repo))}\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
+    env.update(HOME=str(home), CODETEAM_HOME=str(home / "devlop/codeteam"),
+               CODETEAM_SESSION="orc", CODETEAM_MANIFEST=str(manifest))
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+    hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+    result = subprocess.run([sys.executable, str(hook), "pretool"], input=json.dumps(payload),
+                            text=True, capture_output=True, env=env, check=False)
+    assert result.returncode == expected
+
+
+@pytest.mark.parametrize("folder_kind,command,allowed", [
+    pytest.param("symlink", "touch '{a,b}/f'", False, id="symlink-touch-refused"),
+    pytest.param("symlink", "cp source.txt '{a,b}/'", False, id="symlink-copy-refused"),
+    pytest.param("directory", "touch '{a,b}/f'", True, id="directory-touch-allowed"),
+])
+def test_decide_literal_brace_write_words(guard, folder_kind, command, allowed):
+    decide, _, _, allow_file, cwd, other, _ = guard
+    allow_file.write_text('[AKit]\nwrite = []\n')
+    (cwd / "a").mkdir()
+    (cwd / "b").mkdir()
+    (cwd / "source.txt").write_text("x")
+    if folder_kind == "symlink":
+        (cwd / "{a,b}").symlink_to(other, target_is_directory=True)
+    else:
+        (cwd / "{a,b}").mkdir()
+
+    result = decide("Bash", {"command": command}, str(cwd))
+    if allowed:
+        assert result is None
+    else:
+        assert isinstance(result, str) and str(other) in result

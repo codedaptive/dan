@@ -6,7 +6,7 @@ from zone_guard.long_option import long_option
 from zone_guard.runner_line import runner_line
 from zone_guard.skip_wrapper_options import skip_wrapper_options
 
-_WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
+_WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command", "builtin",
             "exec", "stdbuf", "chronic", "unbuffer", "noglob", "nocorrect", "!"}
 
 # sudo's options that take a value, from its man page source (/usr/share/man/man8/sudo.8, whose BSD-auth sections
@@ -96,12 +96,14 @@ def _su_command(base, words, i, envs):
 
 
 def strip_prefix(words):
-    """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...). sudo -e and
-    sudoedit return their files after "sudoedit --", which the guard judges as writes; the `--` keeps a file
+    """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, builtin, ...).
+    sudo -e and sudoedit return their files after "sudoedit --", which the guard judges as writes; the `--` keeps a file
     starting with `-` from being read as an option when the words are read again. A wrapper's options are skipped
-    as skip_wrapper_options reads them. The runners runner_line reads (xargs, find -exec and the rest of a find,
-    arch, flock, watch, ionice, taskset, dash and the other shells, su, setsid, script, xcrun, ...) put the line
-    they run under " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no
+    as skip_wrapper_options reads them; an option its table does not name goes under " unknown option" (check_tool
+    refuses it in a lane session), and the words after the options are still returned as the command, so every
+    check and the hooks that read them (the harness guard, runs_push, codegraph-first) still see it. The runners
+    runner_line reads (xargs, find -exec and the rest of a find, arch, flock, watch, ionice, taskset, dash and the
+    other shells, su, setsid, script, xcrun, ...) put the line they run under " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no
     command puts an empty line there. Not after an env -S line, whose words after it are that line's arguments.
     Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
     node -e, awk system(), osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,

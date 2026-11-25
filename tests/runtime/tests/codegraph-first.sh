@@ -37,6 +37,8 @@ out=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_in
 case "$out" in *exit=0*) PASS=$((PASS+1)); echo "  PASS outside the teams it does nothing";; *) FAIL=$((FAIL+1)); echo "  FAIL outside the teams: $out";; esac
 out=$(python3 -c 'import json; print(json.dumps({"tool_name":"Bash","tool_input":{"command":"rg -n EstateCatalog packages"},"cwd":"/Users/bob/devlop/team-moot/workcrews/X","agent_type":"test-runner"}))' | CODEGRAPH_FIRST_TEST=1 /opt/homebrew/bin/python3 "$H" 2>&1; echo "exit=$?")
 case "$out" in *exit=0*) PASS=$((PASS+1)); echo "  PASS test-runner (no CodeGraph tools) is never stopped";; *) FAIL=$((FAIL+1)); echo "  FAIL test-runner: $out";; esac
-out=$(python3 -c 'import json; print(json.dumps({"tool_name":"Bash","tool_input":{"command":"cd /Users/bob/devlop/codeteam; grep -rn \"func testEstateKeyService\" bin"},"cwd":"/Users/bob/devlop/team-moot"}))' | CODEGRAPH_FIRST_TEST=1 /opt/homebrew/bin/python3 "$H" 2>&1)
-case "$out" in *"codegraph node testEstateKeyService -p /Users/bob/devlop/codeteam "*) PASS=$((PASS+1)); echo "  PASS a definition search suggests the bare name, in the cd'd worktree";; *) FAIL=$((FAIL+1)); echo "  FAIL suggestion: $out";; esac
+# The cd'd worktree is the repo this test runs in, so the suggestion's root is whatever git says it is.
+R="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+out=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":"/Users/bob/devlop/team-moot"}))' "cd $R; grep -rn \"func testEstateKeyService\" bin" | CODEGRAPH_FIRST_TEST=1 /opt/homebrew/bin/python3 "$H" 2>&1)
+case "$out" in *"codegraph node testEstateKeyService -p $R "*) PASS=$((PASS+1)); echo "  PASS a definition search suggests the bare name, in the cd'd worktree";; *) FAIL=$((FAIL+1)); echo "  FAIL suggestion: $out";; esac
 echo "== codegraph-first: $PASS passed, $FAIL failed"; [ $FAIL = 0 ]

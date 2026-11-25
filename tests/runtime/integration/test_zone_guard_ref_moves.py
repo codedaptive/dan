@@ -84,6 +84,8 @@ def _check_pretool(tmp_path, session, command, refused, token, git):
     pytest.param("lane", "git fetch origin 'refs/*:refs/*'", True, "refs/*", id="fetch-glob-all"),
     pytest.param("lane", "git push origin 'refs/heads/*:refs/heads/*'", True, "refs/heads/*", id="push-glob"),
     pytest.param("lane", "git config alias.zz 'update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-alias-set"),
+    pytest.param("lane", 'git config alias.zz "update-ref \'refs/heads/zone/x"', True, "", id="malformed-alias-config-set"),
+    pytest.param("lane", 'git -c alias.zz="update-ref \'refs/heads/zone/x" zz', True, "", id="malformed-alias-expansion"),
     pytest.param("lane", "git config --global alias.zz 'branch -D zone/x'", True, "zone/x", id="config-alias-global"),
     pytest.param("lane", "git config set alias.zz 'update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-set-alias"),
     pytest.param("lane", "git config alias.zz '!git update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-alias-shell"),

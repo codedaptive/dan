@@ -9,8 +9,8 @@ def prefix_readings(words, variables):
     shell reads the VAR=value prefixes of one command: in turn, each value seeing the prefixes before it, and at once,
     each seeing only `variables`. With `H=/outer; H=/x V=$H/dd cmd`, zsh gives V=/x/dd; bash 3.2 gives V=/outer/dd
     when H is a plain shell variable but V=/x/dd when H is already exported. The guard does not know which names are
-    exported (refusal.py carries plain assignments as if they were), so it judges both readings. (A statement made
-    only of assignments, `H=/x V=$H/dd`, gives V=/x/dd in both shells; refusal.py records those into `variables`.)
+    exported (bash_target.py carries plain assignments as if they were), so it judges both readings. (A statement made
+    only of assignments, `H=/x V=$H/dd`, gives V=/x/dd in both shells; bash_target.py records those into `variables`.)
     The words after the prefixes
     see only `variables` in both, each first replaced by the words its braces expand to (brace_words), as the shells
     expand braces before variables; one with too many to expand is kept as written. One reading when the two agree;

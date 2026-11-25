@@ -13,21 +13,33 @@ from zone_guard.check_moot_test import check_moot_test
 from zone_guard.check_patch import check_patch
 from zone_guard.check_sed_perl import check_sed_perl
 from zone_guard.check_write import check_write
-from zone_guard.config import DIR_HELPERS, ORC_ZONE
+from zone_guard.config import DIR_HELPERS, GIT_ROUTE, ORC_ZONE
+from zone_guard.deny import deny
 from zone_guard.inner_git import inner_git
+from zone_guard.lane_session import lane_session
 from zone_guard.orc_only import orc_only
 from zone_guard.path_args import path_args
 from zone_guard.walls import walls
+
+
+def _check_wrapper_option(envs):
+    """In a lane session, refuses a wrapper option its table does not name (skip_wrapper_options' " unknown option"):
+    the guard cannot tell whether it takes a value, so what runs is unknown. The orchestrator session is not judged."""
+    option = envs.get(" unknown option")
+    if option is not None and lane_session():
+        deny(GIT_ROUTE + f"the wrapper option `{option}` is one the guard does not know, so it cannot tell whether "
+             "the option takes a value, and what runs is unknown; drop the option")
 
 
 def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     """Every check but the package managers' on one command `words` (its basename `cmd`), run from `cwd` under its
     own VAR= prefix `envs`: make, build, test runner, writes, patch, git (git apply's diff targets, then the rest of
     git) and jj. `stdin` and `process` are what patch and git apply read: the segment's stdin as stdin_file gives it,
-    and whether a process substitution stands in the segment. In a lane session a command word the shell
-    rewrites is refused first (check_command_word), then the git and jj commands another command's arguments
-    may run (inner_git).
+    and whether a process substitution stands in the segment. In a lane session a wrapper option the guard does not
+    know is refused first (_check_wrapper_option), then a command word the shell rewrites (check_command_word), then
+    the git and jj commands another command's arguments may run (inner_git).
     jj's zone-bookmark check runs for every lane session; its folder checks for zoned and walled lanes only."""
+    _check_wrapper_option(envs)
     check_command_word(words[0])
     inner_git(cmd, words, cwd, envs)
     args = words[1:]

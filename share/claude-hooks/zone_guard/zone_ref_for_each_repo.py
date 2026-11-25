@@ -2,7 +2,7 @@ from git_globals import git_globals
 from zone_guard.config import GIT_ROUTE
 from zone_guard.deny import deny
 from zone_guard.long_option import long_option
-from zone_guard.zone_ref_subcommand import _BUILTINS
+from zone_guard.zone_ref_subcommand import GIT_BUILTINS
 
 # `git for-each-repo -h` (git 2.56): its options; --config takes the next word when it has no `=`.
 _LONGS = ("--config", "--keep-going")
@@ -30,7 +30,7 @@ def zone_ref_for_each_repo(rest, aliases, envs):
         return
     start = git_globals(["git", *command], envs)[2] - 1
     sub = command[start] if start < len(command) else None
-    if sub is not None and (sub not in _BUILTINS or sub in _READS_CONFIG):
+    if sub is not None and (sub not in GIT_BUILTINS or sub in _READS_CONFIG):
         deny(GIT_ROUTE + f"git for-each-repo running `git {sub}`: the config of the repositories it runs in, which "
              "the guard cannot see, decides what it moves, and a lane may not move its zone ref (the guard's "
              "generated-write check reads the request's base from it)")

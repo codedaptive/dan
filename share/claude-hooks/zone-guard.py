@@ -37,7 +37,7 @@ refused unless it carries exactly `--into '<zone bookmark>..@'`, the bookmark re
 folder's land/wo record (zone_guard_absorb.py, S-21); a jj bookmark command that can move its zone bookmark
 back or sideways, delete or rename it is refused (zone_bookmark_move.py); the rest of jj is not checked. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
-worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
+worktrees to the paths the team manifest's orchestrator_owns names are refused (a generated file its request may carry aside, as in pretool below), as are
 git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py) and git apply's
 patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
 not checked); of jj only the bookmark refusals (zone_bookmark_move.py, jj_config_aliases.py), no make, test or build check, no subagent
@@ -60,7 +60,7 @@ event (argv[1]):
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
-            add, rm or mv), and a package manager as below; its other git commands
+            add, rm or mv; an edit or shell write of a generated file as above is let through), and a package manager as below; its other git commands
             are refused when they move a zone ref (zone_ref_move.py), and git apply's
             patch targets are judged as writes (check_git_apply.py); an unwalled lane without
             orchestrator_owns gets the package-manager and du/df checks alone. Every lane
@@ -121,8 +121,11 @@ orchestrator_owns, reference docs in docs/reference, docs/_public/reference and
 docs/internal/reference, lockfiles) is decided by lane_walls.py, which `codeteam push-up` shares (ruling R-3);
 the guard keeps the rest (shell, make, git, worktree housekeeping).
 
-Fails open on its own errors (logged): a bug here must not stop the team. The one exception: a ValueError or
-RecursionError a check raises on its input refuses the call (decide.py, mode_packages.py, unreadable_input.py).
+Fails open on its own errors (logged): a bug here must not stop the team. Three kinds of unreadable input refuse the
+call instead: a ValueError or RecursionError a check raises on its input (decide.py, mode_packages.py,
+unreadable_input.py), a command line tokens() cannot read, outside packages-only sessions (check_command), and
+pretool's stdin JSON nested too deep to parse (zone_guard/main.py). A command whose substitutions would be judged
+more than 1024 times is refused too, as too much to judge in the hook's time (judge_substitutions.py).
 Hooks cost no tokens; only the text they add to a context does.
 """
 import sys

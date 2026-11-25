@@ -71,10 +71,7 @@ def _crosses(p: str) -> bool:
     changed = (git_changes if mr else own_changes)(root) if rel and Path(p) == root / rel else None
     if changed is None:
         return False
-    walls = lane_rule()
-    # The helper allows an orchestrator-owned generated file (refused_by names the orchestrator first, not the
-    # lane's walls), and such a file stays the orchestrator's to write.
-    return rel in generated_crossing(changed + [rel], walls, key)[0] and not walls.orchestrator_owned(rel)
+    return rel in generated_crossing(changed + [rel], lane_rule(), key)[0]
 
 
 def generated_write(p: str) -> bool:

@@ -6,6 +6,7 @@ from zone_guard.segments import segments
 from zone_guard.split_redirects import split_redirects
 from zone_guard.strip_keywords import strip_keywords
 from zone_guard.strip_prefix import strip_prefix
+from zone_guard.substitutions import substitutions
 from zone_guard.tokens import tokens
 
 
@@ -31,7 +32,18 @@ def runs_push(cmd):
     segment is looked at after redirects, its leading shell keywords (strip_keywords: then, do,
     time, ...), VAR= and wrappers (env, timeout, ...) are dropped. It unwraps `env -S`, sudo -s and
     -i, doas -s, the runners strip_prefix reads (xargs, find -exec, arch, flock, watch, ionice, taskset, bash/sh/zsh/dash/fish -c, su -c,
-    setsid, script, chrt, numactl, strace, ltrace, xcrun, sandbox-exec), python running a script, and eval. Returns False when the command cannot be tokenised."""
+    setsid, script, chrt, numactl, strace, ltrace, xcrun, sandbox-exec), python running a script, and eval. The
+    inner command of each command substitution (substitutions: `$( )` and backticks) is judged the same way, since
+    the shell runs it; a line substitutions cannot read (ValueError) is judged by its segments alone. True for a
+    line nested too deep to judge (RecursionError), since a push in it cannot be ruled out and the stop gate then
+    asks for the note; True when a substitution runs a push; otherwise False when the command cannot be tokenised."""
+    try:
+        if any(runs_push(sub) for sub in substitutions(cmd)):
+            return True
+    except ValueError:
+        pass
+    except RecursionError:
+        return True
     try:
         toks = tokens(cmd)
     except ValueError:

@@ -1,6 +1,7 @@
 from zone_guard.closer_stdins import closer_stdins
 from zone_guard.function_bodies import function_bodies
 from zone_guard.group_redirects import group_redirects
+from zone_guard.judge_unquoted_substitutions import judge_unquoted_substitutions
 from zone_guard.other_readings import other_readings
 from zone_guard.pipe_stdins import pipe_stdins
 from zone_guard.piped_segments import piped_segments
@@ -20,11 +21,12 @@ def _stdins(stdin, group, fed, direct, extra):
 def judge_segments(toks, cwd, stdin, judge):
     """Judges each segment of the command line `toks`, run from `cwd` with stdin `stdin` (stdin_file's answer), in
     order, through `judge(segment, cwd, stdin)`, which raises on a refusal and returns the folder the shell is in
-    after the segment. Each segment is judged with its leading shell keywords stripped (strip_keywords: `then rm f`
-    is judged as `rm f`); a segment left empty is skipped, and stays in the lists walked beside segments() so they
-    stay aligned by index. The inner command of each of its process substitutions (process_substitution) is judged
-    too, from the same folder, with stdin None. Each segment is judged under each of its other_readings too, and
-    under each stdin it may have before its own redirects, which stdin_file reads inside `judge`:
+    after the segment. Each segment is judged with its leading shell keywords stripped, except noglob, which
+    strip_prefix reads as a wrapper (strip_keywords: `then rm f` is judged as `rm f`); a segment left empty is skipped,
+    and stays in the lists walked beside segments() so they stay aligned by index. The inner command of each of its
+    process substitutions (process_substitution) is judged too, from the same folder, with stdin None. Each segment
+    is judged under each of its other_readings too, and under each stdin it may have before its own redirects, which
+    stdin_file reads inside `judge`:
     - inside brace groups or subshells with a stdin redirect after their closing bracket (group_redirects), that
       redirect, read from the folder the shell was in when the group started; an inner group's wins over an outer's;
     - else `stdin`;
@@ -39,7 +41,10 @@ def judge_segments(toks, cwd, stdin, judge):
       redirect of its own on a line that has a group redirect it is not inside;
     - and, from the line's first shell function definition to its end (function_bodies), PIPED: the shell runs a
       function's body with whatever stdin each call gets, which the guard cannot read. Brackets are not matched
-      there either, which over-judges only a patch or git apply with no stdin redirect of its own after the body."""
+      there either, which over-judges only a patch or git apply with no stdin redirect of its own after the body.
+    After all the segments, each command holding an unquoted `$( )` span, whose words after the `)` segments() splits
+    into a segment of their own, is judged once more through inner_git with those words
+    (judge_unquoted_substitutions), from the folder it starts in."""
     extra = closer_stdins(toks, cwd)
     segs = segments(toks)
     starts = []     # the folder each segment starts in
@@ -60,3 +65,4 @@ def judge_segments(toks, cwd, stdin, judge):
                 judge(other, cwd, sin)
             here = judge(seg, cwd, sin)
         cwd = here
+    judge_unquoted_substitutions(toks, starts)

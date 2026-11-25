@@ -25,6 +25,16 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("unwalled", "Bash", "npm install", "outside", 2, "root", id="unwalled-outside-project"),
     pytest.param("unwalled", "Bash", "npm install", "inside", 0, "", id="unwalled-inside-project"),
     pytest.param("unwalled", "Bash", "touch {outside}/x", "inside", 0, "", id="unwalled-touch-outside"),
+    pytest.param("kong", "Bash", 'echo "$(echo hi"', "inside", 0, "", id="fc2-unclosed-substitution-control"),
+    pytest.param("kong", "Bash", 'echo "$(npm install --prefix "x\0y" -g left-pad)"', "inside", 2, "", id="fc2-substitution-nul"),
+    pytest.param("kong", "Bash", 'echo "$(' + "eval " * 300 + "npm install -g left-pad" + ')"',
+                 "inside", 2, "", id="fc2-substitution-deep"),
+    pytest.param("kong", "Bash", 'echo "' + "$(" * 600 + "npm install -g left-pad" + ")" * 600 + '"',
+                 "inside", 2, "", id="fc2-kong-reader-recursion"),
+    pytest.param("kong", "Bash", 'echo $(npm install --prefix "x\0y" -g left-pad)',
+                 "inside", 2, "", id="fc2-kong-unquoted-nul"),
+    pytest.param("kong", "Bash", "echo " + "$(" * 300 + "npm install -g left-pad" + ")" * 300,
+                 "inside", 2, "", id="fc2-kong-nested-substitutions"),
 ])
 def test_integration_package_sessions_pretool(session, tool, value, location, exit_code, token):
     with tempfile.TemporaryDirectory(prefix="zone-guard-sessions-", dir="/private/tmp") as temp:

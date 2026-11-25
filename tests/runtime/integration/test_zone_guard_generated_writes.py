@@ -165,7 +165,7 @@ def test_pretool_mr_generated_writes(mr_generated_write_folder, scenario, exit_c
     pytest.param(True, "Bash", "other/Generated.swift", "zone/zone", 0, id="edited-bash-generated"),
     pytest.param(False, "Write", "other/Generated.swift", "zone/zone", 2, id="unedited-generated"),
     pytest.param(True, "Write", "other/unlisted.txt", "zone/zone", 2, id="edited-unlisted"),
-    pytest.param(True, "Write", "orc/Gen.swift", "zone/zone", 2, id="edited-orchestrator-owned"),
+    pytest.param(True, "Write", "orc/Gen.swift", "zone/zone", 0, id="edited-orchestrator-owned"),
     pytest.param(True, "Write", "other/Generated.swift", None, 2, id="missing-record"),
     pytest.param(True, "Write", "other/Generated.swift", "zone/nope", 2, id="jj-fails"),
 ])

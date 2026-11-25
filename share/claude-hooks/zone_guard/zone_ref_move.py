@@ -33,7 +33,8 @@ def _config_set(rest, folder, aliases, envs):
     remote's fetch or push refspec onto one, remote.<name>.mirror true or push.default matching, judged when it is
     set since the hook judges each part of `git config ... && git fetch` before any of it runs, when the fetch reads
     no such config yet. An alias is judged when it is set too, for `git config alias.zz ... && git zz`: one that is
-    not a shell alias as the command `git <its words>` (a shell alias is judged by zone_ref_subcommand, at `folder`).
+    not a shell alias as the command `git <its words>` (a shell alias is judged by zone_ref_subcommand, at `folder`),
+    and refused (deny) when shlex cannot split its value into words, since the guard cannot read what it would run.
     None otherwise."""
     setting = config_set(rest)
     if setting is None:
@@ -46,7 +47,8 @@ def _config_set(rest, folder, aliases, envs):
     try:
         words = shlex.split(value)
     except ValueError:
-        return None
+        deny(GIT_ROUTE + f"git config `{key}`: the guard cannot read the alias (its value does not split into words), "
+             "and a lane may not move its zone ref (the guard's generated-write check reads the request's base from it)")
     zone_ref_move(words, folder, aliases, envs)
     return None
 
@@ -95,8 +97,9 @@ def zone_ref_move(args, folder, aliases, envs):
     `git remote add --mirror` and a `git remote add -f` whose fetch map has a zone destination (zone_ref_remote_add),
     a `git remote` subcommand the shell rewrites (zone_ref_git_remote), git http-fetch with -w or --stdin
     (zone_ref_http_fetch: -w writes a ref under refs/), a shell alias whose text names one and may run git
-    (zone_ref_shell), and `git config` setting an alias that would do any of these, or a remote.<name>.fetch or
-    .push onto one, remote.<name>.mirror true or push.default matching (_config_set). Refused too: a command line
+    (zone_ref_shell), and `git config` setting an alias that would do any of these or whose value shlex cannot
+    split, or a remote.<name>.fetch or .push onto one, remote.<name>.mirror true or push.default matching
+    (_config_set), and an alias in the subcommand's chain whose expansion shlex cannot split (zone_ref_subcommand). Refused too: a command line
     the git command runs from its own words (rebase -x, bisect run, difftool -x, submodule foreach, grep -O, archive
     --exec, the transport programs such as fetch --upload-pack and push --receive-pack, send-email's --to-cmd,
     --cc-cmd, --header-cmd, --sendmail-cmd and a full-path --smtp-server, instaweb --httpd, web--browse --browser)

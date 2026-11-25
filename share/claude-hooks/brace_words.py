@@ -1,5 +1,5 @@
-"""The words one shell word's braces expand to; harness_guard/prefix_readings.py, harness_guard/part_target.py and
-zone_guard/ (write_target.py, check_write.py, check_copy.py) use it."""
+"""The words one shell word's braces expand to; part_folders.py, harness_guard/ (unknown.py, loop_readings.py,
+prefix_readings.py) and zone_guard/ (write_target.py, check_copy.py, literal_paths.py, scratch_folders.py) use it."""
 import re
 import sys
 
@@ -20,8 +20,10 @@ def brace_words(word):
     b, a sequence `{1..3}`, `{1..9..2}` or `{a..c}` its members (zero padding not kept: the guards read the names
     around a sequence, not its numbers), nested and side-by-side groups every combination. Braces that expand to
     nothing stay as written, as the shells leave them: a group with no top-level comma and no sequence (`{a}`, `{}`),
-    one with no closing brace, and a `${NAME}` (a variable, which shell_value expands later). The quotes are gone by
-    then (segments.py and tokens.py drop them), so a quoted brace is expanded too. [word] when nothing expands; None
+    one with no closing brace, and a `${NAME}` (a variable, which shell_value expands later). The zone guard's words
+    have lost their quotes (zone_guard/tokens.py), so a quoted brace is expanded there too (it also judges the braces kept,
+    literal_paths.py); the harness guard has a quoted brace protected as a stand-in first (quoted_literal.py), so it
+    stays literal. [word] when nothing expands; None
     when it would give more than _LIMIT words."""
     try:
         return _expand(word)
