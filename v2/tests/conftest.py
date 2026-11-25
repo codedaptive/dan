@@ -549,6 +549,117 @@ class KilledStartSetup:
         self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
 
 
+def review_patrol_team(tmp_path):
+    """A one-session team (kong, shown as Kong) set up for patrol's review requests."""
+    team = DiskTeam(tmp_path, ["kong"])
+    team.patrol_min = 30
+    team.manifest = team.t.manifest = "/m/team.toml"
+    team.t.m = {}
+    team.t.team_file = tmp_path / "team.json"
+    team.t.team_file.write_text(json.dumps({"lanes": {}}))
+    team.session("kong").display = "Kong"
+    return team
+
+
+def write_review(land, wo, reviewers, requested, stage=3, state="pending"):
+    """Write land/reviews/<wo>.json, a review request record; requested is an ISO time string."""
+    row = {"wo": wo, "zone": "eventlog", "reviewers": reviewers, "requested": requested, "state": state}
+    if stage is not None:
+        row["stage"] = stage
+    (land / "reviews").mkdir(parents=True, exist_ok=True)
+    (land / "reviews" / f"{wo}.json").write_text(json.dumps(row))
+
+
+def write_held_order(land, row):
+    """Write the work order record row to land/wo/<wo>.json."""
+    (land / "wo").mkdir(parents=True, exist_ok=True)
+    (land / "wo" / f"{row['wo']}.json").write_text(json.dumps(row))
+
+
+@contextlib.contextmanager
+def bounced_wait_boundary(now):
+    """Fake the filesystem, a lane ledger reading "A · waits for B · -", git log's commit time (any other
+    subprocess prints nothing) and v1._CWDS (reset to None) for stalled-wait patrol, with B's bounce an hour newer
+    than its last commit. Yields the team stand-in t."""
+    from codeteam2.team import v1
+
+    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True}},
+                        lane_dir=lambda name: Path("/ledger"))
+    bounce = Path("/team/land/wo/B.bounce.txt")
+    ledger = Path("/ledger/.ledger.md")
+    old = now - 5 * 3600
+
+    def stat(path, **kwargs):
+        if path == bounce:
+            return SimpleNamespace(st_mtime=now - 4 * 3600)
+        raise FileNotFoundError(path)
+
+    def read(path, **kwargs):
+        if path == ledger:
+            return "A · waits for B · -\n"
+        raise FileNotFoundError(path)
+
+    def run(args, **kwargs):
+        return SimpleNamespace(stdout=str(int(old)) if "log" in args else "")
+
+    with patch.object(Path, "is_dir", lambda path: path in {Path("/team/land/wo"), Path("/trees/B")}), \
+            patch.object(Path, "stat", stat), \
+            patch.object(Path, "lstat", return_value=SimpleNamespace(st_mtime=old)), \
+            patch.object(Path, "glob", return_value=[]), \
+            patch.object(Path, "read_text", read), \
+            patch.object(v1, "_CWDS", None), \
+            patch("subprocess.run", side_effect=run):
+        yield t
+
+
+@pytest.fixture
+def outside_home_backporter(tmp_path):
+    """A builder: build(mtime) writes a demo manifest whose Backporter's home sits outside the team root (root itself
+    is not created), with one transcript (5 input, 9 output tokens) dated mtime in that home's project folder."""
+    def build(mtime):
+        home = tmp_path / "home"
+        root = home / "devlop" / "team-demo"
+        assistant_home = home / "devlop" / "demo-backporter"
+        projects = home / ".claude" / "projects"
+        manifest = tmp_path / "demo.toml"
+        manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n[[assistants]]\n'
+                            f'name = "Backporter"\nrole = "backporter"\nhome = "{assistant_home}"\n')
+        folder = projects / str(assistant_home).replace("/", "-").replace(".", "-")
+        folder.mkdir(parents=True)
+        transcript = folder / "session-one.jsonl"
+        records = [{"type": "agent-name", "agentName": "Backporter"},
+                   {"type": "assistant", "timestamp": "2026-11-18T12:00:00Z",
+                    "message": {"id": "m1", "usage": {"input_tokens": 5, "output_tokens": 9}, "content": []}}]
+        transcript.write_text(''.join(json.dumps(record) + '\n' for record in records))
+        os.utime(transcript, (mtime,) * 2)
+        return SimpleNamespace(home=home, root=root, projects=projects, manifest=manifest)
+    return build
+
+
+@pytest.fixture
+def seat_transcripts(tmp_path):
+    """Transcripts (mtime 200) for the demo team's own folder, its repo, a seat inside the sibling team
+    team-demo-extra and a seat outside every team."""
+    home = tmp_path / "home"
+    projects = home / ".claude" / "projects"
+    team = home / "devlop" / "team-demo"
+    sibling = home / "devlop" / "team-demo-extra"
+    repo = home / "devlop" / "repo"
+    sibling_seat = sibling / "backporter"
+    outside_seat = home / "devlop" / "demo-backporter"
+    (team / "workcrews" / "v2").mkdir(parents=True)
+    sibling.mkdir(parents=True)
+    for path, session in ((team / "workcrews" / "v2", "own"), (repo, "repo"),
+                          (sibling_seat, "sibling-seat"), (outside_seat, "outside-seat")):
+        folder = projects / str(path).replace("/", "-").replace(".", "-")
+        folder.mkdir(parents=True)
+        transcript = folder / f"{session}.jsonl"
+        transcript.write_text('{}\n')
+        os.utime(transcript, (200, 200))
+    return SimpleNamespace(home=home, projects=projects, repo=repo, sibling_seat=sibling_seat,
+                           outside_seat=outside_seat)
+
+
 def squash_held_test_record(jj, zone, cid, stamp):
     from urllib.parse import quote
 
