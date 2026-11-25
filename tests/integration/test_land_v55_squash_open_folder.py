@@ -19,12 +19,15 @@ def test_squash_preserves_open_request_then_joins_its_work(sandbox: TeamSandbox)
 
     (request / "app/b.txt").write_text("edited after the squash\n")
     box.jj("commit", "-m", "work continued in the open request", cwd=request)
+    committed = box.jj("log", "--no-graph", "-r", "@-", "-T", "change_id", cwd=request).stdout
     box.land("join", "still-open", expected=3)
     assert box.commit_id("zone/app") == squash
     assert box.land("join", "still-open").stdout == "joined still-open: zone/app\n"
 
     # A successful join removes the request's folder; what follows reads the repository.
     assert not request.exists()
+    # The join moved zone/app to the request's committed work, not to its empty working copy.
+    assert box.jj("log", "--no-graph", "-r", "zone/app", "-T", "change_id").stdout == committed
     assert box.jj("log", "--no-graph", "-r", f"{squash} & ::zone/app", "-T", "commit_id").stdout == squash
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "joined before the squash\n"
     assert box.jj("file", "show", "-r", "zone/app", "app/b.txt").stdout == "edited after the squash\n"
