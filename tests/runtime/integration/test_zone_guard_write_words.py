@@ -246,4 +246,4 @@ def test_decide_literal_brace_write_words(guard, folder_kind, command, allowed):
     if allowed:
         assert result is None
     else:
-        assert isinstance(result, str)
+        assert isinstance(result, str) and str(other) in result

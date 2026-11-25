@@ -5,11 +5,10 @@ from collections import ChainMap
 from archive_outputs import archive_outputs
 from command_words import command_words
 from git_folder import git_folder
-from git_globals import git_globals
 from harness_guard.config import HOME
-from harness_guard.discovered_git_dir import discovered_git_dir
 from harness_guard.echo_only import echo_only
 from harness_guard.edit_script import edit_script
+from harness_guard.git_writes import git_writes
 from harness_guard.literal_text import literal_text
 from harness_guard.placed import placed
 from harness_guard.prefix_readings import prefix_readings
@@ -29,9 +28,6 @@ from tar_targets import tar_targets
 # ending in `i` (perl); any other in-place edit (`sed -Ei`, `sed -i.bak`, `perl -pi.bak`) is found by edit_script.
 _WRITES = re.compile(r"(?<![^\s;&|(])(?:(?P<ln>ln)|tee|cp|mv|rm|rmdir|install|touch|mkdir|chmod|truncate|"
                      r"sudoedit|sed\s+(?:-[a-zA-Z]*\s+)*-i|perl\s+-[a-z]*i)(?=\s|$)")
-# The git subcommands that write in the repository git runs on.
-_GIT_WRITES = {"commit", "add", "push", "checkout", "reset", "restore", "rm", "mv", "merge", "rebase", "stash", "apply",
-               "am", "cherry-pick", "switch", "branch", "tag", "worktree"}
 _PATHS = re.compile(r"""(?:^|[\s='"(>])((?:~|/)[^\s'";|&<>()]+)""")
 _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", "codeteam-slot", "codeteam-statusline",
          "make", "cd"}
@@ -49,8 +45,8 @@ def part_target(words, folder, roots, exported):
     its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
     or a git archive's output that cannot be known (unknown) refuses the write, and in a folder the guard cannot
     know every write it reads is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the
-    harness, never writes, and neither are those of echo or printf (echo_only), which write only their redirects. A stdout
-    write redirect makes a part other than git's and echo's or printf's a write; git is judged by its own
+    harness, never writes. echo and printf (echo_only) are no write verb and write in no folder: their words are
+    placed, never refused for being unknown. A stdout write redirect makes a part other than git's a write; git is judged by its own
     outputs: a `git archive`'s -o/--output file, and for a git write (commit, add, push...) the folder it runs in (its
     -C, git_folder) and the trees git_globals finds, one that cannot be known refusing the write as that word. The
     program a part runs is not what it writes: `uv pip install --python <venv>/bin/python` writes into the venv
@@ -94,18 +90,18 @@ def _line_target(lines, folder, roots, envs):
 
 def _plain_target(plain, words, folder, roots, envs):
     """What the program a part runs writes in the harness, as part_target says, from its plain words `plain` (its
-    `words` read for a stdout redirect), or None. echo and printf write nothing but their redirects (echo_only)."""
-    if not plain or os.path.basename(plain[0]) in _TOOLS or echo_only(plain, words):
+    `words` read for a stdout redirect), or None."""
+    if not plain or os.path.basename(plain[0]) in _TOOLS:
         return None
     where = git_folder(plain, folder, resolve)
-    wrote, trees, blind = _git_writes(plain, where, envs)
+    wrote, trees, blind = git_writes(plain, where, envs)
     if blind:
         return blind[0], False
     redirected = os.path.basename(plain[0]) != "git" and any(map(_stdout_write, words))
     named = archive_outputs(plain) + tar_targets(plain, where, resolve)
-    written, verb = _written(plain, where, redirected or wrote, trees)
-    return (next(((p, False) for p in named + (written if verb else []) if unknown(p)), None)
-            or next(filter(None, (placed(p, roots, where) for p in named + written)), None))
+    strict, loose = _written(plain, where, redirected or wrote, trees, echo_only(plain, words))
+    return (next(((p, False) for p in named + strict if unknown(p)), None)
+            or next(filter(None, (placed(p, roots, where) for p in named + strict + loose)), None))
 
 
 def _stdout_write(word):
@@ -114,39 +110,26 @@ def _stdout_write(word):
     return (word[:1] == ">" or word[:2] in ("1>", "&>")) and bool(redirects([word, "file"])[1])
 
 
-def _written(plain, where, lands_here, trees):
-    """The words a part writes to, in the order a refusal should name them, and whether a write verb (_WRITES) names
-    them, so that one of them that cannot be known refuses the write; ([], False) when it writes nothing. A part
-    writes when `lands_here` (a stdout write redirect in a part that is not git, or a git write) or when _WRITES
-    matches its plain words. Then its absolute or `~` paths and its relative words that are not options (resolved
-    against `where`) are its targets. The folder it runs in is one too when the write lands there whatever the
-    arguments: a redirected part, whose program may write anywhere it runs (unzip, curl -o), a git write, or an `ln`
-    given one target, which links into it. A git write's `trees` (_git_writes) are targets as well, since git writes
-    in them. Without a write verb the words are placed but not refused for being unknown: a git commit's message
-    or an echo's text is no file. A sed's or perl's script (edit_script) is not among its words; one editing in place
-    is a write verb's."""
+def _written(plain, where, lands_here, trees, echo):
+    """The words a part writes to, in the order a refusal should name them, as (strict, loose): one of `strict` that
+    cannot be known refuses the write; `loose` are only placed. ([], []) when it writes nothing. A part writes when
+    `lands_here` (a stdout write redirect in a part that is not git, or a git write) or a write verb names its words
+    (_WRITES, or a sed or perl editing in place, edit_script). Then its absolute or `~` paths and its relative words
+    that are not options (resolved against `where`) are its targets. The folder it runs in is one too when the write
+    lands there whatever the arguments: a redirected part, whose program may write anywhere it runs (unzip, curl -o),
+    a git write, or an `ln` given one target, which links into it. A git write's `trees` (git_writes) are targets as
+    well. Without a write verb, or for echo and printf (`echo`, echo_only), every target is loose and the folder is
+    none: a commit message or an echo's text is no file. A sed's or perl's script is not among its argument words;
+    its absolute or `~` text is still placed, as loose."""
     in_place, scripts = edit_script(plain)
     writes = list(_WRITES.finditer(" ".join(plain)))
     if not (writes or in_place or lands_here):
-        return [], False
-    args = [w for i, w in enumerate(plain[1:], 1) if not w.startswith("-") and i not in scripts]
-    here = [where] if lands_here or any(m["ln"] and len(args) == 1 for m in writes) else []
-    return [m.group(1) for m in _PATHS.finditer(" ".join(plain[1:]))] + here + trees + args, bool(writes) or in_place
+        return [], []
+    rest = [w for i, w in enumerate(plain[1:], 1) if i not in scripts]
+    args = [w for w in rest if not w.startswith("-")]
+    here = [] if echo else [where] if lands_here or any(m["ln"] and len(args) == 1 for m in writes) else []
+    found = [m.group(1) for m in _PATHS.finditer(" ".join(rest))] + here + trees + args
+    script = [m.group(1) for m in _PATHS.finditer(" ".join(plain[i] for i in sorted(scripts)))]
+    return ([], found + script) if echo or not (writes or in_place) else (found, script)
 
 
-def _git_writes(plain, where, envs):
-    """Whether `plain` holds a git write (a word whose basename is `git` followed by global options and a subcommand
-    in _GIT_WRITES), the trees of its writes (git_globals, given the part's variables `envs`), and the words of those
-    writes git_globals cannot know (a tree, or a --config-env core.worktree), which refuse it whatever its folder. A
-    relative core.worktree given with no git directory is joined onto the one git discovers from `where`
-    (discovered_git_dir)."""
-    wrote, trees, blind = False, [], []
-    for start in (i for i, word in enumerate(plain) if os.path.basename(word) == "git"):
-        rest = plain[start:]
-        _, found, verb, loose, unknown = git_globals(rest, envs)
-        if verb < len(rest) and rest[verb] in _GIT_WRITES:
-            base = discovered_git_dir(resolve(".", where)) if loose else ""
-            wrote = True
-            trees += found + [os.path.join(base, path) for path in loose]
-            blind += unknown
-    return wrote, trees, blind

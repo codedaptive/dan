@@ -1,16 +1,19 @@
 import os
 
+from harness_guard.command_start import command_start
+
 
 def edit_script(plain: list[str]) -> tuple[bool, set[int]]:
-    """For the sed or perl that `plain` runs (plain[0]'s basename): whether it edits its files in place, and the
-    indexes in `plain` of the words that are its script (or the suffix of its backups), never a file it writes.
-    (False, set()) for any other program. sed (_sed) and perl (_perl) read their options as their manuals say."""
-    base = os.path.basename(plain[0]) if plain else ""
-    if base == "sed":
-        return _sed(plain)
-    if base == "perl":
-        return _perl(plain)
-    return False, set()
+    """For the sed or perl that `plain` runs (its command word's basename, after any leading shell keywords,
+    command_start): whether it edits its files in place, and the indexes in `plain` of the words that are its script
+    (or the suffix of its backups), never a file it writes. (False, set()) for any other program. sed (_sed) and perl
+    (_perl) read their options as their manuals say."""
+    start = command_start(plain)
+    reader = {"sed": _sed, "perl": _perl}.get(os.path.basename(plain[start]) if start < len(plain) else "")
+    if reader is None:
+        return False, set()
+    in_place, scripts = reader(plain[start:])
+    return in_place, {start + i for i in scripts}
 
 
 def _sed(plain):

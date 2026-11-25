@@ -19,10 +19,12 @@ def quoted_literal(cmd: str) -> str:
     single quotes; inside double quotes all but `$` and the backtick, and those two when a backslash escapes them;
     outside quotes one a backslash escapes. The backslash of an escape so replaced is dropped, as the shell drops it.
     A comment and an unquoted here-document's body are kept as written (that body can run `$(...)`), and so is the
-    rest of cmd from a double-quoted string holding a command or a `${...}` other than `${NAME}` (_double). A
-    quoted-delimiter here-document's body is removed, since its text is no command; its operator and delimiter lines
-    stay (segments' command_newlines finds where the body ends by its delimiter line). From a quote that is never closed the rest is kept as written, so segments still reads it as
-    it reads any unbalanced quote. Raises ValueError when cmd already holds a stand-in, which the guard would misread
+    rest of cmd from a double-quoted string holding a command or a `${...}` other than `${NAME}` (_double), and from
+    an ANSI-C `$'...'`, whose backslash escapes (`\'`) a single-quote match would misread. A quoted-delimiter
+    here-document's body is dropped as text; its operator and delimiter lines stay (segments' command_newlines finds
+    where the body ends by its delimiter line). A shell or interpreter that reads such a body as code (`bash <<'EOF'`,
+    `python3 -`) is not judged on it, as it was not when the body was read as words. From a quote that is never closed
+    the rest is kept as written, so segments still reads it as it reads any unbalanced quote. Raises ValueError when cmd already holds a stand-in, which the guard would misread
     as the character it stands for."""
     if not set(STAND_INS.values()).isdisjoint(cmd):
         raise ValueError("the command holds a private-use character the guard uses as a stand-in")
@@ -35,6 +37,9 @@ def quoted_literal(cmd: str) -> str:
 def _step(cmd, out, i, pending):
     """Appends the protected text at i to out and returns where the next piece starts."""
     c = cmd[i]
+    if cmd.startswith("$'", i):
+        out.append(cmd[i:])
+        return len(cmd)
     if c in "'\"":
         quoted = _single(cmd, i) if c == "'" else _double(cmd, i)
         if quoted is None:

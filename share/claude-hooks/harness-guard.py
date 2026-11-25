@@ -30,8 +30,9 @@ those before it, as both shells assign such a part left to right), to the parts 
 A `for NAME in WORDS` header gives the parts after it NAME, once per value of WORDS expanded the same way
 (loop_readings.py), until an assignment or export of NAME. The command is read with its quoted and backslash-escaped
 `{`, `}`, `,`, `*`, `?`, `[`, `]`, `~`, `$` and backtick protected as stand-ins (quoted_literal.py, stand_ins.py), so
-they are literal text to every step below, and a quoted here-document's body, which is text, is dropped
-(literal_text.py and resolve.py turn them back); a variable's value gives back its `*`, `?` and `[ ]` as a pattern
+they are literal text to every step below (literal_text.py and resolve.py turn them back), and a quoted
+here-document's body is dropped as text: a shell or interpreter that reads it as code (`bash <<'EOF'`, `python3 -`) is
+not judged on it, an open gap; a variable's value gives back its `*`, `?` and `[ ]` as a pattern
 however it was quoted (unquoted_value.py).
 A command's VAR=value prefixes are read two ways, and a write either reading lands in the harness is refused: in
 turn, each value seeing those before it (zsh; bash when the name is already exported), and at once, each seeing only
