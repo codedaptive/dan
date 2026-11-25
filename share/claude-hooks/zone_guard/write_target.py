@@ -6,6 +6,7 @@ from zone_guard.deny import deny
 from zone_guard.expand_target import expand_target
 from glob_matches import glob_matches
 from zone_guard.glob_names_allow_list import glob_names_allow_list
+from zone_guard.literal_paths import literal_paths
 
 _STREAMS = ("/dev/null", "/dev/stdout", "/dev/stderr")
 _LIST = "the team's allow list (team/guard-allow.toml) is the orchestrator's to edit (Orc #14673)"
@@ -15,19 +16,21 @@ _UNREAD = "write the path out, or make the change with the Edit tool"
 def write_target(path, cwd, how):
     """The paths check_write judges for the write target `path`, read against cwd (`how` names the write in a
     refusal): each word its braces expand to (brace_words: the shell expands `{a,b}` and `{1..3}` before the command
-    runs), HOME and CODETEAM_* expanded (expand_target). [] when there is nothing to judge: no path, an option word or
-    a standard stream. The orchestrator's zone (ORC_ZONE: it edits the list) gets those words as they are, a word
-    still unknown left out. A lane is refused the whole target when its braces expand to too many words to judge, or
-    when any one word is refused (_lane_paths, which judges every word on its own); a pattern word gives the files it
-    matches."""
+    runs), HOME and CODETEAM_* expanded (expand_target); then, for a word whose braces expand, the word read with its
+    braces kept (literal_paths: the guard cannot tell a quoted `'{a,b}/f'` from an unquoted one). [] when there is
+    nothing to judge: no path, an option word or a standard stream. The orchestrator's zone (ORC_ZONE: it edits the
+    list) gets the expanded words as they are, a word still unknown left out. A lane is refused the whole target when
+    its braces expand to too many words to judge, or when any one expanded word is refused (_lane_paths, which judges
+    every word on its own); a pattern word gives the files it matches."""
     if not path or path.startswith("-") or path in _STREAMS:
         return []
     if ORC_ZONE:
-        return [known for word in brace_words(path) or [path] if (known := expand_target(word)) is not None]
+        words = [known for word in brace_words(path) or [path] if (known := expand_target(word)) is not None]
+        return words + literal_paths(path, cwd)
     words = brace_words(path)
     if words is None:
         deny(f"{how} `{path}`: braces that expand to too many words to judge, any of which could be the list; {_LIST}")
-    return [p for word in words for p in _lane_paths(word, cwd, how)]
+    return [p for word in words for p in _lane_paths(word, cwd, how)] + literal_paths(path, cwd)
 
 
 def _lane_paths(word, cwd, how):

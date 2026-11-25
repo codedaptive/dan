@@ -224,3 +224,26 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
             assert "5" in result.split("`: ", 1)[-1]
         elif operation == "recursive-glob-symlink-outside":
             assert str(folder) not in result
+
+
+@pytest.mark.parametrize("folder_kind,command,allowed", [
+    pytest.param("symlink", "touch '{a,b}/f'", False, id="symlink-touch-refused"),
+    pytest.param("symlink", "cp source.txt '{a,b}/'", False, id="symlink-copy-refused"),
+    pytest.param("directory", "touch '{a,b}/f'", True, id="directory-touch-allowed"),
+])
+def test_decide_literal_brace_write_words(guard, folder_kind, command, allowed):
+    decide, _, _, allow_file, cwd, other, _ = guard
+    allow_file.write_text('[AKit]\nwrite = []\n')
+    (cwd / "a").mkdir()
+    (cwd / "b").mkdir()
+    (cwd / "source.txt").write_text("x")
+    if folder_kind == "symlink":
+        (cwd / "{a,b}").symlink_to(other, target_is_directory=True)
+    else:
+        (cwd / "{a,b}").mkdir()
+
+    result = decide("Bash", {"command": command}, str(cwd))
+    if allowed:
+        assert result is None
+    else:
+        assert isinstance(result, str)
