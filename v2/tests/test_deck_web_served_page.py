@@ -18,9 +18,6 @@ class FakeCollector:
     def latest(self, now=None):
         return render_snapshot(), []
 
-    def disk_now(self):
-        raise AssertionError("the page test never presses disk-now")
-
 
 @integration_only
 @needs_node

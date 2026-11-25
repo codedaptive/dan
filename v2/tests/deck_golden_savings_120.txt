@@ -38,16 +38,11 @@
                                                                    │ from Orc-Alpha 5  Coord-a 3                       │
                                                                    │ to Coord-a 4                                      │
                                                                    ╰───────────────────────────────────────────────────╯
-                                                                   ╭─ DISK ──────────────────── 300GiB free · 10m ago ─╮
-                                                                   │ gamma      ▕████████████▏   95.0G                 │
-                                                                   │ alpha      ▕██████████▏ ▏   80.0G                 │
-                                                                   │   wt 40.0G  cargo-target 12.0G                    │
-                                                                   │   wt2 6.0G  target 2.0G                           │
-                                                                   │ beta       not measured yet                       │
-                                                                   │ largest 12.0G cargo-target wt                     │
+                                                                   ╭─ DISK ────────────────────────────────────────────╮
+                                                                   │ 300GiB free                                       │
                                                                    ╰───────────────────────────────────────────────────╯
 ╭─ ALERTS ────────────────────────────────────────────────────────────────────────────────────────────── newest first ─╮
-│ ▲ 14:59 alpha      /t/alpha/wt build output 12.0 GiB                                                                 │
+│ ▲ 14:59 alpha      alpha has 3 lanes awake over its cap of 2                                                         │
 │ ▲ 14:57 alpha      Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-                          ↑↓ j k move   ⏎ expand   a all agents   t team   d disk now   q quit                          
+                                ↑↓ j k move   ⏎ expand   a all agents   t team   q quit                                 

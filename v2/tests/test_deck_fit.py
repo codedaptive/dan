@@ -3,8 +3,8 @@ or absent.
 """
 import re
 
-from deck_support import (BUDGET_WIDTHS, NOW, RenderCase, STRESS_HOLDS, STRESS_PARTS, STRESS_TEAM, box_bodies,
-                          coral_box, disk_blocks, hhmm, stress_name, stress_snapshot)
+from deck_support import (BUDGET_WIDTHS, NOW, RenderCase, STRESS_HOLDS, STRESS_TEAM, box_bodies, coral_box, hhmm,
+                          stress_name, stress_snapshot)
 
 
 DAY = "23h59m"
@@ -117,26 +117,6 @@ class RenderBudgetTests(RenderCase):
                     found = [b for b in bodies if all(p in b for p in parts)]
                     self.assertEqual(len(found), 1, bodies)
                     self.assertInOrder(found[0], *parts)
-
-    def test_every_disk_worktree_keeps_its_size_and_shows_every_build_part_whole_largest_first_on_its_rows(self):
-        expected = {"234.5G": STRESS_PARTS, "6.0G": {"target": 2.0}}
-        for width in BUDGET_WIDTHS:
-            bodies = box_bodies(self.stress_texts(width), "DISK")
-            text = "\n".join(bodies)
-            faults = [f"{size!r} cut" for size in ("456.7G", "789.0G", "234.5G", "6.0G", "largest 111.1G")
-                      if size not in text]
-            faults += [f"+n on a DISK row: {b!r}" for b in bodies if re.search(r"\+\d", b)]
-            blocks = disk_blocks(bodies)
-            sizes = sorted(size for size, _ in blocks.values())
-            if sizes != sorted(expected):
-                faults.append(f"worktree rows {sizes}, not {sorted(expected)}")
-            for size, shown in blocks.values():
-                parts = expected.get(size, {})
-                whole = [f"{p} {parts[p]:.1f}G" for p in sorted(parts, key=lambda p: -parts[p])]
-                if shown != whole:
-                    faults.append(f"the {size} worktree's parts, whole and largest first: {shown} not {whole}")
-            with self.subTest(width=width):
-                self.assertEqual(faults, [], "\n".join(bodies))
 
     def test_the_header_keeps_its_counts_whole_and_drops_the_clock_and_lanes_whole(self):
         # With a team filter the required fields alone take 90 cells, so that case starts at 120.

@@ -19,8 +19,7 @@ def _window(body, cursor_row, room):
 
 def _stack(panels, room=math.inf):
     """Panels in order within room rows. A (rows, gap, keep) panel with gap set gets a blank row above it when
-    something precedes it. rows may be a function of the room left after that gap, letting DISK drop detail
-    before team rows. A rendered box (keep None) is placed whole or left out; the next panel is still tried.
+    something precedes it. rows may be a function of the room left after that gap. A rendered box (keep None) is placed whole or left out; the next panel is still tried.
     An unboxed list (keep = its leading rows, the header) is cut by _more to the room left, and is left out only
     when that room cannot hold its header and the `+n more` line."""
     out = []

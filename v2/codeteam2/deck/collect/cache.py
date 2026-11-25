@@ -59,7 +59,7 @@ class Cache:
         self.listings = _Kept(self)          # subagents folder -> (folder mtime_ns, its agent-*.meta.json names)
         self.teams = _Kept(self)             # manifest path -> {"mtime", "v1", "t2", "sessions"}
         self.mail = _Kept(self)              # messages.db path -> (db/wal/minute key, value, window/waiting row indexes)
-        self.states = _Kept(self)            # state.json or disk.json path -> ((mtime_ns, size), read_state's value)
+        self.states = _Kept(self)            # state.json path -> ((mtime_ns, size), read_state's value)
         self.runs = _Kept(self)              # source key -> (time of its last run, its value)
         self.transcript_paths = _Kept(self)  # session id -> its transcript path
         self.worktree_roots = _Kept(self)    # session folder -> its worktree root

@@ -1,7 +1,6 @@
 """The live curses deck: refresh on the interval, motion frames between refreshes, keys as they come."""
 import time
 
-from ._follow_teams import _follow_teams
 from ._refresh import _refresh
 
 # Longest wait for a key: bounds how late a keypress is handled while the next refresh is not yet due.
@@ -14,7 +13,7 @@ def _next_filter(snap, current):
     return names[(names.index(current) + 1) % len(names)] if current in names else None
 
 
-def _handle(key, ui, snap, scanner):
+def _handle(key, ui, snap):
     """Apply one key to the UI state (cursor, expanded, all_agents, team_filter); True when the key quits."""
     import curses
     from . import render
@@ -31,8 +30,6 @@ def _handle(key, ui, snap, scanner):
         ui["all_agents"] = not ui["all_agents"]
     elif key == ord("t"):
         ui["team_filter"], ui["cursor"] = _next_filter(snap, ui["team_filter"]), 0
-    elif key == ord("d"):
-        scanner.scan_now()
     return False
 
 
@@ -74,7 +71,6 @@ def _live(stdscr, names, interval, thresholds, motion_on):
     import curses
     from . import collect, model, motion, render
     cache, alert_log = collect.Cache(), model.AlertLog()
-    scanner = collect.DiskScanner({})
     ui = {"cursor": 0, "expanded": set(), "all_agents": False, "team_filter": None}
     state = motion.State() if motion_on else None
     attrs = render._colour_attrs(curses) if motion_on else {}
@@ -85,9 +81,7 @@ def _live(stdscr, names, interval, thresholds, motion_on):
     while True:
         if time.time() >= due:
             previous = _max_ids(snap)
-            snap, alerts = _refresh(collect, names, cache, thresholds, alert_log, (snap, alerts),
-                                     scanner.result())
-            _follow_teams(scanner, snap)
+            snap, alerts = _refresh(collect, names, cache, thresholds, alert_log, (snap, alerts))
             if state is not None:
                 state.arrived(snap, previous, time.time())
             due, redraw = time.time() + interval, True
@@ -101,5 +95,5 @@ def _live(stdscr, names, interval, thresholds, motion_on):
         stdscr.timeout(int(max(min(due - time.time(), frame_due - time.time(), POLL_S), 0.01) * 1000))
         key = stdscr.getch()
         redraw = key != -1
-        if redraw and _handle(key, ui, snap, scanner):
+        if redraw and _handle(key, ui, snap):
             return

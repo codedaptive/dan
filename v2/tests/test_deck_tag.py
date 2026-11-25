@@ -231,7 +231,6 @@ class MotionTagTests(RenderCase):
         expected = {"row:alpha/orc:ctx": "▕██▌   ▏", "focus:alpha/orc:ctx": "▕████▎     ▏",
                     "row:alpha/a:ctx": "▕█████▏▏",
                     "builds:codeteam:budget": "▕███   ▏", "builds:codeteam:swap": "▕██▌  ▏",
-                    "disk:alpha": "▕" + "█" * 10 + "▏ ▏", "disk:gamma": "▕" + "█" * 12 + "▏",
                     "lanes:alpha:fleet": "▰▰▰▱▱▱", "lanes:alpha:box": "▰▰▰▰▰▱▱▱▱▱"}
         for key, text in expected.items():
             with self.subTest(key=key):

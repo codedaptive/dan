@@ -1,8 +1,8 @@
 // The page's only DOM and network module. It polls /snapshot.json every data-interval seconds (never while the tab
 // is hidden, so a hidden tab lets the server go idle), keeps the ui state, morphs #deck in place, routes keys
-// through handleKey and clicks on a session row to the cursor, POSTs /disk-now for `d`, and keeps arriving mail
-// lit for FLASH_MS. Each middle column keeps its scroll position across every redraw; after a key that moves the
-// cursor or changes the list, and after a click select, the cursor row is scrolled just into view. A poll's redraw
+// through handleKey and clicks on a session row to the cursor, and keeps arriving mail lit for FLASH_MS. Each middle
+// column keeps its scroll position across every redraw; after a key that moves the cursor or changes the list, and
+// after a click select, the cursor row is scrolled just into view. A poll's redraw
 // never scrolls to the cursor, so it does not fight the user's wheel. ui.width is the measured width of a middle
 // column (clientWidth of `.middle > .col`), which decides whether focus and BUILDS draw two columns: after each draw
 // that finds it changed (the first draw, a window resize), the deck is drawn once more with the measured width.
@@ -76,7 +76,7 @@ async function poll() {
   setTimeout(poll, interval);
 }
 
-const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "t", "f", "d"]);
+const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "t", "f"]);
 // The keys that move the cursor, change the list (f, the team filter) or (Enter) change the focus panel's height.
 const REVEAL = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "f"]);
 
@@ -85,7 +85,6 @@ document.addEventListener("keydown", (event) => {
   event.preventDefault();
   const result = handleKey(event.key, ui, snap);
   ui = result.ui;
-  if (result.action === "disk-now") fetch("/disk-now", { method: "POST" }).catch(() => {});
   draw(REVEAL.has(event.key));
 });
 

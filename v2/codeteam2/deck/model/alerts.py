@@ -1,7 +1,4 @@
-"""Every alert condition that holds in a snapshot now: disk, team loops, caps, build output, sessions and subagents."""
-
-# The folders of a worktree that hold build output.
-BUILD_PARTS = ("cargo-target", "target", ".build")
+"""Every alert condition that holds in a snapshot now: free disk, team loops, caps, sessions and subagents."""
 
 
 def _age(seconds):
@@ -54,17 +51,14 @@ def _team_alerts(team, now, th):
     if team.get("cap") is not None and team.get("lanes_running", 0) > team["cap"]:
         out.append(_alert("over_cap", name, None, "cap",
                           f"{name} has {team['lanes_running']} lanes awake over its cap of {team['cap']}", now))
-    for wt in (team.get("disk") or {}).get("worktrees", []):
-        gb = sum((wt.get("parts") or {}).get(p, 0) for p in BUILD_PARTS)
-        if gb > th["build_out_alert_gb"]:
-            out.append(_alert("build_output", name, None, wt["path"], f"{wt['path']} build output {gb:.1f} GiB", now))
     for sess in team.get("sessions", []):
         out += _session_alerts(name, sess, now, th)
     return out
 
 
 def alerts(snap, now, th):
-    """Every condition that holds now, newest first (by since); key = kind + team + session, agent or path."""
+    """Every condition that holds now, newest first (by since); key = kind:team:subject (the session's name, the
+    agent's id, or cap, loop or volume)."""
     out = []
     free = (snap.get("volume") or {}).get("free_gb")
     if free is not None and free < th["disk_red_gb"]:

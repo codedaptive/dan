@@ -1,7 +1,6 @@
-"""_builds: the snapshot's builds: the queues, warms, largest build folders and build processes."""
+"""_builds: the snapshot's builds: the queues, warms and build processes."""
 from pathlib import Path
 
-from .. import model
 from .build_procs import build_procs, BUILD_TOOLS
 from .read_queue import read_queue
 from .read_warm import read_warm
@@ -11,20 +10,15 @@ def _builds(ctx, teams, ps):
     sessions = [s for t in teams for s in t["sessions"]]
     agents = [a for s in sessions for a in s["agents"] if a["worktree"]]
     watched = sorted({w for s in sessions for w in (s["worktree"], s["cwd"]) if w} | {a["worktree"] for a in agents})
-    disk_worktrees = [w for t in teams for w in (t.get("disk") or {}).get("worktrees", [])]
-    # Warms are looked for in every worktree a session or a running subagent works in, and in those the last disk
-    # scan found; the result is reused for 10 s, since a warm lasts minutes.
+    # Warms are looked for in every worktree a session or a running subagent works in; the result is reused for
+    # 10 s, since a warm lasts minutes.
     warm_set = sorted({s["worktree"] for s in sessions if s["worktree"]}
-                      | {a["worktree"] for a in agents if not a["finished"]}
-                      | {w["path"] for w in disk_worktrees})
+                      | {a["worktree"] for a in agents if not a["finished"]})
     warms = ctx.cache.every("warms", ctx.now, 10, lambda: [
         w for w in (read_warm(wt, ctx.alive, ctx.now) for wt in warm_set) if w])
-    build_dirs = ({"path": w["path"], "part": p, "size_gb": gb} for w in disk_worktrees
-                  for p, gb in w.get("parts", {}).items() if p in model.BUILD_PARTS)
     # The queues and their runners' state every 5 s: the cadence of the ps their pids are checked against.
     queues = ctx.cache.every("queue", ctx.now, 5, lambda: _queues(ctx))
-    return {"queues": queues, "warms": warms, "largest": sorted(build_dirs, key=lambda b: -b["size_gb"])[:5],
-            "procs": _procs(ctx.cache, ps, watched)}
+    return {"queues": queues, "warms": warms, "procs": _procs(ctx.cache, ps, watched)}
 
 
 def _queues(ctx):

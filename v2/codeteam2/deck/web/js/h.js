@@ -17,7 +17,7 @@ const cut = (text, words, extra = "") => `<span class="cut ${cls(words)} ${extra
 const textOf = (markup) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 // A row: one line, cut at its end, with its full text on hover (title, else the row's own text). A "wrap" row
-// instead flows its parts onto more lines, as render._wrap does for mail, flags and worktree rows.
+// instead flows its parts onto more lines, as render._wrap does for mail and flags.
 const row = (inner, extra = "", title = null) =>
   `<div class="row ${extra}" title="${title === null ? textOf(inner) : esc(title)}">${inner}</div>`;
 

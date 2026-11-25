@@ -47,12 +47,11 @@ def render(snap: dict, width: int, *, cursor=0, expanded=None, all_agents=False,
     def focus(room):
         return _focus(session, team, now, right_width, is_expanded, room, motion) if session is not None else []
 
-    # The agents list cuts below its header; BUILDS and log stay whole or absent. DISK fits the room left,
-    # dropping whole worktrees and largest rows before omitting the box if its team rows and borders cannot fit.
+    # The agents list cuts below its header; BUILDS, log and DISK stay whole or absent.
     dock = [(_agents(vis, now, cursor, all_agents, right_width, is_expanded, motion), True, 1),
             (_build_box(_mapping(snap.get("builds")), right_width, motion), True, None),
             (_messages(team, right_width, flash) if team is not None else [], False, None),
-            (lambda room: _disk(teams, snap, now, right_width, room, motion), False, None)]
+            (lambda room: _disk(snap, right_width, room), False, None)]
     if height is not None:
         top, bottom, key_rows = _pinned(header, fleet, alerts, keys, max(0, height), width)
         room = max(0, height - len(top) - len(bottom) - len(key_rows))

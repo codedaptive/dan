@@ -22,14 +22,15 @@ def _landing(manifest, running, now):
 
 def add_landing(ctx, teams, ps, now) -> None:
     """Give each team row that loaded (it has a "root") a "landing" key when its land folder is a folder: read at
-    most every 5 s per manifest, with running the wos of that team's own integration batches the build queues'
-    stage records show running now (read_running_batch, keyed by manifest stem; ps is read_ps's dict or None)."""
+    most every 5 s per manifest, with running the wos of the integration batches the build queues' stage records
+    show running now for that team: those keyed by its manifest stem plus those keyed None, which count for every
+    team (read_running_batch; ps is read_ps's dict or None)."""
     running = read_running_batch([folder for _label, folder in ctx.queue_dirs()], ps)
     for team in teams:
         if "root" not in team:
             continue
+        own = running.get(Path(team["manifest"]).stem, set()) | running.get(None, set())
         landing = ctx.cache.every(("landing", team["manifest"]), now, 5,
-                                  partial(_landing, team["manifest"],
-                                          running.get(Path(team["manifest"]).stem, set()), now))
+                                  partial(_landing, team["manifest"], own, now))
         if landing is not None:
             team["landing"] = landing

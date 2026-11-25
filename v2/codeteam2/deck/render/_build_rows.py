@@ -10,7 +10,6 @@ from ._c import _c
 from ._clip import _clip
 from ._clock import _clock
 from ._dicts import _dicts
-from ._disk import PATH_CAP
 from ._dur import _dur
 from ._ease import _ease
 from ._fit import _fit
@@ -29,6 +28,9 @@ from ._timer import _timer
 # and gets the same 10 as the session, so a wider box shows it before a narrow one shows nothing. A queue's label is
 # a row of its own above its jobs, so it takes none of these cells.
 TEAM_CAP, SESSION_CAP, JOB_TAIL_CAP = 8, 10, 10
+# At 120 columns and up, where the dock is 53 wide (49 cells of body), a warm row's worktree tail is capped at 14
+# cells, leaving the rest to its state and age.
+PATH_CAP = 14
 
 
 def _cap(text, n):

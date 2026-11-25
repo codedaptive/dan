@@ -15,9 +15,6 @@ from codeteam2.deck.render._build_box import _build_box
 from codeteam2.deck.render._build_rows import _build_rows
 
 
-LARGEST = {"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}
-
-
 class NoLoadRunner(dict):
     """A runner whose load fields must never be read (R-16)."""
 
@@ -36,9 +33,9 @@ F_RUN, D_RUN2, D_RUN = (re.compile(rf"{ticket}\s*$") for ticket in ("f-run", "d-
 D_Q1, D_Q2, D_Q3 = (re.compile(rf"d-q{n}\s*$") for n in (1, 2, 3))
 
 
-def panel(queue, warms=(), largest=()):
+def panel(queue, warms=()):
     return {"queues": [{"label": "codeteam", **queue}] if isinstance(queue, dict) and queue else [],
-            "warms": list(warms), "largest": list(largest), "procs": {}}
+            "warms": list(warms), "procs": {}}
 
 
 def live(**fields):
@@ -138,7 +135,6 @@ def builds_job_cases():
         case("no broken row", builds=panel(render_queue()), absent=("× pre broken 1",)),
         case("warm row", line="warm held", builds=panel({}, [WARM]), order=("warm", "held", "1m", "wt2"),
              colours=(("warm", "dim"),)),
-        case("no largest row", builds=panel(render_queue(), largest=[LARGEST]), absent=("largest",)),
         case("junk jobs skipped", line=F_RUN, builds=panel(junk_jobs()), order=("alpha · Coord-a", "10:00"),
              before=(D_Q1, D_Q2)),
         case("junk classes skipped", line=F_RUN, builds=panel({**render_queue(),
@@ -156,7 +152,6 @@ def builds_shown_cases():
         *(case(f"nothing active, queue {state}", empty=True, builds=panel({**render_empty_queue(), "state": state}))
           for state in ("ok", "?")),
         case("a warm alone", empty=False, builds=panel(render_empty_queue(), [WARM])),
-        case("a largest row alone", empty=True, builds=panel(render_empty_queue(), largest=[LARGEST])),
         case("the old list shape", empty=True, builds=panel([{"pid": 555, "since": NOW - 30, "waiting_s": 30}])),
         case("no queue", empty=True, builds=panel(None)),
     ]

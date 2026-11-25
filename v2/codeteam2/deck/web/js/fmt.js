@@ -1,4 +1,4 @@
-// The terminal deck's value formats (the render package's _dur, _timer, _clock, _count, _g, _usd, _gb, _cap, _tail,
+// The terminal deck's value formats (the render package's _dur, _timer, _clock, _count, _g, _usd, _cap, _tail,
 // _ctx_colour, _model), so the page and the terminal print the same numbers. One namespace: every panel uses them.
 
 const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -32,8 +32,6 @@ function clock(ts, secs = false) {
 
 const count = (x) => (num(x) === null ? "?" : x >= 1000 ? `${(x / 1000).toFixed(1)}k` : x.toFixed(0));
 const usd = (x) => (num(x) === null ? "$?" : `$${x.toFixed(2)}`);
-// GiB (as parse_du measures them) to one decimal with the compact column suffix `G` (render._gb), `?` when unread.
-const gb = (x) => (num(x) === null ? "?" : `${x.toFixed(1)}G`);
 
 function cap(text, n) {
   text = String(text);
@@ -75,5 +73,5 @@ function mailAge(mail) {
   return "oldest_mail_s" in mail ? mail.oldest_mail_s : mail.oldest_waiting_s;
 }
 
-export const fmt = { num, g, dur, timer, clock, count, usd, gb, cap, tail, ctxColour, model, dicts, mapping, mailCounts,
+export const fmt = { num, g, dur, timer, clock, count, usd, cap, tail, ctxColour, model, dicts, mapping, mailCounts,
   mailAge };

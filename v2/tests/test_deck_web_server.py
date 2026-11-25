@@ -13,8 +13,6 @@ class RouteTests(unittest.TestCase):
         from codeteam2.deck.server.route import route
 
         host = {"Host": "localhost:8770"}
-        origin = {"Host": "localhost:8770", "Origin": "http://localhost:8770"}
-        evil = {"Host": "localhost:8770", "Origin": "http://evil.example"}
         cases = [
             ("GET", "/", {}, (403, "refuse", None)),
             ("GET", "/missing", {"Host": "evil.example:8770"}, (403, "refuse", None)),
@@ -22,10 +20,6 @@ class RouteTests(unittest.TestCase):
             ("POST", "/", host, (405, "refuse", None)),
             ("GET", "/snapshot.json?x=1", host, (200, "snapshot", None)),
             ("POST", "/snapshot.json", host, (405, "refuse", None)),
-            ("POST", "/disk-now", origin, (204, "disk_now", None)),
-            ("POST", "/disk-now", host, (403, "refuse", None)),
-            ("POST", "/disk-now", evil, (403, "refuse", None)),
-            ("GET", "/disk-now", host, (405, "refuse", None)),
             ("GET", "/js/main.js#part", host, (200, "static", "js/main.js")),
             ("PUT", "/deck.css", host, (405, "refuse", None)),
             ("GET", "/index.html", host, (404, "refuse", None)),
@@ -37,12 +31,6 @@ class RouteTests(unittest.TestCase):
             ("LOCALHOST:8770", (200, "page", "index.html")),
             *((value, (403, "refuse", None)) for value in
               (None, "localhost", "localhost:9000", "evil.example:8770", "localhost:8770.evil")),
-        )] + [("POST", "/disk-now", {**host, "Origin": value}, expected) for value, expected in (
-            ("http://127.0.0.1:8770", (204, "disk_now", None)),
-            ("http://LOCALHOST:8770", (204, "disk_now", None)),
-            *((value, (403, "refuse", None)) for value in
-              (None, "null", "https://localhost:8770", "http://evil.example:8770",
-               "http://localhost:9000", "http://localhost:8770/path")),
         )]
         for method, path, headers, expected in cases:
             with self.subTest(method=method, path=path, headers=headers):
@@ -157,21 +145,6 @@ class HandlerFileLookupTests(unittest.TestCase):
         self.assertEqual(self.web_files.call_args_list, [call(Path("/fake/web")), call(Path("/fake/web"))])
 
 
-class FakeScanner:
-    def __init__(self):
-        self.roots = {}
-        self.scans = 0
-
-    def result(self):
-        return {}
-
-    def start(self):
-        pass
-
-    def scan_now(self):
-        self.scans += 1
-
-
 class FakeCollect:
     class Cache:
         pass
@@ -180,7 +153,7 @@ class FakeCollect:
         self.calls = 0
         self.fail = False
 
-    def collect(self, names, *, cache, thresholds, disk):
+    def collect(self, names, *, cache, thresholds):
         self.calls += 1
         if self.fail:
             raise ValueError("fake collect failed")
@@ -199,10 +172,8 @@ class CollectorTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         self.now = 100.0
-        self.scanner = FakeScanner()
         self.collect_mod = FakeCollect()
-        self.collector = Collector(["alpha"], 2.0, None, collect_mod=self.collect_mod,
-                                   scanner=self.scanner, clock=lambda: self.now)
+        self.collector = Collector(["alpha"], 2.0, None, collect_mod=self.collect_mod, clock=lambda: self.now)
 
     def test_first_tick_collects(self):
         self.assertTrue(self.collector.tick(100.0))
@@ -215,13 +186,6 @@ class CollectorTests(unittest.TestCase):
         self.collector.latest(101.0)
         self.assertEqual(self.collect_mod.calls, 0)
 
-    def test_idle_at_thirty_seconds_clears_roots_without_collecting(self):
-        self.collector.tick(100.0)
-        self.assertEqual(self.scanner.roots, {"alpha": "/fake/root"})
-        self.assertFalse(self.collector.tick(130.0))
-        self.assertEqual(self.collect_mod.calls, 1)
-        self.assertEqual(self.scanner.roots, {})
-
     def test_latest_after_idle_reactivates_next_tick(self):
         self.collector.tick(100.0)
         self.collector.tick(130.0)
@@ -229,7 +193,6 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(self.collect_mod.calls, 1)
         self.assertTrue(self.collector.tick(130.0))
         self.assertEqual(self.collect_mod.calls, 2)
-        self.assertEqual(self.scanner.roots, {"alpha": "/fake/root"})
 
     def test_request_stamped_before_idle_but_arriving_after_idle_tick_wakes_collector(self):
         self.collector.tick(100.0)
@@ -245,25 +208,13 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(self.collector.latest(101.0), previous)
         self.assertIn("fake collect failed", self.log.read_text())
 
-    def test_disk_now_after_idle_runs_once_on_next_tick_and_restores_roots(self):
-        self.collector.tick(100.0)
-        self.collector.tick(130.0)
-        self.now = 130.0
-        self.collector.disk_now()
-        self.assertEqual(self.scanner.scans, 0)
-        self.assertTrue(self.collector.tick(130.0))
-        self.assertEqual(self.scanner.roots, {"alpha": "/fake/root"})
-        self.assertEqual(self.scanner.scans, 1)
-        self.collector.tick(131.0)
-        self.assertEqual(self.scanner.scans, 1)
-
     def test_run_logs_tick_exception(self):
         from codeteam2.deck import app
 
-        def bad_follow(scanner, snap):
+        def bad_refresh(*args):
             self.collector.stop()
             raise RuntimeError("fake tick failed")
 
-        with patch.object(app, "_follow_teams", side_effect=bad_follow):
+        with patch.object(app, "_refresh", side_effect=bad_refresh):
             self.collector.run()
         self.assertIn("fake tick failed", self.log.read_text())

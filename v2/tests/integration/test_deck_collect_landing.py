@@ -32,17 +32,32 @@ def test_collect_landing(tmp_path, case, want):
 
 
 @integration_only
-@pytest.mark.parametrize("case", [
-    pytest.param("team-scope", id="running-batch-scoped-to-team"),
-    pytest.param("damaged", id="damaged-records-isolated"),
+@pytest.mark.parametrize(("case", "tessa_landing", "alpha_waiting"), [
+    pytest.param("team-scope", {"review_waiting": 1, "review_oldest_s": 3600.0,
+                               "held": 0, "promoted_age_s": None}, 0,
+                 id="running-batch-scoped-to-team"),
+    pytest.param("damaged", {"review_waiting": 1, "review_oldest_s": 3600.0,
+                            "held": 0, "promoted_age_s": None}, 0,
+                 id="damaged-records-isolated"),
+    pytest.param("manifest-conflict", {"review_waiting": 1, "review_oldest_s": 3600.0,
+                                      "held": 0, "promoted_age_s": None}, 0,
+                 id="stage-team-overrides-process-args"),
+    pytest.param("unscoped-no-manifest", {"review_waiting": 0, "review_oldest_s": None,
+                                         "held": 0, "promoted_age_s": None}, 0,
+                 id="unscoped-stage-without-process-manifest"),
+    pytest.param("dead-stage", {"review_waiting": 1, "review_oldest_s": 3600.0,
+                               "held": 0, "promoted_age_s": None}, 1,
+                 id="dead-stage-does-not-hide-waiting"),
+    pytest.param("non-string-team", {"review_waiting": 1, "review_oldest_s": 3600.0,
+                                    "held": 0, "promoted_age_s": None}, 1,
+                 id="non-string-team-does-not-hide-waiting"),
 ])
-def test_collect_landing_two_teams(tmp_path, case):
+def test_collect_landing_two_teams(tmp_path, case, tessa_landing, alpha_waiting):
     with landing_scenario(tmp_path, case) as (dirs, ps):
         snapshot = collect.collect(now=1_700_000_000, herdr=ReadOnlyHerdr([], []),
                                    ps_text=ps, tasks_dir=tmp_path / "tasks", **dirs)
     teams = {team["name"]: team for team in snapshot["teams"]}
     assert set(teams) == {"tessa", "alpha"}
-    assert teams["tessa"]["landing"] == {"review_waiting": 1, "review_oldest_s": 3600.0,
-                                         "held": 0, "promoted_age_s": None}
-    assert teams["alpha"]["landing"]["review_waiting"] == 0
+    assert teams["tessa"]["landing"] == tessa_landing
+    assert teams["alpha"]["landing"]["review_waiting"] == alpha_waiting
     assert teams["alpha"]["landing"]["held"] == 0

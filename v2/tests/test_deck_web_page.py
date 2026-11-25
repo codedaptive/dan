@@ -95,21 +95,24 @@ class RenderDeckTests(DeckCase):
                               "d-q1", "wait 3m", "waits 24h", "med 2m", "max 10m", "warm held 1m wt2"), ()),
             ("log", None, ("log", "alpha", "14:59:00", "Orc-Alpha", "Coord-a", "REQUEST", "Stranger", "NOTE", "↓9",
                            "held 2", "queued 2", "bcast 1", "from Orc-Alpha 5 Coord-a 3", "to Coord-a 4"), ()),
-            ("disk", None, ("DISK", "gamma", "95.0G", "alpha", "80.0G", "wt 40.0G", "cargo-target 12.0G", "wt2 6.0G",
-                            "target 2.0G", "beta", "not measured yet", "largest 12.0G cargo-target wt", "300GiB free",
-                            "10m ago"), ()),
-            ("alerts", None, ("ALERTS", "newest first", "14:59", "build output 12.0 GiB", "14:57",
+            ("disk", None, ("DISK", "300GiB free"), (), ["300GiB free"]),
+            ("alerts", None, ("ALERTS", "newest first", "14:59", "alpha has 3 lanes awake over its cap of 2", "14:57",
                               "Coord-a blocked for 3 min"), ()),
-            ("keys", None, ("j k move", "expand", "a all agents", "t team agents", "f team filter", "d disk now"), ()),
+            ("keys", None, ("j k move", "expand", "a all agents", "t team agents", "f team filter"), ()),
         ]
-        for name, row, facts, markup in rows:
-            with self.subTest(name, row=row):
+        for name, row, facts, markup, *body_rows in rows:
+            with self.subTest(name, row=row, body_rows=body_rows):
                 el = self.panel(self.els, name)
                 if row:
                     el = self.row_with(self.els, el, row)
                 self.assertFacts(el, *facts)
                 for part in markup:
                     self.assertIn(part, el["markup"])
+                if body_rows:
+                    self.assertEqual(el["text"], "DISK 300GiB free")
+                    body = next(x for x in self.inside(self.els, el) if "body" in classes(x))
+                    self.assertEqual([x["text"] for x in self.inside(self.els, body) if "row" in classes(x)],
+                                     body_rows[0])
 
     def test_session_rows(self):
         # (id, facts from the golden row, state glyph and its colour, name colour by role, its context bar or None)
@@ -134,7 +137,7 @@ class RenderDeckTests(DeckCase):
 
     def test_alerts_newest_first(self):
         text = self.panel(self.els, "alerts")["text"]
-        self.assertLess(text.index("build output 12.0 GiB"), text.index("Coord-a blocked for 3 min"))
+        self.assertLess(text.index("over its cap of 2"), text.index("Coord-a blocked for 3 min"))
 
     def test_no_terminal_box_or_block_characters(self):
         self.assertEqual([c for c in TERMINAL_GLYPHS if c in self.markup], [])
@@ -192,13 +195,8 @@ class RenderDeckChangesTests(DeckCase):
         def short_mail(snap):
             snap["teams"][0]["sessions"][1]["mail"]["broadcasts"] = 0
 
-        def many_parts(snap):
-            snap["teams"][0]["disk"]["worktrees"][0]["parts"] = {"cargo-target": 12.0, "node_modules": 9.0,
-                                                                 ".codegraph": 3.0, "target": 1.0}
-
         # (case, change to the fixture, ui, panel, the text of the long row)
-        rows = [("a long mail line", short_mail, {"cursor": 1}, "focus", "held 2"),
-                ("a disk worktree with many parts", many_parts, {}, "disk", "target 1.0G")]
+        rows = [("a long mail line", short_mail, {"cursor": 1}, "focus", "held 2")]
         for case, change, ui, name, text in rows:
             with self.subTest(case):
                 snap = snapshot()

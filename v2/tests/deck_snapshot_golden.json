@@ -2,7 +2,6 @@
   "alerts": [],
   "at": 1793653200.0,
   "builds": {
-    "largest": [],
     "procs": {
       "<root>/team-tessa/workcrews/a/tessa-exchange-a": [],
       "<root>/wt-a": []
@@ -10,14 +9,11 @@
     "queues": [],
     "warms": []
   },
-  "disk_at": null,
   "errors": [],
   "teams": [
     {
       "broadcasts_waiting": 0,
       "cap": 16,
-      "disk": null,
-      "free_gb": null,
       "heartbeat_age_s": null,
       "home": "<root>/team-tessa/team",
       "lanes_running": 1,
