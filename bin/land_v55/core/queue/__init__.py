@@ -17,6 +17,7 @@ ORDER = (
     "unit_step_keys",
     "unit_folders",
     "unit_plan",
+    "root_run_step",
     "unit_record_steps",
     "commit_record",
     "current_units",
