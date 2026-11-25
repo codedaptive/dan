@@ -93,8 +93,8 @@ class QueueHoldTests(unittest.TestCase):
                 entry.write_text(json.dumps(queued))
                 stdout, stderr = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                    cl.cmd_land_hold(team, args("w"))
-                    assert json.loads(entry.read_text())["hold"] is True
+                    cl.cmd_land_hold(team, args("w", because="quiet window"))
+                    assert json.loads(entry.read_text())["hold"]["because"] == "quiet window"
                     exit_code = None
                     try:
                         if action == "release":
@@ -111,7 +111,7 @@ class QueueHoldTests(unittest.TestCase):
                     assert "is held" in stderr.getvalue()
                     assert entry.exists()
                     assert list((team.dir / "queue").iterdir()) == [entry]
-                    assert json.loads(entry.read_text())["hold"] is True
+                    assert json.loads(entry.read_text())["hold"]["because"] == "quiet window"
 
 
 if __name__ == "__main__":

@@ -93,7 +93,9 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              queue the tested set; --fixes is the whole list of open findings and
                                              slow-tests follow-ups the landing closes, replacing an earlier land's;
                                              a land without --fixes keeps the list
-  codeteam-land MANIFEST queue                   what waits and since when
+  codeteam-land MANIFEST queue [--waiting-on NAME]   the queue in take order; each line ends with what the entry
+                                             waits for and since when, where its record says; --waiting-on lists
+                                             the entries waiting on that reviewer, oldest first
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  hold a work order on purpose: patrol's
                                              STALLED WORK ORDER skips it; --release also lifts a land-hold
   codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
@@ -107,7 +109,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new Stage 6 run starts on HOST meanwhile (D510)
   codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
   codeteam-land MANIFEST land-one WO             land one checked entry now, running its owed integration step alone first
-  codeteam-land MANIFEST land-hold WO | land-next WO
+  codeteam-land MANIFEST land-hold WO --because WHY | land-hold WO --release   hold a queue entry, saying why, or release it
+  codeteam-land MANIFEST land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST doc-fix WO -m MESSAGE   the Stage 3 reviewer commits its comment and doc fixes and its moves
                                                  of misfiled tests into integration or validation (D574, D576)

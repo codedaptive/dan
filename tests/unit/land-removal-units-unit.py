@@ -246,7 +246,7 @@ def test_prune_moves_unchecked_entries_and_sends_one_note() -> None:
         current = directory / "queue" / "03-checked.json"
         current.write_text(json.dumps({"wos": ["checked"], "wo": "checked", "tip": "tip", "base": "base", "zones": [], "review": "land"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock())
+                               c=lambda key, default=None: default, notify=Mock(), log=Mock())
         cl.prune_queue(team)
         assert sorted(path.name for path in (directory / "queue-stale").iterdir()) == ["01-old.json", "02-old.json"]
         assert sorted(path.name for path in (directory / "queue").iterdir()) == ["03-checked.json"]
@@ -264,7 +264,7 @@ def test_land_entry_refuses_unchecked_entry_before_record_or_git() -> None:
         (directory / "queue").mkdir()
         entry = directory / "queue" / "old.json"
         entry.write_text(json.dumps({"wos": ["old"], "queued": "queued-time", "state": "waiting"}))
-        team = SimpleNamespace(dir=directory, wo=Mock(side_effect=AssertionError("must not read a record")))
+        team = SimpleNamespace(dir=directory, log=Mock(), wo=Mock(side_effect=AssertionError("must not read a record")))
         stderr = io.StringIO()
         with patch.object(cl, "git", side_effect=AssertionError("must not use git")) as git, \
                 contextlib.redirect_stderr(stderr):
@@ -304,7 +304,7 @@ def test_land_one_prunes_unchecked_entry_before_lookup() -> None:
         entry = directory / "queue" / "old.json"
         entry.write_text(json.dumps({"wos": ["old"], "queued": "queued-time", "state": "waiting"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock(), v55=False,
+                               c=lambda key, default=None: default, notify=Mock(), log=Mock(), v55=False,
                                wo=lambda w: json.loads((directory / "wo" / f"{w}.json").read_text()))
         stderr = io.StringIO()
         with patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()), \
@@ -333,7 +333,7 @@ def test_queue_runner_prunes_unchecked_entry_before_checked_entry() -> None:
         current = directory / "queue" / "02-new.json"
         current.write_text(json.dumps({"wos": ["new"], "wo": "new", "tip": "tip", "base": "base", "zones": [], "review": "land"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock(), repo=Path("repo"), v55=False)
+                               c=lambda key, default=None: default, notify=Mock(), log=Mock(), repo=Path("repo"), v55=False)
         with contextlib.ExitStack() as stack:
             patch_hourly_passes(stack, prune=False)
             stack.enter_context(patch.object(cl, "results_watch", create=True))
@@ -356,7 +356,7 @@ def test_prune_unchecked_entries_ignores_notification_failure() -> None:
         entry = directory / "queue" / "old.json"
         entry.write_text(json.dumps({"wos": ["old"], "queued": "queued-time", "state": "waiting"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock(side_effect=RuntimeError("notice failed")))
+                               c=lambda key, default=None: default, notify=Mock(side_effect=RuntimeError("notice failed")), log=Mock())
         cl.prune_queue(team)
         assert not entry.exists()
         assert (directory / "queue-stale" / "old.json").is_file()

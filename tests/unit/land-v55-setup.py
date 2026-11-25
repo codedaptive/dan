@@ -1,6 +1,6 @@
 """The setup the land tests in this folder share: load_entry, the one way they load bin/codeteam-land (or another
-file) as a fresh module; team, the Mock team of the landing-set tests; and tm_folders, the folders fixture of the
-Time Machine folder tests.
+file) as a fresh module; team, the Mock team of the landing-set tests; tm_folders, the folders fixture of the
+Time Machine folder tests; and FakeTeam and enqueue, the queue team and queue entries of the queue tests.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both
 when the file runs as `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a
@@ -14,6 +14,7 @@ functions.
 """
 import importlib.machinery
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -98,3 +99,30 @@ def tm_folders(cl):
                             Mock(side_effect=lambda repo, zone, path, *args, **kwargs: path.mkdir()))
         return SimpleNamespace(team=team, tm=tm, cfg=tmp_path / "config")
     return folders
+
+
+class FakeTeam:
+    """A queue team at path, with cl.Team's wo_file, wo and save_wo and fresh wo, queue, reviews and findings folders."""
+
+    def __init__(self, cl, path):
+        self.dir = path
+        self.repo = path
+        for name in ("wo_file", "wo", "save_wo"):
+            setattr(self, name, getattr(cl.Team, name).__get__(self))
+        for folder in ("wo", "queue", "reviews", "findings"):
+            (path / folder).mkdir()
+
+
+def enqueue(team, rows):
+    """Queue one entry per (wo, review, hold, reviewer, requested) row, with a pending Stage 3 record when reviewer."""
+    for number, (wo, review, hold, reviewer, requested) in enumerate(rows, 1):
+        team.save_wo({"wo": wo, "zone": "Z", "tree": "/x", "base": "b"})
+        entry = {"wo": wo, "wos": [wo], "tip": "abc", "base": "b", "zones": ["Z"],
+                 "review": review, "queued": "2026"}
+        if hold is not None:
+            entry["hold"] = hold
+        (team.dir / "queue" / f"{number:02}-{wo}.json").write_text(json.dumps(entry))
+        if reviewer:
+            record = {"stage": 3, "wo": wo, "requested": requested,
+                      "reviewers": {reviewer: "pending"}, "state": "pending"}
+            (team.dir / "reviews" / f"{wo}.json").write_text(json.dumps(record))

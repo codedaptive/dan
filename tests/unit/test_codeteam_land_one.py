@@ -99,7 +99,7 @@ def test_moved_line(queued, moved, expected):
 @pytest.mark.parametrize("change, moved, tokens, absent", [
     ({"review": "pending"}, [], [], None),
     ({"review": "send-back"}, [], [], None),
-    ({"hold": True}, [], ["land-hold first", "wo-hold first --release"], None),
+    ({"hold": True}, [], ["land-hold first --release", "wo-hold first --release"], None),
     ({"hold": True}, MOVED, MOVED_TOKENS, "land-hold"),
 ], ids=["review-pending", "review-send-back", "held", "held-and-moved"])
 def test_owed_entry_refused_before_its_batch(queued, capsys, change, moved, tokens, absent):

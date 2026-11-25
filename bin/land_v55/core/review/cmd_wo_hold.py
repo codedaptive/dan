@@ -29,7 +29,7 @@ def cmd_wo_hold(team, a):
 
 
 def _wo_hold_release(team, a):
-    """Lift the record's held mark and the queue entry's land-hold (cmd_land_hold's flag); refuse when neither is set."""
+    """Lift the record's held mark and the queue entry's land-hold (cmd_land_hold's "hold" record); refuse when neither is set."""
     rec = team.wo(a.wo)
     marked = rec.pop("held", None)
     p = entry_path(team, a.wo)
