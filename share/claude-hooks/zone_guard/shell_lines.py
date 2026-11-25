@@ -53,12 +53,14 @@ def _posix(words):
 
 
 def _fish(words):
-    """fish runs its -C/--init-command line, then its -c/--command line; without -c, with no script operand or with
-    `-` or /dev/stdin as its script, it reads stdin after them (SHELL_STDIN); -v and -h print and run nothing."""
-    i, opts = wrapper_options(words, 0, *_FISH)
+    """fish runs every one of its -C/--init-command lines, then every one of its -c/--command lines, each kind in
+    the order given; without -c, with no script operand or with `-` or /dev/stdin as its script, it reads stdin after
+    them (SHELL_STDIN); -v and -h print and run nothing."""
+    every = []
+    i, opts = wrapper_options(words, 0, *_FISH, every=every)
     if None in opts:
         return RUNNER_COMMAND
-    lines = [opts[k] for k in "Cc" if k in opts]
+    lines = [val for k in "Cc" for key, val in every if key == k]
     if not opts.keys() & {"c", "v", "h"} and (i >= len(words) or words[i] in _STDIN):
         lines.append(SHELL_STDIN)
     return " ; ".join(lines)
